@@ -87,32 +87,25 @@ struct VtEmu {
         cx += wd;
     }
 
-    void feed(const std::string& s) {
-        std::size_t i = 0, n = s.size();
-        std::string carry;
-        while (i < n || !carry.empty()) {
+    // Bytes of an escape or UTF-8 sequence cut off at the end of one feed,
+    // kept for the next. A frame's tail can arrive in the NEXT frame's read
+    // (the drain stops after a quiet window, and a loaded macOS runner can be
+    // quiet that long mid-frame); dropping the cut sequence corrupted the
+    // emulated screen, and the test then blamed maya for a ghost row.
+    std::string pending;
+
+    void feed(const std::string& in) {
+        const std::string s = pending + in;
+        pending.clear();
+        std::size_t i = 0;
+        const std::size_t n = s.size();
+        while (i < n) {
             char32_t cp = 0; int len = 0;
-            if (!carry.empty()) {
-                carry += (i < n) ? std::string(1, s[i]) : std::string();
-                if (i >= n && carry.size() < 4) break;   // incomplete tail
-                // decode from carry
-                unsigned char c0 = static_cast<unsigned char>(carry[0]);
-                len = (c0 < 0x80) ? 1 : (c0 >> 5) == 0x6 ? 2 :
-                      (c0 >> 4) == 0xE ? 3 : (c0 >> 3) == 0x1E ? 4 : 1;
-                if (carry.size() < static_cast<std::size_t>(len)) {
-                    if (i < n) { carry += s[i]; ++i; continue; }
-                    break;
-                }
-                cp = (c0 < 0x80) ? c0 : (c0 & (0xff >> (len + 1)));
-                for (int k = 1; k < len; ++k)
-                    cp = (cp << 6) | (static_cast<unsigned char>(carry[static_cast<std::size_t>(k)]) & 0x3F);
-                carry.clear();
-                if (i < n) ++i;
-            } else {
+            {
                 unsigned char c0 = static_cast<unsigned char>(s[i]);
                 if (c0 == 0x1B) {
                     // CSI parse
-                    if (i + 1 >= n) break;
+                    if (i + 1 >= n) { pending = s.substr(i); return; }   // lone ESC
                     if (s[i + 1] == '[') {
                         std::size_t j = i + 2;
                         std::string params;
@@ -124,7 +117,7 @@ struct VtEmu {
                         // DECSCUSR `CSI 5 SP q`. Consume so the final
                         // byte lands in `fin`, not printed as a glyph.
                         while (j < n && s[j] >= 0x20 && s[j] <= 0x2F) ++j;
-                        if (j >= n) { carry.clear(); break; }  // partial CSI
+                        if (j >= n) { pending = s.substr(i); return; }   // partial CSI
                         char fin = s[j];
                         i = j + 1;
                         auto num = [&](int def) {
@@ -204,8 +197,8 @@ struct VtEmu {
                 len = (c0 < 0x80) ? 1 : (c0 >> 5) == 0x6 ? 2 :
                       (c0 >> 4) == 0xE ? 3 : (c0 >> 3) == 0x1E ? 4 : 1;
                 if (i + static_cast<std::size_t>(len) > n) {
-                    carry = s.substr(i);
-                    break;
+                    pending = s.substr(i);   // the rest arrives next feed
+                    return;
                 }
                 cp = (c0 < 0x80) ? c0 : (c0 & (0xff >> (len + 1)));
                 for (int k = 1; k < len; ++k)

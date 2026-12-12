@@ -666,12 +666,43 @@ jobs:
             sleep $((attempt * 10))
           done
           git submodule update --init --recursive --force
+      - name: Intel Homebrew cache key
+        # Homebrew has no Intel bottle for gcc 16: building it is 2h+. The
+        # nightly's brew-intel-cache job builds it on master and saves it;
+        # here we only restore. A miss (formula just bumped) falls back to
+        # building, as before.
+        if: matrix.arch == 'x86_64'
+        id: brewkey
+        run: |
+          brew update --quiet
+          v=$(brew info --json=v2 gcc openssl@3 | jq -r '[.formulae[] | .name + "-" + .versions.stable] | join("_")')
+          echo "key=brew-intel-v1-$v" >> "$GITHUB_OUTPUT"
+      - name: Restore Intel Homebrew compilers
+        if: matrix.arch == 'x86_64'
+        id: brewcache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            /usr/local/Cellar/gcc
+            /usr/local/Cellar/openssl@3
+          key: ${{ steps.brewkey.outputs.key }}
+      - name: Link restored kegs
+        # The cache holds only the two kegs that have no bottle; their
+        # dependencies (gmp, mpfr, libmpc, isl, ...) do have bottles.
+        if: steps.brewcache.outputs.cache-hit == 'true'
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+        run: |
+          brew install --only-dependencies gcc openssl@3
+          brew link --overwrite gcc openssl@3
       - name: Install deps (Homebrew)
         # GCC, NOT AppleClang: agentty + maya require C++26 (std::expected,
         # std::format) requested via CMake's cxx_std_26 compile feature, which
         # AppleClang doesn't advertise (configure fails in maya). openssl@3
         # ships a static .a; nghttp2 ships only the dylib, so it's built from
         # source below.
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
         run: brew install gcc openssl@3 ninja
       - name: Build static nghttp2 (Homebrew ships only the dylib)
         run: |
