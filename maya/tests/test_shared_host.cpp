@@ -8,6 +8,8 @@
 //   * give it back on a crash too (a sent SIGSEGV): modes reset, cooked,
 //     and the process still dies of the signal
 //   * carry an extension's own handle (here: a pipe it watches) in the same loop
+//   * once the app passes the terminal on (keeps_terminal), leave what's
+//     typed unread: it's the next program's, even if it came in the same wake
 //
 // POSIX-only (pty + termios); elsewhere a no-op pass.
 
@@ -67,6 +69,7 @@ struct Piped { std::string bytes; };   // the extension's own event
 struct Ext {
     using events = std::variant<Piped>;
     int fd = -1;
+    bool keep = false;
     std::optional<maya::platform::native_reactor::registration> reg;
     template <class Cx> void attach(Cx& cx) {
         auto r = cx.watch(fd, maya::platform::interest::read, maya::shared_host<>::kFirstExtToken);
@@ -81,14 +84,18 @@ struct Ext {
     }
     struct Note { std::string s; };
     void handle(Note n) { (void)!::write(2, n.s.data(), n.s.size()); }
+    struct PassOn {};
+    void handle(PassOn) { keep = true; }
+    [[nodiscard]] bool keeps_terminal() const { return keep; }
     std::string goodbye() { return "\r\nGOODBYE\r\n"; }
 };
 using note = maya::pure_fx<Ext::Note, "note">;
+using pass_on = maya::pure_fx<Ext::PassOn, "pass_on">;
 
 struct Echo {
     struct Model { int got = 0; };
     using Msg = std::variant<maya::TtyInput, maya::TtyResize, Piped>;
-    using Cmd = maya::Cmd<Msg, note, maya::relay>;   // (sorted by name)
+    using Cmd = maya::Cmd<Msg, note, pass_on, maya::relay>;   // (sorted by name)
     static Cmd init(Model&) { return Cmd(maya::Relay{"READY\r\n"}); }
     static Cmd update(Model& m, maya::TtyInput in) {
         ++m.got;
@@ -105,7 +112,21 @@ struct Echo {
     static Cmd update(Model&, maya::TtyResize r) {
         return Cmd(maya::Relay{"SIZE[" + std::to_string(r.cols) + "x" + std::to_string(r.rows) + "]\r\n"});
     }
-    static Cmd update(Model&, Piped p) { return Cmd(maya::Relay{"PIPE[" + p.bytes + "]\r\n"}); }
+    static Cmd update(Model&, Piped p) {
+        if (p.bytes == "busy") {
+            // busy for a moment: what arrives meanwhile wakes the loop together
+            ::usleep(400 * 1000);
+            return Cmd(maya::Relay{"WOKE\r\n"});
+        }
+        // "pass": hand the terminal on, as an upgrade in place does, and end
+        if (p.bytes == "pass") {
+            std::vector<Cmd> both;
+            both.emplace_back(Ext::PassOn{});
+            both.push_back(Cmd::quit(0));
+            return Cmd::batch(std::move(both));
+        }
+        return Cmd(maya::Relay{"PIPE[" + p.bytes + "]\r\n"});
+    }
     template <class E> requires std::constructible_from<Msg, E>
     static std::optional<Msg> on(const Model&, const E& e) { return Msg{e}; }
     static std::optional<Msg> on(const Model&, const maya::TtyGone&) { return std::nullopt; }
@@ -121,6 +142,16 @@ struct Echo {
     maya::run_options ro;
     ro.default_signal_exit = true;
     const int rc = maya::run_on<Echo>(host, std::move(ro), maya::durable<Echo>{});
+    if (host.keeps_terminal()) {
+        // what the next program would read: whatever is still in the terminal
+        (void)tty.pass_on();
+        std::string left;
+        ::fcntl(STDIN_FILENO, F_SETFL, ::fcntl(STDIN_FILENO, F_GETFL) | O_NONBLOCK);
+        char b[256];
+        for (ssize_t n; (n = ::read(STDIN_FILENO, b, sizeof b)) > 0;) left.append(b, static_cast<std::size_t>(n));
+        const std::string msg = "LEFT[" + left + "]\r\n";
+        (void)!::write(STDOUT_FILENO, msg.data(), msg.size());
+    }
     std::_Exit(rc);
 }
 
@@ -241,12 +272,41 @@ void test_crash_gives_back() {
     std::puts("  ok    shared_host: a crash still gives the terminal back, and still crashes");
 }
 
+void test_pass_on_leaves_keys() {
+    int wr = -1;
+    Pty t = spawn(wr);
+    CHECK(t.pump_until("READY"));
+    // The program is busy; meanwhile the app's own handle says "pass the
+    // terminal on" and then a key is typed: both wake the loop together.
+    // Whichever the loop takes first, the key is never lost: read before the
+    // pass-on, the program has it (IN); after, it stays in the terminal for
+    // the next program (LEFT) -- not read and dropped by one that has quit.
+    // (The busy spell comes through the pipe so that it's the pipe a
+    // level-triggered loop takes first next time: the order kqueue gives.)
+    (void)!::write(wr, "busy", 4);
+    ::usleep(100 * 1000);
+    (void)!::write(wr, "pass", 4);
+    ::usleep(50 * 1000);
+    t.send("KEY");
+    CHECK(t.pump_until("WOKE"));
+    const int st = t.wait_exit();
+    CHECK(WIFEXITED(st) && WEXITSTATUS(st) == 0);
+    const bool kept = t.got.find("LEFT[KEY]") != std::string::npos, had = t.got.find("IN[4b4559]") != std::string::npos;
+    if (!kept && !had) std::printf("  got: %s\n", t.got.c_str());
+    CHECK(kept || had);
+    CHECK(t.got.find("GOODBYE") == std::string::npos);    // passed on as it is: no goodbye
+    ::close(wr);
+    ::close(t.master);
+    std::puts("  ok    shared_host: keys typed as the terminal is passed on stay in it, for the next program");
+}
+
 }  // namespace
 
 int main() {
     std::signal(SIGPIPE, SIG_IGN);
     test_runs_and_gives_back();
     test_crash_gives_back();
+    test_pass_on_leaves_keys();
     return 0;
 }
 

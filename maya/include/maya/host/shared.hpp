@@ -103,6 +103,12 @@ public:
 
     void on_ready(Cx& cx, const jaal::readiness& r) {
         if (r.token == kTtyToken) {
+            // Passing the terminal on (keeps_terminal()): what's typed now is
+            // the next program's, so it stays in the terminal unread. Read
+            // here, it would reach a program that has already quit -- and be
+            // gone. (The socket's hangup and a key can wake the loop together;
+            // the hangup decides to pass the terminal on, the key comes next.)
+            if (keeps()) return;
             const long n = tty_.read(buf_.get(), kBuf);
 #if MAYA_OS_WINDOWS
             // No SIGWINCH: the console reports a resize in its input queue.
@@ -139,8 +145,7 @@ public:
     /// unless the app is passing the terminal on as it is (an upgrade in
     /// place: keeps_terminal(), then tty().pass_on() and exec).
     void release() {
-        if constexpr (requires(Ext& e) { { e.keeps_terminal() } -> std::convertible_to<bool>; })
-            if (Ext::keeps_terminal()) return;
+        if (keeps()) return;
         std::string bye;
         if constexpr (requires(Ext& e) { e.goodbye(); }) bye = Ext::goodbye();
         tty_.release(bye);
@@ -154,6 +159,13 @@ public:
     static constexpr std::uint64_t kFirstExtToken = 16;
 
 private:
+    bool keeps() {
+        if constexpr (requires(Ext& e) { { e.keeps_terminal() } -> std::convertible_to<bool>; })
+            return Ext::keeps_terminal();
+        else
+            return false;
+    }
+
     static constexpr std::uint64_t kTtyToken = 1;
     // Read scratch, allocated once and never zero-filled: as a local array,
     // C++26's erroneous behaviour would memset it on every keystroke.
