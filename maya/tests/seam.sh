@@ -110,6 +110,10 @@ for f in $(grep -rl 'SIGWINCH' src/ include/ --include='*.cpp' --include='*.hpp'
     # tty-restore below reads as a re-installed SIGWINCH handler.
     f=$(printf '%s\n' "$f" | sed 's://*:/:g')
     [ "$f" = "include/maya/terminal/terminal.hpp" ] && continue
+    # SIGWINCH named in CODE, not only in a comment: a file that says "the
+    # console has no SIGWINCH" and installs a crash handler for SIGSEGV is
+    # not re-installing a resize handler.
+    sed 's://.*::' "$f" | grep -q 'SIGWINCH' || continue
     # Code (not comments) that INSTALLS a handler for it. `::sigaction(` /
     # `std::signal(` — not `on_signal(`, which is how the host RECEIVES
     # jaal's delivery.

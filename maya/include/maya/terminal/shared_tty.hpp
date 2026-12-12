@@ -18,6 +18,7 @@
 // reactor's console handle; its body is in src/terminal/shared_tty_win32.cpp
 // so <windows.h> never reaches an app's headers).
 
+#include "../core/target.hpp"
 #include "../platform/detect.hpp"
 
 #if MAYA_OS_WINDOWS

@@ -63,6 +63,10 @@ terminal/input.cpp: atomic
 render/renderer.cpp: atomic thread_local
 render/render_internal.hpp: atomic thread_local
 widget/agentty/markdown/render/syntax_highlight.cpp: atomic thread_local
+# The Windows shared terminal's crash rescue: an unhandled-exception filter,
+# running on whichever thread crashed, restores the console once. The flag it
+# claims with exchange() is the whole protocol; nothing else is shared.
+terminal/shared_tty_win32.cpp: atomic
 
 # ── P3. The markdown async result slot ───────────────────────────────────
 # The big-document parse runs on maya::exec (jaal's pool under maya::run, so

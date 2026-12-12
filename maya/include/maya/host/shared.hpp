@@ -46,6 +46,7 @@
 
 #include <jaal/jaal.hpp>
 
+#include "../core/target.hpp"
 #include "../terminal/shared_tty.hpp"
 
 namespace maya {
