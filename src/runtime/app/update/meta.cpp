@@ -124,6 +124,27 @@ int resolved_context_max(const Model& m, std::string_view provider_id) {
     return resolved;
 }
 
+bool due_for_compaction(const Model& m) {
+    if (!m.s.is_idle() || m.s.compacting || m.s.autocompact_disabled
+        || !m.d.persisted.auto_compact || m.s.context_max <= 0
+        || !m.ui.composer.queued.empty() || m.d.current.messages.empty())
+        return false;
+    const int threshold = m.s.compaction_threshold(m.d.persisted.compact_at);
+    // Calibrate the raw byte-estimate against the live correction factor
+    // learned from prior turns' real token counts, so the trigger tracks the
+    // actual tokenizer instead of a fixed bytes/3.5 guess that overshoots on
+    // tool-heavy threads (which used to fire with ~60k+ headroom to spare).
+    const int est = static_cast<int>(
+        cmd::estimate_wire_tokens(m.d.current) * m.s.est_calibration);
+    return threshold > 0 && std::max(m.s.tokens_in, est) > threshold;
+}
+
+Cmd compact_if_window_shrank(Model& m, int old_window) {
+    if (m.s.context_max <= 0 || old_window <= m.s.context_max) return Cmd::none();
+    if (!due_for_compaction(m)) return Cmd::none();
+    return Cmd::send(Msg{CompactContext{}});
+}
+
 Cmd meta_update(Model& m, msg::MetaMsg mm) {
     return std::visit(overload{
         [&](CompactContext) -> Cmd {

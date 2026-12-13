@@ -5,12 +5,12 @@
 // StreamState::compaction_threshold(compact_at) turns the model's context
 // window into the token count at which background compaction fires.
 // Every request re-reads the live context, so by default it is capped at
-// kAutoCompactCap (400k); below that, 95% of the window with an
+// kAutoCompactCap (200k); below that, 95% of the window with an
 // output-headroom floor (kMinOutputHeadroom) so the reply always has room.
 //
 // Invariants locked here:
-//   • auto: min(95% of window, window - 20k, 400k);
-//   • a 200k window fires at 180k, a 1M window at 400k;
+//   • auto: min(95% of window, window - 20k, 200k);
+//   • a 128k window fires at 108k, a 200k window at 180k, a 1M window at 200k;
 //   • "near the window" (-1) keeps the old 95% rule (1M → 950k);
 //   • a set value N fires at N, never past the window rule;
 //   • the output-headroom floor is never violated;
@@ -49,14 +49,15 @@ TEST_CASE("compaction threshold") {
         std::puts("threshold: 200k window fires at 180k (headroom-floor bound)");
     }
 
-    // ── 400k window: 95% = 380k, reserve = 380k → 380k (under the cap) ──
+    // ── 400k window: auto caps it at 200k; a set 400k gets the 95% rule ──
     {
+        assert(threshold_for(400000) == StreamState::kAutoCompactCap);
         // 95% of 400k = 380000; window - 20k = 380000; min = 380000.
-        assert(threshold_for(400000) == 380000);
-        std::puts("threshold: 400k window fires at 380k (95%)");
+        assert(threshold_for(400000, 400000) == 380000);
+        std::puts("threshold: 400k window fires at 200k (auto) or 380k (set to 400k)");
     }
 
-    // ── 1M window: auto caps the live context at 400k ───────────────────────
+    // ── 1M window: auto caps the live context at 200k ───────────────────────
     {
         assert(threshold_for(1000000) == StreamState::kAutoCompactCap);
         assert(threshold_for(2000000) == StreamState::kAutoCompactCap);
@@ -66,7 +67,7 @@ TEST_CASE("compaction threshold") {
         // A set value fires there, but never past the window rule.
         assert(threshold_for(1000000, 300000) == 300000);
         assert(threshold_for(200000, 600000) == 180000);
-        std::puts("threshold: 1M auto caps at 400k; near-window and set values honoured");
+        std::puts("threshold: 1M auto caps at 200k; near-window and set values honoured");
     }
 
     // ── the setting cycles through every value and back to auto ──────────
@@ -75,7 +76,7 @@ TEST_CASE("compaction threshold") {
         do { v = StreamState::next_compact_at(v); ++steps; } while (v != 0 && steps < 10);
         assert(v == 0 && steps == 5);
         assert(StreamState::next_compact_at(123456) == 0);   // hand-set → auto
-        std::puts("threshold: Compact at cycles auto → 200k → 300k → 600k → near → auto");
+        std::puts("threshold: Compact at cycles auto → 300k → 400k → 600k → near → auto");
     }
 
     // ── output-headroom floor is always respected ────────────────────────
@@ -120,9 +121,8 @@ TEST_CASE("compaction threshold") {
             s.context_max = window;
             return compact_at_status(s, compact_at);
         };
-        assert(label(1000000, 0) == "auto \xc2\xb7 at 400k (this model's window is 1M)");
-        assert(label(200000, 0)
-               == "auto \xc2\xb7 at 180k, near this model's 200k window (set to 400k)");
+        assert(label(1000000, 0) == "auto \xc2\xb7 at 200k (this model's window is 1M)");
+        assert(label(128000, 0) == "auto \xc2\xb7 at 108k, near this model's 128k window");
         assert(label(1000000, 300000) == "at 300k (this model's window is 1M)");
         assert(label(200000, 600000)
                == "at 180k, near this model's 200k window (set to 600k)");

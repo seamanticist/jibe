@@ -9,8 +9,13 @@
 #include "agentty/prefill/gather.hpp"
 #include "agentty/prefill/policy.hpp"
 #include "agentty/provider/selection.hpp"
+#include "agentty/tool/memory_store.hpp"
 #include "agentty/tool/subagent.hpp"
 
+#include <chrono>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <string>
 #include <string_view>
 
@@ -356,4 +361,61 @@ TEST_CASE("local prefill notice") {
           "silent on a cloud model");
     check(pf::local_prefill_notice(anthropic, "claude-sonnet-4-5", agentty_cfg, false).empty(),
           "silent on hosted");
+}
+
+// The system prompt is cached right after the tools, so a change to it
+// re-bills the whole conversation. A `remember` mid-thread used to do that
+// (4 of the 7 full re-caches measured after the append-only wire fix). The
+// pinned gather keeps a thread's files and memory as they were when it
+// started or last compacted.
+TEST_CASE("a pinned prompt keeps the memory it started with") {
+    namespace fs = std::filesystem;
+    namespace mem = agentty::tools::memory;
+    const fs::path dir = fs::temp_directory_path()
+        / ("agentty_pin_test_" + std::to_string(::getpid()));
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    fs::create_directories(dir);
+    const char* prev = std::getenv("AGENTTY_HOME");
+    const std::string saved = prev ? prev : "";
+    ::setenv("AGENTTY_HOME", dir.string().c_str(), 1);
+
+    const fs::path file = mem::path_for(mem::Scope::User);
+    check(!file.empty(), "user memory resolves under AGENTTY_HOME");
+    fs::create_directories(file.parent_path(), ec);
+    auto write = [&](const std::string& body, int bump) {
+        std::ofstream(file, std::ios::binary | std::ios::trunc) << body;
+        // The store caches by mtime; move it so the rewrite is seen.
+        fs::last_write_time(file, fs::file_time_type::clock::now() + std::chrono::seconds{bump}, ec);
+    };
+    const std::string a = R"({"id":"aaaa0001","scope":"user","text":"fact alpha","ts":1700000000})" "\n";
+    const std::string b = R"({"id":"bbbb0002","scope":"user","text":"fact beta","ts":1700000100})" "\n";
+    auto shows = [](const pf::Inputs& in, std::string_view fact) {
+        for (const auto& l : in.learned_user.lines)
+            if (l.find(fact) != std::string::npos) return true;
+        return false;
+    };
+    const auto on = pf::default_config().sections;
+
+    write(a, 10);
+    const auto first = pf::gather_pinned(io(), on, "thread-x#0");
+    check(shows(first, "fact alpha"), "the pin reads memory the first time");
+
+    write(a + b, 20);
+    check(shows(pf::gather(io(), on), "fact beta"), "a live gather sees the new fact");
+    check(pf::gather_pinned(io(), on, "thread-x#0") == first,
+          "the same thread keeps the prompt it started with");
+    check(shows(pf::gather_pinned(io(), on, "thread-x#1"), "fact beta"),
+          "a compaction (new key) reads again");
+    check(shows(pf::gather_pinned(io(), on, "thread-y#0"), "fact beta"),
+          "another thread reads its own");
+    check(shows(pf::gather_pinned(io(), on, ""), "fact beta"), "no key: read every time");
+
+    auto fewer = on;
+    fewer.set(pf::Section::Skills, !on.has(pf::Section::Skills));
+    check(shows(pf::gather_pinned(io(), fewer, "thread-x#0"), "fact beta"),
+          "a changed section set reads again");
+
+    if (prev) ::setenv("AGENTTY_HOME", saved.c_str(), 1); else ::unsetenv("AGENTTY_HOME");
+    fs::remove_all(dir, ec);
 }

@@ -12,48 +12,50 @@
 namespace agentty::prefill {
 
 std::string system_prompt_for(Io io, const provider::Selection& selection,
-                              const prefill::Reach& reach) {
+                              const prefill::Reach& reach, std::string_view pin_key) {
     // An ACP backend is a delegated agent, not a model wire transport. Its
     // session owns instructions; provider::Request.system_prompt is ignored.
     if (selection.kind == provider::Kind::ExternalAcp) return {};
 
-    if (selection.kind == provider::Kind::OpenAI) {
-        // ChatGPT/Codex carries a localhost:0 sentinel Endpoint because its
-        // long-lived transport does not use the generic endpoint at all. Its
-        // registry capability must win before localhost detection.
-        if (selection.is_oauth_native())
-            return system_prompt_with_overlay(io, "chatgpt", false, reach);
+    // ChatGPT/Codex carries a localhost:0 sentinel Endpoint because its
+    // long-lived transport does not use the generic endpoint at all. Its
+    // registry capability must win before localhost detection.
+    const bool openai = selection.kind == provider::Kind::OpenAI;
+    const bool chatgpt = openai && selection.is_oauth_native();
 
-        // Compact prompting is a model/endpoint capability decision, not a
-        // provider-brand decision. Keep it for self-hosted servers (Ollama's
-        // native API, or an OpenAI-compatible one), where small models
-        // benefit from short imperative instructions. "Self-hosted" means a
-        // server YOU run -- loopback, a LAN box (192.168.x.x, gpu-box,
-        // *.local), a tailnet -- the same rule the window probe uses. It used
-        // to be loopback-only, so a llama.cpp/vLLM on another machine fed
-        // gpt-oss the long hosted prompt and none of the local action rules
-        // (#91).
-        if (uses_local_prompt(selection))
-            return local_system_prompt(io, reach);
-
-        // Hosted OpenAI-compatible model on the shared base + any openai delta.
-        return system_prompt_with_overlay(io, "openai", false, reach);
+    // Compact prompting is a model/endpoint capability decision, not a
+    // provider-brand decision. Keep it for self-hosted servers (Ollama's
+    // native API, or an OpenAI-compatible one), where small models
+    // benefit from short imperative instructions. "Self-hosted" means a
+    // server YOU run -- loopback, a LAN box (192.168.x.x, gpu-box,
+    // *.local), a tailnet -- the same rule the window probe uses. It used
+    // to be loopback-only, so a llama.cpp/vLLM on another machine fed
+    // gpt-oss the long hosted prompt and none of the local action rules
+    // (#91).
+    if (openai && !chatgpt && uses_local_prompt(selection)) {
+        const auto c = prefill::apply_profile({}, prefill::Profile::Local);
+        return compose({c.identity, c.sections, {}, false, reach},
+                       gather_pinned(io, c.sections, pin_key));
     }
 
-    // Anthropic (and any other wire that reaches here) receives the shared
-    // agent/tool/RAG policy plus its provider overlay. Provider adapters only
-    // decide how this string is encoded on their wire.
-    return system_prompt_with_overlay(io, "anthropic", false, reach);
+    // Every hosted model receives the shared agent/tool/RAG policy plus its
+    // provider overlay. Provider adapters only decide how this string is
+    // encoded on their wire.
+    Composition c{default_config().identity, default_config().sections, {}};
+    c.reach = reach;
+    return with_overlay(compose(c, gather_pinned(io, c.sections, pin_key)),
+                        !openai ? "anthropic" : chatgpt ? "chatgpt" : "openai");
 }
 
 std::string system_prompt_for(Io io, const provider::Selection& selection,
                               const prefill::Config& config,
                               std::string_view custom_identity,
-                              const prefill::Reach& reach) {
+                              const prefill::Reach& reach,
+                              std::string_view pin_key) {
     if (selection.kind == provider::Kind::ExternalAcp) return {};
     const Composition c{config.identity, config.sections, custom_identity,
                         !prefill::advertises_tools(config), reach};
-    return with_overlay(compose(c, gather(io, c.sections)),
+    return with_overlay(compose(c, gather_pinned(io, c.sections, pin_key)),
                         selection.kind != provider::Kind::OpenAI ? "anthropic"
                         : selection.is_oauth_native()            ? "chatgpt"
                                                                  : "openai");

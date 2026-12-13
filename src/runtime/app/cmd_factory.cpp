@@ -951,6 +951,11 @@ Cmd launch_stream(Model& m) {
             cur.messages.end());
     }
     std::string session_key = thread_snapshot.id.value;
+    // The system prompt's files and memory are read once per thread and
+    // compaction (prefill::gather_pinned): a `remember` or an AGENTS.md edit
+    // mid-thread would otherwise rewrite the whole cached conversation.
+    std::string prompt_pin = session_key.empty() ? std::string{}
+        : session_key + "#" + std::to_string(m.d.current.compactions.size());
     const bool compacting  = m.s.compacting;
     const CompactionStyle compaction_style = m.s.compaction_style;
     const int  compaction_ceiling = m.s.compaction_ceiling;
@@ -1164,6 +1169,7 @@ Cmd launch_stream(Model& m) {
         bool                orchestrate;
         smart::RoleProfile  turn_profile;
         std::string         session_key;
+        std::string         prompt_pin;
         std::string         model_id;
         std::string         compaction_model;
         int                 compaction_model_window;
@@ -1206,6 +1212,7 @@ Cmd launch_stream(Model& m) {
         const auto orchestrate        = in.orchestrate;
         auto& turn_profile            = in.turn_profile;
         auto& session_key             = in.session_key;
+        auto& prompt_pin              = in.prompt_pin;
         auto& model_id                = in.model_id;
         auto& compaction_model        = in.compaction_model;
         const auto compaction_model_window = in.compaction_model_window;
@@ -1529,7 +1536,7 @@ Cmd launch_stream(Model& m) {
                 if (auto got = prefill::load_identity(io)) identity = std::move(*got);
                 else text_cfg.identity = prefill::Identity::Agentty;
             }
-            req.system_prompt = prefill::system_prompt_for(io, sel_now, text_cfg, identity, reach);
+            req.system_prompt = prefill::system_prompt_for(io, sel_now, text_cfg, identity, reach, prompt_pin);
             // Whole-thread, not per-block, so the cached prompt is the same on
             // every turn of a thread that can receive a retrieved block.
             if (in.retrieval_notice) req.system_prompt += retrieved_context::kNotice;
@@ -1593,6 +1600,7 @@ Cmd launch_stream(Model& m) {
             .orchestrate             = orchestrate,
             .turn_profile            = turn_profile,
             .session_key             = std::move(session_key),
+            .prompt_pin              = std::move(prompt_pin),
             .model_id                = std::move(model_id),
             .compaction_model        = std::move(compaction_model),
             .compaction_model_window = compaction_model_window,

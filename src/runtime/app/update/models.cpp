@@ -473,6 +473,7 @@ Cmd switch_to_model_ref(Model& m, const ModelRef& ref, bool record = true) {
         // commit_provider_switch; this branch had no such funnel.
         m.s.smart_turn_model = ModelId{};
         m.s.smart_turn_role.reset();
+        const int old_window = m.s.context_max;
         m.s.context_max = resolved_context_max(m, ref.provider_id);
         // m.d.effort stays as picked; display and wire clamp it per model.
         auto save = persist_settings(m);
@@ -487,7 +488,8 @@ Cmd switch_to_model_ref(Model& m, const ModelRef& ref, bool record = true) {
         // post-turn probe catches it once the first request loads it.
         auto probe = cmd::probe_model_window(m, m.d.model_id.value);
         return Cmd::batch(std::move(save), std::move(mru),
-                          std::move(toast), std::move(probe));
+                          std::move(toast), std::move(probe),
+                          compact_if_window_shrank(m, old_window));
     }
 
     // Cross-provider — atomic switch through the ONE funnel, model pre-stashed.
@@ -1367,6 +1369,10 @@ Cmd models_update(Model& m, msg::ModelsMsg pm) {
             // a gateway that under-reports (or reports nothing) must not
             // overwrite what the user explicitly set.
             m.s.context_max = resolved_context_max(m, active_provider_id(m));
+            // A provider switch is settled now that the catalog has said what
+            // the window is: if it shrank under the thread, summarise now.
+            proven_save = Cmd::batch(std::move(proven_save),
+                compact_if_window_shrank(m, std::exchange(m.s.window_before_switch, 0)));
             // If the FUSED picker is open, the active provider's catalog just
             // changed (available_models is its source), so its rows are stale
             // — rebuild them. rebuild_fused_rows re-mirrors available_models

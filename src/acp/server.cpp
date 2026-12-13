@@ -2863,11 +2863,13 @@ StopReason AgentServer::stream_completion(Io io, const Cap& cap, const std::stri
         bool show_reasoning;
         http::CancelTokenPtr cancel;
         std::vector<Message> messages;
+        std::size_t compactions = 0;
     };
     auto snap = with_session(cap, session_id, [](Session& s) {
         // The wire view: after /compact the summary replaces the prefix.
         return Snap{s.model, s.cwd, s.provider, s.effort, s.thread.id.value,
-                    s.show_reasoning, s.cancel, app::cmd::wire_messages_for(s.thread)};
+                    s.show_reasoning, s.cancel, app::cmd::wire_messages_for(s.thread),
+                    s.thread.compactions.size()};
     });
     if (!snap) { out_error = "session vanished"; return StopReason::Unspecified; }
     const std::string sess_model = snap->model;
@@ -2946,7 +2948,12 @@ StopReason AgentServer::stream_completion(Io io, const Cap& cap, const std::stri
         reach = tools::tool_loading::reach_of(tr.pool, plan);
         scope = std::move(plan.scope);
     }
-    req.system_prompt = prefill::system_prompt_for(io, sel, reach);
+    // Files and memory fixed per thread and compaction, as in the TUI
+    // (prefill::gather_pinned): a mid-session change would re-bill the
+    // whole cached conversation.
+    req.system_prompt = prefill::system_prompt_for(io, sel, reach,
+        snap->thread_id.empty() ? std::string{}
+                                : snap->thread_id + "#" + std::to_string(snap->compactions));
     // Tools run after this request ends (run_tools), from the same session.
     (void)with_session(cap, session_id, [](Session& s, SearchScope sc) {
         s.search_scope = std::move(sc);

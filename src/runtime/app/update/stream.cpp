@@ -1168,26 +1168,12 @@ Cmd finalize_turn(Model& m, StopReason stop_reason) {
     // truncation. If compaction fails (rate-limited, network drop)
     // the user still gets through their next turn via soft-trim.
     // Threshold is StreamState::compaction_threshold(compact_at): by default
-    // the live context is capped at kAutoCompactCap (400k), because every
+    // the live context is capped at kAutoCompactCap (200k), because every
     // request re-reads it; below that, min(95 % of the window, window - 20k).
     // The summarised slice is bounded in wire_messages_for_compaction so the
     // summary request itself stays cheap even on a 1 M window.
-    if (m.s.is_idle()
-        && !m.s.compacting
-        && !m.s.autocompact_disabled
-        && m.d.persisted.auto_compact
-        && m.s.context_max > 0
-        && m.ui.composer.queued.empty()
-        && !m.d.current.messages.empty()) {
-        const int threshold = m.s.compaction_threshold(m.d.persisted.compact_at);
-        // Calibrate the raw byte-estimate against the live correction
-        // factor learned from prior turns' real token counts, so the
-        // proactive trigger tracks the actual tokenizer instead of a
-        // fixed bytes/3.5 guess that overshoots on tool-heavy threads
-        // (which used to fire compaction with ~60k+ headroom to spare).
-        const int est = static_cast<int>(
-            cmd::estimate_wire_tokens(m.d.current) * m.s.est_calibration);
-        if (threshold > 0 && std::max(m.s.tokens_in, est) > threshold) {
+    if (due_for_compaction(m)) {
+        {
             // Dispatch CompactContext as an async Msg so it goes
             // through the same reducer arm /compact uses; that arm
             // is the single source of truth for compaction kickoff

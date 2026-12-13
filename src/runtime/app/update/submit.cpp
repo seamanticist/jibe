@@ -977,6 +977,9 @@ commit_provider_switch(Model& m, std::string_view spec,
     //     whatever the recall/default was."
     std::string next{desired_model};
     if (next.empty()) next = model_for_provider(m.d.persisted, spec_s);
+    // The thread may no longer fit the new provider's window; ModelsLoaded
+    // checks once the catalog says what that window is.
+    if (m.s.window_before_switch == 0) m.s.window_before_switch = m.s.context_max;
     if (!next.empty()) {
         m.d.model_id    = ModelId{next};
         m.s.context_max = resolved_context_max(m, detail::active_provider_id(m));

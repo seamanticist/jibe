@@ -377,6 +377,46 @@ TEST_CASE("compaction: auto_compact off keeps a full thread from compacting") {
     CHECK(std::ranges::any_of(rows, [](const auto& r) { return r.primary == "Auto-compact"; }));
 }
 
+TEST_CASE("compaction: a window that shrinks under the thread compacts at once") {
+    install_stub_deps();
+    // Switching from a 1M model to a 200k one with 300k live: without this the
+    // next request drops the oldest turns to fit and only its end compacts.
+    auto thread_of = [](int prompt_tokens) {
+        Model m;
+        Message u; u.role = Role::User; u.text = "hi";
+        m.d.current.messages.push_back(u);
+        m.d.current.messages.push_back(measured_turn(prompt_tokens, 0));
+        m.s.tokens_in = prompt_tokens;
+        m.s.context_max = 200000;   // after the switch
+        m.s.phase = phase::Idle{};
+        return m;
+    };
+    auto asks = [](const Cmd& c) {
+        bool asked = false;
+        agtest::fx::for_each(c, [&](const auto& e) {
+            if constexpr (requires { e.msg; }) {
+                if constexpr (std::same_as<std::remove_cvref_t<decltype(e.msg)>, Msg>)
+                    if (const auto* meta = std::get_if<msg::MetaMsg>(&e.msg))
+                        if (std::holds_alternative<CompactContext>(*meta)) asked = true;
+            }
+        });
+        return asked;
+    };
+
+    Model big = thread_of(300000);
+    CHECK(asks(app::detail::compact_if_window_shrank(big, 1000000)));
+    // The window grew, or did not change: nothing to do now.
+    CHECK_FALSE(asks(app::detail::compact_if_window_shrank(big, 100000)));
+    CHECK_FALSE(asks(app::detail::compact_if_window_shrank(big, 200000)));
+    // Still fits under the new trigger (180k on a 200k window).
+    Model small = thread_of(120000);
+    CHECK_FALSE(asks(app::detail::compact_if_window_shrank(small, 1000000)));
+    // Auto-compaction off: the user compacts by hand.
+    Model off = thread_of(300000);
+    off.d.persisted.auto_compact = false;
+    CHECK_FALSE(asks(app::detail::compact_if_window_shrank(off, 1000000)));
+}
+
 TEST_CASE("window: the ollama row clamps to num_ctx only on a real Ollama (#73)") {
     install_stub_deps();
     namespace oai = provider::openai;

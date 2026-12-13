@@ -10,6 +10,7 @@
 #include "agentty/util/dbglog.hpp"
 
 #include <maya/runtime.hpp>
+#include <algorithm>
 #include <cstdint>
 #include <filesystem>
 #include <string>
@@ -137,6 +138,40 @@ Inputs gather(Io io, SectionSet on) {
         in.learned_project = learned_of(tools::memory::load_recent_project());
     }
     if (on.has(S::Skills)) in.skills = tools::skills::catalog_block(io);
+    return in;
+}
+
+Inputs gather_pinned(Io io, SectionSet on, std::string_view pin_key) {
+    if (pin_key.empty()) return gather(io, on);
+    struct Pinned {
+        SectionSet    on;
+        Inputs        in;
+        std::uint64_t seq = 0;   // newer = larger; the oldest goes first
+    };
+    using Pins = std::unordered_map<std::string, Pinned>;
+    static maya::snapshot<Pins> pins;
+
+    std::string key{pin_key};
+    {
+        const auto p = pins.load();
+        if (auto it = p->find(key); it != p->end() && it->second.on == on) return it->second.in;
+    }
+    Inputs in = gather(io, on);
+    (void)pins.update([](const Pins& old, const std::string& k, const Pinned& e) {
+        Pins p = old;
+        std::uint64_t newest = 0;
+        for (const auto& [_, v] : p) newest = std::max(newest, v.seq);
+        auto& slot = p[k];
+        slot = e;
+        slot.seq = newest + 1;
+        while (p.size() > kMaxPinned) {
+            auto oldest = p.begin();
+            for (auto it = p.begin(); it != p.end(); ++it)
+                if (it->second.seq < oldest->second.seq) oldest = it;
+            p.erase(oldest);
+        }
+        return p;
+    }, std::move(key), Pinned{on, in, 0});
     return in;
 }
 
