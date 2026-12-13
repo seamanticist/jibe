@@ -1167,16 +1167,11 @@ Cmd finalize_turn(Model& m, StopReason stop_reason) {
     // so this trigger is purely a quality optimisation: summary >
     // truncation. If compaction fails (rate-limited, network drop)
     // the user still gets through their next turn via soft-trim.
-    // Threshold is StreamState::compaction_threshold() = min(95 % of the
-    // window, window - 20k). We ride DEEP on purpose: keep maximum live
-    // context and compact as rarely as possible. That's also the cheap
-    // choice — the repeated prefix is a prompt-cache HIT across turns (the
-    // 1-hour Anthropic anchor / OpenAI prompt_cache_key), so a big live
-    // prefix costs little, while each COMPACTION is expensive (summary
-    // request + cache reset on the next turn). Firing seldom (95 %, not
-    // early) minimises total token burn. The summarised slice is separately
-    // bounded in wire_messages_for_compaction so the summary request itself
-    // stays cheap even on a 1 M window.
+    // Threshold is StreamState::compaction_threshold(compact_at): by default
+    // the live context is capped at kAutoCompactCap (400k), because every
+    // request re-reads it; below that, min(95 % of the window, window - 20k).
+    // The summarised slice is bounded in wire_messages_for_compaction so the
+    // summary request itself stays cheap even on a 1 M window.
     if (m.s.is_idle()
         && !m.s.compacting
         && !m.s.autocompact_disabled
@@ -1184,7 +1179,7 @@ Cmd finalize_turn(Model& m, StopReason stop_reason) {
         && m.s.context_max > 0
         && m.ui.composer.queued.empty()
         && !m.d.current.messages.empty()) {
-        const int threshold = m.s.compaction_threshold();
+        const int threshold = m.s.compaction_threshold(m.d.persisted.compact_at);
         // Calibrate the raw byte-estimate against the live correction
         // factor learned from prior turns' real token counts, so the
         // proactive trigger tracks the actual tokenizer instead of a

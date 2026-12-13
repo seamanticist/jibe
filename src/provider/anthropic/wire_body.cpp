@@ -279,7 +279,7 @@ void write_tool_result_block(std::string& out, const ToolUse& tc,
     // this tool finished." Empty Done output stays as the historical
     // "(no output)" placeholder (not an error) for tools that
     // legitimately produced nothing.
-    auto raw_output = tc.output();
+    const std::string raw_output = wire::wire_output(tc);
     const bool non_terminal = !tc.is_terminal();
     const bool is_error = non_terminal || tc.is_failed() || tc.is_rejected();
     if (non_terminal) {

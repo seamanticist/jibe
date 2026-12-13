@@ -179,13 +179,14 @@ json build_input(const provider::Request& req, std::string_view site) {
                 // ones keep the full budget.
                 const int recency_rank = plan.rank_of(tc);
                 const bool is_error = tc.is_failed() || tc.is_rejected();
+                const std::string raw = wire::wire_output(tc);
                 std::string out = [&] {
                     if (!is_error)
                         if (auto s = wire::render_superseded(
-                                superseded, tc, tc.output(), recency_rank))
+                                superseded, tc, raw, recency_rank))
                             return std::move(*s);
                     return wire::cap_tool_result_aged(
-                        tc.output(), recency_rank, is_error);
+                        raw, recency_rank, is_error);
                 }();
                 // Vision tool_result: when the tool surfaced images (read on an
                 // image file), the Responses API accepts `output` as an ARRAY

@@ -114,6 +114,14 @@ std::vector<Item> general(const Model& m) {
         out.push_back(std::move(i));
     }
     {
+        Item i;
+        i.primary   = "Compact at";
+        i.secondary = StreamState::compact_at_label(m.d.persisted.compact_at);
+        i.hint      = "Enter: cycle";
+        i.action    = Action::CycleCompactAt;
+        out.push_back(std::move(i));
+    }
+    {
         // #59. Off by default: it changes what lands in your repo.
         Item i;
         i.primary   = "Credit the model in commits";

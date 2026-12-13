@@ -1213,7 +1213,7 @@ json build_messages(const std::vector<Message>& msgs, bool json_protocol) {
                 arr.push_back({{"role", "assistant"},
                                {"content", scrub_utf8(obj.dump())}});
                 // Result as a USER turn the model was taught to read next.
-                std::string out = tc.output();
+                std::string out = wire::wire_output(tc);
                 bool is_error = !tc.is_terminal() || tc.is_failed() || tc.is_rejected();
                 if (out.empty()) {
                     if (tc.is_rejected())       out = "(rejected by user)";
@@ -1262,7 +1262,7 @@ json build_messages(const std::vector<Message>& msgs, bool json_protocol) {
         if (has_tools) {
             for (const auto& tc : m.tool_calls) {
                 const int recency_rank = plan.rank_of(tc);
-                std::string out = tc.output();
+                std::string out = wire::wire_output(tc);
                 bool is_error = !tc.is_terminal() || tc.is_failed() || tc.is_rejected();
                 if (out.empty()) {
                     if (tc.is_rejected())       out = "(rejected by user)";

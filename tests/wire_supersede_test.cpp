@@ -551,3 +551,53 @@ TEST_CASE("supersede: the pointer text promises only what is true") {
     CHECK(p.find("edited") == std::string_view::npos);
     CHECK(p.find("later read") != std::string_view::npos);
 }
+
+namespace {
+std::string edit_result(const char* strategy, bool warn) {
+    std::string s =
+        "Edited /w/x.cpp (1+ 2- at line 11):\n\n```diff\n"
+        "--- a//w/x.cpp\n+++ b//w/x.cpp\n@@ -9,6 +9,5 @@\n"
+        " ctx_before_1\n ctx_before_2\n-OLD_LINE_A\n-OLD_LINE_B\n+NEW_LINE\n"
+        " ctx_after_1\n```\n\nMatch:\n  edits[0]: ";
+    s += strategy;
+    s += " at L11-L12";
+    if (warn) s += "\n\xe2\x9a\xa0 edit 0 matched fuzzily (ws) at L11-L12 \xe2\x80\x94 verify the diff";
+    return s;
+}
+ToolUse edit_done(std::string out) {
+    ToolUse tc;
+    tc.id = ToolCallId{"e1"};
+    tc.name = ToolName{"edit"};
+    tc.args = {{"path", "x.cpp"}};
+    tc.status = ToolUse::Done{{}, {}, std::move(out)};
+    return tc;
+}
+}  // namespace
+
+TEST_CASE("edit echo: an exact edit's changed lines are not sent twice") {
+    const std::string w = wire::wire_output(edit_done(edit_result("exact", false)));
+    CHECK(w.find("OLD_LINE_A") == std::string::npos);   // in the call's old_text already
+    CHECK(w.find("NEW_LINE") == std::string::npos);     // in the call's new_text already
+    CHECK(w.find(wire::kEditEchoMarker) != std::string::npos);
+    // Everything the model can't derive stays: header, hunk, context, match.
+    CHECK(w.starts_with("Edited /w/x.cpp (1+ 2- at line 11):"));
+    CHECK(w.find("@@ -9,6 +9,5 @@") != std::string::npos);
+    CHECK(w.find(" ctx_before_2\n" + std::string{wire::kEditEchoMarker} + "\n ctx_after_1")
+          != std::string::npos);
+    CHECK(w.find("edits[0]: exact at L11-L12") != std::string::npos);
+    // One marker per run of changed lines, not per line.
+    CHECK(w.find(wire::kEditEchoMarker) == w.rfind(wire::kEditEchoMarker));
+    // The transcript (what the TUI card draws) keeps the full diff.
+    CHECK(edit_done(edit_result("exact", false)).output().find("OLD_LINE_A") != std::string::npos);
+}
+
+TEST_CASE("edit echo: a fuzzy or unknown match keeps the whole diff") {
+    for (const auto& out : {edit_result("fuzzy(ws)", true), edit_result("fuzzy(ws)", false),
+                            std::string{"Edited x (1+ 1-):\n\n```diff\n-a\n+b\n```"}}) {
+        CHECK(wire::wire_output(edit_done(out)) == out);
+    }
+    // Not an edit: untouched.
+    ToolUse r = edit_done(edit_result("exact", false));
+    r.name = ToolName{"read"};
+    CHECK(wire::wire_output(r) == r.output());
+}

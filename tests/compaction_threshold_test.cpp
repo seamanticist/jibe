@@ -2,19 +2,19 @@
 //
 // compaction_threshold_test.cpp — the auto-compaction trigger math.
 //
-// StreamState::compaction_threshold() turns the model's context window into
-// the token count at which background compaction fires. The design: ride
-// DEEP (kSoftFillPct = 95%) so we keep maximum live context and compact as
-// rarely as possible — each compaction is the expensive event (it runs a
-// summary request AND resets the prompt cache), so firing seldom is what
-// keeps total token burn low. The only clamp is an output-headroom FLOOR
-// (kMinOutputHeadroom) so the next turn's reply always has room.
+// StreamState::compaction_threshold(compact_at) turns the model's context
+// window into the token count at which background compaction fires.
+// Every request re-reads the live context, so by default it is capped at
+// kAutoCompactCap (400k); below that, 95% of the window with an
+// output-headroom floor (kMinOutputHeadroom) so the reply always has room.
 //
 // Invariants locked here:
-//   • threshold = min(95% of window, window - 20k);
-//   • a 200k window fires at 190k, a 1M window at 950k (deep — not early);
+//   • auto: min(95% of window, window - 20k, 400k);
+//   • a 200k window fires at 180k, a 1M window at 400k;
+//   • "near the window" (-1) keeps the old 95% rule (1M → 950k);
+//   • a set value N fires at N, never past the window rule;
 //   • the output-headroom floor is never violated;
-//   • bigger window ⇒ higher (never earlier) absolute trigger;
+//   • bigger window ⇒ never an earlier absolute trigger;
 //   • 0 means "window unknown, never fire".
 
 #include "agtest.hpp"
@@ -27,10 +27,10 @@ using agentty::StreamState;
 
 namespace {
 
-int threshold_for(int context_max) {
+int threshold_for(int context_max, int compact_at = 0) {
     StreamState s;
     s.context_max = context_max;
-    return s.compaction_threshold();
+    return s.compaction_threshold(compact_at);
 }
 
 } // namespace
@@ -47,26 +47,33 @@ TEST_CASE("compaction threshold") {
         std::puts("threshold: 200k window fires at 180k (headroom-floor bound)");
     }
 
-    // ── 400k window: 95% = 380k, reserve = 380k → 380k ───────────────────
+    // ── 400k window: 95% = 380k, reserve = 380k → 380k (under the cap) ──
     {
         // 95% of 400k = 380000; window - 20k = 380000; min = 380000.
         assert(threshold_for(400000) == 380000);
         std::puts("threshold: 400k window fires at 380k (95%)");
     }
 
-    // ── 1M window: rides DEEP to 950k, NOT compacting early ──────────────
+    // ── 1M window: auto caps the live context at 400k ───────────────────────
     {
-        // 95% of 1M = 950000; window - 20k = 980000; min = 950000.
-        assert(threshold_for(1000000) == 950000);
-        // Sanity: this is deep — well past halfway, near the ceiling.
-        assert(threshold_for(1000000) > 900000);
-        std::puts("threshold: 1M window rides deep to 950k (95%)");
+        assert(threshold_for(1000000) == StreamState::kAutoCompactCap);
+        assert(threshold_for(2000000) == StreamState::kAutoCompactCap);
+        // "near the window" keeps the old deep rule.
+        assert(threshold_for(1000000, StreamState::kCompactNearWindow) == 950000);
+        assert(threshold_for(2000000, StreamState::kCompactNearWindow) == 1900000);
+        // A set value fires there, but never past the window rule.
+        assert(threshold_for(1000000, 300000) == 300000);
+        assert(threshold_for(200000, 600000) == 180000);
+        std::puts("threshold: 1M auto caps at 400k; near-window and set values honoured");
     }
 
-    // ── 2M window: 95% = 1.9M ────────────────────────────────────────────
+    // ── the setting cycles through every value and back to auto ──────────
     {
-        assert(threshold_for(2000000) == 1900000);
-        std::puts("threshold: 2M window fires at 1.9M (95%)");
+        int v = 0, steps = 0;
+        do { v = StreamState::next_compact_at(v); ++steps; } while (v != 0 && steps < 10);
+        assert(v == 0 && steps == 5);
+        assert(StreamState::next_compact_at(123456) == 0);   // hand-set → auto
+        std::puts("threshold: Compact at cycles auto → 200k → 300k → 600k → near → auto");
     }
 
     // ── output-headroom floor is always respected ────────────────────────

@@ -201,11 +201,13 @@ above). None of these is fixed yet.
 
 | What | Share | Why it breaks the cache or costs | Proposed fix |
 |---|---|---|---|
-| **Very large live contexts** | 12% of usage above 350k, 20% above 200k | Even with a perfect cache, every request reads the whole history at 0.1×. At 800k tokens that is 80k token-equivalents per request. Auto-compaction only runs at 95% of the window. | Make the compaction point a setting, e.g. 300–400k on 1M-token models. Its one-off summary costs less than a few hundred reads of the extra history. |
-| **Idle gaps of 5–60 minutes** | 3.6% | The newest-message breakpoint lasts 5 minutes. After a longer pause, only the anchor (up to 20 messages back) still hits. | Give the newest message the 1-hour lifetime too. The extra cost is 0.75× on the newly written part of each request, which is small. A miss re-caches up to 20 messages. Likely a clear win; measure with the probe first. |
+| **Very large live contexts** | 12% of usage above 350k, 20% above 200k | Even with a perfect cache, every request reads the whole history at 0.1×. At 800k tokens that is 80k token-equivalents per request. Auto-compaction used to run only at 95% of the window. | **Done:** auto-compaction now caps the live context at 400k (`StreamState::kAutoCompactCap`; Settings → Compact at: auto / 200k / 300k / 600k / near the window). Per request, compacting at T costs about 0.05·(S+T) + g·C/(T−S): about 52k token-equivalents at 950k, 25k at 400k and 18k at 200k. 400k rather than the ~200k optimum keeps compactions a few messages apart. |
+| **Idle gaps of 5–60 minutes** | 3.6% | The newest-message breakpoint lasts 5 minutes. After a longer pause, only the anchor (up to 20 messages back) still hits. | **Measured, not done:** a 1-hour lifetime on the newest message would save 3.8% on pauses but cost 2.6% on every request's newly written part. That nets about 1%, and less once the re-cache bug is gone, because then every request has a newly written part. |
 | **Memory and instruction files change mid-thread** | 1.0% (all whole-prompt re-caches together) | Learned memory, CLAUDE.md / AGENTS.md and the skills list are re-read every request and sit in the system prompt. A `remember` call, or an edit to AGENTS.md (including by another agentty session), re-caches the **entire** conversation. Rare, but each one is very expensive. | Fix the system prompt when a thread starts. Changes reach the model as a short note on the next user message ("memory updated: …"), and are folded into the system prompt at the next compaction. |
 | **Switching model or thinking settings** | not measured (this user never switched) | The cache belongs to one model. Anthropic also documents that changing thinking settings invalidates cached messages. Smart Mode routing to another model starts cold, and changing effort per turn may do the same (unverified for the `effort` parameter). | Keep one model per thread, and route other work to subagents, which have their own small contexts. Check effort changes with the probe before using them to save money. |
 | **Providers without `defer_loading`** | not measured | Loading a tool through `tool_search` adds it to the tool list, which is the start of the prompt. | Load tools in batches. A stable order is already in place. |
+| **Edit results repeat the call** | 7.2% of tool-output bytes | An edit's diff repeats, line for line, the `old_text` / `new_text` the model just sent, which are already in the request. | **Done:** for an edit whose every hunk matched exactly (91% of edits), the copy sent to the model folds those lines into one marker (`wire::compact_edit_echo`). Context lines, line numbers and the match report stay; fuzzy matches keep the full diff; the TUI card is unchanged. |
+| **The main thread rarely delegates** | not measured | 52 `task` calls in two weeks; a typical message takes 17 requests (one in ten over 100), each re-reading the whole context. Read-only subagents already run one tier down (Sonnet under Opus), deliberately not Haiku. | Open: prompt the main model to hand broad reading to an explorer, and measure answer quality before making it the default. |
 
 ## What you can do today
 
@@ -214,8 +216,9 @@ above). None of these is fixed yet.
 - **Avoid changing memory mid-task** in a long thread. It is rare (about 1%
   of usage here), but each `remember`, or edit to AGENTS.md / CLAUDE.md,
   re-caches the whole conversation.
-- **Compact at milestones** with `/compact` instead of waiting for 95% of a
-  1M window. Shorter histories are cheaper to read on every request.
+- **Compact at milestones** with `/compact`. Auto-compaction now keeps the
+  live context under 400k (Settings → Compact at), but a task boundary is a
+  better moment than a token count.
 - **Stay on one model per thread.** Use subagents (`task`) for broad reading
   and searching: their context is small and is thrown away when they finish.
 - **Check your own numbers:**

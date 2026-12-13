@@ -238,6 +238,14 @@ Cmd meta_update(Model& m, msg::MetaMsg mm) {
             return Cmd::batch(std::move(save), std::move(cmd));
         },
 
+        [&](CycleCompactAt) -> Cmd {
+            m.d.persisted.compact_at = StreamState::next_compact_at(m.d.persisted.compact_at);
+            auto save = save_record(m);
+            auto cmd = set_status_toast(m, "compact: "
+                + StreamState::compact_at_label(m.d.persisted.compact_at));
+            return Cmd::batch(std::move(save), std::move(cmd));
+        },
+
         [&](ToggleCommitAttribution) -> Cmd {
             m.d.persisted.commit_attribution = !m.d.persisted.commit_attribution;
             auto save = save_record(m);

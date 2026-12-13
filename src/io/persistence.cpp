@@ -3437,6 +3437,11 @@ store::Settings load_settings_from_disk() {
         s.show_reasoning     = j.value("show_reasoning", false);
         s.auto_title         = j.value("auto_title", true);
         s.auto_compact       = j.value("auto_compact", true);
+        // -1 (near the window) or a token count; anything else is "auto".
+        if (const auto it = j.find("compact_at"); it != j.end() && it->is_number_integer()) {
+            const auto v = it->get<long long>();
+            if (v == -1 || (v >= 50000 && v <= 10000000)) s.compact_at = static_cast<int>(v);
+        }
         s.commit_attribution = j.value("commit_attribution", false);
         s.keep_retrying      = j.value("keep_retrying", false);
         s.questions          = j.value("questions", true);
@@ -3825,9 +3830,9 @@ namespace {
 //
 // tests/settings_merge_test.cpp checks that the writer emits nothing
 // outside this list, so a new setting can't silently become "unknown".
-constexpr std::array<std::string_view, 33> kSettingsKeys{
+constexpr std::array<std::string_view, 34> kSettingsKeys{
     "always_allow_tools", "auto_compact", "auto_title", "commit_attribution",
-    "context_overrides", "effort", "entitlements", "favorite_models",
+    "compact_at", "context_overrides", "effort", "entitlements", "favorite_models",
     "keep_retrying", "learned_effort_sets", "model_id", "paste", "prefill", "probe_hosts",
     "profile", "provider", "provider_keys", "provider_models", "questions", "rag",
     "reasoning_echo", "reasoning_effort_overrides", "recent_models",
@@ -3956,6 +3961,7 @@ json settings_document(const store::Settings& s) {
     // Only persisted when turned OFF (default is on).
     if (!s.auto_title)        j["auto_title"] = false;
     if (!s.auto_compact)      j["auto_compact"] = false;
+    if (s.compact_at != 0)    j["compact_at"] = s.compact_at;
     if (s.commit_attribution) j["commit_attribution"] = true;
     if (s.keep_retrying)      j["keep_retrying"] = true;
     if (!s.questions)         j["questions"] = false;

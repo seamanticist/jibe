@@ -1643,7 +1643,7 @@ void feed_sse(StreamCtx& ctx, const char* data, size_t len) {
         if (has_tools) {
             for (const auto& tc : m.tool_calls) {
                 const int recency_rank = plan.rank_of(tc);
-                std::string out = tc.output();
+                std::string out = wire::wire_output(tc);
                 bool is_error = !tc.is_terminal() || tc.is_failed() || tc.is_rejected();
                 if (out.empty()) {
                     if (tc.is_rejected())       out = "(rejected by user)";
@@ -2184,7 +2184,7 @@ json build_messages(const Thread& t, std::uint8_t reasoning_echo) {
                 // Send whatever output we have; non-terminal calls (rare on
                 // the OpenAI path) still need a paired tool message or the
                 // next request 400s on an unanswered tool_call_id.
-                std::string out = tc.output();
+                std::string out = wire::wire_output(tc);
                 bool is_error = !tc.is_terminal() || tc.is_failed() || tc.is_rejected();
                 if (out.empty()) {
                     if (tc.is_rejected())      out = "(rejected by user)";
