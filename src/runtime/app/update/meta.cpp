@@ -21,6 +21,7 @@
 #include "agentty/provider/ollama/transport.hpp"  // effective_num_ctx
 #include "agentty/provider/openai/transport.hpp"  // endpoint_speaks_native_cached
 #include "agentty/runtime/composer_attachment.hpp"
+#include "agentty/runtime/compact_label.hpp"   // Compact at toast
 #include "agentty/runtime/mem.hpp"
 #include "agentty/runtime/panel/settings/items.hpp"      // ascend(): revalidate a restored list
 #include "agentty/runtime/settings_registry.hpp"   // tuning row write-back
@@ -242,7 +243,7 @@ Cmd meta_update(Model& m, msg::MetaMsg mm) {
             m.d.persisted.compact_at = StreamState::next_compact_at(m.d.persisted.compact_at);
             auto save = save_record(m);
             auto cmd = set_status_toast(m, "compact: "
-                + StreamState::compact_at_label(m.d.persisted.compact_at));
+                + compact_at_status(m.s, m.d.persisted.compact_at));
             return Cmd::batch(std::move(save), std::move(cmd));
         },
 

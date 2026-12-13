@@ -20,8 +20,10 @@
 #include "agtest.hpp"
 
 #include "agentty/domain/session.hpp"
+#include "agentty/runtime/compact_label.hpp"
 
 #include <cassert>
+#include <string>
 
 using agentty::StreamState;
 
@@ -103,6 +105,32 @@ TEST_CASE("compaction threshold") {
         assert(threshold_for(0) == 0);
         assert(threshold_for(-5) == 0);
         std::puts("threshold: unknown/zero window never triggers");
+    }
+
+    // ── the Settings label names where it fires on THIS window ───────────
+    {
+        using agentty::compact_at_status;
+        using agentty::token_count_short;
+        assert(token_count_short(128000) == "128k");
+        assert(token_count_short(1000000) == "1M");
+        assert(token_count_short(1048576) == "1.05M");
+        assert(token_count_short(1500000) == "1.5M");
+        auto label = [](int window, int compact_at) {
+            StreamState s;
+            s.context_max = window;
+            return compact_at_status(s, compact_at);
+        };
+        assert(label(1000000, 0) == "auto \xc2\xb7 at 400k (this model's window is 1M)");
+        assert(label(200000, 0)
+               == "auto \xc2\xb7 at 180k, near this model's 200k window (set to 400k)");
+        assert(label(1000000, 300000) == "at 300k (this model's window is 1M)");
+        assert(label(200000, 600000)
+               == "at 180k, near this model's 200k window (set to 600k)");
+        assert(label(1000000, StreamState::kCompactNearWindow)
+               == "near the window \xc2\xb7 at 950k of 1M, every request re-reads it all");
+        // Window not known yet: the static rule.
+        assert(label(0, 0) == StreamState::compact_at_label(0));
+        std::puts("threshold: Compact at label follows the current window");
     }
 
     // ── idle cache-lapse pre-compaction ──────────────────────────────────

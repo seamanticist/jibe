@@ -77,7 +77,7 @@ In plain files under `~/.agentty/threads/`: one append-only `.jsonl` log per thr
 
 agentty summarizes it automatically, or you can fork it.
 
-- **Auto-compact**: as a thread nears the limit, agentty summarizes older turns on a cheap model and keeps going in the same thread. Some detail is lost.
+- **Auto-compact**: as a thread nears the limit, agentty summarizes older turns on a cheap model and keeps going in the same thread. Some detail is lost. Settings → **Compact at** sets where: *auto* fires at 400K tokens, or near the window when the model's window is smaller (a 200K model compacts at 180K). The row shows the point it fires at for the model you're on.
 - **[Fork](/docs/fork)** ([[Ctrl+K]] → *Fork thread*): starts a fresh thread with almost no context. The full old transcript is saved to disk, and the model can read it when needed.
 
 To stop auto-compaction, turn off Settings → **Auto-compact** (or set `"auto_compact": false` in `settings.json`). Then only `/compact` summarizes. Requests are still trimmed to fit the window, so the oldest turns drop out of what the model sees instead of failing.

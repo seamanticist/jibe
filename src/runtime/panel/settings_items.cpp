@@ -18,6 +18,7 @@
 #include "agentty/prefill/policy.hpp"   // prefill_pin, effective_prefill
 
 #include "agentty/runtime/fuzzy.hpp"      // settings search scoring
+#include "agentty/runtime/compact_label.hpp"
 
 #include <algorithm>
 #include <climits>
@@ -116,7 +117,7 @@ std::vector<Item> general(const Model& m) {
     {
         Item i;
         i.primary   = "Compact at";
-        i.secondary = StreamState::compact_at_label(m.d.persisted.compact_at);
+        i.secondary = compact_at_status(m.s, m.d.persisted.compact_at);
         i.hint      = "Enter: cycle";
         i.action    = Action::CycleCompactAt;
         out.push_back(std::move(i));
