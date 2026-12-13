@@ -54,7 +54,7 @@ Every shell and build command runs in a sandbox the operating system enforces, s
 ### Lower background cost
 
 - **Compaction** (the summary made when a long thread nears the context limit) runs on the **cheapest capable model on your provider**, not the model you're chatting with.
-- **The compaction trigger** follows the model's real window (75/90/95%, set with the *Compaction depth* command), so a big-window model goes much further before summarising.
+- **The compaction trigger** is 200K tokens by default, or near the window on a smaller model (Settings → *Compact at*). Every request re-reads the whole live context, so a 1M window riding to 950K paid for that size on every turn; a 1M window is still there when one task needs it.
 - **Read-only subagents** (`explorer`, `reviewer`) also go to a cheaper model by default.
 - **1M context** is a model variant you pick on purpose in the picker, never a silent upgrade.
 

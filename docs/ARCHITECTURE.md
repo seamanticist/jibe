@@ -341,21 +341,26 @@ A long thread eventually has to be summarized so it fits the model's context
 window. Two things make this cheap AND rarely-needed instead of a recurring
 tax:
 
-- **The trigger rides DEEP — 95 % of the window — and compaction is the
-  expensive event, so we fire seldom.** `StreamState::compaction_threshold()`
-  (`domain/session.hpp`) fires at `min(kSoftFillPct% of context_max,
-  context_max - kMinOutputHeadroom)` = `min(95 %, window - 20K)`. A 200K
-  window fires at 180K (the 20K reply floor binds); a 1M window rides all the
-  way to **950K**. Counter-intuitively this is also the *cheapest* policy:
-  the repeated conversation prefix is a prompt-cache HIT across turns (the
-  1-hour Anthropic anchor breakpoint in `wire_body.cpp`, the pinned OpenAI
-  `prompt_cache_key`), so a large live prefix costs ~10 % of fresh input per
-  turn — while each **compaction** runs a summary request AND resets the
-  cache (the next turn is a full miss). Firing at 95 % instead of early means
-  ~4× fewer of those expensive events on a big window → lower total token
-  burn. There is **no user knob** (the old *Compaction depth* command is
-  gone); the policy is chosen to give maximum context and minimum burn
-  automatically.
+- **The trigger is a fixed size, not a share of the window.**
+  `StreamState::compaction_threshold(compact_at)` (`domain/session.hpp`)
+  fires at `min(95 % of window, window - 20K, cap)`, where the cap is
+  `kAutoCompactCap` (200K) unless Settings → *Compact at* says 300K / 400K /
+  600K / near the window. A 128K window fires at 108K, a 200K window at 180K,
+  a 1M window at 200K. The cap is absolute because both of its reasons are:
+  every request re-reads the whole live context (at 0.1× from the prompt
+  cache, and in full on any cache miss), and recall degrades with absolute
+  size, not with how full the window is. Riding a 1M window to 950K cost
+  about three times as much per request as compacting at 200K; a compaction
+  leaves ~32K, so at 200K they still land many turns apart. It fires only at
+  the end of a turn (`finalize_turn` → `due_for_compaction`), never mid-task.
+  Switching to a model whose window no longer fits the thread compacts at
+  once (`compact_if_window_shrank`) instead of the next request dropping the
+  oldest turns. The Settings row names the point it fires at for the model
+  in use (`runtime/compact_label.hpp`).
+- **The system prompt holds still between compactions.** Memory and the
+  instruction files sit in the system prompt, which providers cache before
+  the messages, so a change there re-billed the whole conversation.
+  `prefill::gather_pinned` reads them once per thread + compaction count.
 - **The summarised slice is bounded** so the summary request stays cheap even
   on a huge window. `wire_messages_for_compaction` (`cmd_factory.cpp`) hands
   the summariser the smaller of ~65 % of the window and `kCompactionSliceCap`

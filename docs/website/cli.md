@@ -165,7 +165,6 @@ Type `/` at the start of the composer to get a menu of everything you can run by
 |---|---|
 | New thread | Start a fresh conversation. |
 | Compact context | Replace the history with a structured summary to free up the context window. It runs on the cheapest capable model of the active provider, so it costs a fraction of a normal turn. |
-| Compaction depth | Set how full the context window gets before agentty compacts in the background: 75% Aggressive → 90% Balanced → 95% Deep. Higher values help on a 1M-context model (see [Providers](/docs/providers#1m-context-models)). Kept across restarts. |
 | Review changes | Open the diff review pane (also `^R`). |
 | Accept all / Reject all changes | Apply or discard every pending hunk. |
 | Rewind to checkpoint | Go back to an earlier turn's worktree snapshot through a diff-preview picker. Needs a git repo and an idle session. See [Checkpoints](/docs/threads#checkpoints-rewind). |

@@ -1498,8 +1498,8 @@ provider::StreamResult run_one_completion(Thread& thread,
         route_provider.clear();
     }
     // A subagent NEVER needs the 1M/2M extended-context window: it does a
-    // bounded burst (8k output, tool results capped to 8 KiB, up to 24 turns)
-    // that comfortably fits the base 200K window. Carrying the parent's
+    // bounded job (up to 64-80 turns, see kMaxTurnsReadOnly/kMaxTurnsWrite)
+    // that normally fits the base 200K window. Carrying the parent's
     // picker-only `[1m]`/`[2m]` marker here would make the transport send the
     // entitlement-gated `context-1m-2025-08-07` beta, which 400s with
     // "long context beta is not yet available for this ..." on accounts

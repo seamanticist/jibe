@@ -101,6 +101,10 @@ JSON configs are copied as they are. Codex's TOML is translated field by field: 
 
 Moving from Codex or Claude Code for good? [Switching](/docs/switching) covers bringing over your conversations and instructions too.
 
+## When a server doesn't connect
+
+Settings → **Plugins** shows each server's state. A server that failed to connect shows the reason on its row, such as the HTTP status and the server's own message, or a refused connection. Servers built on the Python MCP SDK (including `mcp-proxy`) work over plain `http://` on localhost; agentty falls back to the older handshake when a server rejects the newest protocol version.
+
 ## Authorizing an OAuth-gated server
 
 Some hosted MCP servers need OAuth (MCP spec **2026-07-28** authorization). If you haven't logged in, a call to one returns a clear error instead of hanging. Log in once:
@@ -183,7 +187,7 @@ To use it from a client that reads a JSON config (Claude Desktop shown here):
 What it serves:
 
 - The same native tools the TUI uses: file `read`/`write`/`edit`/`move`/`remove`, shell `bash`, long-running `process_*` sessions, focused `test`, code search (`grep`/`glob`/`find_definition`/`search_structural`/`repo_map`), web fetch/search, diagnostics, and the `git_*` tools including `git_show` and `git_blame`.
-- File tools stay inside the workspace, and shell/process calls run in the OS sandbox, the same as in the TUI.
+- File tools stay inside the workspace (plus your Sandbox *Also readable* / *Also writable* paths), and shell/process calls run in the OS sandbox, the same as in the TUI.
 - **Native tools only.** It never passes on your external MCP servers. That avoids leaking credentials and avoids MCP proxy loops.
 - A native tool you switched off for agentty is not served either. Today that means `web_search` when `Ctrl+K → Settings → Web Search` (or `AGENTTY_WEB_SEARCH`) is `off`. The setting is read at startup, so restart `mcp-serve` after changing it.
 

@@ -244,7 +244,9 @@ agentty --provider https://router.requesty.ai/v1 -k <key> -m openai/gpt-4o-mini
 
 Signed in with Claude Pro/Max OAuth, the model picker shows a **"(1M context)"** row under each Sonnet, Opus and Haiku 4+ model, for example `Claude Opus 4.8` then `Claude Opus 4.8 (1M context)`.
 
-Picking the 1M row raises the context window agentty tracks for that model from 200K to 1M tokens. The status bar's context gauge and auto-compaction both use the larger limit, so a long session can grow much further before agentty summarises it. agentty sends Anthropic's extended-context beta for you; nothing else changes.
+Picking the 1M row raises the context window agentty tracks for that model from 200K to 1M tokens, and the status bar's context gauge uses the larger limit. agentty sends Anthropic's extended-context beta for you; nothing else changes.
+
+Auto-compaction still fires at 200K by default, because every request re-reads the whole live context: riding a 1M window to the top costs several times more per turn. To let a thread grow further, raise Settings → **Compact at** (300K, 400K, 600K, or near the window).
 
 The 1M row is not offered with a raw API key. The beta depends on account tier, and a lower tier rejects requests over 200K with a 400.
 
