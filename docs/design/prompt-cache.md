@@ -196,23 +196,24 @@ writes in `scripts/usage_audit.py`, and as breaks in `wire_cache_probe`.
 
 ## Still open
 
-Ranked by likely cost. None of these is fixed yet.
+Ranked by measured share of the same user's two weeks (same telemetry as
+above). None of these is fixed yet.
 
-| What | Why it breaks the cache | Proposed fix |
-|---|---|---|
-| **Memory and instruction files change mid-thread** | Learned memory, CLAUDE.md / AGENTS.md and the skills list are re-read every request and sit in the system prompt. A `remember` call, or an edit to AGENTS.md (including by another agentty session), re-caches the **entire** conversation. | Fix the system prompt when a thread starts. Changes reach the model as a short note on the next user message ("memory updated: …"), and are folded into the system prompt at the next compaction. |
-| **Idle gaps of 5–60 minutes** | The newest-message breakpoint lasts 5 minutes. After a longer pause, only the anchor (up to 20 messages back) still hits. This was 9% of the big writes. | Give the newest message the 1-hour lifetime too. The extra cost is 0.75× on the newly written part of each request, which is small. A miss re-caches up to 20 messages. Likely a clear win; measure with the probe first. |
-| **Switching model or thinking settings** | The cache belongs to one model. Anthropic also documents that changing thinking settings invalidates cached messages. Smart Mode routing to another model starts cold, and changing effort per turn may do the same (unverified for the `effort` parameter). | Keep one model per thread, and route other work to subagents, which have their own small contexts. Check effort changes with the probe before using them to save money. |
-| **Providers without `defer_loading`** | Loading a tool through `tool_search` adds it to the tool list, which is the start of the prompt. | Load tools in batches. A stable order is already in place. |
-| **Very large live contexts** | Even with a perfect cache, every request reads the whole history at 0.1×. At 800k tokens that is 80k token-equivalents per request; reads were 32% of the bill. Auto-compaction only runs at 95% of the window. | Make the compaction point a setting, e.g. 300–400k on 1M-token models. Its one-off summary costs less than a few hundred reads of the extra history. |
+| What | Share | Why it breaks the cache or costs | Proposed fix |
+|---|---|---|---|
+| **Very large live contexts** | 12% of usage above 350k, 20% above 200k | Even with a perfect cache, every request reads the whole history at 0.1×. At 800k tokens that is 80k token-equivalents per request. Auto-compaction only runs at 95% of the window. | Make the compaction point a setting, e.g. 300–400k on 1M-token models. Its one-off summary costs less than a few hundred reads of the extra history. |
+| **Idle gaps of 5–60 minutes** | 3.6% | The newest-message breakpoint lasts 5 minutes. After a longer pause, only the anchor (up to 20 messages back) still hits. | Give the newest message the 1-hour lifetime too. The extra cost is 0.75× on the newly written part of each request, which is small. A miss re-caches up to 20 messages. Likely a clear win; measure with the probe first. |
+| **Memory and instruction files change mid-thread** | 1.0% (all whole-prompt re-caches together) | Learned memory, CLAUDE.md / AGENTS.md and the skills list are re-read every request and sit in the system prompt. A `remember` call, or an edit to AGENTS.md (including by another agentty session), re-caches the **entire** conversation. Rare, but each one is very expensive. | Fix the system prompt when a thread starts. Changes reach the model as a short note on the next user message ("memory updated: …"), and are folded into the system prompt at the next compaction. |
+| **Switching model or thinking settings** | not measured (this user never switched) | The cache belongs to one model. Anthropic also documents that changing thinking settings invalidates cached messages. Smart Mode routing to another model starts cold, and changing effort per turn may do the same (unverified for the `effort` parameter). | Keep one model per thread, and route other work to subagents, which have their own small contexts. Check effort changes with the probe before using them to save money. |
+| **Providers without `defer_loading`** | not measured | Loading a tool through `tool_search` adds it to the tool list, which is the start of the prompt. | Load tools in batches. A stable order is already in place. |
 
 ## What you can do today
 
 - **Run a build with `83899b0b` or later.** Up to v0.9.75, every agentty has
   the bug.
-- **Avoid changing memory mid-task** in a long thread until the first "still
-  open" row is fixed. Every `remember` re-caches the whole conversation, and
-  so does an edit to AGENTS.md / CLAUDE.md.
+- **Avoid changing memory mid-task** in a long thread. It is rare (about 1%
+  of usage here), but each `remember`, or edit to AGENTS.md / CLAUDE.md,
+  re-caches the whole conversation.
 - **Compact at milestones** with `/compact` instead of waiting for 95% of a
   1M window. Shorter histories are cheaper to read on every request.
 - **Stay on one model per thread.** Use subagents (`task`) for broad reading
