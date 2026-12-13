@@ -1599,16 +1599,10 @@ void feed_sse(StreamCtx& ctx, const char* data, size_t len) {
 // as role:"tool" with `tool_name`.
 [[nodiscard]] json build_native_messages(const std::vector<Message>& msgs) {
     json arr = json::array();
-    // Count terminal-carrying tool results so each can be assigned a recency
-    // rank (0 = newest) for the shared age-tiered wire budget. See
-    // wire::cap_tool_result_aged — old dumps fade to a tight head+tail so a
-    // 60 KiB read from 30 calls ago stops replaying in full every turn.
-    int total_tool_results = 0;
-    for (const auto& m : msgs)
-        if (is_assistant_with_results(m))
-            total_tool_results += static_cast<int>(m.tool_calls.size());
-    int tool_results_emitted = 0;
-    const auto superseded = wire::supersede_reads(msgs);
+    // Shared rewrite policy: only results behind the settle line fade or
+    // collapse (wire::plan_results), so sent history stays byte-identical.
+    const auto plan = wire::plan_results(msgs);
+    const auto& superseded = plan.superseded;
     for (const auto& m : msgs) {
         const bool has_text  = !m.text.empty();
         const bool has_tools = is_assistant_with_results(m);
@@ -1648,8 +1642,7 @@ void feed_sse(StreamCtx& ctx, const char* data, size_t len) {
         }
         if (has_tools) {
             for (const auto& tc : m.tool_calls) {
-                const int recency_rank = total_tool_results - 1 - tool_results_emitted;
-                ++tool_results_emitted;
+                const int recency_rank = plan.rank_of(tc);
                 std::string out = tc.output();
                 bool is_error = !tc.is_terminal() || tc.is_failed() || tc.is_rejected();
                 if (out.empty()) {
@@ -2065,17 +2058,11 @@ json build_messages(const Thread& t) { return build_messages(t, 0); }
 json build_messages(const Thread& t, std::uint8_t reasoning_echo) {
     const auto echo = static_cast<provider::ReasoningEcho>(reasoning_echo);
     json arr = json::array();
-    // Recency ranks for the shared age-tiered wire budget (0 = newest tool
-    // result). Same policy as Anthropic — see wire::cap_tool_result_aged.
-    int total_tool_results = 0;
-    for (const auto& m : t.messages)
-        if (is_assistant_with_results(m))
-            total_tool_results += static_cast<int>(m.tool_calls.size());
-    int tool_results_emitted = 0;
-    // Earlier reads a later read fully covers collapse to a pointer; reads a
-    // later edit made stale keep their body behind a banner — see
-    // wire::supersede_reads.
-    const auto superseded = wire::supersede_reads(t);
+    // Shared rewrite policy, same as Anthropic: only results behind the
+    // settle line fade or collapse (wire::plan_results), so sent history stays
+    // byte-identical and the provider's prefix cache holds.
+    const auto plan = wire::plan_results(t.messages);
+    const auto& superseded = plan.superseded;
     const unsigned max_side = util::wire_max_side(wire::wire_image_count(t.messages));
     for (const auto& m : t.messages) {
         const bool has_text   = !m.text.empty();
@@ -2193,8 +2180,7 @@ json build_messages(const Thread& t, std::uint8_t reasoning_echo) {
             // contiguous after the assistant call, which the API requires.
             json tool_images = json::array();
             for (const auto& tc : m.tool_calls) {
-                const int recency_rank = total_tool_results - 1 - tool_results_emitted;
-                ++tool_results_emitted;
+                const int recency_rank = plan.rank_of(tc);
                 // Send whatever output we have; non-terminal calls (rare on
                 // the OpenAI path) still need a paired tool message or the
                 // next request 400s on an unanswered tool_call_id.

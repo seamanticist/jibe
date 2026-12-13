@@ -2196,13 +2196,12 @@ TEST_CASE("test_wire_body_golden") {
     Thread t{ThreadId{"g"}, "", std::move(msgs), {}, {}};
     const std::string wire = oai::build_messages(t).dump();
 
-    CHECK(wire.find("FIRST_") == std::string::npos);      // superseded read collapsed
-    CHECK(wire.find("content was dropped to save context") != std::string::npos);  // pointer text present
+    CHECK(wire.find("FIRST_") != std::string::npos);      // nothing sent is rewritten before a settle
+    CHECK(wire.find("content was dropped to save context") == std::string::npos);
     CHECK(wire.find("SECOND_") != std::string::npos);     // live read full
 
-    // 0xa67d…: kSupersededReadPointer reworded (pointer now means only "a
-    // later read carries these lines").
-    constexpr std::uint64_t kGolden = 0xa67dc7ee4e4ce018ull;
+    // Sent history is rewritten only at settle points (wire::plan_results).
+    constexpr std::uint64_t kGolden = 0x13f453f612dc08ffull;
     const std::uint64_t got = fnv1a(wire);
     if (kGolden == 0 || got != kGolden)
         std::fprintf(stderr, "OPENAI wire golden = 0x%016llxull (len=%zu)\n",

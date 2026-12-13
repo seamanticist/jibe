@@ -302,8 +302,9 @@ TEST_CASE("tool result budget") {
     }
 
     // ── 8. Superseded read collapse: an earlier read of a file whose
-    //       contents a LATER turn re-read or edited is collapsed to a
-    //       one-line pointer NOW, not left to age-fade. ──
+    //       contents a LATER turn re-read collapses to a one-line pointer
+    //       once it is settled (wire::plan_results) -- not while the
+    //       history after it is still in the provider's cache. ──
     {
         using json = nlohmann::json;
         std::string big;
@@ -353,6 +354,22 @@ TEST_CASE("tool result budget") {
           a.tool_calls.push_back(read_tc("toolu_r_foo2", "src/foo.cpp", big));
           msgs.push_back(std::move(a)); }
 
+        // Before settling, nothing already sent changes: foo1 ships as sent.
+        {
+            Thread early{ThreadId{"t"}, "", msgs, {}, {}};
+            const std::string w = ap::messages_json_string(early);
+            check(tool_result_content(w, "toolu_r_foo1").find("FILE_HEAD_AAAA") != std::string::npos,
+                  "an unsettled read is not rewritten, so the cache holds");
+        }
+        // Then the session goes on until settling pays (several big results
+        // later): foo1 is behind the settle line now.
+        for (int i = 0; i < 12; ++i) {
+            Message a; a.role = Role::Assistant; a.text = "more";
+            const std::string id = "toolu_more_" + std::to_string(i);
+            a.tool_calls.push_back(read_tc(id.c_str(), ("src/m" + std::to_string(i) + ".cpp").c_str(), big));
+            msgs.push_back(std::move(a));
+        }
+
         Thread t{ThreadId{"t"}, "", std::move(msgs), {}, {}};
         std::string wire = ap::messages_json_string(t);
 
@@ -367,11 +384,13 @@ TEST_CASE("tool result budget") {
               "collapsed read carries the superseded pointer text");
         check(foo1.find("FILE_HEAD_AAAA") == std::string::npos,
               "collapsed read does NOT ship the original body");
-        // The never-touched-again read stays full (it's recent + unique).
-        check(bar.size() > 40 * 1024,
-              "a read whose file is never touched again stays full");
+        // The never-touched-again read is kept: settled, it fades to the
+        // tight head+tail but is never dropped.
+        check(bar.find("FILE_HEAD_AAAA") != std::string::npos
+                  && bar.find("FILE_TAIL_ZZZZ") != std::string::npos,
+              "a read whose file is never touched again keeps head and tail");
         // The most-recent read of foo is the live copy — never collapsed.
-        check(foo2.size() > 40 * 1024,
+        check(foo2.find("FILE_HEAD_AAAA") != std::string::npos,
               "the newest read of a file is never collapsed");
     }
 }

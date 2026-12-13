@@ -373,11 +373,11 @@ void write_tool_result_block(std::string& out, const ToolUse& tc,
 [[nodiscard]] std::string messages_json_string(
     const Thread& t, bool include_thinking,
     const std::optional<std::vector<std::string>>& wire_tools) {
-    // Read-collapse analysis (see wire::supersede_reads): earlier reads that a
-    // later read fully covers collapse to a pointer; reads a later edit made
-    // stale keep their body behind a banner. Deterministic, so it never
-    // churns the prompt cache.
-    const auto superseded = wire::supersede_reads(t);
+    // What may be rewritten, and how (see wire::plan_results): only results
+    // behind the settle line fade or collapse, decided over that prefix, so a
+    // sent message stays byte-identical between settles and the cache holds.
+    const auto plan = wire::plan_results(t.messages);
+    const auto& superseded = plan.superseded;
 
     // Views into `wire_tools`, which outlives this call.
     WireTools defined;
@@ -397,12 +397,6 @@ void write_tool_result_block(std::string& out, const ToolUse& tc,
     // output array, so an Assistant turn with terminal tool_calls
     // contributes TWO messages (assistant + tool_results follow-up).
     int total_msgs = 0;
-    // Also count how many terminal tool results the thread carries so we can
-    // assign each a recency rank (0 = newest) for the age-tiered wire budget
-    // in write_tool_result_block. Only terminal results with non-empty
-    // output participate in fading; the count is a ceiling, ranks are
-    // assigned as we emit below.
-    int total_tool_results = 0;
     for (const auto& m : t.messages) {
         const bool has_images = (m.role == Role::User && has_wire_image(m, max_side));
         if (!m.text.empty()
@@ -410,10 +404,7 @@ void write_tool_result_block(std::string& out, const ToolUse& tc,
          || (m.role == Role::Assistant && !m.tool_calls.empty())) {
             ++total_msgs;
         }
-        if (is_assistant_with_results(m)) {
-            ++total_msgs;
-            total_tool_results += static_cast<int>(m.tool_calls.size());
-        }
+        if (is_assistant_with_results(m)) ++total_msgs;
     }
     const int pin_last       = total_msgs - 1;
     const int pin_second_last = total_msgs - 2;
@@ -477,10 +468,6 @@ void write_tool_result_block(std::string& out, const ToolUse& tc,
     out.push_back('[');
 
     int emitted = 0;
-    // Running count of tool results emitted so far (oldest first). The
-    // recency rank of the next result is total_tool_results-1-emitted, so
-    // the LAST-emitted (newest) result gets rank 0.
-    int tool_results_emitted = 0;
     auto emit_msg_open = [&] {
         if (emitted > 0) out.push_back(',');
         ++emitted;
@@ -661,9 +648,7 @@ void write_tool_result_block(std::string& out, const ToolUse& tc,
             for (const auto& tc : m.tool_calls) {
                 if (result_emitted++ > 0) out.push_back(',');
                 const bool last_block = (result_emitted == total_results);
-                const int recency_rank =
-                    total_tool_results - 1 - tool_results_emitted;
-                ++tool_results_emitted;
+                const int recency_rank = plan.rank_of(tc);
                 const ReadFate fate = superseded.is_collapsed(tc.id.value)
                     ? ReadFate::Collapsed
                     : superseded.is_stale(tc.id.value) ? ReadFate::Stale

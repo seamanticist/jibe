@@ -504,10 +504,10 @@ TEST_CASE("session id is stable per conversation") {
 }
 
 TEST_CASE("stale tool result is budget capped") {
-    // A giant tool output from an OLD call must NOT ship verbatim every turn
-    // (it would replay on the wire and burn tokens). The newest result keeps
-    // the full budget; stale successful ones fade to a tight head+tail via
-    // the shared wire::cap_tool_result_aged path.
+    // A giant tool output from an OLD call must NOT ship verbatim forever. It
+    // is rewritten (faded to a tight head+tail) only once settling pays for
+    // re-writing the history after it (wire::plan_results); before that it
+    // ships exactly as it was first sent, so the provider's cache holds.
     provider::Request req;
     req.model = "gpt-5-codex";
 
@@ -523,32 +523,34 @@ TEST_CASE("stale tool result is budget capped") {
     a1.tool_calls.push_back(old_tc);
     req.messages.push_back(a1);
 
-    // A run of newer tool calls so the old one ages past the full-result window.
-    for (int i = 0; i < 12; ++i) {
+    auto old_output = [&] {
+        const json body = cc::build_body_for_test(req);
+        for (const auto& item : body["input"])
+            if (item["type"] == "function_call_output" && item["call_id"] == "call_old")
+                return item["output"].get<std::string>();
+        return std::string{};
+    };
+
+    // A few newer calls: not enough to settle, so nothing sent changes.
+    auto push = [&](int i, std::size_t bytes) {
         Message a; a.role = Role::Assistant;
         ToolUse tc;
         tc.id = ToolCallId{"call_" + std::to_string(i)};
         tc.name = ToolName{"shell"};
         tc.args = json::object();
-        tc.status = ToolUse::Done{.output = "ok"};
+        tc.status = ToolUse::Done{.output = std::string(bytes, 'o')};
         a.tool_calls.push_back(tc);
         req.messages.push_back(a);
-    }
+    };
+    for (int i = 0; i < 12; ++i) push(i, 2);
+    CHECK(old_output().size() >= 64 * 1024);   // still as first sent (full budget)
 
-    const json body = cc::build_body_for_test(req);
-    const auto& in = body["input"];
-    // Find the oldest function_call_output (call_old) and assert it was capped.
-    std::string old_output;
-    for (const auto& item : in) {
-        if (item["type"] == "function_call_output"
-            && item["call_id"] == "call_old") {
-            old_output = item["output"].get<std::string>();
-            break;
-        }
-    }
-    CHECK(!old_output.empty());
-    CHECK(old_output.size() < big.size());   // faded, not verbatim
-    CHECK(old_output.size() < 8192);         // tight head+tail budget
+    // Enough newer output that reclaiming the old dump pays: it settles.
+    for (int i = 12; i < 24; ++i) push(i, 40 * 1024);
+    const std::string faded = old_output();
+    CHECK(!faded.empty());
+    CHECK(faded.size() < big.size());   // faded, not verbatim
+    CHECK(faded.size() < 8192);         // tight head+tail budget
 }
 
 

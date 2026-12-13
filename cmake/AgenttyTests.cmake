@@ -472,6 +472,9 @@ agentty_fold_test(streaming_markdown_lifetime_test TIMEOUT 60)
 # a user reports a render crash the synthetic bench doesn't reproduce.
 agentty_fold_test(real_thread_render_probe TIMEOUT 60 ARGS)
 agentty_fold_test(thread_mem_probe TIMEOUT 60 ARGS)
+# Where a REAL thread's prompt cache breaks: replays every request's wire and
+# diffs it with the one before. Run by hand with a thread file.
+agentty_fold_test(wire_cache_probe TIMEOUT 60 ARGS)
 # Per-frame view()+paint cost on a REAL thread, run by hand: the synthetic
 # long_session_bench doesn't reproduce the cost of a real 700+ message one.
 agentty_fold_test(real_thread_frame_probe TIMEOUT 60 ARGS)

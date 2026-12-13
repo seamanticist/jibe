@@ -77,18 +77,10 @@ std::string scrub_utf8(std::string_view in) {
 // `function_call` item immediately followed by its `function_call_output`.
 json build_input(const provider::Request& req, std::string_view site) {
     json input = json::array();
-    // Count terminal-carrying tool results so each can be assigned a recency
-    // rank (0 = newest) for the shared age-tiered wire budget. Without this a
-    // 500 KiB grep or a big-file `read` replays VERBATIM on every subsequent
-    // turn, bloating the prompt long before compaction — the same fix every
-    // other transport applies via wire::cap_tool_result_aged. Errors never
-    // fade (the model may need the full failure to recover), and results
-    // already under budget ship as-is.
-    int total_tool_results = 0;
-    for (const auto& m : req.messages)
-        for (const auto& tc : m.tool_calls)
-            if (tc.is_terminal()) ++total_tool_results;
-    int seen_tool_results = 0;
+    // Shared rewrite policy: only results behind the settle line fade or
+    // collapse (wire::plan_results); newer ones ship as their bytes alone
+    // decide, so the provider's prefix cache holds between settles.
+    const auto plan = wire::plan_results(req.messages);
 
     // Per-side image ceiling for THIS request (loose by default, tightened
     // once the request crosses the provider's many-image threshold). Computed
@@ -96,7 +88,7 @@ json build_input(const provider::Request& req, std::string_view site) {
     // request, not per turn.
     const unsigned max_side =
         util::wire_max_side(wire::wire_image_count(req.messages));
-    const auto superseded = wire::supersede_reads(req.messages);
+    const auto& superseded = plan.superseded;
     for (const auto& m : req.messages) {
         if (m.role == Role::System) continue;   // folded into `instructions`
 
@@ -183,12 +175,9 @@ json build_input(const provider::Request& req, std::string_view site) {
                 continue;
             }
             {
-                // Age-tiered wire budget (shared with every other transport):
-                // newest results keep the full budget, stale successes fade to
-                // a tight head+tail so a big dump stops replaying every turn.
-                const int recency_rank =
-                    total_tool_results - 1 - seen_tool_results;
-                ++seen_tool_results;
+                // Settled results fade (shared with every transport); newer
+                // ones keep the full budget.
+                const int recency_rank = plan.rank_of(tc);
                 const bool is_error = tc.is_failed() || tc.is_rejected();
                 std::string out = [&] {
                     if (!is_error)

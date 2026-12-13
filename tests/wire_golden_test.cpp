@@ -128,10 +128,10 @@ TEST_CASE("wire_golden") {
     //    compaction-summary SUBSTITUTION happens upstream in
     //    wire_messages_for_impl (cmd_factory), not at this layer — so the
     //    raw CompactionRecord on the thread is intentionally a no-op here.
-    check(wire.find("FIRST_READ_") == std::string::npos,
-          "superseded read body is collapsed (not shipped)");
-    check(wire.find("content was dropped to save context") != std::string::npos,
-          "superseded read carries the pointer text");
+    check(wire.find("FIRST_READ_") != std::string::npos,
+          "a short thread rewrites nothing it sent: the earlier read ships as sent");
+    check(wire.find("content was dropped to save context") == std::string::npos,
+          "nothing is collapsed before the thread reaches a settle point");
     check(wire.find("SECOND_READ_") != std::string::npos,
           "live (newest) read of the file ships in full");
     check(wire.find("make: *** no rule") != std::string::npos,
@@ -142,9 +142,9 @@ TEST_CASE("wire_golden") {
     // 3. Byte-identity: the exact serialization is pinned. A refactor that
     //    changes even one byte trips this. Update kGoldenHash ONLY after
     //    confirming the change is intentional.
-    // 0x9bf2…: kSupersededReadPointer reworded (it now only means "a later
-    // read carries these lines").
-    const std::uint64_t kGoldenHash = 0x9bf20319b3a50f14ull;
+    // 0x…: sent history is rewritten only at settle points (wire::plan_results),
+    // so this short thread no longer collapses or fades anything.
+    const std::uint64_t kGoldenHash = 0x18ef0599b89764ceull;
     const std::uint64_t got = fnv1a(wire);
 
     if (kGoldenHash == 0) {
@@ -216,4 +216,60 @@ TEST_CASE("wire escaping: hostile bytes round-trip through the encoder") {
     check(checked + skipped == static_cast<int>(payloads.size()),
           "every hostile payload round-tripped through the encoder");
     check(checked > 400, "the fuzz actually exercised the escaper");
+}
+
+// The prompt-cache contract (wire::plan_results). A long coding session:
+// reads, re-reads of the same file, edits, big greps. Every request must
+// EXTEND the previous one byte-for-byte -- a provider caches a prefix, so any
+// rewrite of a sent result re-bills everything after it -- except at the rare
+// settle points, which must still reclaim what fading and collapsing used to.
+TEST_CASE("wire: sent history is append-only between settles") {
+    namespace ap = agentty::provider::anthropic;
+    auto done = [](std::string id, const char* name, nlohmann::json args, std::string out) {
+        ToolUse tc; tc.id = ToolCallId{std::move(id)}; tc.name = ToolName{name};
+        tc.args = std::move(args); tc.status = ToolUse::Done{{}, {}, std::move(out)};
+        return tc;
+    };
+    Thread t{ThreadId{"s"}, "", {}, {}, {}};
+    Message u; u.role = Role::User; u.text = "refactor the parser";
+    t.messages.push_back(u);
+
+    std::string prev;
+    int requests = 0, rewrites = 0;
+    std::size_t raw_bytes = 0;
+    for (int i = 0; i < 400; ++i) {
+        Message a; a.role = Role::Assistant; a.text = "step " + std::to_string(i);
+        const std::string id = "c" + std::to_string(i);
+        const std::string file = "src/f" + std::to_string(i % 7) + ".cpp";
+        if (i % 5 == 3)
+            a.tool_calls.push_back(done(id, "edit", {{"path", file}}, "Edited (1+ 1-)"));
+        else if (i % 5 == 4)
+            a.tool_calls.push_back(done(id, "grep", {{"pattern", "x"}}, std::string(40 * 1024, 'g')));
+        else
+            a.tool_calls.push_back(done(id, "read", {{"path", file}},
+                                        "READ_" + id + std::string(12 * 1024, 'r')));
+        raw_bytes += a.tool_calls.back().output().size();
+        t.messages.push_back(std::move(a));
+
+        std::string body = ap::messages_json_string(t, false);
+        std::erase(body, '\n');
+        // cache_control moves to the newest message by design; it marks the
+        // prefix, it isn't part of it.
+        for (const std::string_view m : {R"(,"cache_control":{"type":"ephemeral","ttl":"1h"})",
+                                         R"(,"cache_control":{"type":"ephemeral"})"})
+            for (auto p = body.find(m); p != std::string::npos; p = body.find(m))
+                body.erase(p, m.size());
+        if (!prev.empty()) {
+            ++requests;
+            const std::string_view sent{prev.data(), prev.size() - 1};   // drop ']'
+            if (!std::string_view{body}.starts_with(sent)) ++rewrites;
+        }
+        prev = std::move(body);
+    }
+    check(requests == 399, "the session made its requests");
+    check(rewrites <= requests / 20,
+          "at most one request in 20 rewrites sent history (a settle point)");
+    check(rewrites >= 1, "long sessions still settle");
+    check(prev.size() < raw_bytes / 3,
+          "settling still reclaims: the final wire is well under the raw results");
 }

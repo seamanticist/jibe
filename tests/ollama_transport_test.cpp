@@ -944,12 +944,12 @@ TEST_CASE("wire body golden") {
       msgs.push_back(std::move(a)); }
 
     const std::string wire = oll::build_messages(msgs, /*json_protocol=*/false).dump();
-    CHECK(wire.find("FIRST_") == std::string::npos);      // superseded read collapsed
-    CHECK(wire.find("content was dropped to save context") != std::string::npos);
+    CHECK(wire.find("FIRST_") != std::string::npos);      // nothing sent is rewritten before a settle
+    CHECK(wire.find("content was dropped to save context") == std::string::npos);
     CHECK(wire.find("SECOND_") != std::string::npos);     // live read full
 
-    // 0x070b…: kSupersededReadPointer reworded.
-    constexpr std::uint64_t kGolden = 0x070bc41b9813cd53ull;
+    // Sent history is rewritten only at settle points (wire::plan_results).
+    constexpr std::uint64_t kGolden = 0xf41e83d44648dfc0ull;
     const std::uint64_t got = oll_fnv1a(wire);
     if (kGolden == 0 || got != kGolden)
         std::fprintf(stderr, "OLLAMA wire golden = 0x%016llxull (len=%zu)\n",
