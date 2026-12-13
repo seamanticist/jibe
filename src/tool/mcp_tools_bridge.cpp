@@ -467,6 +467,86 @@ ExecResult decode_result(const std::string& tool_name, ::mcp::cap::Result r) {
 // safe even when it drops the session.
 using StateFn = std::function<void(mt::ToolState&)>;
 
+// The sandbox's own path grants, for the native file tools (#152). "Also
+// readable" and "Also writable" reached shell commands but not `read`,
+// `grep` or `edit`, so a path the user had opened up was refused by the
+// very tools the model is told to prefer. The masks come along so a grant
+// of ~ never hands the file tools ~/.ssh: the same kAlwaysMasked list and
+// user deny list the sandbox applies after every grant. Each entry is
+// passed as written and canonicalised (a symlinked ~/.ssh), since the gate
+// compares without touching the disk. Applies whether or not the sandbox
+// is on: the lists are the user's statement of what agentty may reach.
+namespace {
+struct SandboxGrants {
+    std::vector<std::filesystem::path> read, write, deny;
+};
+
+[[nodiscard]] SandboxGrants sandbox_grants_for(const sandbox_cfg::Config& cfg,
+                                               const std::string& ws,
+                                               const std::string& home) {
+    namespace fs = std::filesystem;
+    SandboxGrants g;
+    auto canon = [](const std::string& p) {
+        std::error_code ec;
+        auto c = fs::weakly_canonical(fs::path{p}, ec);
+        return ec || c.empty() ? fs::path{p}.lexically_normal() : c;
+    };
+    auto grant = [&](const std::vector<std::string>& in, std::vector<fs::path>& out) {
+        for (const auto& raw : in) {
+            const auto abs = sandbox_cfg::resolve_user_path(raw, ws, home);
+            if (abs.empty()) continue;
+            auto c = canon(abs);
+            // A grant of `/` would turn the deny list into the only wall.
+            if (c == c.root_path()) continue;
+            if (std::find(out.begin(), out.end(), c) == out.end()) out.push_back(std::move(c));
+        }
+    };
+    grant(cfg.read_paths, g.read);
+    grant(cfg.write_paths, g.write);
+    auto deny = [&](const std::string& abs) {
+        if (abs.empty()) return;
+        fs::path as_written = fs::path{abs}.lexically_normal();
+        fs::path c = canon(abs);
+        g.deny.push_back(as_written);
+        if (c != as_written) g.deny.push_back(std::move(c));
+    };
+    if (!home.empty())
+        for (const char* m : sandbox_cfg::kAlwaysMasked) deny(home + m);
+    for (const auto& raw : cfg.deny_paths) deny(sandbox_cfg::resolve_user_path(raw, ws, home));
+    return g;
+}
+
+// Memoised on what it is computed from: GuardedToolState::with runs on every
+// state access, several per tool call, and the config is sealed at startup.
+// Plain strings throughout, so the memo is a sendable value.
+[[nodiscard]] SandboxGrants sandbox_grants(const std::string& ws) {
+    struct Memo {
+        std::vector<std::string> read_in, write_in, deny_in;
+        std::string ws;
+        bool filled = false;
+        std::vector<std::string> read, write, deny;
+    };
+    static maya::snapshot<Memo> memo;
+    const auto cfg = util::sandbox::config_snapshot();
+    auto paths = [](const std::vector<std::string>& v) {
+        return std::vector<std::filesystem::path>(v.begin(), v.end());
+    };
+    if (const auto m = memo.load(); m->filled && m->ws == ws && m->read_in == cfg->read_paths
+        && m->write_in == cfg->write_paths && m->deny_in == cfg->deny_paths)
+        return SandboxGrants{paths(m->read), paths(m->write), paths(m->deny)};
+    const std::string home = ::agentty::util::home_dir_or_empty().string();
+    auto g = sandbox_grants_for(*cfg, ws, home);
+    auto strings = [](const std::vector<std::filesystem::path>& v) {
+        std::vector<std::string> out;
+        for (const auto& p : v) out.push_back(p.string());
+        return out;
+    };
+    memo.store(Memo{cfg->read_paths, cfg->write_paths, cfg->deny_paths, ws, true,
+                    strings(g.read), strings(g.write), strings(g.deny)});
+    return g;
+}
+}  // namespace
+
 class GuardedToolState final : public mt::StateAccess {
   public:
     explicit GuardedToolState(std::filesystem::path home) {
@@ -486,10 +566,15 @@ class GuardedToolState final : public mt::StateAccess {
     void with(const StateFn& f) override {
         auto ws    = util::workspace_root();
         auto roots = util::read_roots_now();
+        auto grants = sandbox_grants(ws.string());
+        for (auto& r : grants.read)
+            if (std::find(roots.begin(), roots.end(), r) == roots.end()) roots.push_back(std::move(r));
         // One hold: the scope fields and the body see each other atomically.
         auto body = [&](mt::ToolState& s) {
             s.workspace_root = std::move(ws);
             s.read_roots     = std::move(roots);
+            s.write_roots    = std::move(grants.write);
+            s.deny_roots     = std::move(grants.deny);
             f(s);
         };
         maya::thread_root([&](const maya::unlocked& cap) { st_.with_foreign(cap, body); });

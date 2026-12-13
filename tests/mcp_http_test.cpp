@@ -37,6 +37,11 @@ using json = nlohmann::json;
 
 static int g_failures = 0;
 static std::vector<std::string> g_seen_versions;   // MCP-Protocol-Version headers received
+// Behave like the Python MCP SDK behind mcp-proxy (issue #151): a request with
+// no session that isn't `initialize` gets a 400 whose JSON-RPC error has
+// "id":"server-error" AND a freshly minted (dead) Mcp-Session-Id; a request
+// carrying that dead id gets a 404 "Session not found", same id.
+static std::atomic<bool> g_python_sdk{false};
 #define CHECK(cond)                                                            \
     do {                                                                       \
         if (!(cond)) {                                                         \
@@ -130,23 +135,50 @@ static void serve(int listen_fd, std::atomic<bool>& stop) {
         std::string body = (header_end != std::string::npos)
                                ? buf.substr(header_end + 4, content_len) : std::string{};
 
-        // Like the server in issue #95: a pre-2026 server that refuses any
-        // MCP-Protocol-Version it doesn't know with a plain-text 400.
-        std::string version_hdr;
-        if (header_end != std::string::npos) {
+        auto header = [&](std::string_view name) -> std::string {
+            if (header_end == std::string::npos) return {};
             std::string head = buf.substr(0, header_end);
             std::string low = head;
             for (auto& c : low) c = (char)std::tolower(c);
-            if (auto at = low.find("mcp-protocol-version:"); at != std::string::npos) {
-                auto v = head.substr(at + 21, head.find("\r\n", at) - at - 21);
-                while (!v.empty() && v.front() == ' ') v.erase(v.begin());
-                version_hdr = v;
+            const std::string key = std::string{name} + ":";
+            auto at = low.find(key);
+            if (at == std::string::npos) return {};
+            auto v = head.substr(at + key.size(), head.find("\r\n", at) - at - key.size());
+            while (!v.empty() && v.front() == ' ') v.erase(v.begin());
+            return v;
+        };
+        auto reply_json = [&](const char* status, const std::string& payload,
+                              const std::string& extra = {}) {
+            std::string out = std::string{"HTTP/1.1 "} + status + "\r\nConnection: close\r\n"
+                              "Content-Type: application/json\r\n" + extra
+                              + "Content-Length: " + std::to_string(payload.size())
+                              + "\r\n\r\n" + payload;
+            ::send(fd, out.data(), out.size(), 0);
+            ::close(fd);
+        };
+        if (g_python_sdk.load()) {
+            std::string method;
+            try { method = json::parse(body).value("method", ""); } catch (...) {}
+            const std::string sid = header("mcp-session-id");
+            if (sid == "dead-session") {
+                reply_json("404 Not Found", R"({"jsonrpc":"2.0","id":"server-error","error":{"code":-32600,"message":"Session not found"}})");
+                continue;
+            }
+            if (sid.empty() && method != "initialize") {
+                reply_json("400 Bad Request",
+                           R"({"jsonrpc":"2.0","id":"server-error","error":{"code":-32600,"message":"Bad Request: Missing session ID"}})",
+                           "Mcp-Session-Id: dead-session\r\n");
+                continue;
             }
         }
+
+        // Like the server in issue #95: a pre-2026 server that refuses any
+        // MCP-Protocol-Version it doesn't know with a plain-text 400.
+        const std::string version_hdr = header("mcp-protocol-version");
         if (!version_hdr.empty())
             g_seen_versions.push_back(version_hdr);
-        if (!version_hdr.empty() && version_hdr != "2025-11-25" && version_hdr != "2025-06-18"
-            && version_hdr != "2025-03-26") {
+        if (!g_python_sdk.load() && !version_hdr.empty() && version_hdr != "2025-11-25"
+            && version_hdr != "2025-06-18" && version_hdr != "2025-03-26") {
             const std::string msg = "Unsupported MCP-Protocol-Version";
             std::string out = "HTTP/1.1 400 Bad Request\r\nConnection: close\r\n"
                               "Content-Type: application/json\r\nContent-Length: "
@@ -269,6 +301,32 @@ int main() {
     }
 
     provider.reset();    // tear down before stopping the server
+
+    // ── #151: mcp-proxy (the Python SDK) at localhost, on a nested path ──
+    // Its errors carry "id":"server-error", which the engine used to drop, so
+    // discover hung until the deadline; and the dead session id minted on
+    // that 400 made the fallback initialize a 404.
+    {
+        g_python_sdk.store(true);
+        agentty::mcp::HttpConfig sdk = cfg;
+        sdk.url = "http://localhost:" + std::to_string(port) + "/servers/qemu/mcp";
+        std::string serr;
+        const auto s0 = std::chrono::steady_clock::now();
+        auto p = agentty::mcp::make_http_provider("mcp-proxy", sdk, serr);
+        CHECK(static_cast<bool>(p));
+        if (!p) std::fprintf(stderr, "  mcp-proxy provider failed: %s\n", serr.c_str());
+        CHECK(std::chrono::steady_clock::now() - s0 < std::chrono::milliseconds(3000));
+        if (p) {
+            const auto tools = p->list();
+            CHECK(!tools.empty());
+            auto r = p->execute(::mcp::cap::Request{"echo", json{{"msg", "proxy"}}});
+            CHECK(!r.is_error);
+            CHECK(r.text.find("echo: proxy") != std::string::npos);
+            std::printf("mcp_http_test: mcp-proxy shape connects, %zu tool(s)\n", tools.size());
+        }
+        p.reset();
+        g_python_sdk.store(false);
+    }
     stop.store(true);
     // Kick the accept() loop with a throwaway connection so it observes stop.
     int kick = ::socket(AF_INET, SOCK_STREAM, 0);

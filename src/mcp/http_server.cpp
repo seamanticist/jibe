@@ -214,8 +214,12 @@ struct Conn {
             content_type = header_value(hh, "content-type");
             is_sse = content_type.find("text/event-stream") != std::string::npos;
             // Capture a freshly-issued session id (only on initialize, but the
-            // server may send it on any response Ã¢â‚¬â€ capture whenever present).
-            if (auto sid = header_value(hh, "mcp-session-id"); !sid.empty()) {
+            // server may send it on any response). Only from a success: the
+            // Python SDK (mcp-proxy, #151) mints one on the 400 it gives an
+            // unknown method, and echoing that dead id made the fallback
+            // `initialize` a 404 "Session not found".
+            if (auto sid = header_value(hh, "mcp-session-id");
+                !sid.empty() && status >= 200 && status < 300) {
                 (void)session_.update([](const Session& s, const std::string& id) {
                     Session o = s;
                     if (o.id.empty()) o.id = id;
@@ -289,24 +293,41 @@ struct Conn {
             return;
         }
 
-        // A non-2xx reply whose body isn't JSON-RPC ("Unsupported
-        // MCP-Protocol-Version", an nginx error page) used to be dropped as an
-        // unparseable frame, leaving the call waiting for its deadline. Answer
-        // it with an error now, carrying the status and the body.
+        // A non-2xx reply used to be fed through only when its body was
+        // JSON-RPC, and dropped otherwise ("Unsupported MCP-Protocol-Version",
+        // an nginx error page). Either way the call could wait for its
+        // deadline: the engine matches replies by id, and the Python SDK
+        // answers errors with "id":"server-error" (mcp-proxy, #151), so the
+        // handshake hung until the pool gave up. Answer every failed request
+        // here, under the request's own id, carrying the server's message.
         if (http_status >= 400 && !is_sse && !http_status_401_ && expects_response) {
-            bool is_rpc = false;
+            const json want_id = parsed.value("id", json(nullptr));
+            json server;
             try {
-                const auto j = json::parse(json_buf);
-                is_rpc = j.is_object() && (j.contains("error") || j.contains("result"));
+                server = json::parse(json_buf);
             } catch (...) {}
-            if (!is_rpc) {
-                std::string body = json_buf.substr(0, 300);
-                while (!body.empty() && (body.back() == '\n' || body.back() == '\r')) body.pop_back();
+            const bool rpc_for_us = server.is_object()
+                && (server.contains("error") || server.contains("result"))
+                && server.value("id", json(nullptr)) == want_id;
+            if (!rpc_for_us) {
+                std::string detail;
+                int code = -32003;
+                if (server.is_object() && server.contains("error") && server["error"].is_object()) {
+                    const auto& e = server["error"];
+                    if (e.contains("message") && e["message"].is_string())
+                        detail = e["message"].get<std::string>();
+                    if (e.contains("code") && e["code"].is_number_integer())
+                        code = e["code"].get<int>();
+                } else {
+                    detail = json_buf.substr(0, 300);
+                    while (!detail.empty() && (detail.back() == '\n' || detail.back() == '\r'))
+                        detail.pop_back();
+                }
                 json err = {
                     {"jsonrpc", "2.0"},
-                    {"id", parsed.value("id", json(nullptr))},
-                    {"error", {{"code", -32003}, {"message",
-                        "HTTP " + std::to_string(http_status) + (body.empty() ? "" : ": " + body)},
+                    {"id", want_id},
+                    {"error", {{"code", code}, {"message",
+                        "HTTP " + std::to_string(http_status) + (detail.empty() ? "" : ": " + detail)},
                         {"data", {{"httpStatus", http_status}}}}},
                 };
                 feed(cap, jsonrpc::dump_frame(err));

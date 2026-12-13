@@ -171,6 +171,8 @@ Matching a name against a list can't catch everything. `toolchain` admits names 
 
 Need a folder outside your project to be readable? In **Settings → Sandbox**, the **Also readable** row opens a list editor with path completion. Type a few characters and [[Tab]] accepts. It completes folders and files.
 
+The lists cover agentty's own file tools as well as commands: `read`, `grep`, `glob` and `list_dir` reach **Also readable** paths, and `edit` and `write` reach **Also writable** ones. **Masked** paths and agentty's built-in credential masks (`~/.ssh`, `~/.aws` and the like) stay hidden from both. A search over a granted folder that contains a masked one is refused; search a narrower folder.
+
 - clear a line (or press [[Ctrl+X]]) to remove an entry
 - **Masked** hides something *inside* a folder you granted ("this whole folder, except that one file")
 - **Allowed ports** appears when Network is `ports`, **Allowed hosts** when it is `full` or `ports`; under `none` neither is shown. Your lists are kept while a row is hidden.

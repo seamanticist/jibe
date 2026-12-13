@@ -1371,12 +1371,19 @@ std::vector<tools::ToolDef> build_pool(const maya::unlocked& cap, PoolHandle& ou
         catch (...) { util::dbglog("mcp.connect_timeout.env", "non-std exception"); }
     }
 
+    // A connect's outcome: the provider, or why there is none. The reason
+    // used to go only to stderr, which the TUI hides, so the Plugins pane
+    // said "failed to start" for a 400, a refused port or a bad URL alike.
+    struct Started {
+        std::shared_ptr<::mcp::cap::CapabilityProvider> provider;
+        std::string error;
+    };
     struct Pending {
         std::string name;
         // A plain future, not a shared_future. It was shared only so the
         // orphan-waiter below could keep a timed-out connect alive; the pool
         // owns the job now, so nothing else needs a handle on it.
-        maya::job_result<std::shared_ptr<::mcp::cap::CapabilityProvider>> fut;
+        maya::job_result<Started> fut;
     };
     std::vector<Pending> pending;
     // Per-server trust set, loaded once. For a workspace-local config that
@@ -1446,8 +1453,7 @@ std::vector<tools::ToolDef> build_pool(const maya::unlocked& cap, PoolHandle& ou
         // detached.
         pending.push_back(Pending{sname,
             ::agentty::util::background_pool().submit_isolated(
-            [](std::stop_token, std::string sname, json spec)
-                -> std::shared_ptr<::mcp::cap::CapabilityProvider> {
+            [](std::stop_token, std::string sname, json spec) -> Started {
                 const std::string url  = spec.value("url", std::string{});
                 const std::string type = spec.value("type", std::string{});
                 const bool is_http = !url.empty() || type == "http" || type == "sse"
@@ -1467,9 +1473,9 @@ std::vector<tools::ToolDef> build_pool(const maya::unlocked& cap, PoolHandle& ou
                     std::string err;
                     auto p = make_http_provider(sname, hc, err);
                     if (!p) std::fprintf(stderr, "mcp: %s\n", err.c_str());
-                    return p;
+                    return Started{std::move(p), std::move(err)};
                 }
-                return make_provider(sname, spec);
+                return Started{make_provider(sname, spec), {}};
             }, sname, spec)});
     }
 
@@ -1494,7 +1500,8 @@ std::vector<tools::ToolDef> build_pool(const maya::unlocked& cap, PoolHandle& ou
             // absorb a blocking future destructor somewhere other than here.
             continue;
         }
-        auto p = pend.fut.get(cap);
+        auto started = pend.fut.get(cap);
+        auto& p = started.provider;
         if (p) {
             std::fprintf(stderr,
                 "mcp: server '%s' connected (%zu tools, %zu resources, %zu prompts)\n",
@@ -1509,9 +1516,11 @@ std::vector<tools::ToolDef> build_pool(const maya::unlocked& cap, PoolHandle& ou
             // make_provider returned nullptr — spawn/handshake failed. The
             // specific reason went to stderr; record a generic marker so the
             // model shows this server as failed rather than silently absent.
-            AGT_LOG(Mcp, Warn, "mcp.connect", "server={} result=spawn_failed",
-                    pend.name);
-            if (!pool->connect_errors.count(pend.name))
+            AGT_LOG(Mcp, Warn, "mcp.connect", "server={} result=spawn_failed err={}",
+                    pend.name, started.error);
+            if (!started.error.empty())
+                pool->connect_errors[pend.name] = started.error;
+            else if (!pool->connect_errors.count(pend.name))
                 pool->connect_errors[pend.name] = "failed to start (see stderr log)";
         }
     }

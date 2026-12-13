@@ -41,6 +41,8 @@
 #include "agentty/tool/spec.hpp"
 #include "agentty/tool/tool.hpp"
 #include "agentty/tool/util/fs_helpers.hpp"
+#include "agentty/tool/util/sandbox.hpp"
+#include "agentty/domain/sandbox_config.hpp"
 #include "agentty/util/user_root.hpp"
 #include "agtest_cap.hpp"
 
@@ -742,6 +744,52 @@ int main() {
     {
         auto r = run("read", {{"path", "/etc/hostname"}});
         check(!r.has_value(), "read: refuses path outside workspace root");
+    }
+
+    // ── #152: the sandbox's Also readable / Also writable reach the file
+    // tools, and its masks still win inside them. ────────────────────────
+    {
+        namespace sb = tools::util::sandbox;
+        const auto extra = fs::temp_directory_path()
+            / ("agentty_toolset_e2e_extra_" + std::to_string(::getpid()));
+        fs::remove_all(extra, ec);
+        write_file(extra / "ro" / "notes.txt", "readable outside\n");
+        write_file(extra / "ro" / "keys" / "id", "secret material\n");
+        write_file(extra / "rw" / "out.txt", "before\n");
+        const auto ro = fs::canonical(extra / "ro");
+        const auto rw = fs::canonical(extra / "rw");
+
+        auto r0 = run("read", {{"path", (ro / "notes.txt").string()}});
+        check(!r0.has_value(), "sandbox paths: refused before they are granted");
+
+        sb::reset_config_for_test();
+        sandbox_cfg::Config cfg;
+        cfg.configured = true;
+        cfg.read_paths  = {ro.string()};
+        cfg.write_paths = {rw.string()};
+        cfg.deny_paths  = {(ro / "keys").string()};
+        sb::set_config(cfg);
+
+        auto r1 = run("read", {{"path", (ro / "notes.txt").string()}});
+        check(has(r1, "readable outside"), "sandbox paths: read reaches Also readable");
+        auto l1 = run("list_dir", {{"path", (ro / "keys").string()}});
+        check(!l1.has_value(), "sandbox paths: list_dir refuses a masked dir");
+        auto g1 = run("grep", {{"pattern", "readable"}, {"path", ro.string()}});
+        check(!g1.has_value(), "sandbox paths: grep refuses a walk over a masked dir");
+        auto r2 = run("read", {{"path", (ro / "keys" / "id").string()}});
+        check(!r2.has_value() && text_of(r2).find("masked") != std::string::npos,
+              "sandbox paths: a masked file stays unreadable");
+        auto w1 = run("write", {{"path", (ro / "new.txt").string()}, {"content", "x"}});
+        check(!w1.has_value(), "sandbox paths: Also readable is not writable");
+        auto g2 = run("grep", {{"pattern", "before"}, {"path", rw.string()}});
+        check(has(g2, "out.txt"), "sandbox paths: grep walks Also writable");
+        (void)run("read", {{"path", (rw / "out.txt").string()}});
+        auto e1 = run("edit", {{"path", (rw / "out.txt").string()},
+                               {"old_text", "before"}, {"new_text", "after"}});
+        check(e1.has_value(), "sandbox paths: edit reaches Also writable");
+
+        sb::reset_config_for_test();
+        fs::remove_all(extra, ec);
     }
 
     // ── todo (stateless shell) ────────────────────────────────────────────
