@@ -71,6 +71,15 @@ void set_provider(Io, std::string provider) {
     edit([&](Config& c) { if (c.installed) c.provider = provider; });
 }
 
+void set_choices(Io, Effort parent_effort,
+                 std::map<std::string, smart::SlotOverride> agent_models) {
+    edit([&](Config& c) {
+        if (!c.installed) return;
+        c.parent_effort = parent_effort;
+        c.agent_models  = agent_models;
+    });
+}
+
 
 
 // ── Running-run registry ─────────────────────────────────────────

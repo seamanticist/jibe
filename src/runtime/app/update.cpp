@@ -159,14 +159,19 @@ Cmd publish_derived(Model& m, Cmd c) {
     const std::string provider = detail::active_provider_id(m);
     Cmd sub_effect = Cmd::none();
     if (!(pub.model == m.d.model_id.value && pub.provider == provider
-          && pub.smart == m.d.smart && pub.candidates == m.d.available_models)) {
+          && pub.smart == m.d.smart && pub.candidates == m.d.available_models
+          && pub.effort == m.d.effort
+          && pub.agent_models == m.d.persisted.subagent_models)) {
         pub.model      = m.d.model_id.value;
         pub.provider   = provider;
         pub.smart      = m.d.smart;
         pub.candidates = m.d.available_models;
+        pub.effort     = m.d.effort;
+        pub.agent_models = m.d.persisted.subagent_models;
         sub_effect = Cmd(PublishSubagent{
             .model = pub.model, .provider = pub.provider,
             .smart = pub.smart, .candidates = pub.candidates,
+            .effort = pub.effort, .agent_models = pub.agent_models,
         });
     }
 

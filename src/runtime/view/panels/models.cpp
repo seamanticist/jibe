@@ -30,7 +30,11 @@ Element models_panel(const Model& m) {
     // which provider the list is scoped to (see fused_rows_for_model).
     // role_display_name is the single spelling of these labels — this used
     // to be a fourth positional copy (`slot == 0 ? "Strategic" : ...`).
-    cfg.title = picker->assign_slot
+    cfg.title = picker->assign_agent
+        ? std::string{" Subagents \xc2\xb7 model for "}
+          + (*picker->assign_agent == "*" ? std::string{"every subagent"}
+                                           : *picker->assign_agent) + " "
+        : picker->assign_slot
         ? std::string{" Smart Mode \xc2\xb7 pick "}
           + std::string{smart::role_display_name(*picker->assign_slot)}
           + " model "
@@ -60,7 +64,8 @@ Element models_panel(const Model& m) {
     // box contradicting each other on the same screen.
     cfg.header.push_back(
         filter_header(picker->query,
-                      (picker->assign_slot || !picker->provider_scope.empty())
+                      (picker->assign_slot || picker->assign_agent
+                       || !picker->provider_scope.empty())
                           ? "this provider"
                           : "across providers",
                       accent));
@@ -411,10 +416,10 @@ Element models_panel(const Model& m) {
     const bool hl_offer = hl_row && hl_row->is_signin_offer();
     const char* fav_hint = (hl_row && hl_row->model.favorite) ? "unfavorite"
                                                               : "favorite";
-    if (picker->assign_slot)
+    if (picker->assign_slot || picker->assign_agent)
         cfg.footer.push_back(key_hints({
             {ui::mark::updown, "move", 5},
-            {"Enter", "pin to role", 5},
+            {"Enter", picker->assign_agent ? "use for subagent" : "pin to role", 5},
             {"^F", hl_offer ? "" : fav_hint, 1},
             {"^/", scoped ? "all providers" : "provider", 2},
             {"^L", "refresh", 2},

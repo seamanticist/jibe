@@ -3442,6 +3442,20 @@ store::Settings load_settings_from_disk() {
             const auto v = it->get<long long>();
             if (v == -1 || (v >= 50000 && v <= 10000000)) s.compact_at = static_cast<int>(v);
         }
+        // Settings → Subagents: { "<type>|*": {model, effort, provider} }.
+        // A malformed entry is skipped, never fatal.
+        if (const auto it = j.find("subagents"); it != j.end() && it->is_object()) {
+            for (auto e = it->begin(); e != it->end(); ++e) {
+                if (!e->is_object() || e.key().empty() || e.key().size() > 64) continue;
+                smart::SlotOverride o;
+                o.model = e->value("model", "");
+                if (o.model.empty()) continue;
+                o.effort   = effort_from_wire(e->value("effort", ""));
+                o.provider = e->value("provider", "");
+                o.set      = true;
+                s.subagent_models[e.key()] = std::move(o);
+            }
+        }
         s.commit_attribution = j.value("commit_attribution", false);
         s.keep_retrying      = j.value("keep_retrying", false);
         s.questions          = j.value("questions", true);
@@ -3830,14 +3844,14 @@ namespace {
 //
 // tests/settings_merge_test.cpp checks that the writer emits nothing
 // outside this list, so a new setting can't silently become "unknown".
-constexpr std::array<std::string_view, 34> kSettingsKeys{
+constexpr std::array<std::string_view, 35> kSettingsKeys{
     "always_allow_tools", "auto_compact", "auto_title", "commit_attribution",
     "compact_at", "context_overrides", "effort", "entitlements", "favorite_models",
     "keep_retrying", "learned_effort_sets", "model_id", "paste", "prefill", "probe_hosts",
     "profile", "provider", "provider_keys", "provider_models", "questions", "rag",
     "reasoning_echo", "reasoning_effort_overrides", "recent_models",
     "rejected_fields", "sandbox", "session_headers", "show_changes_strip",
-    "show_reasoning", "smart", "tool_loading", "tool_profile", "ui", "web_search"};
+    "show_reasoning", "smart", "subagents", "tool_loading", "tool_profile", "ui", "web_search"};
 [[nodiscard]] bool known_settings_key(std::string_view k) noexcept {
     return std::ranges::find(kSettingsKeys, k) != kSettingsKeys.end();
 }
@@ -3962,6 +3976,20 @@ json settings_document(const store::Settings& s) {
     if (!s.auto_title)        j["auto_title"] = false;
     if (!s.auto_compact)      j["auto_compact"] = false;
     if (s.compact_at != 0)    j["compact_at"] = s.compact_at;
+    if (!s.subagent_models.empty()) {
+        json sa = json::object();
+        for (const auto& [type, o] : s.subagent_models) {
+            if (!o.set || o.model.empty()) continue;
+            json e;
+            e["model"] = o.model;
+            // Auto (unset) = think as hard as the parent turn; omitted.
+            if (o.effort != Effort::Auto)
+                e["effort"] = std::string{effort_to_wire_setting(o.effort)};
+            if (!o.provider.empty()) e["provider"] = o.provider;
+            sa[type] = std::move(e);
+        }
+        if (!sa.empty()) j["subagents"] = std::move(sa);
+    }
     if (s.commit_attribution) j["commit_attribution"] = true;
     if (s.keep_retrying)      j["keep_retrying"] = true;
     if (!s.questions)         j["questions"] = false;

@@ -60,6 +60,28 @@ agentty::store::Settings save_and_reload(const agentty::store::Settings& s) {
 
 }  // namespace
 
+TEST_CASE("settings round-trip: subagent models and the compaction point survive a reload") {
+    TmpHome home{"subagents"};
+    agentty::store::Settings s;
+    agentty::smart::SlotOverride ex;
+    ex.model = "claude-haiku-4-5"; ex.set = true; ex.effort = agentty::Effort::Low;
+    agentty::smart::SlotOverride all;
+    all.model = "claude-sonnet-4-5"; all.set = true; all.provider = "anthropic";
+    all.effort = agentty::Effort::Auto;   // what the picker stores
+    agentty::smart::SlotOverride off;
+    off.model = "claude-opus-4-5"; off.set = true; off.effort = agentty::Effort::None;
+    s.subagent_models = {{"explorer", ex}, {"*", all}, {"reviewer", off}};
+    s.compact_at = 300000;
+    const auto back = save_and_reload(s);
+    CHECK(back.subagent_models == s.subagent_models);
+    // Unset effort reads back as Auto (= the parent turn's), explicit off as off.
+    CHECK(back.subagent_models.at("*").effort == agentty::Effort::Auto);
+    CHECK(back.subagent_models.at("reviewer").effort == agentty::Effort::None);
+    CHECK(back.compact_at == 300000);
+    agentty::store::Settings near; near.compact_at = -1;
+    CHECK(save_and_reload(near).compact_at == -1);
+}
+
 TEST_CASE("settings round-trip: every appearance pref survives a reload") {
     TmpHome home{"ui"};
 

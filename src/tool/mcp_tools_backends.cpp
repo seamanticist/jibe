@@ -679,6 +679,11 @@ struct AgentType {
     AgentOrigin                   origin = AgentOrigin::Builtin;
     // Effective tool mode shown in the task result header (empty ⇒ none).
     std::string_view              mode_note;
+    // Frontmatter `model:` / `effort:` (agent files only; empty ⇒ not set).
+    // `model: inherit` runs on the parent's model. Claude Code's agent files
+    // use the same two keys, so an agent written for it keeps its choice.
+    std::string_view              model;
+    std::string_view              effort;
 };
 
 // ── User-defined agents (.agentty/agents/*.md) ─────────────────────
@@ -689,6 +694,8 @@ struct AgentType {
 //     description: Reviews SQL migrations for safety.   # for the catalog
 //     tools: read grep glob list_dir                     # allowlist (opt)
 //     read-only: true                                    # effect gate (opt)
+//     model: claude-sonnet-4-5                           # or inherit (opt)
+//     effort: low                                        # (opt)
 //     ---
 //     Your role: MIGRATION REVIEWER. Check every migration for …
 //
@@ -747,7 +754,7 @@ void parse_user_agent(const std::string& raw, const std::string& slug,
         return std::string{v.substr(b, e - b)};
     };
 
-    std::string body = raw, tools_line;
+    std::string body = raw, tools_line, model_line, effort_line;
     bool read_only = false;
     std::istringstream in(raw);
     std::string line;
@@ -761,6 +768,8 @@ void parse_user_agent(const std::string& raw, const std::string& slug,
             std::string v = trim(line.substr(colon + 1));
             if      (k == "tools")     tools_line = v;
             else if (k == "read-only") read_only = (v == "true" || v == "1" || v == "yes");
+            else if (k == "model")     model_line = v;
+            else if (k == "effort")    effort_line = v;
             // description consumed by extra_agent_types' caller via the
             // task-tool description; not needed in the AgentType itself.
         }
@@ -798,6 +807,12 @@ void parse_user_agent(const std::string& raw, const std::string& slug,
     at->model_role = read_only ? smart::ModelRole::Utility
                                : smart::ModelRole::Implementation;
     at->origin = origin;
+    // A model or effort is a COST choice: honoured from your own agents and
+    // from project agents you approved, not from a file a clone brought in.
+    if (origin != AgentOrigin::Project || project_agent_trusted(raw)) {
+        if (!model_line.empty())  { store.owned.push_back(model_line);  at->model  = store.owned.back(); }
+        if (!effort_line.empty()) { store.owned.push_back(effort_line); at->effort = store.owned.back(); }
+    }
     // Whitespace-split tools allowlist — each token stored owned.
     std::istringstream ts(tools_line);
     std::string tok;
@@ -1136,7 +1151,8 @@ std::string feed_reason(std::string_view err) {
     return "\xe2\x80\x94 " + s;
 }
 
-// What one run did, for `agentty run`. The task tool passes none.
+// What one run did, for `agentty run`; the task tool passes one too, to carry
+// the model choice in and the finished conversation out (sessions).
 struct RunStats {
     std::string model;          // wire id of the last request
     int  max_turns = 0;         // overrides the role's budget when > 0
@@ -1147,6 +1163,15 @@ struct RunStats {
     bool events = false;        // stream reasoning/text as --events jsonl lines
     // Earlier conversation to continue (--resume). The new prompt is appended.
     std::vector<Message> history;
+    // The model this run is pinned to (task `model`, the agent file, Settings
+    // → Subagents), and the provider that serves it when it is not the
+    // active one. Empty: the automatic routing decides.
+    std::string model_override;
+    std::string provider_override;
+    // Where the choice came from, for the report ("settings", "agent file").
+    std::string model_source;
+    // The session this run continues or starts; named in the report.
+    std::string session_id;
     // The whole conversation when the run ends, to save it.
     Thread final_thread;
     int  turns = 0;
@@ -1169,6 +1194,170 @@ struct RunStats {
     std::string last_error;     // provider/stream error, if the run ended on one
     std::string answer;         // the model's final text, no banners
 };
+
+// ── Resumable subagent sessions ─────────────────────────────────────────────────
+// A finished run's conversation, kept so `task(session_id=...)` continues it:
+// the subagent keeps everything it read and did, and the parent sends only
+// the follow-up. This is what makes a partial run recoverable instead of
+// wasted (Zed's spawn_agent works the same way). In memory for the life of
+// the process, newest kMaxSessions kept.
+struct SubagentSession {
+    std::string           agent_type;
+    std::string           model;      // wire id it ran on
+    std::string           provider;   // "" = the active provider
+    std::optional<Effort> effort;
+    std::vector<Message>  messages;
+    std::uint64_t         seq = 0;    // recency, for eviction
+};
+struct SessionStore {
+    std::map<std::string, std::shared_ptr<const SubagentSession>> by_id;
+};
+constexpr std::size_t kMaxSessions = 32;
+
+} // namespace
+} // namespace agentty::tools
+// A SessionStore is replaced, never edited, and a SubagentSession is never
+// touched after save_session publishes it: a resume COPIES its messages out
+// (and works on the copy). Message's only mutable members are the lazy
+// args_dump cache, which nothing fills on a stored session, so concurrent
+// readers never race on it. jaal can't see that through the mutable member.
+MAYA_FROZEN(agentty::tools::SessionStore);
+namespace agentty::tools {
+namespace {
+
+// Copy-on-write in a published slot (like subagent::Config): the store holds
+// pointers, so a copy is cheap, and parallel subagents never block.
+maya::published<const SessionStore>& session_store() {
+    static auto* s = new maya::published<const SessionStore>;
+    return *s;
+}
+std::atomic<std::uint64_t>& session_seq() {
+    static std::atomic<std::uint64_t> n{0};
+    return n;
+}
+
+std::string new_session_id() {
+    const auto n = session_seq().fetch_add(1, std::memory_order_relaxed) + 1;
+    const auto t = static_cast<std::uint64_t>(
+        std::chrono::steady_clock::now().time_since_epoch().count());
+    char buf[32];
+    std::snprintf(buf, sizeof buf, "sa-%llx%04llx",
+                  static_cast<unsigned long long>(n),
+                  static_cast<unsigned long long>(t & 0xffff));
+    return buf;
+}
+
+std::shared_ptr<const SubagentSession> find_session(const std::string& id) {
+    const auto cur = session_store().current();
+    if (!cur) return nullptr;
+    const auto it = cur->by_id.find(id);
+    return it == cur->by_id.end() ? nullptr : it->second;
+}
+
+void save_session(const std::string& id, std::shared_ptr<SubagentSession> s) {
+    s->seq = session_seq().fetch_add(1, std::memory_order_relaxed) + 1;
+    std::shared_ptr<const SubagentSession> entry = std::move(s);
+    for (;;) {
+        auto cur  = session_store().current();
+        auto next = std::make_shared<SessionStore>(cur ? *cur : SessionStore{});
+        next->by_id[id] = entry;
+        while (next->by_id.size() > kMaxSessions) {
+            auto oldest = next->by_id.begin();
+            for (auto it = next->by_id.begin(); it != next->by_id.end(); ++it)
+                if (it->second->seq < oldest->second->seq) oldest = it;
+            next->by_id.erase(oldest);
+        }
+        if (session_store().publish_if(cur, std::shared_ptr<const SessionStore>(std::move(next))))
+            return;
+    }
+}
+
+// ── Which model a subagent runs on ─────────────────────────────────────────────────────
+// First match wins, the order Claude Code and Zed use:
+//   1. the task call's `model` (the user asked for it in the conversation);
+//   2. the agent file's `model:` (`inherit` = the parent's model);
+//   3. Settings → Subagents for this agent type;
+//   4. Settings → Subagents "*" (every subagent);
+//   5. nothing: the automatic routing (Smart Mode roles, or read-only roles
+//      one tier down).
+// Effort: the agent file's `effort:`, else the setting's, else the parent
+// turn's. A model that isn't available is an error, never a silent swap.
+struct ModelChoice {
+    std::string           model, provider, source, error;
+    std::optional<Effort> effort;
+};
+
+bool model_available(const subagent::Config& cfg, std::string_view model) {
+    const std::string want = agentty::wire_model_id(model);
+    if (want == agentty::wire_model_id(cfg.model)) return true;
+    if (cfg.candidates.empty()) return true;   // catalogue not loaded: trust it
+    for (const auto& c : cfg.candidates)
+        if (c.id.value == model || agentty::wire_model_id(c.id.value) == want) return true;
+    return false;
+}
+
+std::string some_models(const subagent::Config& cfg) {
+    std::string out;
+    std::size_t n = 0;
+    for (const auto& c : cfg.candidates) {
+        if (n++ == 12) { out += ", …"; break; }
+        if (!out.empty()) out += ", ";
+        out += c.id.value;
+    }
+    return out.empty() ? cfg.model : out;
+}
+
+ModelChoice choose_model(const subagent::Config& cfg, const AgentType& type,
+                         const std::string& requested) {
+    ModelChoice c;
+    const auto setting_for = [&](std::string_view key) -> const smart::SlotOverride* {
+        const auto it = cfg.agent_models.find(std::string{key});
+        if (it == cfg.agent_models.end() || !it->second.set || it->second.model.empty())
+            return nullptr;
+        const auto& o = it->second;
+        // A pin made under another provider needs a way to reach it.
+        if (!o.provider.empty() && o.provider != cfg.provider && !cfg.stream_to) return nullptr;
+        return &o;
+    };
+    const smart::SlotOverride* typed = setting_for(type.name);
+    const smart::SlotOverride* any   = setting_for("*");
+    const smart::SlotOverride* set   = typed ? typed : any;
+
+    if (!requested.empty()) {
+        if (!model_available(cfg, requested)) {
+            c.error = "model \"" + requested + "\" is not available here. Omit `model` "
+                      "to use the configured one, or pick one of: " + some_models(cfg);
+            return c;
+        }
+        c.model  = requested;
+        c.source = "asked for";
+    } else if (!type.model.empty()) {
+        if (type.model == "inherit") {
+            c.model  = cfg.model;
+            c.source = "agent file (inherit)";
+        } else if (model_available(cfg, type.model)) {
+            c.model  = std::string{type.model};
+            c.source = "agent file";
+        } else {
+            c.error = "agent `" + std::string{type.name} + "` names model \""
+                      + std::string{type.model} + "\", which is not available here. "
+                      "Fix `model:` in its file, or pick one of: " + some_models(cfg);
+            return c;
+        }
+    } else if (set) {
+        c.model    = set->model;
+        c.provider = set->provider;
+        c.source   = typed ? "Settings → Subagents" : "Settings → Subagents (all)";
+    }
+
+    // Effort, most specific first. Auto = the parent turn's.
+    if (!type.effort.empty())
+        c.effort = effort_from_wire(type.effort);
+    else if (set && set->model == c.model && set->effort != Effort::Auto)
+        c.effort = set->effort;
+    if (!c.effort || *c.effort == Effort::Auto) c.effort = cfg.parent_effort;
+    return c;
+}
 
 // Whether a run may use a tool. Used both for the list the model sees and
 // again when it calls one, so an unlisted tool can't run anyway.
@@ -1281,6 +1470,15 @@ provider::StreamResult run_one_completion(Thread& thread,
         } else {
             req.model = cfg.model;
         }
+    }
+
+    // A model chosen for this run (task `model`, agent file, Settings →
+    // Subagents) replaces the automatic pick. A foreign provider goes through
+    // the same reachability check as a cross-provider Smart Mode pin below.
+    if (stats && !stats->model_override.empty()) {
+        req.model      = stats->model_override;
+        route_provider = stats->provider_override == cfg.provider
+                             ? std::string{} : stats->provider_override;
     }
 
     // ONE place decides whether a cross-provider target is reachable.
@@ -1836,7 +2034,64 @@ public:
 
     std::string run(const mt::Call& call, const mt::SubagentRequest& sreq,
                     bool& is_error) override {
-        return run_with_stats(call, sreq, is_error, nullptr);
+        // Every task run carries a RunStats: it is how the model choice goes
+        // in and the finished conversation comes out (for resuming). Its
+        // defaults change nothing else about the run.
+        RunStats st;
+        mt::SubagentRequest req = sreq;
+        const auto cfg = subagent::current();
+
+        std::shared_ptr<const SubagentSession> resumed;
+        if (!sreq.session_id.empty()) {
+            if (!sreq.model.empty()) {
+                is_error = true;
+                return "task: `model` cannot be changed when continuing a subagent "
+                       "(session_id keeps the model it started with)";
+            }
+            resumed = find_session(sreq.session_id);
+            if (!resumed) {
+                is_error = true;
+                return "task: unknown session_id \"" + sreq.session_id + "\". "
+                       "Sessions last for this agentty process; start a new task "
+                       "with the full context instead.";
+            }
+            // A session continues as the agent it is, on the model it used.
+            req.agent_type       = resumed->agent_type;
+            st.history           = resumed->messages;
+            st.model_override    = resumed->model;
+            st.provider_override = resumed->provider;
+            st.effort            = resumed->effort;
+            st.model_source      = "continued session";
+            st.session_id        = sreq.session_id;
+        } else {
+            const ResolvedAgent resolved = resolve_agent_type(req.agent_type);
+            auto choice = choose_model(cfg, *resolved, req.model);
+            if (!choice.error.empty()) {
+                is_error = true;
+                return "task: " + choice.error;
+            }
+            st.model_override    = std::move(choice.model);
+            st.provider_override = std::move(choice.provider);
+            st.model_source      = std::move(choice.source);
+            st.effort            = choice.effort;
+            st.session_id        = new_session_id();
+        }
+
+        std::string report = run_with_stats(call, req, is_error, &st);
+
+        // Keep the conversation so a follow-up continues it (Zed's
+        // spawn_agent session_id): a partial run is resumed with "what
+        // remains", not restarted with the whole task.
+        if (!st.final_thread.messages.empty()) {
+            auto s = std::make_shared<SubagentSession>();
+            s->agent_type = resolve_agent_type(req.agent_type)->name;
+            s->model      = st.model.empty() ? st.model_override : st.model;
+            s->provider   = st.provider_override;
+            s->effort     = st.effort;
+            s->messages   = std::move(st.final_thread.messages);
+            save_session(st.session_id, std::move(s));
+        }
+        return report;
     }
 
     std::string run_with_stats(const mt::Call& call, const mt::SubagentRequest& sreq,
@@ -1915,11 +2170,10 @@ public:
         // x 30 min, i.e. days. What the user sees is a `task` card that
         // never comes back and a parent turn wedged behind it.
         //
-        // 15 minutes is chosen against the work, not the transport: the
-        // per-role budgets assume an explorer converges in a handful of
-        // turns and a coder runs several build/fix cycles. A subagent still
-        // going at 15 minutes is not thorough, it is stuck — the same
-        // argument kMaxTurnsReadOnly makes about turn 40. Like the turn cap
+        // 30 minutes is chosen against the work, not the transport: a large
+        // review or a coder's several build/fix cycles on a C++ tree takes
+        // longer than the 15 minutes this used to be. A subagent still
+        // going at 30 minutes is stuck, not thorough. Like the turn cap
         // this is a CEILING, not a quota: a run that finishes in 20 s costs
         // nothing, and only runs that would otherwise have hung pay it.
         //
@@ -1940,7 +2194,7 @@ public:
                 if (end != s && v > 0 && v < 86'400)
                     return std::chrono::seconds(v);
             }
-            return std::chrono::seconds(15 * 60);
+            return std::chrono::seconds(30 * 60);
         }();
         // NESTED runs inherit the enclosing deadline rather than starting a
         // fresh one — see subagent::DeadlineScope for why (kMaxDepth is 2, so
@@ -2500,22 +2754,17 @@ public:
                         else res.error().detail += "\n\n[hook] " + hook_context;
                     }
                     if (res) {
-                        // ECONOMY: a subagent is a focused, tool-heavy burst
-                        // (read/grep/repo_map outputs run to tens of KiB
-                        // each). Those results accumulate in the subagent's
-                        // OWN thread and replay on EVERY subsequent turn, so
-                        // the cost is quadratic in turns — and write roles now
-                        // get a budget measured in dozens of turns, which is
-                        // exactly when that bites. The parent's 64 KiB
-                        // newest-result budget is tuned for a long interactive
-                        // chat; for a subagent it's the dominant cost.
-                        // Cap each result to a tight head+tail the instant we
-                        // store it, so the working set the model reasons over
-                        // stays lean without losing the WHAT of any result.
-                        // (Transport aging still applies on top for old ones.)
-                        constexpr std::size_t kSubagentToolBudget = 8u * 1024u;
+                        // A subagent sees each result as the parent would:
+                        // the full 64 KiB budget. It used to be cut to an 8
+                        // KiB head+tail the moment it was stored, so a
+                        // reviewer never saw the middle of most files and
+                        // read the same file again and again, or reported on
+                        // code it had not seen. Cost is the transports' job:
+                        // the history is append-only, so old results are
+                        // re-read from the prompt cache at 0.1x, and settled
+                        // ones fade in batches (wire::plan_results).
                         std::string capped = provider::wire::cap_tool_result(
-                            res->text, kSubagentToolBudget);
+                            res->text, provider::wire::kToolResultFullBudget);
                         tc.status = ToolUse::Done{now, now, std::move(capped)};
                         settle_feed_line(log, tc, "\xe2\x9c\x93", feed_duration(t_ms));
                         settle_child(&children, tc, true, tc.output(), t_ms);
@@ -2783,6 +3032,28 @@ public:
             << (turns == 1 ? "" : "s") << "):\n";
         if (!type.mode_note.empty())
             out << "tools: " << type.mode_note << "\n";
+        // What the parent needs before it reads a word of the report: did it
+        // finish, and how to continue it if not.
+        if (stats && !stats->session_id.empty()) {
+            std::string why;
+            if (!last_error.empty())                        why = "provider error";
+            else if (deadline_hit)                          why = "time limit";
+            else if (budget_exhausted)                      why = "turn limit";
+            else if (doomed)                                why = "stopped by the loop guard";
+            else if (hook_stopped)                          why = "stopped by a hook";
+            else if (ctx.cancelled() || run_reg.cancelled()) why = "cancelled";
+            else if (is_error)                              why = "it reports the task incomplete";
+            out << "outcome: " << (why.empty() ? std::string{"complete"} : "partial (" + why + ")")
+                << "\nsession_id: " << stats->session_id;
+            if (!stats->model.empty()) {
+                out << "\nmodel: " << stats->model;
+                if (!stats->model_source.empty()) out << " (" << stats->model_source << ")";
+            }
+            out << "\n";
+            if (!why.empty() && why != "cancelled")
+                out << "To finish it, call task with this session_id and say only what "
+                       "remains; it keeps everything it has done.\n";
+        }
         out << "\n" << report;
         return out.str();
     }

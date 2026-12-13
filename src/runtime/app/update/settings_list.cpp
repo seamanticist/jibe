@@ -433,6 +433,14 @@ Cmd settings_list_update(Model& m, msg::SettingsListMsg sm) {
                     return set_status_toast(m,
                         "run `agentty hooks approve` in a shell to review "
                         "+ approve (consent is deliberate by design)");
+                case se::Action::PickSubagentModel: {
+                    if (row.arg.empty()) return Cmd::none();
+                    // Same hand-off as a Smart Mode slot: the Subagents list
+                    // rides in the picker's `from`, Esc or a pick returns.
+                    pn::Models picker{{0, ""}, {}, std::nullopt, row.arg};
+                    m.ui.panel.descend(std::move(picker));
+                    return models_update(m, msg::ModelsMsg{OpenModels{}});
+                }
                 case se::Action::None:
                 default:
                     return Cmd::none();
@@ -491,6 +499,21 @@ Cmd settings_list_update(Model& m, msg::SettingsListMsg sm) {
             });
         },
         [&](SettingsListRemove) -> Cmd {
+            // On a Subagents row, `d` puts that type back on the automatic
+            // routing (nothing destructive, so no two-step confirm).
+            if (auto* so = m.ui.panel.get<pn::SettingsList>();
+                so && so->concern == se::Category::Agents && !so->input_active) {
+                const auto rows = se::items_for(m, so->concern);
+                if (so->index < 0 || so->index >= static_cast<int>(rows.size())) return Cmd::none();
+                const se::Item& row = rows[static_cast<std::size_t>(so->index)];
+                if (row.action != se::Action::PickSubagentModel
+                    || !m.d.persisted.subagent_models.erase(row.arg))
+                    return Cmd::none();
+                auto save = save_record(m);
+                auto toast = set_status_toast(m,
+                    (row.arg == "*" ? std::string{"subagents"} : row.arg) + ": automatic model");
+                return Cmd::batch(std::move(save), std::move(toast));
+            }
             // `d` deletes the highlighted plugin — the deliberate, destructive
             // counterpart to Enter's reversible on/off toggle. Only applies
             // to a server row (Plugins concern, TogglePlugin action); ignored

@@ -292,7 +292,7 @@ std::vector<FusedRow> fused_rows_for_model(const Model& m) {
     // Smart Mode slot-assign pins a model that will be dispatched to the
     // ACTIVE provider, so only its models may appear. See the Select arm.
     if (auto* c = m.ui.panel.get<pn::Models>()) {
-        if (c->assign_slot) in.only_provider = active_provider_id(m);
+        if (c->assign_slot || c->assign_agent) in.only_provider = active_provider_id(m);
         in.query = c->query;
         // ^/ scope: restrict the list to one provider's models. Smart-assign
         // scoping (above) wins when both are set — the slot constraint is
@@ -1027,7 +1027,7 @@ Cmd models_update(Model& m, msg::ModelsMsg pm) {
             // separate save). Slot-assign mode doesn't offer ^Tab (its footer
             // omits it): swapping the ACTIVE model there would be a surprise.
             if (auto* c = m.ui.panel.get<pn::Models>()) {
-                if (c->assign_slot) return Cmd::none();
+                if (c->assign_slot || c->assign_agent) return Cmd::none();
                 m.d.fused_rows.clear();
                 m.ui.effort_dirty = false;
                 m.ui.panel.close<pn::Models>();
@@ -1045,6 +1045,7 @@ Cmd models_update(Model& m, msg::ModelsMsg pm) {
             // ordering read it through the dangling pointer — the same shape
             // as the palette's o->index bug).
             const std::optional<smart::ModelRole> assigning = c->assign_slot;
+            const std::optional<std::string> assigning_agent = c->assign_agent;
             m.d.fused_rows.clear();
             // ←/→ already mutated m.d.effort live;
             // the switch below persists settings, so no separate apply needed.
@@ -1056,6 +1057,25 @@ Cmd models_update(Model& m, msg::ModelsMsg pm) {
                 return open_login_for(m, row.provider_id,
                                       row.label,
                                       ui::login::origin::Models{});
+            }
+
+            // Settings → Subagents: the pick becomes this agent type's model
+            // (active-provider scoped, like a Smart Mode slot). Effort stays
+            // Auto = the parent turn's; an explicit one goes in settings.json
+            // or the agent file. Back to the Subagents list afterwards.
+            if (assigning_agent) {
+                smart::SlotOverride o;
+                o.model    = row.model.id.value;
+                o.set      = true;
+                o.effort   = Effort::Auto;
+                o.provider = row.provider_id.empty() ? active_provider_id(m) : row.provider_id;
+                m.d.persisted.subagent_models[*assigning_agent] = std::move(o);
+                auto save = save_record(m);
+                ascend(m);
+                auto toast = set_status_toast(m,
+                    (*assigning_agent == "*" ? std::string{"subagents"} : *assigning_agent)
+                    + " \xe2\x86\x92 " + row.model.id.value);
+                return Cmd::batch(std::move(save), std::move(toast));
             }
 
             // Smart Mode slot-assign mode: write the chosen model into the

@@ -37,6 +37,8 @@ Drop a Markdown file in `.agentty/agents/` (project) or `~/.agentty/agents/` (al
 description: Reviews SQL migrations for safety.   # shown in the catalog
 tools: read grep glob list_dir                    # optional allowlist (space-separated)
 read-only: true                                   # optional effect gate
+model: claude-sonnet-4-5                          # optional; or `inherit`
+effort: low                                       # optional reasoning effort
 ---
 Your role: MIGRATION REVIEWER. Check every migration for destructive
 operations, missing transactions, and non-idempotent DDL. Report each
@@ -48,6 +50,8 @@ issue with the file and line and a safer rewrite.
 | `description` | one-line summary for the subagents catalog and the `task` tool's type list |
 | `tools` | space-separated allowlist — the agent may use only these tools (omit for all) |
 | `read-only` | `true` blocks every write/exec/net tool, exactly like `explorer`/`reviewer` |
+| `model` | the model this agent runs on (an exact id from your provider), or `inherit` for your current model. Same key as Claude Code's agent files |
+| `effort` | `off`, `low`, `medium`, `high`, `xhigh` or `max`; omitted means as hard as your turn |
 | *(body)* | the role prompt the subagent runs under |
 
 The file name (without `.md`) is the type name you pass as `agent_type`. Search roots, project first: `.agentty/agents`, `.agents/agents`, `.claude/agents`, then the same three under your home directory. **Built-ins always win** — a `general.md` can't silently replace the built-in `general`. Files are picked up live (no restart); up to 32 custom agents, 32 KiB each.
@@ -56,26 +60,45 @@ The file name (without `.md`) is the type name you pass as `agent_type`. Search 
 A persona defined in a **project** `.agentty/agents/` can ride in on a cloned repo, and its role prompt steers a subagent that wields real (sandboxed) tools. That's a lower risk than a plugin — an agent names no command, its tools stay gated, and it runs only when invoked — so it isn't blocked, just **surfaced**: the task card tags a project-defined agent as `project agent` so an injected persona is never invisible. Built-in and your own `~/.agentty` agents show no tag. See [Plugin Trust](/docs/plugin-trust#a-related-case-project-defined-agents).
 :::
 
+A project agent's `model` and `effort` apply only once you have approved that file, so a cloned repo can't pick an expensive model for you.
+
 ## Managing subagents in the app
 
-[[Ctrl+K]] → **Subagents** lists the built-in types and every custom agent it discovered, and can drop a starter template into `.agentty/agents/` to author from. Authoring is a file you edit; the panel is for browsing what's available.
+[[Ctrl+K]] → **Subagents** lists every agent type with the model it runs on. **Enter** on a row opens the model picker and the model you pick is used for that type from then on; **d** puts the row back on the automatic choice. The first row, **every subagent**, sets a default for all types without their own. Choices are saved in `settings.json`:
+
+```json
+"subagents": {
+  "*":        { "model": "claude-sonnet-4-5" },
+  "explorer": { "model": "claude-haiku-4-5", "effort": "low" },
+  "reviewer": { "model": "claude-opus-4-5" }
+}
+```
 
 ## How a subagent runs
 
 - **Isolated & autonomous.** It never sees the parent conversation and can't ask it questions — it works from the task prompt alone, makes a reasonable assumption on ambiguity (and notes it), then stops and writes a tight, evidence-cited report. The report is the *only* thing the parent receives.
-- **Bounded, per role.** Each subagent runs a capped burst — 8 K output tokens, tool results clipped, and a turn budget sized to the work: **32 turns** for read-only roles (explorer, reviewer), **80** for write roles (coder, tester, general). A read sweep converges quickly; an implementation loop is read → edit → build → read the errors → fix → re-run, which is several turns per cycle and several cycles per task. These are ceilings, not quotas — an agent that finishes in five turns costs five. Everything stays comfortably inside the base 200 K window, so a fan-out stays cheap. It never uses the 1M-context beta.
-- **Prompt-cached.** The heavy shared prefix (system prompt + tool schemas + accumulated results) is cached across the subagent's turns, keyed per role + task, so a long investigation doesn't re-pay for its prefix every turn.
+- **Reports start with the outcome.** Every report opens with `outcome: complete` or `outcome: partial (turn limit | time limit | …)`, a `session_id`, and the model it ran on.
+- **Resumable.** Passing that `session_id` back to `task` continues the same subagent with everything it already read and did, so a partial run is finished with a short "what remains" message instead of starting over. Sessions last for the agentty process; a follow-up keeps the model the session started with.
+- **Bounded, per role.** A turn budget sized to the work: **64 turns** for read-only roles (explorer, reviewer), **80** for write roles (coder, tester, general), and 30 minutes of wall-clock time. These are ceilings, not quotas — an agent that finishes in five turns costs five. Tool results are kept at the same size the main conversation gets; cost is held down by the prompt cache, not by hiding output from the agent.
+- **Thinks like your turn.** A subagent without a configured effort reasons as hard as the turn that started it.
+- **Prompt-cached.** The heavy shared prefix (system prompt + tool schemas + accumulated results) is cached across the subagent's turns, so a long investigation doesn't re-pay for its prefix every turn.
 - **Gated twice.** A role only sees the tools it's allowed, and a call to any other tool is refused when it arrives, so a read-only role can't write even if the model names a tool it wasn't offered.
 - **Same prompt rules as the main turn.** On a model you run yourself (a local or LAN server), a subagent gets the short local-model prompt the main turn uses, with its "do the work with tools, don't refuse a big task" rules. See [Providers › The prompt local models get](/docs/providers#the-prompt-local-models-get).
 - **Rate limits.** A short rate limit is retried up to 3 times, waiting what the provider asks for (at most 30 s). If the provider says to wait more than 15 minutes, that's a quota, and the subagent stops and reports it instead of waiting.
 
 `agentty run` is this same loop with your prompt as the task, so everything here applies to it too. See [agentty run](/docs/cli#agentty-run).
 
-## Model routing
+## Which model a subagent runs on
 
-By default, **read-only roles** (`explorer`, `reviewer`) are routed to the **cheapest capable model** your active provider offers — mapping, reading, and reviewing are grunt work a small model does well — while **write-capable roles** (`coder`, `tester`, `general`) keep the parent model so their edits match its quality. The router never routes *up* and never crosses providers, so a single-model or Opus-only account sees no change.
+The first of these that applies wins (the same order Claude Code and Zed use):
 
-With [Smart Mode](/docs/smart-mode) subagent routing enabled, each worker's model is resolved by its **role** through your pinned model slots instead (explorer → Utility, reviewer → Strategic, coder/tester/general → Implementation).
+1. a `model` the `task` call names, when you asked for one in the conversation ("review this with opus");
+2. the agent file's `model:` (`inherit` = your current model);
+3. Settings → Subagents for that agent type;
+4. Settings → Subagents → **every subagent**;
+5. the automatic choice: read-only roles (`explorer`, `reviewer`) run **one tier below** your model, write roles keep your model. With [Smart Mode](/docs/smart-mode) subagent routing on, each role uses your pinned role slots instead (explorer → Utility, reviewer → Strategic, coder/tester/general → Implementation).
+
+A model that isn't available on your provider is an error that names the ones that are; agentty never quietly swaps in another.
 
 ## Related
 

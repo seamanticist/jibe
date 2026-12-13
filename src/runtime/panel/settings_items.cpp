@@ -524,27 +524,49 @@ std::vector<Item> commands(const Library& lib) {
     return out;
 }
 
-std::vector<Item> agents(const Library& lib) {
+std::vector<Item> agents(const Model& m) {
+    const Library& lib = m.ui.library;
+    const auto& chosen = m.d.persisted.subagent_models;
+    // What a row says it runs on. Unset rows say what the automatic routing
+    // does, so the list is the whole truth, not only the overrides.
+    auto describe = [&](const std::string& type, bool read_only) -> std::pair<std::string, bool> {
+        if (const auto it = chosen.find(type); it != chosen.end() && it->second.set)
+            return {it->second.model, true};
+        if (type != "*")
+            if (const auto it = chosen.find("*"); it != chosen.end() && it->second.set)
+                return {it->second.model + "  (from every subagent)", false};
+        if (type == "*") return {"automatic", false};
+        return {read_only ? "automatic \xc2\xb7 one tier below your model"
+                          : "automatic \xc2\xb7 your model", false};
+    };
     std::vector<Item> out;
+    auto row = [&](const std::string& type, const std::string& label, bool read_only,
+                   const std::string& kind) {
+        Item i;
+        auto [model, set] = describe(type, read_only);
+        i.primary   = label;
+        i.secondary = model + "  \xc2\xb7 " + kind;
+        i.hint      = set ? "Enter: change \xc2\xb7 d: automatic" : "Enter: pick a model";
+        i.action    = Action::PickSubagentModel;
+        i.arg       = type;
+        i.status    = set ? Item::Status::Ok : Item::Status::Neutral;
+        out.push_back(std::move(i));
+    };
+    row("*", "every subagent", false, "default for the types below");
     // Built-ins first (always available), then this project's own.
-    for (const char* b : {"explorer", "reviewer", "tester", "coder", "general"}) {
-        Item i;
-        i.primary   = b;
-        i.secondary = "built-in";
-        out.push_back(std::move(i));
-    }
-    for (const auto& a : lib.project_agents) {
-        Item i;
-        i.primary   = a;
-        i.secondary = "project \xc2\xb7 .agentty/agents/" + a + ".md";
-        out.push_back(std::move(i));
-    }
+    row("explorer", "explorer", true,  "built-in, read-only");
+    row("reviewer", "reviewer", true,  "built-in, read-only");
+    row("tester",   "tester",   false, "built-in");
+    row("coder",    "coder",    false, "built-in");
+    row("general",  "general",  false, "built-in");
+    for (const auto& a : lib.project_agents)
+        row(a, a, false, "project \xc2\xb7 .agentty/agents/" + a + ".md");
     // User agents are discovered by the task backend; surface the authoring
     // path so the pane is self-documenting even before any exist.
     Item hint;
     hint.primary   = "+ user subagents";
     hint.secondary = "author one: .agentty/agents/<name>.md "
-                     "(frontmatter: tools, read-only)";
+                     "(frontmatter: tools, read-only, model, effort)";
     hint.hint      = "docs: subagents";
     out.push_back(std::move(hint));
     return out;
@@ -597,7 +619,7 @@ std::vector<Item> items_for(const Model& m, Category cat) {
             return plugins(m.ui.plugins, m.ui.plugins_loading, o ? o->expanded : none);
         }
         case Category::Commands: return commands(m.ui.library);
-        case Category::Agents:   return agents(m.ui.library);
+        case Category::Agents:   return agents(m);
         case Category::Hooks:    return hooks(m.ui.library);
     }
     return {};

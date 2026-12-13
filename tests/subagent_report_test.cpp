@@ -42,6 +42,7 @@ namespace fs = std::filesystem;
 
 #include <nlohmann/json.hpp>
 
+#include "agentty/domain/smart_mode.hpp"
 #include "agentty/provider/selection.hpp"
 #include "agentty/provider/stream_epilogue.hpp"
 #include "agentty/prefill/gather.hpp"   // default_system_prompt
@@ -1078,6 +1079,83 @@ int main() {
         check(has(result, "loaded: git_log"),
               "S: tool_search in a subagent loads from the round's on-demand set, "
               "not the parent's scope");
+    }
+
+    // ── V. Resumable sessions, and the model each agent type runs on. ─────
+    {
+        auto run_with = [](json args) -> TaskOut {
+            const auto td = tool::DynamicDispatch::resolve("task");
+            if (!td) return {"[task tool missing]", true};
+            auto r = tool::DynamicDispatch::execute_with(agtest::cap(), td, "task", args, {});
+            if (!r) return {r.error().detail, true};
+            return {r->text, false};
+        };
+        auto session_of = [](const std::string& report) {
+            const auto p = report.find("session_id: ");
+            if (p == std::string::npos) return std::string{};
+            const auto b = p + 12;
+            return report.substr(b, report.find('\n', b) - b);
+        };
+        ModelInfo explorer_m; explorer_m.id = ModelId{"m-explorer"};
+        ModelInfo every_m;    every_m.id    = ModelId{"m-every"};
+        ModelInfo parent_m;   parent_m.id   = ModelId{"test-model"};
+        auto models = std::make_shared<std::vector<std::string>>();
+        auto saw_history = std::make_shared<std::atomic<bool>>(false);
+        install_scripted_stream([models, saw_history](int, const provider::Request& req,
+                                                      const provider::EventSink& sink) {
+            models->push_back(req.model);
+            for (const auto& m : req.messages)
+                if (m.role == Role::User && has(m.text, "FIRST TASK BODY")) saw_history->store(true);
+            emit_text(sink, "done: " + req.model);
+            emit_finish(sink);
+        });
+        tools::subagent::set_candidates(::agentty::IoAccess::grant(),
+                                        {parent_m, explorer_m, every_m});
+        smart::SlotOverride ex; ex.model = "m-explorer"; ex.set = true;
+        smart::SlotOverride all; all.model = "m-every"; all.set = true;
+        tools::subagent::set_choices(::agentty::IoAccess::grant(), Effort::None,
+                                     {{"explorer", ex}, {"*", all}});
+
+        // A per-type setting picks the explorer's model.
+        auto a = run_with({{"prompt", "FIRST TASK BODY"}, {"agent_type", "explorer"}});
+        check(!a.is_error && has(a.text, "outcome: complete"),
+              "V: a finished run says outcome: complete");
+        check(!models->empty() && models->back() == "m-explorer",
+              "V: Settings → Subagents chooses the explorer's model");
+        check(has(a.text, "model: m-explorer (Settings \xe2\x86\x92 Subagents)"),
+              "V: the report names the model and why");
+        const std::string sid = session_of(a.text);
+        check(sid.starts_with("sa-"), "V: the report carries a session_id");
+
+        // "*" covers a type with no setting of its own.
+        auto b = run_with({{"prompt", "x"}, {"agent_type", "coder"}});
+        check(!models->empty() && models->back() == "m-every",
+              "V: the every-subagent setting covers a type without its own");
+        (void)b;
+
+        // Continuing a session keeps its conversation and its model.
+        saw_history->store(false);
+        auto c = run_with({{"prompt", "now also check the tests"}, {"session_id", sid}});
+        check(!c.is_error && saw_history->load(),
+              "V: a continued session still has its earlier conversation");
+        check(!models->empty() && models->back() == "m-explorer",
+              "V: a continued session keeps the model it started with");
+        check(session_of(c.text) == sid, "V: and keeps its session_id");
+
+        // Clear errors instead of a silent fresh start or a silent swap.
+        auto d = run_with({{"prompt", "x"}, {"session_id", "sa-nope"}});
+        check(d.is_error && has(d.text, "unknown session_id"),
+              "V: an unknown session_id is an error");
+        auto e = run_with({{"prompt", "x"}, {"session_id", sid}, {"model", "m-every"}});
+        check(e.is_error && has(e.text, "cannot be changed"),
+              "V: model with session_id is refused");
+        auto f = run_with({{"prompt", "x"}, {"model", "no-such-model"}});
+        check(f.is_error && has(f.text, "not available here"),
+              "V: an unavailable model is an error, not a swap");
+        auto g = run_with({{"prompt", "x"}, {"agent_type", "explorer"}, {"model", "m-every"}});
+        check(!g.is_error && !models->empty() && models->back() == "m-every",
+              "V: the call's model beats the setting");
+        tools::subagent::set_choices(::agentty::IoAccess::grant(), Effort::None, {});
     }
 
     // ── Q. Shutdown stops a running subagent, and WAITS for it.
