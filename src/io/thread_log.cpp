@@ -142,7 +142,7 @@ std::expected<ThreadLog, persistence::DeserializeError>
 ThreadLog::open_path(fs::path log_path) { return open_impl(std::move(log_path), true); }
 
 std::expected<ThreadLog, persistence::DeserializeError>
-ThreadLog::open_impl(fs::path log_path, bool read_meta) {
+ThreadLog::open_impl(fs::path log_path, bool read_meta, bool persist_repair) {
     ThreadLog t;
     t.log_ = std::move(log_path);
     t.idx_ = t.log_;
@@ -239,7 +239,7 @@ ThreadLog::open_impl(fs::path log_path, bool read_meta) {
         // error for a file the user isn't meant to think about. Costs one
         // scan (12 ms for a 29 MB thread) and self-heals permanently.
         t.rebuild_index_();
-        if (!t.write_index_())
+        if (persist_repair && !t.write_index_())
             AGT_LOG(General, Warn, "thread_log.index",
                     "could not persist rebuilt index for {}", t.log_.string());
     } else {
@@ -280,6 +280,16 @@ ThreadLog::open_for_write(const ThreadId& id) {
             persistence::DeserializeErrorKind::InvalidValue, "id",
             id.value.empty() ? "empty thread id" : "thread id is not a safe file name"});
     return open_impl(persistence::threads_dir() / (id.value + ".jsonl"), false);
+}
+
+std::expected<ThreadLog, persistence::DeserializeError>
+ThreadLog::open_to_read(const ThreadId& id) {
+    if (!is_safe_file_id(id.value))
+        return std::unexpected(persistence::DeserializeError{
+            persistence::DeserializeErrorKind::InvalidValue, "id",
+            id.value.empty() ? "empty thread id" : "thread id is not a safe file name"});
+    return open_impl(persistence::threads_dir() / (id.value + ".jsonl"), true,
+                     /*persist_repair=*/false);
 }
 
 // ── index maintenance ────────────────────────────────────────────────

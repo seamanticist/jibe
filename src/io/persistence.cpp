@@ -2251,6 +2251,10 @@ struct SaveJob {
     // The log holds messages (another agentty's) this process's thread
     // doesn't: never rewrite it from our copy, only add to it.
     bool                       merge_only = false;
+    // A tail whose base never reached disk (the save before it failed or
+    // was merged). It can't be cut onto the log, so only its messages the
+    // log lacks are appended; the next save is full and heals the rest.
+    bool                       append_only = false;
 };
 
 // What write_job reports besides ok/failed.
@@ -2380,7 +2384,7 @@ static WriteOutcome write_job(const maya::held<lock_levels::thread_log>& cap, Sa
     // is the only safe write, so an unlocked save takes it too.
     const std::uintmax_t on_disk = log_bytes_of(next.meta.id);
     const bool foreign = next.expect_bytes != 0 && on_disk != next.expect_bytes;
-    if (foreign || next.merge_only || !exclusive) {
+    if (foreign || next.merge_only || next.append_only || !exclusive) {
         auto log = ThreadLog::open_for_write(next.meta.id);
         if (!log) return out;
         const std::vector<Message> theirs = log->range_serial(0, log->size());
@@ -2408,7 +2412,8 @@ static WriteOutcome write_job(const maya::held<lock_levels::thread_log>& cap, Sa
                     "result={} mode=merge reason={} id={} on_disk={} added={}",
                     all_ok ? "ok" : "failed",
                     foreign ? "changed_by_another_agentty"
-                            : next.merge_only ? "holds_another_agenttys_messages" : "unlocked",
+                            : next.merge_only  ? "holds_another_agenttys_messages"
+                            : next.append_only ? "base_not_on_disk" : "unlocked",
                     next.meta.id.value, theirs.size(), added);
             out.ok     = all_ok;
             out.bytes  = all_ok ? log_bytes_of(next.meta.id) : 0;
@@ -2733,7 +2738,7 @@ private:
         worker.publish(std::move(g));
     }
 
-    struct Next { std::string key; SaveJob job; bool dropped = false; };
+    struct Next { std::string key; SaveJob job; };
 
     static void run(const maya::unlocked& cap);
 
@@ -2787,8 +2792,10 @@ void AsyncWriter::run(const maya::unlocked& cap) {
                 Next n{it->first, std::move(it->second)};
                 s.pending.erase(it);
                 // A tail is cut on top of what the last save left on disk.
-                // If that save failed, the head isn't what the tail assumes:
-                // drop it, and the next save is refused and sent whole.
+                // If that save failed, the head isn't what the tail assumes.
+                // Dropping it lost its messages whenever no save came after
+                // it (the last one before quit); append what the log lacks
+                // instead, and forget the base so the next save is whole.
                 if (!n.job.full && !n.job.retitle) {
                     const auto k = s.known.find(n.key);
                     const auto from = static_cast<std::ptrdiff_t>(n.job.from);
@@ -2797,20 +2804,13 @@ void AsyncWriter::run(const maya::unlocked& cap) {
                                        k->second.fps.begin())) {
                         s.latest.erase(n.key);
                         s.known.erase(n.key);
-                        n.dropped = true;
-                        return n;
+                        n.job.append_only = true;
                     }
                 }
                 s.in_flight = n.key;
                 return n;
             });
         if (!taken) return;
-        if (taken->dropped) {
-            AGT_LOG(Persist, Warn, "thread.save",
-                    "id={} tail dropped: its base never reached disk; next save will be full",
-                    taken->key);
-            continue;
-        }
         auto& key  = taken->key;
         auto& next = taken->job;
 
@@ -3018,7 +3018,7 @@ std::optional<Thread> load_thread_by_id(Io io, const maya::unlocked& cap, const 
     // Prefer the log. A thread has one only after it has been saved since
     // the format landed, so this is a per-thread migration front rather
     // than a flag day — both readers stay live indefinitely.
-    if (auto log = ThreadLog::open(id); log && log->exists()) {
+    if (auto log = ThreadLog::open_to_read(id); log && log->exists()) {
         // ...unless the log is EMPTY and a legacy document still has
         // content. That combination means something went wrong (a
         // truncated log, an interrupted migration, a stray file), and
