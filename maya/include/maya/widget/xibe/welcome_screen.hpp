@@ -232,9 +232,9 @@ private:
             ? centered(render_sigil_(age_ms))
             // One-row wordmark fallback — keeps the brand presence on
             // short terminals without the 5-row pixel canvas.
-            : centered_text(content_w == 0 || content_w >= 15
-                                ? "\xc2\xbb A G E N T T Y"   // 15 cols, letter-spaced
-                                : "\xc2\xbb XIBE",         // 9 cols, very narrow
+            : centered_text(content_w == 0 || content_w >= 9
+                                ? "\xc2\xbb X I B E"   // 9 cols, letter-spaced
+                                : "\xc2\xbbXIBE",      // 5 cols, very narrow
                             Style{}.with_fg(cfg_.sigil_color).with_bold());
 
         // Blank separators by priority: the ones that carry the most
@@ -523,23 +523,32 @@ private:
             "#  #  ",
             "      ",
         }};
-        static constexpr Glyph A{{
+        static constexpr Glyph X{{
+            "#    #",
+            " #  # ",
+            "  ##  ",
+            "  ##  ",
             "  ##  ",
             " #  # ",
             "#    #",
-            "######",
-            "#    #",
-            "#    #",
-            "#    #",
         }};
-        static constexpr Glyph G{{
-            " #### ",
+        static constexpr Glyph I{{
+            "######",
+            "  ##  ",
+            "  ##  ",
+            "  ##  ",
+            "  ##  ",
+            "  ##  ",
+            "######",
+        }};
+        static constexpr Glyph B{{
+            "##### ",
             "#    #",
-            "#     ",
-            "#  ###",
+            "#    #",
+            "##### ",
             "#    #",
             "#    #",
-            " #### ",
+            "##### ",
         }};
         static constexpr Glyph E{{
             "######",
@@ -550,44 +559,15 @@ private:
             "#     ",
             "######",
         }};
-        static constexpr Glyph N{{
-            "#    #",
-            "##   #",
-            "# #  #",
-            "#  # #",
-            "#   ##",
-            "#    #",
-            "#    #",
-        }};
-        static constexpr Glyph T{{
-            "######",
-            "  ##  ",
-            "  ##  ",
-            "  ##  ",
-            "  ##  ",
-            "  ##  ",
-            "  ##  ",
-        }};
-        static constexpr Glyph Y{{
-            "#    #",
-            "#    #",
-            " #  # ",
-            "  ##  ",
-            "  ##  ",
-            "  ##  ",
-            "  ##  ",
-        }};
         static constexpr Glyph BLANK{{
             "      ", "      ", "      ", "      ",
             "      ", "      ", "      ",
         }};
         switch (c) {
-            case 'a': case 'A': return A;
-            case 'g': case 'G': return G;
+            case 'x': case 'X': return X;
+            case 'i': case 'I': return I;
+            case 'b': case 'B': return B;
             case 'e': case 'E': return E;
-            case 'n': case 'N': return N;
-            case 't': case 'T': return T;
-            case 'y': case 'Y': return Y;
             case '>':           return CHEV;
             default:            return BLANK;
         }
