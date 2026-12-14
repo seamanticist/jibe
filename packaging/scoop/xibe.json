@@ -9,7 +9,7 @@
             "hash": "@WINDOWS_X86_64_SHA256@"
         }
     },
-    "bin": "xibe.exe",
+    "bin": ["xibe.exe", ["xibe.exe", "agentty"]],
     "checkver": {
         "github": "https://github.com/agentty-org/agentty"
     },

@@ -35,6 +35,7 @@ class Xibe < Formula
       # so a stray file in the dir can never be picked instead.
       bin.install Dir["xibe-*"].first => "xibe"
       chmod 0755, bin/"xibe"
+      bin.install_symlink "xibe" => "agentty"   # the name before the rename
     end
   end
 
@@ -51,6 +52,7 @@ class Xibe < Formula
     def install
       bin.install Dir["xibe-*"].first => "xibe"
       chmod 0755, bin/"xibe"
+      bin.install_symlink "xibe" => "agentty"   # the name before the rename
     end
   end
 

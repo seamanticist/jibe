@@ -1104,7 +1104,12 @@ jobs:
           mkdir -p tap/Formula && cp xibe.rb tap/Formula/xibe.rb
           cd tap
           git config user.name xibe-ci; git config user.email noreply@github.com
-          git add Formula/xibe.rb
+          # xibe was agentty up to 0.9.77: tell brew the formula was renamed,
+          # so `brew upgrade` migrates agentty installs and `brew install
+          # 1ay1/tap/agentty` resolves to xibe.
+          git rm -q --ignore-unmatch Formula/agentty.rb
+          printf '{\n  "agentty": "xibe"\n}\n' > formula_renames.json
+          git add Formula/xibe.rb formula_renames.json
           git commit -m "xibe $V" || { echo "no change"; exit 0; }
           git push origin HEAD:master
 
@@ -1140,9 +1145,12 @@ jobs:
               packaging/scoop/xibe.json > xibe.json
           git clone "https://x-access-token:${SCOOP_TOKEN}@github.com/1ay1/scoop-bucket.git" bucket
           mkdir -p bucket/bucket && cp xibe.json bucket/bucket/xibe.json
+          # Scoop has no renames: keep the old manifest name installing the
+          # same xibe (with its agentty shim), so `scoop update` keeps working.
+          cp xibe.json bucket/bucket/agentty.json
           cd bucket
           git config user.name xibe-ci; git config user.email noreply@github.com
-          git add bucket/xibe.json
+          git add bucket/xibe.json bucket/agentty.json
           git commit -m "xibe $V" || { echo "no change"; exit 0; }
           git push origin HEAD:master
 
@@ -1290,6 +1298,42 @@ jobs:
           # "exited early" — which is exactly the diagnosis #50 cost, for a
           # push that had in fact worked.
           echo "✓ AUR xibe-bin pushed at $V"
+      # xibe was called agentty up to 0.9.77, and people have agentty-bin
+      # installed. Keep that package current instead of stranding them: the
+      # same binary under the old package name (it installs both commands and
+      # conflicts with xibe-bin, so a box has exactly one of the two).
+      - name: Mirror to agentty-bin (the name before the rename)
+        if: ${{ env.AUR_SSH_KEY != '' }}
+        continue-on-error: true
+        run: |
+          set -eu
+          [ -f PKGBUILD ] || { echo "no rendered PKGBUILD (xibe-bin step skipped)"; exit 0; }
+          sed -e 's/^pkgname=xibe-bin/pkgname=agentty-bin/' \
+              -e "s/^provides=.*/provides=('xibe' 'agentty')/" \
+              -e "s/^conflicts=.*/conflicts=('xibe' 'xibe-bin' 'xibe-git' 'agentty')/" \
+              -e '/^replaces=/d' \
+              -e 's/^pkgdesc="/pkgdesc="(agentty is now xibe; this package tracks xibe-bin) /' \
+              PKGBUILD > PKGBUILD.agentty
+          export GIT_SSH_COMMAND="ssh -i ~/.ssh/aur"
+          rm -rf aur-legacy
+          git clone ssh://aur@aur.archlinux.org/agentty-bin.git aur-legacy
+          cp PKGBUILD.agentty aur-legacy/PKGBUILD
+          cd aur-legacy
+          docker run --rm -v "$PWD:/pkg:ro" archlinux:base-devel sh -c '
+            set -eu
+            useradd -m build
+            mkdir -p /tmp/gen
+            cp /pkg/PKGBUILD /tmp/gen/PKGBUILD
+            chown -R build /tmp/gen
+            su build -c "cd /tmp/gen && makepkg --printsrcinfo"
+          ' > .SRCINFO.gen
+          mv .SRCINFO.gen .SRCINFO
+          grep -q '^pkgbase = agentty-bin$' .SRCINFO || { echo "::error::bad .SRCINFO"; exit 1; }
+          git config user.name xibe-ci; git config user.email noreply@github.com
+          git add PKGBUILD .SRCINFO
+          git commit -m "xibe $V (agentty is now xibe)" || { echo "no change"; exit 0; }
+          git push origin HEAD:master
+          echo "✓ AUR agentty-bin pushed at $V"
 
   # Submit the Windows .msi to the winget community repo. winget is the
   # zero-cost, no-SmartScreen-warning install path: `winget install xibe`.
