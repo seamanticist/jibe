@@ -1,26 +1,26 @@
 {
     "version": "0.1.0",
     "description": "Blazing-fast Claude in your terminal — single static binary, sandboxed by default, one-command SSH airgap. C++26 alternative to claude-code.",
-    "homepage": "https://github.com/agentty-org/agentty",
+    "homepage": "https://github.com/xibe-ai/xibe",
     "license": "MIT",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/agentty-org/agentty/releases/download/v0.1.0/xibe-windows-x86_64.exe#/xibe.exe",
+            "url": "https://github.com/xibe-ai/xibe/releases/download/v0.1.0/xibe-windows-x86_64.exe#/xibe.exe",
             "hash": "@WINDOWS_X86_64_SHA256@"
         }
     },
     "bin": ["xibe.exe", ["xibe.exe", "agentty"]],
     "checkver": {
-        "github": "https://github.com/agentty-org/agentty"
+        "github": "https://github.com/xibe-ai/xibe"
     },
     "autoupdate": {
         "architecture": {
             "64bit": {
-                "url": "https://github.com/agentty-org/agentty/releases/download/v$version/xibe-windows-x86_64.exe#/xibe.exe"
+                "url": "https://github.com/xibe-ai/xibe/releases/download/v$version/xibe-windows-x86_64.exe#/xibe.exe"
             }
         },
         "hash": {
-            "url": "https://github.com/agentty-org/agentty/releases/download/v$version/SHA256SUMS",
+            "url": "https://github.com/xibe-ai/xibe/releases/download/v$version/SHA256SUMS",
             "regex": "(?<sha>[a-fA-F0-9]{64})\\s+xibe-windows-x86_64\\.exe"
         }
     }

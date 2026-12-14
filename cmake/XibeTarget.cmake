@@ -26,7 +26,7 @@ if(NOT EXISTS ${_xibe_maya_target})
     set(_xibe_maya_src ${CMAKE_BINARY_DIR}/_deps/maya-src)
     if(NOT EXISTS ${_xibe_maya_src}/cmake/MayaTarget.cmake)
         FetchContent_Populate(xibe_maya_early QUIET
-            GIT_REPOSITORY https://github.com/agentty-org/maya.git
+            GIT_REPOSITORY https://github.com/xibe-ai/maya.git
             GIT_TAG        master
             GIT_SHALLOW    TRUE
             SOURCE_DIR     ${_xibe_maya_src}

@@ -4,9 +4,9 @@
 One small native binary. Use the Claude, ChatGPT or Copilot plan you already pay for, or any model, even local.
 
 <p>
-  <a href="https://github.com/agentty-org/agentty/releases/latest"><img src="https://img.shields.io/github/v/release/agentty-org/agentty?style=flat-square&color=blue" alt="Release" /></a>
-  <a href="https://github.com/agentty-org/agentty/stargazers"><img src="https://img.shields.io/github/stars/agentty-org/agentty?style=flat-square&color=f1c40f&labelColor=555555" alt="Stars" /></a>
-  <a href="https://github.com/agentty-org/agentty/releases"><img src="https://img.shields.io/github/downloads/agentty-org/agentty/total?style=flat-square&color=brightgreen" alt="Downloads" /></a>
+  <a href="https://github.com/xibe-ai/xibe/releases/latest"><img src="https://img.shields.io/github/v/release/xibe-ai/xibe?style=flat-square&color=blue" alt="Release" /></a>
+  <a href="https://github.com/xibe-ai/xibe/stargazers"><img src="https://img.shields.io/github/stars/xibe-ai/xibe?style=flat-square&color=f1c40f&labelColor=555555" alt="Stars" /></a>
+  <a href="https://github.com/xibe-ai/xibe/releases"><img src="https://img.shields.io/github/downloads/xibe-ai/xibe/total?style=flat-square&color=brightgreen" alt="Downloads" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue?style=flat-square" alt="License" /></a>
   <a href="https://discord.gg/ZEM3CTAJH7"><img src="https://img.shields.io/badge/Discord-join%20chat-5865F2?style=flat-square&logo=discord&logoColor=white" alt="Discord" /></a>
   <a href="https://web.libera.chat/#agentty"><img src="https://img.shields.io/badge/IRC-%23agentty-0b2b8a?style=flat-square" alt="IRC" /></a>
@@ -219,14 +219,14 @@ Every release is a single static executable for Linux (x86_64, aarch64), macOS a
 
 ```bash
 # Debian / Ubuntu
-curl -fsSLO https://github.com/agentty-org/agentty/releases/latest/download/xibe_${V}_amd64.deb
+curl -fsSLO https://github.com/xibe-ai/xibe/releases/latest/download/xibe_${V}_amd64.deb
 sudo dpkg -i xibe_${V}_amd64.deb
 
 # Fedora / RHEL / CentOS
-sudo dnf install https://github.com/agentty-org/agentty/releases/latest/download/xibe-${V}-1.x86_64.rpm
+sudo dnf install https://github.com/xibe-ai/xibe/releases/latest/download/xibe-${V}-1.x86_64.rpm
 
 # openSUSE
-sudo zypper install https://github.com/agentty-org/agentty/releases/latest/download/xibe-${V}-1.x86_64.rpm
+sudo zypper install https://github.com/xibe-ai/xibe/releases/latest/download/xibe-${V}-1.x86_64.rpm
 
 # Windows (Scoop)
 scoop bucket add 1ay1 https://github.com/1ay1/scoop-bucket; scoop install xibe
@@ -245,7 +245,7 @@ curl -fsSL https://xibe.ai/install.sh | sh -s -- --build
 Needs a C++26 toolchain (GCC 14+, a recent Clang, or MSVC).
 
 ```bash
-git clone https://github.com/agentty-org/agentty.git
+git clone https://github.com/xibe-ai/xibe.git
 cd xibe && scripts/build.sh            # debug preset, -j12; or: cmake --preset debug && cmake --build build -j 12
 ```
 
@@ -267,7 +267,7 @@ Editing the code? `cmake --preset debug` rebuilds in about 1.7 s after a one-lin
   attach the output. [Details](docs/RUN_CODE_BLOCK.md)
 - **Agent Skills:** drop a `SKILL.md` in `.xibe/skills/` (Claude Code's format works).
   [Installing skills](docs/website/skill-install.md)
-- **Architecture:** `(Model, Msg) -> (Model, Cmd)`, rendered by [maya](https://github.com/agentty-org/maya).
+- **Architecture:** `(Model, Msg) -> (Model, Cmd)`, rendered by [maya](https://github.com/xibe-ai/maya).
   [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
 
 ```json

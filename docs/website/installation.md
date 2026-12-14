@@ -40,7 +40,7 @@ Everything else (Nix, Snap, Gentoo, Termux, the MSI, raw binaries) is further do
 ## Debian / Ubuntu
 
 ```bash
-curl -fsSLO https://github.com/agentty-org/agentty/releases/latest/download/xibe_{{version}}_amd64.deb
+curl -fsSLO https://github.com/xibe-ai/xibe/releases/latest/download/xibe_{{version}}_amd64.deb
 sudo dpkg -i xibe_{{version}}_amd64.deb       # or xibe_{{version}}_arm64.deb
 ```
 
@@ -50,13 +50,13 @@ Update: `dpkg -i` the new release's `.deb`.
 
 ```bash
 # Fedora / RHEL / CentOS
-sudo dnf install https://github.com/agentty-org/agentty/releases/latest/download/xibe-{{version}}-1.x86_64.rpm
+sudo dnf install https://github.com/xibe-ai/xibe/releases/latest/download/xibe-{{version}}-1.x86_64.rpm
 
 # openSUSE
-sudo zypper install https://github.com/agentty-org/agentty/releases/latest/download/xibe-{{version}}-1.x86_64.rpm
+sudo zypper install https://github.com/xibe-ai/xibe/releases/latest/download/xibe-{{version}}-1.x86_64.rpm
 
 # or upgrade an existing install:
-sudo rpm -Uvh https://github.com/agentty-org/agentty/releases/latest/download/xibe-{{version}}-1.x86_64.rpm
+sudo rpm -Uvh https://github.com/xibe-ai/xibe/releases/latest/download/xibe-{{version}}-1.x86_64.rpm
 ```
 
 `-U` is upgrade; works for the first install too. Use `xibe-{{version}}-1.aarch64.rpm` on ARM.
@@ -121,9 +121,9 @@ scoop bucket add 1ay1 https://github.com/1ay1/scoop-bucket
 scoop install xibe
 ```
 
-Prefer the MSI? Download `xibe-windows-x86_64.msi` from the [latest release](https://github.com/agentty-org/agentty/releases/latest) and double-click it — it installs **just for you** (`%LOCALAPPDATA%\Programs\xibe`), edits only your user `PATH`, and needs **no administrator rights**.
+Prefer the MSI? Download `xibe-windows-x86_64.msi` from the [latest release](https://github.com/xibe-ai/xibe/releases/latest) and double-click it — it installs **just for you** (`%LOCALAPPDATA%\Programs\xibe`), edits only your user `PATH`, and needs **no administrator rights**.
 
-Portable single `.exe` (no installer): `curl -L https://github.com/agentty-org/agentty/releases/latest/download/xibe-windows-x86_64.exe -o xibe.exe`
+Portable single `.exe` (no installer): `curl -L https://github.com/xibe-ai/xibe/releases/latest/download/xibe-windows-x86_64.exe -o xibe.exe`
 
 ## Termux / Android
 
@@ -131,12 +131,12 @@ xibe builds natively on Termux against its Bionic/libc++ toolchain — no root, 
 
 ```bash
 pkg install git cmake clang openssl libnghttp2
-curl -fsSL https://raw.githubusercontent.com/agentty-org/agentty/master/install.sh | sh -s -- --build
+curl -fsSL https://raw.githubusercontent.com/xibe-ai/xibe/master/install.sh | sh -s -- --build
 ```
 
 Everything works — file tools, RAG, the agent loop, and shell/build tools — with one caveat: the shell sandbox needs Linux user namespaces that unrooted Android doesn't grant, so `bash`/`diagnostics` run **unsandboxed** (xibe detects this and prints `sandbox: unavailable, running unsandboxed`). Point it at a scoped workspace if that matters to you.
 
-An on-repo [`packaging/termux/build.sh`](https://github.com/agentty-org/agentty/blob/master/packaging/termux/build.sh) recipe targets the official Termux repos for a future `pkg install xibe`.
+An on-repo [`packaging/termux/build.sh`](https://github.com/xibe-ai/xibe/blob/master/packaging/termux/build.sh) recipe targets the official Termux repos for a future `pkg install xibe`.
 
 ## Raw static binaries
 
@@ -144,12 +144,12 @@ Fully-static, no shared-library dependencies. Drop and run:
 
 ```bash
 # Linux x86_64
-curl -fsSL https://github.com/agentty-org/agentty/releases/latest/download/xibe-linux-x86_64 -o xibe && chmod +x xibe
+curl -fsSL https://github.com/xibe-ai/xibe/releases/latest/download/xibe-linux-x86_64 -o xibe && chmod +x xibe
 # Linux i686 (32-bit)
-curl -fsSL https://github.com/agentty-org/agentty/releases/latest/download/xibe-linux-i686 -o xibe && chmod +x xibe
+curl -fsSL https://github.com/xibe-ai/xibe/releases/latest/download/xibe-linux-i686 -o xibe && chmod +x xibe
 # macOS (Apple Silicon / Intel)
-curl -fsSL https://github.com/agentty-org/agentty/releases/latest/download/xibe-macos-arm64 -o xibe && chmod +x xibe
-curl -fsSL https://github.com/agentty-org/agentty/releases/latest/download/xibe-macos-x86_64 -o xibe && chmod +x xibe
+curl -fsSL https://github.com/xibe-ai/xibe/releases/latest/download/xibe-macos-arm64 -o xibe && chmod +x xibe
+curl -fsSL https://github.com/xibe-ai/xibe/releases/latest/download/xibe-macos-x86_64 -o xibe && chmod +x xibe
 ```
 
 Each release asset carries a published SHA256 (shown on the release page and verified automatically by the one-line installer).

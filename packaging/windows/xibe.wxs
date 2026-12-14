@@ -45,7 +45,7 @@
     <!-- Add/Remove Programs metadata -->
     <Property Id="ARPHELPLINK" Value="https://xibe.ai/docs" />
     <Property Id="ARPURLINFOABOUT" Value="https://xibe.ai" />
-    <Property Id="ARPURLUPDATEINFO" Value="https://github.com/agentty-org/agentty/releases/latest" />
+    <Property Id="ARPURLUPDATEINFO" Value="https://github.com/xibe-ai/xibe/releases/latest" />
     <Property Id="ARPNOREPAIR" Value="1" />
     <Icon Id="xibe.ico" SourceFile="$(var.IconPath)" />
     <Property Id="ARPPRODUCTICON" Value="xibe.ico" />

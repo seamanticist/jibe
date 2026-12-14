@@ -75,7 +75,7 @@ real `x-stainless-retry-count` header, and a fix for the stale-pooled-connection
 churn that produced most of the "transient — retrying…" banners after long
 sessions.
 
-Full notes are on the [release page](https://github.com/1ay1/agentty/releases).
+Full notes are on the [release page](https://github.com/xibe-ai/xibe/releases).
 Install or update with the same one line:
 
 ```

@@ -106,7 +106,7 @@ attributable to exactly one stage — offline, in milliseconds.
   guarded by a build-time ELF-shape assertion and a foreign-libc smoke test in
   clean Debian *and* Alpine containers before anything ships.
 
-Full details are in the [changelog](https://github.com/1ay1/agentty/blob/master/CHANGELOG.md).
+Full details are in the [changelog](https://github.com/xibe-ai/xibe/blob/master/CHANGELOG.md).
 Grab the latest build:
 
 ```bash

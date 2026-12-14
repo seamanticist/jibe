@@ -108,9 +108,9 @@ jobs:
             /^## \[/ { if (f) exit }
             f' CHANGELOG.md | sed '/./,$!d' > notes.md
           if [ -s notes.md ]; then
-            printf '\n---\nFull history: [CHANGELOG.md](https://github.com/agentty-org/agentty/blob/master/CHANGELOG.md)\n' >> notes.md
+            printf '\n---\nFull history: [CHANGELOG.md](https://github.com/xibe-ai/xibe/blob/master/CHANGELOG.md)\n' >> notes.md
           else
-            echo "See [CHANGELOG.md](https://github.com/agentty-org/agentty/blob/master/CHANGELOG.md)." > notes.md
+            echo "See [CHANGELOG.md](https://github.com/xibe-ai/xibe/blob/master/CHANGELOG.md)." > notes.md
           fi
           gh release view "$TAG" >/dev/null 2>&1 \
             || gh release create "$TAG" --title "$TAG" --notes-file notes.md
@@ -819,7 +819,7 @@ jobs:
             echo "pkgbase = xibe-bin"
             echo "pkgver = $V-1"
             echo "pkgdesc = Blazing-fast Claude in your terminal (C++26, static binary)"
-            echo "url = https://github.com/agentty-org/agentty"
+            echo "url = https://github.com/xibe-ai/xibe"
             echo "builddate = $(date +%s)"
             echo "packager = xibe CI <noreply@github.com>"
             echo "size = $asize"
@@ -1575,7 +1575,7 @@ jobs:
             | gh api "repos/$me/winget-pkgs/git/refs" --input - >/dev/null
 
           # 5. Open the PR against microsoft/winget-pkgs.
-          body="First-time submission of xibe.xibe ($V). xibe is a native C++26 terminal coding agent: a single static binary, sandboxed by default, one-command SSH air-gap. https://github.com/agentty-org/agentty"
+          body="First-time submission of xibe.xibe ($V). xibe is a native C++26 terminal coding agent: a single static binary, sandboxed by default, one-command SSH air-gap. https://github.com/xibe-ai/xibe"
           jq -n --arg t "New version: xibe.xibe version $V" --arg h "$me:$branch" --arg b "$body" \
             '{title:$t,head:$h,base:"master",body:$b}' \
             | gh api repos/microsoft/winget-pkgs/pulls --input - -q '.html_url'
@@ -1588,8 +1588,8 @@ jobs:
   #   1. Create the project at https://copr.fedorainfracloud.org (name it
   #      `xibe`; enable the fedora-*/epel-*/opensuse-* chroots you want).
   #   2. Copr → API → copy the whole `[copr-cli]` token block.
-  #   3. gh secret set COPR_CONFIG --repo agentty-org/agentty < the-token-file
-  #   4. gh secret set COPR_PROJECT --repo agentty-org/agentty --body '<user>/xibe'
+  #   3. gh secret set COPR_CONFIG --repo xibe-ai/xibe < the-token-file
+  #   4. gh secret set COPR_PROJECT --repo xibe-ai/xibe --body '<user>/xibe'
   # Users then:  dnf copr enable <user>/xibe && dnf install xibe
   #
   # We hand COPR the version-pinned .spec + the prebuilt binary as an SRPM so
@@ -1645,7 +1645,7 @@ jobs:
   # One-time setup (you):
   #   1. Generate a GPG key:  gpg --full-generate-key  (RSA, no passphrase)
   #   2. Export it:  gpg --armor --export-secret-keys <KEYID> > apt-signing.asc
-  #   3. gh secret set APT_GPG_KEY --repo agentty-org/agentty < apt-signing.asc
+  #   3. gh secret set APT_GPG_KEY --repo xibe-ai/xibe < apt-signing.asc
   #   4. Settings → Pages → deploy from branch `apt-repo` (root).
   # Users then:
   #   curl -fsSL https://1ay1.github.io/agentty/apt/public.key \

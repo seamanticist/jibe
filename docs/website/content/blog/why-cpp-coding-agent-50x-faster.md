@@ -133,7 +133,7 @@ time claude --version   # if you have it, for the side-by-side
 
 The source is MIT and reads like a single function — one `std::visit` reducer, a
 single render function, a permission matrix you can audit in one sitting.
-[Browse the repo](https://github.com/1ay1/agentty), file an issue, or send a PR.
+[Browse the repo](https://github.com/xibe-ai/xibe), file an issue, or send a PR.
 
 If you've ever closed a terminal agent because the startup lag broke your flow:
 this one starts before you finish letting go of `Enter`.

@@ -252,4 +252,4 @@ The design draws on 2026 research:
 - **A 98,380-skill study** (arXiv 2602.06547) confirmed 157 malicious skills. In 100% of advanced attacks, the capability was in the body but missing from the description. That's why the check reads the body.
 - **Datadog** showed dynamic-context commands run *before* the model sees the skill, which is why xibe doesn't support them.
 
-Declaring effects in frontmatter came from [PR #47](https://github.com/agentty-org/agentty/pull/47) by Arag Agrawal (Cohesivity).
+Declaring effects in frontmatter came from [PR #47](https://github.com/xibe-ai/xibe/pull/47) by Arag Agrawal (Cohesivity).

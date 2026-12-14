@@ -14,10 +14,10 @@ terminal. It speaks the [Agent Client Protocol](https://agentclientprotocol.com)
 LLM-side process is the *agent*. Streaming text, tool calls, inline diffs,
 permission prompts, session reload: all of it is structured messages on a pipe.
 
-I wanted [agentty](https://github.com/1ay1/agentty) — my C++ terminal coding
+I wanted [agentty](https://github.com/xibe-ai/xibe) — my C++ terminal coding
 agent — to live inside Zed too. That meant speaking ACP. The reference
 implementations are Rust and TypeScript; there was no C++ one. So I wrote
-[`acp-cpp`](https://github.com/1ay1/acp-cpp), the first C++ implementation of the
+[`acp-cpp`](https://github.com/xibe-ai/acp-cpp), the first C++ implementation of the
 protocol, and then made agentty consume it as a submodule.
 
 This post is about the *library*, not the integration. Because the interesting
@@ -430,7 +430,7 @@ stops being code you maintain and becomes a consequence of the types you already
 declared. Everything after that is just transcription, and the compiler proofreads
 it.
 
-The code is at [github.com/1ay1/acp-cpp](https://github.com/1ay1/acp-cpp) (Apache
+The code is at [github.com/xibe-ai/acp-cpp](https://github.com/xibe-ai/acp-cpp) (Apache
 2.0), and you can watch agentty drive it inside Zed on the
 [ACP docs page](/docs/acp). It's early — the API will move until a few more
 downstream users shake it out — but the protocol coverage is complete, and the

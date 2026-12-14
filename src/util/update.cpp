@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// update.cpp — self-update against the GitHub releases of agentty-org/agentty.
+// update.cpp — self-update against the GitHub releases of xibe-ai/xibe.
 // See include/xibe/util/update.hpp for the design contract.
 
 #include <maya/core/target.hpp>
@@ -39,7 +39,7 @@ using nlohmann::json;
 
 namespace {
 
-constexpr const char* kRepo = "agentty-org/agentty";
+constexpr const char* kRepo = "xibe-ai/xibe";
 constexpr auto kCacheTtl = std::chrono::hours{24};
 // While a release is still building its binaries, look again this soon.
 constexpr auto kPendingTtl = std::chrono::minutes{20};
@@ -289,7 +289,7 @@ CheckResult check_latest(bool force) {
 bool self_update_possible(std::string& reason) {
 #if MAYA_OS_WINDOWS
     reason = "self-update is not supported on Windows yet — download the "
-             "installer from https://github.com/agentty-org/agentty/releases";
+             "installer from https://github.com/xibe-ai/xibe/releases";
     return false;
 #else
 #ifndef NDEBUG

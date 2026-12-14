@@ -338,7 +338,7 @@ Rules for the core:
   maya, jaal, mcp-cpp or acp-cpp.
 - **No jaal.** jaal is a runtime and needs C++26; the core is a pure state
   machine and needs neither. The Elm shape is in the types, not borrowed.
-- It lives in its own repo, `1ay1/jsonrpc-cpp`, as an xibe submodule.
+- It lives in its own repo, `xibe-ai/jsonrpc-cpp`, as an xibe submodule.
   xibe adds it before mcp-cpp and acp-cpp; built alone, it fetches
   nlohmann_json and runs its own tests (without `-pthread`).
 - **One standard: C++23** for jsonrpc-cpp, mcp-cpp, acp-cpp and rag-cpp
@@ -405,7 +405,7 @@ and the `static` label green. Each library gets its own commits; xibe
 bumps the submodule pointer after each.
 
 1. **jsonrpc-cpp core.** *(done)* The shared headers extracted from
-   mcp-cpp/acp-cpp into the `1ay1/jsonrpc-cpp` repo, rewritten to §4.3/§4.5 (Engine as a state machine, no
+   mcp-cpp/acp-cpp into the `xibe-ai/jsonrpc-cpp` repo, rewritten to §4.3/§4.5 (Engine as a state machine, no
    futures, no transport, no runtime). Unit-test it single-threaded:
    request/response, ids of every JSON type, batches, deadlines via
    `expire(now)`, malformed frames, notifications, responses to unknown ids.

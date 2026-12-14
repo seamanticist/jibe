@@ -59,7 +59,7 @@ macOS / Windows
 Universal (no package manager):
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/agentty-org/agentty/master/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/xibe-ai/xibe/master/install.sh | sh
 ```
 
 ## AUR: xibe-bin vs xibe-git

@@ -11,7 +11,7 @@ excerpt: "0.2.12 closes the remaining ACP gaps with Zed's native agent (slash co
 A dense release: **ACP shell parity** with Zed's own agent, a **retrieval
 quality upgrade** with a funnel you can actually see, and a **composer
 editing sweep** that closes six real bugs, one of them data loss. Full
-detail in the [changelog](https://github.com/1ay1/agentty/blob/master/CHANGELOG.md).
+detail in the [changelog](https://github.com/xibe-ai/xibe/blob/master/CHANGELOG.md).
 
 ## ACP: agentty now looks native inside Zed
 
@@ -118,5 +118,5 @@ curl -fsSL https://agentty.org/install.sh | sh
 brew tap 1ay1/tap && brew install agentty
 ```
 
-See the [full changelog](https://github.com/1ay1/agentty/blob/master/CHANGELOG.md)
+See the [full changelog](https://github.com/xibe-ai/xibe/blob/master/CHANGELOG.md)
 for every detail.

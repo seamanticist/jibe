@@ -8,7 +8,7 @@ xibe is open source under the MIT license. Bug reports, fixes, and well-scoped f
 
 ## Reporting bugs
 
-File issues on [GitHub](https://github.com/agentty-org/agentty/issues). For a rendering bug, include your `$TERM`, your terminal emulator name, and a screenshot. For a code-path bug, paste the relevant block and your `git rev-parse HEAD` (or the release version from `xibe --version`).
+File issues on [GitHub](https://github.com/xibe-ai/xibe/issues). For a rendering bug, include your `$TERM`, your terminal emulator name, and a screenshot. For a code-path bug, paste the relevant block and your `git rev-parse HEAD` (or the release version from `xibe --version`).
 
 ## Setting up
 

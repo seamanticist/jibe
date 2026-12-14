@@ -129,7 +129,7 @@ model doesn't take, or an unknown option id come back as `InvalidParams` with
 the allowed values. The full new state comes back in the response, so the
 editor's controls always match what xibe will actually use. The wire-level
 detail (option ids, values, ambient config) is in
-[ACP editor integration](https://github.com/agentty-org/agentty/blob/master/docs/acp-editor-integration.md).
+[ACP editor integration](https://github.com/xibe-ai/xibe/blob/master/docs/acp-editor-integration.md).
 
 ## What works over ACP
 

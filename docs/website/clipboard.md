@@ -32,7 +32,7 @@ What lands depends on what you copied:
 Images larger than 8000 px on a side are attached but flagged: the provider
 would refuse them, so resize first.
 
-The reader is [richpaste](https://github.com/agentty-org/richpaste), built into
+The reader is [richpaste](https://github.com/xibe-ai/richpaste), built into
 xibe. It speaks to the display server itself, so nothing is installed: no
 `wl-paste`, `xclip` or `pngpaste`. `xibe paste …` is the same reader on the
 command line.

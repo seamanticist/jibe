@@ -109,4 +109,4 @@ Smart Mode follows the **orchestrator-workers** pattern: a strong model owns the
 
 Earlier versions also persisted learned routing across sessions. That was removed because it was never shown to beat the fixed policy and it could raise cost from one week to the next without you noticing.
 
-See the [design note](https://github.com/agentty-org/agentty/blob/master/docs/design/smart-mode.md) for the full write-up.
+See the [design note](https://github.com/xibe-ai/xibe/blob/master/docs/design/smart-mode.md) for the full write-up.

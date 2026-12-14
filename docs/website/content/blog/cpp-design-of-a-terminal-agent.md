@@ -20,7 +20,7 @@ you get to make illegal states **unrepresentable** and then have the compiler
 check, at build time, that you handled every legal one.
 
 This post is the long version of that claim. I'm going to walk through how
-[agentty](https://github.com/1ay1/agentty) is actually built — the real types,
+[agentty](https://github.com/xibe-ai/xibe) is actually built — the real types,
 the real reducer, the real permission table — and show you where the type system
 is doing load-bearing work that a dynamic language would have to discover at
 runtime, in production, at 2 a.m.
@@ -344,7 +344,7 @@ so I don't have to.
 
 The source is MIT and reads like what I described here — one `std::visit`
 reducer, one permission table, a handful of `static_assert`s standing guard.
-[Browse the repo](https://github.com/1ay1/agentty), or just install it and run
+[Browse the repo](https://github.com/xibe-ai/xibe), or just install it and run
 `time agentty --version` to see what the no-runtime design buys you:
 
 ```

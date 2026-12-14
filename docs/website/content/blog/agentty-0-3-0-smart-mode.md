@@ -13,7 +13,7 @@ self-supervised orchestrator that routes each turn to the right model at the
 right effort, delegates the mechanical work, and gets better at *your* repo
 the more you use it. It's everything-toggleable, and **off it is a
 byte-for-byte no-op**. Full detail in the
-[changelog](https://github.com/1ay1/agentty/blob/master/CHANGELOG.md).
+[changelog](https://github.com/xibe-ai/xibe/blob/master/CHANGELOG.md).
 
 ## Smart Mode: the right model, for the right role, at the right effort
 
@@ -128,5 +128,5 @@ curl -fsSL https://agentty.org/install.sh | sh
 brew tap 1ay1/tap && brew install agentty
 ```
 
-See the [full changelog](https://github.com/1ay1/agentty/blob/master/CHANGELOG.md)
+See the [full changelog](https://github.com/xibe-ai/xibe/blob/master/CHANGELOG.md)
 for every detail.

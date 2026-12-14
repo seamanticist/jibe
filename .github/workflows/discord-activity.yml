@@ -57,7 +57,7 @@ jobs:
     # is forked or copied elsewhere, github.repository won't match and the job
     # is skipped entirely — the Discord webhooks can never be posted to from
     # any other repository.
-    if: github.repository == 'agentty-org/agentty'
+    if: github.repository == 'xibe-ai/xibe'
     steps:
       - name: Route event to the right Discord channel
         env:
@@ -73,9 +73,9 @@ jobs:
 
           # ---- Defense in depth: only forward events that genuinely belong to
           # the product repo. Both the workflow context AND the event payload
-          # must name agentty-org/agentty, so a spoofed/mismatched payload is dropped
+          # must name xibe-ai/xibe, so a spoofed/mismatched payload is dropped
           # before any Discord webhook is contacted.
-          ALLOWED_REPO="agentty-org/agentty"
+          ALLOWED_REPO="xibe-ai/xibe"
           if [ "$REPO" != "$ALLOWED_REPO" ]; then
             echo "Refusing: workflow repo '$REPO' != '$ALLOWED_REPO'."; exit 0
           fi

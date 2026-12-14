@@ -9,7 +9,7 @@ slug: building
 To build xibe, clone it and run the build script:
 
 ```bash
-git clone https://github.com/agentty-org/agentty.git && cd xibe
+git clone https://github.com/xibe-ai/xibe.git && cd xibe
 scripts/build.sh --preset release          # configure + build at -j12
 ```
 

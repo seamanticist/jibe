@@ -25,7 +25,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$Repo = "agentty-org/agentty"
+$Repo = "xibe-ai/xibe"
 
 function Info($m) { Write-Host ":: $m" -ForegroundColor Blue }
 function Ok($m)   { Write-Host "$([char]0x2713) $m" -ForegroundColor Green }

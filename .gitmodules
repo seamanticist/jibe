@@ -1,28 +1,28 @@
 [submodule "maya"]
 	path = third_party/maya
-	url = https://github.com/agentty-org/maya.git
+	url = https://github.com/xibe-ai/maya.git
 	branch = master
 [submodule "jsonrpc-cpp"]
 	path = third_party/jsonrpc-cpp
-	url = https://github.com/agentty-org/jsonrpc-cpp.git
+	url = https://github.com/xibe-ai/jsonrpc-cpp.git
 	branch = master
 [submodule "acp-cpp"]
 	path = third_party/acp-cpp
-	url = https://github.com/agentty-org/acp-cpp.git
+	url = https://github.com/xibe-ai/acp-cpp.git
 	branch = main
 [submodule "mcp-cpp"]
 	path = third_party/mcp-cpp
-	url = https://github.com/agentty-org/mcp-cpp.git
+	url = https://github.com/xibe-ai/mcp-cpp.git
 	branch = master
 [submodule "rag-cpp"]
 	path = third_party/rag-cpp
-	url = https://github.com/agentty-org/rag-cpp.git
+	url = https://github.com/xibe-ai/rag-cpp.git
 	branch = main
 [submodule "claybin"]
 	path = third_party/claybin
-	url = https://github.com/agentty-org/claybin.git
+	url = https://github.com/xibe-ai/claybin.git
 	branch = master
 [submodule "richpaste"]
 	path = third_party/richpaste
-	url = https://github.com/agentty-org/richpaste.git
+	url = https://github.com/xibe-ai/richpaste.git
 	branch = master

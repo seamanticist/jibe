@@ -80,7 +80,7 @@ bool rejected(std::string_view s) {
 TEST_CASE("netproxy: pasted URLs and common spellings are trimmed to the host") {
     CHECK(norm("github.com") == "github.com");
     CHECK(norm("  GitHub.COM  ") == "github.com");
-    CHECK(norm("https://github.com/1ay1/xibe?tab=readme#x") == "github.com");
+    CHECK(norm("https://github.com/xibe-ai/xibe?tab=readme#x") == "github.com");
     CHECK(norm("http://user:pw@registry.npmjs.org:8080/pkg") == "registry.npmjs.org");
     CHECK(norm("github.com:443") == "github.com");
     CHECK(norm("github.com.") == "github.com");

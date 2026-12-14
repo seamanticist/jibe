@@ -10,7 +10,7 @@ excerpt: "A terminal frame is a grid of a few thousand cells, not a DOM tree —
 
 Not "terminal apps feel snappy" as received wisdom — the actual mechanics
 of *why*, from the render loop of a TUI engine I work on
-([maya](https://github.com/1ay1/maya)) that pushes real coding-agent
+([maya](https://github.com/xibe-ai/maya)) that pushes real coding-agent
 sessions to the screen at a few thousand frames without a stutter. None of
 this is exotic; it's the natural consequence of what a terminal frame
 *is* as a data structure, compared to what a browser has to maintain.
@@ -144,6 +144,6 @@ target that constrained is exactly the case where "compare integers, skip
 what's equal, allocate nothing" stops being a micro-optimization and
 becomes the entire architecture.
 
-[Source](https://github.com/1ay1/maya) — `include/maya/render/canvas.hpp`
+[Source](https://github.com/xibe-ai/maya) — `include/maya/render/canvas.hpp`
 and `include/maya/render/diff.hpp` are short enough to read end to end in
 one sitting, packed-cell layout and all.

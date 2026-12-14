@@ -23,7 +23,7 @@ Cmd  →  runtime executes side effects  →  new Msg events
 
 ## The view
 
-Rendering is one function, `Model → Element`. xibe fills in widget Configs from the `Model`. [maya](https://github.com/agentty-org/maya), a sister TUI engine that is mostly headers, draws them: every glyph, layout choice and animation. xibe never builds Elements itself.
+Rendering is one function, `Model → Element`. xibe fills in widget Configs from the `Model`. [maya](https://github.com/xibe-ai/maya), a sister TUI engine that is mostly headers, draws them: every glyph, layout choice and animation. xibe never builds Elements itself.
 
 ## The provider
 

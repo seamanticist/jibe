@@ -5,7 +5,7 @@
 # scripts/release.sh. This is a TEMPLATE — do not hardcode the version.
 #
 # Install (flake-free, ad-hoc):
-#   nix-env -iA xibe -f https://github.com/agentty-org/agentty/archive/master.tar.gz
+#   nix-env -iA xibe -f https://github.com/xibe-ai/xibe/archive/master.tar.gz
 # Or add to your configuration.nix / home-manager as an overlay.
 #
 # xibe ships as a fully-static musl binary, so we fetch the published
@@ -39,7 +39,7 @@ stdenvNoCC.mkDerivation {
   inherit version;
 
   src = fetchurl {
-    url = "https://github.com/agentty-org/agentty/releases/download/v${version}/${src.name}";
+    url = "https://github.com/xibe-ai/xibe/releases/download/v${version}/${src.name}";
     inherit (src) sha256;
   };
 
@@ -56,7 +56,7 @@ stdenvNoCC.mkDerivation {
 
   meta = with lib; {
     description = "Blazing-fast Claude in your terminal — single static binary, sandboxed, airgap-capable";
-    homepage = "https://github.com/agentty-org/agentty";
+    homepage = "https://github.com/xibe-ai/xibe";
     license = licenses.mit;
     mainProgram = "xibe";
     platforms = [ "x86_64-linux" "aarch64-linux" ];

@@ -12,7 +12,7 @@ Two releases packed into one push: **v0.2.10** shipped a from-scratch-green
 Windows build and per-user MSI install; **v0.2.11** is a session's worth of
 work making agentty *economical* — compaction, subagent fan-out, and the
 model catalog all got cheaper or more correct without changing how you use
-the tool. Full detail, as always, in the [changelog](https://github.com/1ay1/agentty/blob/master/CHANGELOG.md).
+the tool. Full detail, as always, in the [changelog](https://github.com/xibe-ai/xibe/blob/master/CHANGELOG.md).
 
 ## Compaction and subagents now cost less
 
@@ -119,6 +119,6 @@ curl -fsSL https://agentty.org/install.sh | sh
 brew tap 1ay1/tap && brew install agentty
 ```
 
-See the [full changelog](https://github.com/1ay1/agentty/blob/master/CHANGELOG.md)
+See the [full changelog](https://github.com/xibe-ai/xibe/blob/master/CHANGELOG.md)
 and [Providers & Models](/docs/providers) for the 1M-context and picker
 details.

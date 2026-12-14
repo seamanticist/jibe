@@ -6,7 +6,7 @@ pkgname=xibe
 pkgver=@VERSION@
 pkgrel=0
 pkgdesc="Blazing-fast Claude in your terminal — single static binary, sandboxed by default, one-command SSH airgap"
-url="https://github.com/agentty-org/agentty"
+url="https://github.com/xibe-ai/xibe"
 arch="x86_64 aarch64"
 license="MIT"
 # xibe ships as a fully-static musl binary, so no runtime deps.
@@ -18,7 +18,7 @@ options="!check !strip"  # prebuilt release binary; nothing to test or strip
 # Alpine's musl target matches xibe's own fully-static musl build exactly,
 # so we install the published release binary rather than compiling from source
 # (xibe needs C++26 / a very recent GCC not always in the build image).
-_baseurl="https://github.com/agentty-org/agentty/releases/download/v$pkgver"
+_baseurl="https://github.com/xibe-ai/xibe/releases/download/v$pkgver"
 source="
 	xibe-linux-x86_64::$_baseurl/xibe-linux-x86_64
 	xibe-linux-aarch64::$_baseurl/xibe-linux-aarch64

@@ -42,7 +42,7 @@ parts:
   xibe:
     plugin: dump
     # $CRAFT_ARCH_TRIPLET_BUILD_FOR-free: map snap arch → release asset name.
-    source: https://github.com/agentty-org/agentty/releases/download/v@VERSION@/xibe-linux-x86_64
+    source: https://github.com/xibe-ai/xibe/releases/download/v@VERSION@/xibe-linux-x86_64
     source-type: file
     organize:
       xibe-linux-x86_64: bin/xibe

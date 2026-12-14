@@ -4,7 +4,7 @@ Section: devel
 Priority: optional
 Architecture: @ARCH@
 Maintainer: Ayush Bhat <tfeayush@gmail.com>
-Homepage: https://github.com/agentty-org/agentty
+Homepage: https://github.com/xibe-ai/xibe
 Recommends: bubblewrap, openssh-client
 Provides: agentty
 Replaces: agentty

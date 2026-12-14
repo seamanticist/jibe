@@ -4,7 +4,7 @@ xibe follows the [Contributor Covenant 2.1](https://www.contributor-covenant.org
 Be kind and constructive.
 
 Report abusive or harassing behaviour to the maintainers privately through a
-[security advisory](https://github.com/agentty-org/agentty/security/advisories/new)
+[security advisory](https://github.com/xibe-ai/xibe/security/advisories/new)
 or to tfeayush@gmail.com. Every report is looked at, and the reporter's
 privacy is respected.
 

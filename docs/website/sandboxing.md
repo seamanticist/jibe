@@ -389,4 +389,4 @@ xibe --sandbox-backend claybin   # default everywhere
 xibe --sandbox-backend bwrap     # accepted for old scripts; bwrap is gone
 ```
 
-Technical detail, the full threat model, and how to verify all of this on your machine: [`docs/SANDBOX.md`](https://github.com/agentty-org/agentty/blob/master/docs/SANDBOX.md).
+Technical detail, the full threat model, and how to verify all of this on your machine: [`docs/SANDBOX.md`](https://github.com/xibe-ai/xibe/blob/master/docs/SANDBOX.md).

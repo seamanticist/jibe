@@ -294,6 +294,6 @@ Power](https://www.w3.org/2001/tag/doc/leastPower.html) (2006); Parnas,
 ["On the Criteria To Be Used in Decomposing Systems into
 Modules"](http://sunnyday.mit.edu/16.355/parnas-criteria.html) (1972) —
 fourteen pages, still the best thing written on the subject. The colour
-bug is [agentty #45](https://github.com/1ay1/agentty/issues/45), and the
-fix is in [maya](https://github.com/1ay1/maya), the TUI engine
+bug is [agentty #45](https://github.com/xibe-ai/xibe/issues/45), and the
+fix is in [maya](https://github.com/xibe-ai/maya), the TUI engine
 underneath it.*
