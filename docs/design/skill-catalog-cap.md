@@ -3,9 +3,9 @@
 ## Intent
 
 The tier-1 skill catalog is capped at 64 skills (`skills::kMaxSkills`), and the
-only way to change that today is `AGENTTY_MAX_SKILLS` in the environment. On
+only way to change that today is `XIBE_MAX_SKILLS` in the environment. On
 this machine that cap hides most of the library: **194** `SKILL.md` files under
-`~/.agentty/skills`, so 130 skills are invisible to the model unless the
+`~/.xibe/skills`, so 130 skills are invisible to the model unless the
 variable is exported before every launch. A knob nobody can find in the UI is
 not a setting.
 
@@ -13,7 +13,7 @@ not a setting.
 
 - The cap is a **persisted setting**, editable in the TUI, applied live.
 - `0` means **unlimited** — the honest value for a library nobody wants to trim.
-- `AGENTTY_MAX_SKILLS` still wins, exactly like `AGENTTY_TOOL_PROFILE` wins over
+- `XIBE_MAX_SKILLS` still wins, exactly like `XIBE_TOOL_PROFILE` wins over
   Settings → Tool profile.
 - The Skills pane names the knob that is actually in force (setting or env),
   not only the env var.
@@ -23,7 +23,7 @@ not a setting.
 - Per-skill enable/disable. That is a different feature (and the Plugins pane's
   shape), not this one.
 - Any change to discovery, parsing, trust gating, or on-demand loading.
-- A CLI setter. `agentty config skills` stays informational; the setting is the
+- A CLI setter. `xibe config skills` stays informational; the setting is the
   source of truth.
 
 ## Anti-goals
@@ -41,7 +41,7 @@ not a setting.
 | # | Approach | Trade-off |
 |---|----------|-----------|
 | **A** | Setting + a `Settings → Skills` form pane with a bounded number row (`0` = unlimited), live-applied | Matches every other setting, no maya change (`field::Number` exists). Cost: new overlay kind + key routing, ~8 files |
-| B | Setting only, set through `agentty config skills --max N` | Smallest diff, but invisible in the TUI — the reader still has to know the flag |
+| B | Setting only, set through `xibe config skills --max N` | Smallest diff, but invisible in the TUI — the reader still has to know the flag |
 | C | A plus `+`/`-` on the Skills pane's "over the cap" line | Best in-context affordance, but the pane is deliberately read-only; it would break that model and its snapshot tests |
 
 **A** was picked. B leaves the discoverability problem unsolved, which is the
@@ -77,19 +77,19 @@ traversal (`src/tool/skills.cpp:729-735`).
 **5. The control.** New `ListOpen::Pane::Skills` and a form pane built by
 `build_skills_form(const store::Settings&)`: one `field::Number` row, id
 `max_skills`, range `0..4096`, help naming the effective value and its source
-("unlimited · from settings", "128 · from AGENTTY_MAX_SKILLS", "64 · default").
+("unlimited · from settings", "128 · from XIBE_MAX_SKILLS", "64 · default").
 A General hub door row opens it. The overlay gets its own kind and key routing,
 copied from the smallest existing form pane (Paste/Prefill). Committing the edit
 saves the record and publishes the cap.
 
 **6. The pane's prose.** `src/runtime/panel/skills.cpp` says "N skills over the
-cap of M" and currently points at `AGENTTY_MAX_SKILLS`; it must point at
+cap of M" and currently points at `XIBE_MAX_SKILLS`; it must point at
 whichever knob is in force.
 
 **7. Tests.** `skills_engine_test` (slot: unlimited vs capped),
 `settings_roundtrip_test` (JSON round-trip, and absent → default),
 `settings_default_test` (default is still 64), `skills_panel_test` (the new
-hint text), `ui_snapshots` for the new pane, and `no_ui_in_agentty` must stay
+hint text), `ui_snapshots` for the new pane, and `no_ui_in_xibe` must stay
 green — the pane is Configs, drawn by maya.
 
 **8. Docs.** `docs/website/environment.md` (env still wins),

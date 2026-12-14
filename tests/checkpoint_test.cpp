@@ -27,12 +27,12 @@
 #define getpid _getpid
 #endif
 
-#include "agentty/workspace/checkpoint.hpp"
-#include "agentty/tool/util/subprocess.hpp"
+#include "xibe/workspace/checkpoint.hpp"
+#include "xibe/tool/util/subprocess.hpp"
 #include "agtest_cap.hpp"
 
 namespace fs = std::filesystem;
-using namespace agentty;
+using namespace xibe;
 
 static int g_fails = 0;
 static void check(bool ok, const std::string& msg) {
@@ -55,14 +55,14 @@ static void sh(const std::string& cmd) {
 int main() {
     // ── Isolated scratch repo; cwd moved INTO it before first repo() ─────
     fs::path root = fs::temp_directory_path()
-                  / ("agentty-cp-test-" + std::to_string(::getpid()));
+                  / ("xibe-cp-test-" + std::to_string(::getpid()));
     fs::create_directories(root);
     fs::current_path(root);
     sh("git init -q .");
     // repo() must work without user identity configured (commit-tree gets
     // inline -c identity); leave user.name/email unset on purpose.
 
-    check(workspace::in_git_repo(::agentty::IoAccess::grant()), "scratch repo detected");
+    check(workspace::in_git_repo(::xibe::IoAccess::grant()), "scratch repo detected");
 
     // ── t0 content: nested dir, spaces in names, then checkpoint ────────
     put("a.txt", "original-a\n");
@@ -99,7 +99,7 @@ int main() {
             65536, std::chrono::seconds{30});
         std::printf("  [diag] ls-files:\n%s\n", ls.output.c_str());
         auto lt = tools::util::run_command_s(
-            "git ls-tree -r --name-only refs/agentty/checkpoints/cp1",
+            "git ls-tree -r --name-only refs/xibe/checkpoints/cp1",
             65536, std::chrono::seconds{30});
         std::printf("  [diag] snapshot tree:\n%s\n", lt.output.c_str());
         std::printf("  [diag] cwd=%s\n", fs::current_path().string().c_str());
@@ -149,21 +149,21 @@ int main() {
     auto scratch_files = [] {
         int n = 0;
         for (const auto& e : fs::directory_iterator(".git"))
-            if (e.path().filename().string().starts_with("agentty-checkpoint-index")) ++n;
+            if (e.path().filename().string().starts_with("xibe-checkpoint-index")) ++n;
         return n;
     };
     check(scratch_files() == 0, "no scratch index left after create/summary/restore");
     // One a killed process left behind: old enough to be stale.
-    put(".git/agentty-checkpoint-index.99999.0", "x");
-    fs::last_write_time(".git/agentty-checkpoint-index.99999.0",
+    put(".git/xibe-checkpoint-index.99999.0", "x");
+    fs::last_write_time(".git/xibe-checkpoint-index.99999.0",
                         fs::file_time_type::clock::now() - std::chrono::hours{1});
-    // And a fresh one, as if another agentty were mid-operation: kept.
-    put(".git/agentty-checkpoint-index.88888.0", "x");
+    // And a fresh one, as if another xibe were mid-operation: kept.
+    put(".git/xibe-checkpoint-index.88888.0", "x");
     for (int i = 0; i < 17; ++i)   // enough creates to hit a sweep
         (void)workspace::create_checkpoint("sweep" + std::to_string(i));
-    check(!fs::exists(".git/agentty-checkpoint-index.99999.0"), "stale scratch index swept");
-    check(fs::exists(".git/agentty-checkpoint-index.88888.0"), "fresh one left alone");
-    fs::remove(".git/agentty-checkpoint-index.88888.0");
+    check(!fs::exists(".git/xibe-checkpoint-index.99999.0"), "stale scratch index swept");
+    check(fs::exists(".git/xibe-checkpoint-index.88888.0"), "fresh one left alone");
+    fs::remove(".git/xibe-checkpoint-index.88888.0");
 
     // ── creates in parallel: all succeed, nothing leaks ─────────────────────
     {
@@ -177,7 +177,7 @@ int main() {
         check(made == 8, "8 parallel creates all succeed");
         check(scratch_files() == 0, "and leave no scratch index");
         auto refs = tools::util::run_command_s(
-            "git for-each-ref --count=1000 refs/agentty/checkpoints/", 1 << 20,
+            "git for-each-ref --count=1000 refs/xibe/checkpoints/", 1 << 20,
             std::chrono::seconds{30});
         int n = 0;
         for (char c : refs.output) n += c == '\n';

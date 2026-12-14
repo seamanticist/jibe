@@ -23,8 +23,8 @@
 
 #include <maya/terminal/input.hpp>
 
-#include "agentty/runtime/panel/form.hpp"
-#include "agentty/runtime/panel/form_keys.hpp"
+#include "xibe/runtime/panel/form.hpp"
+#include "xibe/runtime/panel/form_keys.hpp"
 
 #include <cstdint>
 #include <cstdlib>
@@ -33,8 +33,8 @@
 #include <string>
 #include <vector>
 
-using namespace agentty::form;
-namespace keys = agentty::form::keys;
+using namespace xibe::form;
+namespace keys = xibe::form::keys;
 
 namespace {
 
@@ -241,16 +241,16 @@ TEST_CASE("form fuzz: random sessions keep every invariant") {
 // form invariants are checked on whichever form is open after every key, and
 // the app must never crash or leave a pane holding a stale edit.
 
-#include "agentty/runtime/app/deps.hpp"
-#include "agentty/runtime/app/subscribe.hpp"
-#include "agentty/runtime/app/update.hpp"
-#include "agentty/runtime/panel/rag.hpp"
-#include "agentty/runtime/panel/top.hpp"
+#include "xibe/runtime/app/deps.hpp"
+#include "xibe/runtime/app/subscribe.hpp"
+#include "xibe/runtime/app/update.hpp"
+#include "xibe/runtime/panel/rag.hpp"
+#include "xibe/runtime/panel/top.hpp"
 
 namespace {
 
-using namespace agentty;
-namespace pn = agentty::ui::panel;
+using namespace xibe;
+namespace pn = xibe::ui::panel;
 
 store::Settings g_fuzz_settings;
 

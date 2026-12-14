@@ -5,19 +5,19 @@
 // the execution state they read (declared in internal.hpp) — they are the
 // shared seam between the panel and the execution plumbing.
 
-#include "agentty/runtime/app/update/internal.hpp"
-#include "agentty/runtime/app/update.hpp"
+#include "xibe/runtime/app/update/internal.hpp"
+#include "xibe/runtime/app/update.hpp"
 
 #include <algorithm>
 #include <utility>
 
 #include <maya/core/overload.hpp>
 
-#include "agentty/io/clipboard.hpp"          // write_clipboard_text
-#include "agentty/runtime/panel/tool_output.hpp"
-#include "agentty/runtime/view/thread/turn/agent_timeline/tool_args.hpp"
+#include "xibe/io/clipboard.hpp"          // write_clipboard_text
+#include "xibe/runtime/panel/tool_output.hpp"
+#include "xibe/runtime/view/thread/turn/agent_timeline/tool_args.hpp"
 
-namespace agentty::tool_output {
+namespace xibe::tool_output {
 
 namespace {
 // A note a tool leaves where it cut its output. Shown to the reader as a
@@ -120,11 +120,11 @@ hit_spans(std::string_view line, std::string_view q) {
     return out;
 }
 
-} // namespace agentty::tool_output
+} // namespace xibe::tool_output
 
-namespace pn = agentty::ui::panel;
+namespace pn = xibe::ui::panel;
 
-namespace agentty::app::detail {
+namespace xibe::app::detail {
 
 using maya::overload;
 
@@ -355,4 +355,4 @@ Cmd tool_output_update(Model& m, msg::ToolOutputMsg tm) {
     }, tm);
 }
 
-} // namespace agentty::app::detail
+} // namespace xibe::app::detail

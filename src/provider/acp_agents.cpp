@@ -1,10 +1,11 @@
-// agentty::provider — external ACP agent registry (config surface).
+// xibe::provider — external ACP agent registry (config surface).
 // See acp_agents.hpp for the format + resolution rules.
 
 #include <maya/core/target.hpp>
-#include "agentty/provider/acp_agents.hpp"
-#include "agentty/io/persistence.hpp"   // write_json_atomic
-#include "agentty/util/user_root.hpp"
+#include "xibe/provider/acp_agents.hpp"
+#include "xibe/io/persistence.hpp"   // write_json_atomic
+#include "xibe/util/legacy_names.hpp"
+#include "xibe/util/user_root.hpp"
 
 #include <algorithm>
 #include <maya/runtime.hpp>
@@ -17,7 +18,7 @@
 
 #include <nlohmann/json.hpp>
 
-namespace agentty::provider {
+namespace xibe::provider {
 
 namespace fs = std::filesystem;
 using json = nlohmann::json;
@@ -25,24 +26,24 @@ using json = nlohmann::json;
 namespace {
 
 // External ACP agents are entirely config-driven (Zed's `agent_servers`
-// model). ACP is the generic transport; agentty does not privilege or install
+// model). ACP is the generic transport; xibe does not privilege or install
 // a particular agent implementation. Users opt into any external agent by
 // naming its command in acp-agents.json.
 
 // Resolve the config file path + whether it's workspace-local (untrusted).
-// Mirrors mcp::resolve_config: $AGENTTY_ACP_AGENTS > ~/.agentty > ./.agentty.
+// Mirrors mcp::resolve_config: $XIBE_ACP_AGENTS > ~/.xibe > ./.xibe.
 fs::path resolve_config(bool& out_project_local) {
     out_project_local = false;
     std::error_code ec;
-    if (const char* e = std::getenv("AGENTTY_ACP_AGENTS"); e && e[0]) {
+    if (const char* e = std::getenv("XIBE_ACP_AGENTS"); e && e[0]) {
         fs::path p{e};
         return fs::is_regular_file(p, ec) ? p : fs::path{};
     }
-    if (fs::path root = ::agentty::util::user_root(); !root.empty()) {
+    if (fs::path root = ::xibe::util::user_root(); !root.empty()) {
         fs::path p = root / "acp-agents.json";
         if (fs::is_regular_file(p, ec)) return p;
     }
-    fs::path proj = fs::path{".agentty"} / "acp-agents.json";
+    fs::path proj = ::xibe::util::legacy::project_file("acp-agents.json");
     if (fs::is_regular_file(proj, ec)) { out_project_local = true; return proj; }
     return {};
 }
@@ -60,14 +61,14 @@ bool load_config_uncached(std::vector<AcpAgentSpec>& out) {
     fs::path cfg = resolve_config(project_local);
     if (cfg.empty()) return false;
 
-    // Untrusted-workspace spawn gate (same policy as .agentty/mcp.json): a
+    // Untrusted-workspace spawn gate (same policy as .xibe/mcp.json): a
     // project-local config can ride in on a cloned repo and spawn arbitrary
     // commands, so require an explicit opt-in.
-    if (project_local && !env_truthy("AGENTTY_ACP_ALLOW_PROJECT")) {
+    if (project_local && !env_truthy("XIBE_ACP_ALLOW_PROJECT")) {
         std::fprintf(stderr,
             "acp: ignoring workspace-local %s (it can spawn arbitrary\n"
-            "     commands). Set AGENTTY_ACP_ALLOW_PROJECT=1 to enable it, or\n"
-            "     move trusted agents to ~/.agentty/acp-agents.json.\n",
+            "     commands). Set XIBE_ACP_ALLOW_PROJECT=1 to enable it, or\n"
+            "     move trusted agents to ~/.xibe/acp-agents.json.\n",
             cfg.string().c_str());
         return false;
     }
@@ -253,7 +254,7 @@ maya::snapshot<DiscoverCache>& discover_cache() {
 std::vector<DiscoveredAcpAgent> discover_acp_agents() {
     // Off for hermetic runs (snapshots, tests): what is on this machine's
     // PATH must not change what a fixture renders.
-    if (env_truthy("AGENTTY_NO_AGENT_DISCOVERY")) return {};
+    if (env_truthy("XIBE_NO_AGENT_DISCOVERY")) return {};
     const char* pe = std::getenv("PATH");
     const std::string path_env = pe ? pe : "";
     std::vector<std::string> installed;
@@ -286,8 +287,8 @@ std::vector<DiscoveredAcpAgent> discover_acp_agents() {
 
 std::string add_acp_agent(Io io, const AcpAgentSpec& spec) {
     // Always the user-global file: a project-local config is the untrusted
-    // one, and an explicit $AGENTTY_ACP_AGENTS is the user's to edit.
-    fs::path root = ::agentty::util::user_root();
+    // one, and an explicit $XIBE_ACP_AGENTS is the user's to edit.
+    fs::path root = ::xibe::util::user_root();
     if (root.empty()) return "no home directory to save the agent in";
     const fs::path file = root / "acp-agents.json";
     json doc = json::object();
@@ -319,4 +320,4 @@ std::string add_acp_agent(Io io, const AcpAgentSpec& spec) {
     return {};
 }
 
-} // namespace agentty::provider
+} // namespace xibe::provider

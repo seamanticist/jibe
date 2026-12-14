@@ -4,7 +4,7 @@
 //   1. build_tools     — provider::ToolSpec → OpenAI function schema.
 //   2. build_messages  — Thread → OpenAI messages array (assistant tool_calls
 //                        + separate role:"tool" results + multimodal images).
-//   3. parse_sse_for_test — scripted OpenAI SSE frames → the agentty Msg
+//   3. parse_sse_for_test — scripted OpenAI SSE frames → the xibe Msg
 //                        sequence the reducer consumes (text deltas, streamed
 //                        tool-call assembly, finish_reason→StopReason, usage,
 //                        [DONE] terminal).
@@ -19,15 +19,15 @@
 
 #include "agtest.hpp"
 
-#include "agentty/provider/openai/transport.hpp"
-#include "agentty/io/http.hpp"
-#include "agentty/provider/msg_shared.hpp"
-#include "agentty/provider/registry.hpp"
-#include "agentty/provider/selection.hpp"
+#include "xibe/provider/openai/transport.hpp"
+#include "xibe/io/http.hpp"
+#include "xibe/provider/msg_shared.hpp"
+#include "xibe/provider/registry.hpp"
+#include "xibe/provider/selection.hpp"
 #include <cstdlib>
 
-using namespace agentty;
-namespace oai = agentty::provider::openai;
+using namespace xibe;
+namespace oai = xibe::provider::openai;
 
 // ── Msg inspection helpers ──────────────────────────────────────────────────
 // Msg is a variant of domain sub-variants; the leaf we want lives one level
@@ -73,7 +73,7 @@ TEST_CASE("sse anti-buffering headers are the shared SSOT trio") {
     // The three directives that keep gateways from buffering/compressing an
     // event stream. Pinned so a future edit can't silently drop or change one
     // for a single wire — every streaming transport routes through this helper.
-    auto trio = agentty::http::sse_no_buffer_headers();
+    auto trio = xibe::http::sse_no_buffer_headers();
     CHECK(trio.size() == 3);
     auto has = [&](const char* n, const char* v) {
         for (const auto& h : trio) if (h.name == n) return h.value == v;
@@ -84,9 +84,9 @@ TEST_CASE("sse anti-buffering headers are the shared SSOT trio") {
     CHECK(has("accept-encoding", "identity"));
 
     // append_sse_no_buffer splices the same trio onto an existing list.
-    agentty::http::Headers h;
+    xibe::http::Headers h;
     h.push_back({"content-type", "application/json"});
-    agentty::http::append_sse_no_buffer(h);
+    xibe::http::append_sse_no_buffer(h);
     CHECK(h.size() == 4);
 }
 
@@ -96,7 +96,7 @@ TEST_CASE("test_build_tools") {
                      nlohmann::json{{"type", "object"},
                                     {"properties", {{"path", {{"type", "string"}}}}}},
                      false});
-    auto j = agentty::provider::wire::openai_chat_tools(tools);
+    auto j = xibe::provider::wire::openai_chat_tools(tools);
     CHECK(j.is_array());
     CHECK(j.size() == 1);
     CHECK(j[0]["type"] == "function");
@@ -108,7 +108,7 @@ TEST_CASE("test_build_tools") {
     // with the Ollama + Responses encoders) — strict backends 400 on a bare null.
     std::vector<provider::ToolSpec> noschema;
     noschema.push_back({"ping", "no args", nlohmann::json(nullptr), false});
-    auto n = agentty::provider::wire::openai_chat_tools(noschema);
+    auto n = xibe::provider::wire::openai_chat_tools(noschema);
     CHECK(n[0]["function"]["parameters"]["type"] == "object");
     CHECK(n[0]["function"]["parameters"]["properties"].is_object());
 }
@@ -1090,7 +1090,7 @@ TEST_CASE("legacy codex alias resolves to the openai row, not a copy") {
     CHECK(empty.path == openai.path);
 }
 
-TEST_CASE("attribution: openrouter names agentty on the chat dialect") {
+TEST_CASE("attribution: openrouter names xibe on the chat dialect") {
     // Issue #74. OpenRouter credits a request to an app page keyed on the URL
     // we send, and some models only serve a recognised agent harness, so
     // these two headers are the difference between "works" and "403" on
@@ -1111,11 +1111,11 @@ TEST_CASE("attribution: openrouter names agentty on the chat dialect") {
     // HTTP-Referer is the PRIMARY key for the app page, so it has to be the
     // real public URL -- a placeholder here silently creates someone else's
     // app page, or none at all.
-    CHECK(*referer == "https://agentty.org");
-    CHECK(*title == "agentty");
+    CHECK(*referer == "https://xibe.ai");
+    CHECK(*title == "xibe");
 
     // ── every other row stays silent ──
-    // Attribution is opt-in per row. Sending agentty's URL to OpenAI, Groq or
+    // Attribution is opt-in per row. Sending xibe's URL to OpenAI, Groq or
     // a user's own llama.cpp is noise at best and a fingerprint at worst.
     for (const char* id : {"openai", "groq", "together", "cerebras",
                            "deepseek", "mistral", "ollama", "llama.cpp"}) {
@@ -1133,7 +1133,7 @@ TEST_CASE("attribution: openrouter names agentty on the chat dialect") {
     // The struct carrying them is not the point; the request is. This is the
     // same builder the stream and the model-list call go through, so passing
     // here means an attributed request really goes out attributed.
-    const auto wire = [](const agentty::http::Headers& hs, std::string_view nm)
+    const auto wire = [](const xibe::http::Headers& hs, std::string_view nm)
             -> std::optional<std::string> {
         for (const auto& x : hs)
             if (x.name == nm) return x.value;
@@ -1141,8 +1141,8 @@ TEST_CASE("attribution: openrouter names agentty on the chat dialect") {
     };
     auto hs = oai::build_request_headers(
         oai::AuthHeader{oai::BearerHeader{"sk-or-v1-test"}}, orouter);
-    CHECK(wire(hs, "http-referer") == std::optional<std::string>{"https://agentty.org"});
-    CHECK(wire(hs, "x-title")      == std::optional<std::string>{"agentty"});
+    CHECK(wire(hs, "http-referer") == std::optional<std::string>{"https://xibe.ai"});
+    CHECK(wire(hs, "x-title")      == std::optional<std::string>{"xibe"});
     CHECK(wire(hs, "x-openrouter-categories") == std::optional<std::string>{"cli-agent"});
     // The auth header still wins its slot — extras are appended, not merged
     // over the top of something load-bearing.
@@ -1231,7 +1231,7 @@ TEST_CASE("test_endpoint_presets") {
     // A URL spec lets the user pick a custom path prefix for servers
     // that don't serve on /v1 (e.g. chat.example.org serves on
     // /api/chat/completions). The path in the URL is a BASE PREFIX;
-    // agentty appends /chat/completions and /models to it.
+    // xibe appends /chat/completions and /models to it.
     {
         auto url = oai::Endpoint::from_spec("https://chat.example.org/api");
         CHECK(url.host == "chat.example.org");
@@ -1377,8 +1377,8 @@ TEST_CASE("test_endpoint_presets") {
     // This catches the "added a registry row, forgot the endpoint arm"
     // class of bug: the fallback would treat the id as a raw hostname and
     // silently dial the wrong place.
-    for (const auto& p : agentty::provider::providers()) {
-        if (p.kind() != agentty::provider::Kind::OpenAI) continue;
+    for (const auto& p : xibe::provider::providers()) {
+        if (p.kind() != xibe::provider::Kind::OpenAI) continue;
         // Skip rows that are NOT reached over the OpenAI-compat transport.
         // ChatGPT is Kind::OpenAI but rides its own OAuth transport
         // (/backend-api/codex/responses) and carries no endpoint columns, so
@@ -1411,12 +1411,12 @@ TEST_CASE("test_endpoint_presets") {
 // per-provider bundled seed so a freshly selected hosted provider shows models
 // in the picker before any key is set. The live fetch supersedes it later.
 TEST_CASE("bundled model seed when no key / fetch empty") {
-    namespace P = agentty::provider;
+    namespace P = xibe::provider;
     const auth::AuthHeader none{};
 
     for (const char* id : {"xai", "mistral", "gemini", "fireworks",
                            "deepseek", "groq", "cerebras", "together"}) {
-        auto models = P::list_models_for(::agentty::IoAccess::grant(), agtest::cap(), P::parse_selection(id), none);
+        auto models = P::list_models_for(::xibe::IoAccess::grant(), agtest::cap(), P::parse_selection(id), none);
         CHECK(!models.empty());
         // The seed stamps the provider label so the picker groups it right.
         if (!models.empty())
@@ -1425,12 +1425,12 @@ TEST_CASE("bundled model seed when no key / fetch empty") {
 
     // A couple of concrete slugs land where expected (newest first).
     {
-        auto xai = P::list_models_for(::agentty::IoAccess::grant(), agtest::cap(), P::parse_selection("xai"), none);
+        auto xai = P::list_models_for(::xibe::IoAccess::grant(), agtest::cap(), P::parse_selection("xai"), none);
         CHECK(!xai.empty());
         if (!xai.empty()) CHECK(xai.front().id.value == "grok-4.6");
     }
     {
-        auto gem = P::list_models_for(::agentty::IoAccess::grant(), agtest::cap(), P::parse_selection("gemini"), none);
+        auto gem = P::list_models_for(::xibe::IoAccess::grant(), agtest::cap(), P::parse_selection("gemini"), none);
         CHECK(!gem.empty());
         if (!gem.empty()) CHECK(gem.front().id.value == "gemini-2.5-pro");
     }
@@ -1438,7 +1438,7 @@ TEST_CASE("bundled model seed when no key / fetch empty") {
     // Providers WITHOUT a seed (openrouter, custom hosts, locals) legitimately
     // stay empty with no key rather than showing guessed models.
     {
-        auto orr = P::list_models_for(::agentty::IoAccess::grant(), agtest::cap(), P::parse_selection("openrouter"), none);
+        auto orr = P::list_models_for(::xibe::IoAccess::grant(), agtest::cap(), P::parse_selection("openrouter"), none);
         CHECK(orr.empty());
     }
 }
@@ -1449,7 +1449,7 @@ TEST_CASE("bundled model seed when no key / fetch empty") {
 // The badge/toast should read "chat.example.org", not the long URL. Default
 // port for the scheme is omitted; a non-default port is kept ("host:port").
 TEST_CASE("test_provider_display_name_url_label") {
-    namespace P = agentty::provider;
+    namespace P = xibe::provider;
     using oai::Endpoint;
 
     {
@@ -1520,7 +1520,7 @@ TEST_CASE("test_provider_display_name_url_label") {
 // contract for the specs the TUI must accept: every URL form a CLI user
 // can pass via --provider, plus bare host[:port].
 TEST_CASE("endpoint: the URL a provider actually hands you") {
-    namespace P = agentty::provider;
+    namespace P = xibe::provider;
 
     // THE ONE PEOPLE HIT. Docs say the path is a PREFIX and we append
     // /chat/completions. But what a provider's dashboard gives you — and
@@ -1548,7 +1548,7 @@ TEST_CASE("endpoint: the URL a provider actually hands you") {
 }
 
 TEST_CASE("endpoint: query strings and fragments never reach the path") {
-    namespace P = agentty::provider;
+    namespace P = xibe::provider;
     // Azure-style URLs carry ?api-version=. Left in the prefix it became
     // "/v1?api-version=x/chat/completions", which every server 404s.
     {
@@ -1564,7 +1564,7 @@ TEST_CASE("endpoint: query strings and fragments never reach the path") {
 }
 
 TEST_CASE("endpoint: userinfo is stripped from the dialled host") {
-    namespace P = agentty::provider;
+    namespace P = xibe::provider;
     // "user:pass@host" left whole became the SNI name and the Host header,
     // so TLS failed with a name mismatch — surfaced to the user as a
     // certificate error rather than "your URL has credentials in it".
@@ -1584,7 +1584,7 @@ TEST_CASE("endpoint: userinfo is stripped from the dialled host") {
 }
 
 TEST_CASE("endpoint: a host is dialled case-insensitively") {
-    namespace P = agentty::provider;
+    namespace P = xibe::provider;
     // Hostnames are case-insensitive (RFC 4343) but we compare them as
     // strings for SNI, the Host header, and the credential lookup keyed on
     // the endpoint. A user who capitalises should not get a second, key-less
@@ -1602,7 +1602,7 @@ TEST_CASE("endpoint: a host is dialled case-insensitively") {
 }
 
 TEST_CASE("endpoint: duplicate slashes collapse") {
-    namespace P = agentty::provider;
+    namespace P = xibe::provider;
     // A hand-edited or concatenated URL yields "//v1", and
     // "//v1/chat/completions" is a different path to most routers.
     auto sel = P::parse_selection("https://api.example.com//v1");
@@ -1610,7 +1610,7 @@ TEST_CASE("endpoint: duplicate slashes collapse") {
 }
 
 TEST_CASE("test_tui_custom_host_specs") {
-    namespace P = agentty::provider;
+    namespace P = xibe::provider;
 
     // The exact spec the user reported broken.
     {
@@ -1657,8 +1657,8 @@ TEST_CASE("test_tui_custom_host_specs") {
 // build_request_headers is the single place the OpenAI-family auth header is
 // emitted (stream, model listing, Ollama probe). Verify the default Bearer
 // arms, the custom-name override, and the empty-key case.
-static void find_header(const agentty::http::Headers& hs, std::string_view name,
-                        const agentty::http::Header** out) {
+static void find_header(const xibe::http::Headers& hs, std::string_view name,
+                        const xibe::http::Header** out) {
     *out = nullptr;
     for (const auto& h : hs)
         if (h.name == name) { *out = &h; return; }
@@ -1669,7 +1669,7 @@ TEST_CASE("local error hint: only ask 'is it running' when it never answered (#1
     ep.host = "localhost";
     ep.port = 11434;
     ep.use_tls = false;
-    using K = agentty::http::HttpErrorKind;
+    using K = xibe::http::HttpErrorKind;
 
     // Refused / never answered: the server may really be down.
     const auto down = oai::local_transport_hint(ep, 0, K::Connect);
@@ -1688,11 +1688,11 @@ TEST_CASE("test_build_request_headers") {
     oai::Endpoint def;   // no auth_header_name → Bearer
 
     // Default: both auth arms emit `authorization: Bearer <key>`.
-    const agentty::http::Header* h = nullptr;
+    const xibe::http::Header* h = nullptr;
     auto hs = oai::build_request_headers(oai::AuthHeader{oai::ApiKeyHeader{"k1"}}, def);
     find_header(hs, "authorization", &h);
     CHECK(h && h->value == "Bearer k1");
-    // Every OpenAI-family request asks for an uncompressed body — agentty's
+    // Every OpenAI-family request asks for an uncompressed body — xibe's
     // HTTP client has no content-encoding inflater on the request-build side,
     // and a gateway that gzips anyway (z.ai, issue #30) is handled by the
     // client's decoder. Pinned so a non-SSE request can never omit it.
@@ -1722,11 +1722,11 @@ TEST_CASE("test_build_request_headers") {
 
     // parse_selection stamps the session override onto the endpoint (and an
     // empty override leaves it clear).
-    agentty::provider::set_custom_auth_header(::agentty::IoAccess::grant(), "Api-Key");
-    auto sel = agentty::provider::parse_selection("my.host:9000");
+    xibe::provider::set_custom_auth_header(::xibe::IoAccess::grant(), "Api-Key");
+    auto sel = xibe::provider::parse_selection("my.host:9000");
     CHECK(sel.openai_endpoint.auth_header_name == "Api-Key");
-    agentty::provider::set_custom_auth_header(::agentty::IoAccess::grant(), "");
-    sel = agentty::provider::parse_selection("my.host:9000");
+    xibe::provider::set_custom_auth_header(::xibe::IoAccess::grant(), "");
+    sel = xibe::provider::parse_selection("my.host:9000");
     CHECK(sel.openai_endpoint.auth_header_name.empty());
 }
 
@@ -1738,7 +1738,7 @@ TEST_CASE("test_build_request_headers") {
 //   • hosted OpenAI-family → a bearer key, with precedence
 //     cli_key > saved_key > env chain.
 TEST_CASE("test_resolve_auth_per_preset") {
-    using namespace agentty::provider;
+    using namespace xibe::provider;
     // A distinctive Anthropic cred so we can prove it round-trips untouched.
     auth::AuthHeader anthropic{auth::BearerHeader{"anthropic-oauth-token"}};
 
@@ -2155,10 +2155,10 @@ static std::uint64_t fnv1a(const std::string& s) {
 }
 
 TEST_CASE("test_wire_body_golden") {
-    namespace oai = agentty::provider::openai;
-    using agentty::Message; using agentty::Role; using agentty::Thread;
-    using agentty::ThreadId; using agentty::ToolCallId; using agentty::ToolName;
-    using agentty::ToolUse;
+    namespace oai = xibe::provider::openai;
+    using xibe::Message; using xibe::Role; using xibe::Thread;
+    using xibe::ThreadId; using xibe::ToolCallId; using xibe::ToolName;
+    using xibe::ToolUse;
 
     auto done = [](const char* id, const char* name, nlohmann::json args,
                    const std::string& out) {
@@ -2421,9 +2421,9 @@ TEST_CASE("test_sse_error_object_mid_stream_terminates") {
 // server-context.cpp (get_res_model_info) and LM Studio's native API:
 //
 //   python3 tests/fake_local_server.py llama     8080 &
-//   AGENTTY_LIVE_LOCAL_PORT=8080 AGENTTY_LIVE_LOCAL_MODE=llama ./agentty_tests
+//   XIBE_LIVE_LOCAL_PORT=8080 XIBE_LIVE_LOCAL_MODE=llama ./xibe_tests
 //   python3 tests/fake_local_server.py lmstudio  1234 &
-//   AGENTTY_LIVE_LOCAL_PORT=1234 AGENTTY_LIVE_LOCAL_MODE=lmstudio ./agentty_tests
+//   XIBE_LIVE_LOCAL_PORT=1234 XIBE_LIVE_LOCAL_MODE=lmstudio ./xibe_tests
 // The add-host path forces the runtime probe regardless of address. This
 // is the half that makes "no settings toggle" work: a self-hosted server on
 // a public-looking hostname is DETECTED, not configured.
@@ -2432,9 +2432,9 @@ TEST_CASE("test_sse_error_object_mid_stream_terminates") {
 // list_models with force_probe must hit the runtime routes even for an
 // endpoint is_local_endpoint() would have declined.
 TEST_CASE("live: force_probe asks even when the address says otherwise") {
-    const char* port_s = std::getenv("AGENTTY_LIVE_LOCAL_PORT");
+    const char* port_s = std::getenv("XIBE_LIVE_LOCAL_PORT");
     if (!port_s) return;
-    namespace oai = agentty::provider::openai;
+    namespace oai = xibe::provider::openai;
 
     oai::Endpoint ep;
     ep.host        = "127.0.0.1";
@@ -2454,8 +2454,8 @@ TEST_CASE("live: force_probe asks even when the address says otherwise") {
     // The stub at /tmp/fp_check.py logs each route; this asserts the
     // OBSERVABLE consequence instead — force must never return a smaller
     // window, and must still return one when the row declares nothing.
-    auto with    = oai::list_models(::agentty::IoAccess::grant(), auth::AuthHeader{}, ep, /*force=*/true);
-    auto without = oai::list_models(::agentty::IoAccess::grant(), auth::AuthHeader{}, ep, /*force=*/false);
+    auto with    = oai::list_models(::xibe::IoAccess::grant(), auth::AuthHeader{}, ep, /*force=*/true);
+    auto without = oai::list_models(::xibe::IoAccess::grant(), auth::AuthHeader{}, ep, /*force=*/false);
     REQUIRE(!with.empty());
     REQUIRE(with.size() == without.size());
     for (std::size_t i = 0; i < with.size(); ++i)
@@ -2464,11 +2464,11 @@ TEST_CASE("live: force_probe asks even when the address says otherwise") {
 
 TEST_CASE("live: the Ollama row on a llama.cpp server reports its served window (#73)") {
     // python3 tests/fake_local_server.py llama131k 18434 &
-    // AGENTTY_LIVE_OLLAMA_ROW_PORT=18434 ./agentty_tests
-    const char* port_s = std::getenv("AGENTTY_LIVE_OLLAMA_ROW_PORT");
+    // XIBE_LIVE_OLLAMA_ROW_PORT=18434 ./xibe_tests
+    const char* port_s = std::getenv("XIBE_LIVE_OLLAMA_ROW_PORT");
     if (!port_s) return;   // not opted in
 
-    namespace oai = agentty::provider::openai;
+    namespace oai = xibe::provider::openai;
     // The real Ollama registry row, moved to the stub's port: llama.cpp
     // started with -c 131072 on the port Ollama normally uses.
     auto ep = oai::Endpoint::from_spec("ollama");
@@ -2476,25 +2476,25 @@ TEST_CASE("live: the Ollama row on a llama.cpp server reports its served window 
     ep.host = "127.0.0.1";
     ep.port = static_cast<std::uint16_t>(std::atoi(port_s));
 
-    CHECK_FALSE(oai::endpoint_speaks_native(::agentty::IoAccess::grant(), ep));
+    CHECK_FALSE(oai::endpoint_speaks_native(::xibe::IoAccess::grant(), ep));
     CHECK(oai::endpoint_speaks_native_cached(ep) == std::optional<bool>{false});
 
-    auto models = oai::list_models(::agentty::IoAccess::grant(), auth::AuthHeader{}, ep, false);
+    auto models = oai::list_models(::xibe::IoAccess::grant(), auth::AuthHeader{}, ep, false);
     REQUIRE(models.size() == 1u);
     CHECK(models[0].context_window == 131072);
 }
 
 TEST_CASE("live: a local server's RUNTIME window reaches ModelInfo") {
-    const char* port_s = std::getenv("AGENTTY_LIVE_LOCAL_PORT");
-    const char* mode   = std::getenv("AGENTTY_LIVE_LOCAL_MODE");
+    const char* port_s = std::getenv("XIBE_LIVE_LOCAL_PORT");
+    const char* mode   = std::getenv("XIBE_LIVE_LOCAL_MODE");
     if (!port_s || !mode) return;   // not opted in
 
-    namespace oai = agentty::provider::openai;
+    namespace oai = xibe::provider::openai;
     oai::Endpoint ep;
-    // AGENTTY_LIVE_LOCAL_HOST lets this point at a NON-loopback address, which
+    // XIBE_LIVE_LOCAL_HOST lets this point at a NON-loopback address, which
     // is the shape reported on #49: llama-server on the box with the GPU,
     // reached over the LAN.
-    if (const char* h = std::getenv("AGENTTY_LIVE_LOCAL_HOST")) ep.host = h;
+    if (const char* h = std::getenv("XIBE_LIVE_LOCAL_HOST")) ep.host = h;
     else                                                        ep.host = "127.0.0.1";
     ep.port        = static_cast<std::uint16_t>(std::atoi(port_s));
     ep.path        = "/v1/chat/completions";
@@ -2509,8 +2509,8 @@ TEST_CASE("live: a local server's RUNTIME window reaches ModelInfo") {
     // force_probe mirrors what the ADD-HOST flow does: ask the runtime
     // routes regardless of what the address looks like, so a self-hosted
     // server on a public-looking name is detected rather than configured.
-    const bool force = std::getenv("AGENTTY_LIVE_FORCE_PROBE") != nullptr;
-    auto models = oai::list_models(::agentty::IoAccess::grant(), auth::AuthHeader{}, ep, force);
+    const bool force = std::getenv("XIBE_LIVE_FORCE_PROBE") != nullptr;
+    auto models = oai::list_models(::xibe::IoAccess::grant(), auth::AuthHeader{}, ep, force);
     REQUIRE(!models.empty());
 
     const std::string m{mode};
@@ -2559,26 +2559,26 @@ TEST_CASE("live: a local server's RUNTIME window reaches ModelInfo") {
 
         // One model resident at a time. The live probe only answers for the
         // loaded one, and never loads anything itself.
-        CHECK(oai::probe_loaded_window(::agentty::IoAccess::grant(), auth::AuthHeader{}, ep, "qwen3-coder") == 32768);
-        CHECK(oai::probe_loaded_window(::agentty::IoAccess::grant(), auth::AuthHeader{}, ep, "gemma3:27b") == 0);
-        CHECK(oai::probe_loaded_window(::agentty::IoAccess::grant(), auth::AuthHeader{}, ep, "qwen3-coder") == 32768);
+        CHECK(oai::probe_loaded_window(::xibe::IoAccess::grant(), auth::AuthHeader{}, ep, "qwen3-coder") == 32768);
+        CHECK(oai::probe_loaded_window(::xibe::IoAccess::grant(), auth::AuthHeader{}, ep, "gemma3:27b") == 0);
+        CHECK(oai::probe_loaded_window(::xibe::IoAccess::grant(), auth::AuthHeader{}, ep, "qwen3-coder") == 32768);
 
         // A request for the other model swaps it in (router autoload).
         {
-            agentty::http::Request r;
-            r.method    = agentty::http::HttpMethod::Post;
+            xibe::http::Request r;
+            r.method    = xibe::http::HttpMethod::Post;
             r.host      = ep.host;
             r.port      = ep.port;
             r.path      = "/v1/chat/completions";
             r.plaintext = true;
             r.headers   = {{"content-type", "application/json"}};
             r.body      = R"({"model":"gemma3:27b","messages":[]})";
-            auto resp = agentty::http::default_client(::agentty::IoAccess::grant()).send(r, {});
+            auto resp = xibe::http::default_client(::xibe::IoAccess::grant()).send(r, {});
             REQUIRE(resp);
             REQUIRE(resp->status == 200);
         }
-        CHECK(oai::probe_loaded_window(::agentty::IoAccess::grant(), auth::AuthHeader{}, ep, "gemma3:27b") == 131072);
-        CHECK(oai::probe_loaded_window(::agentty::IoAccess::grant(), auth::AuthHeader{}, ep, "qwen3-coder") == 0);
+        CHECK(oai::probe_loaded_window(::xibe::IoAccess::grant(), auth::AuthHeader{}, ep, "gemma3:27b") == 131072);
+        CHECK(oai::probe_loaded_window(::xibe::IoAccess::grant(), auth::AuthHeader{}, ep, "qwen3-coder") == 0);
 
         // ── Capability, not window ──────────────────────────────────
         // Same asymmetry as the window above, for the same reason. On a
@@ -2588,7 +2588,7 @@ TEST_CASE("live: a local server's RUNTIME window reaches ModelInfo") {
         // describes none of them.
         //
         // The LOADED model answers, so its template caps are recorded.
-        using agentty::catalog_reasoning_for;
+        using xibe::catalog_reasoning_for;
         CHECK(catalog_reasoning_for("qwen3-coder", ep.label) == 1);
 
         // The UNLOADED one gets -1, not 0. We ask with autoload=false, so
@@ -2628,7 +2628,7 @@ TEST_CASE("live: a local server's RUNTIME window reaches ModelInfo") {
         // the model's own jinja template against probe inputs at load and
         // diffs the output (common/jinja/caps.cpp). Single-model server,
         // so one server-wide answer covers the one model it serves.
-        using agentty::catalog_reasoning_for;
+        using xibe::catalog_reasoning_for;
         CHECK(catalog_reasoning_for(models.front().id.value, ep.label) == 1);
 
         // supports_tool_calls is true in the stub, so tools stay allowed.
@@ -2643,7 +2643,7 @@ TEST_CASE("live: a local server's RUNTIME window reaches ModelInfo") {
         // The /v1 shim carries no capability object, so this all comes off
         // the native /api/v1/models route — the same request that answered
         // the window above.
-        using agentty::catalog_reasoning_for;
+        using xibe::catalog_reasoning_for;
 
         // Declared as an OBJECT ({allowed_options, default}), not a bare
         // bool. That shape is the whole LM Studio bug: the reader tested

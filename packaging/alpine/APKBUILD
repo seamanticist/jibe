@@ -1,6 +1,6 @@
 # Contributor: Ayush Bhat <tfeayush@gmail.com>
 # Maintainer: Ayush Bhat <tfeayush@gmail.com>
-pkgname=agentty
+pkgname=xibe
 # pkgver is rewritten from CMakeLists.txt (project VERSION) by scripts/release.sh
 # — do not hardcode; that line is the single source of truth for every package.
 pkgver=@VERSION@
@@ -9,19 +9,19 @@ pkgdesc="Blazing-fast Claude in your terminal — single static binary, sandboxe
 url="https://github.com/agentty-org/agentty"
 arch="x86_64 aarch64"
 license="MIT"
-# agentty ships as a fully-static musl binary, so no runtime deps.
+# xibe ships as a fully-static musl binary, so no runtime deps.
 depends=""
-# bubblewrap sandboxes bash/diagnostics tool calls; openssh powers `agentty airgap`.
+# bubblewrap sandboxes bash/diagnostics tool calls; openssh powers `xibe airgap`.
 install=""
 options="!check !strip"  # prebuilt release binary; nothing to test or strip
 
-# Alpine's musl target matches agentty's own fully-static musl build exactly,
+# Alpine's musl target matches xibe's own fully-static musl build exactly,
 # so we install the published release binary rather than compiling from source
-# (agentty needs C++26 / a very recent GCC not always in the build image).
+# (xibe needs C++26 / a very recent GCC not always in the build image).
 _baseurl="https://github.com/agentty-org/agentty/releases/download/v$pkgver"
 source="
-	agentty-linux-x86_64::$_baseurl/agentty-linux-x86_64
-	agentty-linux-aarch64::$_baseurl/agentty-linux-aarch64
+	xibe-linux-x86_64::$_baseurl/xibe-linux-x86_64
+	xibe-linux-aarch64::$_baseurl/xibe-linux-aarch64
 "
 
 # abuild fetches every source line for every build; keep only the one matching
@@ -30,17 +30,17 @@ snapshot() { :; }
 
 _binary_for_arch() {
 	case "$CARCH" in
-		x86_64)  echo agentty-linux-x86_64 ;;
-		aarch64) echo agentty-linux-aarch64 ;;
+		x86_64)  echo xibe-linux-x86_64 ;;
+		aarch64) echo xibe-linux-aarch64 ;;
 		*)       die "unsupported arch: $CARCH" ;;
 	esac
 }
 
 package() {
-	install -Dm755 "$srcdir/$(_binary_for_arch)" "$pkgdir/usr/bin/agentty"
+	install -Dm755 "$srcdir/$(_binary_for_arch)" "$pkgdir/usr/bin/xibe"
 }
 
 # Checksums are regenerated per release by `abuild checksum` (release.sh wires
 # this the same way it runs `updpkgsums` for the Arch PKGBUILD).
-sha512sums="SKIP  agentty-linux-x86_64
-SKIP  agentty-linux-aarch64"
+sha512sums="SKIP  xibe-linux-x86_64
+SKIP  xibe-linux-aarch64"

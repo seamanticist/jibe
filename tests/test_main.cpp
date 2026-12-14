@@ -1,14 +1,14 @@
-// agentty_tests — the single test binary.
+// xibe_tests — the single test binary.
 //
 // Every unit test in tests/ is compiled as a doctest TEST_CASE and linked into
-// THIS one executable, which links the shared agentty object set exactly once.
+// THIS one executable, which links the shared xibe object set exactly once.
 // The previous model built ~70 separate executables, each statically re-linking
 // the whole object set — that link fan-out was the dominant CI cost. doctest
 // auto-registers every TEST_CASE, so this file only supplies main().
 //
 // ctest still runs and filters individual cases: doctest_discover_tests()
 // registers each TEST_CASE as its own ctest entry (`ctest -j` parallelism and
-// per-case failure reporting are preserved), and `agentty_tests --test-case=X`
+// per-case failure reporting are preserved), and `xibe_tests --test-case=X`
 // runs one in isolation.
 #include <maya/core/target.hpp>
 #define DOCTEST_CONFIG_IMPLEMENT
@@ -34,24 +34,24 @@ int main(int argc, char** argv) {
     // identically inside and outside a multiplexer without a gate here.)
 
     // ── Central user-root isolation ────────────────────────────────
-    // Point the ENTIRE binary at a throwaway ~/.agentty before any test
+    // Point the ENTIRE binary at a throwaway ~/.xibe before any test
     // runs. Tests write credentials, account registries, threads,
     // settings and caches; without this they mutate the developer's real
     // store. (That is not hypothetical: five credential tests isolated
     // via XDG_CONFIG_HOME silently lost their sandbox when the
-    // single-root consolidation moved config_dir() to $AGENTTY_HOME, and
+    // single-root consolidation moved config_dir() to $XIBE_HOME, and
     // the suite began overwriting live credentials + accounts.)
     //
     // Per-process unique so parallel ctest workers never share state.
-    // Tests that want their OWN sandbox still setenv AGENTTY_HOME
-    // themselves — this is only the default floor. AGENTTY_UNDER_TEST
+    // Tests that want their OWN sandbox still setenv XIBE_HOME
+    // themselves — this is only the default floor. XIBE_UNDER_TEST
     // additionally arms the tripwire in util/user_root.cpp, which aborts
     // if anything ever reaches the real root despite this.
     //
     // REMOVED on the way out. This used to leak: one directory per process,
     // and ctest runs this binary once per test case, so a single full suite
     // left ~1150 of them behind. Found the hard way — /tmp is a 16 GB tmpfs
-    // here and it hit 100% with 89,373 `agentty_tests_home_*` directories,
+    // here and it hit 100% with 89,373 `xibe_tests_home_*` directories,
     // which then failed an unrelated BUILD with "No space left on device".
     // A test harness must not need a janitor.
     namespace fs = std::filesystem;
@@ -69,30 +69,30 @@ int main(int argc, char** argv) {
         const auto pid = static_cast<long long>(::getpid());
 #endif
         sandbox = fs::temp_directory_path() /
-            ("agentty_tests_home_" + std::to_string(pid) + "_" + std::to_string(stamp));
+            ("xibe_tests_home_" + std::to_string(pid) + "_" + std::to_string(stamp));
         std::error_code ec;
         fs::create_directories(sandbox / "home", ec);
         // The per-user root is a CHILD of the sandbox, beside tmp/ below,
-        // never its parent: agentty refuses writes into its own config
+        // never its parent: xibe refuses writes into its own config
         // (handoff::is_own_config), so a TMPDIR inside the root made every
-        // test workspace read as agentty's config.
+        // test workspace read as xibe's config.
 #if MAYA_OS_WINDOWS
-        _putenv_s("AGENTTY_HOME", (sandbox / "home").string().c_str());
-        _putenv_s("AGENTTY_UNDER_TEST", "1");
-        _putenv_s("AGENTTY_NO_PREWARM", "1");
-        _putenv_s("AGENTTY_NO_UPDATE_CHECK", "1");
+        _putenv_s("XIBE_HOME", (sandbox / "home").string().c_str());
+        _putenv_s("XIBE_UNDER_TEST", "1");
+        _putenv_s("XIBE_NO_PREWARM", "1");
+        _putenv_s("XIBE_NO_UPDATE_CHECK", "1");
 #else
-        ::setenv("AGENTTY_HOME", (sandbox / "home").string().c_str(), 1);
-        ::setenv("AGENTTY_UNDER_TEST", "1", 1);
+        ::setenv("XIBE_HOME", (sandbox / "home").string().c_str(), 1);
+        ::setenv("XIBE_UNDER_TEST", "1", 1);
         // A prewarm is a background TLS dial to a real host. A test that runs
         // init() starts one, and it can outlive main() and race libcrypto's
         // atexit teardown (SIGSEGV in OBJ_sn2nid). The standalone harness
         // already opts out.
-        ::setenv("AGENTTY_NO_PREWARM", "1", 1);
+        ::setenv("XIBE_NO_PREWARM", "1", 1);
         // init() queues a real release check, and a newer tag than
         // PROJECT_VERSION makes it auto-download and rename a release over
         // self_exe_path(), which here is the test binary.
-        ::setenv("AGENTTY_NO_UPDATE_CHECK", "1", 1);
+        ::setenv("XIBE_NO_UPDATE_CHECK", "1", 1);
 #endif
     }
     // Sweep anything an EARLIER run abandoned (a crash or a SIGKILL skips the
@@ -100,9 +100,9 @@ int main(int argc, char** argv) {
     // this only removes directories older than a day, never a sibling ctest
     // worker's live one).
     //
-    // Matches the whole `agentty_*` namespace, not just this binary's own
+    // Matches the whole `xibe_*` namespace, not just this binary's own
     // sandbox. That breadth is the point: individual tests mint their own temp
-    // dirs (agentty_smarttune_, agentty_acctsw_, agentty_mcp_, … 47 distinct
+    // dirs (xibe_smarttune_, xibe_acctsw_, xibe_mcp_, … 47 distinct
     // prefixes at last count) and most of them never clean up. Fixing each
     // call site is whack-a-mole and the next test to be written will leak
     // again; sweeping the namespace is one rule that covers all of them,
@@ -117,17 +117,17 @@ int main(int argc, char** argv) {
         for (fs::directory_iterator it(fs::temp_directory_path(), ec), end;
              !ec && it != end; it.increment(ec)) {
             const auto name = it->path().filename().string();
-            // Only directories, and only ours. A FILE named agentty-something
+            // Only directories, and only ours. A FILE named xibe-something
             // is not the harness's to delete, and the prefix is specific
             // enough that nothing else on a dev box collides.
             //
-            // Both spellings. Tests use `agentty_` and `agentty-`
-            // interchangeably (agentty-subagent-test-, agentty-test-), and a
+            // Both spellings. Tests use `xibe_` and `xibe-`
+            // interchangeably (xibe-subagent-test-, xibe-test-), and a
             // sweep that knows only one silently leaves the other growing --
-            // which is exactly how 183 agentty-subagent dirs survived the
+            // which is exactly how 183 xibe-subagent dirs survived the
             // first version of this.
-            if (!name.starts_with("agentty_") &&
-                !name.starts_with("agentty-")) continue;
+            if (!name.starts_with("xibe_") &&
+                !name.starts_with("xibe-")) continue;
             std::error_code dec;
             if (!fs::is_directory(it->path(), dec) || dec) continue;
             std::error_code sec;

@@ -18,9 +18,9 @@
 
 #include <nlohmann/json.hpp>
 
-#include "agentty/rag/embed_backend.hpp"
+#include "xibe/rag/embed_backend.hpp"
 
-using namespace agentty::rag::embed;
+using namespace xibe::rag::embed;
 
 namespace {
 

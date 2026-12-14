@@ -1,6 +1,6 @@
 # i18n_lint — the three gates that keep the catalog honest.
 #
-# Run as a ctest entry (see AgenttyTests.cmake). Pure CMake and pure text: no
+# Run as a ctest entry (see XibeTests.cmake). Pure CMake and pure text: no
 # build artifacts, so it runs in milliseconds and cannot be skipped by a
 # platform that failed to compile something.
 #

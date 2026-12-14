@@ -6,13 +6,13 @@ nav_order: 55
 slug: slash-commands
 ---
 
-A slash command is a saved prompt you run from the composer as `/name [arguments]`. To make one, drop a Markdown file in `.agentty/commands/`. When you submit, the file's text (with your arguments filled in) replaces what you typed, and the turn runs as if you'd written it all. Use it for tasks you ask for often, like "review this file for security issues" or "write a commit message for the staged diff".
+A slash command is a saved prompt you run from the composer as `/name [arguments]`. To make one, drop a Markdown file in `.xibe/commands/`. When you submit, the file's text (with your arguments filled in) replaces what you typed, and the turn runs as if you'd written it all. Use it for tasks you ask for often, like "review this file for security issues" or "write a commit message for the staged diff".
 
 The [command palette](/docs/keybindings) ([[Ctrl+K]]) is different: it runs app *actions* like New Thread. The common actions can be typed as `/name` too (see below).
 
 ## Authoring a command
 
-Drop a Markdown file in `.agentty/commands/` (project) or `~/.agentty/commands/` (all projects). The file name is the command name; the body is the prompt template.
+Drop a Markdown file in `.xibe/commands/` (project) or `~/.xibe/commands/` (all projects). The file name is the command name; the body is the prompt template.
 
 ```markdown
 ---
@@ -23,7 +23,7 @@ Review $1 for security problems, focusing on $2.
 Full request: $ARGUMENTS
 ```
 
-Save that as `.agentty/commands/review.md` and type `/review auth.cpp tokens`. The model receives *"Review auth.cpp for security problems, focusing on tokens…"*.
+Save that as `.xibe/commands/review.md` and type `/review auth.cpp tokens`. The model receives *"Review auth.cpp for security problems, focusing on tokens…"*.
 
 | Frontmatter | Meaning |
 |-------------|---------|
@@ -68,27 +68,27 @@ Keys while it's open:
 
 Enter never runs a guess. If the name you typed isn't a known one, the menu closes by itself and the text is sent as a normal message, so starting a message with a path like `/etc/hosts` works.
 
-The same names work over [ACP](/docs/acp) and with `agentty run "/name args"`.
+The same names work over [ACP](/docs/acp) and with `xibe run "/name args"`.
 
 ## Namespacing
 
-Subfolders add a prefix with `:`. `.agentty/commands/git/fixup.md` runs as `/git:fixup`. You can nest up to three levels (`a:b:c`).
+Subfolders add a prefix with `:`. `.xibe/commands/git/fixup.md` runs as `/git:fixup`. You can nest up to three levels (`a:b:c`).
 
 ## Discovery & precedence
 
-agentty looks in six folders. If two commands have the same name, the **first** one found wins (project beats user):
+xibe looks in six folders. If two commands have the same name, the **first** one found wins (project beats user):
 
 ```text
-<cwd>/.agentty/commands/<name>.md      # project
+<cwd>/.xibe/commands/<name>.md      # project
 <cwd>/.agents/commands/<name>.md
 <cwd>/.claude/commands/<name>.md       # Claude Code compatible
-~/.agentty/commands/<name>.md          # user (all projects)
+~/.xibe/commands/<name>.md          # user (all projects)
 ~/.agents/commands/<name>.md
 ~/.claude/commands/<name>.md
 ```
 
 :::tip
-Because agentty reads `.claude/commands/`, your existing **Claude Code slash commands work unchanged**: same file format, same `$ARGUMENTS` / `$1` placeholders, same subfolder prefixes.
+Because xibe reads `.claude/commands/`, your existing **Claude Code slash commands work unchanged**: same file format, same `$ARGUMENTS` / `$1` placeholders, same subfolder prefixes.
 :::
 
 Changes are picked up right away, so editing a command doesn't need a restart. Limits: 128 commands, 64 KiB each.

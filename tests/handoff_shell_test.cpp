@@ -42,13 +42,13 @@
 #include <windows.h>
 #endif
 
-#include "agentty/tool/util/handoff_gate.hpp"
-#include "agentty/tool/util/sandbox.hpp"
+#include "xibe/tool/util/handoff_gate.hpp"
+#include "xibe/tool/util/sandbox.hpp"
 #include "agtest.hpp"
 
 namespace fs = std::filesystem;
-namespace hg = agentty::tools::util::handoff;
-namespace sc = agentty::sandbox_cfg;
+namespace hg = xibe::tools::util::handoff;
+namespace sc = xibe::sandbox_cfg;
 
 namespace {
 
@@ -60,7 +60,7 @@ void set_mtime(const fs::path& p, fs::file_time_type t) {
     if (!fs::is_directory(p)) { fs::last_write_time(p, t); return; }
     // file_time_type -> FILETIME via the regular-file path: stamp a scratch
     // file with t and copy its FILETIME (avoids clock-epoch arithmetic).
-    const fs::path probe = p / ".agentty_mtime_probe";
+    const fs::path probe = p / ".xibe_mtime_probe";
     { std::ofstream{probe}; }
     fs::last_write_time(probe, t);
     WIN32_FILE_ATTRIBUTE_DATA a{};
@@ -107,7 +107,7 @@ TEST_CASE("handoff: the shell path is watched by observation, not parsing") {
     // outs under Allow, so a test that forgot this would pass vacuously by
     // measuring nothing.
     {
-        namespace sb = agentty::tools::util::sandbox;
+        namespace sb = xibe::tools::util::sandbox;
         sb::reset_config_for_test();
         sc::Config cfg;
         cfg.configured = true;
@@ -119,7 +119,7 @@ TEST_CASE("handoff: the shell path is watched by observation, not parsing") {
     }
 
     g_root = fs::temp_directory_path() /
-             ("agentty_handoff_shell_" + std::to_string(::getpid()));
+             ("xibe_handoff_shell_" + std::to_string(::getpid()));
     std::error_code ec;
     fs::remove_all(g_root, ec);
     fs::create_directories(g_root / ".vscode");
@@ -205,7 +205,7 @@ TEST_CASE("handoff: the shell path is watched by observation, not parsing") {
 
     // -- 5. Allow stops nothing but still reports --
     {
-        namespace sb = agentty::tools::util::sandbox;
+        namespace sb = xibe::tools::util::sandbox;
         sb::reset_config_for_test();
         sc::Config cfg;
         cfg.configured = true;
@@ -483,7 +483,7 @@ TEST_CASE("handoff: the shell path is watched by observation, not parsing") {
     }
 
     // ── 13. the file tools see git-config targets too ─────────────────────
-    // write/edit run in agentty's process, outside the sandbox's binds, so
+    // write/edit run in xibe's process, outside the sandbox's binds, so
     // their gate must resolve the repo's config itself.
     {
         // The snapshot names the root it walked, so the sandbox can reuse it

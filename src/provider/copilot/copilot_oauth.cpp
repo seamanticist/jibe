@@ -13,8 +13,8 @@
 //   • Editor-Version + Copilot-Integration-Id headers are mandatory on every
 //     call — but those live on the transport Endpoint, not here.
 
-#include "agentty/provider/copilot/copilot_oauth.hpp"
-#include "agentty/util/lock_levels.hpp"
+#include "xibe/provider/copilot/copilot_oauth.hpp"
+#include "xibe/util/lock_levels.hpp"
 
 #include <chrono>
 #include <atomic>
@@ -33,14 +33,14 @@
 
 #include <nlohmann/json.hpp>
 
-#include "agentty/auth/auth.hpp"
-#include "agentty/auth/cred_crypt.hpp"
-#include "agentty/util/base64.hpp"
-#include "agentty/util/user_root.hpp"   // user_cache_dir — the support cache
-#include "agentty/io/http.hpp"
-#include "agentty/io/shared_file.hpp"
-#include "agentty/util/dbglog.hpp"
-#include "agentty/util/logx.hpp"
+#include "xibe/auth/auth.hpp"
+#include "xibe/auth/cred_crypt.hpp"
+#include "xibe/util/base64.hpp"
+#include "xibe/util/user_root.hpp"   // user_cache_dir — the support cache
+#include "xibe/io/http.hpp"
+#include "xibe/io/shared_file.hpp"
+#include "xibe/util/dbglog.hpp"
+#include "xibe/util/logx.hpp"
 
 #include <maya/runtime.hpp>
 
@@ -49,7 +49,7 @@
 #endif
 
 
-namespace agentty::provider::copilot {
+namespace xibe::provider::copilot {
 namespace {
 using json = nlohmann::json;
 using auth::OAuthError;
@@ -118,7 +118,7 @@ HttpResult request(http::HttpMethod method, std::string_view host,
         {"editor-plugin-version", client_plugin_version()},
     };
     for (auto& h : headers) req.headers.push_back({h.first, h.second});
-    if (const auto& ov = http::agentty_oauth_host_override(); ov.active()) {
+    if (const auto& ov = http::xibe_oauth_host_override(); ov.active()) {
         req.dial_host = ov.host;
         req.dial_port = ov.port;
     }
@@ -129,7 +129,7 @@ HttpResult request(http::HttpMethod method, std::string_view host,
     tos.connect = std::chrono::milliseconds(10'000);
     tos.total   = std::chrono::milliseconds(30'000);
 
-    auto resp = http::default_client(::agentty::IoAccess::grant()).send(req, tos);
+    auto resp = http::default_client(::xibe::IoAccess::grant()).send(req, tos);
     if (!resp) { r.transport_error = resp.error().render(); return r; }
     r.status = resp->status;
     r.body   = std::move(resp->body);
@@ -207,7 +207,7 @@ bool save_unlocked(const Stored& s) {
     std::string payload = j.dump();
     std::string to_write = payload;
     if (auto sealed = auth::crypt::seal(payload)) to_write = std::move(*sealed);
-    return persistence::write_atomic(::agentty::IoAccess::grant(), creds_path(), to_write,
+    return persistence::write_atomic(::xibe::IoAccess::grant(), creds_path(), to_write,
                                      {.durability = persistence::Durability::Durable,
                                       .mode = 0600});
 }
@@ -299,7 +299,7 @@ std::expected<CopilotToken, OAuthError> exchange(const GithubToken& gh) {
         return std::unexpected(OAuthError{OAuthErrorKind::ApiError,
             "GitHub rejected the Copilot token exchange (HTTP " + std::to_string(r.status)
             + ") — your GitHub account may not have a Copilot subscription, "
-              "or the sign-in was revoked. Re-run `agentty login`."});
+              "or the sign-in was revoked. Re-run `xibe login`."});
     if (r.status == 404)
         return std::unexpected(OAuthError{OAuthErrorKind::ApiError,
             "Copilot token exchange returned 404 — this account has no Copilot "
@@ -420,7 +420,7 @@ maya::guarded<SupportFile>& support_file() { static maya::guarded<SupportFile> f
 // relearn on the next request, and leaving the stale one behind in a 0700
 // directory harms nothing. The blob holds model ids, never a credential.
 fs::path support_path() {
-    return ::agentty::util::user_cache_dir() / "copilot_model_support.json";
+    return ::xibe::util::user_cache_dir() / "copilot_model_support.json";
 }
 
 struct SupportSets { std::set<std::string> unsupported, supported; };
@@ -450,7 +450,7 @@ void save_support(const SupportSets& s) {
     for (auto& id : s.supported) j["supported"].push_back(id);
     const std::string payload = j.dump();
     // A cache: a lost write just relearns the set, so no fsync.
-    (void)persistence::write_atomic(::agentty::IoAccess::grant(), support_path(), payload,
+    (void)persistence::write_atomic(::xibe::IoAccess::grant(), support_path(), payload,
                                     {.durability = persistence::Durability::Atomic});
 }
 } // namespace
@@ -745,4 +745,4 @@ void invalidate_auto_session(const locks::below_copilot_auto& cap) {
     auto_state().with(cap, [](AutoState& st) { st = {}; });
 }
 
-} // namespace agentty::provider::copilot
+} // namespace xibe::provider::copilot

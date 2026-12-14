@@ -143,7 +143,7 @@ LITELLM_V1 = {
 }
 # model_info carries TWO independent facts, and for a long time this fixture
 # carried only one. A window-only LiteLLM cannot declare reasoning, so no test
-# standing on this fixture could have caught agentty ignoring
+# standing on this fixture could have caught xibe ignoring
 # `supports_reasoning` — the fixture encoded the blind spot rather than
 # exposing it. Both facts now, so the probe is exercised on both axes.
 LITELLM_INFO = {

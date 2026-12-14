@@ -2,7 +2,7 @@
 // rather than inside the sandbox.
 
 #include <maya/core/target.hpp>
-#include "agentty/tool/util/handoff_gate.hpp"
+#include "xibe/tool/util/handoff_gate.hpp"
 
 #include <maya/runtime.hpp>
 
@@ -25,12 +25,12 @@
 #include <sys/stat.h>   // stat_entry: one lstat per watched path
 #endif
 
-#include "agentty/tool/util/sandbox.hpp"
-#include "agentty/util/home_dir.hpp"
-#include "agentty/util/logx.hpp"
-#include "agentty/util/user_root.hpp"
+#include "xibe/tool/util/sandbox.hpp"
+#include "xibe/util/home_dir.hpp"
+#include "xibe/util/logx.hpp"
+#include "xibe/util/user_root.hpp"
 
-namespace agentty::tools::util::handoff {
+namespace xibe::tools::util::handoff {
 
 namespace fs = std::filesystem;
 
@@ -140,17 +140,17 @@ namespace {
 }
 
 // `path` against each trust root, spelled and resolved on both sides: a
-// workspace symlink pointing into ~/.agentty, or ~/.agentty itself being a
+// workspace symlink pointing into ~/.xibe, or ~/.xibe itself being a
 // symlink to a dotfiles checkout, must not change the answer. `ancestors`
 // also counts a path that CONTAINS a root (a remove_all or a rename of a
 // directory above it).
 [[nodiscard]] bool touches_own_config(std::string_view raw, bool ancestors) {
-    const auto roots = ::agentty::util::trust_roots();
+    const auto roots = ::xibe::util::trust_roots();
     if (roots.empty() || raw.empty()) return false;
     std::error_code ec;
     fs::path p{raw};
     if (std::string_view s = raw; s.front() == '~' && (s.size() == 1 || s[1] == '/')) {
-        const auto home = ::agentty::util::home_dir_or_empty();
+        const auto home = ::xibe::util::home_dir_or_empty();
         if (home.empty()) return false;
         p = fs::path{home} / std::string{s.size() > 2 ? s.substr(2) : std::string_view{}};
     }
@@ -182,9 +182,9 @@ namespace {
     v.is_handoff = true;
     v.kind = sandbox_cfg::TrustKind::OwnConfig;
     v.reason = "refused: " + std::string{sandbox_cfg::explain(v.kind)} +
-        ". Nothing running under agentty may change it, whatever the Trust "
+        ". Nothing running under xibe may change it, whatever the Trust "
         "handoff setting. Show the user the change and let them make it, in "
-        "their editor or through the agentty command that owns it (agentty "
+        "their editor or through the xibe command that owns it (xibe "
         "mcp add, the Sandbox pane).";
     AGT_LOG(Tool, Warn, "sandbox.handoff", "REFUSED {} {} (own config)",
             std::string{tool}, logx::body(std::string{path}));
@@ -426,7 +426,7 @@ constexpr std::string_view kSkipDirs[] = {
 // Build trees come under many names (build-rel, build-tsan, cmake-build-debug,
 // testbuild, fuzzbuild). A name prefix/suffix catches the common spellings and
 // a CMakeCache.txt catches the rest. These held ~7000 of the ~7500 entries the
-// walk visited on the agentty repo, on every shell call.
+// walk visited on the xibe repo, on every shell call.
 // A dir holding CMakeCache.txt is skipped too, once its listing shows it.
 [[nodiscard]] bool skip_name(std::string_view name) {
     if (std::ranges::find(kSkipDirs, name) != std::ranges::end(kSkipDirs)) return true;
@@ -436,7 +436,7 @@ constexpr std::string_view kSkipDirs[] = {
 
 // Inside a .git directory, only these subtrees are worth watching.
 //
-// Measured on the agentty repo: without this, .git contributed 1605 of 1824
+// Measured on the xibe repo: without this, .git contributed 1605 of 1824
 // "trusted" paths -- almost all of it the object store, packed refs and logs.
 // The ShapeRule for .git is a COMPONENT match, so every blob under
 // .git/objects/ reads as trusted, and none of it is: git executes hooks and
@@ -489,14 +489,15 @@ constexpr std::string_view kGitWatchFiles[] = {"config", "config.worktree", "com
     return std::ranges::find(kGitWatch, seg) == std::ranges::end(kGitWatch);
 }
 
-// agentty's own data under .agentty (threads, logs, ...). Nothing there gets
-// run by a host tool, and ~/.agentty/threads alone can hold thousands of files.
-constexpr std::string_view kAgenttyData[] = {"threads", "logs", "cache", "state", "sessions"};
+// xibe's own data under .xibe (threads, logs, ...). Nothing there gets
+// run by a host tool, and ~/.xibe/threads alone can hold thousands of files.
+constexpr std::string_view kXibeData[] = {"threads", "logs", "cache", "state", "sessions"};
 
-[[nodiscard]] bool agentty_noise(const fs::path& dir) {
-    if (dir.parent_path().filename() != ".agentty") return false;
+[[nodiscard]] bool xibe_noise(const fs::path& dir) {
+    if (const auto parent = dir.parent_path().filename();
+        parent != ".xibe" && parent != ".agentty") return false;
     const std::string name = dir.filename().string();
-    return std::ranges::find(kAgenttyData, name) != std::ranges::end(kAgenttyData);
+    return std::ranges::find(kXibeData, name) != std::ranges::end(kXibeData);
 }
 
 // Depth cap. A trusted path matters because a HOST tool finds and runs it, and
@@ -626,7 +627,7 @@ ListingPtr list_dir(ListingWalk& walk, const fs::path& dir) {
             if (p.filename() == "objects") objects = true;
             if (p.filename() == "refs") refs = true;
             l->dirs.push_back({p.filename().string(), e.is_symlink(tec),
-                               git_noise(p, true) || agentty_noise(p),
+                               git_noise(p, true) || xibe_noise(p),
                                is_trusted_dir(p.string())});
         } else {
             const fs::path& p = e.path();
@@ -994,7 +995,7 @@ std::optional<sandbox_cfg::TrustKind> git_config_target_kind(const fs::path& pat
 // not locations. is_host_trusted() stays the one authority on whether a path
 // counts -- this list only decides walk ORDER.
 constexpr std::string_view kPriorityDirs[] = {
-    ".git", ".vscode", ".claude", ".agentty", ".cursor", ".idea",
+    ".git", ".vscode", ".claude", ".xibe", ".agentty", ".cursor", ".idea",
     ".direnv", ".codex", ".gemini",
 };
 
@@ -1144,7 +1145,7 @@ TrustedSnapshot snapshot_trusted(std::string_view root) {
     //
     // So the ShapeMatch::Component rules get walked FIRST and uncapped. Those
     // are whole directories the host later trusts -- .git, .vscode, .claude,
-    // .agentty, .cursor, .idea, .direnv -- and they are small: a few dozen
+    // .xibe, .cursor, .idea, .direnv -- and they are small: a few dozen
     // files each, versus the tens of thousands a monorepo's source tree runs
     // to. Walking them in full costs almost nothing and makes the high-risk
     // set unconditional.
@@ -1592,4 +1593,4 @@ std::size_t review_impl(const TrustedSnapshot& before, std::string_view tool,
 }
 }  // namespace
 
-}  // namespace agentty::tools::util::handoff
+}  // namespace xibe::tools::util::handoff

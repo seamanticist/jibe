@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Offline reranker A/B on dumped search_code pools.
-#   AGENTTY_RAG_DUMP_POOL=pool.jsonl agentty rag-eval cases.json
+#   XIBE_RAG_DUMP_POOL=pool.jsonl xibe rag-eval cases.json
 #   python3 tests/rag_eval/rerank_ab.py cases.json pool.jsonl http://127.0.0.1:8090 [top_n] [v]
 # Prints hit@1 / hit@8 / MRR for the current order, the reranker alone, and the
 # reranker with code_rerank's priors, blended with the current score. Needs a

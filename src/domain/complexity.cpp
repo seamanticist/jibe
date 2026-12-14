@@ -21,14 +21,14 @@
 // break upward (under-thinking a hard turn costs more than over-thinking a
 // cheap one).
 
-#include "agentty/domain/complexity.hpp"
-#include "agentty/domain/smart_tuning.hpp"
+#include "xibe/domain/complexity.hpp"
+#include "xibe/domain/smart_tuning.hpp"
 
 #include <array>
 #include <cctype>
 #include <cstdint>
 
-namespace agentty::smart {
+namespace xibe::smart {
 
 namespace {
 
@@ -260,7 +260,7 @@ ComplexityScore classify_score(std::string_view text, int complex_min) noexcept 
 
     // ── Threshold into tiers, with margin to the nearest boundary. The Complex
     //    cut is user-tunable (settings row "smart.complex_threshold", or
-    //    AGENTTY_SMART_COMPLEX_THRESHOLD): Standard is the band just below it,
+    //    XIBE_SMART_COMPLEX_THRESHOLD): Standard is the band just below it,
     //    Simple everything at or under that. Ties break upward via the
     //    boundary placement. Passed in rather than read from the environment
     //    here — see the declaration. ──────────────────────────────────────
@@ -358,4 +358,4 @@ bool is_continuation_cue(std::string_view text) noexcept {
     return false;
 }
 
-} // namespace agentty::smart
+} // namespace xibe::smart

@@ -12,10 +12,10 @@
 // stay there until thread switch / NewThread / compaction triggers
 // a rebuild.
 
-#include "agentty/runtime/view/thread/conversation.hpp"
+#include "xibe/runtime/view/thread/conversation.hpp"
 #include <maya/core/anim_clock.hpp>   // anim_now: the frame clock
 
-#include "agentty/util/logx.hpp"
+#include "xibe/util/logx.hpp"
 
 #include <filesystem>
 
@@ -29,22 +29,22 @@
 #include <utility>
 
 #include <maya/render/cache_id.hpp>
-#include <maya/widget/agentty/activity_indicator.hpp>
-#include <maya/widget/agentty/conversation.hpp>
-#include <maya/widget/agentty/permission.hpp>
-#include <maya/widget/agentty/turn.hpp>
+#include <maya/widget/xibe/activity_indicator.hpp>
+#include <maya/widget/xibe/conversation.hpp>
+#include <maya/widget/xibe/permission.hpp>
+#include <maya/widget/xibe/turn.hpp>
 
-#include "agentty/runtime/view/palette.hpp"
-#include "agentty/runtime/view/helpers.hpp"   // ui::reasoning_shown
-#include "agentty/runtime/view/thread/activity_indicator.hpp"
-#include "agentty/runtime/view/thread/seam.hpp"
-#include "agentty/runtime/view/thread/turn/permission.hpp"
-#include "agentty/runtime/view/thread/turn/question.hpp"
-#include "agentty/runtime/view/thread/turn/git_review.hpp"
-#include "agentty/runtime/view/thread/turn/turn.hpp"
-#include "agentty/runtime/view/look.hpp"
+#include "xibe/runtime/view/palette.hpp"
+#include "xibe/runtime/view/helpers.hpp"   // ui::reasoning_shown
+#include "xibe/runtime/view/thread/activity_indicator.hpp"
+#include "xibe/runtime/view/thread/seam.hpp"
+#include "xibe/runtime/view/thread/turn/permission.hpp"
+#include "xibe/runtime/view/thread/turn/question.hpp"
+#include "xibe/runtime/view/thread/turn/git_review.hpp"
+#include "xibe/runtime/view/thread/turn/turn.hpp"
+#include "xibe/runtime/view/look.hpp"
 
-namespace agentty::ui {
+namespace xibe::ui {
 
 namespace {
 
@@ -466,10 +466,10 @@ maya::Conversation::Config conversation_config(const Model& m) {
             !m.ui.composer.text.empty() || !m.ui.composer.attachments.empty()));
 
     // Shape probe: every conversation_config invocation's frozen/live_tail
-    // sizes plus a rough live-tail content sketch. AGENTTY_LOG=perf=trace
+    // sizes plus a rough live-tail content sketch. XIBE_LOG=perf=trace
     // surfaces it — trace, because it is one line per view build.
-    if (::agentty::logx::enabled(::agentty::logx::Channel::Perf,
-                                 ::agentty::logx::Level::Trace)) {
+    if (::xibe::logx::enabled(::xibe::logx::Channel::Perf,
+                                 ::xibe::logx::Level::Trace)) {
         std::size_t live_msgs = (m.d.current.messages.size()
             > m.ui.frozen_through)
             ? (m.d.current.messages.size() - m.ui.frozen_through)
@@ -499,4 +499,4 @@ maya::Conversation::Config conversation_config(const Model& m) {
     return cfg;
 }
 
-} // namespace agentty::ui
+} // namespace xibe::ui

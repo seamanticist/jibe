@@ -1,18 +1,18 @@
-// paste_cli.cpp — `agentty paste …`, drawn with maya.
+// paste_cli.cpp — `xibe paste …`, drawn with maya.
 //
 // richpaste does the work and hands back data (rp/report.hpp); this file only
 // decides how it looks. Commands whose output is meant for a pipe (`paste`,
 // `page`, `encode`, `decode`, the snippets) and the background ones (`agent`,
 // `ssh-hook`) still go straight to richpaste's plain command line.
 
-#include "agentty/runtime/paste_cli.hpp"
+#include "xibe/runtime/paste_cli.hpp"
 
-#include "agentty/io/clipboard.hpp"
-#include "agentty/io/persistence.hpp"
-#include "agentty/runtime/settings_registry.hpp"
-#include "agentty/runtime/view/palette.hpp"
+#include "xibe/io/clipboard.hpp"
+#include "xibe/io/persistence.hpp"
+#include "xibe/runtime/settings_registry.hpp"
+#include "xibe/runtime/view/palette.hpp"
 
-#include <maya/widget/agentty/report.hpp>
+#include <maya/widget/xibe/report.hpp>
 #include <maya/print.hpp>
 #include <maya/style/theme.hpp>
 #include <maya/terminal/ansi.hpp>
@@ -35,7 +35,7 @@
 #include <unistd.h>
 #endif
 
-namespace agentty::paste_cli {
+namespace xibe::paste_cli {
 
 namespace reg = settings::registry;
 using maya::Element;
@@ -70,7 +70,7 @@ int help() {
     constexpr int g = 26;
     auto cmd = [&](std::string name, std::string what) { return row(indent(code(std::move(name))), words(std::move(what)), g); };
     emit(stack({
-             line({title("agentty paste"), dim(dot()), dim("images, files and text into agentty, even over ssh and tmux")}),
+             line({title("xibe paste"), dim(dot()), dim("images, files and text into xibe, even over ssh and tmux")}),
              gap(),
              words("In the composer, Ctrl+V does all of this for you. These commands set it up and show what it sees."),
              gap(),
@@ -89,7 +89,7 @@ int help() {
              cmd("encode FILE", "FILE as one line of text; paste it anywhere"),
              cmd("decode [DIR]", "turn such text on stdin back into files"),
              gap(),
-             dim("Pasting an image as text also works in the browser, nothing to install: agentty.org/paste"),
+             dim("Pasting an image as text also works in the browser, nothing to install: xibe.ai/paste"),
          }),
          stderr);
     return 2;
@@ -125,7 +125,7 @@ std::string route_hint(const rp::Error& e) {
     if (!e.route) return {};
     switch (*e.route) {
         case rp::Route::forward:
-            return e.code == Code::unreachable ? "run `agentty paste setup` on your laptop, then reconnect" : "";
+            return e.code == Code::unreachable ? "run `xibe paste setup` on your laptop, then reconnect" : "";
         case rp::Route::display:
             return e.code == Code::no_display ? "no display here, that's normal over ssh" : "";
         case rp::Route::tmux_buffer:
@@ -149,7 +149,7 @@ int doctor() {
     auto kv = [&](std::string k, Element v) { rows.push_back(row(indent(dim(std::move(k))), std::move(v), g)); };
     auto onoff = [](bool b) { return b ? std::string{"on"} : std::string{"off"}; };
 
-    rows.push_back(line({title("agentty paste doctor")}));
+    rows.push_back(line({title("xibe paste doctor")}));
     rows.push_back(gap());
 
     // Where we are decides the plan, so say that first.
@@ -227,9 +227,9 @@ int doctor() {
         if (!empty && e.causes.empty()) rows.push_back(indent(words(first_line(e.what))));
         if (e.code == rp::Code::no_route || e.code == rp::Code::needs_terminal) {
             rows.push_back(gap());
-            rows.push_back(words(d.situation.ssh ? "Fix: run `agentty paste setup` on your laptop and reconnect. For images "
-                                                  "with nothing installed, copy them from agentty.org/paste."
-                                                : "Fix: run `agentty paste setup` on the machine you type on."));
+            rows.push_back(words(d.situation.ssh ? "Fix: run `xibe paste setup` on your laptop and reconnect. For images "
+                                                  "with nothing installed, copy them from xibe.ai/paste."
+                                                : "Fix: run `xibe paste setup` on the machine you type on."));
         }
     }
     rows.push_back(gap());
@@ -243,7 +243,7 @@ int doctor() {
     if (!c.socket.empty()) kv("socket", words(c.socket.string() + " (the only route)"));
     kv("saves to", dim(d.save_dir.string()));
     kv("agent", dim(d.agent));
-    rows.push_back(dim("change them: agentty paste config, or Settings \xe2\x86\x92 Paste"));
+    rows.push_back(dim("change them: xibe paste config, or Settings \xe2\x86\x92 Paste"));
 
     emit(stack(std::move(rows)));
     return d.paste || d.paste.error().code == rp::Code::empty ? 0 : 1;
@@ -282,10 +282,10 @@ int setup() {
     }
     rows.push_back(line({ok("\xe2\x9c\x93"), words("the clipboard agent is running")}));
     rows.push_back(gap());
-    rows.push_back(words("New ssh sessions now carry your clipboard. Reconnect, then Ctrl+V in agentty pastes "
+    rows.push_back(words("New ssh sessions now carry your clipboard. Reconnect, then Ctrl+V in xibe pastes "
                         "images, files and text from this machine."));
-    rows.push_back(dim("The server needs agentty too. Nothing else to set up there. Check it with "
-                       "`agentty paste doctor` on the server."));
+    rows.push_back(dim("The server needs xibe too. Nothing else to set up there. Check it with "
+                       "`xibe paste doctor` on the server."));
     emit(stack(std::move(rows)));
     return 0;
 }
@@ -319,9 +319,9 @@ void list(const paste_cfg::Config& c, const reg::EnvSnapshot& env) {
         rows.push_back(row(words(""), dim(std::string{d.help}), g));
     }
     rows.push_back(gap());
-    rows.push_back(row(dim("get"), code("agentty paste config get <key>"), 7));
-    rows.push_back(row(dim("set"), code("agentty paste config set <key> <value>"), 7));
-    rows.push_back(row(dim("reset"), code("agentty paste config reset <key|all>"), 7));
+    rows.push_back(row(dim("get"), code("xibe paste config get <key>"), 7));
+    rows.push_back(row(dim("set"), code("xibe paste config set <key> <value>"), 7));
+    rows.push_back(row(dim("reset"), code("xibe paste config reset <key|all>"), 7));
     rows.push_back(row(dim("env"), dim("wins over settings.json"), 7));
     std::size_t env_w = 0;
     for (const auto& d : reg::kSettings)
@@ -333,17 +333,17 @@ void list(const paste_cfg::Config& c, const reg::EnvSnapshot& env) {
 }
 
 int fail(std::string msg) {
-    emit(line({bad("agentty paste:"), words(std::move(msg))}), stderr);
+    emit(line({bad("xibe paste:"), words(std::move(msg))}), stderr);
     return 1;
 }
 
 int config_usage() {
     emit(stack({
-             line({title("agentty paste config")}),
-             indent(code("agentty paste config")),
-             indent(code("agentty paste config get <key>")),
-             indent(code("agentty paste config set <key> <value>")),
-             indent(code("agentty paste config reset <key|all>")),
+             line({title("xibe paste config")}),
+             indent(code("xibe paste config")),
+             indent(code("xibe paste config get <key>")),
+             indent(code("xibe paste config set <key> <value>")),
+             indent(code("xibe paste config reset <key|all>")),
          }),
          stderr);
     return 2;
@@ -359,13 +359,13 @@ int config(Io io, const maya::unlocked& cap, std::span<const std::string> args) 
     const std::string& verb = args[0];
     if (verb == "get" && args.size() == 2) {
         const auto* d = find_row(args[1]);
-        if (!d) return fail("there is no setting " + args[1] + " (see `agentty paste config`)");
+        if (!d) return fail("there is no setting " + args[1] + " (see `xibe paste config`)");
         std::printf("%s\n", reg::get(s.paste, *d).c_str());   // plain: scripts read this
         return 0;
     }
     if (verb == "set" && (args.size() == 3 || args.size() == 2)) {
         const auto* d = find_row(args[1]);
-        if (!d) return fail("there is no setting " + args[1] + " (see `agentty paste config`)");
+        if (!d) return fail("there is no setting " + args[1] + " (see `xibe paste config`)");
         const std::string value = args.size() == 3 ? args[2] : std::string{};
         if (!reg::set(s.paste, *d, value)) {
             std::string m = std::string{d->id.substr(6)} + " can't be \"" + value + "\"";
@@ -384,7 +384,7 @@ int config(Io io, const maya::unlocked& cap, std::span<const std::string> args) 
             s.paste = paste_cfg::Config{};
         } else {
             const auto* d = find_row(args[1]);
-            if (!d) return fail("there is no setting " + args[1] + " (see `agentty paste config`)");
+            if (!d) return fail("there is no setting " + args[1] + " (see `xibe paste config`)");
             reg::reset(s.paste, *d);
         }
         persistence::save_settings(io, cap, s);
@@ -408,4 +408,4 @@ int run(Io io, const maya::unlocked& cap, std::span<const std::string> args) {
     return clipboard_cli(args);
 }
 
-}  // namespace agentty::paste_cli
+}  // namespace xibe::paste_cli

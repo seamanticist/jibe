@@ -5,9 +5,9 @@
 > the Christ–Gunn–Zamir cryptographic-watermark line, Omidi et al.'s
 > theoretical analysis (arXiv 2603.03410), ETH SRI Lab's adversarial
 > analysis, the EU AI Act legal text, and the C2PA specification. This is a
-> standalone reference, **not** agentty internals — it documents an
+> standalone reference, **not** xibe internals — it documents an
 > external phenomenon that affects any output produced by recent Claude
-> models (including via this tool). §10 covers what it means *for agentty*.
+> models (including via this tool). §10 covers what it means *for xibe*.
 
 ## Contents
 
@@ -21,7 +21,7 @@
 7. Robustness & attacks (spoofing, scrubbing)
 8. Why this barely matters for code
 9. Why now — the EU AI Act legal driver
-10. Opting out **in agentty**
+10. Opting out **in xibe**
 11. Limitations that matter in practice
 12. FAQ
 13. Glossary
@@ -382,26 +382,26 @@ near-zero**; it's modest only on long generated **prose**.
 
 ---
 
-## 10. Opting out **in agentty**
+## 10. Opting out **in xibe**
 
 ### 10.0 The one fact that governs everything
 
-**agentty cannot disable the watermark, and no API client ever can.** The
+**xibe cannot disable the watermark, and no API client ever can.** The
 mark is applied by Tournament sampling *inside Anthropic's inference
-server*, at the token-sampling step, on Anthropic's hardware (§2). agentty
+server*, at the token-sampling step, on Anthropic's hardware (§2). xibe
 is an HTTP/2 client (`src/io/http.cpp`): it sends a request to
 `api.anthropic.com` and receives tokens that are **already sampled and
 already marked** over SSE. There is **no request header, no body
 parameter, no OAuth trick** that turns it off — Anthropic states there is
 **no opt-out** and the model itself is unaware of it.
 
-So "turn it off in agentty" can only mean one of two real things:
+So "turn it off in xibe" can only mean one of two real things:
 
 - **(A) Don't route through Claude** — use a model/provider that Anthropic
   doesn't watermark. *This is the only clean, reliable option.*
 - **(B) Scrub the response after the fact** — the paraphrase attack from
   §7. Unreliable, destroys code, and off-topic for a coding agent. Not
-  recommended, and agentty deliberately does not ship it (see §10.4).
+  recommended, and xibe deliberately does not ship it (see §10.4).
 
 > ⚠️ **Caveat (see §9):** most major labs signed the *same* EU code of
 > practice. Routing to OpenAI or Google models trades Claude's watermark
@@ -410,7 +410,7 @@ So "turn it off in agentty" can only mean one of two real things:
 > locally** (Ollama / llama.cpp). That is the only configuration where
 > *no* sampling-time watermark can be present, because you own the sampler.
 
-### 10.1 agentty already has the levers — no code change needed
+### 10.1 xibe already has the levers — no code change needed
 
 Provider routing is **registry-driven** (`src/provider/selection.cpp`,
 `src/provider/dispatch.cpp`). Anything that isn't the Anthropic preset goes
@@ -422,7 +422,7 @@ non-Anthropic routes named in `dispatch.cpp`:
 > **ACP agent** you configure.
 
 Select one per session with `--provider` (`src/runtime/main.cpp`), or
-persist it as `provider` in settings (`~/.agentty/…`, loaded by
+persist it as `provider` in settings (`~/.xibe/…`, loaded by
 `load_settings`).
 
 ### 10.2 The recommended opt-out: local open-weight model (zero watermark)
@@ -435,12 +435,12 @@ watermark from anyone.
 ollama serve &
 ollama pull qwen2.5-coder:7b        # or a larger coder model
 
-# 2. Point agentty at it — no API key needed (AuthStyle::None)
-agentty --provider ollama --model qwen2.5-coder:7b
+# 2. Point xibe at it — no API key needed (AuthStyle::None)
+xibe --provider ollama --model qwen2.5-coder:7b
 
 # llama.cpp server instead? it's just a custom OpenAI-compatible host:
-agentty --provider llama.cpp --model <id>          # or
-agentty --provider localhost:8080 --model <id>     # raw custom endpoint
+xibe --provider llama.cpp --model <id>          # or
+xibe --provider localhost:8080 --model <id>     # raw custom endpoint
 ```
 
 This is the **only** configuration that is watermark-free by construction.
@@ -449,10 +449,10 @@ Everything else depends on that provider's compliance choices.
 ### 10.3 Other non-Claude routes (traded, not eliminated)
 
 ```sh
-agentty --provider openrouter  --model <id>   # OPENROUTER_API_KEY / --key
-agentty --provider groq        --model <id>
-agentty --provider together    --model <id>
-agentty --provider openai      --model gpt-...  # OpenAI's OWN mark may apply
+xibe --provider openrouter  --model <id>   # OPENROUTER_API_KEY / --key
+xibe --provider groq        --model <id>
+xibe --provider together    --model <id>
+xibe --provider openai      --model gpt-...  # OpenAI's OWN mark may apply
 ```
 
 Key precedence (`resolve_auth_for`): `--key` > saved in-app key > provider
@@ -461,7 +461,7 @@ take `--auth-header X-API-Key` (`set_custom_auth_header`). These reach a
 non-Anthropic sampler, so **Claude's** watermark is absent — but see §9:
 you may inherit the destination provider's watermark instead.
 
-### 10.4 What agentty should — and should not — do about this
+### 10.4 What xibe should — and should not — do about this
 
 **Recommended product stance (honest, minimal, non-fictional):**
 
@@ -479,11 +479,11 @@ you may inherit the destination provider's watermark instead.
 3. **If you truly want a scrub stage** (strongly discouraged for a coding
    agent): it would be a *post-response text transform* on assistant prose
    only, never on code/diffs, and it is exactly the §7 paraphrase attack —
-   lossy, model-assisted, and it would change meaning. agentty's value is
+   lossy, model-assisted, and it would change meaning. xibe's value is
    faithful code edits; a paraphrase pass is antithetical to that. Leave it
    out.
 
-**Net:** the way to let watermark-averse users use agentty is to point them
+**Net:** the way to let watermark-averse users use xibe is to point them
 at a **local open-weight model** (§10.2) and make that path obvious in
 `--help` and the picker — not to pretend a switch can disable a
 server-side, no-opt-out compliance control.
@@ -546,8 +546,8 @@ comments carry meaningful signal. See §8.
 Models launched on/after 2026-08-02. Older models (Opus 5, Sonnet 5, Fable
 5) are in a transition period with no fixed date.
 
-**How do I use agentty with no watermark at all?**
-Run a local open-weight model — `agentty --provider ollama --model …`. You
+**How do I use xibe with no watermark at all?**
+Run a local open-weight model — `xibe --provider ollama --model …`. You
 own the sampler, so no provider watermark can be present (§10.2).
 
 ---

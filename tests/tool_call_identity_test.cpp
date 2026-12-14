@@ -16,9 +16,9 @@
 
 #include "agtest.hpp"
 
-#include "agentty/provider/wire/tool_calls.hpp"
+#include "xibe/provider/wire/tool_calls.hpp"
 
-using namespace agentty::provider::wire;
+using namespace xibe::provider::wire;
 
 namespace {
 

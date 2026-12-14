@@ -8,7 +8,7 @@
 #include <maya/core/target.hpp>
 #include "agtest.hpp"
 
-#include "agentty/tool/util/subprocess.hpp"
+#include "xibe/tool/util/subprocess.hpp"
 
 #if !MAYA_OS_WINDOWS
 #include <cerrno>
@@ -21,14 +21,14 @@
 #include <unistd.h>
 
 namespace fs = std::filesystem;
-using agentty::tools::util::Subprocess;
-using agentty::tools::util::SubprocessOptions;
+using xibe::tools::util::Subprocess;
+using xibe::tools::util::SubprocessOptions;
 
 namespace {
 
 fs::path pid_file(const char* tag) {
     return fs::temp_directory_path()
-         / ("agentty_group_kill_" + std::string{tag} + "_"
+         / ("xibe_group_kill_" + std::string{tag} + "_"
             + std::to_string(::getpid()));
 }
 
@@ -120,7 +120,7 @@ TEST_CASE("subprocess normal exit is unaffected") {
 // rolls it forward forever and is never reaped. Past the output cap the
 // reader discards what it reads, so memory doesn't bound it either: one
 // `yes` left a spinning process and a stuck worker for the rest of the
-// session. agentty installs its runner as mcp-cpp's host sandbox whenever
+// session. xibe installs its runner as mcp-cpp's host sandbox whenever
 // the sandbox is on, so mcp-cpp's own ceiling was bypassed in the default
 // configuration -- this one has to exist here too.
 //

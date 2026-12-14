@@ -8,7 +8,7 @@
 // "hit its turn cap without a report", and did the work itself. Four parallel
 // explorers all came back with their opening sentence instead of an answer.
 //
-// This test drives the REAL AgenttySubagentRunner (via the registry `task`
+// This test drives the REAL XibeSubagentRunner (via the registry `task`
 // tool) with a SCRIPTED stream seam and asserts:
 //
 //   A. tool-only-to-the-cap  → report is the "hit its turn budget" banner,
@@ -42,20 +42,20 @@ namespace fs = std::filesystem;
 
 #include <nlohmann/json.hpp>
 
-#include "agentty/domain/smart_mode.hpp"
-#include "agentty/provider/selection.hpp"
-#include "agentty/provider/stream_epilogue.hpp"
-#include "agentty/prefill/gather.hpp"   // default_system_prompt
-#include "agentty/provider/anthropic/transport.hpp"
-#include "agentty/tool/mcp_tools_bridge.hpp"
-#include "agentty/tool/registry.hpp"
-#include "agentty/tool/subagent.hpp"
-#include "agentty/tool/tool.hpp"
-#include "agentty/runtime/msg.hpp"
+#include "xibe/domain/smart_mode.hpp"
+#include "xibe/provider/selection.hpp"
+#include "xibe/provider/stream_epilogue.hpp"
+#include "xibe/prefill/gather.hpp"   // default_system_prompt
+#include "xibe/provider/anthropic/transport.hpp"
+#include "xibe/tool/mcp_tools_bridge.hpp"
+#include "xibe/tool/registry.hpp"
+#include "xibe/tool/subagent.hpp"
+#include "xibe/tool/tool.hpp"
+#include "xibe/runtime/msg.hpp"
 #include "agtest_cap.hpp"
 
 using nlohmann::json;
-using namespace agentty;
+using namespace xibe;
 
 namespace {
 
@@ -173,7 +173,7 @@ int main() {
     {
         std::error_code ec;
         const auto dir = fs::temp_directory_path(ec)
-            / ("agentty-subagent-test-" + std::to_string(::getpid()));
+            / ("xibe-subagent-test-" + std::to_string(::getpid()));
         fs::create_directories(dir, ec);
         if (!ec) fs::current_path(dir, ec);
     }
@@ -184,7 +184,7 @@ int main() {
     {
         provider::Selection sel;
         sel.kind = provider::Kind::OpenAI;
-        provider::select(::agentty::IoAccess::grant(), sel);
+        provider::select(::xibe::IoAccess::grant(), sel);
     }
 
     // ── A. Tool-only to the cap: never write prose. ─────────────────────
@@ -498,7 +498,7 @@ int main() {
     // runs that pay for a higher ceiling are the ones that would otherwise
     // have FAILED at it.
     {
-        namespace sa = agentty::tools::subagent;
+        namespace sa = xibe::tools::subagent;
         check(sa::max_turns_for(/*read_only=*/false)
                   > sa::max_turns_for(/*read_only=*/true),
               "P: write roles get a strictly larger budget than read-only ones");
@@ -531,7 +531,7 @@ int main() {
                                    const provider::EventSink& sink) {
             // Burn the budget on tool calls, then close with a tidy report
             // that admits failure — exactly the observed shape.
-            if (turn < agentty::tools::subagent::max_turns_for(/*read_only=*/false) - 1) {   // final turns write prose
+            if (turn < xibe::tools::subagent::max_turns_for(/*read_only=*/false) - 1) {   // final turns write prose
                 emit_tool_call(sink, "t" + std::to_string(turn), "grep",
                                json{{"pattern", "zzz_unique_" + std::to_string(turn)}});
                 emit_finish(sink, StopReason::ToolUse);
@@ -562,7 +562,7 @@ int main() {
     {
         install_scripted_stream([](int turn, const provider::Request&,
                                    const provider::EventSink& sink) {
-            if (turn < agentty::tools::subagent::max_turns_for(/*read_only=*/false) - 1) {   // final turns write prose
+            if (turn < xibe::tools::subagent::max_turns_for(/*read_only=*/false) - 1) {   // final turns write prose
                 // Varied per turn — 6 identical succeeding calls trip the
                 // doom-loop check and exit before the cap (see scenario A).
                 emit_tool_call(sink, "t" + std::to_string(turn), "grep",
@@ -872,8 +872,8 @@ int main() {
     // just inflates its billed, cached prefix. The lean variant must drop
     // them while keeping the operational discipline it needs.
     {
-        const std::string full = prefill::default_system_prompt(::agentty::IoAccess::grant(), false, ::agentty::prefill::kReachEverything);
-        const std::string lean = prefill::default_system_prompt(::agentty::IoAccess::grant(), true, ::agentty::prefill::kReachEverything);
+        const std::string full = prefill::default_system_prompt(::xibe::IoAccess::grant(), false, ::xibe::prefill::kReachEverything);
+        const std::string lean = prefill::default_system_prompt(::xibe::IoAccess::grant(), true, ::xibe::prefill::kReachEverything);
         auto has = [](const std::string& s, const char* n) {
             return s.find(n) != std::string::npos;
         };
@@ -954,11 +954,11 @@ int main() {
     // a `task` card that never comes back.
     //
     // Driven through the REAL runner with a deliberately slow stream and a
-    // 1-second budget (AGENTTY_SUBAGENT_MAX_SECONDS exists for exactly this
+    // 1-second budget (XIBE_SUBAGENT_MAX_SECONDS exists for exactly this
     // — a 15-minute constant is not testable, and an untested stop path
     // quietly stops working).
     {
-        ::setenv("AGENTTY_SUBAGENT_MAX_SECONDS", "1", 1);
+        ::setenv("XIBE_SUBAGENT_MAX_SECONDS", "1", 1);
         std::atomic<int> completions{0};
         install_scripted_stream(
             [&](int, const provider::Request&, const provider::EventSink& sink) {
@@ -983,7 +983,7 @@ int main() {
         const auto t0 = std::chrono::steady_clock::now();
         auto out = run_task("loop until the clock runs out");
         const auto elapsed = std::chrono::steady_clock::now() - t0;
-        ::unsetenv("AGENTTY_SUBAGENT_MAX_SECONDS");
+        ::unsetenv("XIBE_SUBAGENT_MAX_SECONDS");
 
         const auto secs =
             std::chrono::duration_cast<std::chrono::seconds>(elapsed).count();
@@ -1056,7 +1056,7 @@ int main() {
     // the context. The parent's scope has nothing on demand but `read`, so an
     // inherited scope finds nothing for git_log.
     {
-        ::setenv("AGENTTY_TOOL_PROFILE", "lean", 1);
+        ::setenv("XIBE_TOOL_PROFILE", "lean", 1);
         std::string result;
         install_scripted_stream(
             [&](int, const provider::Request& req, const provider::EventSink& sink) {
@@ -1075,7 +1075,7 @@ int main() {
         tools::CallContext parent;
         parent.search_scope = SearchScope{{"read"}, {"git_log"}};
         (void)run_task("find git_log", parent);
-        ::unsetenv("AGENTTY_TOOL_PROFILE");
+        ::unsetenv("XIBE_TOOL_PROFILE");
         check(has(result, "loaded: git_log"),
               "S: tool_search in a subagent loads from the round's on-demand set, "
               "not the parent's scope");
@@ -1109,11 +1109,11 @@ int main() {
             emit_text(sink, "done: " + req.model);
             emit_finish(sink);
         });
-        tools::subagent::set_candidates(::agentty::IoAccess::grant(),
+        tools::subagent::set_candidates(::xibe::IoAccess::grant(),
                                         {parent_m, explorer_m, every_m});
         smart::SlotOverride ex; ex.model = "m-explorer"; ex.set = true;
         smart::SlotOverride all; all.model = "m-every"; all.set = true;
-        tools::subagent::set_choices(::agentty::IoAccess::grant(), Effort::None,
+        tools::subagent::set_choices(::xibe::IoAccess::grant(), Effort::None,
                                      {{"explorer", ex}, {"*", all}});
 
         // A per-type setting picks the explorer's model.
@@ -1155,7 +1155,7 @@ int main() {
         auto g = run_with({{"prompt", "x"}, {"agent_type", "explorer"}, {"model", "m-every"}});
         check(!g.is_error && !models->empty() && models->back() == "m-every",
               "V: the call's model beats the setting");
-        tools::subagent::set_choices(::agentty::IoAccess::grant(), Effort::None, {});
+        tools::subagent::set_choices(::xibe::IoAccess::grant(), Effort::None, {});
     }
 
     // ── Q. Shutdown stops a running subagent, and WAITS for it.

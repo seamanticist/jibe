@@ -3,7 +3,7 @@
 // The context window drives the gauge AND auto-compaction, so a wrong number
 // is not a cosmetic bug: a NEGATIVE window disables compaction entirely
 // (every `used < window` test is false) and a window of 1 compacts on every
-// turn. Both read to a user as "agentty is broken" rather than "this gateway
+// turn. Both read to a user as "xibe is broken" rather than "this gateway
 // reported nonsense".
 //
 // There is no spec for this field (OpenAI's /v1/models carries no window at
@@ -27,10 +27,10 @@
 
 #include <nlohmann/json.hpp>
 
-#include "agentty/provider/openai/transport.hpp"
+#include "xibe/provider/openai/transport.hpp"
 
 using json = nlohmann::json;
-namespace det = agentty::provider::openai;
+namespace det = xibe::provider::openai;
 
 TEST_CASE("window: hostile numeric shapes yield 0, never garbage") {
     // Every one of these produced a wrong-but-plausible int before.

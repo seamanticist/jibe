@@ -15,9 +15,9 @@
 #include <maya/core/target.hpp>
 #include "agtest.hpp"
 
-#include <agentty/io/blob_gc.hpp>
-#include <agentty/io/blob_store.hpp>
-#include <agentty/io/persistence.hpp>
+#include <xibe/io/blob_gc.hpp>
+#include <xibe/io/blob_store.hpp>
+#include <xibe/io/persistence.hpp>
 
 #include <nlohmann/json.hpp>
 
@@ -28,13 +28,13 @@
 #include <unistd.h>   // geteuid — root reads anything, so skip there
 
 namespace fs = std::filesystem;
-using namespace agentty;
+using namespace xibe;
 
 namespace {
 
 // A private threads dir per test, so cases can't see each other's blobs.
 fs::path make_dir(std::string_view name) {
-    auto p = fs::temp_directory_path() / "agentty_blob_gc" / name;
+    auto p = fs::temp_directory_path() / "xibe_blob_gc" / name;
     std::error_code ec;
     fs::remove_all(p, ec);
     fs::create_directories(p / "blobs", ec);

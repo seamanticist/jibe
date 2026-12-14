@@ -10,12 +10,12 @@
 
 #include "agtest.hpp"
 
-#include "agentty/provider/copilot/copilot_oauth.hpp"
-#include "agentty/provider/copilot/provider.hpp"
-#include "agentty/domain/catalog.hpp"
+#include "xibe/provider/copilot/copilot_oauth.hpp"
+#include "xibe/provider/copilot/provider.hpp"
+#include "xibe/domain/catalog.hpp"
 
-using namespace agentty;
-using namespace agentty::provider::copilot;
+using namespace xibe;
+using namespace xibe::provider::copilot;
 
 TEST_CASE("copilot token exchange + expiry") {
     constexpr std::int64_t kNow = 1'000'000'000'000;   // fixed "now" in ms
@@ -121,7 +121,7 @@ TEST_CASE("copilot token exchange + expiry") {
 
 // ── Mixed-dialect routing ────────────────────────────────────────────────
 //
-// Copilot is agentty's only provider where the SAME account serves some
+// Copilot is xibe's only provider where the SAME account serves some
 // models over /chat/completions and others over the Responses API. These
 // expectations are MEASURED, not assumed — a live probe against
 // api.individual.githubcopilot.com with an Auto session returned:

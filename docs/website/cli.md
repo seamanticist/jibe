@@ -1,76 +1,76 @@
 ---
 title: CLI Reference
-description: Every agentty subcommand and flag.
+description: Every xibe subcommand and flag.
 nav_section: User Manual
 nav_order: 60
 slug: cli
 ---
 
-This page lists every agentty subcommand and flag. Start with the five commands below. The tables after them are the full reference.
+This page lists every xibe subcommand and flag. Start with the five commands below. The tables after them are the full reference.
 
 ## The five commands most people use
 
 ```bash
-agentty                                # start in the current folder
-agentty -m claude-opus-4-5             # pick a model
-agentty --provider openai -m gpt-4o    # use another backend
-agentty run "add a --dry-run flag"     # one prompt, answer on stdout, no UI
-agentty login                          # sign in (works over SSH)
-agentty --sandbox off                  # turn off the OS sandbox for bash
+xibe                                # start in the current folder
+xibe -m claude-opus-4-5             # pick a model
+xibe --provider openai -m gpt-4o    # use another backend
+xibe run "add a --dry-run flag"     # one prompt, answer on stdout, no UI
+xibe login                          # sign in (works over SSH)
+xibe --sandbox off                  # turn off the OS sandbox for bash
 ```
 
 More examples:
 
 ```bash
-agentty -w ~/code/project              # work in another folder
-agentty --provider kimi                # sign in with Kimi (no API key)
-agentty --provider deepseek -m deepseek-v4-pro   # DeepSeek (DEEPSEEK_API_KEY)
-agentty --provider ollama              # local model, no key, no cloud
-agentty -k sk-ant-…                    # key for this session only, never saved
-agentty --sandbox on                   # refuse to run bash without a sandbox
+xibe -w ~/code/project              # work in another folder
+xibe --provider kimi                # sign in with Kimi (no API key)
+xibe --provider deepseek -m deepseek-v4-pro   # DeepSeek (DEEPSEEK_API_KEY)
+xibe --provider ollama              # local model, no key, no cloud
+xibe -k sk-ant-…                    # key for this session only, never saved
+xibe --sandbox on                   # refuse to run bash without a sandbox
 ```
 
 ## Subcommands
 
 | Command | What it does |
 |---|---|
-| `agentty` | Start an interactive thread in the workspace. |
-| `agentty login` | Sign in without the UI. Works over SSH. |
-| `agentty logout` | Delete saved credentials. |
-| `agentty status` | Show which auth source agentty will use. |
-| `agentty run [prompt]` | Run one prompt with tools and print only the answer. For scripts and CI. See [below](#agentty-run). |
-| `agentty airgap user@host` | Run the agent on a remote host through an SSH SOCKS tunnel. See [Air-gap flags](#air-gap-flags). |
-| `agentty acp` | Run headless as an [Agent Client Protocol](/docs/acp) agent for Zed (JSON-RPC over stdio). |
-| `agentty sessions` | List Codex and Claude Code sessions agentty can continue, newest first. `--dump N` shows how session `N` reads as an agentty thread. Open them with [[Ctrl+J]]. See [Coming from Codex or Claude Code](/docs/switching). |
-| `agentty paste …` | Clipboard tools. See [agentty paste](#agentty-paste). |
-| `agentty mcp-serve` | Serve agentty's native tools over [MCP](/docs/mcp) (stdio). Point any MCP client at it. |
-| `agentty mcp-login <server> [--metadata <url>] [--client-id <id>]` | Authorize an OAuth-gated MCP server from `mcp.json` (OAuth 2.1 + PKCE in your browser). `--metadata` and `--client-id` override discovery. |
-| `agentty mcp-logout <server>` | Delete a stored MCP server token. |
-| `agentty mcp-status` | List configured MCP servers and whether each is authorized. |
-| `agentty mcp import [--from junie\|claude\|cursor\|vscode\|codex]` | Copy another tool's MCP servers into `~/.agentty/mcp.json`. With no `--from`, list what each tool offers. `--dry-run` (or `-n`) shows the change; `--force` replaces a server agentty already has. See [MCP](/docs/mcp#importing-from-other-tools). |
-| `agentty plugin add\|list\|remove\|approve` | Manage [plugins](/docs/plugins). A plugin is an MCP server in any language. Example: `agentty plugin add today --python today.py`. Other sources: `--uvx pkg`, `--npx pkg`, `--http <url>`, `-- cmd args`. `--project` targets the repo config. Plugins never run until you approve them. |
-| `agentty skill add\|list\|remove\|approve` | Manage installed [Agent Skills](/docs/skills). |
-| `agentty skills` | List discovered [Agent Skills](/docs/skills) with spec-lint warnings. Exits 1 on warnings, so CI can use it. |
-| `agentty hooks [list]` | Show configured lifecycle [hooks](/docs/hooks) and whether they are approved. |
-| `agentty hooks approve` | Inspect and approve the active hooks file. Hooks never run unapproved; any change needs approval again. |
-| `agentty diagnostics` | Write a redacted bug-report bundle (build info, provider, log tail) to `~/.agentty/logs/agentty-diagnostics.txt`. See [Logging](/docs/logging#reporting-a-bug). |
-| `agentty config` | Show every folder agentty reads or writes, where it is, and its size. `agentty config <name>` (e.g. `threads`, `mcp`) shows one. See [Storage](/docs/storage). |
-| `agentty config env` | Show every storage variable and its value. |
-| `agentty config move <dir> <path>` | Move a folder's data, then print the `export` line to add. It refuses while agentty runs and checks the copy. `default` moves it back. |
-| `agentty config doctor` | Check that folders are usable, secrets are private, and storage variables are valid. Exits 1 if something needs fixing. |
-| `agentty config clean [--yes]` | List files that older versions left behind. `--yes` deletes them. |
-| `agentty rag-bench [dir]` | Benchmark [`search_docs` retrieval](/docs/retrieval#measuring-retrieval) on your own files: recall@k, MRR and nDCG per pipeline stage. Uses the auto-found docs folder unless you pass a directory. |
-| `agentty rag-eval <cases.json>` | Run a judged evaluation of `search_code` against your cases file. |
-| `agentty update [--check]` | Update agentty to the latest release. `--check` only reports whether an update exists. |
-| `agentty version`, `--version`, `-V` | Print `agentty <version>` and exit. |
-| `agentty help`, `--help`, `-h` | Print usage and exit. |
+| `xibe` | Start an interactive thread in the workspace. |
+| `xibe login` | Sign in without the UI. Works over SSH. |
+| `xibe logout` | Delete saved credentials. |
+| `xibe status` | Show which auth source xibe will use. |
+| `xibe run [prompt]` | Run one prompt with tools and print only the answer. For scripts and CI. See [below](#xibe-run). |
+| `xibe airgap user@host` | Run the agent on a remote host through an SSH SOCKS tunnel. See [Air-gap flags](#air-gap-flags). |
+| `xibe acp` | Run headless as an [Agent Client Protocol](/docs/acp) agent for Zed (JSON-RPC over stdio). |
+| `xibe sessions` | List Codex and Claude Code sessions xibe can continue, newest first. `--dump N` shows how session `N` reads as an xibe thread. Open them with [[Ctrl+J]]. See [Coming from Codex or Claude Code](/docs/switching). |
+| `xibe paste …` | Clipboard tools. See [xibe paste](#xibe-paste). |
+| `xibe mcp-serve` | Serve xibe's native tools over [MCP](/docs/mcp) (stdio). Point any MCP client at it. |
+| `xibe mcp-login <server> [--metadata <url>] [--client-id <id>]` | Authorize an OAuth-gated MCP server from `mcp.json` (OAuth 2.1 + PKCE in your browser). `--metadata` and `--client-id` override discovery. |
+| `xibe mcp-logout <server>` | Delete a stored MCP server token. |
+| `xibe mcp-status` | List configured MCP servers and whether each is authorized. |
+| `xibe mcp import [--from junie\|claude\|cursor\|vscode\|codex]` | Copy another tool's MCP servers into `~/.xibe/mcp.json`. With no `--from`, list what each tool offers. `--dry-run` (or `-n`) shows the change; `--force` replaces a server xibe already has. See [MCP](/docs/mcp#importing-from-other-tools). |
+| `xibe plugin add\|list\|remove\|approve` | Manage [plugins](/docs/plugins). A plugin is an MCP server in any language. Example: `xibe plugin add today --python today.py`. Other sources: `--uvx pkg`, `--npx pkg`, `--http <url>`, `-- cmd args`. `--project` targets the repo config. Plugins never run until you approve them. |
+| `xibe skill add\|list\|remove\|approve` | Manage installed [Agent Skills](/docs/skills). |
+| `xibe skills` | List discovered [Agent Skills](/docs/skills) with spec-lint warnings. Exits 1 on warnings, so CI can use it. |
+| `xibe hooks [list]` | Show configured lifecycle [hooks](/docs/hooks) and whether they are approved. |
+| `xibe hooks approve` | Inspect and approve the active hooks file. Hooks never run unapproved; any change needs approval again. |
+| `xibe diagnostics` | Write a redacted bug-report bundle (build info, provider, log tail) to `~/.xibe/logs/xibe-diagnostics.txt`. See [Logging](/docs/logging#reporting-a-bug). |
+| `xibe config` | Show every folder xibe reads or writes, where it is, and its size. `xibe config <name>` (e.g. `threads`, `mcp`) shows one. See [Storage](/docs/storage). |
+| `xibe config env` | Show every storage variable and its value. |
+| `xibe config move <dir> <path>` | Move a folder's data, then print the `export` line to add. It refuses while xibe runs and checks the copy. `default` moves it back. |
+| `xibe config doctor` | Check that folders are usable, secrets are private, and storage variables are valid. Exits 1 if something needs fixing. |
+| `xibe config clean [--yes]` | List files that older versions left behind. `--yes` deletes them. |
+| `xibe rag-bench [dir]` | Benchmark [`search_docs` retrieval](/docs/retrieval#measuring-retrieval) on your own files: recall@k, MRR and nDCG per pipeline stage. Uses the auto-found docs folder unless you pass a directory. |
+| `xibe rag-eval <cases.json>` | Run a judged evaluation of `search_code` against your cases file. |
+| `xibe update [--check]` | Update xibe to the latest release. `--check` only reports whether an update exists. |
+| `xibe version`, `--version`, `-V` | Print `xibe <version>` and exit. |
+| `xibe help`, `--help`, `-h` | Print usage and exit. |
 
 ## Global flags
 
-These match `agentty --help`, which prints:
+These match `xibe --help`, which prints:
 
 ```run
-agentty --help
+xibe --help
 ```
 
 | Flag | Effect |
@@ -84,22 +84,22 @@ agentty --help
 | `--sandbox-backend <b>` | Sandbox engine. Only `claybin` is accepted; `bwrap` is kept as an alias and runs claybin. |
 | `-p`, `--profile <mode>` | ACP permission tier (Zed shows the prompts). `ask` (default) prompts for write, exec and network. `minimal` also prompts for reads. `write` never prompts. |
 | `--lang <code>` | UI language for this run. Beats `ui.lang` in settings.json and the `LC_ALL` / `LC_MESSAGES` / `LANGUAGE` / `LANG` variables. Falls back to English. |
-| `--log-file <path>` | Write the diagnostic log here instead of `~/.agentty/logs/agentty.log` (or `$AGENTTY_LOGS_DIR`). `AGENTTY_LOG` sets what gets logged (default: warnings and errors), e.g. `AGENTTY_LOG=debug` or `AGENTTY_LOG=wire=trace`. See [Logging](/docs/logging). |
-| `--events jsonl` | `agentty run` only. Streams events to stderr. See [Events](#events). |
-| `-V`, `--version` | Print the agentty version and exit. |
+| `--log-file <path>` | Write the diagnostic log here instead of `~/.xibe/logs/xibe.log` (or `$XIBE_LOGS_DIR`). `XIBE_LOG` sets what gets logged (default: warnings and errors), e.g. `XIBE_LOG=debug` or `XIBE_LOG=wire=trace`. See [Logging](/docs/logging). |
+| `--events jsonl` | `xibe run` only. Streams events to stderr. See [Events](#events). |
+| `-V`, `--version` | Print the xibe version and exit. |
 | `-h`, `--help` | Print usage and exit. |
 
-## agentty run
+## xibe run
 
-`agentty run` sends one prompt through the full agent loop (tools, sandbox, no UI) and prints the answer to stdout. Errors go to stderr, so you can capture stdout safely. If a run fails, the last stderr line is `agentty run: <status>: <reason>`.
+`xibe run` sends one prompt through the full agent loop (tools, sandbox, no UI) and prints the answer to stdout. Errors go to stderr, so you can capture stdout safely. If a run fails, the last stderr line is `xibe run: <status>: <reason>`.
 
 ```bash
-agentty run "add a --dry-run flag to the cli"
-git diff | agentty run "review this"          # piped input is added to the prompt
-agentty run --agent reviewer -o review.md "review src/"
-agentty run --json --timeout 10m --max-turns 40 "fix the failing test"
-agentty run --read-only --no-network "review this repo for secrets"   # safe on untrusted code
-agentty run --save "plan the migration" && agentty run --resume last "now do step 1"
+xibe run "add a --dry-run flag to the cli"
+git diff | xibe run "review this"          # piped input is added to the prompt
+xibe run --agent reviewer -o review.md "review src/"
+xibe run --json --timeout 10m --max-turns 40 "fix the failing test"
+xibe run --read-only --no-network "review this repo for secrets"   # safe on untrusted code
+xibe run --save "plan the migration" && xibe run --resume last "now do step 1"
 ```
 
 With no prompt, or with `-`, the prompt is read from stdin.
@@ -138,7 +138,7 @@ With `--events jsonl`, stderr gets one JSON object per line during the run. stdo
 - Text is sent one paragraph at a time. Join the lines of one kind, in order, to get the whole text.
 
 ```bash
-agentty run --effort high --events jsonl "fix the flaky test" 2> events.jsonl
+xibe run --effort high --events jsonl "fix the flaky test" 2> events.jsonl
 jq -r 'select(.ev=="reasoning") | .text' events.jsonl
 ```
 
@@ -172,36 +172,36 @@ Type `/` at the start of the composer to get a menu of everything you can run by
 | Open model picker / Switch provider | Change the model (`^/`) or the backend (`^P`). |
 | Open threads / Open plan | Browse saved conversations (`^J`) or view the todo plan (`^T`). |
 | Run code block | Run a fenced block from the last reply (`^G`). |
-| Login / Quit | Sign in, or exit agentty. |
+| Login / Quit | Sign in, or exit xibe. |
 
 ## Air-gap flags
 
-Flags for `agentty airgap`:
+Flags for `xibe airgap`:
 
 ```run
-agentty airgap --help
+xibe airgap --help
 ```
 
 | Flag | Effect |
 |---|---|
 | `--setup` | Copy credentials to the remote on the first run. |
-| `--acp` | Print a ready-to-paste Zed `agent_servers` config that tunnels `agentty acp` over ssh stdio. Flags after it go to the remote agent. See [Zed / ACP](/docs/acp#agentty-in-zed-on-an-air-gapped-remote). |
-| `--clipboard-relay` | Forward this machine's clipboard agent for this session, so Ctrl+V on the remote pastes images and files. Not needed after `agentty paste setup`. |
-| `--remote-agentty <path>` | Path to agentty on the remote, if it isn't on `PATH`. |
+| `--acp` | Print a ready-to-paste Zed `agent_servers` config that tunnels `xibe acp` over ssh stdio. Flags after it go to the remote agent. See [Zed / ACP](/docs/acp#xibe-in-zed-on-an-air-gapped-remote). |
+| `--clipboard-relay` | Forward this machine's clipboard agent for this session, so Ctrl+V on the remote pastes images and files. Not needed after `xibe paste setup`. |
+| `--remote-xibe <path>` | Path to xibe on the remote, if it isn't on `PATH`. |
 
-## agentty paste
+## xibe paste
 
 The clipboard commands. Ctrl+V in the composer uses the same reader and settings. Full guide: [Clipboard & Images](/docs/clipboard).
 
 | Command | What it does |
 |---|---|
-| `agentty paste [-o DIR]` | Print text, or save images and files (into `DIR`, else the save folder) and print their paths. Works locally and over ssh. Exits 1 when nothing could be read. |
-| `agentty paste doctor` | Show the settings in effect, state folder, agent, display, ssh, forwarded sockets, and the result of a real paste. Exits 1 if that paste fails. |
-| `agentty paste setup` | Run once on the machine you type on. Adds (or updates) the ssh hook block at the top of `~/.ssh/config` and starts the agent, so Ctrl+V over ssh reads that machine's clipboard. |
-| `agentty paste agent` | Run the clipboard agent in the foreground (`setup` starts it in the background). |
-| `agentty paste config [get\|set\|reset]` | The paste settings: `config set <key> <value>`, `config get <key>`, `config reset <key\|all>`. Same rows as Settings → Paste. See [Configuration → Paste](/docs/configuration#paste). |
-| `agentty paste howto` | One-time macOS and Windows snippets that turn the clipboard into a `richpaste:1:` line, for terminals that never pass the clipboard on. |
-| `agentty paste page` | Print the web page that does the same in any browser (also at [agentty.org/paste](https://agentty.org/paste)). |
-| `agentty paste encode FILE` | Print `FILE` as one `richpaste:1:` line. |
-| `agentty paste decode [DIR]` | Read such lines on stdin and save the files they carry. |
-| `agentty paste help` | List all paste commands. |
+| `xibe paste [-o DIR]` | Print text, or save images and files (into `DIR`, else the save folder) and print their paths. Works locally and over ssh. Exits 1 when nothing could be read. |
+| `xibe paste doctor` | Show the settings in effect, state folder, agent, display, ssh, forwarded sockets, and the result of a real paste. Exits 1 if that paste fails. |
+| `xibe paste setup` | Run once on the machine you type on. Adds (or updates) the ssh hook block at the top of `~/.ssh/config` and starts the agent, so Ctrl+V over ssh reads that machine's clipboard. |
+| `xibe paste agent` | Run the clipboard agent in the foreground (`setup` starts it in the background). |
+| `xibe paste config [get\|set\|reset]` | The paste settings: `config set <key> <value>`, `config get <key>`, `config reset <key\|all>`. Same rows as Settings → Paste. See [Configuration → Paste](/docs/configuration#paste). |
+| `xibe paste howto` | One-time macOS and Windows snippets that turn the clipboard into a `richpaste:1:` line, for terminals that never pass the clipboard on. |
+| `xibe paste page` | Print the web page that does the same in any browser (also at [xibe.ai/paste](https://xibe.ai/paste)). |
+| `xibe paste encode FILE` | Print `FILE` as one `richpaste:1:` line. |
+| `xibe paste decode [DIR]` | Read such lines on stdin and save the files they carry. |
+| `xibe paste help` | List all paste commands. |

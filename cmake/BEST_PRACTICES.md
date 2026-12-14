@@ -1,4 +1,4 @@
-# CMake best practices for agentty — research + gap analysis
+# CMake best practices for xibe — research + gap analysis
 
 Researched against the canonical modern-CMake sources (HSF training / CLIUtils
 "Modern CMake", Daniel Pfeifer's "Effective CMake", the CMake 3.16 PCH/unity
@@ -6,22 +6,22 @@ guidance, and the target-based idioms) and mapped onto THIS project: a
 header/template-heavy C++26 app whose submodules (maya, mcp-cpp, acp-cpp,
 rag-cpp) are structurally similar header-first libraries.
 
-The verdict up front: **agentty already follows the hard-to-get-right modern
+The verdict up front: **xibe already follows the hard-to-get-right modern
 practices.** The gaps are targeted, not structural.
 
 ---
 
 ## 1. The principles (from the research) and how we score
 
-| Principle (modern-CMake consensus) | agentty today |
+| Principle (modern-CMake consensus) | xibe today |
 |---|---|
 | **Everything is a target**; usage requirements (`target_*` PUBLIC/PRIVATE/INTERFACE), never global `include_directories`/`link_libraries` | ✅ objlibs + `target_link_libraries` throughout |
 | **Namespaced imported targets** (`Foo::Foo`); a `::` in a link name = a real target, fails loudly if missing | ⚠️ mcp exposes `mcp::mcp`/`mcp::tools`; **maya/acp/rag link by bare name** (`maya::maya` used but not all ALIAS'd) — see Gap A |
-| **Mark third-party headers `SYSTEM`** so their warnings don't pollute your build | ⚠️ mcp does (`INTERFACE_SYSTEM_INCLUDE_DIRECTORIES`); agentty's own submodule includes not uniformly SYSTEM — Gap B |
-| **`PROJECT_IS_TOP_LEVEL` guard** (CMake ≥3.21) — only run app-level setup (CTest, install, docs, `-march`, LTO force) when you ARE the top project, so the lib composes cleanly under `add_subdirectory`/FetchContent | ❌ we use `AGENTTY_BUILD_TESTS` + `FORCE` cache overrides instead — works, but not the idiomatic guard — Gap C |
+| **Mark third-party headers `SYSTEM`** so their warnings don't pollute your build | ⚠️ mcp does (`INTERFACE_SYSTEM_INCLUDE_DIRECTORIES`); xibe's own submodule includes not uniformly SYSTEM — Gap B |
+| **`PROJECT_IS_TOP_LEVEL` guard** (CMake ≥3.21) — only run app-level setup (CTest, install, docs, `-march`, LTO force) when you ARE the top project, so the lib composes cleanly under `add_subdirectory`/FetchContent | ❌ we use `XIBE_BUILD_TESTS` + `FORCE` cache overrides instead — works, but not the idiomatic guard — Gap C |
 | **`add_subdirectory(... EXCLUDE_FROM_ALL)`** for vendored deps so their targets/tests don't join your `all` | ✅ rag-cpp uses it; ✅ submodule `*_BUILD_TESTS=OFF` (this week's work) |
 | **`BUILD_INTERFACE`/`INSTALL_INTERFACE` generator expressions** on include dirs | ✅ maya uses `$<BUILD_INTERFACE:...>` |
-| **Compiled OBJECT library reused across targets** (compile once, link many) — the key lever for a template-heavy tree | ✅ `AGENTTY_SHARED_OBJECTS` = `$<TARGET_OBJECTS:...>`, the single best thing we do |
+| **Compiled OBJECT library reused across targets** (compile once, link many) — the key lever for a template-heavy tree | ✅ `XIBE_SHARED_OBJECTS` = `$<TARGET_OBJECTS:...>`, the single best thing we do |
 | **Full git hash pinning** for FetchContent, not tags | ✅ submodules are gitlinks (exact SHA) |
 | **Test names declared once**, aggregates derived | ✅ the registry we just built |
 
@@ -51,12 +51,12 @@ instantiation across TUs**. The research's four levers, ranked by fit:
 The research favors, for sibling libraries you control and edit in lockstep,
 **git submodules + `add_subdirectory`** (source-level, one build graph, edit-
 and-rebuild) over FetchContent (which re-downloads and is better for
-*third-party* deps you don't touch). agentty already does exactly this. ✅
+*third-party* deps you don't touch). xibe already does exactly this. ✅
 
 The refinement the research points to for *similar* submodules: **hoist the
 shared conventions to the super-project so each submodule doesn't re-derive
 them.** We already do this for the compiler cache and C++ standard (set at
-agentty root, inherited by every `add_subdirectory`). The next step is a small
+xibe root, inherited by every `add_subdirectory`). The next step is a small
 shared include the submodules could `include()` for their common target setup
 (warnings, SYSTEM include marking, the `::` ALIAS) — Gap E, phase 2.
 
@@ -69,14 +69,14 @@ shared include the submodules could `include()` for their common target setup
   objlibs are large, the ideal PCH case). Gate behind an option, default ON for
   the app build, and REUSE_FROM across objlibs so it's compiled once.
 - **Gap C — `PROJECT_IS_TOP_LEVEL` guard.** Wrap the app-only setup (LTO force,
-  `-march`, install, the submodule `*_BUILD_TESTS` FORCE overrides) so agentty
+  `-march`, install, the submodule `*_BUILD_TESTS` FORCE overrides) so xibe
   composes cleanly if ever consumed as a subdirectory. Low effort, idiomatic,
   future-proofs the "each repo builds standalone" goal.
 - **Gap A — uniform `::` ALIAS targets** for maya/acp/rag (mcp already has it).
   Makes a missing/renamed dep fail at configure with a clear error instead of a
   confusing link error, and documents intent.
-- **Gap B — `SYSTEM` include marking** for the submodule headers agentty
-  consumes, so a submodule's warnings never fail agentty's `-Werror` build.
+- **Gap B — `SYSTEM` include marking** for the submodule headers xibe
+  consumes, so a submodule's warnings never fail xibe's `-Werror` build.
 - **Gap E — shared submodule convention module** (phase 2): a
   `cmake/CommonTargetSetup.cmake` the siblings include for warnings + ALIAS +
   SYSTEM, so all five repos read identically.
@@ -84,7 +84,7 @@ shared include the submodules could `include()` for their common target setup
 ## 5. What NOT to do (research cautions that apply here)
 
 - Don't `file(GLOB)` sources without `CONFIGURE_DEPENDS`, and prefer explicit
-  lists for correctness — we already use explicit `AGENTTY_*_SOURCES` lists. ✅
+  lists for correctness — we already use explicit `XIBE_*_SOURCES` lists. ✅
 - Don't force unity builds globally (incremental + ODR hazards).
 - Don't over-extract the root: the target's own definition (objlibs, link
   knobs, hardening, the exe) belongs in one readable place — which is exactly
@@ -93,7 +93,7 @@ shared include the submodules could `include()` for their common target setup
 
 ## Bottom line
 
-Structurally, agentty is already a **modern, target-based, compile-once**
+Structurally, xibe is already a **modern, target-based, compile-once**
 CMake project — better than most real-world C++ trees. For a header/template-
 heavy build the two remaining high-value moves are **PCH on the object libs
 (Gap D)** and the **`PROJECT_IS_TOP_LEVEL` guard (Gap C)**; the rest (ALIAS,
@@ -106,10 +106,10 @@ builds cleanly on its own" goal.
 
 | Gap | Outcome |
 |-----|---------|
-| **D — PCH** | Implemented (objlib factory + REUSE_FROM), then **MEASURED net-negative** on 8-core Apple clang: cold objlib compile 89 s → 96-98 s, single-TU incremental 1.70 s → 1.77 s. The libc++ prefix balloons to a ~19 MB PCH whose per-TU load + serial anchor + lost parallelism beat the parse savings. **Defaulted OFF**; machinery kept opt-in (`-DAGENTTY_PCH=ON`) for low-core/cold-IO CI or other toolchains. Data-driven, not cargo-culted. |
-| **C — top-level guard** | Applied where it MATTERS — the submodules, not agentty (agentty is the top app; a guard there is always-true). maya/mcp-cpp/acp-cpp now default `*_BUILD_TESTS` to `PROJECT_IS_TOP_LEVEL` (rag-cpp already did). Verified: standalone → tests ON, embedded in agentty → OFF. "Each repo runs its own tests" is now STRUCTURAL, not enforced by agentty's FORCE overrides. |
-| **A — `::` ALIAS** | Only maya lacked one (agentty synthesised `maya::maya` as a workaround). maya now owns `maya::maya`; agentty's compensating alias is already guarded (`if(NOT TARGET maya::maya)`) so it's a clean no-op. mcp/acp/rag already had theirs. |
-| **B — SYSTEM includes** | Already done before this work — `AgenttySubmodules.cmake` marks maya/mcp/acp/simdjson/nlohmann headers SYSTEM (`SYSTEM TRUE` property). No change needed; the original gap analysis was pessimistic. |
+| **D — PCH** | Implemented (objlib factory + REUSE_FROM), then **MEASURED net-negative** on 8-core Apple clang: cold objlib compile 89 s → 96-98 s, single-TU incremental 1.70 s → 1.77 s. The libc++ prefix balloons to a ~19 MB PCH whose per-TU load + serial anchor + lost parallelism beat the parse savings. **Defaulted OFF**; machinery kept opt-in (`-DXIBE_PCH=ON`) for low-core/cold-IO CI or other toolchains. Data-driven, not cargo-culted. |
+| **C — top-level guard** | Applied where it MATTERS — the submodules, not xibe (xibe is the top app; a guard there is always-true). maya/mcp-cpp/acp-cpp now default `*_BUILD_TESTS` to `PROJECT_IS_TOP_LEVEL` (rag-cpp already did). Verified: standalone → tests ON, embedded in xibe → OFF. "Each repo runs its own tests" is now STRUCTURAL, not enforced by xibe's FORCE overrides. |
+| **A — `::` ALIAS** | Only maya lacked one (xibe synthesised `maya::maya` as a workaround). maya now owns `maya::maya`; xibe's compensating alias is already guarded (`if(NOT TARGET maya::maya)`) so it's a clean no-op. mcp/acp/rag already had theirs. |
+| **B — SYSTEM includes** | Already done before this work — `XibeSubmodules.cmake` marks maya/mcp/acp/simdjson/nlohmann headers SYSTEM (`SYSTEM TRUE` property). No change needed; the original gap analysis was pessimistic. |
 | **E — shared submodule module** | **DELIBERATELY SKIPPED.** The submodules are independent git repos; a shared cmake module would have to be VENDORED into each (sync burden across 4 repos) to remove ~10 lines of stable boilerplate — net-negative coupling. The `PROJECT_IS_TOP_LEVEL` snippet is the right amount of duplication for repos that must each build standalone. |
 
 **Net:** the two genuinely-valuable moves (C structural test isolation, A canonical alias) landed; D was implemented-and-measured to an honest OFF default; B was already done; E was correctly declined. No cargo-culting.
@@ -152,8 +152,8 @@ ever becomes a real pain (e.g. CI without ccache), the highest-ROI move is
 
 ### 8a. UNITY BUILD — IMPLEMENTED (the fast lever, measured)
 
-Acted on the profiling: added `AGENTTY_UNITY_BUILD` (default OFF) which sets
-`UNITY_BUILD` on agentty's object libraries (batch 8). Because the cost is
+Acted on the profiling: added `XIBE_UNITY_BUILD` (default OFF) which sets
+`UNITY_BUILD` on xibe's object libraries (batch 8). Because the cost is
 shared `std::variant`/`std::visit` instantiation, batching TUs so those
 instantiate ONCE per batch is a big win:
 
@@ -170,34 +170,34 @@ that unity surfaced as latent issues:
     later REMOVED entirely when the approvals store moved to
     `util::user_root()`, which made the helper dead).
   * `provider/external_acp_backend.cpp`: bare `acp::` was ambiguous with
-    agentty's own `agentty::acp` (the ACP server ns) — pinned via
+    xibe's own `xibe::acp` (the ACP server ns) — pinned via
     `namespace acp = ::acp;` (removes a real ambiguity).
-  * `src/acp/server.cpp` (the sole file opening `agentty::acp`) is excluded
+  * `src/acp/server.cpp` (the sole file opening `xibe::acp`) is excluded
     from batching via `SKIP_UNITY_BUILD_INCLUSION` — CMake property, no code
     change; the rest of the objlib still batches.
 No template/pattern/style changed. 250/250 tests pass under unity; binary
 identical behaviour.
 
 DEFAULT OFF (unity penalises the incremental dev loop — editing one file
-rebuilds its batch), scoped to agentty's objlibs only (maya builds normally, so
+rebuilds its batch), scoped to xibe's objlibs only (maya builds normally, so
 no maya changes needed).
 
 **CI STATUS — NOT enabled on the gate (root-caused).** Enabling unity on the
 Linux CI job failed, and digging into the CI link line revealed WHY, precisely:
-`$<TARGET_OBJECTS:agentty_*_obj>` — how every binary here consumes the object
+`$<TARGET_OBJECTS:xibe_*_obj>` — how every binary here consumes the object
 libraries — **enumerates the ORIGINAL per-TU objects, which can bypass
 `UNITY_BUILD`.** On the dev box (clang, CMake 3.31) `TARGET_OBJECTS` remapped to
 the `Unity/unity_*.cxx.o` blobs and unity worked end-to-end; on the CI runner
 (g++-14, its CMake) the link pulled individual `http.cpp.o`… objects — unity
 SILENTLY NO-OP'd, so it delivered zero speedup there anyway — and the resulting
-(non-unity) `agentty_tests` then errored at doctest discovery under `-flto=auto`
+(non-unity) `xibe_tests` then errored at doctest discovery under `-flto=auto`
 (a GCC-LTO interaction the clang box doesn't reproduce; 250/250 pass under
 clang, Debug AND Release+LTO).
 
 So the honest finding is architectural: **because this tree links everything via
 `$<TARGET_OBJECTS>`, target-level `UNITY_BUILD` on the object libraries is
 CMake-version-dependent and doesn't reliably reach the final binaries.** Unity
-stays a verified-on-clang OPT-IN (`-DAGENTTY_UNITY_BUILD=ON`, real 2.2× local
+stays a verified-on-clang OPT-IN (`-DXIBE_UNITY_BUILD=ON`, real 2.2× local
 cold win) but is NOT forced on CI — not for lack of a test box, but because it's
 ineffective + risky through the TARGET_OBJECTS linking model this repo uses. To
 ship it to CI properly would mean either (a) applying unity to the CONSUMING
@@ -207,7 +207,7 @@ rebuilds 2.5 s. The source cleanups (home_dir dedup, acp:: disambiguation) are
 correct regardless and stay.
 
 **“Why not use clang everywhere (so unity/CI match the dev box)?”** Because you
-can't: agentty + maya target **C++26** (`std::expected`, …) and **AppleClang
+can't: xibe + maya target **C++26** (`std::expected`, …) and **AppleClang
 does NOT advertise C++26** — maya's configure fails on it, so the local dev
 build silently falls back to **C++23** (`-std=c++2b`). The SHIPPED release
 binaries are **GCC** everywhere (Alpine/musl GCC-14 on Linux, Homebrew GCC on
@@ -239,9 +239,9 @@ them for local use.
 
 ## 10. GCC-LTO test-discovery crash — root cause + fix
 
-Symptom: on the CI Linux gate (`g++-14 -O3 -flto=auto`), `agentty_tests` LINKED
+Symptom: on the CI Linux gate (`g++-14 -O3 -flto=auto`), `xibe_tests` LINKED
 fine but the build then failed at `doctest_discover_tests`, which runs
-`agentty_tests --list-test-cases` as a POST_BUILD custom command to enumerate
+`xibe_tests --list-test-cases` as a POST_BUILD custom command to enumerate
 cases. The binary crashed at startup under GCC-LTO (passes 250/250 on
 AppleClang, Debug + Release+thin-LTO; Windows + asan jobs green).
 
@@ -252,9 +252,9 @@ init/codegen hazard that only manifests at that optimisation level. A
 submodule-pointer bump (changing link inputs) was enough to flip it.
 
 Fix: test binaries are NEVER shipped, so they don't need LTO. Set
-`INTERPROCEDURAL_OPTIMIZATION OFF` on `agentty_tests` and every standalone
-test (in AgenttyTestRegistry). This removes the `-flto=auto` trigger for the
-crashing binaries, keeps LTO where it matters (the shipped `agentty`), and
+`INTERPROCEDURAL_OPTIMIZATION OFF` on `xibe_tests` and every standalone
+test (in XibeTestRegistry). This removes the `-flto=auto` trigger for the
+crashing binaries, keeps LTO where it matters (the shipped `xibe`), and
 builds the tests faster. The shipped release binary — the one users run — is
 still fully LTO'd and separately gated by release.yml.
 
@@ -280,17 +280,17 @@ Root causes:
    rebuilds.
 
 Fix:
-- `CMakeLists.txt` creates the `agentty_compile` / `agentty_link` Ninja
+- `CMakeLists.txt` creates the `xibe_compile` / `xibe_link` Ninja
   pools before any `add_subdirectory`, sized
-  `min(cores, (RAM − max(4 GiB, RAM/8)) / AGENTTY_COMPILE_MEM_MB)`. The
+  `min(cores, (RAM − max(4 GiB, RAM/8)) / XIBE_COMPILE_MEM_MB)`. The
   default is 3 GiB per compile; links get 3 GiB, or 8 GiB for Release/LTO.
-  MinGW links serially. `AGENTTY_COMPILE_JOBS` / `AGENTTY_LINK_JOBS` override
+  MinGW links serially. `XIBE_COMPILE_JOBS` / `XIBE_LINK_JOBS` override
   them (0 = auto).
 - `scripts/build.sh` is the blessed entry point. It runs `-j12` by default
-  (`AGENTTY_BUILD_JOBS`), takes `flock` on `build/.agentty-build.lock` (an
+  (`XIBE_BUILD_JOBS`), takes `flock` on `build/.xibe-build.lock` (an
   mkdir lock on macOS), and runs `ninja -t recompact` when it finds a torn
   log. `resync.sh` builds through it.
-- Configure auto-inits missing submodules (`AGENTTY_AUTO_INIT_SUBMODULES`), so
+- Configure auto-inits missing submodules (`XIBE_AUTO_INIT_SUBMODULES`), so
   a non-recursive clone no longer fails at the first `add_subdirectory`.
 
 Result: the same full build peaks at ~20 GB with no new swapping, and a no-op

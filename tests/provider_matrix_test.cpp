@@ -40,12 +40,12 @@
 
 #include "agtest.hpp"
 
-#include "agentty/provider/openai/transport.hpp"
-#include "agentty/provider/registry.hpp"
-#include "agentty/provider/selection.hpp"
+#include "xibe/provider/openai/transport.hpp"
+#include "xibe/provider/registry.hpp"
+#include "xibe/provider/selection.hpp"
 
-using namespace agentty;
-using namespace agentty::provider;
+using namespace xibe;
+using namespace xibe::provider;
 using json = nlohmann::json;
 
 namespace {
@@ -203,7 +203,7 @@ TEST_CASE("matrix: a second dialect, when present, is on the same host") {
 TEST_CASE("matrix: a key-authenticated provider names its env vars") {
     // A remote row with AuthStyle::ApiKey and no env var can only be
     // configured through the UI — which is a silent regression for anyone
-    // scripting agentty, and the usual way a new row ships half-wired.
+    // scripting xibe, and the usual way a new row ships half-wired.
     for (const auto* p : all_rows()) {
         if (p->auth != AuthStyle::ApiKey) continue;
         if (p->is_local) continue;

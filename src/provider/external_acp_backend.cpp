@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: same as project.
 //
-// ExternalAcpBackend — see include/agentty/provider/external_acp_backend.hpp.
+// ExternalAcpBackend — see include/xibe/provider/external_acp_backend.hpp.
 
-#include "agentty/provider/external_acp_backend.hpp"
-#include "agentty/util/callback.hpp"
+#include "xibe/provider/external_acp_backend.hpp"
+#include "xibe/util/callback.hpp"
 
 #include <chrono>
 #include <algorithm>
@@ -18,21 +18,21 @@
 #include <acp/methods.hpp>       // params/results
 #include <acp/tools.hpp>         // RequestPermissionOutcome, PO_*
 
-#include "agentty/util/child_process.hpp"   // util::ChildProcess (portable spawn)
+#include "xibe/util/child_process.hpp"   // util::ChildProcess (portable spawn)
 
-#include "agentty/domain/conversation.hpp"  // agentty::Message, Role
-#include "agentty/util/base64.hpp"
-#include "agentty/tool/util/fs_helpers.hpp"  // read_file/write_file + path gates
-#include "agentty/tool/util/sandbox.hpp"     // sandbox::run_argv/run_shell_command
-#include "agentty/tool/util/subprocess.hpp"  // SubprocessResult
+#include "xibe/domain/conversation.hpp"  // xibe::Message, Role
+#include "xibe/util/base64.hpp"
+#include "xibe/tool/util/fs_helpers.hpp"  // read_file/write_file + path gates
+#include "xibe/tool/util/sandbox.hpp"     // sandbox::run_argv/run_shell_command
+#include "xibe/tool/util/subprocess.hpp"  // SubprocessResult
 
-namespace agentty::provider {
+namespace xibe::provider {
 
 // Pin the unqualified `acp::` in this TU to the GLOBAL ACP library namespace.
-// agentty has its OWN `agentty::acp` (the ACP *server* — src/acp/server.cpp),
-// so inside agentty::provider a bare `acp::` is ambiguous; under a unity build
-// (batched with a TU that opened agentty::acp) it wrongly bound to
-// agentty::acp. This alias makes every `acp::…` below resolve to ::acp
+// xibe has its OWN `xibe::acp` (the ACP *server* — src/acp/server.cpp),
+// so inside xibe::provider a bare `acp::` is ambiguous; under a unity build
+// (batched with a TU that opened xibe::acp) it wrongly bound to
+// xibe::acp. This alias makes every `acp::…` below resolve to ::acp
 // unconditionally — correct regardless of batching.
 namespace acp = ::acp;
 
@@ -46,9 +46,9 @@ namespace {
 [[nodiscard]] acp::List<acp::ContentBlock> prompt_blocks_from(const Request& req) {
     acp::List<acp::ContentBlock> out;
 
-    auto has_image = [](const agentty::Message& m) {
+    auto has_image = [](const xibe::Message& m) {
         return std::any_of(m.images.begin(), m.images.end(),
-                           [](const agentty::ImageContent& image) {
+                           [](const xibe::ImageContent& image) {
                                return !image.bytes().empty();
                            });
     };
@@ -56,14 +56,14 @@ namespace {
     std::size_t user_index = req.messages.size();
     for (std::size_t i = req.messages.size(); i-- > 0;) {
         const auto& m = req.messages[i];
-        if (m.role == agentty::Role::User && !m.is_proactive_context() && !m.fork_note
+        if (m.role == xibe::Role::User && !m.is_proactive_context() && !m.fork_note
             && (!m.text.empty() || has_image(m))) {
             user_index = i;
             break;
         }
     }
 
-    auto append_message = [&out](const agentty::Message& message) {
+    auto append_message = [&out](const xibe::Message& message) {
         if (!message.text.empty()) {
             acp::TextContent text;
             text.text = message.text;
@@ -92,7 +92,7 @@ namespace {
         append_message(req.messages[user_index]);
         for (std::size_t i = user_index + 1; i < req.messages.size(); ++i) {
             const auto& m = req.messages[i];
-            if (m.role == agentty::Role::User && m.is_proactive_context())
+            if (m.role == xibe::Role::User && m.is_proactive_context())
                 append_message(m);
         }
     }
@@ -114,7 +114,7 @@ StopReason map_acp_stop_reason(acp::StopReason r) noexcept {
     switch (r) {
         case acp::StopReason::EndTurn:         return StopReason::EndTurn;
         case acp::StopReason::MaxTokens:       return StopReason::MaxTokens;
-        // "too many tool rounds" is a turn-level guardrail; from agentty's
+        // "too many tool rounds" is a turn-level guardrail; from xibe's
         // round view the model simply finished this round — EndTurn is the
         // honest round-level reason (the agent loop's own turn cap governs).
         case acp::StopReason::MaxTurnRequests: return StopReason::EndTurn;
@@ -128,7 +128,7 @@ StopReason map_acp_stop_reason(acp::StopReason r) noexcept {
 
 // ── Default sandbox-wired delegate ───────────────────────────────────
 AcpClientDelegate default_sandbox_delegate() {
-    namespace util = agentty::tools::util;
+    namespace util = xibe::tools::util;
     AcpClientDelegate d;
 
     // fs/read_text_file → read gate (workspace + skill read-allowlist; symlink
@@ -142,7 +142,7 @@ AcpClientDelegate default_sandbox_delegate() {
         if (!wp) return std::nullopt;
         std::string body = util::read_file(*wp);
 
-        // ACP line/limit is a 1-based line window (like agentty's read tool).
+        // ACP line/limit is a 1-based line window (like xibe's read tool).
         // Absent ⇒ whole file.
         if (!line && !limit) return body;
 
@@ -630,7 +630,7 @@ TurnResult ExternalAcpBackend::prompt(const maya::unlocked&       cap,
 // ── Subprocess factory ───────────────────────────────────────────────────────
 // Spawn `argv[0]` with the remaining args as an ACP agent, run an rpc::Peer
 // over its stdio, run `initialize`, and return the connected handle.
-// ::agentty::util::ChildProcess is fork/exec/pipe on POSIX and CreateProcess on
+// ::xibe::util::ChildProcess is fork/exec/pipe on POSIX and CreateProcess on
 // Windows, exposing the child's stdout as an istream and its stdin as an
 // ostream.
 namespace {
@@ -640,7 +640,7 @@ namespace {
 // streams, so the child must outlive the read it may be parked in — see
 // the order in SpawnedAcpAgent::reset).
 struct AgentProcessHolder {
-    std::unique_ptr<::agentty::util::ChildProcess> child;
+    std::unique_ptr<::xibe::util::ChildProcess> child;
     ~AgentProcessHolder() { if (child) child->terminate(); }
 };
 
@@ -667,18 +667,18 @@ SpawnedAcpAgent spawn_acp_agent(const maya::unlocked&           cap,
 
     auto holder = std::make_shared<AgentProcessHolder>();
     try {
-        ::agentty::util::ChildProcess::Spawn spawn;
+        ::xibe::util::ChildProcess::Spawn spawn;
         spawn.command = argv.front();
         spawn.args.assign(argv.begin() + 1, argv.end());
         // An agent's own logs aren't ours to print (they land on the TUI or
-        // a headless run's stderr). AGENTTY_ACP_STDERR=1 lets them through.
-        const char* show = std::getenv("AGENTTY_ACP_STDERR");
+        // a headless run's stderr). XIBE_ACP_STDERR=1 lets them through.
+        const char* show = std::getenv("XIBE_ACP_STDERR");
         spawn.quiet_stderr = !(show && show[0] == '1');
         // Role::Agent: its own config dir and its API, through the proxy;
         // not the other agents' sign-ins or the user's keys.
-        spawn.spawner = ::agentty::tools::util::sandbox::child_spawner(
-            ::agentty::tools::util::sandbox::Role::Agent);
-        holder->child = std::make_unique<::agentty::util::ChildProcess>(spawn);
+        spawn.spawner = ::xibe::tools::util::sandbox::child_spawner(
+            ::xibe::tools::util::sandbox::Role::Agent);
+        holder->child = std::make_unique<::xibe::util::ChildProcess>(spawn);
     } catch (const std::exception& e) {
         err = std::string("spawn_acp_agent: cannot start '") + argv.front() + "': " + e.what();
         return {};
@@ -716,4 +716,4 @@ SpawnedAcpAgent spawn_acp_agent(const maya::unlocked&           cap,
     return out;
 }
 
-} // namespace agentty::provider
+} // namespace xibe::provider

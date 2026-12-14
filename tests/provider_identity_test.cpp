@@ -24,11 +24,11 @@
 
 #include "agtest.hpp"
 
-#include "agentty/provider/registry.hpp"
-#include "agentty/provider/selection.hpp"
+#include "xibe/provider/registry.hpp"
+#include "xibe/provider/selection.hpp"
 
-using namespace agentty;
-using namespace agentty::provider;
+using namespace xibe;
+using namespace xibe::provider;
 
 TEST_CASE("provider identity survives an endpoint override") {
     auto sel = parse_selection("copilot");
@@ -120,7 +120,7 @@ TEST_CASE("a genuinely custom host keeps the endpoint the user typed") {
 }
 
 // ── Smart Mode / model pinning ───────────────────────────────────────────
-#include "agentty/provider/copilot/provider.hpp"
+#include "xibe/provider/copilot/provider.hpp"
 
 // Reported: "smart mode model pinning is not honored — I pinned Luna xhigh for
 // implementation, but it picked GPT 5.3 codex and failed because that model is
@@ -167,7 +167,7 @@ TEST_CASE("copilot: Auto still delegates the choice") {
 // coherent at compile time; these pin the RUNTIME face of the same
 // contract: what dispatch actually sees for each id, and that a row-less
 // (genuinely custom) selection falls to the per-call path.
-#include "agentty/provider/dispatch.hpp"
+#include "xibe/provider/dispatch.hpp"
 
 TEST_CASE("routing: every long-lived provider maps to its unique slot") {
     auto slot_of = [](const char* spec) {
@@ -203,8 +203,8 @@ TEST_CASE("routing: slot tags match the dispatch.turn route vocabulary") {
     CHECK(provider::slot_tag(provider::RouteSlot::Kimi)      == "kimi");
 }
 
-#include "agentty/provider/auth_state.hpp"
-#include "agentty/store/store.hpp"
+#include "xibe/provider/auth_state.hpp"
+#include "xibe/store/store.hpp"
 
 TEST_CASE("signed_in: a saved custom host counts, even with no key") {
     store::Settings s;

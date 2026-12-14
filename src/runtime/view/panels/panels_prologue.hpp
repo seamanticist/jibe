@@ -10,9 +10,9 @@
 // drifting), each split file includes THIS once. Over-including is harmless;
 // the win is one place to edit when the dependency set changes.
 
-#include "agentty/runtime/view/panels.hpp"
+#include "xibe/runtime/view/panels.hpp"
 #include "panels_common.hpp"
-#include "agentty/domain/smart_mode.hpp"   // kSmartModeRows
+#include "xibe/domain/smart_mode.hpp"   // kSmartModeRows
 
 #include <algorithm>
 #include <cassert>
@@ -23,39 +23,39 @@
 #include <variant>
 #include <vector>
 
-#include <maya/widget/agentty/panel.hpp>
-#include <maya/widget/agentty/peek_card.hpp>
-#include <maya/widget/agentty/plan_view.hpp>
-#include <maya/widget/agentty/tool_body_preview.hpp>
+#include <maya/widget/xibe/panel.hpp>
+#include <maya/widget/xibe/peek_card.hpp>
+#include <maya/widget/xibe/plan_view.hpp>
+#include <maya/widget/xibe/tool_body_preview.hpp>
 #include <maya/platform/io.hpp>
 
-#include "agentty/runtime/view/helpers.hpp"
-#include "agentty/runtime/view/hints.hpp"
-#include "agentty/runtime/view/palette.hpp"
-#include "agentty/runtime/panel/code_blocks.hpp"  // extract_code_blocks (palette gating)
-#include "agentty/runtime/view/thread/turn/agent_timeline/tool_helpers.hpp"
-#include "agentty/runtime/view/thread/turn/agent_timeline/tool_args.hpp"
-#include "agentty/runtime/view/thread/turn/agent_timeline/tool_body_preview.hpp"
-#include "agentty/provider/registry.hpp"
-#include "agentty/provider/chatgpt/responses.hpp"
-#include "agentty/provider/copilot/copilot_oauth.hpp"
-#include "agentty/provider/kimi/kimi_oauth.hpp"
-#include "agentty/runtime/provider_rows.hpp"
-#include "agentty/runtime/fused_models.hpp"
-#include "agentty/provider/auth_state.hpp"
-#include "agentty/provider/credentials.hpp"
-#include "agentty/provider/selection.hpp"
-#include "agentty/auth/auth.hpp"          // auth::is_empty
-#include "agentty/workspace/files.hpp"
-#include "agentty/workspace/symbols.hpp"
+#include "xibe/runtime/view/helpers.hpp"
+#include "xibe/runtime/view/hints.hpp"
+#include "xibe/runtime/view/palette.hpp"
+#include "xibe/runtime/panel/code_blocks.hpp"  // extract_code_blocks (palette gating)
+#include "xibe/runtime/view/thread/turn/agent_timeline/tool_helpers.hpp"
+#include "xibe/runtime/view/thread/turn/agent_timeline/tool_args.hpp"
+#include "xibe/runtime/view/thread/turn/agent_timeline/tool_body_preview.hpp"
+#include "xibe/provider/registry.hpp"
+#include "xibe/provider/chatgpt/responses.hpp"
+#include "xibe/provider/copilot/copilot_oauth.hpp"
+#include "xibe/provider/kimi/kimi_oauth.hpp"
+#include "xibe/runtime/provider_rows.hpp"
+#include "xibe/runtime/fused_models.hpp"
+#include "xibe/provider/auth_state.hpp"
+#include "xibe/provider/credentials.hpp"
+#include "xibe/provider/selection.hpp"
+#include "xibe/auth/auth.hpp"          // auth::is_empty
+#include "xibe/workspace/files.hpp"
+#include "xibe/workspace/symbols.hpp"
 
-namespace pn = agentty::ui::panel;
+namespace pn = xibe::ui::panel;
 
-namespace agentty::ui {
+namespace xibe::ui {
 
 // maya's widget, style and data types, by name. NOT `using namespace maya`:
 // that also brings the drawing DSL (text/h/v/border…) into scope, and these
-// files only fill widget Configs (tests/lint/no_ui_in_agentty.py).
+// files only fill widget Configs (tests/lint/no_ui_in_xibe.py).
 using maya::Panel;
 using maya::Element;
 using maya::Style;
@@ -89,4 +89,4 @@ using panel_detail::reasoning_effort_footer;
 using panel_detail::section_header;
 using panel_detail::SectionHeader;
 
-}  // namespace agentty::ui
+}  // namespace xibe::ui

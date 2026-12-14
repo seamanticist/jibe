@@ -1,4 +1,4 @@
-// agtest — thin doctest compatibility layer for agentty's test suite.
+// agtest — thin doctest compatibility layer for xibe's test suite.
 //
 // The suite historically hand-rolled a `CHECK` macro per file in two shapes:
 //   CHECK(cond)            — bare predicate
@@ -11,8 +11,8 @@
 //
 // Include this INSTEAD of <doctest/doctest.h> in migrated tests. The single
 // binary's main() still comes from tests/test_main.cpp.
-#ifndef AGENTTY_TESTS_AGTEST_HPP
-#define AGENTTY_TESTS_AGTEST_HPP
+#ifndef XIBE_TESTS_AGTEST_HPP
+#define XIBE_TESTS_AGTEST_HPP
 
 #include <doctest/doctest.h>
 
@@ -101,11 +101,11 @@ using agtest::check;
 //     bwrap: Can't find source path /tmp/...: No such file or directory
 // — which surfaces as an unrelated hook/tool test failing, only in-suite,
 // never in isolation. Three separate fixtures had already grown this leak
-// (agentty_gitrank, agentty_prewarm_cancel, agentty_skills_cap_test), so the
+// (xibe_gitrank, xibe_prewarm_cancel, xibe_skills_cap_test), so the
 // fix belongs in the shared guard rather than in each test.
 #include <cstdlib>
 #include <filesystem>
-#include "agentty/tool/util/fs_helpers.hpp"
+#include "xibe/tool/util/fs_helpers.hpp"
 namespace agtest {
 class ScopedEnvSandbox {
 public:
@@ -113,14 +113,14 @@ public:
         if (const char* h = std::getenv("HOME")) old_home_ = h, had_home_ = true;
         std::error_code ec;
         old_cwd_ = std::filesystem::current_path(ec);
-        old_ws_  = agentty::tools::util::project_root();
+        old_ws_  = xibe::tools::util::project_root();
     }
     ~ScopedEnvSandbox() {
         if (had_home_) ::setenv("HOME", old_home_.c_str(), 1);
         else           ::unsetenv("HOME");
         std::error_code ec;
         std::filesystem::current_path(old_cwd_, ec);
-        if (!old_ws_.empty()) agentty::tools::util::set_workspace_root(::agentty::IoAccess::grant(), old_ws_);
+        if (!old_ws_.empty()) xibe::tools::util::set_workspace_root(::xibe::IoAccess::grant(), old_ws_);
     }
     ScopedEnvSandbox(const ScopedEnvSandbox&) = delete;
     ScopedEnvSandbox& operator=(const ScopedEnvSandbox&) = delete;
@@ -136,7 +136,7 @@ using agtest::ScopedEnvSandbox;
 // A temp directory that deletes itself.
 //
 // Tests mint temp dirs constantly and almost none of them clean up: 47
-// distinct `agentty_*_` prefixes at last count, 3537 stale directories on this
+// distinct `xibe_*_` prefixes at last count, 3537 stale directories on this
 // box, enough to fill a 16 GB tmpfs and fail an unrelated build with "No space
 // left on device". The harness now sweeps the namespace on startup, but that
 // is a safety net with a 24-hour lag -- it keeps the box healthy, it does not
@@ -149,7 +149,7 @@ using agtest::ScopedEnvSandbox;
 // Use it instead of hand-rolling temp_directory_path() / (prefix + stamp):
 //   - unique by construction (clock + a counter, so same-nanosecond calls in
 //     one binary cannot collide the way a bare timestamp can)
-//   - inside the `agentty_` namespace, so the sweep catches it even if the
+//   - inside the `xibe_` namespace, so the sweep catches it even if the
 //     process is SIGKILLed before the destructor runs
 //   - impossible to forget, which the 47 prefixes prove is the actual problem
 #include <atomic>
@@ -163,7 +163,7 @@ public:
         const auto stamp = std::chrono::steady_clock::now()
                                .time_since_epoch().count();
         path_ = std::filesystem::temp_directory_path() /
-                ("agentty_" + std::string{label} + "_" +
+                ("xibe_" + std::string{label} + "_" +
                  std::to_string(stamp) + "_" +
                  std::to_string(seq.fetch_add(1)));
         std::error_code ec;
@@ -186,4 +186,4 @@ private:
 } // namespace agtest
 using agtest::TempDir;
 
-#endif // AGENTTY_TESTS_AGTEST_HPP
+#endif // XIBE_TESTS_AGTEST_HPP

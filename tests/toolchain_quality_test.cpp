@@ -33,38 +33,38 @@
 
 #include <nlohmann/json.hpp>
 
-#include "agentty/domain/prefill_config.hpp"
-#include "agentty/prefill/budget.hpp"
-#include "agentty/prefill/compose.hpp"
-#include "agentty/prefill/gather.hpp"
-#include "agentty/prefill/sections.hpp"
-#include "agentty/prefill/tool_mentions.hpp"
-#include "agentty/provider/provider.hpp"
-#include "agentty/tool/registry.hpp"
-#include "agentty/tool/tool_loading.hpp"
-#include "agentty/tool/tool_plan.hpp"
+#include "xibe/domain/prefill_config.hpp"
+#include "xibe/prefill/budget.hpp"
+#include "xibe/prefill/compose.hpp"
+#include "xibe/prefill/gather.hpp"
+#include "xibe/prefill/sections.hpp"
+#include "xibe/prefill/tool_mentions.hpp"
+#include "xibe/provider/provider.hpp"
+#include "xibe/tool/registry.hpp"
+#include "xibe/tool/tool_loading.hpp"
+#include "xibe/tool/tool_plan.hpp"
 
-namespace pf = agentty::prefill;
-namespace tl = agentty::tools::tool_loading;
-namespace tp = agentty::tools::plan;
-using agentty::tools::ToolDef;
-using agentty::tools::ToolOrigin;
+namespace pf = xibe::prefill;
+namespace tl = xibe::tools::tool_loading;
+namespace tp = xibe::tools::plan;
+using xibe::tools::ToolDef;
+using xibe::tools::ToolOrigin;
 
 namespace {
 
-auto io() { return ::agentty::IoAccess::grant(); }
+auto io() { return ::xibe::IoAccess::grant(); }
 
 // The natives a fresh process advertises, as the gauge prices them.
 std::vector<pf::PricedTool> natives() {
     std::vector<pf::PricedTool> out;
-    for (const auto& t : agentty::tools::native_registry())
-        if (t.advertise && !agentty::tools::withheld_by_policy(t))
+    for (const auto& t : xibe::tools::native_registry())
+        if (t.advertise && !xibe::tools::withheld_by_policy(t))
             out.push_back({t.name.value, true, tp::schema_tokens(t)});
     return out;
 }
 
 // Nothing from this machine: no user files, no working directory, no
-// sandbox facts. The ceilings measure agentty's own text, so they hold on
+// sandbox facts. The ceilings measure xibe's own text, so they hold on
 // any host (a long cwd or a sandbox with host limits used to move them).
 pf::Inputs bare() {
     pf::Inputs in = pf::gather(io(), pf::kAllSections);
@@ -83,13 +83,13 @@ TEST_CASE("toolchain cost: each preset stays under its token ceiling") {
     struct Ceiling { pf::Profile profile; std::size_t text, tools; };
     // Measured with bare() inputs on Linux (text tokens: chat 528, which
     // carries the no-tools line; draft 1338, refine 2661, build 3014, local
-    // 1002, agentty 4194; native schema tokens: draft 4208, refine 7596,
+    // 1002, xibe 4194; native schema tokens: draft 4208, refine 7596,
     // build 10414, every tool 13778), plus ~25%. macOS's <environment> is
     // within a few bytes of Linux's; the suite does not run on Windows.
     constexpr Ceiling kCeilings[] = {
         {pf::Profile::Chat, 660, 0},         {pf::Profile::Draft, 1650, 5300},
         {pf::Profile::Refine, 3300, 9500},   {pf::Profile::Build, 3800, 13000},
-        {pf::Profile::Local, 1300, 17500},   {pf::Profile::Agentty, 5200, 17500},
+        {pf::Profile::Local, 1300, 17500},   {pf::Profile::Xibe, 5200, 17500},
     };
     const auto b = pf::measure(bare(), natives());
     std::printf("toolchain cost (tokens):\n");
@@ -124,10 +124,10 @@ TEST_CASE("toolchain cost: no native schema outgrows its share") {
     // from the full schemas. Measured 8% of full (1049 of 13778 tokens); the
     // ceiling is 10%, like the others ~25% over the measurement.
     tl::Request r;
-    for (const auto& t : agentty::tools::native_registry())
-        if (t.advertise && !agentty::tools::withheld_by_policy(t)) r.pool.push_back(&t);
+    for (const auto& t : xibe::tools::native_registry())
+        if (t.advertise && !xibe::tools::withheld_by_policy(t)) r.pool.push_back(&t);
     r.limits.lean = true;
-    std::vector<agentty::provider::ToolSpec> lean;
+    std::vector<xibe::provider::ToolSpec> lean;
     const auto p = tl::plan_into(r, lean);
     std::size_t sent = 0;
     for (const auto& s : lean)
@@ -150,12 +150,12 @@ TEST_CASE("toolchain discovery: the prompt's words for a tool find it") {
     constexpr std::pair<std::string_view, std::string_view> kKnownMisses[] = {
         {"search-strategy", "repo_map"},
     };
-    const auto& reg = agentty::tools::native_registry();
+    const auto& reg = xibe::tools::native_registry();
     // What tool_search searches: advertised, not withheld by settings, not
     // the always-loaded core.
     std::vector<ToolDef> searchable;
     for (const auto& t : reg)
-        if (t.advertise && !agentty::tools::withheld_by_policy(t) && !tp::is_lean_core(t.name.value))
+        if (t.advertise && !xibe::tools::withheld_by_policy(t) && !tp::is_lean_core(t.name.value))
             searchable.push_back(t);
 
     std::size_t probes = 0, found_n = 0;
@@ -197,7 +197,7 @@ TEST_CASE("toolchain discovery: the prompt's words for a tool find it") {
 }
 
 TEST_CASE("toolchain names: aliases resolve, never shadow, and select: is exact") {
-    const auto& reg = agentty::tools::native_registry();
+    const auto& reg = xibe::tools::native_registry();
     std::set<std::string> names;
     for (const auto& t : reg) names.insert(t.name.value);
 
@@ -205,19 +205,19 @@ TEST_CASE("toolchain names: aliases resolve, never shadow, and select: is exact"
     for (auto n : tp::kLeanCore) {
         std::string upper{n};
         upper[0] = static_cast<char>(upper[0] - 'a' + 'A');
-        const auto f = agentty::tools::find(upper);
+        const auto f = xibe::tools::find(upper);
         check(f && f->name.value == n, upper + " resolves to " + std::string{n});
     }
     // The names other harnesses train on resolve, and to a tool that exists.
     for (auto [from, to] : {std::pair{"bash", "shell"}, {"str_replace", "edit"}, {"read_file", "read"},
                             {"ls", "list_dir"}, {"apply_diff", "apply_patch"}, {"todowrite", "todo"}}) {
-        const auto f = agentty::tools::find(from);
+        const auto f = xibe::tools::find(from);
         check(f && f->name.value == to, std::string{from} + " resolves to " + to);
         check(names.contains(to), std::string{to} + " exists");
     }
     // A real tool's own name always finds itself, never an alias target.
     for (const auto& n : names) {
-        const auto f = agentty::tools::find(n);
+        const auto f = xibe::tools::find(n);
         check(f && f->name.value == n, n + " finds itself");
     }
     // select: of each native loads exactly that native.
@@ -228,7 +228,7 @@ TEST_CASE("toolchain names: aliases resolve, never shadow, and select: is exact"
 }
 
 TEST_CASE("toolchain schemas: every argument is described and typed") {
-    for (const auto& t : agentty::tools::native_registry()) {
+    for (const auto& t : xibe::tools::native_registry()) {
         const auto& s = t.input_schema;
         check(s.is_object() && s.value("type", "") == "object", t.name.value + ": object schema");
         const auto props = s.value("properties", nlohmann::json::object());
@@ -250,7 +250,7 @@ TEST_CASE("toolchain schemas: every argument is described and typed") {
 }
 
 TEST_CASE("toolchain errors: an unknown tool's error points at the real ones") {
-    const auto msg = agentty::tools::unknown_tool_error("frobnicate");
+    const auto msg = xibe::tools::unknown_tool_error("frobnicate");
     check(msg.find("frobnicate") != std::string::npos, "names the tool that was called");
     for (auto n : {"read", "edit", "shell", "grep"})
         check(msg.find(n) != std::string::npos, std::string{"lists "} + n);
@@ -261,14 +261,14 @@ TEST_CASE("toolchain errors: an unknown tool's error points at the real ones") {
 // may only append (tool_plan_test pins the planner; this pins the encoded
 // specs, which is what the provider hashes).
 TEST_CASE("toolchain cache: the encoded tool list is stable and append-only") {
-    const auto& reg = agentty::tools::native_registry();
+    const auto& reg = xibe::tools::native_registry();
     auto plan = [&](const tp::Loaded& loaded, tp::Limits lim) {
         tl::Request r;
         for (const auto& t : reg)
-            if (t.advertise && !agentty::tools::withheld_by_policy(t)) r.pool.push_back(&t);
+            if (t.advertise && !xibe::tools::withheld_by_policy(t)) r.pool.push_back(&t);
         r.loaded = loaded;
         r.limits = lim;
-        std::vector<agentty::provider::ToolSpec> specs;
+        std::vector<xibe::provider::ToolSpec> specs;
         (void)tl::plan_into(r, specs);
         std::vector<std::string> out;
         for (const auto& s : specs) out.push_back(s.name + "\n" + s.description + "\n" + s.input_schema.dump());

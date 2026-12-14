@@ -1,6 +1,6 @@
-#include "agentty/runtime/view/thread/turn/turn.hpp"
+#include "xibe/runtime/view/thread/turn/turn.hpp"
 
-#include "agentty/util/logx.hpp"
+#include "xibe/util/logx.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -14,12 +14,12 @@
 #include <string>
 #include <utility>
 
-#include <maya/widget/agentty/agent_timeline.hpp>
-#include <maya/widget/agentty/markdown.hpp>
-#include <maya/widget/agentty/reasoning.hpp>  // ReasoningStream (streaming reasoning block)
-#include <maya/widget/agentty/line.hpp>
-#include <maya/widget/agentty/turn_lines.hpp>
-#include "agentty/domain/ui_live.hpp"  // motion / thinking / prose-width prefs
+#include <maya/widget/xibe/agent_timeline.hpp>
+#include <maya/widget/xibe/markdown.hpp>
+#include <maya/widget/xibe/reasoning.hpp>  // ReasoningStream (streaming reasoning block)
+#include <maya/widget/xibe/line.hpp>
+#include <maya/widget/xibe/turn_lines.hpp>
+#include "xibe/domain/ui_live.hpp"  // motion / thinking / prose-width prefs
 #include <maya/core/render_context.hpp> // available_height (resize-shrink detect)
 #include <maya/core/anim_clock.hpp>     // maya::anim_now_ms (deterministic under a test clock)
 #include <maya/render/cache_id.hpp>
@@ -29,28 +29,28 @@
 #include <maya/style/theme.hpp>
 #include <maya/core/motion.hpp>   // anim::keep_animating — frame requests
 
-#include "agentty/domain/catalog.hpp"
-#include "agentty/domain/model_name.hpp"
-#include "agentty/domain/retrieved_context.hpp"
-#include "agentty/runtime/composer_attachment.hpp"
-#include "agentty/runtime/view/thread/turn/agent_timeline/agent_timeline.hpp"
-#include "agentty/runtime/view/thread/turn/agent_timeline/tool_args.hpp"
+#include "xibe/domain/catalog.hpp"
+#include "xibe/domain/model_name.hpp"
+#include "xibe/domain/retrieved_context.hpp"
+#include "xibe/runtime/composer_attachment.hpp"
+#include "xibe/runtime/view/thread/turn/agent_timeline/agent_timeline.hpp"
+#include "xibe/runtime/view/thread/turn/agent_timeline/tool_args.hpp"
 #include "agent_timeline/tool_body_common.hpp"   // stream_card_rows_bound
-#include "agentty/runtime/view/cache.hpp"
-#include "agentty/runtime/view/helpers.hpp"
-#include "agentty/runtime/view/palette.hpp"
-#include "agentty/runtime/view/thread/turn/permission.hpp"
-#include "agentty/runtime/view/thread/seam.hpp"
-#include "agentty/runtime/view/look.hpp"
+#include "xibe/runtime/view/cache.hpp"
+#include "xibe/runtime/view/helpers.hpp"
+#include "xibe/runtime/view/palette.hpp"
+#include "xibe/runtime/view/thread/turn/permission.hpp"
+#include "xibe/runtime/view/thread/seam.hpp"
+#include "xibe/runtime/view/look.hpp"
 
-namespace agentty::ui {
+namespace xibe::ui {
 
 // The display prefs a built turn bakes in (reasoning shown/collapsed/hidden,
 // tool output depth, timestamps, prose width), so the live tail rebuilds when
 // one changes. Frozen turns keep the shape they were built with on purpose:
 // their rows may already be in the terminal's scrollback.
 [[nodiscard]] static std::uint64_t content_prefs_key() {
-    const auto p = agentty::ui_prefs::current();
+    const auto p = xibe::ui_prefs::current();
     return (static_cast<std::uint64_t>(p.thinking) << 0)
          | (static_cast<std::uint64_t>(p.tool_output) << 8)
          | (static_cast<std::uint64_t>(p.timestamps) << 16)
@@ -60,7 +60,7 @@ namespace agentty::ui {
 namespace {
 
 // ── Cached markdown render. The ONE Element-returning helper kept in
-//    agentty — strictly because cross-frame cache state lives in the
+//    xibe — strictly because cross-frame cache state lives in the
 //    StreamingMarkdown widget instance, which we keep alive across
 //    frames so its block cache survives.
 //
@@ -111,7 +111,7 @@ inline MessageId md_slot_id(const MessageId& mid, MdView view) {
 // structured output whose columns mean something, so squeezing them to a
 // prose measure would be actively worse.
 [[nodiscard]] maya::Element prose_capped(maya::Element body) {
-    const int cap = agentty::ui_prefs::current().prose_width;
+    const int cap = xibe::ui_prefs::current().prose_width;
     // Constrain the column the markdown lays out into, and let a trailing
     // flexible cell absorb the remainder. Left-aligned rather than centred:
     // the rail, the glyph and every turn above start at the left margin,
@@ -267,7 +267,7 @@ maya::Element cached_markdown_for(const Message& msg, const Model& m,
     // construction and re-applied only when the ANSWER changes, so a
     // caller that deliberately overrode the flag on an existing widget
     // (tests pre-seed reveal_fx=false to measure settled height) keeps its
-    // override, while a real policy change (exporting AGENTTY_REVEAL) still
+    // override, while a real policy change (exporting XIBE_REVEAL) still
     // takes effect for the next message's widget.
     //
     // DEFAULT: ON EVERYWHERE, tmux included. Both halves of the reveal
@@ -279,18 +279,18 @@ maya::Element cached_markdown_for(const Message& msg, const Model& m,
     // (0ebcf5f9). The tail-rewrite path has since been made viewport-safe,
     // so the multiplexer no longer earns a degraded default: one behaviour
     // everywhere beats a split-brain one that silently differs by terminal.
-    // If a given tmux/terminal combination still ghosts, `AGENTTY_REVEAL=0`
+    // If a given tmux/terminal combination still ghosts, `XIBE_REVEAL=0`
     // turns it off without a rebuild.
     //
     // Env always wins, in both directions:
-    //   • AGENTTY_REVEAL            — master (off ⇒ no reveal at all)
-    //   • AGENTTY_REVEAL_TYPEWRITER — the progressive clip
-    //   • AGENTTY_REVEAL_DECORATE   — the scramble/gradient/caret overlay
+    //   • XIBE_REVEAL            — master (off ⇒ no reveal at all)
+    //   • XIBE_REVEAL_TYPEWRITER — the progressive clip
+    //   • XIBE_REVEAL_DECORATE   — the scramble/gradient/caret overlay
     // Each accepts 0/false/off/no = off; anything else = on; unset =
     // the default.
     {
         // The default no longer varies by terminal: no tmux probe, and no
-        // AGENTTY_UNDER_TEST special case either — the suite was only
+        // XIBE_UNDER_TEST special case either — the suite was only
         // reading that to pin down a terminal-derived default, and there
         // isn't one any more. A test that wants the reveal OFF still
         // pre-seeds the flag on its own widget (midrun_wire_test), which
@@ -303,8 +303,8 @@ maya::Element cached_markdown_for(const Message& msg, const Model& m,
         // Off stops both: a typewriter reveal is genuinely unpleasant with a
         // vestibular disorder, so this is an accessibility switch before it
         // is a preference, and it must actually reach the widget.
-        const bool want_fx    = master && agentty::ui_prefs::animations_on();
-        const bool want_deco  = master && agentty::ui_prefs::reveal_decoration_on();
+        const bool want_fx    = master && xibe::ui_prefs::animations_on();
+        const bool want_deco  = master && xibe::ui_prefs::reveal_decoration_on();
         // Written for each NEWLY CONSTRUCTED widget — not per frame, so a
         // caller that deliberately overrode the flag on an existing widget
         // (midrun_wire_test pre-seeds reveal_fx=false to measure settled
@@ -330,7 +330,7 @@ maya::Element cached_markdown_for(const Message& msg, const Model& m,
         // which does not publish every frame, so it leaks across tests and
         // across a panel-only frame. "What I have differs from what is in
         // force" is the real condition and carries no such hazard.
-        const int motion_now = static_cast<int>(agentty::ui_prefs::current().motion);
+        const int motion_now = static_cast<int>(xibe::ui_prefs::current().motion);
         // >= 0 guard: -1 means "this widget's policy was never set by us".
         // `fresh_widget` already covers the widget WE just created, so the
         // only other way to reach here unstamped is a widget seeded from
@@ -533,11 +533,11 @@ maya::Element cached_markdown_for(const Message& msg, const Model& m,
     // set_content+finish+build() cost for each non-fast-path call.
     // Isolates the in-flight widget cost from the (separately-profiled)
     // timeline render. One line per call; skips the settled fast-path.
-    // Frame-build cost + reveal pacing. AGENTTY_LOG=perf=trace surfaces it:
+    // Frame-build cost + reveal pacing. XIBE_LOG=perf=trace surfaces it:
     // trace, not debug, because this fires on every streaming frame.
-    const auto prof_t0 = ::agentty::logx::enabled(
-                             ::agentty::logx::Channel::Perf,
-                             ::agentty::logx::Level::Trace)
+    const auto prof_t0 = ::xibe::logx::enabled(
+                             ::xibe::logx::Channel::Perf,
+                             ::xibe::logx::Level::Trace)
                        ? std::chrono::steady_clock::now()   // stopwatch: perf log only
                        : std::chrono::steady_clock::time_point{};
 
@@ -1595,13 +1595,13 @@ std::string format_turn_meta(const Message& msg, int turn_num,
     //              thread: the distance between turns, not the hour.
     //   Absolute — "14:32". For correlating with a log or a colleague.
     std::string meta;
-    switch (agentty::ui_prefs::current().timestamps) {
-        case agentty::ui_prefs::Timestamps::Off:
+    switch (xibe::ui_prefs::current().timestamps) {
+        case xibe::ui_prefs::Timestamps::Off:
             break;
-        case agentty::ui_prefs::Timestamps::Relative:
+        case xibe::ui_prefs::Timestamps::Relative:
             meta = relative_time(msg.timestamp, now);
             break;
-        case agentty::ui_prefs::Timestamps::Absolute:
+        case xibe::ui_prefs::Timestamps::Absolute:
             meta = timestamp_hh_mm(msg.timestamp);
             break;
     }
@@ -1824,7 +1824,7 @@ std::optional<maya::Element> reasoning_slot(const Message& msg, const Model& m) 
     rcfg.structured  = true;
     rcfg.waypoint_fg = ui::text_primary;
     // Colors MUST come from the named-ANSI palette, not the widget's hardcoded
-    // truecolor defaults (0x8a gray body / indigo rail). agentty's rule is
+    // truecolor defaults (0x8a gray body / indigo rail). xibe's rule is
     // "the terminal theme wins": named ANSI adapts to the user's palette, so
     // "recede" means the same thing on a light OR dark background. The
     // hardcoded gray was low-contrast-to-invisible on light terminals.
@@ -1872,8 +1872,8 @@ std::optional<maya::Element> reasoning_slot(const Message& msg, const Model& m) 
     // snapping back when the next burst landed. One cap, one shape.
     //
     // ROWS, so the block grows to 8 and then holds — it cannot shrink.
-    if (agentty::ui_prefs::current().thinking
-            == agentty::ui_prefs::Thinking::Collapsed) {
+    if (xibe::ui_prefs::current().thinking
+            == xibe::ui_prefs::Thinking::Collapsed) {
         rcfg.live_tail_rows = 8;
         rcfg.more_hint = "^U to read";
     }
@@ -2212,7 +2212,7 @@ maya::Turn::Config turn_config(const Message& msg, std::size_t msg_idx,
         }
 
         // Body = pure provenance, one dense line per distinct source:
-        //   └ memory · 0357a6d8            “agentty now has a native…”
+        //   └ memory · 0357a6d8            “xibe now has a native…”
         //   └ docs · RUST-CRITIQUE.md:42 ×3  “Where a Rust advocate…”
         // kind is muted, path in code-reference cyan (the actionable
         // anchor), ":line" appended when the citation carried one, and a
@@ -2358,7 +2358,7 @@ maya::Turn::Config turn_config_for_assistant_run(
     // Walk the run, emitting one tool panel per Message that carries
     // tools. agent_session's discipline: one tool batch = one panel,
     // flushed when the next text block starts OR the run ends. In
-    // agentty terms a "batch" is the tools attached to a single
+    // xibe terms a "batch" is the tools attached to a single
     // Anthropic Message; the post-tool placeholder model gives us
     // one Message per sub-turn already, so each Message's tool_calls
     // are conceptually one batch (the model's reply text for that
@@ -2578,7 +2578,7 @@ maya::Turn::Config turn_config_for_assistant_run(
             emit_subturn(i, sub);
             if (sub.body.empty()) continue;   // nothing to show
             sub.hash_id = maya::CacheIdBuilder{}
-                .add(std::string_view{"agentty.turn.subturn"})
+                .add(std::string_view{"xibe.turn.subturn"})
                 .add(std::string_view{msgs[i].id.value})
                 .add(msgs[i].compute_render_key())
                 .add(content_prefs_key())
@@ -2651,7 +2651,7 @@ maya::CacheId assistant_run_hash_id(
 {
     const auto& msgs = m.d.current.messages;
     maya::CacheIdBuilder kb;
-    kb.add(std::string_view{"agentty.turn.assistant_run"})
+    kb.add(std::string_view{"xibe.turn.assistant_run"})
       .add(static_cast<std::uint64_t>(run_end - run_start))
       .add(content_prefs_key());
     for (std::size_t j = run_start; j < run_end && j < msgs.size(); ++j) {
@@ -2662,4 +2662,4 @@ maya::CacheId assistant_run_hash_id(
 }
 
 
-} // namespace agentty::ui
+} // namespace xibe::ui

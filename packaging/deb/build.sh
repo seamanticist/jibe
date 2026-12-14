@@ -24,10 +24,11 @@ trap 'rm -rf "$work"' EXIT
 
 # --- staged filesystem tree ---------------------------------------------------
 mkdir -p "$work/data/usr/bin"
-mkdir -p "$work/data/usr/share/doc/agentty"
-install -Dm755 "$BINARY"                       "$work/data/usr/bin/agentty"
-install -Dm644 "$here/../../LICENSE"           "$work/data/usr/share/doc/agentty/copyright" 2>/dev/null || true
-install -Dm644 "$here/../../README.md"         "$work/data/usr/share/doc/agentty/README.md"  2>/dev/null || true
+mkdir -p "$work/data/usr/share/doc/xibe"
+install -Dm755 "$BINARY"                       "$work/data/usr/bin/xibe"
+ln -s xibe "$work/data/usr/bin/agentty"   # the name before the rename
+install -Dm644 "$here/../../LICENSE"           "$work/data/usr/share/doc/xibe/copyright" 2>/dev/null || true
+install -Dm644 "$here/../../README.md"         "$work/data/usr/share/doc/xibe/README.md"  2>/dev/null || true
 
 # --- DEBIAN/control + md5sums -------------------------------------------------
 mkdir -p "$work/control"
@@ -52,7 +53,7 @@ printf 'Installed-Size: %s\n' "$size_kib" >> "$work/control/control"
 printf '2.0\n' > "$work/debian-binary"
 
 mkdir -p "$OUTDIR"
-out="$OUTDIR/agentty_${VERSION}_${ARCH}.deb"
+out="$OUTDIR/xibe_${VERSION}_${ARCH}.deb"
 ( cd "$work" && ar rcs "$out" debian-binary control.tar.gz data.tar.gz )
 
 printf '\033[1;32m✓\033[0m %s (%s)\n' "$out" "$(du -h "$out" | awk '{print $1}')"

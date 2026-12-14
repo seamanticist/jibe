@@ -1,26 +1,26 @@
 #!/bin/sh
-# scripts/build.sh — the safe way to build agentty.
+# scripts/build.sh — the safe way to build xibe.
 #
 #   scripts/build.sh                      # configure (debug preset) if needed, build at -j12
 #   scripts/build.sh --preset release     # (re)configure as release, then build
-#   scripts/build.sh -- --target agentty  # args after -- go to `cmake --build`
+#   scripts/build.sh -- --target xibe  # args after -- go to `cmake --build`
 #   scripts/build.sh -- -j8               # an explicit -j / --parallel wins
-#   AGENTTY_BUILD_JOBS=16 scripts/build.sh
+#   XIBE_BUILD_JOBS=16 scripts/build.sh
 #
 # What it adds over a bare `cmake --build build`:
-#   * -j12 by default (AGENTTY_BUILD_JOBS overrides). Per-kind concurrency is
+#   * -j12 by default (XIBE_BUILD_JOBS overrides). Per-kind concurrency is
 #     still capped by the memory-aware Ninja pools set at configure time, so
 #     a smaller box can't be pushed into swap. Raise the compile pool with
-#     -DAGENTTY_COMPILE_JOBS=12 if RAM sizing put it below the -j.
-#   * One build per tree. It takes an exclusive lock on build/.agentty-build.lock,
+#     -DXIBE_COMPILE_JOBS=12 if RAM sizing put it below the -j.
+#   * One build per tree. It takes an exclusive lock on build/.xibe-build.lock,
 #     so a second build of the same tree (another terminal, another agent
 #     session, an IDE) WAITS instead of running two ninjas in one tree. Two
 #     ninjas tear .ninja_log/.ninja_deps, and ninja then recompiles work
 #     already done.
 #   * Self-healing: logs torn by an interrupted build are recompacted first.
 #   * Fresh clones just work: configure fetches missing submodules
-#     (AGENTTY_AUTO_INIT_SUBMODULES).
-#   * AGENTTY_BUILD_LOCK=/path/file shares ONE lock across build trees.
+#     (XIBE_AUTO_INIT_SUBMODULES).
+#   * XIBE_BUILD_LOCK=/path/file shares ONE lock across build trees.
 set -eu
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
@@ -52,14 +52,14 @@ for a in "$@"; do
     esac
 done
 if [ "$has_jobs" = 0 ]; then
-    set -- "$@" -j "${AGENTTY_BUILD_JOBS:-12}"
+    set -- "$@" -j "${XIBE_BUILD_JOBS:-12}"
 fi
 
 mkdir -p "$build_dir"
-# Per-tree by default. Point AGENTTY_BUILD_LOCK at one shared file to
+# Per-tree by default. Point XIBE_BUILD_LOCK at one shared file to
 # serialize builds of DIFFERENT trees too (e.g. build/ and build-mcp/ from
 # parallel agents), so two -j12 builds never run at once and exhaust RAM.
-lock="${AGENTTY_BUILD_LOCK:-$build_dir/.agentty-build.lock}"
+lock="${XIBE_BUILD_LOCK:-$build_dir/.xibe-build.lock}"
 
 configure() {
     cd "$root"
@@ -82,14 +82,14 @@ heal() {
     [ -f "$build_dir/build.ninja" ] || return 0
     command -v ninja >/dev/null 2>&1 || return 0
     if ninja -C "$build_dir" -t recompact 2>&1 | grep -q 'premature end of file'; then
-        echo "agentty: repaired torn ninja logs in $build_dir (an earlier build was interrupted)" >&2
+        echo "xibe: repaired torn ninja logs in $build_dir (an earlier build was interrupted)" >&2
     fi
 }
 
 if command -v flock >/dev/null 2>&1; then
     exec 9>"$lock"
     if ! flock -n 9; then
-        echo "agentty: another build holds $build_dir — waiting for it to finish…" >&2
+        echo "xibe: another build holds $build_dir — waiting for it to finish…" >&2
         flock 9
     fi
     configure
@@ -99,7 +99,7 @@ else
     # macOS has no flock(1): fall back to an atomic mkdir lock.
     ldir="$lock.d"
     while ! mkdir "$ldir" 2>/dev/null; do
-        echo "agentty: another build holds $build_dir — waiting (stale? rmdir $ldir)…" >&2
+        echo "xibe: another build holds $build_dir — waiting (stale? rmdir $ldir)…" >&2
         sleep 2
     done
     trap 'rmdir "$ldir"' EXIT INT TERM

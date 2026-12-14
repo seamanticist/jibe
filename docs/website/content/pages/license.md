@@ -1,10 +1,10 @@
 ---
 title: License
-description: agentty is released under the MIT License.
+description: xibe is released under the MIT License.
 slug: license
 ---
 
-agentty is free and open source software, released under the MIT License. Use it, fork it, ship it.
+xibe is free and open source software, released under the MIT License. Use it, fork it, ship it.
 
 ```
 MIT License

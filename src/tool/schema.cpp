@@ -1,6 +1,6 @@
-// agentty::tools::schema — see schema.hpp.
+// xibe::tools::schema — see schema.hpp.
 
-#include "agentty/tool/schema.hpp"
+#include "xibe/tool/schema.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -10,7 +10,7 @@
 #include <set>
 #include <vector>
 
-namespace agentty::tools::schema {
+namespace xibe::tools::schema {
 
 using json = nlohmann::json;
 
@@ -378,4 +378,4 @@ std::string wire_name(std::string_view server, std::string_view tool,
     }
 }
 
-} // namespace agentty::tools::schema
+} // namespace xibe::tools::schema

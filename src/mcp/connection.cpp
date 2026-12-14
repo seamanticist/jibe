@@ -26,9 +26,9 @@
 // That is sound for the reason above: the peer's waits are for its own
 // reader, which never takes any lock a caller of this class could hold.
 
-#include "agentty/mcp/connection.hpp"
-#include "agentty/util/callback.hpp"
-#include "agentty/mcp/client.hpp"
+#include "xibe/mcp/connection.hpp"
+#include "xibe/util/callback.hpp"
+#include "xibe/mcp/client.hpp"
 
 #include <atomic>
 #include <thread>
@@ -36,10 +36,10 @@
 #include <mcp/mrtr.hpp>
 #include <mcp/protocol.hpp>
 
-#include "agentty/util/dbglog.hpp"
-#include "agentty/util/sendable.hpp"
+#include "xibe/util/dbglog.hpp"
+#include "xibe/util/sendable.hpp"
 
-namespace agentty::mcp {
+namespace xibe::mcp {
 
 namespace m = ::mcp;
 using Clock = std::chrono::steady_clock;
@@ -57,13 +57,13 @@ struct Lists {
     bool                             prompts_stale = true;
 };
 
-}  // namespace agentty::mcp
+}  // namespace xibe::mcp
 
-MAYA_SENDABLE(agentty::mcp::Lists);
-MAYA_FROZEN(agentty::mcp::Lists);
+MAYA_SENDABLE(xibe::mcp::Lists);
+MAYA_FROZEN(xibe::mcp::Lists);
 MAYA_SENDABLE(mcp::cap::CapabilityProvider::ListChangedFn);
 
-namespace agentty::mcp {
+namespace xibe::mcp {
 
 namespace {
 // The capability root for a CapabilityProvider entry point (see the top of
@@ -144,14 +144,14 @@ struct Connection::Live {
     }
 };
 
-}  // namespace agentty::mcp
+}  // namespace xibe::mcp
 // Checked by hand (Live owns a Peer, which jaal can't walk). holder, caps and
 // handlers are written only by connect() before live_ publishes the object,
 // and read after; lists is a snapshot, poisoned/busy are atomics, the two
 // callback slots are published, and Peer is Sync. So once published, many
 // threads may use one Live at once.
-MAYA_SYNC(agentty::mcp::Connection::Live);
-namespace agentty::mcp {
+MAYA_SYNC(xibe::mcp::Connection::Live);
+namespace xibe::mcp {
 
 namespace {
 
@@ -185,10 +185,10 @@ R take(std::expected<R, m::RpcError> r) {
 }
 }  // namespace
 
-Link stdio_link(::agentty::util::ChildProcess::Spawn spawn) {
+Link stdio_link(::xibe::util::ChildProcess::Spawn spawn) {
     Link link;
     link.open = [spawn = std::move(spawn)]() -> Link::Opened {
-        auto child = std::make_shared<::agentty::util::ChildProcess>(spawn);
+        auto child = std::make_shared<::xibe::util::ChildProcess>(spawn);
         auto ch = rpc::stream_channel(child->out(), child->in());
         // On stop: EOF on its stdin, then kill it so its stdout closes and a
         // reader parked on it wakes. The child object lives on in `holder`
@@ -201,7 +201,7 @@ Link stdio_link(::agentty::util::ChildProcess::Spawn spawn) {
         return {std::move(ch), child};
     };
     link.alive = [](const std::shared_ptr<void>& holder) {
-        return holder && static_cast<::agentty::util::ChildProcess*>(holder.get())->alive();
+        return holder && static_cast<::xibe::util::ChildProcess*>(holder.get())->alive();
     };
     return link;
 }
@@ -600,4 +600,4 @@ bool Connection::get_prompt(const std::string& name,
     });
 }
 
-}  // namespace agentty::mcp
+}  // namespace xibe::mcp

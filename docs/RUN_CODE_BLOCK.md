@@ -35,7 +35,7 @@ Ctrl+G ──► picker (blocks from the last reply)
              ├─ Enter / 1-9 ─► TUI suspends ─► block runs on the REAL terminal
              │                    · sudo password prompts work
              │                    · output streams live
-             │                    · Ctrl+C kills the command, not agentty
+             │                    · Ctrl+C kills the command, not xibe
              │                  TUI restores ─► Result card
              │                                   ├─ a   attach output to composer (chip)
              │                                   ├─ y   copy output to clipboard
@@ -108,7 +108,7 @@ through the bash tool's sandboxed, non-interactive runner. Instead:
 
 1. maya **suspends the TUI**: raw mode off, alternate keyboard protocols off,
    mouse reporting off, the writer's non-blocking mode off. You're back on a
-   cooked tty, exactly as if agentty had exited. The visible screen is then
+   cooked tty, exactly as if xibe had exited. The visible screen is then
    **cleared** and the cursor homed before anything prints — inline-mode
    suspend leaves the last TUI frame painted on screen, and without the clear
    the run header and the child's output (and your typing) would overlap that
@@ -128,10 +128,10 @@ through the bash tool's sandboxed, non-interactive runner. Instead:
    The run's output stays in your terminal's native scrollback **above** the
    restored UI, like shell history.
 
-Signal semantics are classic `system()`: while the child runs, agentty
+Signal semantics are classic `system()`: while the child runs, xibe
 ignores `SIGINT`/`SIGQUIT` and the child gets the default dispositions —
-**Ctrl+C stops the command and returns you to agentty**, it never kills
-agentty itself.
+**Ctrl+C stops the command and returns you to xibe**, it never kills
+xibe itself.
 
 The capture is capped at **2 MB**. A runaway command still streams everything
 to your screen; only the buffer stops growing, and the capture ends with
@@ -156,7 +156,7 @@ signal (the shell convention — Ctrl+C shows as `exit 130`).
 
 ## The Result card
 
-When the run exits, agentty shows a summary card — green accent on exit 0,
+When the run exits, xibe shows a summary card — green accent on exit 0,
 red on failure or timeout. The full capture below the header is **line-
 numbered** (a right-aligned gutter + a `│` pipe that turns red on a failed or
 timed-out run), so "it broke on line 42" is something you can actually point
@@ -227,14 +227,14 @@ thing — and without a 48 KB wall of text ever cluttering your composer.
 
 | Piece | Where |
 |-------|-------|
-| Extraction + picker state (pure) | `include/agentty/runtime/code_block_picker.hpp` |
+| Extraction + picker state (pure) | `include/xibe/runtime/code_block_picker.hpp` |
 | Reducer + tty runner | `src/runtime/app/update/codeblock.cpp` |
 | Key dispatch | `src/runtime/app/subscribe.cpp` (`on_code_block_picker`, `on_code_block_result`) |
 | Picker + Result card views | `src/runtime/view/pickers/tool_pickers.cpp` |
-| Output chip kind + wire expansion | `include/agentty/runtime/composer_attachment.hpp`, `src/runtime/composer_attachment.cpp` |
+| Output chip kind + wire expansion | `include/xibe/runtime/composer_attachment.hpp`, `src/runtime/composer_attachment.cpp` |
 | TUI suspend primitive | maya: `Runtime::suspend` (`app.cpp`), `Terminal::suspend` (`terminal.hpp`), `Cmd::suspend` (`cmd.hpp`) |
 
-The state machine is the usual agentty sum type:
+The state machine is the usual xibe sum type:
 `Closed | Open{blocks, index} | Result{command, output, exit_code, timed_out}`.
 The run itself is a `Cmd::suspend` — maya executes it synchronously on the UI
 thread between a full TUI teardown and restore, then re-anchors the inline

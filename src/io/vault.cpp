@@ -1,17 +1,17 @@
-// agentty::auth::vault — the ONE table answering every per-provider auth
+// xibe::auth::vault — the ONE table answering every per-provider auth
 // question. See vault.hpp for the design rationale.
 
-#include "agentty/auth/vault.hpp"
+#include "xibe/auth/vault.hpp"
 
-#include "agentty/auth/accounts.hpp"          // derive_current_label
-#include "agentty/io/persistence.hpp"         // load/save_settings
-#include "agentty/provider/credentials.hpp"   // central resolve()
-#include "agentty/provider/chatgpt/codex_oauth.hpp"
-#include "agentty/provider/chatgpt/responses.hpp"
-#include "agentty/provider/copilot/copilot_oauth.hpp"
-#include "agentty/provider/kimi/kimi_oauth.hpp"
+#include "xibe/auth/accounts.hpp"          // derive_current_label
+#include "xibe/io/persistence.hpp"         // load/save_settings
+#include "xibe/provider/credentials.hpp"   // central resolve()
+#include "xibe/provider/chatgpt/codex_oauth.hpp"
+#include "xibe/provider/chatgpt/responses.hpp"
+#include "xibe/provider/copilot/copilot_oauth.hpp"
+#include "xibe/provider/kimi/kimi_oauth.hpp"
 
-namespace agentty::auth::vault {
+namespace xibe::auth::vault {
 
 namespace {
 
@@ -132,4 +132,4 @@ const Desc& of(std::string_view provider_id) {
     return kSettingsKey;   // hosted keys + custom hosts, uniformly
 }
 
-} // namespace agentty::auth::vault
+} // namespace xibe::auth::vault

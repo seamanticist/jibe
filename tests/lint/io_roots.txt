@@ -1,18 +1,18 @@
-# Files allowed to mint an agentty::Io (IoAccess::grant). See io_roots.py.
+# Files allowed to mint an xibe::Io (IoAccess::grant). See io_roots.py.
 # Each is a place IO is supposed to start. Reducers and views are never here.
 
 # The type, and the effect wrapper reducers return (cmd::io_task).
-include/agentty/util/io.hpp
-include/agentty/runtime/cmd.hpp
+include/xibe/util/io.hpp
+include/xibe/runtime/cmd.hpp
 
 # The effect host (it runs effects) and init(), the one launch read.
-include/agentty/runtime/app/host.hpp
+include/xibe/runtime/app/host.hpp
 src/runtime/app/init.cpp
 
-# Process entry points: `agentty run`, the CLI verbs.
+# Process entry points: `xibe run`, the CLI verbs.
 src/runtime/main.cpp
 src/tool/skills_cli.cpp
-# `agentty run`'s body: after the one-shot finishes it persists the fields a
+# `xibe run`'s body: after the one-shot finishes it persists the fields a
 # host rejected, from the top of the verb -- no reducer, no Io to inherit.
 src/runtime/run_cli.cpp
 

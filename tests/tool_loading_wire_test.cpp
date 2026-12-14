@@ -16,16 +16,16 @@
 
 #include <nlohmann/json.hpp>
 
-#include "agentty/provider/anthropic/transport.hpp"
-#include "agentty/provider/msg_shared.hpp"
-#include "agentty/tool/tool_loading.hpp"
-#include "agentty/tool/tool_plan.hpp"
+#include "xibe/provider/anthropic/transport.hpp"
+#include "xibe/provider/msg_shared.hpp"
+#include "xibe/tool/tool_loading.hpp"
+#include "xibe/tool/tool_plan.hpp"
 
-using namespace agentty;
-namespace tl = agentty::tools::tool_loading;
-namespace tp = agentty::tools::plan;
-using agentty::tools::ToolDef;
-using agentty::tools::ToolOrigin;
+using namespace xibe;
+namespace tl = xibe::tools::tool_loading;
+namespace tp = xibe::tools::plan;
+using xibe::tools::ToolDef;
+using xibe::tools::ToolOrigin;
 
 namespace {
 

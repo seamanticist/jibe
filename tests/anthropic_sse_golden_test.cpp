@@ -2,7 +2,7 @@
 // SSE event parser (dispatch_event / feed_sse via StreamCtx).
 //
 // The SSE parser is being split out of transport.cpp into its own module.
-// That split must not change which agentty Msgs a given SSE stream produces.
+// That split must not change which xibe Msgs a given SSE stream produces.
 // This test scripts a realistic Anthropic stream — message_start (+usage),
 // a text content block with deltas, a tool_use block with input_json deltas,
 // a message_delta carrying stop_reason + final usage, and message_stop — then
@@ -19,14 +19,14 @@
 
 #include "agtest.hpp"
 
-#include "agentty/provider/anthropic/transport.hpp"
-#include "agentty/runtime/msg.hpp"
+#include "xibe/provider/anthropic/transport.hpp"
+#include "xibe/runtime/msg.hpp"
 
 namespace {
 
 
-using namespace agentty;
-using agentty::msg::StreamMsg;
+using namespace xibe;
+using xibe::msg::StreamMsg;
 
 // Canonical one-line rendering of a stream Msg. Msg is a variant-of-variants:
 // the stream events are wrapped as Msg{StreamMsg{StreamXxx{...}}}, so we peel
@@ -92,7 +92,7 @@ std::uint64_t fnv1a(const std::string& s) {
 } // namespace
 
 TEST_CASE("anthropic sse golden") {
-    namespace ap = agentty::provider::anthropic;
+    namespace ap = xibe::provider::anthropic;
 
     // A realistic stream: usage-bearing start, a text block, a tool_use block,
     // a ping heartbeat, then delta(stop_reason)+usage and stop.
@@ -161,7 +161,7 @@ TEST_CASE("anthropic sse golden") {
 }
 
 TEST_CASE("anthropic error events carry their typed status") {
-    namespace ap = agentty::provider::anthropic;
+    namespace ap = xibe::provider::anthropic;
 
     // A mid-stream `event: error` arrives inside a 200 body — the status
     // line is long gone. Anthropic types the failure for us anyway, in
@@ -209,7 +209,7 @@ TEST_CASE("anthropic error events carry their typed status") {
 }
 
 TEST_CASE("anthropic parallel tool blocks stay separate") {
-    namespace ap = agentty::provider::anthropic;
+    namespace ap = xibe::provider::anthropic;
 
     // Two tool_use blocks open at once, their input_json deltas
     // INTERLEAVED. Anthropic puts an `index` on every content_block frame,

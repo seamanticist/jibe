@@ -4,10 +4,10 @@
 // owns every chrome decision. Shared scaffolding: panels_prologue.hpp.
 
 #include "panels_prologue.hpp"
-#include "agentty/runtime/view/look.hpp"
-#include <maya/widget/agentty/rows.hpp>
+#include "xibe/runtime/view/look.hpp"
+#include <maya/widget/xibe/rows.hpp>
 
-namespace agentty::ui {
+namespace xibe::ui {
 
 
 
@@ -340,7 +340,7 @@ Element models_panel(const Model& m) {
             // It does NOT point at a key: ^W was considered and deliberately
             // not bound (see subscribe.cpp), because the window now resolves
             // from the catalog, a probe, or models.dev for almost every
-            // provider. The remaining case is AGENTTY_MAX_CONTEXT_TOKENS.
+            // provider. The remaining case is XIBE_MAX_CONTEXT_TOKENS.
             ctx = "auto";
         }
         // Widest realistic context label is 5 columns ("200k", "1M+").
@@ -442,4 +442,4 @@ Element models_panel(const Model& m) {
 // (reasoning_effort_footer live in pickers_common.hpp.)
 
 
-} // namespace agentty::ui
+} // namespace xibe::ui

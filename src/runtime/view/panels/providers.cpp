@@ -4,10 +4,10 @@
 // owns every chrome decision. Shared scaffolding: panels_prologue.hpp.
 
 #include "panels_prologue.hpp"
-#include "agentty/runtime/view/look.hpp"
-#include <maya/widget/agentty/rows.hpp>
+#include "xibe/runtime/view/look.hpp"
+#include <maya/widget/xibe/rows.hpp>
 
-namespace agentty::ui {
+namespace xibe::ui {
 
 Element providers_panel(const Model& m) {
     auto* picker = m.ui.panel.get<pn::Providers>();
@@ -96,7 +96,7 @@ Element providers_panel(const Model& m) {
 
     cfg.items.reserve(srows.size() + 3);
     // The active row's session header, when it isn't the default: what
-    // agentty sends the conversation id as, and why (the host demanded it,
+    // xibe sends the conversation id as, and why (the host demanded it,
     // the row declares it, or you pinned it). Off the Model only -- the
     // persisted map mirrors the transport's registry. Empty = default.
     const auto session_note = [&](std::string_view provider_id) -> std::string {
@@ -303,7 +303,7 @@ Element providers_panel(const Model& m) {
             // offer for the thing the user just typed. Full foreground, not
             // muted — muted is this TUI's vocabulary for "unavailable", and
             // reading the one row that solves your problem as disabled is
-            // exactly how a user concludes agentty cannot reach their server.
+            // exactly how a user concludes xibe cannot reach their server.
             row.badge          = "+";
             row.badge_style    = fg_of(success);
             row.leading        = "Use " + *prefill + "  as a custom OpenAI-compatible host";
@@ -361,7 +361,7 @@ Element providers_panel(const Model& m) {
     //   typed an endpoint  → confirm what Enter will do with it
     //   typed a non-match  → say the generic path exists, in words, AT the
     //                        moment the list looks empty (this is where a
-    //                        user otherwise concludes agentty can't reach
+    //                        user otherwise concludes xibe can't reach
     //                        their server and goes to patch the registry)
     //   otherwise          → the badge legend
     const bool host_shaped = ui::query_looks_like_host(picker->query);
@@ -370,7 +370,7 @@ Element providers_panel(const Model& m) {
     if (host_shaped) {
         cfg.footer.push_back(ui::pane::Words{{{ui::mark::enter_alt, ui::pane::Words::Key}, {" connects to ", ui::pane::Words::Plain},
                                            {picker->query, ui::pane::Words::Value},
-                                           {" \xc2\xb7 agentty probes it and adopts the dialect it finds", ui::pane::Words::Plain}}});
+                                           {" \xc2\xb7 xibe probes it and adopts the dialect it finds", ui::pane::Words::Plain}}});
     } else if (no_presets) {
         cfg.footer.push_back(ui::pane::Words{{{"no built-in provider matches ", ui::pane::Words::Plain},
                                            {ui::mark::lquote + picker->query + ui::mark::rquote, ui::pane::Words::Value},
@@ -405,4 +405,4 @@ Element providers_panel(const Model& m) {
 }
 
 
-} // namespace agentty::ui
+} // namespace xibe::ui

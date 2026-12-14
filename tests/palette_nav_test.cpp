@@ -12,19 +12,19 @@
 
 #include "agtest.hpp"
 
-#include "agentty/runtime/app/update.hpp"
-#include "agentty/runtime/app/deps.hpp"
-#include "agentty/runtime/model.hpp"
-#include "agentty/runtime/view/panels.hpp"
-#include "agentty/runtime/panel/palette.hpp"
+#include "xibe/runtime/app/update.hpp"
+#include "xibe/runtime/app/deps.hpp"
+#include "xibe/runtime/model.hpp"
+#include "xibe/runtime/view/panels.hpp"
+#include "xibe/runtime/panel/palette.hpp"
 
 #include <maya/print.hpp>
 
 #include <string>
 #include <vector>
 
-namespace pn = agentty::ui::panel;
-using namespace agentty;
+namespace pn = xibe::ui::panel;
+using namespace xibe;
 
 namespace {
 

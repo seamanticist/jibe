@@ -1,4 +1,4 @@
-// agentty::acp::AgentServer — implementation. See server.hpp for the design.
+// xibe::acp::AgentServer — implementation. See server.hpp for the design.
 //
 // Headless analogue of the TUI turn loop (src/runtime/app/cmd_factory.cpp).
 // Reuses the SAME provider, tools, wire shaping, and permission policy, driven
@@ -6,13 +6,13 @@
 // notifications over an rpc::Peer.
 
 #include <maya/core/target.hpp>
-#include "agentty/acp/server.hpp"
-#include "agentty/version.hpp"
-#include "agentty/util/digits.hpp"
-#include "agentty/util/parse_num.hpp"
+#include "xibe/acp/server.hpp"
+#include "xibe/version.hpp"
+#include "xibe/util/digits.hpp"
+#include "xibe/util/parse_num.hpp"
 
-#include "agentty/util/base64.hpp"
-#include "agentty/util/logx.hpp"
+#include "xibe/util/base64.hpp"
+#include "xibe/util/logx.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -36,43 +36,43 @@
 #include <utility>
 #include <vector>
 
-#include "agentty/diff/diff.hpp"
-#include "agentty/domain/catalog.hpp"
-#include "agentty/domain/profile.hpp"
-#include "agentty/io/persistence.hpp"
-#include "agentty/io/shared_file.hpp"
-#include "agentty/prefill/policy.hpp"
-#include "agentty/provider/auth_state.hpp"
-#include "agentty/provider/catalog_sources.hpp"
-#include "agentty/provider/error_class.hpp"
-#include "agentty/provider/credentials.hpp"
-#include "agentty/provider/provider.hpp"
-#include "agentty/provider/selection.hpp"
-#include "agentty/runtime/msg.hpp"
-#include "agentty/runtime/view/helpers.hpp"
-#include "agentty/tool/policy.hpp"
-#include "agentty/tool/registry.hpp"
-#include "agentty/tool/tool_loading.hpp"
-#include "agentty/tool/tool_plan.hpp"
-#include "agentty/runtime/app/update/stream_args.hpp"  // canonify_tool_args (`cmd`→`command`)
-#include "agentty/runtime/app/cmd_factory.hpp"        // wire_messages_for, compaction prompts
-#include "agentty/tool/commands.hpp"
-#include "agentty/tool/skills.hpp"
-#include "agentty/runtime/slash.hpp"   // one resolver for /name
-#include "agentty/tool/spec.hpp"
-#include "agentty/tool/tool.hpp"
-#include "agentty/tool/util/fs_helpers.hpp"
-#include "agentty/tool/util/sandbox.hpp"
-#include "agentty/tool/util/utf8.hpp"
-#include "agentty/util/dbglog.hpp"
-#include "agentty/util/background.hpp"
-#include "agentty/util/self_exe.hpp"
-#if AGENTTY_MCP
-#include "agentty/mcp/client.hpp"
+#include "xibe/diff/diff.hpp"
+#include "xibe/domain/catalog.hpp"
+#include "xibe/domain/profile.hpp"
+#include "xibe/io/persistence.hpp"
+#include "xibe/io/shared_file.hpp"
+#include "xibe/prefill/policy.hpp"
+#include "xibe/provider/auth_state.hpp"
+#include "xibe/provider/catalog_sources.hpp"
+#include "xibe/provider/error_class.hpp"
+#include "xibe/provider/credentials.hpp"
+#include "xibe/provider/provider.hpp"
+#include "xibe/provider/selection.hpp"
+#include "xibe/runtime/msg.hpp"
+#include "xibe/runtime/view/helpers.hpp"
+#include "xibe/tool/policy.hpp"
+#include "xibe/tool/registry.hpp"
+#include "xibe/tool/tool_loading.hpp"
+#include "xibe/tool/tool_plan.hpp"
+#include "xibe/runtime/app/update/stream_args.hpp"  // canonify_tool_args (`cmd`→`command`)
+#include "xibe/runtime/app/cmd_factory.hpp"        // wire_messages_for, compaction prompts
+#include "xibe/tool/commands.hpp"
+#include "xibe/tool/skills.hpp"
+#include "xibe/runtime/slash.hpp"   // one resolver for /name
+#include "xibe/tool/spec.hpp"
+#include "xibe/tool/tool.hpp"
+#include "xibe/tool/util/fs_helpers.hpp"
+#include "xibe/tool/util/sandbox.hpp"
+#include "xibe/tool/util/utf8.hpp"
+#include "xibe/util/dbglog.hpp"
+#include "xibe/util/background.hpp"
+#include "xibe/util/self_exe.hpp"
+#if XIBE_MCP
+#include "xibe/mcp/client.hpp"
 #endif
 
 
-namespace agentty::acp {
+namespace xibe::acp {
 namespace {
 
 using nlohmann::json;
@@ -227,7 +227,7 @@ std::string first_line(std::string s) {
     return s;
 }
 
-// agentty spec::Kind → acp::ToolKind.
+// xibe spec::Kind → acp::ToolKind.
 a::ToolKind acp_tool_kind(std::string_view tool_name) {
     namespace sp = tools::spec;
     const auto* s = sp::lookup(tool_name);
@@ -304,7 +304,7 @@ std::string grep_command(const json& args) {
     };
     std::string cmd = "grep";
     // Case-insensitive is the default; claude-code-acp only ever appends `-i`
-    // (for its case_insensitive flag) — there is no `-s` arm. agentty's flag is
+    // (for its case_insensitive flag) — there is no `-s` arm. xibe's flag is
     // case_sensitive, so emit `-i` only when NOT case-sensitive.
     if (!b("case_sensitive")) cmd += " -i";
     const std::string glob = s("glob");
@@ -626,7 +626,7 @@ struct PromptParts {
     return out;
 }
 
-// agentty StopReason → acp::StopReason.
+// xibe StopReason → acp::StopReason.
 a::StopReason acp_stop_reason(StopReason r, bool cancelled, bool errored) {
     if (cancelled) return a::StopReason::Cancelled;
     if (errored)   return a::StopReason::Refusal;
@@ -798,7 +798,7 @@ a::ToolCallContent result_content_block(const ToolUse& tc, const std::string& te
 
     if (kind == sp::Kind::Read && !text.empty()) {
         // Starting line = the read's offset (1-based), matching claude-code-acp
-        // (`structuredRead.file.startLine ?? input.offset ?? 1`). agentty's
+        // (`structuredRead.file.startLine ?? input.offset ?? 1`). xibe's
         // read tool prepends an optional `display_description` line and appends
         // a trailing `[showing lines X-Y of N]` hint; both are model-facing
         // scaffolding, not file bytes, so strip a leading description line and
@@ -899,7 +899,7 @@ std::optional<a::SU_Plan> plan_from_todos(const ToolUse& tc) {
         if (content.empty()) continue;
         a::PlanEntry e;
         e.content  = std::move(content);
-        e.priority = a::PlanEntryPriority::Medium;   // agentty todos carry no priority
+        e.priority = a::PlanEntryPriority::Medium;   // xibe todos carry no priority
         e.status   = status_of(t.value("status", std::string{"pending"}));
         plan.entries.push_back(std::move(e));
     }
@@ -932,7 +932,7 @@ a::ToolCall make_tool_call(const ToolUse& tc, a::ToolCallStatus status,
 
 // ── Shell parity with Zed's native agent ────────────────────────────────────
 // The slash-command menu Zed renders in its composer. claude-code-acp exposes
-// its own set here; agentty exposes the ones that map to real turn actions plus
+// its own set here; xibe exposes the ones that map to real turn actions plus
 // every installed, model-invocable skill as `/<name>`. Sent on session new/load
 // so Zed's `/` menu is populated the same way it is for the native agent.
 a::List<a::AvailableCommand> available_commands(Io io, bool air = false) {
@@ -951,7 +951,7 @@ a::List<a::AvailableCommand> available_commands(Io io, bool air = false) {
     // Zed groups and runs these as agent actions, not prompts it echoes.
     for (auto& c : cmds) c.meta = json{{"command_category", "native"}};
     std::set<std::string> seen{"compact", "new"};
-    // The user's own slash commands (.agentty/.claude/commands/*.md), with
+    // The user's own slash commands (.xibe/.claude/commands/*.md), with
     // their argument hint, the same set the TUI's `/` picker shows.
     for (const auto& c : tools::commands::all(io)) {
         if (c.name.empty() || !seen.insert(c.name).second) continue;
@@ -971,10 +971,10 @@ a::List<a::AvailableCommand> available_commands(Io io, bool air = false) {
             cmds.back().meta = json{{"jetbrains", {{"air", {{"version", 1}, {"kind", "skill"},
                 {"skillPath", (sk.dir / "SKILL.md").string()}}}}}};
     }
-#if AGENTTY_MCP
+#if XIBE_MCP
     // MCP server prompts. Zed groups commands tagged "mcp".
     try {
-        for (const auto& pr : ::agentty::mcp::mcp_prompts()) {
+        for (const auto& pr : ::xibe::mcp::mcp_prompts()) {
             if (pr.name.empty() || !seen.insert(pr.name).second) continue;
             std::string hint;
             for (const auto& arg : pr.arguments) {
@@ -1056,7 +1056,7 @@ std::string effective_effort(const std::string& want, const std::vector<Effort>&
     opt.id           = "mode";
     opt.name         = "Permission Mode";
     opt.description  = a::Just<std::string>(
-        "How agentty asks before acting on your workspace");
+        "How xibe asks before acting on your workspace");
     opt.category     = a::Just<std::string>("mode");
     opt.type         = "select";
     opt.currentValue = current_mode_id ? current_mode_id : "ask";
@@ -1088,7 +1088,7 @@ AgentServer::AgentServer(rpc::Channel      channel,
 
 AgentServer::~AgentServer() {
     if (client_elicit_url_.load(std::memory_order_relaxed))
-        ::agentty::mcp::set_url_elicitation({});
+        ::xibe::mcp::set_url_elicitation({});
     // peer_ is destroyed with the members: ~Peer stops and joins its
     // reader/writer (Peer is joins_on_destroy, so no lock can own it, and
     // this destructor never runs inside a lock body).
@@ -1137,7 +1137,7 @@ rpc::Dispatch AgentServer::make_dispatch() {
         on_notification(cap, n);
     };
     // Every frame lands on the `acp` channel of the structured log, captured
-    // by default in a non-release build or via AGENTTY_LOG=acp=trace.
+    // by default in a non-release build or via XIBE_LOG=acp=trace.
     if (logx::enabled(logx::Channel::Acp, logx::Level::Trace))
         d.trace = [](bool inbound, std::string_view line) {
             AGT_LOG(Acp, Trace, "acp.frame", "dir={} raw={}", inbound ? "in" : "out", line);
@@ -1180,7 +1180,7 @@ void AgentServer::persist(const Cap& cap, const std::string& id) {
 // mcp.json entries and handed to the MCP bridge. The bridge reconnects only
 // when the set changed, so sending the same list each session is free.
 void AgentServer::adopt_client_mcp(const Cap&, const a::List<a::McpServer>& servers) {
-#if AGENTTY_MCP
+#if XIBE_MCP
     json out = json::object();
     for (const auto& s : servers) {
         a::match(s,
@@ -1206,7 +1206,7 @@ void AgentServer::adopt_client_mcp(const Cap&, const a::List<a::McpServer>& serv
     // lands, re-send every live session's / menu so the servers' prompts show.
     util::run_isolated_detached("acp.mcp_servers",
         [](const maya::unlocked& cap, std::stop_token, json servers, maya::co_owned<AgentServer> self) {
-            ::agentty::mcp::set_client_servers(servers);
+            ::xibe::mcp::set_client_servers(servers);
             self->refresh_command_menus(cap);
         },
         std::move(out), maya::co_owned<AgentServer>::of(*this));
@@ -1359,7 +1359,7 @@ json AgentServer::terminal_exit_meta(const std::string& tool_id, std::string_vie
         const char* p = text.data() + at + kTag.size();
         const char* end = text.data() + text.size();
         bool any = false;
-        while (p < end && *p >= '0' && *p <= '9') { n = ::agentty::util::push_digit(n, *p); ++p; any = true; }
+        while (p < end && *p >= '0' && *p <= '9') { n = ::xibe::util::push_digit(n, *p); ++p; any = true; }
         if (any) code = n;
     } else if (text.find("timed out after") != std::string_view::npos) {
         code = nullptr;   // killed, no exit status
@@ -1532,7 +1532,7 @@ a::List<a::ConfigOption> AgentServer::model_options(const Cap& cap,
     // Reasoning effort, the model's own ladder plus auto and off.
     if (const auto ladder = effort_ladder(model, pid); !ladder.empty()) {
         a::List<a::ConfigSelectOption> opts;
-        opts.push_back({"auto", "Auto", a::Just<std::string>("agentty picks per turn"), json::object()});
+        opts.push_back({"auto", "Auto", a::Just<std::string>("xibe picks per turn"), json::object()});
         opts.push_back({"none", "Off", a::Nothing, json::object()});
         for (Effort e : ladder) {
             std::string w{effort_wire(e)};
@@ -1683,9 +1683,9 @@ a::InitializeResult AgentServer::on_initialize(const Cap&, const a::InitializePa
     if (p.clientCapabilities.elicitUrl)
         // Weak: the callback is a process-wide slot, and a server reader can
         // take a copy of it just before ~AgentServer clears it.
-        ::agentty::mcp::set_url_elicitation([weak = weak_from_this()](const std::string& id) {
+        ::xibe::mcp::set_url_elicitation([weak = weak_from_this()](const std::string& id) {
             // Called by the MCP bridge from a server's reader thread when a
-            // URL elicitation completes. That thread holds no agentty lock
+            // URL elicitation completes. That thread holds no xibe lock
             // (it is mcp-cpp's transport loop), so the notify re-states it
             // here -- a reviewed root (tests/lint/allowlist.txt).
             auto self = weak.lock();
@@ -1732,7 +1732,7 @@ a::InitializeResult AgentServer::on_initialize(const Cap&, const a::InitializePa
     negotiated_version_.store(r.protocolVersion, std::memory_order_relaxed);
 
     r.agentInfo = a::Just<a::ImplementationInfo>(
-        {"agentty", a::Nothing, a::Just<std::string>(::agentty::version())});
+        {"xibe", a::Nothing, a::Just<std::string>(::xibe::version())});
 
     auto& caps = r.agentCapabilities;
     caps.loadSession = true;
@@ -1758,7 +1758,7 @@ a::InitializeResult AgentServer::on_initialize(const Cap&, const a::InitializePa
     if (air_.load(std::memory_order_relaxed))
         r.meta = json{{"jetbrains", {{"air", {{"version", 1},
                        {"capabilities", json::array({"diffPatch"})}}}}}};
-#if AGENTTY_MCP
+#if XIBE_MCP
     // The MCP bridge speaks stdio, Streamable HTTP and SSE, so the editor's
     // servers of every kind can be handed over.
     caps.mcpCapabilities.http = true;
@@ -1773,18 +1773,18 @@ a::InitializeResult AgentServer::on_initialize(const Cap&, const a::InitializePa
 
     // Advertise how to sign in when we have no credentials, so Zed renders a
     // proper "Sign in" affordance in the panel instead of erroring on the
-    // first prompt. The method is informational — agentty's real login runs
-    // out-of-band (`agentty login`) — but surfacing it matches the native
+    // first prompt. The method is informational — xibe's real login runs
+    // out-of-band (`xibe login`) — but surfacing it matches the native
     // agent's sign-in UX. When already authenticated we advertise nothing, so
     // Zed shows the agent as ready.
     if (auth::is_empty(auth())) {
-        // A terminal method lets the editor run `agentty login` in its own
+        // A terminal method lets the editor run `xibe login` in its own
         // terminal and then call authenticate, which re-reads what it saved.
         // Zed advertises it as auth.terminal (standard) or _meta.terminal-auth.
         if (p.clientCapabilities.authTerminal) {
             a::AuthMethod m;
-            m.id          = "agentty-login";
-            m.name        = "Sign in to agentty";
+            m.id          = "xibe-login";
+            m.name        = "Sign in to xibe";
             m.description = a::Just<std::string>(
                 "Opens a terminal to sign in with Claude, ChatGPT, Copilot or an API key.");
             m.type        = "terminal";
@@ -1792,20 +1792,20 @@ a::InitializeResult AgentServer::on_initialize(const Cap&, const a::InitializePa
             r.authMethods.push_back(std::move(m));
         } else if (client_terminal_auth_.load(std::memory_order_relaxed)) {
             a::AuthMethod m;
-            m.id          = "agentty-login";
-            m.name        = "Sign in to agentty";
+            m.id          = "xibe-login";
+            m.name        = "Sign in to xibe";
             m.description = a::Just<std::string>(
                 "Opens a terminal to sign in with Claude, ChatGPT, Copilot or an API key.");
             m.meta = json{{"terminal-auth", {{"command", util::self_exe_path().string()},
                                              {"args", json::array({"login"})},
-                                             {"label", "agentty login"}}}};
+                                             {"label", "xibe login"}}}};
             r.authMethods.push_back(std::move(m));
         } else {
             a::AuthMethod m;
-            m.id          = "agentty-login";
-            m.name        = "Sign in to agentty";
+            m.id          = "xibe-login";
+            m.name        = "Sign in to xibe";
             m.description = a::Just<std::string>(
-                "Run `agentty login` in a terminal to authenticate your provider, "
+                "Run `xibe login` in a terminal to authenticate your provider, "
                 "then reconnect.");
             r.authMethods.push_back(std::move(m));
         }
@@ -2253,7 +2253,7 @@ a::SetConfigOptionResult AgentServer::on_set_config_option(const Cap& cap, const
 // it wants to check). Re-read the credential store: the login just wrote it
 // from another process, and our copy is from startup.
 void AgentServer::on_authenticate(const a::AuthenticateParams& p) {
-    if (p.methodId != "agentty-login")
+    if (p.methodId != "xibe-login")
         throw a::RpcError(a::errc::InvalidParams,
                           "authenticate: unknown methodId '" + p.methodId + "'");
     if (auth::is_empty(auth()) && reauth_) {
@@ -2264,7 +2264,7 @@ void AgentServer::on_authenticate(const a::AuthenticateParams& p) {
     }
     if (auth::is_empty(auth()))
         throw a::RpcError(a::AuthRequired,
-                          "still not signed in. Run `agentty login` and try again.");
+                          "still not signed in. Run `xibe login` and try again.");
 }
 
 void AgentServer::on_logout(const Cap&) {
@@ -2383,7 +2383,7 @@ a::ListSessionsResult AgentServer::on_list_sessions(const Cap& cap, const a::Lis
     constexpr std::size_t kPage = 100;
     std::size_t from = 0;
     if (p.cursor) {
-        const auto c = ::agentty::util::parse_num<std::size_t>(*p.cursor);
+        const auto c = ::xibe::util::parse_num<std::size_t>(*p.cursor);
         if (!c) throw a::RpcError(a::errc::InvalidParams, "session/list: bad cursor");
         from = *c;
     }
@@ -2456,7 +2456,7 @@ void AgentServer::on_prompt(const Cap& cap, const a::PromptParams& p, Responder 
         }
         if (auth::is_empty(auth()) && !keyless_local) {
             resp.error(cap, a::AuthRequired,
-                "agentty has no credentials — run `agentty login` first");
+                "xibe has no credentials — run `xibe login` first");
             return;
         }
     }
@@ -2506,7 +2506,7 @@ void AgentServer::on_prompt(const Cap& cap, const a::PromptParams& p, Responder 
                 const Thread snap = with_session(cap, sid, [](Session& s) {
                     return s.thread;
                 }).value_or(Thread{});
-                active = tools::skills::is_active_in(hit.entry->name, ::agentty::visible_text(snap));
+                active = tools::skills::is_active_in(hit.entry->name, ::xibe::visible_text(snap));
             }
             if (auto out = slash::expand_checked(io, t, cat, active)) {
                 // A prompt missing a required argument: tell the user what to
@@ -2988,7 +2988,7 @@ StopReason AgentServer::stream_completion(Io io, const Cap& cap, const std::stri
     const std::string scwd = snap->cwd;
     const std::string msg_id = assistant.id.value;
 
-    auto sink = [&](agentty::Msg m) {
+    auto sink = [&](xibe::Msg m) {
         std::visit([&](auto&& domain) {
             using D = std::decay_t<decltype(domain)>;
             if constexpr (std::is_same_v<D, msg::StreamMsg>) {
@@ -3088,7 +3088,7 @@ StopReason AgentServer::stream_completion(Io io, const Cap& cap, const std::stri
                                 // title/content (tool_title, command_content)
                                 // read the canonical key — the client only
                                 // sees tc.args, never the raw stream JSON.
-                                (void)::agentty::app::detail::canonify_tool_args(
+                                (void)::xibe::app::detail::canonify_tool_args(
                                     tc.name.value, tc.args);
                             } catch (const std::exception& e) {
                                 util::dbglog("acp.tool_args.parse", e.what());
@@ -3358,7 +3358,7 @@ bool AgentServer::run_tools(const Cap& cap, const std::string& session_id, bool&
         std::vector<std::string> active_skills;
         if (tc.name.value == "skill") {
             active_skills = with_session(cap, ctx.id, [](Session& s) {
-                return tools::skills::active_in(::agentty::visible_text(s.thread));
+                return tools::skills::active_in(::xibe::visible_text(s.thread));
             }).value_or(std::vector<std::string>{});
         }
         tools::CallContext call_ctx;
@@ -3389,7 +3389,7 @@ bool AgentServer::run_tools(const Cap& cap, const std::string& session_id, bool&
                                tok = ctx.cancel ? ctx.cancel->token() : std::stop_token{}](const json& mcp) {
                 // Called by the MCP bridge on the tool's call thread (an MCP
                 // server's request, relayed synchronously), which holds no
-                // agentty lock: a reviewed root (tests/lint/allowlist.txt).
+                // xibe lock: a reviewed root (tests/lint/allowlist.txt).
                 return maya::thread_root([&](const maya::unlocked& c) {
                     return self->elicit_via_client(c, sid, tid, mcp, tok);
                 });
@@ -3414,7 +3414,7 @@ bool AgentServer::run_tools(const Cap& cap, const std::string& session_id, bool&
         if (term) {
             auto sent = std::make_shared<std::size_t>(0);
             // Progress is reported from the tool's worker thread, which holds
-            // no agentty lock; the notify (a leaf: the peer's outbox) re-states
+            // no xibe lock; the notify (a leaf: the peer's outbox) re-states
             // it at this one callback (tests/lint/allowlist.txt).
             call_ctx.progress = [self, sid = ctx.id, tid = tc.id.value, sent](std::string_view all) {
                 if (all.size() <= *sent) return;
@@ -3632,7 +3632,7 @@ AgentServer::run_bash_via_terminal(const Cap& cap, const TurnCtx& ctx, ToolUse& 
 
     // Eligibility: the `bash` tool only; the client must host terminals; and
     // our sandbox must NOT be wrapping commands (a wrapped command must run
-    // through agentty's own bwrap/sandbox-exec, which the client terminal
+    // through xibe's own bwrap/sandbox-exec, which the client terminal
     // knows nothing about). When any of these fail we return nullopt so the
     // caller falls back to internal execution.
     const auto* spec = sp::lookup(tc.name.value);
@@ -3885,4 +3885,4 @@ AgentServer::ask_permission(const Cap& cap, const std::string& session_id, const
     }
 }
 
-} // namespace agentty::acp
+} // namespace xibe::acp

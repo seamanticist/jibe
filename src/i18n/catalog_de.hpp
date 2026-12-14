@@ -1,7 +1,7 @@
-// agentty::i18n — the German catalog.
+// xibe::i18n — the German catalog.
 //
 // Why German is the SECOND language and not, say, Spanish: it is the longest.
-// Measured on real agentty labels, de runs 1.35-1.61x English, and the
+// Measured on real xibe labels, de runs 1.35-1.61x English, and the
 // pressure point is the settings panes, which are two columns inside a hard
 // frame. If the layout survives German it survives every other Latin-script
 // language in the set. (Chinese is the other extreme -- half the width, twice
@@ -33,13 +33,13 @@
 
 #include <string_view>
 
-namespace agentty::i18n::catalogs {
+namespace xibe::i18n::catalogs {
 
 inline constexpr std::string_view kGerman = R"JSON({
   "_meta": { "lang": "de", "plurals": ["one", "other"] },
 
   "lang.picker.title":   { "text": "Sprache" },
-  "lang.picker.help":    { "text": "agenttys eigene Beschriftungen · das Modell antwortet in der Sprache, in der Sie schreiben" },
+  "lang.picker.help":    { "text": "xibes eigene Beschriftungen · das Modell antwortet in der Sprache, in der Sie schreiben" },
   "lang.auto":           { "text": "Automatisch (System)" },
   "lang.incomplete":     { "text": "zu {pct}% übersetzt" },
 
@@ -85,4 +85,4 @@ inline constexpr std::string_view kGerman = R"JSON({
   "common.custom": { "text": "Benutzerdefiniert" }
 })JSON";
 
-}  // namespace agentty::i18n::catalogs
+}  // namespace xibe::i18n::catalogs

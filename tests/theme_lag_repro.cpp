@@ -1,10 +1,10 @@
-// Deterministic repro, layer 3: AGENTTY's view + frozen ledger.
+// Deterministic repro, layer 3: XIBE's view + frozen ledger.
 //
 // The two maya-layer repros both PASS: a theme swap is detected, the cells
 // change, style ids do not collide, and the emitted bytes carry the new ink.
 // So maya renders correctly when handed a correctly-rebuilt tree.
 //
-// That moves the suspicion back to agentty: the FROZEN LEDGER holds prebuilt
+// That moves the suspicion back to xibe: the FROZEN LEDGER holds prebuilt
 // Element values. If a theme change does not rebuild those Elements, maya is
 // handed a tree that still carries the old palette — and maya will faithfully
 // render exactly what it was given. Every maya-layer test would still pass.
@@ -20,15 +20,15 @@
 // every two presses.
 
 #include "agtest_cap.hpp"
-#include "agentty/runtime/app/deps.hpp"
-#include "agentty/runtime/app/update.hpp"
-#include "agentty/runtime/app/update/internal.hpp"
-#include "agentty/runtime/model.hpp"
-#include "agentty/runtime/msg.hpp"
-#include "agentty/runtime/panel/appearance.hpp"
-#include "agentty/runtime/view/view.hpp"
-#include "agentty/domain/ui_theme.hpp"
-#include "agentty/io/persistence.hpp"
+#include "xibe/runtime/app/deps.hpp"
+#include "xibe/runtime/app/update.hpp"
+#include "xibe/runtime/app/update/internal.hpp"
+#include "xibe/runtime/model.hpp"
+#include "xibe/runtime/msg.hpp"
+#include "xibe/runtime/panel/appearance.hpp"
+#include "xibe/runtime/view/view.hpp"
+#include "xibe/domain/ui_theme.hpp"
+#include "xibe/io/persistence.hpp"
 
 #include <maya/maya.hpp>
 #include <maya/print.hpp>
@@ -37,7 +37,7 @@
 #include <string>
 #include <vector>
 
-using namespace agentty;
+using namespace xibe;
 
 namespace {
 
@@ -88,14 +88,14 @@ int main(int argc, char** argv) {
         .title_from = [](std::string_view) { return std::string{"t"}; },
     });
 
-    std::printf("=== repro 3: agentty view + frozen ledger ===\n\n");
+    std::printf("=== repro 3: xibe view + frozen ledger ===\n\n");
 
     Model m;
     if (thread_path) {
         // A thread id, not a path: the store speaks the .jsonl log format
         // (load_thread_file is the LEGACY whole-document .json reader, which
         // silently returns nothing for a log file).
-        auto t = persistence::load_thread_by_id(::agentty::IoAccess::grant(), agtest::cap(), ThreadId{thread_path});
+        auto t = persistence::load_thread_by_id(::xibe::IoAccess::grant(), agtest::cap(), ThreadId{thread_path});
         if (t) {
             m.d.current = std::move(*t);
             std::printf("loaded thread %s: %zu messages\n\n",

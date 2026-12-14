@@ -1,13 +1,13 @@
-// agentty::tools::question_tool — see the header.
+// xibe::tools::question_tool — see the header.
 
-#include "agentty/tool/question_tool.hpp"
+#include "xibe/tool/question_tool.hpp"
 
 #include <string>
 
-#include "agentty/domain/question.hpp"
-#include "agentty/util/snapshot.hpp"
+#include "xibe/domain/question.hpp"
+#include "xibe/util/snapshot.hpp"
 
-namespace agentty::tools::question_tool {
+namespace xibe::tools::question_tool {
 
 namespace {
 // Same slot type as web_search_policy: a value replaced whole, read lock-free.
@@ -103,4 +103,4 @@ const ToolDef& def() {
     return d;
 }
 
-}  // namespace agentty::tools::question_tool
+}  // namespace xibe::tools::question_tool

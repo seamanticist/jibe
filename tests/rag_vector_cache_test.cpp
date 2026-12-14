@@ -4,15 +4,15 @@
 #include "agtest.hpp"
 #include "agtest_cap.hpp"
 
-#include "agentty/rag/vector_cache.hpp"
+#include "xibe/rag/vector_cache.hpp"
 
 #include <atomic>
 #include <memory>
 #include <string>
 #include <vector>
 
-using agentty::rag::CachedEmbedder;
-using agentty::rag::VectorCache;
+using xibe::rag::CachedEmbedder;
+using xibe::rag::VectorCache;
 
 namespace {
 

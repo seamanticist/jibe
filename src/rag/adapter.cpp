@@ -1,7 +1,7 @@
-// agentty::rag adapter — the retrieval engine, powered by rag-cpp (rag::Engine).
+// xibe::rag adapter — the retrieval engine, powered by rag-cpp (rag::Engine).
 //
-// This is the ONLY translation unit in agentty that includes <rag/rag.hpp>.
-// It maps agentty's compact retrieval boundary (rag_adapter.hpp) onto rag-cpp's
+// This is the ONLY translation unit in xibe that includes <rag/rag.hpp>.
+// It maps xibe's compact retrieval boundary (rag_adapter.hpp) onto rag-cpp's
 // production hybrid engine: contextual chunking, BM25 + dense/HNSW, RRF fusion,
 // rerank, GraphRAG, and .ragdb persistence — so `search_docs`, `search_code`
 // and the proactive pre-turn path "just work" and stay fast.
@@ -13,28 +13,29 @@
 //     memory://<id>          learned facts (JSONL memory store)
 //     mcp://<uri>            this session's MCP resources (opt-in)
 
-#include "agentty/rag/rag_adapter.hpp"
-#include <maya/widget/agentty/report.hpp>
-#include <maya/widget/agentty/look.hpp>
-#include "agentty/util/callback.hpp"
-#include "agentty/rag/rag_host.hpp"
-#include "agentty/rag/vector_cache.hpp"
-#include "agentty/io/shared_file.hpp"
+#include "xibe/rag/rag_adapter.hpp"
+#include <maya/widget/xibe/report.hpp>
+#include <maya/widget/xibe/look.hpp>
+#include "xibe/util/legacy_names.hpp"
+#include "xibe/util/callback.hpp"
+#include "xibe/rag/rag_host.hpp"
+#include "xibe/rag/vector_cache.hpp"
+#include "xibe/io/shared_file.hpp"
 
-#include "agentty/util/background.hpp"
-#include "agentty/util/sendable.hpp"
-#include "agentty/util/logx.hpp"
+#include "xibe/util/background.hpp"
+#include "xibe/util/sendable.hpp"
+#include "xibe/util/logx.hpp"
 
-// agentty's retrieval engine is rag-cpp. On platforms where rag-cpp isn't
-// buildable yet (MSVC — see CMakeLists.txt), AGENTTY_HAS_RAGCPP is 0 and this
+// xibe's retrieval engine is rag-cpp. On platforms where rag-cpp isn't
+// buildable yet (MSVC — see CMakeLists.txt), XIBE_HAS_RAGCPP is 0 and this
 // TU compiles to a tiny no-op implementation of the public boundary so the
-// rest of agentty links and every non-retrieval feature works. The full engine
+// rest of xibe links and every non-retrieval feature works. The full engine
 // ships in the Linux/macOS binaries.
-#ifndef AGENTTY_HAS_RAGCPP
-#  define AGENTTY_HAS_RAGCPP 1
+#ifndef XIBE_HAS_RAGCPP
+#  define XIBE_HAS_RAGCPP 1
 #endif
 
-#if AGENTTY_HAS_RAGCPP
+#if XIBE_HAS_RAGCPP
 
 #include <maya/runtime.hpp>
 #include <atomic>
@@ -55,29 +56,29 @@
 
 #include <rag/rag.hpp>
 
-#include "agentty/dirs/dirs.hpp"
-#include "agentty/config/inventory.hpp"   // kRagSpec — the one declaration
-#include "agentty/io/http.hpp"
-#include "agentty/mcp/client.hpp"
-#include "agentty/tool/skills.hpp"
-#include "agentty/tool/memory_store.hpp"
-#include "agentty/util/dbglog.hpp"
-#include "agentty/util/lock_levels.hpp"
-#include "agentty/util/parse_num.hpp"
+#include "xibe/dirs/dirs.hpp"
+#include "xibe/config/inventory.hpp"   // kRagSpec — the one declaration
+#include "xibe/io/http.hpp"
+#include "xibe/mcp/client.hpp"
+#include "xibe/tool/skills.hpp"
+#include "xibe/tool/memory_store.hpp"
+#include "xibe/util/dbglog.hpp"
+#include "xibe/util/lock_levels.hpp"
+#include "xibe/util/parse_num.hpp"
 
 namespace fs = std::filesystem;
 
-namespace agentty::rag {
+namespace xibe::rag {
 namespace {
 
 // ── Where the persisted indexes live ─────────────────────────────────────
 //
 // Root::Project, so storage follows the CODE and is anchored to the project
 // marker rather than the shell's cwd. The old `fs::current_path()` form gave
-// `cd src/ && agentty` a second 82 MB index (#61).
+// `cd src/ && xibe` a second 82 MB index (#61).
 //
-// $AGENTTY_RAG_DIR relocates all three. A relative value resolves against
-// <anchor>/.agentty, never the cwd, so it names one directory rather than a
+// $XIBE_RAG_DIR relocates all three. A relative value resolves against
+// <anchor>/.xibe, never the cwd, so it names one directory rather than a
 // different one per launch dir — the rule dirs inherits from user_root.
 //
 // rebuildable: a .ragdb is derived data. Deleting one costs a re-index, not
@@ -90,22 +91,22 @@ namespace {
 // policy lives next to the path instead of in whatever code gets written later.
 //
 // Declared ONCE in config/inventory.hpp (kRagSpec) and aliased here, so
-// `agentty config rag` reports the same root, override and lifecycle this
+// `xibe config rag` reports the same root, override and lifecycle this
 // actually uses -- no second definition to drift from it.
-constexpr ::agentty::dirs::Spec kDocsIndexSpec = ::agentty::config::kRagSpec;
+constexpr ::xibe::dirs::Spec kDocsIndexSpec = ::xibe::config::kRagSpec;
 
-constexpr ::agentty::dirs::Spec kCodeIndexSpec = kDocsIndexSpec;
+constexpr ::xibe::dirs::Spec kCodeIndexSpec = kDocsIndexSpec;
 
 // Retrieval feedback: the learning loop's tallies. Same root and override as
 // the indexes (it is the same kind of derived, project-scoped data), but NOT
 // rebuildable — it is accumulated from real usage and nothing regenerates it,
 // so no sweep may ever collect it. That distinction is exactly what the
 // Lifecycle field exists to make explicit rather than implicit.
-constexpr ::agentty::dirs::Spec kFeedbackSpec = ::agentty::config::kFeedbackSpec;
+constexpr ::xibe::dirs::Spec kFeedbackSpec = ::xibe::config::kFeedbackSpec;
 
 // Resolve the directory the indexes live in.
 //
-// When $AGENTTY_RAG_DIR is NOT set this is <anchor>/.agentty, and being
+// When $XIBE_RAG_DIR is NOT set this is <anchor>/.xibe, and being
 // inside the project is itself what keeps two checkouts apart.
 //
 // An override removes that property: point two projects at one directory and
@@ -118,11 +119,11 @@ constexpr ::agentty::dirs::Spec kFeedbackSpec = ::agentty::config::kFeedbackSpec
 // keeps it readable; the hash of the absolute anchor keeps it unique. Same
 // reasoning as the embedder tag: machine identity for correctness, a human
 // prefix so you can tell what you are looking at.
-[[nodiscard]] fs::path rag_store_dir(const ::agentty::dirs::Spec& spec) {
-    auto d = ::agentty::dirs::resolve(spec);
+[[nodiscard]] fs::path rag_store_dir(const ::xibe::dirs::Spec& spec) {
+    auto d = ::xibe::dirs::resolve(spec);
     if (!d) return {};
 
-    // Indexes used to sit flat in <project>/.agentty; they live under cache/
+    // Indexes used to sit flat in <project>/.xibe; they live under cache/
     // now. Move what is there rather than orphaning a 38 MB index nobody can
     // name, which is what #62 was about.
     std::error_code mec;
@@ -148,7 +149,7 @@ constexpr ::agentty::dirs::Spec kFeedbackSpec = ::agentty::config::kFeedbackSpec
 // `include_untagged` is on: a legacy `rag_code.ragdb` (no embedder tag) can
 // be named by no current code path, so it is unreadable dead weight rather
 // than a file someone might still want. That is the 47 MB in #62.
-void sweep_variants(const ::agentty::dirs::Spec& spec,
+void sweep_variants(const ::xibe::dirs::Spec& spec,
                     std::string_view stem,
                     const fs::path& live_db) {
     if (!spec.life.sweeps() || live_db.empty()) return;
@@ -157,7 +158,7 @@ void sweep_variants(const ::agentty::dirs::Spec& spec,
     const std::array<std::string, 1> keep{live};
     static constexpr std::array<std::string_view, 1> kSidecars{".meta.json"};
 
-    ::agentty::dirs::SweepRequest req{
+    ::xibe::dirs::SweepRequest req{
         .spec = spec,
         .stem = stem,
         .suffix = ".ragdb",
@@ -165,7 +166,7 @@ void sweep_variants(const ::agentty::dirs::Spec& spec,
         .sidecar_suffixes = kSidecars,
         .include_untagged = true,
     };
-    (void)::agentty::dirs::sweep(req);
+    (void)::xibe::dirs::sweep(req);
 }
 
 bool truthy_default_on(const char* var) {
@@ -186,14 +187,14 @@ bool truthy_default_off(const char* var) {
 
 float env_float(const char* var, float dflt) {
     // Locale-free and whole-string: "0,5" or "0.5x" keeps the default.
-    return ::agentty::util::env_num<float>(var).value_or(dflt);
+    return ::xibe::util::env_num<float>(var).value_or(dflt);
 }
 
 fs::path resolve_docs_root(const std::string& configured) {
-    // Env wins and is re-read EVERY call: AGENTTY_DOCS_DIR can change between
+    // Env wins and is re-read EVERY call: XIBE_DOCS_DIR can change between
     // retrievals (tests, or a user who repoints it), and a cached root would
     // silently serve the wrong corpus.
-    if (const char* d = std::getenv("AGENTTY_DOCS_DIR"); d && d[0])
+    if (const char* d = std::getenv("XIBE_DOCS_DIR"); d && d[0])
         return fs::path{d};
     if (!configured.empty()) return fs::path{configured};
     std::error_code ec;
@@ -201,7 +202,9 @@ fs::path resolve_docs_root(const std::string& configured) {
     if (ec) return {};
     auto docs = cwd / "docs";
     if (fs::is_directory(docs, ec)) return docs;
-    auto kb = cwd / ".agentty" / "knowledge";
+    auto kb = cwd / ".xibe" / "knowledge";
+    if (fs::is_directory(kb, ec)) return kb;
+    kb = cwd / util::legacy::kDirName / "knowledge";
     if (fs::is_directory(kb, ec)) return kb;
     return {};
 }
@@ -215,7 +218,7 @@ std::pair<std::string, std::string> split_uri(const std::string& uri) {
 
 std::size_t retrieval_output_budget() {
     // about 3k tokens across the whole result
-    return ::agentty::util::env_num<std::size_t>("AGENTTY_RAG_OUTPUT_BYTES",
+    return ::xibe::util::env_num<std::size_t>("XIBE_RAG_OUTPUT_BYTES",
                                       12 * 1024, 2048, 64 * 1024);
 }
 
@@ -224,9 +227,9 @@ std::size_t retrieval_output_budget() {
 // ignores anyway, so paying flagship input price for it is pure waste. A hit at
 // score s survives only if s >= floor_frac * top_score. 0 disables the floor
 // (keep every hit); the default trims the obvious tail without touching the
-// meat of a good retrieval. Tunable via AGENTTY_RAG_RELEVANCE_FLOOR.
+// meat of a good retrieval. Tunable via XIBE_RAG_RELEVANCE_FLOOR.
 float relevance_floor_frac() {
-    return ::agentty::util::env_num<float>("AGENTTY_RAG_RELEVANCE_FLOOR", 0.30f, 0.0f, 0.95f);
+    return ::xibe::util::env_num<float>("XIBE_RAG_RELEVANCE_FLOOR", 0.30f, 0.0f, 0.95f);
 }
 
 // Water-filling budget allocator: split `total` bytes across passages in
@@ -235,14 +238,14 @@ float relevance_floor_frac() {
 // stays a legible excerpt. This replaces the flat total/n split, which handed a
 // rank-8 hit at confidence 0.11 the same byte allowance as the rank-1 hit at
 // 0.88 — i.e. spent the same tokens on signal and noise. Returns one allowance
-// per input score, summing to <= total. Tunable via AGENTTY_RAG_BUDGET_GAMMA.
+// per input score, summing to <= total. Tunable via XIBE_RAG_BUDGET_GAMMA.
 std::vector<std::size_t> allocate_budget(const std::vector<double>& scores,
                                          std::size_t total,
                                          std::size_t floor = 768) {
     const std::size_t n = scores.size();
     std::vector<std::size_t> out(n, 0);
     if (n == 0 || total == 0) return out;
-    const float gamma = ::agentty::util::env_num<float>("AGENTTY_RAG_BUDGET_GAMMA", 1.5f, 0.5f, 4.0f);
+    const float gamma = ::xibe::util::env_num<float>("XIBE_RAG_BUDGET_GAMMA", 1.5f, 0.5f, 4.0f);
     // If every passage can't get the floor, fall back to an even split so we
     // don't starve later passages to overfeed the first.
     if (total < floor * n) {
@@ -274,11 +277,11 @@ std::vector<std::size_t> allocate_budget(const std::vector<double>& scores,
 // budget from a floor fraction at conf=floor_conf to 100% at conf=1.0, so weak
 // retrievals inject a tight, cheap block and strong ones get full room. conf<0
 // (unknown) keeps the full budget — we don't penalise a path that never graded.
-// Tunable via AGENTTY_RAG_CONF_BUDGET_FLOOR (min fraction, default 0.45).
+// Tunable via XIBE_RAG_CONF_BUDGET_FLOOR (min fraction, default 0.45).
 std::size_t confidence_scaled_budget(std::size_t total, double conf) {
     if (conf < 0.0) return total;                 // ungraded → full budget
     const float floor_frac =
-        ::agentty::util::env_num<float>("AGENTTY_RAG_CONF_BUDGET_FLOOR", 0.45f, 0.1f, 1.0f);
+        ::xibe::util::env_num<float>("XIBE_RAG_CONF_BUDGET_FLOOR", 0.45f, 0.1f, 1.0f);
     const double c = std::clamp(conf, 0.0, 1.0);
     // frac = floor + (1-floor) * c, clamped to [floor, 1].
     const double frac = std::clamp(
@@ -349,9 +352,9 @@ std::string compress_passage(std::string_view query, std::string_view text,
     // budget carries more answer-bearing text. We only take this path for
     // natural-language passages (few newlines relative to length); code and
     // config keep the contiguous window path, where inter-line contiguity is
-    // load-bearing for readability. Disable via AGENTTY_RAG_EXTRACTIVE=0.
+    // load-bearing for readability. Disable via XIBE_RAG_EXTRACTIVE=0.
     auto extractive_enabled = [] {
-        const char* v = std::getenv("AGENTTY_RAG_EXTRACTIVE");
+        const char* v = std::getenv("XIBE_RAG_EXTRACTIVE");
         return !(v && (v[0] == '0' || v[0] == 'f' || v[0] == 'F'));
     };
     const std::size_t newline_count =
@@ -517,7 +520,7 @@ std::string compress_passage(std::string_view query, std::string_view text,
 //   The learning loop, made real. A single process-wide store backs BOTH the
 //   write side (feedback::note_surfaced / note_file_opened free functions) and
 //   the read side (Retriever::Impl::feedback_boost). It persists an append-only
-//   TSV of `use`/`win` events to <project>/.agentty/rag_feedback.tsv and folds
+//   TSV of `use`/`win` events to <project>/.xibe/rag_feedback.tsv and folds
 //   the Beta-smoothed per-path win-rate back into ranking as a BOUNDED nudge.
 //
 //   Signal semantics (matches docs/website/retrieval.md):
@@ -658,7 +661,7 @@ private:
     }
 
     // Appends run outside the lock: every line goes out in ONE write(2) with
-    // O_APPEND, so concurrent agentty processes never splice mid-line.
+    // O_APPEND, so concurrent xibe processes never splice mid-line.
     static void append(const std::string& tsv, const char* kind,
                        const std::vector<std::string>& paths) {
         if (paths.empty() || tsv.empty()) return;
@@ -667,7 +670,7 @@ private:
         std::string lines;
         for (const auto& path : paths)
             lines += std::to_string(now) + '\t' + kind + '\t' + path + '\n';
-        (void)persistence::append_atomic(::agentty::IoAccess::grant(), tsv, lines);
+        (void)persistence::append_atomic(::xibe::IoAccess::grant(), tsv, lines);
     }
 
     // A read matches a surfaced passage if the exact path is recent, or if a
@@ -697,46 +700,46 @@ private:
 
 Config Config::from_env() {
     Config c;
-    if (const char* d = std::getenv("AGENTTY_DOCS_DIR"); d && d[0]) c.docs_root = d;
-    // Embedder selection + endpoint, including the legacy AGENTTY_OLLAMA_HOST /
-    // AGENTTY_EMBED_MODEL names. One owner for the parsing.
-    ::agentty::rag::embed::apply_env(index_io(), c.embed);
-    c.skills        = truthy_default_on("AGENTTY_RAG_SKILLS");
-    c.memory        = truthy_default_on("AGENTTY_RAG_MEMORY");
-    c.mcp_resources = truthy_default_off("AGENTTY_RAG_MCP");
+    if (const char* d = std::getenv("XIBE_DOCS_DIR"); d && d[0]) c.docs_root = d;
+    // Embedder selection + endpoint, including the legacy XIBE_OLLAMA_HOST /
+    // XIBE_EMBED_MODEL names. One owner for the parsing.
+    ::xibe::rag::embed::apply_env(index_io(), c.embed);
+    c.skills        = truthy_default_on("XIBE_RAG_SKILLS");
+    c.memory        = truthy_default_on("XIBE_RAG_MEMORY");
+    c.mcp_resources = truthy_default_off("XIBE_RAG_MCP");
 
-    c.contextual  = truthy_default_on("AGENTTY_RAG_CONTEXTUAL");
-    c.mmr         = truthy_default_on("AGENTTY_RAG_MMR");
-    c.mmr_lambda  = env_float("AGENTTY_RAG_MMR_LAMBDA", 0.65f);
-    c.stitch      = truthy_default_on("AGENTTY_RAG_STITCH");
-    c.dedup       = truthy_default_on("AGENTTY_RAG_DEDUP");
-    c.dedup_threshold = env_float("AGENTTY_RAG_DEDUP_THRESHOLD", 0.92f);
-    c.autocut     = truthy_default_on("AGENTTY_RAG_AUTOCUT");
-    c.autocut_sensitivity = env_float("AGENTTY_RAG_AUTOCUT_SENSITIVITY", 2.0f);
-    if (const char* f = std::getenv("AGENTTY_RAG_FUSION"); f && f[0]) {
+    c.contextual  = truthy_default_on("XIBE_RAG_CONTEXTUAL");
+    c.mmr         = truthy_default_on("XIBE_RAG_MMR");
+    c.mmr_lambda  = env_float("XIBE_RAG_MMR_LAMBDA", 0.65f);
+    c.stitch      = truthy_default_on("XIBE_RAG_STITCH");
+    c.dedup       = truthy_default_on("XIBE_RAG_DEDUP");
+    c.dedup_threshold = env_float("XIBE_RAG_DEDUP_THRESHOLD", 0.92f);
+    c.autocut     = truthy_default_on("XIBE_RAG_AUTOCUT");
+    c.autocut_sensitivity = env_float("XIBE_RAG_AUTOCUT_SENSITIVITY", 2.0f);
+    if (const char* f = std::getenv("XIBE_RAG_FUSION"); f && f[0]) {
         std::string fv{f};
         for (char& ch : fv) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
         // Accept only the two modes we implement; anything else keeps the
         // convex default rather than silently disabling fusion.
         if (fv == "rrf" || fv == "convex") c.fusion = fv;
     }
-    c.adaptive_fusion = truthy_default_on("AGENTTY_RAG_ADAPTIVE");
-    c.prf         = truthy_default_off("AGENTTY_RAG_PRF");
-    c.corrective  = truthy_default_off("AGENTTY_RAG_CORRECT");
-    c.graph       = truthy_default_off("AGENTTY_RAG_GRAPH");
+    c.adaptive_fusion = truthy_default_on("XIBE_RAG_ADAPTIVE");
+    c.prf         = truthy_default_off("XIBE_RAG_PRF");
+    c.corrective  = truthy_default_off("XIBE_RAG_CORRECT");
+    c.graph       = truthy_default_off("XIBE_RAG_GRAPH");
     // Generative query expansion has a measurable latency cost even when its
     // model is local. It is an explicit power-mode, not a tax on every turn.
-    c.expand      = truthy_default_off("AGENTTY_RAG_EXPAND");
-    c.hyde        = truthy_default_off("AGENTTY_RAG_HYDE");
-    if (const char* g = std::getenv("AGENTTY_RAG_GEN_MODEL"); g && g[0]) c.gen_model = g;
-    c.persist     = truthy_default_on("AGENTTY_RAG_PERSIST");
-    c.learn       = truthy_default_off("AGENTTY_RAG_LEARN");
+    c.expand      = truthy_default_off("XIBE_RAG_EXPAND");
+    c.hyde        = truthy_default_off("XIBE_RAG_HYDE");
+    if (const char* g = std::getenv("XIBE_RAG_GEN_MODEL"); g && g[0]) c.gen_model = g;
+    c.persist     = truthy_default_on("XIBE_RAG_PERSIST");
+    c.learn       = truthy_default_off("XIBE_RAG_LEARN");
     // The per-stage retrieval trace is the engine's "show your work": it powers
-    // the funnel the tool card renders, so it is ON by default. AGENTTY_RAG_TRACE=0
+    // the funnel the tool card renders, so it is ON by default. XIBE_RAG_TRACE=0
     // suppresses it (compact one-line mode header only).
-    c.trace       = truthy_default_on("AGENTTY_RAG_TRACE");
-    c.dense_weight = env_float("AGENTTY_RAG_DENSE_WEIGHT", 1.0f);
-    c.bm25_weight  = env_float("AGENTTY_RAG_BM25_WEIGHT", 1.0f);
+    c.trace       = truthy_default_on("XIBE_RAG_TRACE");
+    c.dense_weight = env_float("XIBE_RAG_DENSE_WEIGHT", 1.0f);
+    c.bm25_weight  = env_float("XIBE_RAG_BM25_WEIGHT", 1.0f);
     // Proactive / "fork" behaviour (consumed by the tools backend).
     // Pre-turn injection is an EXPLICIT opt-in: it spends model-context
     // tokens before every knowledge-shaped turn without the user asking,
@@ -744,10 +747,10 @@ Config Config::from_env() {
     // reads Model::env / m.d.persisted.rag). The
     // user turns it on via the Ctrl+K → RAG picker (persisted, which sets
     // configured=true so this env default no longer governs) or
-    // AGENTTY_RAG_PROACTIVE=1 for a one-off run.
-    c.proactive          = truthy_default_off("AGENTTY_RAG_PROACTIVE");
-    c.proactive_min_conf = static_cast<double>(env_float("AGENTTY_RAG_PROACTIVE_MIN", 0.35f));
-    c.proactive_bytes    = static_cast<int>(env_float("AGENTTY_RAG_PROACTIVE_BYTES", 6144.0f));
+    // XIBE_RAG_PROACTIVE=1 for a one-off run.
+    c.proactive          = truthy_default_off("XIBE_RAG_PROACTIVE");
+    c.proactive_min_conf = static_cast<double>(env_float("XIBE_RAG_PROACTIVE_MIN", 0.35f));
+    c.proactive_bytes    = static_cast<int>(env_float("XIBE_RAG_PROACTIVE_BYTES", 6144.0f));
     return c;
 }
 
@@ -802,7 +805,7 @@ struct Index {
     // The dense-embedder state machine. Was `ollama_probed` + `ollama_ready`:
     // two bools encoding three states, with the invariants living only in
     // comments. Now a sum type whose failure arm carries the reason string the
-    // picker and `agentty diagnostics` render.
+    // picker and `xibe diagnostics` render.
     DenseState dense{dense::Unprobed{}};
     // Freshness of the docs index: (root, fingerprint) it was built for.
     std::string indexed_root;
@@ -857,7 +860,7 @@ struct Index {
     // query expansion. It dials the embed endpoint only when that endpoint is
     // itself an Ollama, otherwise the historical localhost default.
     [[nodiscard]] static Retriever::Generator default_generator(const Config& cfg) {
-        namespace eb = ::agentty::rag::embed;
+        namespace eb = ::xibe::rag::embed;
         const bool embed_is_ollama =
             cfg.embed.backend == eb::Backend::Ollama
             || cfg.embed.backend == eb::Backend::Auto;
@@ -877,8 +880,8 @@ struct Index {
                         {"options", {{"temperature", i == 0 ? 0.0 : 0.7},
                                       {"num_predict", 160}}},
                     };
-                    ::agentty::http::Request req;
-                    req.method    = ::agentty::http::HttpMethod::Post;
+                    ::xibe::http::Request req;
+                    req.method    = ::xibe::http::HttpMethod::Post;
                     req.host      = host;
                     req.port      = port;
                     req.path      = "/api/generate";
@@ -887,10 +890,10 @@ struct Index {
                     req.body      = body.dump();
                     req.max_body_bytes = 512 * 1024;
 
-                    ::agentty::http::Timeouts to;
+                    ::xibe::http::Timeouts to;
                     to.connect = std::chrono::milliseconds(600);   // Ollama absent → fail fast
                     to.total   = std::chrono::milliseconds(4000);  // hard cap per hypothetical
-                    auto res = ::agentty::http::default_client(::agentty::IoAccess::grant()).send(req, to);
+                    auto res = ::xibe::http::default_client(::xibe::IoAccess::grant()).send(req, to);
                     if (!res || res->status != 200) break;   // Ollama down → give up
                     auto j = ::rag::plugin::Json::parse(res->body, nullptr, false);
                     if (j.is_discarded() || !j.contains("response")) continue;
@@ -911,19 +914,19 @@ struct Index {
         // a warm index (persisted, or already built) pays nothing.
         cc.split      = ::rag::util::Splitter{};
         cc.contextual = cfg.contextual;
-        std::tie(cc.query_prefix, cc.doc_prefix) = ::agentty::rag::embed::prefixes(effective_embed());
+        std::tie(cc.query_prefix, cc.doc_prefix) = ::xibe::rag::embed::prefixes(effective_embed());
         if (source_code) {
             cc.chunking = ::rag::index::CorpusConfig::Chunking::source;
             // Questions about code use words ("clipboard read"); the code
             // uses identifiers (on_clipboard_read). Index both.
-            cc.tokenize.split_identifiers = !(std::getenv("AGENTTY_RAG_SPLIT_IDENT")
-                                              && std::getenv("AGENTTY_RAG_SPLIT_IDENT")[0] == '0');
+            cc.tokenize.split_identifiers = !(std::getenv("XIBE_RAG_SPLIT_IDENT")
+                                              && std::getenv("XIBE_RAG_SPLIT_IDENT")[0] == '0');
         }
         return cc;
     }
 
-    // Compose the FULL-POWER retrieval pipeline agentty drives, per Config.
-    // This mirrors rag-cpp's own Pipeline::best() funnel, adapted to agentty's
+    // Compose the FULL-POWER retrieval pipeline xibe drives, per Config.
+    // This mirrors rag-cpp's own Pipeline::best() funnel, adapted to xibe's
     // per-stage toggles:
     //   [PRF expand] → hybrid(adaptive-convex fusion) → filter
     //   → feature-rerank → [dedup] → [MMR diversity] → [parent stitch]
@@ -983,14 +986,14 @@ struct Index {
     }
 
     ::rag::plugin::Json embedder_spec() const {
-        const auto s = ::agentty::rag::embed::spec_json(effective_embed());
+        const auto s = ::xibe::rag::embed::spec_json(effective_embed());
         return s ? ::rag::plugin::Json::parse(*s) : ::rag::plugin::Json{};
     }
 
     // The embed config as it should be DIALLED right now: the configured one,
     // with the model Auto's probe chose (if it chose another).
     std::string auto_model;
-    [[nodiscard]] ::agentty::rag::embed::EmbedConfig effective_embed() const {
+    [[nodiscard]] ::xibe::rag::embed::EmbedConfig effective_embed() const {
         auto e = cfg.embed;
         if (!auto_model.empty()) e.model = auto_model;
         return e;
@@ -1011,16 +1014,16 @@ struct Index {
     // and reprobe run it with the index UNLOCKED: holding the lock across a
     // multi-second timeout stalls every reader. apply_probe writes the
     // result, under the lock.
-    static ::agentty::rag::embed::ProbeResult
-    run_probe(const ::agentty::rag::embed::EmbedConfig& ec) {
-        namespace eb = ::agentty::rag::embed;
+    static ::xibe::rag::embed::ProbeResult
+    run_probe(const ::xibe::rag::embed::EmbedConfig& ec) {
+        namespace eb = ::xibe::rag::embed;
         if (ec.backend == eb::Backend::Disabled)
             return eb::ProbeErr{"embeddings disabled"};
         return eb::probe(ec);
     }
 
-    void apply_probe(const ::agentty::rag::embed::ProbeResult& r) {
-        namespace eb = ::agentty::rag::embed;
+    void apply_probe(const ::xibe::rag::embed::ProbeResult& r) {
+        namespace eb = ::xibe::rag::embed;
         if (const auto* ok = std::get_if<eb::ProbeOk>(&r)) {
             // The MEASURED dimension is authoritative — pin it so every
             // subsequent spec (and the identity hash) carries it.
@@ -1043,12 +1046,12 @@ struct Index {
                 docs_files.clear();
                 persist_checked_for.clear();
             }
-            ::agentty::util::dbglog("rag.embed",
+            ::xibe::util::dbglog("rag.embed",
                 "ready: " + eb::describe(effective_embed()) + " ("
                 + std::to_string(ok->dim) + "d)");
         } else {
             dense = dense::Unavailable{std::get<eb::ProbeErr>(r).why};
-            ::agentty::util::dbglog("rag.embed",
+            ::xibe::util::dbglog("rag.embed",
                 "unavailable: " + std::get<dense::Unavailable>(dense).reason
                 + "; using BM25");
         }
@@ -1062,8 +1065,8 @@ struct Index {
     // engines' embedder reads from it; Retriever fills it before each locked
     // build or search. shared_ptr<const>: the cache syncs itself, so the
     // index can hand it out of a lock body.
-    std::shared_ptr<const ::agentty::rag::VectorCache> vectors =
-        std::make_shared<const ::agentty::rag::VectorCache>();
+    std::shared_ptr<const ::xibe::rag::VectorCache> vectors =
+        std::make_shared<const ::xibe::rag::VectorCache>();
     // The real embedder for the current config, for prefetch to call. Built
     // with the engines' one; empty when dense is off.
     std::optional<::rag::dense::AnyEmbedder> real_embedder;
@@ -1073,11 +1076,11 @@ struct Index {
     bool attach_cached_embedder(::rag::Engine& eng) {
         if (!dense_ready()) return false;
         if (!real_embedder) {
-            auto e = ::agentty::rag::registries().make_embedder(embedder_spec());
+            auto e = ::xibe::rag::registries().make_embedder(embedder_spec());
             if (!e) return false;
             real_embedder = std::move(*e);
         }
-        eng.with_embedder(::rag::dense::AnyEmbedder{::agentty::rag::CachedEmbedder{*real_embedder, vectors}});
+        eng.with_embedder(::rag::dense::AnyEmbedder{::xibe::rag::CachedEmbedder{*real_embedder, vectors}});
         return true;
     }
 
@@ -1185,7 +1188,7 @@ struct Index {
     std::uint64_t mcp_fingerprint() const {
         std::uint64_t h = 1469598103934665603ull;
         if (!cfg.mcp_resources) return h;
-        for (const auto& r : ::agentty::mcp::mcp_resources()) {
+        for (const auto& r : ::xibe::mcp::mcp_resources()) {
             hash_text(h, r.uri);
             hash_text(h, r.title);
             hash_text(h, r.description);
@@ -1276,10 +1279,10 @@ struct Index {
         // Connected MCP resources are explicitly opt-in because reading them
         // may involve server I/O. Failures are isolated per resource.
         if (cfg.mcp_resources) {
-            for (const auto& r : ::agentty::mcp::mcp_resources()) {
+            for (const auto& r : ::xibe::mcp::mcp_resources()) {
                 if (warm_cancelled()) return;
                 std::string err;
-                auto text = ::agentty::mcp::mcp_read_resource(r.uri, err);
+                auto text = ::xibe::mcp::mcp_read_resource(r.uri, err);
                 if (!text || text->empty()) continue;
                 (void)engine.add("mcp://" + r.uri, std::move(*text),
                     {{"kind", "mcp"}, {"server", r.server},
@@ -1295,7 +1298,7 @@ struct Index {
         if (defer_build(engine)) return;
         auto built = engine.build();
         if (!built)
-            ::agentty::util::dbglog("rag.build", std::string(::rag::to_string(built.error().code)));
+            ::xibe::util::dbglog("rag.build", std::string(::rag::to_string(built.error().code)));
         apply_pipeline(engine);
 
         if (!skip_docs) {
@@ -1325,11 +1328,11 @@ struct Index {
     // A derived cache, so no fsync: a power cut costs a rebuild, never a torn file.
     static bool atomic_write(const fs::path& dest, const std::string& body) {
         if (dest.empty()) return false;
-        return persistence::write_atomic(::agentty::IoAccess::grant(), dest, body,
+        return persistence::write_atomic(::xibe::IoAccess::grant(), dest, body,
                                          {.durability = persistence::Durability::Atomic});
     }
 
-    // Where the persisted docs index lives (under the workspace .agentty/).
+    // Where the persisted docs index lives (under the workspace .xibe/).
     // The persisted index path carries the EMBEDDER IDENTITY. Two reasons,
     // one of them a correctness bug this fixes:
     //
@@ -1345,7 +1348,7 @@ struct Index {
     //     invalidating one — free A/B between a local model and an endpoint.
     //
     // WHERE it lives is dirs::Root::Project, not the cwd. The old
-    // `fs::current_path() / ".agentty"` meant `cd src/ && agentty` built a
+    // `fs::current_path() / ".xibe"` meant `cd src/ && xibe` built a
     // SECOND index (#61) because the path moved with the shell. The anchor
     // walks up to the project marker instead, so one checkout has one index
     // regardless of which subdirectory you launch from.
@@ -1359,7 +1362,7 @@ struct Index {
         auto dir = rag_store_dir(kDocsIndexSpec);
         if (dir.empty()) return {};
         return dir
-             / ("rag_docs." + ::agentty::rag::embed::identity_tag(effective_embed()) + ".ragdb");
+             / ("rag_docs." + ::xibe::rag::embed::identity_tag(effective_embed()) + ".ragdb");
     }
 
     fs::path ragmeta_path() {
@@ -1392,7 +1395,7 @@ struct Index {
             {"contextual", cfg.contextual},
             // Identity of the VECTOR SPACE, not the model's name. See
             // ragdb_path() for why a name is not sufficient.
-            {"embed_identity", ::agentty::rag::embed::identity(effective_embed())},
+            {"embed_identity", ::xibe::rag::embed::identity(effective_embed())},
             {"dense", dense_ready()},
         };
         atomic_write(meta, j.dump());
@@ -1430,7 +1433,7 @@ struct Index {
                 || j.value("memory_fp", std::uint64_t{}) != current_memory
                 || j.value("contextual", false) != cfg.contextual
                 || j.value("embed_identity", std::uint64_t{})
-                       != ::agentty::rag::embed::identity(effective_embed())
+                       != ::xibe::rag::embed::identity(effective_embed())
                 || j.value("dense", false) != dense_ready())
                 return false;
             auto opened = ::rag::Engine::open(db.string());
@@ -1455,7 +1458,7 @@ struct Index {
             // skips persistence), so this is the empty fingerprint. Left at 0
             // it made needs_reindex() true and every warm open rebuilt.
             mcp_gen = mcp_fingerprint();
-            ::agentty::util::dbglog("rag.persist", "opened warm index " + db.string());
+            ::xibe::util::dbglog("rag.persist", "opened warm index " + db.string());
             return true;
         } catch (...) {
             return false;
@@ -1483,9 +1486,9 @@ struct Index {
     //
     // The rag-cpp DEFAULT DirOptions is UNBOUNDED (max_files = 0) with a 4 MB
     // per-file cap and an exclude list that only knows the common VCS/package
-    // dirs. When AGENTTY_DOCS_DIR is pointed at a large repo root (a supported
+    // dirs. When XIBE_DOCS_DIR is pointed at a large repo root (a supported
     // config) the defaults walk and load the ENTIRE tree — vendored deps under
-    // _deps/, generated CMakeFiles/, build output, the .agentty cache — into
+    // _deps/, generated CMakeFiles/, build output, the .xibe cache — into
     // the HNSW dense store, whose backing vector grows to n_chunks * dim. On a
     // very large codebase that allocation is what the OS OOM-kills, and an
     // OOM-kill can't be caught by the try/catch guarding every retrieval entry
@@ -1493,11 +1496,11 @@ struct Index {
     // docs path is as bounded as the search_code path already is.
     static ::rag::loaders::DirOptions docs_dir_options() {
         ::rag::loaders::DirOptions opts;   // inherit rag-cpp include_ext
-        opts.extractors.run = ::agentty::rag::converter_runner();
+        opts.extractors.run = ::xibe::rag::converter_runner();
         opts.exclude_dirs = {
             ".git",".hg",".svn","node_modules","build","dist","out",
             "target","venv",".venv","__pycache__",".cache","_deps",
-            "CMakeFiles",".agentty","vendor","third_party"};
+            "CMakeFiles",".xibe","vendor","third_party"};
         opts.max_file_bytes = 1 * 1024 * 1024;   // 1 MB: docs, not blobs
         opts.max_files = 6000;                    // hard ceiling on corpus size
         return opts;
@@ -1572,7 +1575,7 @@ struct Index {
         auto dir = rag_store_dir(kCodeIndexSpec);
         if (dir.empty()) return {};
         return dir
-             / ("rag_code." + ::agentty::rag::embed::identity_tag(effective_embed()) + ".ragdb");
+             / ("rag_code." + ::xibe::rag::embed::identity_tag(effective_embed()) + ".ragdb");
     }
 
     fs::path code_meta_path() const {
@@ -1600,7 +1603,7 @@ struct Index {
                 || stored.empty()
                 || j.value("contextual", false) != cfg.contextual
                 || j.value("embed_identity", std::uint64_t{})
-                       != ::agentty::rag::embed::identity(effective_embed())
+                       != ::xibe::rag::embed::identity(effective_embed())
                 || j.value("dense", false) != dense_ready())
                 return false;
             auto opened = ::rag::Engine::open(db.string());
@@ -1627,7 +1630,7 @@ struct Index {
         ::rag::plugin::Json j = {
             {"version", kPersistVersion}, {"root", code_root}, {"files", code_files},
             {"contextual", cfg.contextual},
-            {"embed_identity", ::agentty::rag::embed::identity(effective_embed())},
+            {"embed_identity", ::xibe::rag::embed::identity(effective_embed())},
             {"dense", dense_ready()},
         };
         atomic_write(meta, j.dump());
@@ -1761,15 +1764,15 @@ Pass<R> finish_pass(Index& ix, R r) {
 // prefetch. Both are shared handles to things that sync themselves.
 struct EmbedHandles {
     std::optional<::rag::dense::AnyEmbedder>           embedder;
-    std::shared_ptr<const ::agentty::rag::VectorCache> cache;
+    std::shared_ptr<const ::xibe::rag::VectorCache> cache;
 };
 
-} // namespace agentty::rag
+} // namespace xibe::rag
 // AnyEmbedder is a shared, immutable handle to a backend that is safe to call
 // from any thread (rag-cpp's contract: embed() is const and reentrant), and the
 // cache syncs itself. Handing them out of the lock shares nothing writable.
-MAYA_SENDABLE(agentty::rag::EmbedHandles);
-namespace agentty::rag {
+MAYA_SENDABLE(xibe::rag::EmbedHandles);
+namespace xibe::rag {
 
 // The unlocked middle of a two-pass call (Index::defer_for): embed `texts`
 // into the cache with as many requests in flight as the backend takes. No
@@ -1783,7 +1786,7 @@ void prefetch_unlocked(const maya::unlocked& cap, maya::guarded<Index, lock_leve
     const auto t0 = std::chrono::steady_clock::now();
     auto r = h.cache->prefetch(cap, *h.embedder, texts);
     const auto st = h.cache->stats();
-    ::agentty::util::dbglog("rag.prefetch",
+    ::xibe::util::dbglog("rag.prefetch",
         std::to_string(texts.size()) + " texts in "
         + std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(
               std::chrono::steady_clock::now() - t0).count()) + " ms"
@@ -1793,7 +1796,7 @@ void prefetch_unlocked(const maya::unlocked& cap, maya::guarded<Index, lock_leve
 }
 
 // The Retriever's public API is called from tool bodies, the proactive
-// pre-turn path and the RAG settings worker -- never from inside an agentty
+// pre-turn path and the RAG settings worker -- never from inside an xibe
 // lock body (those are captureless over their own value and can't reach a
 // Retriever). Its methods are also behind a stable public interface used by
 // tests and the rag host. So each re-states "no lock held" here, the one
@@ -1854,12 +1857,12 @@ void Retriever::set_generator(Generator g) {
 
 // A shared handle on the current HyDE generator, handed into the index lock.
 // The generator is a user closure: the default one dials a local Ollama and
-// touches no agentty lock; a set_generator() one is the caller's, and was
+// touches no xibe lock; a set_generator() one is the caller's, and was
 // always called under the index lock, so this keeps that contract as is.
 struct GeneratorRef { std::shared_ptr<const GeneratorFn> fn; };
-} // namespace agentty::rag
-MAYA_SENDABLE(agentty::rag::GeneratorRef);
-namespace agentty::rag {
+} // namespace xibe::rag
+MAYA_SENDABLE(xibe::rag::GeneratorRef);
+namespace xibe::rag {
 
 namespace {
 // The body of retrieve(), run with the index locked.
@@ -1884,7 +1887,7 @@ Retrieval retrieve_locked(Index& ix, const std::string& query, int kk, bool skip
     if (!ix.wanted.empty()) return out;
     const bool any = active_engine.corpus().chunk_count() > 0;
     if (!any) {
-        out.error = "no knowledge configured. Set AGENTTY_DOCS_DIR to a "
+        out.error = "no knowledge configured. Set XIBE_DOCS_DIR to a "
                     "folder of docs, put files under ./docs, install skills, "
                     "or store memories to give search_docs something to find.";
         return out;
@@ -2031,7 +2034,7 @@ Retrieval retrieve_locked(Index& ix, const std::string& query, int kk, bool skip
     //    that has repeatedly proven useful in THIS workspace edges ahead of
     //    a near-tied one that hasn't. Neutral (×1.0) for unseen paths, so
     //    this can only refine — never invent — ranking. Off with
-    //    AGENTTY_RAG_LEARN=0.
+    //    XIBE_RAG_LEARN=0.
     bool learned = false;
     if (ix.cfg.learn) {
         auto& fb = FeedbackStore::instance();
@@ -2211,8 +2214,8 @@ Retrieval Retriever::retrieve(const std::string& query, int k, bool skip_docs) {
     // no answer", so a broken index / missing embedder / unreachable Ollama
     // reads as a model failure. Record the outcome and the pipeline that
     // produced it.
-    AGT_LOGL(Rag, out.error.empty() ? ::agentty::logx::Level::Debug
-                                    : ::agentty::logx::Level::Warn,
+    AGT_LOGL(Rag, out.error.empty() ? ::xibe::logx::Level::Debug
+                                    : ::xibe::logx::Level::Warn,
              "rag.retrieve", "k={} passages={} mode={} err={}",
              k, out.passages.size(),
              out.mode.empty() ? std::string{"-"} : out.mode,
@@ -2259,8 +2262,8 @@ std::vector<std::string> query_words(std::string_view q) {
 std::vector<::rag::SearchResult> code_rerank(const std::string& query, std::vector<::rag::SearchResult> in,
                                              std::size_t k) {
     if (in.empty()) return in;
-    // AGENTTY_RAG_CODE_RERANK=0: the engine's order as is (for A/B evals).
-    if (const char* e = std::getenv("AGENTTY_RAG_CODE_RERANK"); e && e[0] == '0') {
+    // XIBE_RAG_CODE_RERANK=0: the engine's order as is (for A/B evals).
+    if (const char* e = std::getenv("XIBE_RAG_CODE_RERANK"); e && e[0] == '0') {
         if (in.size() > k) in.resize(k);
         return in;
     }
@@ -2373,7 +2376,7 @@ Retrieval retrieve_code_locked(Index& ix, const std::string& query, int kk) {
     opts.exclude_dirs = {
         ".git",".hg",".svn","node_modules","build","dist","out",
         "target","venv",".venv","__pycache__",".cache","_deps",
-        "CMakeFiles",".agentty","vendor","third_party"};
+        "CMakeFiles",".xibe","vendor","third_party"};
     opts.max_file_bytes = 256 * 1024;
     opts.max_files = 4000;
 
@@ -2466,9 +2469,9 @@ Retrieval retrieve_code_locked(Index& ix, const std::string& query, int kk) {
     const std::size_t pool = static_cast<std::size_t>(std::max(kk * 4, 32));
     auto res = ix.code_engine.search(query, pool, {}, code_tracep);
     if (!res) { out.error = "search_code failed"; return out; }
-    // AGENTTY_RAG_DUMP_POOL=<file>: append the candidate pool as JSON lines,
+    // XIBE_RAG_DUMP_POOL=<file>: append the candidate pool as JSON lines,
     // for offline reranker experiments.
-    if (const char* dp = std::getenv("AGENTTY_RAG_DUMP_POOL"); dp && *dp) {
+    if (const char* dp = std::getenv("XIBE_RAG_DUMP_POOL"); dp && *dp) {
         auto pooled = code_rerank(query, *res, res->size());
         ::rag::plugin::Json j;
         j["q"] = query;
@@ -2476,7 +2479,7 @@ Retrieval retrieve_code_locked(Index& ix, const std::string& query, int kk) {
         for (const auto& r : pooled)
             j["c"].push_back({{"path", split_uri(r.uri).second}, {"score", r.score.value},
                               {"text", r.text}});
-        (void)persistence::append_atomic(::agentty::IoAccess::grant(), dp, j.dump() + "\n");
+        (void)persistence::append_atomic(::xibe::IoAccess::grant(), dp, j.dump() + "\n");
     }
     double top = 0.0;
     // Relevance floor + score-proportional budget (same rationale as the
@@ -2690,7 +2693,7 @@ void Retriever::apply_config(const Config& cfg) {
         // embedder changed (its probe must then run unlocked) and whether the
         // corpus shape changed.
         struct Change { bool embedder = false; bool corpus = false;
-                        ::agentty::rag::embed::EmbedConfig embed; };
+                        ::xibe::rag::embed::EmbedConfig embed; };
         const Change ch = impl_->index.with(cap, [](Index& ix, Config cfg) {
             const Config& old = ix.cfg;
             Change c;
@@ -2698,8 +2701,8 @@ void Retriever::apply_config(const Config& cfg) {
             // persisted vector is incomparable, so this is always a cold
             // rebuild (and the .ragdb path changes with the identity, so the
             // old index survives on disk for when the user switches back).
-            c.embedder = ::agentty::rag::embed::identity(old.embed)
-                      != ::agentty::rag::embed::identity(cfg.embed);
+            c.embedder = ::xibe::rag::embed::identity(old.embed)
+                      != ::xibe::rag::embed::identity(cfg.embed);
             c.corpus =
                    old.skills        != cfg.skills
                 || old.memory        != cfg.memory
@@ -2727,12 +2730,12 @@ void Retriever::apply_config(const Config& cfg) {
         // model). Holding the index across a multi-second timeout is what
         // made every reader, the UI's status row included, stall behind it.
         // Readers see Unprobed until the result lands.
-        std::optional<::agentty::rag::embed::ProbeResult> probed;
+        std::optional<::xibe::rag::embed::ProbeResult> probed;
         if (ch.embedder) probed = Index::run_probe(ch.embed);
 
         // Step 3, locked: land the probe, then reset or re-pipeline.
         impl_->index.with(cap, [](Index& ix, Change c,
-                             std::optional<::agentty::rag::embed::ProbeResult> pr) {
+                             std::optional<::xibe::rag::embed::ProbeResult> pr) {
             if (pr) ix.apply_probe(*pr);
             if (c.corpus) {
                 // Cold-start every engine; the pipeline is rebuilt from the
@@ -2781,7 +2784,7 @@ Retriever::EmbedStatus Retriever::embed_status() const {
     // to say so. The next frame picks up the real state.
     auto now = api_root([&](const maya::unlocked& cap) { return impl_->index.try_read(cap, [](const Index& ix) {
         EmbedStatus st_out;
-        st_out.describe = ::agentty::rag::embed::describe(ix.effective_embed());
+        st_out.describe = ::xibe::rag::embed::describe(ix.effective_embed());
         std::visit([&st_out](const auto& st) {
             using T = std::decay_t<decltype(st)>;
             if constexpr (std::is_same_v<T, dense::Ready>) {
@@ -2815,7 +2818,7 @@ Retriever::EmbedStatus Retriever::reprobe_embedder() {
         return ix.cfg.embed;
     });
     auto r = Index::run_probe(ec);
-    impl_->index.with(cap, [](Index& ix, ::agentty::rag::embed::ProbeResult pr) {
+    impl_->index.with(cap, [](Index& ix, ::xibe::rag::embed::ProbeResult pr) {
         ix.apply_probe(pr);
         ix.reset_embedder();
     }, std::move(r));
@@ -2830,7 +2833,7 @@ namespace feedback {
 void note_surfaced(const maya::below<maya::leaf>& cap, const std::vector<std::string>& paths) {
     if (paths.empty()) return;
     try {
-        if (truthy_default_off("AGENTTY_RAG_LEARN"))
+        if (truthy_default_off("XIBE_RAG_LEARN"))
             FeedbackStore::instance().note_surfaced(cap, paths);
     } catch (...) { /* best-effort */ }
 }
@@ -2841,13 +2844,13 @@ void note_file_opened(const maya::below<maya::leaf>& cap, const std::string& pat
     // and is dropped, so the win-rate stays attributable.
     if (path.empty()) return;
     try {
-        if (truthy_default_off("AGENTTY_RAG_LEARN"))
+        if (truthy_default_off("XIBE_RAG_LEARN"))
             FeedbackStore::instance().note_opened(cap, path);
     } catch (...) { /* best-effort */ }
 }
 } // namespace feedback
 
-// ── CLI: `agentty rag-bench <root>` ────────────────────────────────────
+// ── CLI: `xibe rag-bench <root>` ────────────────────────────────────
 // A pipeline you can't measure is a pile of vibes. rag-bench evaluates the
 // retrieval funnel ON YOUR OWN CORPUS, offline, in milliseconds — no LLM, no
 // network, fully deterministic.
@@ -2861,7 +2864,7 @@ void note_file_opened(const maya::below<maya::leaf>& cap, const std::string& pat
 //        bm25-only → hybrid+prf → +feature-rerank → +mmr
 //      and report recall@k, MRR, and nDCG@10 per rung. Because each rung adds
 //      exactly one stage, a metric that DROPS at a rung points at the stage
-//      worth tuning — and every AGENTTY_RAG_* knob can be set against numbers.
+//      worth tuning — and every XIBE_RAG_* knob can be set against numbers.
 namespace bench {
 namespace {
 
@@ -2916,7 +2919,7 @@ std::vector<std::string> distinct_terms(const std::string& text) {
 int run(const std::string& root) {
     fs::path r = resolve_docs_root(root);
     if (r.empty()) {
-        std::fprintf(stderr, "rag-bench: no docs root (pass a folder or set AGENTTY_DOCS_DIR)\n");
+        std::fprintf(stderr, "rag-bench: no docs root (pass a folder or set XIBE_DOCS_DIR)\n");
         return 2;
     }
     try {
@@ -2925,8 +2928,8 @@ int run(const std::string& root) {
         bool have_dense = false;
         // Same SSOT the adapter uses — this site used to mint its own
         // {"type":"ollama"} literal and had already drifted from it.
-        if (const auto spec = ::agentty::rag::embed::spec_json(cfg.embed);
-            spec && engine.with_embedder_spec(::rag::plugin::Json::parse(*spec), ::agentty::rag::registries())) {
+        if (const auto spec = ::xibe::rag::embed::spec_json(cfg.embed);
+            spec && engine.with_embedder_spec(::rag::plugin::Json::parse(*spec), ::xibe::rag::registries())) {
             auto probe = engine.corpus().embed_text("rag benchmark availability probe");
             have_dense = probe.has_value() && !probe->empty();
         }
@@ -2940,7 +2943,7 @@ int run(const std::string& root) {
         opts.exclude_dirs = {
             ".git",".hg",".svn","node_modules","build","dist","out",
             "target","venv",".venv","__pycache__",".cache","_deps",
-            "CMakeFiles",".agentty","vendor","third_party"};
+            "CMakeFiles",".xibe","vendor","third_party"};
         opts.max_file_bytes = 1 * 1024 * 1024;
         opts.max_files = 6000;
         auto docs = ::rag::loaders::load_directory(r, opts);
@@ -3063,14 +3066,14 @@ int run(const std::string& root) {
                     "A metric that DROPS at a rung is the stage to tune.\n",
                     queries.size(), nchunks);
 
-        // 4. TOKEN-COST measurement (opt-in via AGENTTY_RAG_MEASURE=1). Runs the
+        // 4. TOKEN-COST measurement (opt-in via XIBE_RAG_MEASURE=1). Runs the
         //    synthesized queries through the REAL Retriever::retrieve() output
         //    path — the one that applies the relevance floor, water-fill,
         //    confidence-scaled budget and extractive compression — and tallies
         //    the bytes/tokens actually injected into a model turn. Run the
         //    binary twice (levers on vs off via env) and diff to see the real
         //    saving. Token estimate: bytes/4 (Claude/GPT English heuristic).
-        if (const char* mv = std::getenv("AGENTTY_RAG_MEASURE"); mv && mv[0] == '1') {
+        if (const char* mv = std::getenv("XIBE_RAG_MEASURE"); mv && mv[0] == '1') {
             Retriever ret;
             std::size_t total_bytes = 0, total_passages = 0, empty = 0;
             std::size_t sampled = 0;
@@ -3151,7 +3154,7 @@ int eval(const std::string& eval_file, int k) {
     }
     const fs::path root = docs ? resolve_docs_root({}) : fs::current_path();
     if (root.empty()) {
-        std::fprintf(stderr, "rag-eval: no docs root (set AGENTTY_DOCS_DIR)\n");
+        std::fprintf(stderr, "rag-eval: no docs root (set XIBE_DOCS_DIR)\n");
         return 2;
     }
     Retriever ret;
@@ -3167,8 +3170,8 @@ int eval(const std::string& eval_file, int k) {
     int n = 0, hit1 = 0, hitk = 0;
     double mrr = 0;
     std::vector<std::string> misses;
-    // AGENTTY_RAG_EVAL_ALL=1 prints every case's rank and every result of a miss.
-    const char* all_env = std::getenv("AGENTTY_RAG_EVAL_ALL");
+    // XIBE_RAG_EVAL_ALL=1 prints every case's rank and every result of a miss.
+    const char* all_env = std::getenv("XIBE_RAG_EVAL_ALL");
     const std::size_t show = (all_env && all_env[0] == '1') ? SIZE_MAX : 3;
     const auto q0 = std::chrono::steady_clock::now();
     for (const auto& c : cases) {
@@ -3214,19 +3217,19 @@ int eval(const std::string& eval_file, int k) {
 }
 } // namespace bench
 
-} // namespace agentty::rag
+} // namespace xibe::rag
 
-#else  // !AGENTTY_HAS_RAGCPP  ─────────────────────────────────────────────
+#else  // !XIBE_HAS_RAGCPP  ─────────────────────────────────────────────
 
 // Retrieval unavailable on this platform (e.g. MSVC, until rag-cpp is
 // Windows-portable). Every public symbol from rag_adapter.hpp is defined here
-// as a no-op so agentty links and runs; search_docs/search_code surface a
+// as a no-op so xibe links and runs; search_docs/search_code surface a
 // clear "unavailable" message instead of crashing or returning stale data.
 
 #include <cstdio>
 #include <cstdlib>
 
-namespace agentty::rag {
+namespace xibe::rag {
 
 Config Config::from_env() {
     // A default-constructed Config is fine; nothing reads it in the no-op build,
@@ -3288,6 +3291,6 @@ int run(const std::string& /*root*/) {
 int eval(const std::string& /*eval_file*/, int /*k*/) { return run({}); }
 }  // namespace bench
 
-}  // namespace agentty::rag
+}  // namespace xibe::rag
 
-#endif  // AGENTTY_HAS_RAGCPP
+#endif  // XIBE_HAS_RAGCPP

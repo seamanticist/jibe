@@ -9,7 +9,7 @@
 // is prefix the API re-bills as cache_creation instead of cache_read. Ideal
 // is ~0 on every step (pure append). Reports the total and the worst steps
 // with the message index where the divergence starts.
-//   agentty_standalone_tests cache_churn_bench <thread.jsonl>
+//   xibe_standalone_tests cache_churn_bench <thread.jsonl>
 
 #include "agtest_cap.hpp"
 #include <algorithm>
@@ -19,10 +19,10 @@
 #include <string>
 #include <vector>
 
-#include "agentty/io/thread_log.hpp"
-#include "agentty/provider/anthropic/transport.hpp"
+#include "xibe/io/thread_log.hpp"
+#include "xibe/provider/anthropic/transport.hpp"
 
-using namespace agentty;
+using namespace xibe;
 
 int main(int argc, char** argv) {
     if (argc < 2) { std::printf("usage: cache_churn_bench <thread.jsonl>\n"); return 2; }

@@ -1,6 +1,6 @@
 # Inline scrollback rendering — current good state
 
-> **Why this file exists.** Inline-mode rendering in agentty is the one
+> **Why this file exists.** Inline-mode rendering in xibe is the one
 > subsystem where “make it work” is a multi-pin combination lock across
 > two repos. Every pin is in the right position right now: streaming
 > doesn't ghost, resume doesn't ghost, the canvas doesn't pile up
@@ -13,10 +13,10 @@
 > Pair this with [`RENDERING.md`](RENDERING.md) (the data-adapter
 > story) and `third_party/maya/docs/rendering-modes.md` (how `Mode::Inline`
 > differs from `Mode::Fullscreen`). This file is the *integration*
-> view: what agentty must do, what maya must do, and why each
+> view: what xibe must do, what maya must do, and why each
 > decision is the only one that works.
 
-Last verified: commit `agentty 6eb50c4` + submodule `maya bc70e82`.
+Last verified: commit `xibe 6eb50c4` + submodule `maya bc70e82`.
 Build: `cmake --build build -j10`.
 
 ---
@@ -78,9 +78,9 @@ the failure mode if you undo it.
 ## 1. Mode + AppLayout shape
 
 **Pin location.**
-- agentty: `maya::run<AgenttyApp>({.mode = Mode::Inline, …})` —
+- xibe: `maya::run<XibeApp>({.mode = Mode::Inline, …})` —
   set in `main.cpp`.
-- maya: `include/maya/widget/agentty/app_layout.hpp`.
+- maya: `include/maya/widget/xibe/app_layout.hpp`.
 
 **Required shape (the only correct one for inline mode):**
 
@@ -186,11 +186,11 @@ Elements with **the same** `hash_id`:
 | Live tail: before each queued-message preview       | `src/runtime/view/thread/conversation.cpp` (`build_queued_previews`) |
 
 All three call `gap_row()` — defined ONCE in
-`include/agentty/runtime/view/thread/seam.hpp` (shared by the frozen
+`include/xibe/runtime/view/thread/seam.hpp` (shared by the frozen
 builder and the live-tail builder; the pre-seam byte-identical copies
 guarded by "MUST stay identical" comments are gone) — which forwards
 to `maya::Conversation::divider()` (defined in
-`third_party/maya/include/maya/widget/agentty/conversation.hpp`). That static
+`third_party/maya/include/maya/widget/xibe/conversation.hpp`). That static
 function returns a width-aware indented `─` rule with a fixed
 `hash_id` of `"maya.conversation.divider"`.
 
@@ -311,7 +311,7 @@ For each frozen Turn:
 
 ```cpp
 maya::CacheIdBuilder kb;
-kb.add(std::string_view{"agentty.turn.assistant_run"})
+kb.add(std::string_view{"xibe.turn.assistant_run"})
   .add(static_cast<std::uint64_t>(run_end - i));
 for (std::size_t j = i; j < run_end; ++j) {
     kb.add(std::string_view{m.d.current.messages[j].id.value});
@@ -321,7 +321,7 @@ cfg.hash_id = kb.build();
 ```
 
 User / compaction-summary turns get a simpler key with just
-`"agentty.turn" + msg.id + compute_render_key()`.
+`"xibe.turn" + msg.id + compute_render_key()`.
 
 **Why.** maya's renderer holds a `thread_local ComponentCache`
 keyed by `(hash_id, width)`. The first paint of a Turn captures
@@ -352,7 +352,7 @@ hundreds of ms per frame.
 **Pin locations.** Three files cooperate:
 
 ### 6a. Model field
-`include/agentty/runtime/model.hpp` — `UI::needs_warmup_render`.
+`include/xibe/runtime/model.hpp` — `UI::needs_warmup_render`.
 Default `false`. Documented in-place.
 
 ### 6b. Setter
@@ -373,19 +373,19 @@ return {std::move(m), Cmd<Msg>::commit_scrollback_overflow()};
 const bool is_thread_load = std::visit([](const auto& x) {
     using T = std::decay_t<decltype(x)>;
     if constexpr (std::is_same_v<T, msg::ThreadListMsg>) {
-        return std::holds_alternative<::agentty::ThreadLoaded>(x);
+        return std::holds_alternative<::xibe::ThreadLoaded>(x);
     }
     return false;
 }, msg);
 if (!is_thread_load) m.ui.needs_warmup_render = false;
 ```
 
-> The `::agentty::ThreadLoaded` qualification is load-bearing — there is
+> The `::xibe::ThreadLoaded` qualification is load-bearing — there is
 > no `msg::ThreadLoaded` alias. `ThreadLoaded` lives in the
-> `::agentty` namespace and is wrapped into `msg::ThreadListMsg`.
+> `::xibe` namespace and is wrapped into `msg::ThreadListMsg`.
 
 ### 6d. Program hook
-`include/agentty/runtime/app/program.hpp`:
+`include/xibe/runtime/app/program.hpp`:
 
 ```cpp
 static bool needs_warmup(const Model& m) {
@@ -453,7 +453,7 @@ tool-heavy thread:
 With warmup: the transcript appears in one frame, no ghosting,
 sub-millisecond paint.
 
-**Measured wins** (see commit `agentty 6eb50c4` body for the
+**Measured wins** (see commit `xibe 6eb50c4` body for the
 detailed table): 6 turns × 800 lines: 80 ms → 0.57 ms; 80 turns ×
 500 lines: 687 ms → 5.69 ms.
 
@@ -506,7 +506,7 @@ creeps up over a long session. Profile with `MAYA_FRAME_PROF=1` —
 look at `rt=` (render_tree) vs total; `clear()` time is hidden but
 proportional to `canvas.height()`.
 
-### 7b. Frozen trim (agentty side)
+### 7b. Frozen trim (xibe side)
 
 **Pin location.** `src/runtime/app/update/frozen.cpp` —
 `trim_frozen_if_oversized()`.
@@ -646,8 +646,8 @@ into native scrollback by shifting `prev_cells` up.
   to the wire bypassing the renderer, or memory was clobbered).
 - The application calls `force_redraw()`.
 
-You should rarely have to think about this layer from agentty —
-the agentty-side hooks into it are `commit_scrollback_overflow()`
+You should rarely have to think about this layer from xibe —
+the xibe-side hooks into it are `commit_scrollback_overflow()`
 (wholesale swaps) and the ledger-minted `commit_scrollback(debt)`
 (pin 7b trims). Just know that if a state machine
 transition looks wrong on the wire, the bug is almost certainly
@@ -668,14 +668,14 @@ If inline scrollback rendering is broken after your changes:
 3. **Profile.** Set `MAYA_FRAME_PROF=1` (writes to
    `/tmp/maya-frame-prof-<pid>.log`). Look at `rt=` and `cf=` —
    anything over ~2 ms steady-state is suspicious. Also
-   `AGENTTY_VIEW_PROF=1` (writes to `/tmp/agentty-view-prof.log`)
+   `XIBE_VIEW_PROF=1` (writes to `/tmp/xibe-view-prof.log`)
    for frozen/live-tail sizes per `conversation_config` call. And
-   `AGENTTY_STREAM_PROF=1` (writes to `/tmp/agentty-stream-prof.log`)
+   `XIBE_STREAM_PROF=1` (writes to `/tmp/xibe-stream-prof.log`)
    for the in-flight StreamingMarkdown widget's per-frame
    `set_content+finish+build()` cost — isolates the live-tail widget
    from the timeline render; skips the settled fast-path.
-4. **Resume profile.** `AGENTTY_LOAD_PROF=1` (writes to
-   `/tmp/agentty-load-prof.log`) — surfaces `rehydrate_frozen` +
+4. **Resume profile.** `XIBE_LOAD_PROF=1` (writes to
+   `/tmp/xibe-load-prof.log`) — surfaces `rehydrate_frozen` +
    `release_to_kernel` timings on `ThreadLoaded`.
 5. **Confirm warmup is firing.** Add a `fprintf(stderr, ...)` in
    `Runtime::warmup_render` (or watch the `MAYA_FRAME_PROF` log
@@ -692,16 +692,16 @@ that pin from this doc.
 
 | Concern                                      | File                                                            |
 |----------------------------------------------|------------------------------------------------------------------|
-| Mode + outer layout                          | `third_party/maya/include/maya/widget/agentty/app_layout.hpp`                       |
+| Mode + outer layout                          | `third_party/maya/include/maya/widget/xibe/app_layout.hpp`                       |
 | Borrowed frozen prefix wiring                | `src/runtime/view/thread/conversation.cpp`                       |
 | Frozen builder + trim                        | `src/runtime/app/update/frozen.cpp`                              |
 | ScrollbackLedger + ScrollbackDebt            | `third_party/maya/include/maya/render/scrollback_ledger.hpp`                 |
-| Freeze-seam row builders (ONE definition)    | `include/agentty/runtime/view/thread/seam.hpp`                   |
-| Divider source of truth                      | `third_party/maya/include/maya/widget/agentty/conversation.hpp` (`divider_rule`)    |
-| `needs_warmup_render` field                  | `include/agentty/runtime/model.hpp`                              |
+| Freeze-seam row builders (ONE definition)    | `include/xibe/runtime/view/thread/seam.hpp`                   |
+| Divider source of truth                      | `third_party/maya/include/maya/widget/xibe/conversation.hpp` (`divider_rule`)    |
+| `needs_warmup_render` field                  | `include/xibe/runtime/model.hpp`                              |
 | `needs_warmup_render` set                    | `src/runtime/app/update/picker.cpp` (`ThreadLoaded`)             |
 | `needs_warmup_render` clear                  | `src/runtime/app/update.cpp` (top of `update`)                   |
-| Program hook                                 | `include/agentty/runtime/app/program.hpp`                        |
+| Program hook                                 | `include/xibe/runtime/app/program.hpp`                        |
 | Maya warmup consumer (run loop)              | `third_party/maya/include/maya/app/app.hpp` (`Program<P>::run`)             |
 | Maya warmup implementation                   | `third_party/maya/src/app/app.cpp` (`Runtime::warmup_render`)                |
 | Canvas shrink trigger                        | `third_party/maya/src/app/app.cpp` (`Runtime::render`, inline path)         |
@@ -715,12 +715,12 @@ that pin from this doc.
 - Widget-level layout inside individual Turns (agent timeline,
   tool body previews). See `RENDERING.md` + `UI.md`.
 - The composer's chip/cursor rendering. Owned by
-  `maya::Composer`; agentty just constructs a Config.
-- Fullscreen mode. agentty uses inline exclusively.
+  `maya::Composer`; xibe just constructs a Config.
+- Fullscreen mode. xibe uses inline exclusively.
 - Per-event `hash_id` in `AgentTimeline`. Tested + rejected as a
   net regression for typical workloads. Don't add it without
   benchmarking against the failing test
   `test_agent_timeline_per_event_hash_id_bounds_cost`.
 - Backpressure / non-blocking write residue. Handled inside maya
-  (`writer_->has_residue()` / `try_drain_residue()`). Agentty
+  (`writer_->has_residue()` / `try_drain_residue()`). Xibe
   doesn't need to think about it.

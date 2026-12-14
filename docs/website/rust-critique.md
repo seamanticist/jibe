@@ -1,6 +1,6 @@
 ---
 title: The Rust critique, answered
-description: Honest opposition research — the seven things a Rust advocate can attack in agentty's C++, ranked, with the real bug fixed, the footgun hardened, and the two structural gaps closed by primitives that exceed stock Rust.
+description: Honest opposition research — the seven things a Rust advocate can attack in xibe's C++, ranked, with the real bug fixed, the footgun hardened, and the two structural gaps closed by primitives that exceed stock Rust.
 nav_section: Advanced
 nav_order: 90
 slug: rust-critique
@@ -75,5 +75,5 @@ application logic.
 Every finding a Rust advocate can raise is now closed. The one real bug is
 fixed, the aliasing footgun is a loud abort, and the two structural gaps are
 closed with C++ primitives that **exceed** stock Rust. On the axes people move
-to Rust for, agentty does more, with the proofs in the headers and a green,
+to Rust for, xibe does more, with the proofs in the headers and a green,
 zero-warning build as evidence.

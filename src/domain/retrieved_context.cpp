@@ -1,8 +1,8 @@
-// agentty::retrieved_context - compile-time checks of the wire-format laws.
+// xibe::retrieved_context - compile-time checks of the wire-format laws.
 // Everything in the header is constexpr; this translation unit exists so the
 // checks are paid once.
 
-#include "agentty/domain/retrieved_context.hpp"
+#include "xibe/domain/retrieved_context.hpp"
 
 #include <algorithm>
 #include <array>
@@ -10,7 +10,7 @@
 #include <string_view>
 #include <vector>
 
-namespace agentty::retrieved_context {
+namespace xibe::retrieved_context {
 namespace {
 
 static_assert(valid_preamble(kPreamble));
@@ -283,4 +283,4 @@ static_assert(read_any(std::string{kOpen} + "broken").passages.empty()
               && read_any(std::string{kOpen} + "broken").headers == 0);
 
 } // namespace
-} // namespace agentty::retrieved_context
+} // namespace xibe::retrieved_context

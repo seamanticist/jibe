@@ -10,11 +10,11 @@
 
 #include "agtest.hpp"
 
-#include "agentty/provider/kimi/kimi_oauth.hpp"
-#include "agentty/provider/kimi/provider.hpp"
+#include "xibe/provider/kimi/kimi_oauth.hpp"
+#include "xibe/provider/kimi/provider.hpp"
 
-using namespace agentty;
-using namespace agentty::provider::kimi;
+using namespace xibe;
+using namespace xibe::provider::kimi;
 
 TEST_CASE("kimi token response parse + expiry") {
     constexpr std::int64_t kNow = 1'000'000'000'000;   // fixed "now" in ms

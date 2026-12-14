@@ -6,7 +6,7 @@
 // itself isn't unit-tested (it needs a real tree); we test the pure
 // filter + frecency layer that runs on every keystroke.
 
-#include "agentty/workspace/files.hpp"
+#include "xibe/workspace/files.hpp"
 
 #include <doctest/doctest.h>
 #include "agtest.hpp"
@@ -16,14 +16,14 @@
 #include <thread>
 #include <vector>
 
-using agentty::filter_files;
-using agentty::note_file_referenced;
+using xibe::filter_files;
+using xibe::note_file_referenced;
 
 TEST_CASE("filter_files: fuzzy subsequence match") {
     std::vector<std::string> files = {
         "src/runtime/app/update/composer.cpp",
         "src/workspace/files.cpp",
-        "include/agentty/workspace/files.hpp",
+        "include/xibe/workspace/files.hpp",
         "README.md",
     };
 
@@ -88,9 +88,9 @@ TEST_CASE("filter_files: frecency floats referenced files to the top") {
     }
 }
 
-#include "agentty/tool/util/fs_helpers.hpp"
-#include "agentty/workspace/symbols.hpp"
-#include "agentty/tool/util/subprocess.hpp"
+#include "xibe/tool/util/fs_helpers.hpp"
+#include "xibe/workspace/symbols.hpp"
+#include "xibe/tool/util/subprocess.hpp"
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
@@ -105,10 +105,10 @@ TEST_CASE("filter_files: git-dirty files lead the working set") {
     namespace fs = std::filesystem;
     auto nonce = std::chrono::steady_clock::now().time_since_epoch().count();
     fs::path repo = fs::temp_directory_path() /
-                    ("agentty_gitrank_" + std::to_string(nonce));
+                    ("xibe_gitrank_" + std::to_string(nonce));
     fs::create_directories(repo);
     auto sh = [&](const std::string& c) {
-        (void)agentty::tools::util::run_command_s(
+        (void)xibe::tools::util::run_command_s(
             "cd " + repo.string() + " && " + c, 8192, std::chrono::seconds{15});
     };
     auto write = [&](const std::string& rel, const std::string& body) {
@@ -127,10 +127,10 @@ TEST_CASE("filter_files: git-dirty files lead the working set") {
     // synchronously (refresh_git_signals reads git status against the
     // current project root — deterministic, no prewarm-ordering race).
     auto prev = fs::current_path();
-    const auto prev_ws = agentty::tools::util::project_root();
+    const auto prev_ws = xibe::tools::util::project_root();
     fs::current_path(repo);
-    agentty::tools::util::set_workspace_root(::agentty::IoAccess::grant(), repo);
-    agentty::refresh_git_signals();
+    xibe::tools::util::set_workspace_root(::xibe::IoAccess::grant(), repo);
+    xibe::refresh_git_signals();
 
     std::vector<std::string> files = {
         "clean_a.cpp", "clean_b.cpp", "hot.cpp",
@@ -140,22 +140,22 @@ TEST_CASE("filter_files: git-dirty files lead the working set") {
     // hot.cpp is the only modified file → it must lead, ahead of the
     // alphabetically-earlier clean_a/clean_b.
     CHECK(files[m[0]] == "hot.cpp");
-    CHECK(agentty::file_git_tag("hot.cpp") == agentty::GitTag::Modified);
+    CHECK(xibe::file_git_tag("hot.cpp") == xibe::GitTag::Modified);
 
     // Restore BOTH cwd and the workspace root before deleting the fixture —
     // see the sibling test below for why leaving a deleted path in
     // project_root() breaks a LATER test's bwrap sandbox rather than this one.
     fs::current_path(prev);
-    agentty::tools::util::set_workspace_root(::agentty::IoAccess::grant(), prev_ws);
+    xibe::tools::util::set_workspace_root(::xibe::IoAccess::grant(), prev_ws);
     std::error_code ec;
     fs::remove_all(repo, ec);
 }
 
 TEST_CASE("symbol matcher: one declaration per language, comments skipped") {
-    using agentty::symbol_on_line;
+    using xibe::symbol_on_line;
     CHECK(symbol_on_line("class Foo {") == "Foo");
     CHECK(symbol_on_line("  enum class Color : int {") == "Color");
-    CHECK(symbol_on_line("namespace agentty {") == "agentty");
+    CHECK(symbol_on_line("namespace xibe {") == "xibe");
     CHECK(symbol_on_line("typedef unsigned long u64;") == "u64");
     CHECK(symbol_on_line("static int helper(int a, int b) {") == "helper");
     CHECK(symbol_on_line("std::string name() const") == "");    // tail isn't `{` or EOL
@@ -175,7 +175,7 @@ TEST_CASE("prewarm walk bails promptly when cancelled") {
     // A directory with enough files that an uncancelled full scan is
     // measurable, so a prompt return proves the cancel actually short-circuits.
     auto root = fs::temp_directory_path() /
-        ("agentty_prewarm_cancel_" + std::to_string(
+        ("xibe_prewarm_cancel_" + std::to_string(
             std::chrono::steady_clock::now().time_since_epoch().count()));
     fs::create_directories(root);
     for (int i = 0; i < 3000; ++i) {
@@ -183,9 +183,9 @@ TEST_CASE("prewarm walk bails promptly when cancelled") {
             << "int f" << i << "(){return " << i << ";}\n";
     }
     auto prev = fs::current_path();
-    const auto prev_ws = agentty::tools::util::project_root();
+    const auto prev_ws = xibe::tools::util::project_root();
     fs::current_path(root);
-    agentty::tools::util::set_workspace_root(::agentty::IoAccess::grant(), root);
+    xibe::tools::util::set_workspace_root(::xibe::IoAccess::grant(), root);
 
     // Stop BEFORE kicking the walk: the loop's first check sees it and bails
     // almost immediately. It must not scan all 3000 files.
@@ -193,8 +193,8 @@ TEST_CASE("prewarm walk bails promptly when cancelled") {
     stop.request_stop();
 
     const auto t0 = std::chrono::steady_clock::now();
-    agentty::prewarm_workspace_files(stop.get_token());
-    agentty::prewarm_workspace_symbols(agtest::cap(), stop.get_token());
+    xibe::prewarm_workspace_files(stop.get_token());
+    xibe::prewarm_workspace_symbols(agtest::cap(), stop.get_token());
     const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
         std::chrono::steady_clock::now() - t0).count();
     CHECK(ms < 1000);   // generous; a full 3000-file scan is far slower
@@ -205,11 +205,11 @@ TEST_CASE("prewarm walk bails promptly when cancelled") {
     // test used to leave `project_root()` pointing at a directory it then
     // deleted. Any later test that builds a sandbox from the workspace root
     // (hooks_gate, via bwrap's bind mounts) then failed with
-    // "bwrap: Can't find source path /tmp/agentty_prewarm_cancel_...",
+    // "bwrap: Can't find source path /tmp/xibe_prewarm_cancel_...",
     // but ONLY when run in-suite after this one — which is why it passed in
     // isolation and looked like an unrelated flake.
     fs::current_path(prev);
-    agentty::tools::util::set_workspace_root(::agentty::IoAccess::grant(), prev_ws);
+    xibe::tools::util::set_workspace_root(::xibe::IoAccess::grant(), prev_ws);
     std::error_code ec;
     fs::remove_all(root, ec);
 }

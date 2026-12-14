@@ -9,19 +9,19 @@
 // ONE arm used to do — which is why a cold-opened picker that was arrowed
 // rather than typed into stayed on "indexing…" forever).
 
-#include "agentty/runtime/app/update/internal.hpp"
-#include "agentty/runtime/app/update.hpp"
+#include "xibe/runtime/app/update/internal.hpp"
+#include "xibe/runtime/app/update.hpp"
 
 #include <utility>
 
 #include <maya/core/overload.hpp>
 
-#include "agentty/runtime/composer_attachment.hpp"
-#include "agentty/runtime/panel/symbol.hpp"
+#include "xibe/runtime/composer_attachment.hpp"
+#include "xibe/runtime/panel/symbol.hpp"
 
-namespace pn = agentty::ui::panel;
+namespace pn = xibe::ui::panel;
 
-namespace agentty::app::detail {
+namespace xibe::app::detail {
 
 using maya::overload;
 
@@ -77,4 +77,4 @@ Cmd symbol_update(Model& m, msg::SymbolMsg sm) {
     }, sm);
 }
 
-} // namespace agentty::app::detail
+} // namespace xibe::app::detail

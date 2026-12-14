@@ -10,14 +10,14 @@
 
 #include "agtest.hpp"
 
-#include "agentty/domain/session.hpp"
-#include "agentty/runtime/compact_label.hpp"
+#include "xibe/domain/session.hpp"
+#include "xibe/runtime/compact_label.hpp"
 
 #include <cassert>
 #include <string>
 
-using agentty::CompactAt;
-using agentty::StreamState;
+using xibe::CompactAt;
+using xibe::StreamState;
 
 namespace {
 
@@ -66,8 +66,8 @@ TEST_CASE("compaction threshold") {
 
     // ── the Settings label names where it fires on THIS window ───────────
     {
-        using agentty::compact_at_status;
-        using agentty::token_count_short;
+        using xibe::compact_at_status;
+        using xibe::token_count_short;
         assert(token_count_short(128000) == "128k");
         assert(token_count_short(32768) == "32k");
         assert(token_count_short(1000000) == "1M");

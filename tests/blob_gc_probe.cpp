@@ -1,10 +1,10 @@
 // blob_gc_probe — run the sweep over a real threads directory.
 //
 // The unit tests use synthetic stores. This runs the same code over an
-// actual ~/.agentty/threads, where the reference shapes are whatever
+// actual ~/.xibe/threads, where the reference shapes are whatever
 // three years of format evolution produced.
 //
-//   ./build/agentty_standalone_tests blob_gc_probe <threads-dir> [--apply]
+//   ./build/xibe_standalone_tests blob_gc_probe <threads-dir> [--apply]
 //
 // DRY RUN BY DEFAULT. It reports what would be reclaimed and touches
 // nothing; --apply is required to delete. That asymmetry is deliberate —
@@ -12,14 +12,14 @@
 //
 // No argument = no-op pass, so it costs nothing in CI.
 
-#include <agentty/io/blob_gc.hpp>
+#include <xibe/io/blob_gc.hpp>
 
 #include <cstdio>
 #include <filesystem>
 #include <string>
 
 namespace fs = std::filesystem;
-using namespace agentty;
+using namespace xibe;
 
 int main(int argc, char** argv) {
     fs::path dir;

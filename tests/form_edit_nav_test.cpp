@@ -14,18 +14,18 @@
 #include <maya/core/render_context.hpp>
 #include <maya/element/builder.hpp>
 
-#include "agentty/runtime/app/deps.hpp"
-#include "agentty/runtime/app/update.hpp"
-#include "agentty/runtime/panel/form_keys.hpp"
-#include "agentty/runtime/panel/smart_form.hpp"
-#include "agentty/runtime/view/view.hpp"
-#include "agentty/runtime/panel/rag.hpp"
-#include "agentty/store/store.hpp"
+#include "xibe/runtime/app/deps.hpp"
+#include "xibe/runtime/app/update.hpp"
+#include "xibe/runtime/panel/form_keys.hpp"
+#include "xibe/runtime/panel/smart_form.hpp"
+#include "xibe/runtime/view/view.hpp"
+#include "xibe/runtime/panel/rag.hpp"
+#include "xibe/store/store.hpp"
 
-using namespace agentty;
-namespace pn = agentty::ui::panel;
+using namespace xibe;
+namespace pn = xibe::ui::panel;
 
-static agentty::store::Settings g_settings;
+static xibe::store::Settings g_settings;
 
 static Model step(Model m, Msg msg, const char* what) {
     std::fprintf(stderr, "[step] %s\n", what);
@@ -59,7 +59,7 @@ int main() {
         .load_threads   = [] { return std::vector<Thread>{}; },
         .load_thread    = [](const ThreadId&) { return std::optional<Thread>{}; },
         .load_settings  = [] { return g_settings; },
-        .save_settings  = [](const agentty::store::Settings& s) { g_settings = s; },
+        .save_settings  = [](const xibe::store::Settings& s) { g_settings = s; },
         .new_thread_id  = [] { return ThreadId{"t-repro"}; },
         .title_from     = [](std::string_view t) { return std::string{t}; },
         .auth           = {},
@@ -209,11 +209,11 @@ int main() {
         auto tr = [&](maya::KeyEvent ev) {
             return form::keys::translate(snap_editing, snap_choosing, ev);
         };
-        auto text_of = [](const agentty::form::Field* fld) -> std::string {
+        auto text_of = [](const xibe::form::Field* fld) -> std::string {
             if (!fld) return {};
-            if (const auto* t = std::get_if<agentty::form::field::Text>(&fld->value))
+            if (const auto* t = std::get_if<xibe::form::field::Text>(&fld->value))
                 return t->value;
-            if (const auto* p = std::get_if<agentty::form::field::Path>(&fld->value))
+            if (const auto* p = std::get_if<xibe::form::field::Path>(&fld->value))
                 return p->value;
             return {};
         };
@@ -334,7 +334,7 @@ int main() {
             }
         }
         const auto gen_at_launch = ++r->embed.probe_gen;   // simulate launch
-        r->embed.probe = agentty::rag_settings::EmbedForm::Testing{};
+        r->embed.probe = xibe::rag_settings::EmbedForm::Testing{};
         // The user edits a field → invalidate_probe bumps the generation.
         if (auto enter = form::keys::translate(r->embed.form, maya::KeyEvent{K::Enter}))
             m = step(std::move(m), Msg{RagEmbedKey{*enter}}, "probe race: edit");
@@ -345,19 +345,19 @@ int main() {
                  Msg{RagEmbedTestDone{true, 768, 42, "", gen_at_launch}},
                  "probe race: stale done");
         r = m.ui.panel.get<pn::Rag>();
-        if (std::holds_alternative<agentty::rag_settings::EmbedForm::Ok>(r->embed.probe)) {
+        if (std::holds_alternative<xibe::rag_settings::EmbedForm::Ok>(r->embed.probe)) {
             std::fprintf(stderr,
                          "FAIL: stale probe completion verified an edited config\n");
             return 1;
         }
         // And a CURRENT-generation completion still lands.
         const auto gen_now = ++r->embed.probe_gen;
-        r->embed.probe = agentty::rag_settings::EmbedForm::Testing{};
+        r->embed.probe = xibe::rag_settings::EmbedForm::Testing{};
         m = step(std::move(m),
                  Msg{RagEmbedTestDone{true, 768, 42, "", gen_now}},
                  "probe race: fresh done");
         r = m.ui.panel.get<pn::Rag>();
-        if (!std::holds_alternative<agentty::rag_settings::EmbedForm::Ok>(r->embed.probe)) {
+        if (!std::holds_alternative<xibe::rag_settings::EmbedForm::Ok>(r->embed.probe)) {
             std::fprintf(stderr, "FAIL: fresh probe completion was dropped\n");
             return 1;
         }

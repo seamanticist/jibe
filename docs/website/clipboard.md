@@ -1,24 +1,24 @@
 ---
 title: Clipboard & Images
-description: Paste text, screenshots and copied files into agentty with Ctrl+V, locally and over ssh. Every route, every setting, and what to do when one fails.
+description: Paste text, screenshots and copied files into xibe with Ctrl+V, locally and over ssh. Every route, every setting, and what to do when one fails.
 nav_section: User Manual
 nav_order: 25
 slug: clipboard
 ---
 
-This page covers pasting into agentty. To paste a screenshot or other image,
+This page covers pasting into xibe. To paste a screenshot or other image,
 copy it and press [[Ctrl+V]] in the composer. If your terminal keeps Ctrl+V for
 its own paste (Windows Terminal does), press [[Alt+V]].
 
 **Working over ssh?** Run this once on the machine you type on, then reconnect:
 
 ```bash
-agentty paste setup
+xibe paste setup
 ```
 
 After that, Ctrl+V on the server reads your laptop's clipboard, images
 included. Details are in [Your laptop, over ssh](#2-your-laptop-over-ssh). If a
-paste fails, run `agentty paste doctor` (see [Troubleshooting](#troubleshooting)).
+paste fails, run `xibe paste doctor` (see [Troubleshooting](#troubleshooting)).
 
 What lands depends on what you copied:
 
@@ -33,14 +33,14 @@ Images larger than 8000 px on a side are attached but flagged: the provider
 would refuse them, so resize first.
 
 The reader is [richpaste](https://github.com/agentty-org/richpaste), built into
-agentty. It speaks to the display server itself, so nothing is installed: no
-`wl-paste`, `xclip` or `pngpaste`. `agentty paste …` is the same reader on the
+xibe. It speaks to the display server itself, so nothing is installed: no
+`wl-paste`, `xclip` or `pngpaste`. `xibe paste …` is the same reader on the
 command line.
 
 ## How a paste finds your clipboard
 
 The rest of this page is reference. Ctrl+V only needs the terminal for the
-keypress; agentty fetches the clipboard by the best route it can find. Routes
+keypress; xibe fetches the clipboard by the best route it can find. Routes
 that need no setup come first, and routes that carry images come before
 text-only ones. If a route has nothing, the next one is tried:
 
@@ -50,8 +50,8 @@ text-only ones. If a route has nothing, the next one is tried:
 | Over ssh | 1. your laptop, through the ssh agent (if set up) · 2. the terminal · 3. the server's clipboard, only if you turn it on |
 | Over ssh, inside tmux | 1. the ssh agent (if set up) · 2. kitty, asked directly (images and text) · 3. tmux's own clipboard read (text) |
 
-The ssh agent is only tried if `agentty paste setup` left a forward behind;
-when there isn't one it costs nothing. Inside tmux, agentty asks tmux which
+The ssh agent is only tried if `xibe paste setup` left a forward behind;
+when there isn't one it costs nothing. Inside tmux, xibe asks tmux which
 terminal you're in: kitty is asked directly because it can send images, and
 any other terminal's text comes through tmux's own read, which is exact and
 has no size limit. A terminal that stays quiet hands over to the next route in
@@ -61,10 +61,10 @@ Each route can be turned off, see [Settings](#settings). Over ssh the
 server's own clipboard is skipped by default: it isn't the one you copied
 into, and pasting it gives stale text without saying so.
 
-`agentty paste doctor` shows the order it would use where you are, and what
+`xibe paste doctor` shows the order it would use where you are, and what
 each route said.
 
-agentty decides "over ssh" by asking tmux for the pane's `SSH_CONNECTION` when
+xibe decides "over ssh" by asking tmux for the pane's `SSH_CONNECTION` when
 you are in tmux (a pane keeps stale variables), else by `SSH_CONNECTION` /
 `SSH_TTY`.
 
@@ -91,7 +91,7 @@ image (PNG before JPEG, then WebP, GIF, AVIF, BMP, TIFF), then text.
 Run this **once, on the machine you type on**:
 
 ```bash
-agentty paste setup
+xibe paste setup
 ```
 
 It does two things:
@@ -101,13 +101,13 @@ It does two things:
 
    ```sshconfig
    # richpaste: forward your clipboard to every ssh session
-   Match !host github.com,gitlab.com,bitbucket.org,ssh.dev.azure.com exec "\"/path/to/agentty\" paste ssh-hook"
-     Include "~/.agentty/paste/ssh/forward.conf"
+   Match !host github.com,gitlab.com,bitbucket.org,ssh.dev.azure.com exec "\"/path/to/xibe\" paste ssh-hook"
+     Include "~/.xibe/paste/ssh/forward.conf"
    # richpaste end
    ```
 
-2. Starts the clipboard agent (`agentty paste agent`) in the background. It
-   listens on `~/.agentty/paste/agent.sock` (Windows: loopback TCP, see below).
+2. Starts the clipboard agent (`xibe paste agent`) in the background. It
+   listens on `~/.xibe/paste/agent.sock` (Windows: loopback TCP, see below).
 
 From then on, each `ssh` you start runs the hook. The hook restarts the agent
 if it died and writes a fresh `RemoteForward` line, so the session carries a
@@ -115,8 +115,8 @@ socket from the server back to your laptop:
 
 ```
 laptop                                      server
-agentty paste agent  <── ssh forward ──  /tmp/richpaste-<you>-<random>.sock
-reads your clipboard                         agentty asks it on Ctrl+V
+xibe paste agent  <── ssh forward ──  /tmp/richpaste-<you>-<random>.sock
+reads your clipboard                         xibe asks it on Ctrl+V
 ```
 
 On Ctrl+V the server lists `/tmp/richpaste-<you>-*.sock`, keeps the ones you
@@ -127,17 +127,17 @@ itself.
 
 - **Reconnect** any session that was open before `setup`: the forward is added
   when ssh connects.
-- **The server** only needs agentty, which it has if you run agentty there.
+- **The server** only needs xibe, which it has if you run xibe there.
 - **Git hosts** (github.com, gitlab.com, bitbucket.org, ssh.dev.azure.com) are
   skipped, so git over ssh never gets a forward.
 - **Several hops** work: an agent on a middle machine passes the request on,
   up to 8 machines, which also catches a forwarding loop.
-- **Run `setup` again** after moving the agentty binary. It updates the block
+- **Run `setup` again** after moving the xibe binary. It updates the block
   in place, or replaces an older `richpaste` block.
 - **Windows laptops** work with the built-in OpenSSH (`ssh.exe`). There the
   agent listens on `127.0.0.1:47233` (or any free port) and only answers your
   own Windows user, or a client holding the random token in
-  `%USERPROFILE%\.agentty\paste\agent.tcp`.
+  `%USERPROFILE%\.xibe\paste\agent.tcp`.
 
 To undo it, delete the block from `~/.ssh/config`.
 
@@ -151,7 +151,7 @@ route off with `paste.forwards`.
 
 ### 3. The terminal
 
-agentty asks the terminal itself. The terminal runs on your laptop, so this
+xibe asks the terminal itself. The terminal runs on your laptop, so this
 works over ssh with nothing installed:
 
 | Terminal | What it can send |
@@ -160,10 +160,10 @@ works over ssh with nothing installed:
 | iTerm2, WezTerm, Ghostty, foot, xterm | text (OSC 52), if clipboard reads are allowed |
 | Terminal.app, Windows Terminal, VS Code | nothing; use the agent, or [images as text](#4-images-as-text) |
 
-agentty first asks whether the terminal supports OSC 5522, and uses OSC 52
+xibe first asks whether the terminal supports OSC 5522, and uses OSC 52
 otherwise. Each query is followed by a DA1 request that every terminal
 answers, so a terminal that ignores the clipboard query costs one round trip,
-not a timeout. If no answer comes, agentty tells you why (mosh, tmux settings,
+not a timeout. If no answer comes, xibe tells you why (mosh, tmux settings,
 a terminal that refused) in a toast.
 
 **kitty** asks before a program may read the clipboard. Allow it in
@@ -174,7 +174,7 @@ clipboard_control write-clipboard write-primary read-clipboard read-primary
 ```
 
 **Inside tmux**, the request has to pass through to the outer terminal:
-agentty turns on `allow-passthrough` for its own pane when it asks (only that
+xibe turns on `allow-passthrough` for its own pane when it asks (only that
 pane, so your other panes keep tmux's default). For text it has tmux fetch
 the outer terminal's clipboard itself (`tmux refresh-client -l`), which needs:
 
@@ -189,18 +189,18 @@ If a terminal reports the wrong thing, force a mode with
 
 Some terminals never hand the clipboard to programs (Terminal.app over ssh,
 Windows Terminal), and sometimes you can't run the agent. Then turn the image
-into one line of text **on the laptop** and paste that like any text; agentty
+into one line of text **on the laptop** and paste that like any text; xibe
 turns it back into the image or file.
 
 Three ways to make the line, none needing an install:
 
-- **macOS hotkey.** `agentty paste howto` prints a Shortcuts "Run Shell
+- **macOS hotkey.** `xibe paste howto` prints a Shortcuts "Run Shell
   Script" to bind to [[Ctrl+Cmd+V]]. It encodes the clipboard, presses Cmd+V
   for you, and puts your clipboard back. Built-in tools only (`osascript`,
   `base64`, `shasum`, `pbcopy`).
-- **Windows.** A PowerShell one-liner, also from `agentty paste howto`. Run
+- **Windows.** A PowerShell one-liner, also from `xibe paste howto`. Run
   it after copying, then paste with [[Ctrl+Shift+V]].
-- **Any browser.** Open **[agentty.org/paste](https://agentty.org/paste)**,
+- **Any browser.** Open **[xibe.ai/paste](https://xibe.ai/paste)**,
   paste or drop the image or file there, and it copies the line for you. It
   runs entirely in the page, and the page can't upload anything: its
   Content-Security-Policy blocks every network request (`connect-src 'none'`)
@@ -210,7 +210,7 @@ Three ways to make the line, none needing an install:
   most 1600 px on a side (about what a model sees) and saved as whichever of
   PNG, WebP or JPEG is smallest, so a 3 MB retina screenshot becomes a line of
   around 150 KB that crosses ssh in a moment. A copied file is sent as is.
-  Offline copy: `agentty paste page > paste.html`.
+  Offline copy: `xibe paste page > paste.html`.
 
 The line looks like this:
 
@@ -230,7 +230,7 @@ with `paste.decode_text`.
 
 A copied text file up to 256 KB that is valid UTF-8 goes into the message as
 its text, under a `// file: <name>` line. Anything else (binary files, bigger
-files) is saved to `~/.agentty/paste/pasted` and its path is typed into the
+files) is saved to `~/.xibe/paste/pasted` and its path is typed into the
 box, where you and the model can see it.
 
 Saved files are named by content: `<sha256 prefix>-<name>` for files,
@@ -244,8 +244,8 @@ the folder.
 ## Settings
 
 Settings → **Paste** (`/settings`, then *Paste*) holds every switch. The same
-rows are in `settings.json` under `"paste"`, `agentty paste config` edits them
-from a shell, and each takes an `AGENTTY_PASTE_*` variable that wins for one
+rows are in `settings.json` under `"paste"`, `xibe paste config` edits them
+from a shell, and each takes an `XIBE_PASTE_*` variable that wins for one
 run. A change applies to the next paste.
 
 | Key | Default | Meaning |
@@ -257,18 +257,18 @@ run. A change applies to the next paste.
 | `decode_text` | on | Turn `richpaste:1:` lines back into the image or file. |
 | `max_mb` | 32 | Largest paste read (1–1024 MB). |
 | `inline_kb` | 256 | A text file up to this size pastes as its text (0–4096; 0 always saves). |
-| `save_dir` | (empty) | Where pasted files go; empty means `~/.agentty/paste/pasted`. |
+| `save_dir` | (empty) | Where pasted files go; empty means `~/.xibe/paste/pasted`. |
 | `socket` | (empty) | Ask only this agent socket (a relay, a test). |
 
 From a shell:
 
 ```bash
-agentty paste config                    # every key, its value, and where it comes from
-agentty paste config set max_mb 64
-agentty paste config set terminal off
-agentty paste config get inline_kb
-agentty paste config reset all
-AGENTTY_PASTE_DISPLAY=0 agentty         # one run, not saved
+xibe paste config                    # every key, its value, and where it comes from
+xibe paste config set max_mb 64
+xibe paste config set terminal off
+xibe paste config get inline_kb
+xibe paste config reset all
+XIBE_PASTE_DISPLAY=0 xibe         # one run, not saved
 ```
 
 The variable names are in [Configuration → Paste](/docs/configuration#paste).
@@ -276,15 +276,15 @@ A row set by a variable shows locked in the pane and names it.
 
 ## airgap
 
-[`agentty airgap`](/docs/airgap) runs agentty on a remote host over ssh. If you
-ran `agentty paste setup` on the laptop, its sessions carry the clipboard like
+[`xibe airgap`](/docs/airgap) runs xibe on a remote host over ssh. If you
+ran `xibe paste setup` on the laptop, its sessions carry the clipboard like
 any other ssh. Otherwise add `--clipboard-relay` for that session: it starts
 the agent here and adds one forward, with nothing installed on the remote and
 no sshd needed on the laptop.
 
 ## Copying out
 
-Copying from agentty (a code block, an auth URL) goes the other way. agentty
+Copying from xibe (a code block, an auth URL) goes the other way. xibe
 writes it with the platform tool (`pbcopy`; `wl-copy`, `xclip` or `xsel` on
 Linux) or the Win32 clipboard on Windows, and also sends OSC 52 so the copy
 reaches your laptop's clipboard through ssh and tmux.
@@ -292,30 +292,30 @@ reaches your laptop's clipboard through ssh and tmux.
 ## Commands
 
 ```run
-agentty paste help
+xibe paste help
 ```
 
 | Command | What it does |
 |---------|--------------|
-| `agentty paste [-o DIR]` | Print text, or save images and files and print their paths. |
-| `agentty paste doctor` | Settings in effect, the agent, display, ssh and forwards, and what a paste returns now. |
-| `agentty paste setup` | The ssh hook and the agent. Once, on the machine you type on. |
-| `agentty paste agent` | Run the agent in the foreground. |
-| `agentty paste config [get\|set\|reset]` | The paste settings. |
-| `agentty paste howto` | The macOS and Windows images-as-text snippets. |
-| `agentty paste page` | The images-as-text web page, as a file. |
-| `agentty paste encode FILE` | `FILE` as one `richpaste:1:` line. |
-| `agentty paste decode [DIR]` | Turn such lines on stdin back into files. |
+| `xibe paste [-o DIR]` | Print text, or save images and files and print their paths. |
+| `xibe paste doctor` | Settings in effect, the agent, display, ssh and forwards, and what a paste returns now. |
+| `xibe paste setup` | The ssh hook and the agent. Once, on the machine you type on. |
+| `xibe paste agent` | Run the agent in the foreground. |
+| `xibe paste config [get\|set\|reset]` | The paste settings. |
+| `xibe paste howto` | The macOS and Windows images-as-text snippets. |
+| `xibe paste page` | The images-as-text web page, as a file. |
+| `xibe paste encode FILE` | `FILE` as one `richpaste:1:` line. |
+| `xibe paste decode [DIR]` | Turn such lines on stdin back into files. |
 
 ## Troubleshooting
 
-Start with `agentty paste doctor`, **in the same pane** where Ctrl+V failed:
+Start with `xibe paste doctor`, **in the same pane** where Ctrl+V failed:
 
 ```
 settings       forwards=on display=on server_display=off terminal=auto max=32.0 MB
-state dir      /home/you/.agentty/paste
-saves to       /home/you/.agentty/paste/pasted
-agent          /home/you/.agentty/paste/agent.sock  (not running)
+state dir      /home/you/.xibe/paste
+saves to       /home/you/.xibe/paste/pasted
+agent          /home/you/.xibe/paste/agent.sock  (not running)
 display env    WAYLAND_DISPLAY=- DISPLAY=-
 ssh session    SSH_CONNECTION=10.0.0.5 51234 10.0.0.9 22  TMUX=yes
 forwards       1 found
@@ -326,14 +326,14 @@ paste          ok via ssh richpaste-you-3b14276c8b2ecf09.sock
 
 | Symptom | Fix |
 |---------|-----|
-| "can't reach the clipboard on the machine you're typing on" | `agentty paste setup` on the laptop, then reconnect. |
+| "can't reach the clipboard on the machine you're typing on" | `xibe paste setup` on the laptop, then reconnect. |
 | `forwards 0 found` after setup | The session predates setup: reconnect. Or the host is a git host, or your `Match` line excludes it. |
 | A forward shows `(dead)` | That ssh connection closed. The next paste removes it; reconnect if none are live. |
 | An image comes in as text | The terminal answered with OSC 52, which is text only. Use the agent, kitty, or images as text. |
 | "your terminal refused the image read" | kitty: add `read-clipboard` to `clipboard_control` on the laptop, restart kitty. |
 | Works outside tmux, not inside | `tmux set -g allow-passthrough on`. |
 | mosh | mosh drops clipboard replies and can't forward sockets. Use plain ssh for paste. |
-| A route never runs | Check Settings → Paste, and `agentty paste config` for an `env` source. |
+| A route never runs | Check Settings → Paste, and `xibe paste config` for an `env` source. |
 | Ctrl+V does nothing at all | The terminal kept the key. Use [[Alt+V]]. |
 | A pasted `richpaste:1:` line is refused | It was cut short or changed on the way. Copy it again; if the clipboard is small, paste a smaller file. |
 
@@ -342,8 +342,8 @@ for the `clipboard.read` and `paste.` lines; they name the route taken and why
 others gave up:
 
 ```bash
-AGENTTY_LOG=ui=info agentty
-grep 'clipboard\.\|paste\.' ~/.agentty/logs/agentty.log
+XIBE_LOG=ui=info xibe
+grep 'clipboard\.\|paste\.' ~/.xibe/logs/xibe.log
 ```
 
-The agent writes its own log to `~/.agentty/paste/agent.log`.
+The agent writes its own log to `~/.xibe/paste/agent.log`.

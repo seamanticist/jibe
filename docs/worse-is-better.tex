@@ -54,7 +54,7 @@
 \definecolor{slate}{HTML}{3C5A6E}     % slate counter-accent (MIT)
 \definecolor{slatesoft}{HTML}{E1E7EB}
 \definecolor{brass}{HTML}{9C7A32}     % brass hairline
-\definecolor{sage}{HTML}{4A6152}      % agentty green
+\definecolor{sage}{HTML}{4A6152}      % xibe green
 \definecolor{sagesoft}{HTML}{E4EBE4}
 \definecolor{faint}{HTML}{8B8578}     % muted caption grey
 \definecolor{hair}{HTML}{CFC7B4}
@@ -126,7 +126,7 @@
 }
 \newenvironment{keybox}[1][The idea]{\begin{sidebox}[#1]{terra}}{\end{sidebox}}
 \newenvironment{counterbox}[1][Counterpoint]{\begin{sidebox}[\faBalanceScale\ \ #1]{slate}}{\end{sidebox}}
-\newenvironment{agentbox}[1][In agentty]{\begin{sidebox}[\faTerminal\ \ #1]{sage}}{\end{sidebox}}
+\newenvironment{agentbox}[1][In xibe]{\begin{sidebox}[\faTerminal\ \ #1]{sage}}{\end{sidebox}}
 \newenvironment{mythbox}[1][But wait]{\begin{sidebox}[\faQuestionCircle\ \ #1]{brass}}{\end{sidebox}}
 
 % "case file" framed box for the marquee story
@@ -226,7 +226,7 @@
      after \textbf{Richard P.\ Gabriel} $\cdot$
      \emph{Lisp: Good News, Bad News, How to Win Big} (1989)\\[3pt]
      {\color{faint}\firabook a reading of the essay, its critics,
-     and a field guide for the \texttt{agentty} coding assistant}};
+     and a field guide for the \texttt{xibe} coding assistant}};
 \end{tikzpicture}
 \end{titlepage}
 
@@ -642,22 +642,22 @@ it}\,---\,never an excuse for broken.
 \end{mythbox}
 
 % =============================================================================
-\section{A field guide for \texorpdfstring{\texttt{agentty}}{agentty}}
+\section{A field guide for \texorpdfstring{\texttt{xibe}}{xibe}}
 % =============================================================================
 
-\texttt{agentty} is a terminal coding assistant\,---\,and it is the perfect
+\texttt{xibe} is a terminal coding assistant\,---\,and it is the perfect
 crucible for this whole debate, because it has a \textbf{split personality}. Read
 its own docs and the tension is right there on the page.
 
 \begin{keybox}[The split personality]
-The \emph{codebase} of \texttt{agentty} is a card-carrying \MITs{} ``Right
+The \emph{codebase} of \texttt{xibe} is a card-carrying \MITs{} ``Right
 Thing'' project. But the \emph{behavior} it ships\,---\,how the binary acts, and
 how the agent inside it should edit your code\,---\,is pure \NJ. Knowing which
 hat to wear \emph{when} is the entire art of working on it.
 \end{keybox}
 
 \subsection{The codebase is ``The Right Thing'' --- on purpose}
-Agentty's own \texttt{docs/DESIGN.md} opens with a line no New Jersey hacker
+Xibe's own \texttt{docs/DESIGN.md} opens with a line no New Jersey hacker
 would write:
 
 \pull{If a change makes the codebase look inconsistent\,---\,if it requires a
@@ -665,9 +665,9 @@ reader to ask ``wait, is this that style or this style?''\,---\,it doesn't go in
 There is one style.}{\texttt{docs/DESIGN.md}, ``the one idea''}
 
 \mnote{Look at Gabriel's MIT column again: \emph{consistency as important as
-correctness; incorrectness simply not allowed}. That \emph{is} agentty's design
+correctness; incorrectness simply not allowed}. That \emph{is} xibe's design
 contract.}
-That is Gabriel's MIT scorecard almost verbatim. Concretely, agentty:
+That is Gabriel's MIT scorecard almost verbatim. Concretely, xibe:
 
 \begin{sloppypar}
 \begin{itemize}[leftmargin=1.4em]
@@ -698,7 +698,7 @@ move:
 {\small
 \begin{longtable}{@{}>{\RaggedRight}p{5.4cm} >{\RaggedRight}p{7.8cm}@{}}
 \toprule
-\sffamily\bfseries agentty behavior & \sffamily\bfseries the \wib\ move it embodies \\
+\sffamily\bfseries xibe behavior & \sffamily\bfseries the \wib\ move it embodies \\
 \midrule
 \endhead
 One 16.7\,MB native binary, {\raise0.1ex\hbox{$\sim$}}3\,ms cold start, zero runtime deps &
@@ -716,15 +716,15 @@ The smallest diff that solves the problem\,---\,streams less, reviews easier,
 reverts cleanly. \\
 \bottomrule
 \end{longtable}}
-\figcap{4}{Agentty's product decisions, read as \wib. The codebase is MIT; the
+\figcap{4}{Xibe's product decisions, read as \wib. The codebase is MIT; the
 product is New Jersey. Both are deliberate.}
 
-So when \emph{you} (or the agent) work \emph{on} agentty, the rule is: obey the
+So when \emph{you} (or the agent) work \emph{on} xibe, the rule is: obey the
 MIT contract in the code you write, while behaving the New Jersey way in how you
 land the change. The seven habits below are exactly that, keyed to real files.
 
 \begin{agentbox}[1 · Ship the good-enough change, then iterate]
-Agentty's own system prompt says it: on a vague request (``fix it,'' ``make it
+Xibe's own system prompt says it: on a vague request (``fix it,'' ``make it
 better'') make one reasonable improvement \emph{now} rather than presenting a
 menu and waiting. A concrete \texttt{edit} that lands beats an elegant plan that
 stalls. \emph{Ship first} at the granularity of a single diff.
@@ -739,7 +739,7 @@ changes are cheap to review, revert, and trust.
 
 \begin{agentbox}[3 · Correctness has a floor --- here, the compiler]
 \wib\ tolerates \emph{incompleteness}, never \emph{incorrectness of what you
-shipped}. In agentty that floor is enforced mechanically: run
+shipped}. In xibe that floor is enforced mechanically: run
 \texttt{cmake --build build -j} (the build \emph{is} the test runner). If you
 touch a \texttt{static\_assert}-guarded table (\texttt{policy.hpp},
 \texttt{spec.hpp}, \texttt{error\_class.hpp}), a wrong edit \emph{won't compile}.
@@ -749,12 +749,12 @@ Never route around a proof to ``ship faster.''
 \begin{agentbox}[4 · Defer rare cases --- out loud]
 Handle what the user will actually hit; \emph{name} the edge-cases you deferred
 in your reply. Silent incompleteness is a bug; declared incompleteness is a
-roadmap. (This is why agentty surfaces every tool action as its own card\,---\,
+roadmap. (This is why xibe surfaces every tool action as its own card\,---\,
 nothing important happens invisibly.)
 \end{agentbox}
 
 \begin{agentbox}[5 · Measure ``better'' by the user's metric (Waldo)]
-Don't chase your own elegance. Agentty already encodes this: retrieval optimises
+Don't chase your own elegance. Xibe already encodes this: retrieval optimises
 for \emph{the user's} relevant context, Smart Mode optimises for \emph{their}
 cost and latency, not for a maximal answer. Your edit's ``better'' is what serves
 the user's goal\,---\,speed, clarity, fitting the repo\,---\,not your scorecard.
@@ -769,7 +769,7 @@ mistake: correct in a vacuum, rejected in review.
 \end{agentbox}
 
 \begin{agentbox}[7 · Know which hat you're wearing]
-The whole trick. \textbf{Writing agentty's code} $\Rightarrow$ \MITs: types,
+The whole trick. \textbf{Writing xibe's code} $\Rightarrow$ \MITs: types,
 proofs, consistency, no cut corners. \textbf{Acting as the agent inside it}
 $\Rightarrow$ \NJ: smallest diff, ship, iterate. And for genuinely irreversible
 work\,---\,auth (\texttt{auth::Credentials}), the permission policy, persistence,
@@ -804,7 +804,7 @@ Handle if cheap; otherwise \textbf{defer and say so}. \\
 \bottomrule
 \end{longtable}}
 
-\begin{keybox}[The agentty mantra]
+\begin{keybox}[The xibe mantra]
 \itshape Wear the MIT hat when you \emph{write} the code\,---\,types, proofs, one
 style, let the build be the test. Wear the New Jersey hat when you \emph{land} the
 change\,---\,smallest \texttt{edit}, measured by the user's yardstick, ship and
@@ -828,7 +828,7 @@ do the Right Thing before it ships.
   \item Waldo's rebuttal: it wasn't ``worse'' that won, but \emph{better on the
         metric that mattered}. Measure goodness by the user's ruler.
   \item It's a \emph{force}, not a rule\,---\,Gabriel argued both sides. And
-        \texttt{agentty} lives the split: an \MITs\ \emph{codebase} (types,
+        \texttt{xibe} lives the split: an \MITs\ \emph{codebase} (types,
         compile-time proofs, one style) that ships \NJ\ \emph{behavior} (one lean
         binary, 80\% less context, smallest \texttt{edit}, iterate)\,---\,so wear
         the right hat for the task, and both hats for anything irreversible.
@@ -843,7 +843,7 @@ Jim Waldo, \emph{``Worse is Worse''} (Artima, 2003) $\cdot$
 J.\ Haberman, \emph{``EINTR and PC loser-ing''} (2011) $\cdot$
 Gabriel, \emph{``Worse Is Better Is Worse''} \& \emph{``Is Worse Really Better?''} (2000)\\
 and the Wikipedia article ``Worse is better'' and its further reading
-(Gancarz, Graham, Mayer). The \texttt{agentty} section draws on the project's own
+(Gancarz, Graham, Mayer). The \texttt{xibe} section draws on the project's own
 \texttt{docs/DESIGN.md}, \texttt{ARCHITECTURE.md}, \texttt{WHY-NOT-RUST.md}, and
 \texttt{README.md}.}
 \end{center}

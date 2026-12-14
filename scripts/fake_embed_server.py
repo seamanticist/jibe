@@ -7,7 +7,7 @@ deterministic unit-norm vectors of whatever dimension you ask for.
 
     python3 scripts/fake_embed_server.py --port 8099 --dim 768
 
-Then in agentty: Ctrl+K -> "Retrieval (RAG)" -> e
+Then in xibe: Ctrl+K -> "Retrieval (RAG)" -> e
     Backend  = Custom endpoint
     Host     = 127.0.0.1
     Port     = 8099
@@ -72,6 +72,6 @@ if __name__ == "__main__":
     args = ap.parse_args()
     DIM = args.dim
     print(f"fake embeddings server on http://127.0.0.1:{args.port}  dim={DIM}")
-    print("point agentty at it:  Backend=Custom endpoint  Host=127.0.0.1  "
+    print("point xibe at it:  Backend=Custom endpoint  Host=127.0.0.1  "
           f"Port={args.port}")
     HTTPServer(("127.0.0.1", args.port), Handler).serve_forever()

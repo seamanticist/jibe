@@ -24,15 +24,15 @@
 
 #include "agtest.hpp"
 
-#include "agentty/runtime/model.hpp"
-#include "agentty/runtime/app/cmd_factory.hpp"
+#include "xibe/runtime/model.hpp"
+#include "xibe/runtime/app/cmd_factory.hpp"
 
-using agentty::Message;
-using agentty::Model;
-using agentty::Role;
-using agentty::ToolCallId;
-using agentty::ToolName;
-using agentty::ToolUse;
+using xibe::Message;
+using xibe::Model;
+using xibe::Role;
+using xibe::ToolCallId;
+using xibe::ToolName;
+using xibe::ToolUse;
 using nlohmann::json;
 
 namespace {
@@ -79,7 +79,7 @@ TEST_CASE("releak same turn deduped") {
         make_call("call_salvaged_1", "read", a, /*terminal=*/false),
     }));
 
-    auto n = agentty::app::cmd::dedup_releaked_salvage_calls(m);
+    auto n = xibe::app::cmd::dedup_releaked_salvage_calls(m);
     check(n == 1, "exactly one call deduped");
     const auto& tcs = m.d.current.messages.back().tool_calls;
     check(tcs[0].is_done(),   "prior call stays Done");
@@ -96,7 +96,7 @@ TEST_CASE("structured duplicate not deduped") {
         make_call("call_def", "read", a, /*terminal=*/false),
     }));
 
-    auto n = agentty::app::cmd::dedup_releaked_salvage_calls(m);
+    auto n = xibe::app::cmd::dedup_releaked_salvage_calls(m);
     check(n == 0, "structured duplicate left alone");
     check(m.d.current.messages.back().tool_calls[1].is_pending(),
           "structured duplicate stays Pending");
@@ -113,7 +113,7 @@ TEST_CASE("salvaged different args not deduped") {
                   json{{"path", "/b"}}, /*terminal=*/false),
     }));
 
-    auto n = agentty::app::cmd::dedup_releaked_salvage_calls(m);
+    auto n = xibe::app::cmd::dedup_releaked_salvage_calls(m);
     check(n == 0, "different-args salvaged call not deduped");
     check(m.d.current.messages.back().tool_calls[1].is_pending(),
           "different-args call stays Pending");
@@ -128,7 +128,7 @@ TEST_CASE("first salvaged call runs") {
                   json{{"path", "/x"}}, /*terminal=*/false),
     }));
 
-    auto n = agentty::app::cmd::dedup_releaked_salvage_calls(m);
+    auto n = xibe::app::cmd::dedup_releaked_salvage_calls(m);
     check(n == 0, "first salvaged call not deduped");
     check(m.d.current.messages.back().tool_calls[0].is_pending(),
           "first salvaged call stays Pending");
@@ -150,7 +150,7 @@ TEST_CASE("prior turn not counted") {
         make_call("call_salvaged_1", "read", a, /*terminal=*/false),
     }));
 
-    auto n = agentty::app::cmd::dedup_releaked_salvage_calls(m);
+    auto n = xibe::app::cmd::dedup_releaked_salvage_calls(m);
     check(n == 0, "duplicate in a NEW turn not deduped against prior turn");
     check(m.d.current.messages.back().tool_calls[0].is_pending(),
           "new-turn call stays Pending");
@@ -172,7 +172,7 @@ TEST_CASE("cross subturn releak deduped") {
         make_call("call_salvaged_1", "read", a, /*terminal=*/false),
     }));
 
-    auto n = agentty::app::cmd::dedup_releaked_salvage_calls(m);
+    auto n = xibe::app::cmd::dedup_releaked_salvage_calls(m);
     check(n == 1, "cross-sub-turn re-leak deduped");
     check(m.d.current.messages.back().tool_calls[0].is_failed(),
           "cross-sub-turn re-leak resolved Failed");
@@ -201,7 +201,7 @@ TEST_CASE("salvage budget bounds drifting loop") {
                   json{{"path", "/f8-drifted"}}, /*terminal=*/false),
     }));
 
-    auto n = agentty::app::cmd::dedup_releaked_salvage_calls(m);
+    auto n = xibe::app::cmd::dedup_releaked_salvage_calls(m);
     check(n == 1, "over-budget drifting salvaged call failed (loop bounded)");
     check(m.d.current.messages.back().tool_calls[0].is_failed(),
           "over-budget call resolved Failed without running");
@@ -225,7 +225,7 @@ TEST_CASE("structured call not budget capped") {
                   json{{"path", "/tmp/x"}}, /*terminal=*/false),
     }));
 
-    auto n = agentty::app::cmd::dedup_releaked_salvage_calls(m);
+    auto n = xibe::app::cmd::dedup_releaked_salvage_calls(m);
     check(n == 0, "structured call not capped by salvage budget");
     check(m.d.current.messages.back().tool_calls[0].is_pending(),
           "structured call stays Pending despite spent salvage budget");
@@ -244,7 +244,7 @@ TEST_CASE("salvaged memory tool blocked") {
             make_call("call_salvaged_0", name,
                       json{{"text", "Hi there!"}}, /*terminal=*/false),
         }));
-        auto n = agentty::app::cmd::dedup_releaked_salvage_calls(m);
+        auto n = xibe::app::cmd::dedup_releaked_salvage_calls(m);
         check(n == 1, "salvaged memory tool blocked");
         check(m.d.current.messages.back().tool_calls[0].is_failed(),
               "salvaged memory tool resolved Failed without running");
@@ -259,7 +259,7 @@ TEST_CASE("structured memory tool allowed") {
         make_call("call_real_1", "remember",
                   json{{"text", "durable fact"}}, /*terminal=*/false),
     }));
-    auto n = agentty::app::cmd::dedup_releaked_salvage_calls(m);
+    auto n = xibe::app::cmd::dedup_releaked_salvage_calls(m);
     check(n == 0, "structured memory tool not blocked");
     check(m.d.current.messages.back().tool_calls[0].is_pending(),
           "structured memory tool stays Pending");

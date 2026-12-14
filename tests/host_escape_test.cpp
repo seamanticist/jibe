@@ -6,7 +6,7 @@
 // is nothing to isolate, so every case runs in one process, on every
 // platform.
 #include <maya/core/target.hpp>
-#include "agentty/runtime/view/host_escape.hpp"
+#include "xibe/runtime/view/host_escape.hpp"
 
 #include <cstdio>
 #include <cstdlib>
@@ -20,7 +20,7 @@ static void set_env(const char* k, const char* v) { ::setenv(k, v, 1); }
 static void unset_env(const char* k)              { ::unsetenv(k); }
 #endif
 
-namespace host = agentty::ui::host;
+namespace host = xibe::ui::host;
 
 static int g_fail = 0;
 #define CHECK(cond, msg)                                                       \
@@ -31,12 +31,12 @@ static int g_fail = 0;
 
 int main() {
     // Detection, re-read each call.
-    unset_env("AGENTTY_HOST");
+    unset_env("XIBE_HOST");
     unset_env("INSIDE_EMACS");
     CHECK(!host::detect_integration(), "integration off with no host env");
-    set_env("AGENTTY_HOST", "emacs");
-    CHECK(host::detect_integration(), "integration on with AGENTTY_HOST=emacs");
-    unset_env("AGENTTY_HOST");
+    set_env("XIBE_HOST", "emacs");
+    CHECK(host::detect_integration(), "integration on with XIBE_HOST=emacs");
+    unset_env("XIBE_HOST");
     set_env("INSIDE_EMACS", "30.1,vterm");
     CHECK(host::detect_integration(), "integration on with INSIDE_EMACS vterm");
     // A comint (non-vterm) Emacs frontend can't run our hooks → off.
@@ -47,12 +47,12 @@ int main() {
     // Payloads: pure, regardless of the environment.
     auto edit = host::file_event_osc("edit", "/src/foo.cpp");
     CHECK(edit.has_value()
-          && *edit == R"(agentty;{"event":"file","kind":"edit","path":"/src/foo.cpp"})",
+          && *edit == R"(xibe;{"event":"file","kind":"edit","path":"/src/foo.cpp"})",
           "edit OSC payload");
 
     auto read = host::file_event_osc("read", "/a b.txt", 42);
     CHECK(read.has_value()
-          && *read == R"(agentty;{"event":"file","kind":"read","path":"/a b.txt","line":42})",
+          && *read == R"(xibe;{"event":"file","kind":"read","path":"/a b.txt","line":42})",
           "read OSC carries line + preserves spaces in path");
 
     // A path with a quote must be JSON-escaped so it can't break out of the OSC.

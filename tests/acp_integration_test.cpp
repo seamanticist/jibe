@@ -1,6 +1,6 @@
-// acp_integration_test.cpp — end-to-end exercise of agentty's ACP agent.
+// acp_integration_test.cpp — end-to-end exercise of xibe's ACP agent.
 //
-// Drives a real agentty::acp::AgentServer (built on acp-cpp) through a full
+// Drives a real xibe::acp::AgentServer (built on acp-cpp) through a full
 // protocol lifecycle over an in-memory transport, with a SCRIPTED provider so
 // no network/auth is needed. Verifies:
 //
@@ -40,14 +40,14 @@
 
 #include "agtest.hpp"
 
-#include "agentty/acp/server.hpp"
-#include "agentty/rpc/peer.hpp"
-#include "agentty/auth/auth.hpp"
-#include "agentty/runtime/msg.hpp"
-#include "agentty/tool/util/fs_helpers.hpp"
+#include "xibe/acp/server.hpp"
+#include "xibe/rpc/peer.hpp"
+#include "xibe/auth/auth.hpp"
+#include "xibe/runtime/msg.hpp"
+#include "xibe/tool/util/fs_helpers.hpp"
 
 using namespace acp;
-namespace ag = agentty;
+namespace ag = xibe;
 
 TEST_CASE("acp integration end-to-end") {
     namespace fs = std::filesystem;
@@ -55,11 +55,11 @@ TEST_CASE("acp integration end-to-end") {
     // Point the root at a tmp dir we own so the scripted `write` succeeds.
     // PID-unique so the suite stays hermetic under parallel CTest (-j).
     const fs::path tmp = fs::temp_directory_path() /
-                         ("agentty_acp_it_" + std::to_string(::getpid()));
+                         ("xibe_acp_it_" + std::to_string(::getpid()));
     fs::remove_all(tmp);
     fs::create_directories(tmp);
     // Sandbox persistence too: AgentServer::persist() writes every turn
-    // to persistence::threads_dir() = $HOME/.agentty/threads. Without
+    // to persistence::threads_dir() = $HOME/.xibe/threads. Without
     // redirecting HOME, every ctest run deposited the scripted "please
     // write the file" thread (plus acp_sessions.json entries) into the
     // DEVELOPER'S real thread history — they showed up when cycling
@@ -67,7 +67,7 @@ TEST_CASE("acp integration end-to-end") {
     // so setting it here (before any persistence touch) is sufficient.
     setenv("HOME", tmp.string().c_str(), 1);
     setenv("USERPROFILE", tmp.string().c_str(), 1);   // win32 branch of data_dir
-    ag::tools::util::set_workspace_root(::agentty::IoAccess::grant(), tmp);
+    ag::tools::util::set_workspace_root(::xibe::IoAccess::grant(), tmp);
     const fs::path target = tmp / "out.txt";
     fs::remove(target);
 
@@ -405,7 +405,7 @@ TEST_CASE("acp integration end-to-end") {
     CHECK(init.agentCapabilities.promptCapabilities.image == true);
     // Audio stays undeclared — no provider we ship accepts it.
     CHECK(init.agentCapabilities.promptCapabilities.audio == false);
-    CHECK(init.agentInfo.has_value() && init.agentInfo->name == "agentty");
+    CHECK(init.agentInfo.has_value() && init.agentInfo->name == "xibe");
 
     NewSessionParams nsp; nsp.cwd = tmp.string();
     auto ns = must(agent.call<to_agent::SessionNew>(agtest::cap(), nsp));

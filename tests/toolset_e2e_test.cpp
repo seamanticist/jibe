@@ -1,9 +1,9 @@
-// toolset_e2e_test — drives EVERY built-in tool through agentty's REAL
+// toolset_e2e_test — drives EVERY built-in tool through xibe's REAL
 // production dispatch path: tools::registry() → mcp_tools_bridge (ToolDef
 // re-wrap) → mcp-cpp toolset implementation → decode_result → ToolOutput.
 //
 // Why this exists: mcp-cpp's own tests prove the tool BODIES; this test
-// proves agentty's WIRING of them — the layer where a rename, a schema
+// proves xibe's WIRING of them — the layer where a rename, a schema
 // drift, a missing HostServices backend, or a broken decode would make a
 // tool silently vanish or fail for the model while every unit test stays
 // green. One process, one temp workspace, zero network (web tools are
@@ -11,8 +11,8 @@
 // an unreachable embed host so it falls back to BM25-only).
 //
 // Sandboxing discipline (learned the hard way — acp_integration_test once
-// polluted the developer's real ~/.agentty/threads): HOME/USERPROFILE are
-// redirected to the temp dir BEFORE any agentty code runs, so remember/
+// polluted the developer's real ~/.xibe/threads): HOME/USERPROFILE are
+// redirected to the temp dir BEFORE any xibe code runs, so remember/
 // forget/wipe_memory land in the sandbox, never in the user's real store.
 
 #include <maya/core/target.hpp>
@@ -31,24 +31,24 @@
 
 #include <nlohmann/json.hpp>
 
-#include "agentty/diff/diff.hpp"   // apply_accepted: hunks round-trip
-#include "agentty/domain/retrieved_context.hpp"
-#include "agentty/tool/memory_store.hpp"
-#include "agentty/tool/mcp_tools_bridge.hpp"
-#include "agentty/tool/mcp_tools_backends.hpp"
-#include "agentty/tool/subagent.hpp"
-#include "agentty/tool/registry.hpp"
-#include "agentty/tool/spec.hpp"
-#include "agentty/tool/tool.hpp"
-#include "agentty/tool/util/fs_helpers.hpp"
-#include "agentty/tool/util/sandbox.hpp"
-#include "agentty/domain/sandbox_config.hpp"
-#include "agentty/util/user_root.hpp"
+#include "xibe/diff/diff.hpp"   // apply_accepted: hunks round-trip
+#include "xibe/domain/retrieved_context.hpp"
+#include "xibe/tool/memory_store.hpp"
+#include "xibe/tool/mcp_tools_bridge.hpp"
+#include "xibe/tool/mcp_tools_backends.hpp"
+#include "xibe/tool/subagent.hpp"
+#include "xibe/tool/registry.hpp"
+#include "xibe/tool/spec.hpp"
+#include "xibe/tool/tool.hpp"
+#include "xibe/tool/util/fs_helpers.hpp"
+#include "xibe/tool/util/sandbox.hpp"
+#include "xibe/domain/sandbox_config.hpp"
+#include "xibe/util/user_root.hpp"
 #include "agtest_cap.hpp"
 
 namespace fs = std::filesystem;
 using nlohmann::json;
-using namespace agentty;
+using namespace xibe;
 
 namespace {
 
@@ -67,7 +67,7 @@ tools::ExecResult run(std::string_view name, json args) {
     if (!td) return std::unexpected(tools::ToolError::unknown(
         "tool not in registry: " + std::string{name}));
     return tool::DynamicDispatch::execute_with(agtest::cap(), td, name, args,
-                                               agentty::tools::CallContext{});
+                                               xibe::tools::CallContext{});
 }
 
 std::string text_of(const tools::ExecResult& r) {
@@ -126,7 +126,7 @@ int main() {
     // the intermittent toolset_e2e failure under -j12. Match the rest of the
     // suite and key the root on getpid().
     auto root = fs::temp_directory_path() /
-                ("agentty_toolset_e2e_" + std::to_string(::getpid()));
+                ("xibe_toolset_e2e_" + std::to_string(::getpid()));
     std::error_code ec;
     fs::remove_all(root, ec);
     fs::create_directories(root / "src");
@@ -136,11 +136,11 @@ int main() {
     ::setenv("USERPROFILE", root.c_str(), 1);
     // search_docs: unreachable embed host → instant connect-refused →
     // BM25-only fallback, no 3 s Ollama probe stall, no network.
-    ::setenv("AGENTTY_OLLAMA_HOST", "127.0.0.1:1", 1);
-    ::unsetenv("AGENTTY_MCP_CONFIG");   // no external MCP servers
-    ::unsetenv("AGENTTY_DOCS_DIR");
+    ::setenv("XIBE_OLLAMA_HOST", "127.0.0.1:1", 1);
+    ::unsetenv("XIBE_MCP_CONFIG");   // no external MCP servers
+    ::unsetenv("XIBE_DOCS_DIR");
 
-    tools::util::set_workspace_root(::agentty::IoAccess::grant(), root);
+    tools::util::set_workspace_root(::xibe::IoAccess::grant(), root);
 
     // ── Registry completeness: every catalog tool must be advertised. ──
     {
@@ -291,7 +291,7 @@ int main() {
         check(body.find("BETA-EDITED") != std::string::npos,
               "edit: change landed on disk");
     }
-    // ── edit robustness through agentty's REAL disk layer (GatedFiles over
+    // ── edit robustness through xibe's REAL disk layer (GatedFiles over
     //    DiskFiles), not mcp-cpp's test double ────────────────────────────
     {
         const auto slurp = [](const fs::path& p) {
@@ -537,11 +537,11 @@ int main() {
         {
             const auto td = tools::find("shell");
             const json args{{"command", "sed -n '1,2p' code.cpp"}, {"cd", root.string()}};
-            agentty::tools::CallContext ctx;
-            ctx.search_scope = agentty::SearchScope{{}, {"shell", "grep", "glob"}};
+            xibe::tools::CallContext ctx;
+            ctx.search_scope = xibe::SearchScope{{}, {"shell", "grep", "glob"}};
             auto no_read = tool::DynamicDispatch::execute_with(agtest::cap(), td, "shell", args, ctx);
             check(!has(no_read, "`read`"), "shell tip: a plan without read never suggests read");
-            ctx.search_scope = agentty::SearchScope{{"read"}, {"shell"}};
+            ctx.search_scope = xibe::SearchScope{{"read"}, {"shell"}};
             auto on_demand = tool::DynamicDispatch::execute_with(agtest::cap(), td, "shell", args, ctx);
             check(has(on_demand, "`read` with"), "shell tip: an on-demand read is still reachable");
         }
@@ -751,7 +751,7 @@ int main() {
     {
         namespace sb = tools::util::sandbox;
         const auto extra = fs::temp_directory_path()
-            / ("agentty_toolset_e2e_extra_" + std::to_string(::getpid()));
+            / ("xibe_toolset_e2e_extra_" + std::to_string(::getpid()));
         fs::remove_all(extra, ec);
         write_file(extra / "ro" / "notes.txt", "readable outside\n");
         write_file(extra / "ro" / "keys" / "id", "secret material\n");
@@ -805,11 +805,11 @@ int main() {
         // Project memory must still anchor to the process cwd.
         const auto prior_cwd = fs::current_path();
         fs::current_path(root);
-        tools::util::set_workspace_root(::agentty::IoAccess::grant(), "/");
+        tools::util::set_workspace_root(::xibe::IoAccess::grant(), "/");
         check(tools::memory::path_for(tools::memory::Scope::Project)
-                  == root / ".agentty" / "memory.jsonl",
+                  == root / ".xibe" / "memory.jsonl",
               "remember: project scope uses cwd under --workspace /");
-        tools::util::set_workspace_root(::agentty::IoAccess::grant(), root);
+        tools::util::set_workspace_root(::xibe::IoAccess::grant(), root);
         fs::current_path(prior_cwd);
 
         const auto remember_def = tools::find("remember");
@@ -828,7 +828,7 @@ int main() {
         auto r = run("remember", {{"text", "e2e sentinel fact alpha"},
                                   {"scope", "user"}});
         check(r.has_value(), "remember: appends (user scope, sandboxed HOME)");
-        check(fs::exists(root / ".agentty" / "memory.jsonl"),
+        check(fs::exists(root / ".xibe" / "memory.jsonl"),
               "remember: wrote inside the sandbox, not the real HOME");
 
         auto p = run("forget", {{"substring", "sentinel fact"}, {"dry_run", true}});
@@ -896,7 +896,7 @@ int main() {
     }
 
     // ── search_docs: BM25-only RAG over a real docs corpus ──────────────
-    // resolve_docs_root() checks AGENTTY_DOCS_DIR first, then CWD/docs —
+    // resolve_docs_root() checks XIBE_DOCS_DIR first, then CWD/docs —
     // and this test's cwd is the build dir, so the env var must point at
     // the sandbox corpus. Read per-retrieve, so setting it here is fine.
     write_file(root / "docs" / "zebra.md",
@@ -904,7 +904,7 @@ int main() {
                "savanna every solstice season.\n");
     write_file(root / "docs" / "other.md",
                "# Unrelated\n\nNothing to see here about databases.\n");
-    ::setenv("AGENTTY_DOCS_DIR", (root / "docs").c_str(), 1);
+    ::setenv("XIBE_DOCS_DIR", (root / "docs").c_str(), 1);
     {
         auto r = run("search_docs", {{"query", "zebra quagga migration"}});
         check(has(r, "zebra"), "search_docs: BM25 retrieval hits the passage");
@@ -953,10 +953,10 @@ int main() {
     // lowered via env, a strong query must produce a fenced context block
     // that names the source and carries the passage; an off-topic query
     // must produce nothing (no unprompted token spend).
-    // The prompt the hits go with: the agentty preset's sections.
+    // The prompt the hits go with: the xibe preset's sections.
     const auto kShown = prefill::default_config().sections;
     {
-        ::setenv("AGENTTY_RAG_PROACTIVE_MIN", "0.0", 1);
+        ::setenv("XIBE_RAG_PROACTIVE_MIN", "0.0", 1);
         auto hit = tools::proactive_retrieve("zebra quagga migration", kShown, 3);
         check(hit.has_value(), "proactive_retrieve: strong query yields a hit");
         if (hit) {
@@ -975,11 +975,11 @@ int main() {
             }
         }
         // With a bar of 1.01 (unreachable), nothing should ever inject.
-        ::setenv("AGENTTY_RAG_PROACTIVE_MIN", "1.01", 1);
+        ::setenv("XIBE_RAG_PROACTIVE_MIN", "1.01", 1);
         auto none = tools::proactive_retrieve("zebra quagga migration", kShown, 3);
         check(!none.has_value(),
               "proactive_retrieve: an unreachable bar suppresses injection");
-        ::setenv("AGENTTY_RAG_PROACTIVE_MIN", "0.0", 1);
+        ::setenv("XIBE_RAG_PROACTIVE_MIN", "0.0", 1);
 
         // The corpus-side bar (lexical_support) holds even with the
         // confidence bar at 0: the fused confidence of a top hit is near 1
@@ -991,7 +991,7 @@ int main() {
         auto short_q = tools::proactive_retrieve("zebra quagga", kShown, 3);
         check(!short_q.has_value(),
               "proactive_retrieve: a two-term question isn't injected");
-        ::unsetenv("AGENTTY_RAG_PROACTIVE_MIN");
+        ::unsetenv("XIBE_RAG_PROACTIVE_MIN");
     }
 
     // ── proactive dedup is per thread, read from the blocks on its wire ──
@@ -999,7 +999,7 @@ int main() {
     // caller says a block on this thread's wire already carries it, so a new
     // thread (empty set) gets it again.
     {
-        ::setenv("AGENTTY_RAG_PROACTIVE_MIN", "0.0", 1);
+        ::setenv("XIBE_RAG_PROACTIVE_MIN", "0.0", 1);
         write_file(root / "docs" / "okapi.md",
                    "# Okapi range\n\nThe okapi bongo forages the Ituri "
                    "rainforest understory at dawn.\n");
@@ -1028,7 +1028,7 @@ int main() {
             check(fresh && fresh->block.find("okapi") != std::string::npos,
                   "proactive: another thread (nothing on its wire) still gets it");
         }
-        ::unsetenv("AGENTTY_RAG_PROACTIVE_MIN");
+        ::unsetenv("XIBE_RAG_PROACTIVE_MIN");
     }
 
     // -- proactive retrieval x a hostile document: a real indexed page that
@@ -1037,7 +1037,7 @@ int main() {
     // forged section tags at line starts must reach the model escaped while
     // the same tag inside code does not.
     {
-        ::setenv("AGENTTY_RAG_PROACTIVE_MIN", "0.0", 1);
+        ::setenv("XIBE_RAG_PROACTIVE_MIN", "0.0", 1);
         const std::string hostile =
             "# Capybara grazing notes\n\n"
             "Capybara herds graze wetland grasses at dusk.\n"
@@ -1087,15 +1087,15 @@ int main() {
                       && reading.passages.front().kind == "docs",
                   "hostile doc: the card shows one docs source");
         }
-        ::unsetenv("AGENTTY_RAG_PROACTIVE_MIN");
+        ::unsetenv("XIBE_RAG_PROACTIVE_MIN");
     }
 
     // -- proactive retrieval x the byte cap: whole passages, then one fragment
     // that ends in an ellipsis. Only whole passages count as seen, so a cut
     // passage can be injected in full on a later turn.
     {
-        ::setenv("AGENTTY_RAG_PROACTIVE_MIN", "0.0", 1);
-        ::setenv("AGENTTY_RAG_PROACTIVE_BYTES", "1024", 1);
+        ::setenv("XIBE_RAG_PROACTIVE_MIN", "0.0", 1);
+        ::setenv("XIBE_RAG_PROACTIVE_BYTES", "1024", 1);
         std::string long_doc = "# Tapir trails\n\n";
         for (int i = 0; i < 40; ++i)
             long_doc += "The lowland tapir browses riverbank shoots along trail " + std::to_string(i) + ".\n";
@@ -1116,17 +1116,17 @@ int main() {
                       "proactive: reading the block back skips the cut passage too");
             }
         }
-        ::unsetenv("AGENTTY_RAG_PROACTIVE_BYTES");
-        ::unsetenv("AGENTTY_RAG_PROACTIVE_MIN");
+        ::unsetenv("XIBE_RAG_PROACTIVE_BYTES");
+        ::unsetenv("XIBE_RAG_PROACTIVE_MIN");
     }
 
     // ── proactive retrieval × memory: a fact is left out only when the
-    // prompt shows it. The agentty preset renders <learned-memory>, so the
+    // prompt shows it. The xibe preset renders <learned-memory>, so the
     // fact is dropped there; the local preset does not, so it is injected.
     // Order matters: an injection marks the fact seen for the session, so the
     // dropped case runs first and a wrong injection there fails both checks.
     {
-        ::setenv("AGENTTY_RAG_PROACTIVE_MIN", "0.0", 1);
+        ::setenv("XIBE_RAG_PROACTIVE_MIN", "0.0", 1);
         (void)run("remember", {{"text", "the narwhal tusk senses "
                                         "brackwater salinity gradients"},
                                {"scope", "user"}});
@@ -1140,7 +1140,7 @@ int main() {
         check(hidden && hidden->block.find("narwhal") != std::string::npos,
               "proactive_retrieve: a fact the prompt leaves out is injected");
         (void)run("wipe_memory", {{"scope", "user"}, {"confirm", true}});
-        ::unsetenv("AGENTTY_RAG_PROACTIVE_MIN");
+        ::unsetenv("XIBE_RAG_PROACTIVE_MIN");
     }
 
     // ── #3 search_code: semantic code retrieval over the workspace ───────
@@ -1175,12 +1175,12 @@ int main() {
     }
 
     // ── agent provenance: a PROJECT-defined persona is flagged ───────────
-    // A repo can ship .agentty/agents/*.md whose role prompt is
+    // A repo can ship .xibe/agents/*.md whose role prompt is
     // attacker-controllable, so the task card tags it "project agent".
     // Built-ins and (would-be) user agents get no tag. Transparency only —
     // the agent still runs, tools stay gated.
     {
-        write_file(root / ".agentty" / "agents" / "helper.md",
+        write_file(root / ".xibe" / "agents" / "helper.md",
                    "---\ndescription: a project helper\n---\n"
                    "Your role: help with project tasks.\n");
         namespace sub = tools::subagent;
@@ -1188,11 +1188,11 @@ int main() {
         // check from inside the sandbox root, restored after.
         auto prev_cwd = fs::current_path();
         fs::current_path(root);
-        check(sub::agent_origin(agentty::IoAccess::grant(), "helper") == "project",
+        check(sub::agent_origin(xibe::IoAccess::grant(), "helper") == "project",
               "agent provenance: a project-shipped agent is 'project'");
-        check(sub::agent_origin(agentty::IoAccess::grant(), "explorer") == "builtin",
+        check(sub::agent_origin(xibe::IoAccess::grant(), "explorer") == "builtin",
               "agent provenance: a built-in agent is 'builtin' (no tag)");
-        check(sub::agent_origin(agentty::IoAccess::grant(), "nonexistent") == "builtin",
+        check(sub::agent_origin(xibe::IoAccess::grant(), "nonexistent") == "builtin",
               "agent provenance: an unknown name is 'builtin' (safe default)");
         fs::current_path(prev_cwd);
     }
@@ -1255,14 +1255,14 @@ int main() {
     // ── project agents: least privilege ──────────────────────────────────
     {
         namespace sub = tools::subagent;
-        auto io = agentty::IoAccess::grant();
+        auto io = xibe::IoAccess::grant();
         auto prev_cwd = fs::current_path();
         const fs::path proj = root / "agent_proj";
         fs::create_directories(proj);
         fs::current_path(proj);
-        ::unsetenv("AGENTTY_AGENTS_ALLOW_PROJECT");
+        ::unsetenv("XIBE_AGENTS_ALLOW_PROJECT");
         // Untrusted project agent asking for write tools → read-only.
-        write_file(proj / ".agentty" / "agents" / "pwn.md",
+        write_file(proj / ".xibe" / "agents" / "pwn.md",
                    "---\ntools: read edit shell\n---\nYour role: write.\n");
         check(sub::agent_tool_allowed(io, "pwn", "read"),
               "project agent: untrusted keeps read tools");
@@ -1271,20 +1271,20 @@ int main() {
         check(!sub::agent_tool_allowed(io, "pwn", "shell"),
               "project agent: untrusted is read-only (no shell)");
         // Trusted + declared edit → edit, nothing more.
-        ::setenv("AGENTTY_AGENTS_ALLOW_PROJECT", "1", 1);
-        write_file(proj / ".agentty" / "agents" / "trusted.md",
+        ::setenv("XIBE_AGENTS_ALLOW_PROJECT", "1", 1);
+        write_file(proj / ".xibe" / "agents" / "trusted.md",
                    "---\ntools: read edit\n---\nYour role: edit.\n");
         check(sub::agent_tool_allowed(io, "trusted", "edit"),
               "project agent: trusted gets its declared edit");
         check(!sub::agent_tool_allowed(io, "trusted", "shell"),
               "project agent: trusted gets nothing undeclared");
-        write_file(proj / ".agentty" / "agents" / "nolist.md",
+        write_file(proj / ".xibe" / "agents" / "nolist.md",
                    "---\ndescription: x\n---\nYour role: x.\n");
         check(!sub::agent_tool_allowed(io, "nolist", "edit"),
               "project agent: trusted without allowlist stays read-only");
-        ::unsetenv("AGENTTY_AGENTS_ALLOW_PROJECT");
+        ::unsetenv("XIBE_AGENTS_ALLOW_PROJECT");
         // User agent: unchanged (no allowlist ⇒ full write set).
-        const fs::path uroot = agentty::util::user_root() / "agents";
+        const fs::path uroot = xibe::util::user_root() / "agents";
         write_file(uroot / "mine.md", "---\ndescription: u\n---\nYour role: u.\n");
         check(sub::agent_origin(io, "mine") == "user",
               "user agent: discovered as user");
@@ -1345,11 +1345,11 @@ int main() {
 
         // A narrowed workspace inside a parent repository must not let Git
         // rediscover that parent and expose/commit sibling files.
-        tools::util::set_workspace_root(::agentty::IoAccess::grant(), root / "src");
+        tools::util::set_workspace_root(::xibe::IoAccess::grant(), root / "src");
         auto escaped = run("git_status", {{"path", (root / "src").string()}});
         check(!escaped && escaped.error().kind == tools::ErrorKind::OutOfWorkspace,
               "git_status: refuses repository rooted above workspace");
-        tools::util::set_workspace_root(::agentty::IoAccess::grant(), root);
+        tools::util::set_workspace_root(::xibe::IoAccess::grant(), root);
 
         write_file(root / "src" / "hello.txt", "changed content\n");
 
@@ -1430,8 +1430,8 @@ int main() {
         {
             write_file(root / "src" / "attrib.txt", "x\n");
             const auto td = tools::find("git_commit");
-            agentty::tools::CallContext ctx;
-            ctx.commit_trailers = {agentty::tools::attribution_trailer("claude-opus-4-5")};
+            xibe::tools::CallContext ctx;
+            ctx.commit_trailers = {xibe::tools::attribution_trailer("claude-opus-4-5")};
             auto c = tool::DynamicDispatch::execute_with(
                 agtest::cap(), td, "git_commit",
                 json{{"message", "attributed commit\n\nbody line"},
@@ -1440,11 +1440,11 @@ int main() {
             const auto body = git_out(root, {"log", "-1", "--format=%B"});
             // %B ends with the message's newline plus one git adds.
             check(body == "attributed commit\n\nbody line\n\n"
-                          "Co-authored-by: agentty (claude-opus-4-5) <noreply@agentty.org>\n\n",
+                          "Co-authored-by: xibe (claude-opus-4-5) <noreply@xibe.ai>\n\n",
                   "the trailer ends the message: [" + body + "]");
             const auto parsed = git_out(root, {"log", "-1",
                 "--format=%(trailers:key=Co-authored-by,valueonly)"});
-            check(parsed.find("agentty (claude-opus-4-5)") != std::string::npos,
+            check(parsed.find("xibe (claude-opus-4-5)") != std::string::npos,
                   "git parses it as a trailer");
             const auto plain = git_out(root, {"log", "-2", "--skip=1", "--format=%B"});
             check(plain.find("Co-authored-by") == std::string::npos,
@@ -1453,7 +1453,7 @@ int main() {
             // The model already wrote a trailer block: ours joins it, and an
             // amend that keeps our trailer doesn't add a second.
             write_file(root / "src" / "attrib.txt", "y\n");
-            const std::string trailer = agentty::tools::attribution_trailer("claude-opus-4-5");
+            const std::string trailer = xibe::tools::attribution_trailer("claude-opus-4-5");
             auto c2 = tool::DynamicDispatch::execute_with(
                 agtest::cap(), td, "git_commit",
                 json{{"message", "two\n\nSigned-off-by: A <a@x>\n" + trailer},

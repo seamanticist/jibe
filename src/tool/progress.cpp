@@ -3,7 +3,7 @@
 // The context itself is a plain value the dispatcher builds and hands to
 // ToolDef::execute; nothing here is per-thread.
 
-#include "agentty/tool/registry.hpp"
+#include "xibe/tool/registry.hpp"
 
 #include <functional>
 #include <memory>
@@ -13,7 +13,7 @@
 
 #include <maya/runtime.hpp>
 
-namespace agentty::tools {
+namespace xibe::tools {
 
 std::shared_ptr<std::stop_source> CallContext::merged_stop() const {
     // The source and the callbacks that trip it live and die together.
@@ -36,4 +36,4 @@ bool CallContext::wait(std::chrono::milliseconds d, std::stop_token also) const 
     return maya::delay_for(capability(), merged->get_token(), d) || cancelled();
 }
 
-} // namespace agentty::tools
+} // namespace xibe::tools

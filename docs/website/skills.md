@@ -1,18 +1,18 @@
 ---
 title: Agent Skills
-description: Teach agentty your codebase once with a SKILL.md. It's live the next turn. Compatible with Claude Code's skills format.
+description: Teach xibe your codebase once with a SKILL.md. It's live the next turn. Compatible with Claude Code's skills format.
 nav_section: Advanced
 nav_order: 40
 slug: skills
 ---
 
-A skill is a folder with a `SKILL.md` that teaches agentty your conventions, DSLs and team knowledge. To add one, drop a folder into `.agentty/skills/`. It's live the next turn, with no rebuild and no restart.
+A skill is a folder with a `SKILL.md` that teaches xibe your conventions, DSLs and team knowledge. To add one, drop a folder into `.xibe/skills/`. It's live the next turn, with no rebuild and no restart.
 
-This page covers writing and placing skills. If a skill runs programs or reaches the network, install it with `agentty skill add` instead. See [Installing skills](/docs/skill-install).
+This page covers writing and placing skills. If a skill runs programs or reaches the network, install it with `xibe skill add` instead. See [Installing skills](/docs/skill-install).
 
 ## Writing a skill
 
-1. Make a folder under `.agentty/skills/` (this repo) or `~/.agentty/skills/` (every project). The folder name is the skill's name.
+1. Make a folder under `.xibe/skills/` (this repo) or `~/.xibe/skills/` (every project). The folder name is the skill's name.
 2. Put a `SKILL.md` in it: Markdown with a small YAML frontmatter block.
 
 ```text
@@ -30,25 +30,25 @@ description: This project's commit + code conventions. Load before committing or
 
 The model sees only each skill's name and `description` in its catalog, and loads the full body when a task needs it. So write the `description` to make it obvious *when* to load the skill. A large library costs very little per turn.
 
-Skills are also **searchable**. By default they're indexed into agentty's [retrieval engine](/docs/retrieval), so `search_docs` and the automatic pre-turn retrieval can find a relevant skill before the model thinks to load it. Turn this off with `AGENTTY_RAG_SKILLS=0`.
+Skills are also **searchable**. By default they're indexed into xibe's [retrieval engine](/docs/retrieval), so `search_docs` and the automatic pre-turn retrieval can find a relevant skill before the model thinks to load it. Turn this off with `XIBE_RAG_SKILLS=0`.
 
 ## Where skills live
 
-agentty looks for `<name>/SKILL.md` in these folders. If two skills have the same name, the one higher in the table wins (project beats personal; `.agentty` beats the other formats):
+xibe looks for `<name>/SKILL.md` in these folders. If two skills have the same name, the one higher in the table wins (project beats personal; `.xibe` beats the other formats):
 
 | Location | Scope |
 |---|---|
-| `<project>/.agentty/skills/` | This repo (native) |
+| `<project>/.xibe/skills/` | This repo (native) |
 | `<project>/.agents/skills/` | This repo (shared agents format) |
 | `<project>/.claude/skills/` | This repo (Claude Code compat) |
-| `~/.agentty/skills/` | Every project (native, personal) |
+| `~/.xibe/skills/` | Every project (native, personal) |
 | `~/.agents/skills/` | Every project (shared agents format) |
 | `~/.claude/skills/` | Every project (Claude Code compat) |
 
-The catalog lists up to **64** skills. Change that in `Settings → Skills` (allowed range 8 to 4096, `0` = unlimited). Lower it for small-context models, raise it for a big library. `AGENTTY_MAX_SKILLS` overrides the setting. Unlimited is not unbounded: the library walk stops at 4096 skills, and a bigger library is reported as truncated rather than as complete.
+The catalog lists up to **64** skills. Change that in `Settings → Skills` (allowed range 8 to 4096, `0` = unlimited). Lower it for small-context models, raise it for a big library. `XIBE_MAX_SKILLS` overrides the setting. Unlimited is not unbounded: the library walk stops at 4096 skills, and a bigger library is reported as truncated rather than as complete.
 
 :::note
-Skills use the same format as Claude Code's `.claude/skills/`, so an existing skill library works in agentty unchanged.
+Skills use the same format as Claude Code's `.claude/skills/`, so an existing skill library works in xibe unchanged.
 :::
 
 ## Nesting skills (group folders)
@@ -56,7 +56,7 @@ Skills use the same format as Claude Code's `.claude/skills/`, so an existing sk
 You can put a skill up to **four levels** below one of those folders. The folders above it are group folders. They organize your library and the model never sees them. The skill's name is its path, lowercased, with every character outside `a-z0-9` turned into `-`:
 
 ```text
-.agentty/skills/
+.xibe/skills/
   pdf-extract/SKILL.md          → name: pdf-extract
   embedded/
     startup/SKILL.md            → name: embedded-startup
@@ -75,18 +75,18 @@ Naming rules:
 - Flat, single-level skills keep their names.
 - If two skills in the same folder end up with the same name, the **shallower** one wins. So a flat `a-b/` keeps its name even if an `a/b/` appears next to it. Project skills still beat user skills.
 - Hidden folders (starting with `.`, like `.git` or `.obsidian`) are never searched.
-- Keep the frontmatter `name:` equal to the path name. `agentty skills` warns if they differ.
+- Keep the frontmatter `name:` equal to the path name. `xibe skills` warns if they differ.
 
 The depth and name limits stop a stray large tree (a checkout, a `node_modules`) from turning skill discovery into a huge filesystem walk.
 
 ## Bundled resources
 
-A skill folder can include supporting files next to `SKILL.md`: scripts, reference docs, templates. agentty lists them (a shallow walk) and lets the model read the skill folder, even when it's outside the workspace. That access is read-only. It never lets the model write there.
+A skill folder can include supporting files next to `SKILL.md`: scripts, reference docs, templates. xibe lists them (a shallow walk) and lets the model read the skill folder, even when it's outside the workspace. That access is read-only. It never lets the model write there.
 
 ## Linting your skills
 
-`agentty skills` lists every skill it finds, with lint warnings, and exits with code 1 if there are any. Add it to CI to catch a broken or misnamed skill before it ships.
+`xibe skills` lists every skill it finds, with lint warnings, and exits with code 1 if there are any. Add it to CI to catch a broken or misnamed skill before it ships.
 
 ```bash
-agentty skills   # list + validate; exit 1 on warnings
+xibe skills   # list + validate; exit 1 on warnings
 ```

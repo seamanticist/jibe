@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Protocol-surface test for agentty's ACP agent. Exercises every method that
+# Protocol-surface test for xibe's ACP agent. Exercises every method that
 # does NOT require the model (so it runs offline/in CI): initialize, the full
 # session lifecycle (new/list/load/resume/close/delete), set_mode,
 # set_config_option, and logout. Asserts the responses match the ACP v1 shapes.
@@ -13,7 +13,7 @@ env = dict(os.environ)
 env["HOME"] = tempfile.mkdtemp(prefix="acp_test_home_")
 
 proc = subprocess.Popen(
-    ["./build/agentty", "acp"],
+    ["./build/xibe", "acp"],
     stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=sys.stderr,
     text=True, bufsize=1, env=env,
 )

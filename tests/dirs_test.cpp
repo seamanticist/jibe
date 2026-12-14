@@ -1,4 +1,4 @@
-// dirs_test.cpp — agentty::dirs, the write-side storage primitive.
+// dirs_test.cpp — xibe::dirs, the write-side storage primitive.
 //
 // The properties worth pinning, and the bug each one guards:
 //
@@ -13,12 +13,12 @@
 //   6. a non-overridable Spec ignores the environment entirely (credentials
 //      must not relocate because of a line in a shell profile)
 //   7. owner_only forces 0700 even when the override points at a 0755 dir
-//   8. project_anchor() WALKS UP to a marker — the `cd src/ && agentty`
+//   8. project_anchor() WALKS UP to a marker — the `cd src/ && xibe`
 //      duplicate-index bug (#61). This is the one project_root() cannot do,
 //      since it is the cwd clamped, and the reason dirs has its own anchor.
 //   9. a markerless tree falls back to the cwd, so behaviour is unchanged
 //      from before this primitive existed
-//  10. Root::Project hangs off <anchor>/.agentty
+//  10. Root::Project hangs off <anchor>/.xibe
 //  11. resolve_dry() creates nothing
 //  12. Lifecycle::sweeps() is the structural gate for #62
 //  13. sweep: keep_last + live-variant protection + sidecars + the legacy
@@ -38,11 +38,11 @@
 #include <unistd.h>
 #endif
 
-#include "agentty/dirs/dirs.hpp"
-#include "agentty/tool/util/fs_helpers.hpp"
+#include "xibe/dirs/dirs.hpp"
+#include "xibe/tool/util/fs_helpers.hpp"
 
 namespace fs = std::filesystem;
-using namespace agentty::dirs;
+using namespace xibe::dirs;
 
 namespace {
 
@@ -73,22 +73,22 @@ unsigned mode_of(const fs::path& p) {
 
 int main() {
     g_sandbox = fs::temp_directory_path() /
-                ("agentty_dirs_test_" + std::to_string(::getpid()));
+                ("xibe_dirs_test_" + std::to_string(::getpid()));
     std::error_code ec;
     fs::remove_all(g_sandbox, ec);
 
     const fs::path home = g_sandbox / "home";
     fs::create_directories(home);
     ::setenv("HOME", home.c_str(), 1);
-    ::unsetenv("AGENTTY_HOME");
+    ::unsetenv("XIBE_HOME");
     ::unsetenv("XDG_CONFIG_HOME");
-    ::unsetenv("AGENTTY_TEST_DIR");
+    ::unsetenv("XIBE_TEST_DIR");
 
-    const fs::path root = home / ".agentty";
+    const fs::path root = home / ".xibe";
 
     // ── 1. default resolution ────────────────────────────────────────────
     {
-        const Spec s{.root = Root::User, .leaf = "widgets", .env = "AGENTTY_TEST_DIR"};
+        const Spec s{.root = Root::User, .leaf = "widgets", .env = "XIBE_TEST_DIR"};
         auto r = resolve(s);
         check(r.has_value(), "default: resolved");
         if (r) {
@@ -103,8 +103,8 @@ int main() {
     // ── 2. absolute override wins ────────────────────────────────────────
     {
         const fs::path elsewhere = g_sandbox / "elsewhere";
-        ::setenv("AGENTTY_TEST_DIR", elsewhere.c_str(), 1);
-        const Spec s{.root = Root::User, .leaf = "widgets", .env = "AGENTTY_TEST_DIR"};
+        ::setenv("XIBE_TEST_DIR", elsewhere.c_str(), 1);
+        const Spec s{.root = Root::User, .leaf = "widgets", .env = "XIBE_TEST_DIR"};
         auto r = resolve(s);
         check(r.has_value(), "abs override: resolved");
         if (r) {
@@ -116,14 +116,14 @@ int main() {
 
     // ── 3. a relative override resolves against the ROOT, not the cwd ────
     // The rule that makes an override mean ONE directory rather than a
-    // different one for every directory agentty is launched from.
+    // different one for every directory xibe is launched from.
     {
-        ::setenv("AGENTTY_TEST_DIR", "widgets2", 1);
+        ::setenv("XIBE_TEST_DIR", "widgets2", 1);
         const fs::path cwd_before = fs::current_path();
         fs::create_directories(g_sandbox / "unrelated");
         fs::current_path(g_sandbox / "unrelated");
 
-        const Spec s{.root = Root::User, .leaf = "widgets", .env = "AGENTTY_TEST_DIR"};
+        const Spec s{.root = Root::User, .leaf = "widgets", .env = "XIBE_TEST_DIR"};
         auto r = resolve(s);
         check(r.has_value(), "rel override: resolved");
         if (r) {
@@ -136,8 +136,8 @@ int main() {
 
     // ── 4. empty means unset ─────────────────────────────────────────────
     {
-        ::setenv("AGENTTY_TEST_DIR", "", 1);
-        const Spec s{.root = Root::User, .leaf = "widgets", .env = "AGENTTY_TEST_DIR"};
+        ::setenv("XIBE_TEST_DIR", "", 1);
+        const Spec s{.root = Root::User, .leaf = "widgets", .env = "XIBE_TEST_DIR"};
         auto r = resolve(s);
         check(r.has_value(), "empty override: resolved");
         if (r) {
@@ -153,8 +153,8 @@ int main() {
     {
         const fs::path blocker = g_sandbox / "a-file-not-a-dir";
         touch(blocker);
-        ::setenv("AGENTTY_TEST_DIR", blocker.c_str(), 1);
-        const Spec s{.root = Root::User, .leaf = "widgets", .env = "AGENTTY_TEST_DIR"};
+        ::setenv("XIBE_TEST_DIR", blocker.c_str(), 1);
+        const Spec s{.root = Root::User, .leaf = "widgets", .env = "XIBE_TEST_DIR"};
         auto r = resolve(s);
         check(r.has_value(), "bad override: still resolves");
         if (r) {
@@ -163,12 +163,12 @@ int main() {
                   "bad override: origin records the fallback");
             check(r->overridden(), "bad override: overridden() is true");
         }
-        ::unsetenv("AGENTTY_TEST_DIR");
+        ::unsetenv("XIBE_TEST_DIR");
     }
 
     // ── 6. a non-overridable Spec ignores the environment ────────────────
     {
-        ::setenv("AGENTTY_TEST_DIR", (g_sandbox / "ignored").c_str(), 1);
+        ::setenv("XIBE_TEST_DIR", (g_sandbox / "ignored").c_str(), 1);
         const Spec s{.root = Root::User, .leaf = "secrets"};  // no .env
         auto r = resolve(s);
         check(r.has_value(), "no-env: resolved");
@@ -176,7 +176,7 @@ int main() {
             check(r->path == root / "secrets", "no-env: env ignored");
             check(r->origin == Origin::Default, "no-env: origin is Default");
         }
-        ::unsetenv("AGENTTY_TEST_DIR");
+        ::unsetenv("XIBE_TEST_DIR");
     }
 
     // ── 7. owner_only forces 0700 on an override we did not create ───────
@@ -187,13 +187,13 @@ int main() {
         ::chmod(loose.c_str(), 0755);
         check(mode_of(loose) == 0755, "owner_only: precondition is 0755");
 
-        ::setenv("AGENTTY_TEST_DIR", loose.c_str(), 1);
+        ::setenv("XIBE_TEST_DIR", loose.c_str(), 1);
         const Spec s{.root = Root::User, .leaf = "private",
-                     .env = "AGENTTY_TEST_DIR", .owner_only = true};
+                     .env = "XIBE_TEST_DIR", .owner_only = true};
         auto r = resolve(s);
         check(r.has_value(), "owner_only: resolved");
         if (r) check(mode_of(r->path) == 0700, "owner_only: tightened to 0700");
-        ::unsetenv("AGENTTY_TEST_DIR");
+        ::unsetenv("XIBE_TEST_DIR");
     }
 #endif
 
@@ -209,11 +209,11 @@ int main() {
         const fs::path cwd_before = fs::current_path();
 
         fs::current_path(proj);
-        agentty::tools::util::set_workspace_root(::agentty::IoAccess::grant(), proj);
+        xibe::tools::util::set_workspace_root(::xibe::IoAccess::grant(), proj);
         const fs::path from_top = project_anchor();
 
         fs::current_path(deep);
-        agentty::tools::util::set_workspace_root(::agentty::IoAccess::grant(), deep);
+        xibe::tools::util::set_workspace_root(::xibe::IoAccess::grant(), deep);
         const fs::path from_deep = project_anchor();
 
         check(from_top == fs::weakly_canonical(proj), "anchor: found from top");
@@ -227,8 +227,8 @@ int main() {
         auto r = resolve(s);
         check(r.has_value(), "project: resolved");
         if (r) {
-            check(r->path == fs::weakly_canonical(proj) / ".agentty" / "rag",
-                  "project: <anchor>/.agentty/<leaf>");
+            check(r->path == fs::weakly_canonical(proj) / ".xibe" / "rag",
+                  "project: <anchor>/.xibe/<leaf>");
             check(fs::is_directory(r->path), "project: created");
         }
 
@@ -245,7 +245,7 @@ int main() {
 
         // The premise is "no marker anywhere above". The sandbox lives in
         // the temp dir, so a marker on one of ITS ancestors (a dev box with
-        // TEMP=C:\Develop\Temp next to C:\Develop\.agentty) makes the
+        // TEMP=C:\Develop\Temp next to C:\Develop\.xibe) makes the
         // walk-up legitimately stop there; that's the environment, not a
         // bug, so the case can't be built and is skipped.
         fs::path marked_ancestor;
@@ -258,7 +258,7 @@ int main() {
         }
 
         fs::current_path(bare);
-        agentty::tools::util::set_workspace_root(::agentty::IoAccess::grant(), bare);
+        xibe::tools::util::set_workspace_root(::xibe::IoAccess::grant(), bare);
         const fs::path a = project_anchor();
         if (marked_ancestor.empty())
             check(a == fs::weakly_canonical(bare), "markerless: falls back to cwd");
@@ -295,8 +295,8 @@ int main() {
     }
 
     // ── 12. the RAG Spec shape: empty leaf + override ────────────────────
-    // rag's Specs use leaf="" (they want the .agentty root itself, then add
-    // their own filename) and share $AGENTTY_RAG_DIR. Pinned here because an
+    // rag's Specs use leaf="" (they want the .xibe root itself, then add
+    // their own filename) and share $XIBE_RAG_DIR. Pinned here because an
     // empty leaf is an easy thing to break with a stray path join, and
     // because this is the exact shape #61's fix ships.
     {
@@ -306,31 +306,31 @@ int main() {
         fs::create_directories(proj / ".git");
         const fs::path cwd_before = fs::current_path();
 
-        const Spec rag{.root = Root::Project, .leaf = "", .env = "AGENTTY_RAG_DIR"};
+        const Spec rag{.root = Root::Project, .leaf = "", .env = "XIBE_RAG_DIR"};
 
         fs::current_path(proj);
-        agentty::tools::util::set_workspace_root(::agentty::IoAccess::grant(), proj);
+        xibe::tools::util::set_workspace_root(::xibe::IoAccess::grant(), proj);
         auto top = resolve(rag);
 
         fs::current_path(deep);
-        agentty::tools::util::set_workspace_root(::agentty::IoAccess::grant(), deep);
+        xibe::tools::util::set_workspace_root(::xibe::IoAccess::grant(), deep);
         auto sub = resolve(rag);
 
         check(top.has_value() && sub.has_value(), "rag spec: resolved from both");
         if (top && sub) {
-            check(top->path == fs::weakly_canonical(proj) / ".agentty",
-                  "rag spec: empty leaf yields the .agentty root itself");
+            check(top->path == fs::weakly_canonical(proj) / ".xibe",
+                  "rag spec: empty leaf yields the .xibe root itself");
             check(top->path == sub->path,
                   "rag spec: ONE index dir from root and from src/rag (#61)");
         }
 
         // And the override relocates it, which is the #61 feature half.
         const fs::path moved = g_sandbox / "ragmoved";
-        ::setenv("AGENTTY_RAG_DIR", moved.c_str(), 1);
+        ::setenv("XIBE_RAG_DIR", moved.c_str(), 1);
         auto over = resolve(rag);
         check(over.has_value(), "rag spec: override resolved");
         if (over) {
-            check(over->path.parent_path() == moved, "rag spec: $AGENTTY_RAG_DIR honoured");
+            check(over->path.parent_path() == moved, "rag spec: $XIBE_RAG_DIR honoured");
             check(over->path.filename().string().starts_with("ragproj-"),
                   "rag spec: each project gets its own subfolder under the override");
             check(over->origin == Origin::Override, "rag spec: origin is Override");
@@ -340,12 +340,12 @@ int main() {
             const fs::path other = g_sandbox / "otherproj";
             fs::create_directories(other / ".git");
             fs::current_path(other);
-            agentty::tools::util::set_workspace_root(::agentty::IoAccess::grant(), other);
+            xibe::tools::util::set_workspace_root(::xibe::IoAccess::grant(), other);
             auto o = resolve(rag);
             check(o && over && o->path != over->path,
                   "rag spec: two projects never share one override folder");
         }
-        ::unsetenv("AGENTTY_RAG_DIR");
+        ::unsetenv("XIBE_RAG_DIR");
 
         fs::current_path(cwd_before);
     }
@@ -356,7 +356,7 @@ int main() {
         fs::create_directories(proj / ".git");
         const fs::path cwd_before = fs::current_path();
         fs::current_path(proj);
-        agentty::tools::util::set_workspace_root(::agentty::IoAccess::grant(), proj);
+        xibe::tools::util::set_workspace_root(::xibe::IoAccess::grant(), proj);
 
         const Spec swept{
             .root = Root::Project, .leaf = "",
@@ -433,7 +433,7 @@ int main() {
         fs::create_directories(proj / ".git");
         const fs::path cwd_before = fs::current_path();
         fs::current_path(proj);
-        agentty::tools::util::set_workspace_root(::agentty::IoAccess::grant(), proj);
+        xibe::tools::util::set_workspace_root(::xibe::IoAccess::grant(), proj);
 
         const Spec precious{
             .root = Root::Project, .leaf = "",
@@ -464,7 +464,7 @@ int main() {
         fs::create_directories(proj / ".git");
         const fs::path cwd_before = fs::current_path();
         fs::current_path(proj);
-        agentty::tools::util::set_workspace_root(::agentty::IoAccess::grant(), proj);
+        xibe::tools::util::set_workspace_root(::xibe::IoAccess::grant(), proj);
 
         // keep_last must be >0 or sweeps() is false and this test would
         // pass vacuously -- it would be measuring the gate, not the grace
@@ -496,13 +496,13 @@ int main() {
 
     // ── resolve_dry agrees with resolve ─────────────────────────────────
     //
-    // The observer must predict the writer. `agentty config` resolves dry so
+    // The observer must predict the writer. `xibe config` resolves dry so
     // that asking where the logs go does not MAKE a logs directory -- but a
     // dry resolve that skips the viability checks reports a path the writer
     // would reject, which is worse than creating the directory: the user is
     // told a location that can never exist.
     //
-    // The case that caught it: $AGENTTY_HOME naming a FILE. `<file>/threads`
+    // The case that caught it: $XIBE_HOME naming a FILE. `<file>/threads`
     // is merely ABSENT, which reads as "fine, we'll create it" unless you
     // walk up to the nearest existing ancestor and find a file in the way.
     {
@@ -512,11 +512,11 @@ int main() {
         { std::ofstream f(afile); f << "x"; }
 
         const Spec s{.root = Root::User, .leaf = "threads",
-                     .env = "AGENTTY_TEST_DRY"};
+                     .env = "XIBE_TEST_DRY"};
 
         // Override points at a FILE -> the writer warns and falls back, so
         // the dry answer must be the fallback, flagged as such.
-        ::setenv("AGENTTY_TEST_DRY", afile.string().c_str(), 1);
+        ::setenv("XIBE_TEST_DRY", afile.string().c_str(), 1);
         auto dry = resolve_dry(s);
         auto wet = resolve(s);
         check(dry.has_value() && wet.has_value(), "dry: both resolve");
@@ -528,22 +528,22 @@ int main() {
             check(dry->origin == Origin::OverrideFellBack,
                   "dry: a file-valued override is reported as fallen back");
         }
-        ::unsetenv("AGENTTY_TEST_DRY");
+        ::unsetenv("XIBE_TEST_DRY");
 
         // And a dry resolve still creates NOTHING -- that is the whole
         // reason it exists.
         const fs::path probe = base / "never-made";
-        const Spec q{.root = Root::User, .leaf = "", .env = "AGENTTY_TEST_DRY2"};
-        ::setenv("AGENTTY_TEST_DRY2", probe.string().c_str(), 1);
+        const Spec q{.root = Root::User, .leaf = "", .env = "XIBE_TEST_DRY2"};
+        ::setenv("XIBE_TEST_DRY2", probe.string().c_str(), 1);
         (void)resolve_dry(q);
         check(!fs::exists(probe), "dry: resolves without creating");
-        ::unsetenv("AGENTTY_TEST_DRY2");
+        ::unsetenv("XIBE_TEST_DRY2");
     }
 
     // ── the project root ignores itself ───────────────────────────────
     //
-    // <project>/.agentty holds derived state -- tens of MB of retrieval index
-    // -- next to a user's source. agentty's own .gitignore protects agentty's
+    // <project>/.xibe holds derived state -- tens of MB of retrieval index
+    // -- next to a user's source. xibe's own .gitignore protects xibe's
     // repo and nobody else's: in any other checkout, the first `git add -A`
     // after a warm index stages the lot. Shipping the rule INSIDE the
     // directory makes it structural instead of folklore.
@@ -552,7 +552,7 @@ int main() {
         fs::create_directories(proj / ".git");
         const fs::path cwd_before = fs::current_path();
         fs::current_path(proj);
-        agentty::tools::util::set_workspace_root(::agentty::IoAccess::grant(), proj);
+        xibe::tools::util::set_workspace_root(::xibe::IoAccess::grant(), proj);
 
         const Spec s{.root = Root::Project, .leaf = ""};
         auto d = resolve(s);
@@ -567,7 +567,7 @@ int main() {
                       || body.rfind("*\n") != std::string::npos,
                   "ignore: the rule ignores everything in here");
 
-            // NEVER clobbered. A user who wants to commit part of .agentty
+            // NEVER clobbered. A user who wants to commit part of .xibe
             // (a shared skills/ dir is a real use) edits this file, and a
             // tool that rewrote it every launch would be a tool that argues.
             {
@@ -582,7 +582,7 @@ int main() {
                   "ignore: a user-edited file is left alone");
         }
 
-        // The USER root gets no such file -- ~/.agentty is not inside a
+        // The USER root gets no such file -- ~/.xibe is not inside a
         // repository, so the rule would be noise.
         const Spec u{.root = Root::User, .leaf = "threads"};
         if (auto ud = resolve(u))
@@ -607,17 +607,17 @@ int main() {
         const fs::path cwd_before = fs::current_path();
 
         const Spec s{.root = Root::Project, .leaf = "cache"};
-        ::setenv("AGENTTY_PROJECT_DIR", shared.string().c_str(), 1);
+        ::setenv("XIBE_PROJECT_DIR", shared.string().c_str(), 1);
 
         fs::current_path(p1);
-        agentty::tools::util::set_workspace_root(::agentty::IoAccess::grant(), p1);
+        xibe::tools::util::set_workspace_root(::xibe::IoAccess::grant(), p1);
         auto a = resolve(s);
 
         fs::current_path(p2);
-        agentty::tools::util::set_workspace_root(::agentty::IoAccess::grant(), p2);
+        xibe::tools::util::set_workspace_root(::xibe::IoAccess::grant(), p2);
         auto b = resolve(s);
 
-        ::unsetenv("AGENTTY_PROJECT_DIR");
+        ::unsetenv("XIBE_PROJECT_DIR");
         check(a.has_value() && b.has_value(), "shared: both resolve");
         if (a && b) {
             check(a->path != b->path,
@@ -627,14 +627,14 @@ int main() {
         }
 
         // And the DEFAULT keeps no hash -- each project already has its own
-        // .agentty, so there is nothing to disambiguate.
+        // .xibe, so there is nothing to disambiguate.
         fs::current_path(p1);
-        agentty::tools::util::set_workspace_root(::agentty::IoAccess::grant(), p1);
+        xibe::tools::util::set_workspace_root(::xibe::IoAccess::grant(), p1);
         if (auto d = resolve(s)) {
             // Canonical on both sides: on macOS the temp dir lives under
             // /var, a symlink to /private/var, and the resolver canonicalises.
             std::error_code ec1, ec2;
-            const auto want = fs::weakly_canonical(p1 / ".agentty" / "cache", ec1);
+            const auto want = fs::weakly_canonical(p1 / ".xibe" / "cache", ec1);
             const auto got  = fs::weakly_canonical(d->path, ec2);
             check(got == want, "the default path is plain");
         }

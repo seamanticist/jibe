@@ -23,8 +23,8 @@
 // Only the store effects are handled. Terminal effects (clipboard, scrollback)
 // are the host's and mean nothing here; tasks and timers are the kernel's, and
 // a test that wants those should drive maya::headless instead.
-#ifndef AGENTTY_TESTS_AGTEST_FX_HPP
-#define AGENTTY_TESTS_AGTEST_FX_HPP
+#ifndef XIBE_TESTS_AGTEST_FX_HPP
+#define XIBE_TESTS_AGTEST_FX_HPP
 
 #include <functional>
 #include <memory>
@@ -35,30 +35,30 @@
 
 #include "agtest_cap.hpp"          // agtest::cap()
 
-#include "agentty/provider/selection.hpp"
-#include "agentty/auth/accounts.hpp"
-#include "agentty/auth/vault.hpp"
-#include "agentty/provider/credentials.hpp"
-#include "agentty/runtime/app/deps.hpp"
-#include "agentty/runtime/cmd.hpp"
-#include "agentty/runtime/store_fx.hpp"
-#include "agentty/store/store.hpp"
-#include "agentty/tool/subagent.hpp"
-#include "agentty/tool/web_search_policy.hpp"
-#include "agentty/tool/tool_loading.hpp"
-#include "agentty/tool/question_tool.hpp"
-#include "agentty/tool/skills.hpp"
+#include "xibe/provider/selection.hpp"
+#include "xibe/auth/accounts.hpp"
+#include "xibe/auth/vault.hpp"
+#include "xibe/provider/credentials.hpp"
+#include "xibe/runtime/app/deps.hpp"
+#include "xibe/runtime/cmd.hpp"
+#include "xibe/runtime/store_fx.hpp"
+#include "xibe/store/store.hpp"
+#include "xibe/tool/subagent.hpp"
+#include "xibe/tool/web_search_policy.hpp"
+#include "xibe/tool/tool_loading.hpp"
+#include "xibe/tool/question_tool.hpp"
+#include "xibe/tool/skills.hpp"
 
 namespace agtest::fx {
 
 // Walk every leaf of a Cmd (batches flattened), in order.
 template <class F>
-void for_each(const agentty::Cmd& c, F&& f) {
+void for_each(const xibe::Cmd& c, F&& f) {
     std::visit([&]<class X>(const X& x) {
         using U = std::remove_cvref_t<X>;
-        if constexpr (std::same_as<U, typename agentty::Cmd::Batch>) {
+        if constexpr (std::same_as<U, typename xibe::Cmd::Batch>) {
             for (const auto& inner : x.cmds) for_each(inner, f);
-        } else if constexpr (std::same_as<U, typename agentty::Cmd::None>) {
+        } else if constexpr (std::same_as<U, typename xibe::Cmd::None>) {
             // nothing
         } else {
             f(x);
@@ -68,7 +68,7 @@ void for_each(const agentty::Cmd& c, F&& f) {
 
 /// The first payload of type `P` in the Cmd, or nullptr.
 template <class P>
-[[nodiscard]] const P* find(const agentty::Cmd& c) {
+[[nodiscard]] const P* find(const xibe::Cmd& c) {
     const P* hit = nullptr;
     for_each(c, [&](const auto& e) {
         if constexpr (std::same_as<std::remove_cvref_t<decltype(e)>, P>)
@@ -79,7 +79,7 @@ template <class P>
 
 /// How many payloads of type `P` the Cmd carries.
 template <class P>
-[[nodiscard]] int count(const agentty::Cmd& c) {
+[[nodiscard]] int count(const xibe::Cmd& c) {
     int n = 0;
     for_each(c, [&](const auto& e) {
         if constexpr (std::same_as<std::remove_cvref_t<decltype(e)>, P>) ++n;
@@ -89,10 +89,10 @@ template <class P>
 
 /// A stand-in for the store, so a test can assert on "what reached disk".
 struct Store {
-    agentty::store::Settings          settings;
-    std::vector<agentty::Thread>      saved_threads;
-    std::vector<agentty::ThreadId>    deleted_threads;
-    std::vector<agentty::RenameThread> renamed_threads;
+    xibe::store::Settings          settings;
+    std::vector<xibe::Thread>      saved_threads;
+    std::vector<xibe::ThreadId>    deleted_threads;
+    std::vector<xibe::RenameThread> renamed_threads;
     std::vector<std::pair<std::string, std::string>> written_files;
 };
 
@@ -102,15 +102,15 @@ struct Store {
 /// This is what the HOST does in production (runtime/app/host.hpp); doing it
 /// here keeps a test that asserts on the store honest about the fact that a
 /// save only happens if the reducer actually returned the effect.
-inline void run(const agentty::Cmd& c, Store& s) {
+inline void run(const xibe::Cmd& c, Store& s) {
     for_each(c, [&](const auto& e) {
         using U = std::remove_cvref_t<decltype(e)>;
-        if constexpr (std::same_as<U, agentty::SaveSettings>)
+        if constexpr (std::same_as<U, xibe::SaveSettings>)
             s.settings = e.settings;
-        else if constexpr (std::same_as<U, agentty::SaveThread>) {
+        else if constexpr (std::same_as<U, xibe::SaveThread>) {
             // Apply the delta onto the last save of the same thread, so a test
             // still sees the whole thread that reached the store.
-            agentty::Thread t = e.delta.header;
+            xibe::Thread t = e.delta.header;
             for (auto it = s.saved_threads.rbegin(); it != s.saved_threads.rend(); ++it)
                 if (it->id == t.id) {
                     const auto keep = std::min(e.delta.from, it->messages.size());
@@ -121,59 +121,59 @@ inline void run(const agentty::Cmd& c, Store& s) {
             for (const auto& m : e.delta.tail) t.messages.push_back(m);
             s.saved_threads.push_back(std::move(t));
         }
-        else if constexpr (std::same_as<U, agentty::DeleteThread>)
+        else if constexpr (std::same_as<U, xibe::DeleteThread>)
             s.deleted_threads.push_back(e.id);
-        else if constexpr (std::same_as<U, agentty::RenameThread>)
+        else if constexpr (std::same_as<U, xibe::RenameThread>)
             s.renamed_threads.push_back(e);
-        else if constexpr (std::same_as<U, agentty::WriteFile>)
+        else if constexpr (std::same_as<U, xibe::WriteFile>)
             s.written_files.emplace_back(e.path, e.contents);
-        else if constexpr (std::same_as<U, agentty::PublishSelection>)
-            agentty::provider::select(::agentty::IoAccess::grant(), e.selection);
-        else if constexpr (std::same_as<U, agentty::PublishWebSearchPolicy>)
-            agentty::tools::web_search_policy::install(e.policy);
-        else if constexpr (std::same_as<U, agentty::PublishPasteConfig>)
-            agentty::clipboard_configure(e.config);
-        else if constexpr (std::same_as<U, agentty::PublishToolLoading>)
-            agentty::tools::tool_loading::install(agentty::tools::plan::loading_from(e.mode));
-        else if constexpr (std::same_as<U, agentty::PublishQuestions>)
-            agentty::tools::question_tool::install(e.on);
-        else if constexpr (std::same_as<U, agentty::PublishSkillsCap>)
-            agentty::tools::skills::install_cap(e.max_skills);
-        else if constexpr (std::same_as<U, agentty::InstallAuth>) {
+        else if constexpr (std::same_as<U, xibe::PublishSelection>)
+            xibe::provider::select(::xibe::IoAccess::grant(), e.selection);
+        else if constexpr (std::same_as<U, xibe::PublishWebSearchPolicy>)
+            xibe::tools::web_search_policy::install(e.policy);
+        else if constexpr (std::same_as<U, xibe::PublishPasteConfig>)
+            xibe::clipboard_configure(e.config);
+        else if constexpr (std::same_as<U, xibe::PublishToolLoading>)
+            xibe::tools::tool_loading::install(xibe::tools::plan::loading_from(e.mode));
+        else if constexpr (std::same_as<U, xibe::PublishQuestions>)
+            xibe::tools::question_tool::install(e.on);
+        else if constexpr (std::same_as<U, xibe::PublishSkillsCap>)
+            xibe::tools::skills::install_cap(e.max_skills);
+        else if constexpr (std::same_as<U, xibe::InstallAuth>) {
             // Only the clear is played here: resolving would read the
             // developer's real credential files.
-            if (e.clear) agentty::app::update_auth(::agentty::IoAccess::grant(), agentty::auth::AuthHeader{});
+            if (e.clear) xibe::app::update_auth(::xibe::IoAccess::grant(), xibe::auth::AuthHeader{});
         }
-        else if constexpr (std::same_as<U, agentty::PublishSubagent>) {
-            namespace sa = agentty::tools::subagent;
-            sa::set_model(::agentty::IoAccess::grant(), e.model);
-            sa::set_provider(::agentty::IoAccess::grant(), e.provider);
-            sa::set_smart(::agentty::IoAccess::grant(), e.smart);
-            sa::set_candidates(::agentty::IoAccess::grant(), e.candidates);
+        else if constexpr (std::same_as<U, xibe::PublishSubagent>) {
+            namespace sa = xibe::tools::subagent;
+            sa::set_model(::xibe::IoAccess::grant(), e.model);
+            sa::set_provider(::xibe::IoAccess::grant(), e.provider);
+            sa::set_smart(::xibe::IoAccess::grant(), e.smart);
+            sa::set_candidates(::xibe::IoAccess::grant(), e.candidates);
         }
     });
 }
 
 /// Run the credential effects (AccountOp, SaveCredentials) against the real
 /// credential layer, the way the host does. For tests that point
-/// AGENTTY_HOME at a temp dir and assert on the stores afterwards.
-inline void run_credentials(const agentty::Cmd& c) {
-    namespace cr  = agentty::provider::credentials;
-    namespace acc = agentty::auth::accounts;
+/// XIBE_HOME at a temp dir and assert on the stores afterwards.
+inline void run_credentials(const xibe::Cmd& c) {
+    namespace cr  = xibe::provider::credentials;
+    namespace acc = xibe::auth::accounts;
     for_each(c, [&](const auto& e) {
         using U = std::remove_cvref_t<decltype(e)>;
-        if constexpr (std::same_as<U, agentty::AccountOp>) {
-            using K = agentty::AccountOp::Kind;
+        if constexpr (std::same_as<U, xibe::AccountOp>) {
+            using K = xibe::AccountOp::Kind;
             switch (e.kind) {
-                case K::Activate:    (void)cr::activate(::agentty::IoAccess::grant(), agtest::cap(), e.provider, e.label); break;
-                case K::Remove:      (void)cr::remove(::agentty::IoAccess::grant(), agtest::cap(), e.provider, e.label); break;
-                case K::Register:    (void)acc::snapshot_active(::agentty::IoAccess::grant(), agtest::cap(), e.provider, e.label); break;
-                case K::AddKey:      (void)cr::add_key(::agentty::IoAccess::grant(), agtest::cap(), e.provider, e.key); break;
-                case K::SignOut:     agentty::auth::vault::sign_out(::agentty::IoAccess::grant(), agtest::cap(), e.provider); break;
-                case K::ClearActive: cr::clear_active(::agentty::IoAccess::grant(), agtest::cap(), e.provider); break;
+                case K::Activate:    (void)cr::activate(::xibe::IoAccess::grant(), agtest::cap(), e.provider, e.label); break;
+                case K::Remove:      (void)cr::remove(::xibe::IoAccess::grant(), agtest::cap(), e.provider, e.label); break;
+                case K::Register:    (void)acc::snapshot_active(::xibe::IoAccess::grant(), agtest::cap(), e.provider, e.label); break;
+                case K::AddKey:      (void)cr::add_key(::xibe::IoAccess::grant(), agtest::cap(), e.provider, e.key); break;
+                case K::SignOut:     xibe::auth::vault::sign_out(::xibe::IoAccess::grant(), agtest::cap(), e.provider); break;
+                case K::ClearActive: cr::clear_active(::xibe::IoAccess::grant(), agtest::cap(), e.provider); break;
             }
-        } else if constexpr (std::same_as<U, agentty::SaveCredentials>) {
-            agentty::auth::save_credentials(::agentty::IoAccess::grant(), e.creds);
+        } else if constexpr (std::same_as<U, xibe::SaveCredentials>) {
+            xibe::auth::save_credentials(::xibe::IoAccess::grant(), e.creds);
         }
     });
 }
@@ -183,10 +183,10 @@ inline void run_credentials(const agentty::Cmd& c) {
 /// touched (see run() / run_credentials()). For reducers that hand their IO to
 /// Cmd::task / Cmd::task_isolated and fold the answer back as a Msg: a test
 /// feeds what this returns into update(), and asserts on the result.
-[[nodiscard]] inline std::vector<agentty::Msg> run_tasks(agentty::Cmd c) {
+[[nodiscard]] inline std::vector<xibe::Msg> run_tasks(xibe::Cmd c) {
     return maya::run_tasks_inline(std::move(c));
 }
 
 }  // namespace agtest::fx
 
-#endif  // AGENTTY_TESTS_AGTEST_FX_HPP
+#endif  // XIBE_TESTS_AGTEST_FX_HPP

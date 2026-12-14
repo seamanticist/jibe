@@ -50,7 +50,7 @@
 
 #include "agtest.hpp"
 
-#include "agentty/domain/conversation.hpp"
+#include "xibe/domain/conversation.hpp"
 
 namespace {
 
@@ -88,7 +88,7 @@ TEST_CASE("empty tool args: nlohmann's default really is null") {
     // The whole bug rests on this. If nlohmann ever defaulted to an empty
     // object, seeding would be redundant and the dispatcher's null check
     // would be dead code — so state the assumption rather than rely on it.
-    agentty::ToolUse tc;
+    xibe::ToolUse tc;
     CHECK(tc.args.is_null());
     CHECK(!tc.args.is_object());
 }

@@ -1,4 +1,4 @@
-# agentty — Security Audit & Hardening
+# xibe — Security Audit & Hardening
 
 Status: **all findings remediated**. Build clean, `55/55` ctest green, every
 security-sensitive path verified end-to-end (not merely compiled). This
@@ -21,7 +21,7 @@ comments were not trusted; every claim was verified against the source).
 | F2 | **MED** | Anti-CSRF `state` was generated but **never verified** — `exchange_code` split off the echoed state after `#` and discarded it. | `exchange_code` now parses the echoed state and does a **constant-time compare** against the expected value, failing closed on mismatch (only enforced when the IdP echoes a state; PKCE still binds otherwise). | `src/io/auth.cpp` `exchange_code()` |
 | F3 | LOW | Credentials file was written in-place with `O_TRUNC` — a crash mid-write could corrupt it. | `write_private` now writes a sibling temp file, `fsync`s, and `rename`s atomically; created `0600` from `open()`. | `src/io/auth.cpp` `write_private()` |
 | F4 | LOW | Config dir created with process umask — potentially world-listable. | `config_dir()` best-effort **`chmod 0700`** (POSIX). | `src/io/auth.cpp` `config_dir()` |
-| F5 | LOW | No TLS certificate pinning (standard chain verification only). | **Opt-in SPKI pinning** via `AGENTTY_TLS_PINS` (HPKP-format base64 SHA-256 SPKI, comma-list with backups); `pin_verify_cb` layered on `SSL_VERIFY_PEER`. Off by default so a server key rotation can't brick clients. | `src/io/tls.cpp` |
+| F5 | LOW | No TLS certificate pinning (standard chain verification only). | **Opt-in SPKI pinning** via `XIBE_TLS_PINS` (HPKP-format base64 SHA-256 SPKI, comma-list with backups); `pin_verify_cb` layered on `SSL_VERIFY_PEER`. Off by default so a server key rotation can't brick clients. | `src/io/tls.cpp` |
 | F6 | (design) | Credentials at-rest key was derived from machine-id + uid with **no user secret** — a same-uid local process can re-derive it. | Two independent hardening layers, both **opt-in**: (a) a memory-hard **passphrase factor** folded into the key; (b) **OS-native keystore** backing. See §2. | `src/io/cred_crypt.*`, `src/io/keystore.*` |
 | — | robustness | CSPRNG failure in `random_urlsafe` could throw out of a *pure* reducer. | Guarded the PKCE mint in the login reducer with `try/catch → login::Failed` so the reducer stays total. | `src/runtime/app/update/login.cpp` |
 
@@ -44,7 +44,7 @@ When a passphrase is configured, the key becomes
 - **KDF selection (Argon2id → scrypt):** New files prefer **Argon2id**
   (t=3, m=64 MiB, p=1) when the linked OpenSSL provides it (≥ 3.2, probed at
   runtime via `EVP_KDF_fetch`). Older OpenSSL transparently falls back to
-  **scrypt** (N=2¹⁵, r=8, p=1 — available since 3.0). `AGENTTY_KDF=scrypt`
+  **scrypt** (N=2¹⁵, r=8, p=1 — available since 3.0). `XIBE_KDF=scrypt`
   forces the fallback.
 - **Envelope versioning:** passphrase files are **v2** and stamp
   `kdf` (`"argon2id"` | `"scrypt"`) plus the exact cost params. `unseal`
@@ -57,8 +57,8 @@ When a passphrase is configured, the key becomes
   → GCM auth fails → `nullopt`.
 
 **Enable:**
-- `AGENTTY_PASSPHRASE=<secret>` — non-interactive / CI, or
-- `AGENTTY_ENCRYPT_PASSPHRASE=1` — prompt once on `/dev/tty` with echo off.
+- `XIBE_PASSPHRASE=<secret>` — non-interactive / CI, or
+- `XIBE_ENCRYPT_PASSPHRASE=1` — prompt once on `/dev/tty` with echo off.
 
 The passphrase is resolved once per process (`std::call_once`), and scrypt /
 argon2 intermediate key material is `OPENSSL_cleanse`d after use.
@@ -75,7 +75,7 @@ remains as a fallback (already machine-bound-encrypted, so no downgrade).
   - **Windows** — Credential Manager via `CredWriteW`/`CredReadW`/
     `CredDeleteW` (per-user, DPAPI-protected generic credentials; links
     `advapi32`).
-- **Enable:** `AGENTTY_USE_KEYSTORE=1` (off by default so no keychain-unlock
+- **Enable:** `XIBE_USE_KEYSTORE=1` (off by default so no keychain-unlock
   prompt appears for users who don't want it).
 - **Secret hygiene:** the libsecret `store` feeds the secret over **stdin**
   (never in argv/`ps`); lookups/deletes pass only the item label. macOS
@@ -89,7 +89,7 @@ remains as a fallback (already machine-bound-encrypted, so no downgrade).
 
 ### Visibility
 
-`agentty status` reports both layers, e.g.:
+`xibe status` reports both layers, e.g.:
 
 ```
 At-rest encryption: aes-256-gcm (machine + passphrase)
@@ -99,8 +99,8 @@ OS keystore: libsecret
 or, with neither opt-in:
 
 ```
-At-rest encryption: aes-256-gcm (machine-bound; set AGENTTY_PASSPHRASE or AGENTTY_ENCRYPT_PASSPHRASE=1 to add a passphrase)
-OS keystore: disabled (set AGENTTY_USE_KEYSTORE=1 to enable)
+At-rest encryption: aes-256-gcm (machine-bound; set XIBE_PASSPHRASE or XIBE_ENCRYPT_PASSPHRASE=1 to add a passphrase)
+OS keystore: disabled (set XIBE_USE_KEYSTORE=1 to enable)
 ```
 
 ---
@@ -111,9 +111,9 @@ OS keystore: disabled (set AGENTTY_USE_KEYSTORE=1 to enable)
 |-----------|---------|
 | **Workspace boundary** (`src/tool/util/fs_helpers.cpp`) | Component-wise containment via `weakly_canonical` — symlink-aware, no naive prefix-string bug. File tools refuse any path outside the **access boundary** (`workspace_root()`, the launch dir or `--workspace DIR`). Relative paths anchor to the **active project** (`project_root()` = cwd clamped inside the boundary) and are then containment-checked, so widening the boundary can never let a relative path escape it. |
 | **Subprocess spawner** (`src/tool/util/subprocess.cpp`) | `posix_spawn`, stdin ← `/dev/null`, argv form bypasses the shell (no injection), idle-deadline watchdog, correct fd/close hygiene, byte caps. |
-| **Permission model** (`include/agentty/tool/policy.hpp`, `effects.hpp`) | 4-bit `EffectSet` → constexpr Profile×Effect matrix, **exhaustively `static_assert`-proven at build time**. The same set drives parallel-scheduling exclusivity. |
+| **Permission model** (`include/xibe/tool/policy.hpp`, `effects.hpp`) | 4-bit `EffectSet` → constexpr Profile×Effect matrix, **exhaustively `static_assert`-proven at build time**. The same set drives parallel-scheduling exclusivity. |
 | **Credential crypto core** (`src/io/cred_crypt.cpp`) | AES-256-GCM, HKDF-SHA256, random salt+nonce via `RAND_bytes`, GCM tag set before `DecryptFinal` (fails closed), keys `OPENSSL_cleanse`d. |
-| **TLS chain verification** (`src/io/tls.cpp`) | Full chain + hostname (`SSL_set1_host`, no partial wildcards), TLS 1.2 floor, system roots per-platform. `AGENTTY_INSECURE=1` opt-out is sampled once and documented. |
+| **TLS chain verification** (`src/io/tls.cpp`) | Full chain + hostname (`SSL_set1_host`, no partial wildcards), TLS 1.2 floor, system roots per-platform. `XIBE_INSECURE=1` opt-out is sampled once and documented. |
 | **`open_browser`** (`src/io/auth.cpp`) | `posix_spawnp`/`ShellExecuteA` with the URL as a distinct argv element — no `/bin/sh -c`, injection-safe by construction. |
 | **Token refresh** (`src/io/auth.cpp`) | Correct expiry + 60 s skew, mutex-serialized across workers, refresh-token rotation handled. |
 
@@ -123,12 +123,12 @@ OS keystore: disabled (set AGENTTY_USE_KEYSTORE=1 to enable)
 
 | Env var | Effect |
 |---------|--------|
-| `AGENTTY_TLS_PINS` | Comma-separated base64 SHA-256 SPKI pins. When set, the leaf cert must match one; sampled at first handshake (set before the first request). |
-| `AGENTTY_PASSPHRASE` | Passphrase for at-rest key derivation (non-interactive). |
-| `AGENTTY_ENCRYPT_PASSPHRASE=1` | Prompt for the passphrase once on `/dev/tty`. |
-| `AGENTTY_KDF=scrypt` | Force scrypt instead of Argon2id (testing / parity). |
-| `AGENTTY_USE_KEYSTORE=1` | Back the credentials with the OS keystore. |
-| `AGENTTY_INSECURE=1` | **Disables** TLS verification. Debugging only. Sampled once per process. |
+| `XIBE_TLS_PINS` | Comma-separated base64 SHA-256 SPKI pins. When set, the leaf cert must match one; sampled at first handshake (set before the first request). |
+| `XIBE_PASSPHRASE` | Passphrase for at-rest key derivation (non-interactive). |
+| `XIBE_ENCRYPT_PASSPHRASE=1` | Prompt for the passphrase once on `/dev/tty`. |
+| `XIBE_KDF=scrypt` | Force scrypt instead of Argon2id (testing / parity). |
+| `XIBE_USE_KEYSTORE=1` | Back the credentials with the OS keystore. |
+| `XIBE_INSECURE=1` | **Disables** TLS verification. Debugging only. Sampled once per process. |
 
 ---
 

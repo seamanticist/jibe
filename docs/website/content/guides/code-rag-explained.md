@@ -16,7 +16,7 @@ Large language models have a fixed context window and you pay per token. If a co
 
 ## How good code RAG works
 
-agentty's retrieval engine is a strong reference implementation:
+xibe's retrieval engine is a strong reference implementation:
 
 - **Hybrid search** — combines BM25 (lexical/keyword) with dense embeddings (semantic), so it matches both exact identifiers and conceptual queries.
 - **Code-aware chunking** — splits along function/class boundaries rather than fixed line windows, so retrieved context is coherent.
@@ -29,10 +29,10 @@ Turn on the meaning half with one command, then check it:
 
 ```bash
 ollama pull qwen3-embedding:0.6b
-agentty diagnostics      # "probe: ok" under retrieval
+xibe diagnostics      # "probe: ok" under retrieval
 ```
 
-On agentty's own judged questions this puts the right file first about 63-78% of the time and in the top 8 about 95%. Details in [Retrieval](/docs/retrieval).
+On xibe's own judged questions this puts the right file first about 63-78% of the time and in the top 8 about 95%. Details in [Retrieval](/docs/retrieval).
 
 ## The payoff
 
@@ -43,7 +43,7 @@ On agentty's own judged questions this puts the right file first about 63-78% of
 ## Try it
 
 ```
-curl -fsSL https://agentty.org/install.sh | sh
+curl -fsSL https://xibe.ai/install.sh | sh
 ```
 
-agentty runs retrieval locally, with zero external dependencies. See the [retrieval docs](/docs/retrieval/).
+xibe runs retrieval locally, with zero external dependencies. See the [retrieval docs](/docs/retrieval/).

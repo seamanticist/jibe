@@ -18,16 +18,16 @@
 #include <string>
 
 #include "agtest.hpp"
-#include "agentty/util/logx.hpp"
+#include "xibe/util/logx.hpp"
 
-using namespace agentty;
+using namespace xibe;
 
 namespace {
 
 // Emit one line and return what actually landed in the file.
 std::string emit_and_read(const std::string& msg) {
     const std::string path = std::string{std::getenv("TMPDIR") ?
-        std::getenv("TMPDIR") : "/tmp"} + "/agentty-redact-probe.log";
+        std::getenv("TMPDIR") : "/tmp"} + "/xibe-redact-probe.log";
     std::remove(path.c_str());
     // The sink is resolved once per process, so drive the real emit path and
     // read back through the public accessor rather than re-opening a sink.
@@ -35,7 +35,7 @@ std::string emit_and_read(const std::string& msg) {
     const auto lf = logx::log_file();
     // A missing sink must FAIL, not return "" — every assertion here is of
     // the form find(secret) == npos, which an empty string satisfies. When
-    // ctest's env stopped naming a log file (AGENTTY_LOG_FILE was retired
+    // ctest's env stopped naming a log file (XIBE_LOG_FILE was retired
     // and this wiring wasn't updated), that turned the whole redaction
     // suite green while it checked nothing, and a real leak shipped.
     REQUIRE_MESSAGE(!lf.empty(),
@@ -50,16 +50,16 @@ std::string emit_and_read(const std::string& msg) {
     return all.substr(start == std::string::npos ? 0 : start + 1);
 }
 
-// These run as a STANDALONE binary whose ctest ENVIRONMENT sets AGENTTY_LOG
-// + AGENTTY_LOG_FILE (see cmake/AgenttyTests.cmake). If logging is off the
+// These run as a STANDALONE binary whose ctest ENVIRONMENT sets XIBE_LOG
+// + XIBE_LOG_FILE (see cmake/XibeTests.cmake). If logging is off the
 // harness is misconfigured — REQUIRE rather than skip, because a test that
 // silently no-ops is worse than one that fails: it reports green while
 // asserting nothing, which is exactly what happened when these lived in the
 // consolidated binary.
 void require_logging() {
     REQUIRE_MESSAGE(!logx::log_file().empty(),
-                    "AGENTTY_LOG/_FILE must be set for this binary "
-                    "(ctest sets them; see cmake/AgenttyTests.cmake)");
+                    "XIBE_LOG/_FILE must be set for this binary "
+                    "(ctest sets them; see cmake/XibeTests.cmake)");
 }
 
 } // namespace

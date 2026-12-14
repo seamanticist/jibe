@@ -1,4 +1,4 @@
-#include "agentty/provider/parallel_fanout.hpp"
+#include "xibe/provider/parallel_fanout.hpp"
 
 #include <cctype>
 #include <memory>
@@ -10,10 +10,10 @@
 
 #include <nlohmann/json.hpp>
 
-#include "agentty/runtime/msg.hpp"
-#include "agentty/util/logx.hpp"
+#include "xibe/runtime/msg.hpp"
+#include "xibe/util/logx.hpp"
 
-namespace agentty::provider {
+namespace xibe::provider {
 
 namespace {
 
@@ -140,7 +140,7 @@ struct ParallelFanout::State {
         auto calls = unpack(h.args);
         if (calls.empty()) {
             AGT_LOG(Model, Warn, "tool_calls.parallel_undecodable", "id={} args={}",
-                    h.id, ::agentty::logx::body(h.args));
+                    h.id, ::xibe::logx::body(h.args));
             replay(h, true, std::move(extra));
             return;
         }
@@ -220,4 +220,4 @@ EventSink ParallelFanout::sink() const {
 
 void ParallelFanout::finish() const { st_->flush_open(); }
 
-} // namespace agentty::provider
+} // namespace xibe::provider

@@ -2,7 +2,7 @@
 //
 // real_subsystem_race_test.cpp — drive the REAL shared seams under TSan.
 //
-// race_harness_test.cpp drives hand-written MODELS of agentty's shared
+// race_harness_test.cpp drives hand-written MODELS of xibe's shared
 // seams (a snapshot cell, a teardown registry, a write-behind queue). That
 // catches design mistakes in the pattern, but not mistakes in the actual
 // subsystem: the model and the code can drift, and it is the code that
@@ -23,11 +23,11 @@
 //   4. Snapshot<T>         the real type, not a model: a handle taken before
 //                          a republish must stay valid after it.
 //
-// Run under: -DAGENTTY_SANITIZE_ALL=thread
+// Run under: -DXIBE_SANITIZE_ALL=thread
 
-#include "agentty/util/snapshot.hpp"
-#include "agentty/util/teardown.hpp"
-#include "agentty/util/logx.hpp"
+#include "xibe/util/snapshot.hpp"
+#include "xibe/util/teardown.hpp"
+#include "xibe/util/logx.hpp"
 #include "agtest_cap.hpp"
 
 #include <atomic>
@@ -53,7 +53,7 @@ void fail(const char* what) {
 // worst place to have one (no stack, no repro, "it hung on quit").
 void teardown_race() {
     std::printf("--- teardown: concurrent register/cancel/run ---\n");
-    namespace td = agentty::util::teardown;
+    namespace td = xibe::util::teardown;
 
     constexpr int kThreads = 8;
     constexpr int kEach    = 200;
@@ -91,8 +91,8 @@ void teardown_race() {
 // unchanged.
 void snapshot_real() {
     std::printf("--- Snapshot<T>: handle survives republish ---\n");
-    using agentty::util::AtomicSnapshot;
-    using agentty::util::make_snapshot;
+    using xibe::util::AtomicSnapshot;
+    using xibe::util::make_snapshot;
 
     AtomicSnapshot<std::vector<std::string>> cell;
     cell.store(make_snapshot(std::vector<std::string>{"gen0"}));

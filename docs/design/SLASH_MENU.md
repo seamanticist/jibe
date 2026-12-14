@@ -9,13 +9,13 @@ the text away from the composer.
 - `/` at line start opens the action palette. Everything typed after it
   goes into the palette's filter, not the composer.
 - The palette only knows the 21 built-in actions. Your commands
-  (`.agentty/commands`, `.claude/commands`), skills and MCP prompts are
+  (`.xibe/commands`, `.claude/commands`), skills and MCP prompts are
   not in it, so `/review x` can't be typed at all in the TUI.
 - Esc, or Enter on no match, throws the typed text away. `/etc/hosts`
   as the start of a message is lost.
 - Enter runs the top fuzzy match. `/undo` runs "Run code block",
   `/init` opens sign-in, `/reject` rejects all changes.
-- The TUI, ACP and `agentty run` each resolve `/name` their own way and
+- The TUI, ACP and `xibe run` each resolve `/name` their own way and
   disagree on what exists.
 
 ## The idea
@@ -111,7 +111,7 @@ a short toast and keeps the text, instead of guessing.
 
 A single `slash::resolve(text, Catalog)` returns
 `Action | Template | Skill | McpPrompt | Plain`. The TUI submit, ACP
-`session/prompt` and `agentty run` all call it. ACP's
+`session/prompt` and `xibe run` all call it. ACP's
 `available_commands` and the TUI menu read the same `Catalog`, so Zed's
 `/` menu and the TUI menu list the same things.
 

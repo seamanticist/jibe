@@ -18,12 +18,12 @@
 #include <maya/render/canvas.hpp>
 #include <maya/render/renderer.hpp>
 #include <maya/style/theme.hpp>
-#include <maya/widget/agentty/markdown.hpp>
+#include <maya/widget/xibe/markdown.hpp>
 
 using namespace maya;
 using clk = std::chrono::steady_clock;
 
-namespace {  // fold: TU-local (bundled into agentty_standalone_tests)
+namespace {  // fold: TU-local (bundled into xibe_standalone_tests)
 
 // Per-frame cost is measured in THREAD CPU TIME, not wall time. Wall time also
 // counts the time this thread spent descheduled, which on a loaded box grows

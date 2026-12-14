@@ -67,7 +67,7 @@ jobs:
             if [ -n "$LATEST" ]; then
               TAG="$LATEST"
             else
-              V=$(grep -m1 'project(agentty' CMakeLists.txt | sed -E 's/.*VERSION ([0-9.]+).*/\1/')
+              V=$(grep -m1 'project(xibe' CMakeLists.txt | sed -E 's/.*VERSION ([0-9.]+).*/\1/')
               TAG="v$V"
             fi
           fi
@@ -95,8 +95,8 @@ jobs:
         run: |
           set -eu
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" \
-            --pattern 'agentty-linux-x86_64' --pattern 'agentty-linux-aarch64' \
-            --pattern 'agentty-macos-x86_64' --pattern 'agentty-macos-arm64' \
+            --pattern 'xibe-linux-x86_64' --pattern 'xibe-linux-aarch64' \
+            --pattern 'xibe-macos-x86_64' --pattern 'xibe-macos-arm64' \
             --pattern 'SHA256SUMS' --skip-existing
           sum_for() {
             want=$(awk -v f="$1" '$2==f {print $1}' SHA256SUMS)
@@ -108,25 +108,25 @@ jobs:
           # Into variables first: a failing $(sum_for ...) inside sed's
           # arguments isn't caught by set -e, and v0.9.44 (no macOS build)
           # got a formula whose sha256 lines were the error text.
-          LX=$(sum_for agentty-linux-x86_64)
-          LA=$(sum_for agentty-linux-aarch64)
-          MX=$(sum_for agentty-macos-x86_64)
-          MA=$(sum_for agentty-macos-arm64)
+          LX=$(sum_for xibe-linux-x86_64)
+          LA=$(sum_for xibe-linux-aarch64)
+          MX=$(sum_for xibe-macos-x86_64)
+          MA=$(sum_for xibe-macos-arm64)
           sed -e "s/^  version \".*\"/  version \"$V\"/" \
               -e "s|@LINUX_X86_64_SHA256@|$LX|g" \
               -e "s|@LINUX_AARCH64_SHA256@|$LA|g" \
               -e "s|@MACOS_X86_64_SHA256@|$MX|g" \
               -e "s|@MACOS_ARM64_SHA256@|$MA|g" \
-              packaging/homebrew/agentty.rb > agentty.rb
-          if grep -q -E '::error::|@[A-Z0-9_]+_SHA256@' agentty.rb; then
+              packaging/homebrew/xibe.rb > xibe.rb
+          if grep -q -E '::error::|@[A-Z0-9_]+_SHA256@' xibe.rb; then
             echo "::error::formula has unresolved hashes; not publishing"; exit 1
           fi
           git clone "https://x-access-token:${TAP_TOKEN}@github.com/1ay1/homebrew-tap.git" tap
-          mkdir -p tap/Formula && cp agentty.rb tap/Formula/agentty.rb
+          mkdir -p tap/Formula && cp xibe.rb tap/Formula/xibe.rb
           cd tap
-          git config user.name agentty-ci; git config user.email noreply@github.com
-          git add Formula/agentty.rb
-          git commit -m "reconcile agentty $V" || { echo "already in sync"; exit 0; }
+          git config user.name xibe-ci; git config user.email noreply@github.com
+          git add Formula/xibe.rb
+          git commit -m "reconcile xibe $V" || { echo "already in sync"; exit 0; }
           git push origin HEAD:master
 
   scoop:
@@ -144,21 +144,21 @@ jobs:
         run: |
           set -eu
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" \
-            --pattern 'agentty-windows-x86_64.exe' --pattern 'SHA256SUMS' --skip-existing
-          win=$(awk '$2=="agentty-windows-x86_64.exe" {print $1}' SHA256SUMS)
+            --pattern 'xibe-windows-x86_64.exe' --pattern 'SHA256SUMS' --skip-existing
+          win=$(awk '$2=="xibe-windows-x86_64.exe" {print $1}' SHA256SUMS)
           [ -n "$win" ] || { echo "::error::windows .exe missing from SHA256SUMS"; exit 1; }
-          got=$(sha256sum agentty-windows-x86_64.exe | awk '{print $1}')
+          got=$(sha256sum xibe-windows-x86_64.exe | awk '{print $1}')
           [ "$win" = "$got" ] || { echo "::error::windows .exe drift: SHA256SUMS=$win bytes=$got"; exit 1; }
           sed -e "s/\"version\": \".*\"/\"version\": \"$V\"/" \
               -e "s|/download/v[0-9.]*/|/download/v$V/|g" \
               -e "s|@WINDOWS_X86_64_SHA256@|$win|g" \
-              packaging/scoop/agentty.json > agentty.json
+              packaging/scoop/xibe.json > xibe.json
           git clone "https://x-access-token:${SCOOP_TOKEN}@github.com/1ay1/scoop-bucket.git" bucket
-          mkdir -p bucket/bucket && cp agentty.json bucket/bucket/agentty.json
+          mkdir -p bucket/bucket && cp xibe.json bucket/bucket/xibe.json
           cd bucket
-          git config user.name agentty-ci; git config user.email noreply@github.com
-          git add bucket/agentty.json
-          git commit -m "reconcile agentty $V" || { echo "already in sync"; exit 0; }
+          git config user.name xibe-ci; git config user.email noreply@github.com
+          git add bucket/xibe.json
+          git commit -m "reconcile xibe $V" || { echo "already in sync"; exit 0; }
           git push origin HEAD:master
 
   aur:
@@ -176,7 +176,7 @@ jobs:
         run: |
           set -eu
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" \
-            --pattern 'agentty-linux-x86_64' --pattern 'agentty-linux-aarch64' \
+            --pattern 'xibe-linux-x86_64' --pattern 'xibe-linux-aarch64' \
             --pattern 'SHA256SUMS' --skip-existing
           sum_for() {
             want=$(awk -v f="$1" '$2==f {print $1}' SHA256SUMS)
@@ -185,8 +185,8 @@ jobs:
             [ "$want" = "$got" ] || { echo "::error::$1 drift: SHA256SUMS=$want bytes=$got"; exit 1; }
             printf '%s' "$want"
           }
-          x64=$(sum_for agentty-linux-x86_64)
-          arm=$(sum_for agentty-linux-aarch64)
+          x64=$(sum_for xibe-linux-x86_64)
+          arm=$(sum_for xibe-linux-aarch64)
           sed -e "s/^pkgver=.*/pkgver=$V/" \
               -e "s/sha256sums_x86_64=.*/sha256sums_x86_64=('$x64')/" \
               -e "s/sha256sums_aarch64=.*/sha256sums_aarch64=('$arm')/" \
@@ -211,7 +211,7 @@ jobs:
           is_outage() { grep -qi 'AUR is down\|due to maintenance' "$1"; }
           clone_ok=0
           for attempt in 1 2 3 4 5; do
-            if git clone ssh://aur@aur.archlinux.org/agentty-bin.git aur 2>clone.err; then
+            if git clone ssh://aur@aur.archlinux.org/xibe-bin.git aur 2>clone.err; then
               clone_ok=1; break
             fi
             echo "AUR clone attempt $attempt failed:"; cat clone.err
@@ -241,7 +241,7 @@ jobs:
           # chown the bind mount: that gives the clone dir to the container's
           # build uid (bind mounts share uids numerically), the runner loses
           # write permission on the directory, and the mv below fails with
-          # "Permission denied" -- the bug that stranded agentty-bin at 0.9.17.
+          # "Permission denied" -- the bug that stranded xibe-bin at 0.9.17.
           docker run --rm -v "$PWD:/pkg:ro" archlinux:base-devel sh -c '
             set -eu
             useradd -m build
@@ -251,12 +251,12 @@ jobs:
             su build -c "cd /tmp/gen && makepkg --printsrcinfo"
           ' > .SRCINFO.gen
           mv .SRCINFO.gen .SRCINFO
-          if ! grep -q '^pkgbase = agentty-bin$' .SRCINFO; then
+          if ! grep -q '^pkgbase = xibe-bin$' .SRCINFO; then
             echo "::error::.SRCINFO generation produced nothing usable"; exit 1
           fi
-          git config user.name agentty-ci; git config user.email noreply@github.com
+          git config user.name xibe-ci; git config user.email noreply@github.com
           git add PKGBUILD .SRCINFO
-          git commit -m "reconcile agentty $V" || { echo "already in sync"; exit 0; }
+          git commit -m "reconcile xibe $V" || { echo "already in sync"; exit 0; }
           push_ok=0
           for attempt in 1 2 3; do
             if git push origin HEAD:master 2>push.err; then push_ok=1; break; fi
@@ -268,6 +268,6 @@ jobs:
               echo "::warning::AUR push failed due to a maintenance outage — skipping. The next scheduled/triggered run will retry automatically."
               exit 0
             fi
-            echo "::error::AUR push failed and AUR is NOT reporting maintenance — likely an SSH auth problem (AUR_SSH_KEY) or the account lost write access to agentty-bin. Fix it; do not ignore."
+            echo "::error::AUR push failed and AUR is NOT reporting maintenance — likely an SSH auth problem (AUR_SSH_KEY) or the account lost write access to xibe-bin. Fix it; do not ignore."
             exit 1
           fi

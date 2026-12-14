@@ -7,9 +7,9 @@
 //   2. many fetchers and clearers at once: no race, and a value only ever
 //      lands if no clear() ran after its fetch began.
 //
-// Run under: -DAGENTTY_SANITIZE_ALL=thread
+// Run under: -DXIBE_SANITIZE_ALL=thread
 
-#include "agentty/util/gen_cache.hpp"
+#include "xibe/util/gen_cache.hpp"
 
 #include <atomic>
 #include <barrier>
@@ -27,7 +27,7 @@ void fail(const char* what) {
 
 void stale_store_dropped() {
     std::printf("--- gen_cache: a fetch from before clear() is dropped ---\n");
-    agentty::util::GenCache<std::vector<int>> c;
+    xibe::util::GenCache<std::vector<int>> c;
     const auto seen = c.gen();          // fetch starts
     c.clear();                          // invalidation lands mid-fetch
     if (c.store_if({1, 2, 3}, seen)) fail("stale store reported as landed");
@@ -40,7 +40,7 @@ void stale_store_dropped() {
 
 void hammer() {
     std::printf("--- gen_cache: concurrent fetchers and clearers ---\n");
-    agentty::util::GenCache<std::vector<int>> c;
+    xibe::util::GenCache<std::vector<int>> c;
     constexpr int kThreads = 8;
     constexpr int kEach    = 2000;
     std::barrier sync(kThreads);

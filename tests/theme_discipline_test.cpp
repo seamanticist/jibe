@@ -1,13 +1,13 @@
-// theme_discipline_test — agentty spells no colours of its own.
+// theme_discipline_test — xibe spells no colours of its own.
 //
 // THE RULE
 // ========
-// agentty has no UI layer. Every colour decision lives in maya, reached
-// through the theme: agentty names a semantic TOKEN (ui::accent,
+// xibe has no UI layer. Every colour decision lives in maya, reached
+// through the theme: xibe names a semantic TOKEN (ui::accent,
 // ui::status_ok) or a ThemeSlot, and maya decides what that looks like at
 // paint time.
 //
-// A literal anywhere in agentty breaks that in a way nothing else catches.
+// A literal anywhere in xibe breaks that in a way nothing else catches.
 // It is evaluated once, with no theme in scope, so it silently pins that
 // one element to whatever palette it was compiled with — and it keeps
 // rendering, keeps looking fine on the developer's terminal, and only
@@ -27,8 +27,8 @@ namespace fs = std::filesystem;
 
 namespace {
 
-// No file is allowed to spell colours. agentty's names (ui::accent …) are
-// aliases into maya::look, which lives in maya's agentty folder; agentty
+// No file is allowed to spell colours. xibe's names (ui::accent …) are
+// aliases into maya::look, which lives in maya's xibe folder; xibe
 // itself has nothing to exempt.
 const std::vector<std::string> kAllowed = {};
 
@@ -329,8 +329,8 @@ TEST_CASE("theme discipline: prefilters never reject a real hit") {
     }
 }
 
-TEST_CASE("theme discipline: agentty names tokens, never colours") {
-    const fs::path root{AGENTTY_SRC_ROOT};
+TEST_CASE("theme discipline: xibe names tokens, never colours") {
+    const fs::path root{XIBE_SRC_ROOT};
     REQUIRE(fs::exists(root));
 
     // A bare literal colour. Color::slot() is the point, and a computed
@@ -434,7 +434,7 @@ TEST_CASE("theme discipline: agentty names tokens, never colours") {
 
     if (!offenders.empty()) {
         std::string msg = std::to_string(offenders.size())
-            + " colour literal(s) in agentty. Colour belongs in maya:\n";
+            + " colour literal(s) in xibe. Colour belongs in maya:\n";
         for (std::size_t i = 0; i < offenders.size() && i < 25; ++i)
             msg += "   " + offenders[i] + "\n";
         msg += "\nUse a ui:: token (palette.hpp) or Color::slot(ThemeSlot::X)\n"

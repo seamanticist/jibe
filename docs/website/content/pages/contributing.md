@@ -1,20 +1,20 @@
 ---
 title: Contributing
-description: How to contribute to agentty — bugs, code, and the maintainer workflow.
+description: How to contribute to xibe — bugs, code, and the maintainer workflow.
 slug: contributing
 ---
 
-agentty is open source under the MIT license. Bug reports, fixes, and well-scoped features are all welcome.
+xibe is open source under the MIT license. Bug reports, fixes, and well-scoped features are all welcome.
 
 ## Reporting bugs
 
-File issues on [GitHub](https://github.com/agentty-org/agentty/issues). For a rendering bug, include your `$TERM`, your terminal emulator name, and a screenshot. For a code-path bug, paste the relevant block and your `git rev-parse HEAD` (or the release version from `agentty --version`).
+File issues on [GitHub](https://github.com/agentty-org/agentty/issues). For a rendering bug, include your `$TERM`, your terminal emulator name, and a screenshot. For a code-path bug, paste the relevant block and your `git rev-parse HEAD` (or the release version from `xibe --version`).
 
 ## Setting up
 
 1. Fork and clone. Configure fetches the submodules itself (`git clone --recursive` also works).
 2. Build: `scripts/build.sh`. This configures the debug preset (tests on), builds at `-j12`, and locks `build/` so a second build waits instead of corrupting the tree. Plain CMake: `cmake --preset debug && cmake --build build -j 12`.
-3. Run the tests: `cd build && ctest`. They need GCC or stock Clang, not AppleClang. Standalone suites show as *Not Run* until you build `agentty_standalone_tests`.
+3. Run the tests: `cd build && ctest`. They need GCC or stock Clang, not AppleClang. Standalone suites show as *Not Run* until you build `xibe_standalone_tests`.
 
 See [Building from Source](/docs/building) for toolchain requirements.
 

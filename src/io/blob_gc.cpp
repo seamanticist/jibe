@@ -1,12 +1,12 @@
-// agentty::blobs::gc — mark and sweep. See blob_gc.hpp for the design.
+// xibe::blobs::gc — mark and sweep. See blob_gc.hpp for the design.
 
-#include "agentty/io/blob_gc.hpp"
+#include "xibe/io/blob_gc.hpp"
 
-#include "agentty/io/blob_store.hpp"
-#include "agentty/io/persistence.hpp"
-#include "agentty/io/shared_file.hpp"
-#include "agentty/util/logx.hpp"
-#include "agentty/util/teardown.hpp"
+#include "xibe/io/blob_store.hpp"
+#include "xibe/io/persistence.hpp"
+#include "xibe/io/shared_file.hpp"
+#include "xibe/util/logx.hpp"
+#include "xibe/util/teardown.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -20,7 +20,7 @@
 #include <string_view>
 #include <unordered_set>
 
-namespace agentty::blobs {
+namespace xibe::blobs {
 
 namespace fs = std::filesystem;
 using json = nlohmann::json;
@@ -240,7 +240,7 @@ std::optional<GcStats> collect_if_due(const maya::unlocked& cap, std::stop_token
     if (!fs::is_directory(blob_dir, ec)) return std::nullopt;
     const auto stamp = blob_dir / kStampName;
     // Claim today's sweep: check the stamp and bump it in one section, so two
-    // agentty starting together can't both see it stale and both sweep.
+    // xibe starting together can't both see it stale and both sweep.
     const bool claimed = persistence::with_shared_file(cap, gc_claim_lane(), stamp,
         [](const maya::held<lock_levels::file_lane>&, persistence::Held, std::string s) {
             const auto now = fs::file_time_type::clock::now();
@@ -271,7 +271,7 @@ namespace {
 // running. The detach is the part that mattered — it let a sweep keep
 // walking while the CRT destroyed the statics under it. pool::shutdown asks
 // the job to stop, waits inside a bounded grace, and only then abandons; see
-// its comment, which documents this exact failure from agentty's own symbol
+// its comment, which documents this exact failure from xibe's own symbol
 // scan.
 maya::pool& gc_pool() {
     // One worker: there is only ever one sweep.
@@ -313,4 +313,4 @@ void join_background_gc(const maya::unlocked& cap) noexcept {
     (void)gc_pool().shutdown(cap);   // requests stop, waits within the grace
 }
 
-} // namespace agentty::blobs
+} // namespace xibe::blobs

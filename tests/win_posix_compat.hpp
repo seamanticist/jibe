@@ -3,13 +3,13 @@
 //
 // The suite points the process at temp HOME / workspace dirs with setenv and
 // unsetenv, which UCRT doesn't declare. Force-included into every test TU on
-// Windows (CMakeLists.txt, AGENTTY_BUILD_TESTS block), so the tests stay
+// Windows (CMakeLists.txt, XIBE_BUILD_TESTS block), so the tests stay
 // written against POSIX and the shim lives in one place. Not used by the
 // product: src/ never sets environment variables after startup.
 //
 // Tests that need more of POSIX are made portable at the call site instead
 // (tests/wire_pipe.hpp for pipe+Writer, #ifdef SIGPIPE, a watchdog thread
-// for alarm). The openpty-driven tests are UNIX-only in AgenttyTests.cmake.
+// for alarm). The openpty-driven tests are UNIX-only in XibeTests.cmake.
 #pragma once
 
 #include <maya/core/target.hpp>

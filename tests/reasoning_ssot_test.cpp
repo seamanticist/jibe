@@ -39,10 +39,10 @@
 
 #include "agtest.hpp"
 
-#include "agentty/provider/chatgpt/responses.hpp"
+#include "xibe/provider/chatgpt/responses.hpp"
 
-using namespace agentty;
-namespace cc = agentty::provider::chatgpt;
+using namespace xibe;
+namespace cc = xibe::provider::chatgpt;
 using json = nlohmann::json;
 
 namespace {

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Does every packaging recipe know about every submodule?
 
-packaging/arch/agentty-git/PKGBUILD builds agentty from source on the AUR,
+packaging/arch/xibe-git/PKGBUILD builds xibe from source on the AUR,
 and it cannot use `git submodule update --recursive`: makepkg forbids network
 access in build(), so every submodule has to be fetched as its own source=()
 entry and rewired to that local clone in prepare(). That list is maintained
@@ -10,11 +10,11 @@ BY HAND, which means it does not track .gitmodules.
 
 So adding a submodule silently breaks the AUR source package. That happened:
 claybin became required, nothing added it to the PKGBUILD, and because
-AgenttySubmodules.cmake raises FATAL_ERROR on an empty third_party/claybin,
+XibeSubmodules.cmake raises FATAL_ERROR on an empty third_party/claybin,
 the package stopped CONFIGURING. Not a link error at the end -- it never got
 that far. No workflow referenced the file, so it stayed broken silently.
 
-CI also builds the package for real (the `AUR agentty-git configures` job),
+CI also builds the package for real (the `AUR xibe-git configures` job),
 which is the authoritative check. This exists because that job needs an Arch
 container and ~1 minute, while this is a text comparison that runs in the
 normal suite and names the fix precisely. The expensive gate proves it
@@ -29,7 +29,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 GITMODULES = ROOT / ".gitmodules"
-PKGBUILD = ROOT / "packaging" / "arch" / "agentty-git" / "PKGBUILD"
+PKGBUILD = ROOT / "packaging" / "arch" / "xibe-git" / "PKGBUILD"
 
 
 def submodules() -> dict[str, str]:
@@ -89,22 +89,22 @@ def main() -> int:
             )
 
     if failures:
-        print("packaging/arch/agentty-git/PKGBUILD is missing submodules.\n")
+        print("packaging/arch/xibe-git/PKGBUILD is missing submodules.\n")
         print("Every submodule needs BOTH a source=() entry and a local-url")
         print("rewire, because makepkg builds with no network access.\n")
         for f in failures:
             print(f"  - {f}")
         print(
-            "\nThis is why agentty-git stopped building when claybin landed:\n"
+            "\nThis is why xibe-git stopped building when claybin landed:\n"
             "an empty third_party/<sub> makes CMake FATAL_ERROR at configure."
         )
         return 1
 
     names = ", ".join(sorted(subs))
-    print(f"ok: agentty-git PKGBUILD covers every submodule ({names})")
+    print(f"ok: xibe-git PKGBUILD covers every submodule ({names})")
 
     # The nested one is easy to forget for a different reason: it is not in
-    # agentty's .gitmodules at all. maya carries jaal, and agentty links
+    # xibe's .gitmodules at all. maya carries jaal, and xibe links
     # maya::app, which IS maya + jaal -- so a recipe that wires maya but not
     # jaal fetches a maya that cannot build.
     if "jaal" not in pkg:

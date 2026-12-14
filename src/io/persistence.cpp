@@ -1,16 +1,16 @@
-#include "agentty/io/persistence.hpp"
-#include "agentty/domain/sandbox_provenance.hpp"   // normalize_git_rule: git_guarded on load
-#include "agentty/util/callback.hpp"
-#include "agentty/io/blob_store.hpp"
-#include "agentty/io/thread_log.hpp"
-#include "agentty/runtime/settings_registry.hpp"
+#include "xibe/io/persistence.hpp"
+#include "xibe/domain/sandbox_provenance.hpp"   // normalize_git_rule: git_guarded on load
+#include "xibe/util/callback.hpp"
+#include "xibe/io/blob_store.hpp"
+#include "xibe/io/thread_log.hpp"
+#include "xibe/runtime/settings_registry.hpp"
 
-#include "agentty/util/logx.hpp"
-#include "agentty/util/background.hpp"   // util::WorkerGroup
-#include "agentty/util/lock_levels.hpp"
-#include "agentty/util/teardown.hpp"
+#include "xibe/util/logx.hpp"
+#include "xibe/util/background.hpp"   // util::WorkerGroup
+#include "xibe/util/lock_levels.hpp"
+#include "xibe/util/teardown.hpp"
 
-#include "agentty/util/sendable.hpp"   // maya::guarded + the json opt-in
+#include "xibe/util/sendable.hpp"   // maya::guarded + the json opt-in
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -39,15 +39,15 @@
 
 #include <nlohmann/json.hpp>
 
-#include "agentty/tool/util/utf8.hpp"
-#include "agentty/auth/keys.hpp"
-#include "agentty/io/shared_file.hpp"
-#include "agentty/util/base64.hpp"
-#include "agentty/util/dbglog.hpp"
-#include "agentty/util/home_dir.hpp"
-#include "agentty/util/user_root.hpp"
+#include "xibe/tool/util/utf8.hpp"
+#include "xibe/auth/keys.hpp"
+#include "xibe/io/shared_file.hpp"
+#include "xibe/util/base64.hpp"
+#include "xibe/util/dbglog.hpp"
+#include "xibe/util/home_dir.hpp"
+#include "xibe/util/user_root.hpp"
 
-namespace agentty::persistence {
+namespace xibe::persistence {
 
 namespace fs = std::filesystem;
 using json = nlohmann::json;
@@ -73,7 +73,7 @@ bool write_json_atomic(Io io, const fs::path& target, const std::string& content
 // different property from CONCURRENCY safety, and the two got conflated.
 // Atomicity means no reader ever sees a torn file; it says nothing about
 // LOST UPDATES. save_settings serialises the caller's whole in-memory record
-// and replaces the document, so with two agentty instances open:
+// and replaces the document, so with two xibe instances open:
 //
 //   A starts (theme=Harper)   B starts (theme=Harper)
 //   B: pick Sumi Phosphor, Enter -> file says Sumi Phosphor
@@ -90,7 +90,7 @@ bool write_json_atomic(Io io, const fs::path& target, const std::string& content
 // (maya::platform::native_file_lock) rather than a third hand-rolled copy of
 // it here. persistence::with_shared_file pairs it with a process-wide lane,
 // because the two races are different and each lock closes only one of them:
-// see include/agentty/io/shared_file.hpp.
+// see include/xibe/io/shared_file.hpp.
 //
 // Note the correction this replaces: the old comment here claimed F_SETLKW
 // was chosen partly because "it is per-process so a future threaded writer
@@ -117,7 +117,7 @@ fs::path data_dir();
 fs::path settings_path() { return data_dir() / "settings.json"; }
 
 fs::path data_dir() {
-    // The single per-user root (~/.agentty or $AGENTTY_HOME) — see
+    // The single per-user root (~/.xibe or $XIBE_HOME) — see
     // util/user_root.hpp for the layout and the reason it is NOT under
     // ~/.config. user_root() creates it 0700 and runs the one-time
     // legacy-config migration.
@@ -132,7 +132,7 @@ fs::path data_dir() {
         static std::atomic<bool> warned{false};
         if (!warned.exchange(true, std::memory_order_relaxed)) {
             std::fprintf(stderr,
-                "agentty: warning: cannot create data dir '%s' (%s) — "
+                "xibe: warning: cannot create data dir '%s' (%s) — "
                 "threads and settings will not persist this session\n",
                 p.string().c_str(), ec.message().c_str());
         }
@@ -142,8 +142,8 @@ fs::path data_dir() {
 
 fs::path threads_dir() {
     // Via user_threads_dir() rather than `data_dir() / "threads"` so the
-    // $AGENTTY_THREADS_DIR override applies here too. Conversation history
-    // is the second-largest thing agentty writes, and it was the one that
+    // $XIBE_THREADS_DIR override applies here too. Conversation history
+    // is the second-largest thing xibe writes, and it was the one that
     // would have silently stayed on the config disk if this had kept
     // joining the leaf itself — which is exactly the drift the one-root
     // header warns about.
@@ -1300,7 +1300,7 @@ fs::path thread_index_path() { return threads_dir() / "index.json"; }
 
 // index.json is read-modify-written from two THREADS of this process (the
 // AsyncWriter worker via reindex_thread, and the UI/reducer thread via
-// delete_thread / load_all_threads) and from every other RUNNING AGENTTY.
+// delete_thread / load_all_threads) and from every other RUNNING XIBE.
 // Both are the same lost update: everyone reads the same map, everyone
 // writes their own stale copy, and whichever lands last drops the others'
 // entries.
@@ -1317,11 +1317,11 @@ fs::path thread_index_path() { return threads_dir() / "index.json"; }
 // a data-loss bug that is not here.
 //
 // A mutex alone closes only the in-process half — it is invisible to the
-// other process, and two agentty windows is the normal way to use this
+// other process, and two xibe windows is the normal way to use this
 // program. A file lock alone closes only the cross-process half: POSIX
 // record locks belong to the process, so our own two threads both walk
 // through it (jaal's file_lock conformance check 13). with_shared_file
-// takes both; see include/agentty/io/shared_file.hpp for why neither is
+// takes both; see include/xibe/io/shared_file.hpp for why neither is
 // sufficient. Contention is nil: these are startup + per-save.
 persistence::Lane& thread_index_mu() {
     static persistence::Lane m;
@@ -1699,7 +1699,7 @@ std::vector<Thread> load_all_threads(Io, const lock_levels::below_file_lane& cap
             // visible to anyone watching stderr; programmatic callers
             // who want a strict load can use load_thread_file directly.
             std::fprintf(stderr,
-                "agentty: skipping %s — %s\n",
+                "xibe: skipping %s — %s\n",
                 e.path().string().c_str(),
                 loaded.error().render().c_str());
         }
@@ -2225,7 +2225,7 @@ static std::uint64_t message_fingerprint(const Message& m) {
 // write. Only ever set after a verified write.
 //
 // `bytes` is what makes a tail safe across PROCESSES. The fingerprints say
-// what THIS process wrote; they can't see another agentty appending to the
+// what THIS process wrote; they can't see another xibe appending to the
 // same thread. A log whose size is no longer `bytes` was written by someone
 // else, so a tail cut at `from` would drop their messages.
 struct LogState {
@@ -2248,7 +2248,7 @@ struct SaveJob {
     // The log's size when this process last wrote it (0 = unknown). Set by
     // the worker from LogState before the write.
     std::uintmax_t             expect_bytes = 0;
-    // The log holds messages (another agentty's) this process's thread
+    // The log holds messages (another xibe's) this process's thread
     // doesn't: never rewrite it from our copy, only add to it.
     bool                       merge_only = false;
     // A tail whose base never reached disk (the save before it failed or
@@ -2348,7 +2348,7 @@ static bool retitle_sync(const lock_levels::below_file_lane& cap,
 }
 
 // One lane for every thread's log; the file lock (inside the section) is per
-// thread, so two agentty saving DIFFERENT threads never wait on each other.
+// thread, so two xibe saving DIFFERENT threads never wait on each other.
 persistence::LaneOf<lock_levels::thread_log>& thread_log_lane() {
     static persistence::LaneOf<lock_levels::thread_log> l;
     return l;
@@ -2362,7 +2362,7 @@ persistence::LaneOf<lock_levels::thread_log>& thread_log_lane() {
     return ec ? 0 : n;
 }
 
-// Runs inside the thread's section: no other agentty is writing this
+// Runs inside the thread's section: no other xibe is writing this
 // thread for its whole length (or, when the lock couldn't be had in time,
 // `exclusive` is false and only the conflict check below protects us).
 static WriteOutcome write_job(const maya::held<lock_levels::thread_log>& cap, SaveJob& next,
@@ -2375,9 +2375,9 @@ static WriteOutcome write_job(const maya::held<lock_levels::thread_log>& cap, Sa
     }
 
     // ANOTHER WRITER. The log isn't the size this process left it: another
-    // agentty saved the same thread since. Our job assumed a head that is
+    // xibe saved the same thread since. Our job assumed a head that is
     // no longer the whole file, and writing it (a cut, or a full rewrite
-    // from our copy) would drop that agentty's messages. Keep both: their
+    // from our copy) would drop that xibe's messages. Keep both: their
     // log, plus the messages of ours it doesn't hold, appended -- and stay
     // in that mode (merge_only) until a full save of ours includes every
     // message on disk. Without the cross-process lock this append-only path
@@ -2411,8 +2411,8 @@ static WriteOutcome write_job(const maya::held<lock_levels::thread_log>& cap, Sa
             AGT_LOG(Persist, Warn, "thread.save",
                     "result={} mode=merge reason={} id={} on_disk={} added={}",
                     all_ok ? "ok" : "failed",
-                    foreign ? "changed_by_another_agentty"
-                            : next.merge_only  ? "holds_another_agenttys_messages"
+                    foreign ? "changed_by_another_xibe"
+                            : next.merge_only  ? "holds_another_xibes_messages"
                             : next.append_only ? "base_not_on_disk" : "unlocked",
                     next.meta.id.value, theirs.size(), added);
             out.ok     = all_ok;
@@ -2505,7 +2505,7 @@ struct WriterState {
     // it finishes. A save queued AFTER the delete is a new save and lands.
     std::string undo;
     std::string in_flight;
-    // Threads whose log holds another agentty's messages that this process's
+    // Threads whose log holds another xibe's messages that this process's
     // copy lacks: saved append-only until a full save covers them all.
     std::unordered_set<std::string> merging;
     bool        stopping = false;
@@ -2815,7 +2815,7 @@ void AsyncWriter::run(const maya::unlocked& cap) {
         auto& next = taken->job;
 
         // Run outside the writer state so enqueue() never waits on an fsync,
-        // and inside the thread's own section, so a second agentty saving
+        // and inside the thread's own section, so a second xibe saving
         // the same thread waits its turn instead of interleaving appends.
         bool ok = false;
         // What the bookkeeping below needs, taken before the job moves in.
@@ -2929,7 +2929,7 @@ void rename_thread(Io, const maya::below<maya::leaf>& cap, const ThreadId& id, s
 // delete_thread() and the async writer's undo of a save that raced a delete.
 void remove_thread_files(const lock_levels::below_thread_log& cap, const ThreadId& id) {
     if (!is_safe_file_id(id.value)) return;
-    // Inside the thread's section, so a save in another agentty can't be
+    // Inside the thread's section, so a save in another xibe can't be
     // halfway through re-creating the files we're removing.
     persistence::with_shared_file(cap, thread_log_lane(), threads_dir() / (id.value + ".jsonl"),
         [](const maya::held<lock_levels::thread_log>&, persistence::Held, std::string v) {
@@ -3114,7 +3114,7 @@ ExpireStats expire_threads(Io io, const lock_levels::below_thread_log& cap, int 
 }
 
 int thread_keep_days(Io) {
-    const char* v = std::getenv("AGENTTY_THREADS_KEEP_DAYS");
+    const char* v = std::getenv("XIBE_THREADS_KEEP_DAYS");
     if (!v || !*v) return 0;
     char* end = nullptr;
     const long n = std::strtol(v, &end, 10);
@@ -3224,7 +3224,7 @@ namespace {
 // The "prefill" key. A preset is stored by name, so it picks up sections
 // and tools added in later releases; a custom config is stored as what the
 // user turned off, so additions arrive on there too. Unknown names are
-// ignored; anything unreadable falls back to the default (agentty).
+// ignored; anything unreadable falls back to the default (xibe).
 [[nodiscard]] prefill::Config prefill_from_json(const json& j) {
     namespace pf = prefill;
     if (!j.is_object()) return pf::default_config();
@@ -3261,7 +3261,7 @@ namespace {
 [[nodiscard]] json prefill_to_json(const prefill::Config& c) {
     namespace pf = prefill;
     const auto p = pf::detect_profile(c);
-    if (p == pf::Profile::Agentty) return nullptr;
+    if (p == pf::Profile::Xibe) return nullptr;
     if (p != pf::Profile::Custom) return json{{"profile", std::string{pf::to_string(p)}}};
     json off_s = json::array(), off_t = json::array();
     for (pf::Section s : pf::kSections)
@@ -3849,7 +3849,7 @@ void notify_written(const maya::unlocked& cap) {
 
 namespace {
 // Every top-level key this build reads or writes. A key on disk that is NOT
-// here belongs to a newer (or older) agentty this build cannot interpret;
+// here belongs to a newer (or older) xibe this build cannot interpret;
 // it is carried through every save untouched rather than dropped. A key
 // that IS here and is absent from what we write was dropped on purpose
 // (reset to its default, or migrated away like provider_keys).
@@ -3973,7 +3973,7 @@ json settings_document(const store::Settings& s) {
         j["always_allow_tools"] = s.always_allow_tools;
     // Legacy account-blind flag is READ (for migration, above) but never
     // written back — the keyed `entitlements` store supersedes it. Dropping
-    // it on the next save is the migration's final step: an older agentty
+    // it on the next save is the migration's final step: an older xibe
     // reading this file simply re-learns the fact on its first 400, which is
     // exactly the behaviour it had before.
     if (!s.entitlements.empty()) {
@@ -4016,7 +4016,7 @@ json settings_document(const store::Settings& s) {
     // Skill catalog cap: absent until the user sets one (0 = unlimited, which
     // IS set, so it is written).
     if (s.max_skills) j["max_skills"] = *s.max_skills;
-    // Prefill: absent while it is the agentty preset (the default).
+    // Prefill: absent while it is the xibe preset (the default).
     if (auto pj = prefill_to_json(s.prefill); !pj.is_null()) j["prefill"] = std::move(pj);
 
     // Sandbox policy, written only once the user has edited it. Until then
@@ -4391,7 +4391,7 @@ void save_settings_locked(persistence::Held held, const store::Settings& s) {
                 if (key == "ui") continue;
                 // Migrated out to the sealed vault at load; never written back.
                 if (key == "provider_keys") continue;
-                // A key this build doesn't know: a newer agentty's setting.
+                // A key this build doesn't know: a newer xibe's setting.
                 // We have no opinion on it, so it survives our save as is.
                 if (!known_settings_key(key)) {
                     j[key] = it.value();
@@ -4539,9 +4539,9 @@ void summarise_for_picker(const std::vector<Message>& messages, Thread& out) {
 
 void refresh_picker_summary(Thread& t) { summarise_for_picker(t.messages, t); }
 
-} // namespace agentty::persistence
+} // namespace xibe::persistence
 
-namespace agentty {
+namespace xibe {
 
 // Per-Message stable identity. Generated at Message default-construction
 // (see Message::id in conversation.hpp). The cache key (thread_id,
@@ -4558,4 +4558,4 @@ MessageId new_message_id() {
     return MessageId{persistence::random_hex_id()};
 }
 
-} // namespace agentty
+} // namespace xibe

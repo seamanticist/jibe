@@ -1,5 +1,5 @@
 // Regression test for the XML-in-JSON tool-call recovery
-// (agentty/runtime/app/update/param_tag_repair.hpp).
+// (xibe/runtime/app/update/param_tag_repair.hpp).
 //
 // Reproduces the failure mode observed in real sessions: the model mixes
 // Anthropic's internal `<parameter name="…">` tool-call syntax into the
@@ -9,14 +9,14 @@
 
 #include "agtest.hpp"
 
-#include "agentty/runtime/app/update/param_tag_repair.hpp"
+#include "xibe/runtime/app/update/param_tag_repair.hpp"
 
 #include <string>
 
 #include <nlohmann/json.hpp>
 
 using json = nlohmann::json;
-using agentty::app::detail::repair_param_tag_leak;
+using xibe::app::detail::repair_param_tag_leak;
 
 namespace {
 void expect(const char* name, bool cond, const std::string& detail = {}) {

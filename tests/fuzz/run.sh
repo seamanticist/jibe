@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build and run agentty's libFuzzer harnesses (clang, ASan+UBSan).
+# Build and run xibe's libFuzzer harnesses (clang, ASan+UBSan).
 #   sh tests/fuzz/run.sh [seconds per harness, default 60]
 # Crash inputs land in build-fuzz/crashes/<harness>/; rerun one with
 #   build-fuzz/fuzz_text build-fuzz/crashes/fuzz_text/crash-...
@@ -48,11 +48,11 @@ clang++ -std=c++23 -O1 -g -fno-omit-frame-pointer -fsanitize=fuzzer,address,unde
 # only attacker-controlled parser on the host side of the sandbox, so it gets
 # the same treatment as the clipboard formats.
 #
-# AGENTTY_NETPROXY_PARSERS_ONLY compiles just the pure half of the file: no
+# XIBE_NETPROXY_PARSERS_ONLY compiles just the pure half of the file: no
 # sockets, no namespaces, no logging or thread pool to link against. The
 # parsers are the part that reads hostile input, and keeping the harness to
 # them is what makes it a two-file link instead of half the binary.
-clang++ $FLAGS $INC -DAGENTTY_NETPROXY_PARSERS_ONLY=1 tests/fuzz/fuzz_netproxy.cpp \
+clang++ $FLAGS $INC -DXIBE_NETPROXY_PARSERS_ONLY=1 tests/fuzz/fuzz_netproxy.cpp \
     src/tool/util/sandbox_netproxy.cpp \
     -o "$OUT/fuzz_netproxy"
 

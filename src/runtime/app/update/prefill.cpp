@@ -1,7 +1,7 @@
 // prefill.cpp - Settings -> Prefill: what the TUI turn sends before the prompt.
 //
 // One form pane. The rows are a projection of m.d.persisted.prefill (or the
-// AGENTTY_PREFILL_PROFILE pin), rebuilt after every commit, like Paste.
+// XIBE_PREFILL_PROFILE pin), rebuilt after every commit, like Paste.
 //
 // Picking a profile writes every row (apply_profile); editing any row stores
 // the edited config, and the profile row then reports `custom` because it is
@@ -15,8 +15,8 @@
 // IDENTITY.md approval is two steps (D6): the first Enter shows the file's
 // text in the footer, the second approves exactly those bytes on a worker.
 
-#include "agentty/runtime/app/update/internal.hpp"
-#include "agentty/runtime/app/update.hpp"
+#include "xibe/runtime/app/update/internal.hpp"
+#include "xibe/runtime/app/update.hpp"
 
 #include <span>
 #include <string>
@@ -25,20 +25,20 @@
 
 #include <maya/core/overload.hpp>
 
-#include "agentty/domain/prefill_config.hpp"
-#include "agentty/prefill/identity_file.hpp"
-#include "agentty/prefill/budget.hpp"
-#include "agentty/prefill/gather.hpp"
-#include "agentty/prefill/policy.hpp"
-#include "agentty/prefill/sections.hpp"   // section_note
-#include "agentty/runtime/view/helpers.hpp"   // context_window_label
-#include "agentty/util/capped_read.hpp"
-#include "agentty/scope/scope.hpp"         // content_hash
+#include "xibe/domain/prefill_config.hpp"
+#include "xibe/prefill/identity_file.hpp"
+#include "xibe/prefill/budget.hpp"
+#include "xibe/prefill/gather.hpp"
+#include "xibe/prefill/policy.hpp"
+#include "xibe/prefill/sections.hpp"   // section_note
+#include "xibe/runtime/view/helpers.hpp"   // context_window_label
+#include "xibe/util/capped_read.hpp"
+#include "xibe/scope/scope.hpp"         // content_hash
 
-namespace pn = agentty::ui::panel;
-namespace pf = agentty::prefill;
+namespace pn = xibe::ui::panel;
+namespace pf = xibe::prefill;
 
-namespace agentty::app::detail {
+namespace xibe::app::detail {
 
 using maya::overload;
 
@@ -146,9 +146,9 @@ constexpr std::array kContextRows{
 constexpr std::array kRoutingRows{pf::Section::SmartMode};
 
 // OutputFormatting and OutputRules are one row, the formatting choice, drawn
-// first under agentty's instructions.
+// first under xibe's instructions.
 constexpr std::array kGroups{
-    Groups{"agentty's instructions", kInstructionRows},
+    Groups{"xibe's instructions", kInstructionRows},
     Groups{"Compact for local models", kCompactRows},
     Groups{"Environment", kEnvironmentRows},
     Groups{"Your context", kContextRows},
@@ -214,11 +214,11 @@ form::Form prefill_form(const pf::Config& cfg, const pn::Prefill* pane, int wind
         f.subtitle("measuring this session's prefill\xe2\x80\xa6");
     }
     if (!pin.invalid.empty())
-        f.error("AGENTTY_PREFILL_PROFILE=" + pin.invalid
-                + " names no profile (none, chat, draft, refine, build, local, agentty); ignored");
+        f.error("XIBE_PREFILL_PROFILE=" + pin.invalid
+                + " names no profile (none, chat, draft, refine, build, local, xibe); ignored");
 
     const std::string lock = pin.pinned
-        ? "pinned by AGENTTY_PREFILL_PROFILE=" + std::string{pf::to_string(*pin.pinned)}
+        ? "pinned by XIBE_PREFILL_PROFILE=" + std::string{pf::to_string(*pin.pinned)}
         : std::string{};
     const auto locked = [&] { if (!lock.empty()) f.lock(lock); };
 
@@ -250,9 +250,9 @@ form::Form prefill_form(const pf::Config& cfg, const pn::Prefill* pane, int wind
     f.spacer();
 
     f.header("Identity");
-    f.choice(std::string{kIdentityRow}, "Identity", {"agentty", "compact", "none", "custom"}, {},
+    f.choice(std::string{kIdentityRow}, "Identity", {"xibe", "compact", "none", "custom"}, {},
              pf::to_string(cfg.identity),
-             "custom reads ~/.agentty/IDENTITY.md once approved");
+             "custom reads ~/.xibe/IDENTITY.md once approved");
     locked();
     if (cfg.identity == pf::Identity::Custom) {
         const std::string st = pane && !pane->identity_status.empty() ? pane->identity_status
@@ -260,7 +260,7 @@ form::Form prefill_form(const pf::Config& cfg, const pn::Prefill* pane, int wind
         const bool ok = st == "verified";
         f.action(std::string{kIdentityFile}, "IDENTITY.md",
                  ok ? std::string{"in use"}
-                    : "not in use: " + st + " \xc2\xb7 the agentty line is sent instead",
+                    : "not in use: " + st + " \xc2\xb7 the xibe line is sent instead",
                  ok ? "verified" : (st == "not approved" ? "Enter: review & approve" : st));
     }
 
@@ -322,7 +322,7 @@ form::Form prefill_tools_form(const pf::Config& cfg, const pn::Prefill* pane,
            " \xc2\xb7 prompt costs assume tool_search rides \xc2\xb7 Esc: back";
     f.subtitle(std::move(sub));
     const std::string lock = pin.pinned
-        ? "pinned by AGENTTY_PREFILL_PROFILE=" + std::string{pf::to_string(*pin.pinned)}
+        ? "pinned by XIBE_PREFILL_PROFILE=" + std::string{pf::to_string(*pin.pinned)}
         : std::string{};
     const auto locked = [&] { if (!lock.empty()) f.lock(lock); };
 
@@ -592,4 +592,4 @@ Cmd prefill_update(Model& m, msg::PrefillMsg pm) {
     }, pm);
 }
 
-} // namespace agentty::app::detail
+} // namespace xibe::app::detail

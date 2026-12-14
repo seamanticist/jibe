@@ -1,4 +1,4 @@
-// agentty::provider::anthropic — SSE event parser.
+// xibe::provider::anthropic — SSE event parser.
 //
 // Extracted verbatim from transport.cpp (behavior guarded by
 // anthropic_sse_golden_test). Owns the per-event dispatch: the simdjson
@@ -8,7 +8,7 @@
 // stays in transport.cpp) can drive a stream. Pure parse — no request build,
 // no network.
 
-#include "agentty/provider/anthropic/sse.hpp"
+#include "xibe/provider/anthropic/sse.hpp"
 
 #include <array>
 #include <cstddef>
@@ -20,9 +20,9 @@
 #include <nlohmann/json.hpp>
 #include <simdjson.h>
 
-#include "agentty/provider/error_class.hpp"
+#include "xibe/provider/error_class.hpp"
 
-namespace agentty::provider::anthropic {
+namespace xibe::provider::anthropic {
 
 namespace {
 
@@ -147,7 +147,7 @@ FastDelta dispatch_content_block_delta_fast(StreamCtx& ctx, std::string_view dat
 
 // ── SSE event-kind closed sum ─────────────────────────────────────
 // Every event name Anthropic emits, plus an Unknown sentinel for the
-// forward-compat case (Anthropic adds a new event before agentty knows
+// forward-compat case (Anthropic adds a new event before xibe knows
 // about it — we drop it silently, not crash). The enum is the closed
 // dispatch surface; the kSseEvents table is the single point of
 // translation from wire string → enum. Adding a new event = add an
@@ -280,7 +280,7 @@ void dispatch_event(StreamCtx& ctx, std::string_view name, std::string_view data
             // events are usually structural) but it must not be invisible —
             // the wire Trace dump above only exists when trace is enabled,
             // and "a new event we ignored" is exactly what a field report
-            // needs named. Debug so a shared AGENTTY_LOG=debug log shows it.
+            // needs named. Debug so a shared XIBE_LOG=debug log shows it.
             AGT_LOG(Wire, Debug, "anthropic.unknown_event",
                     "event={} bytes={}", name, data.size());
             break;
@@ -486,4 +486,4 @@ void feed_sse(StreamCtx& ctx, const char* data, std::size_t len) {
     });
 }
 
-} // namespace agentty::provider::anthropic
+} // namespace xibe::provider::anthropic

@@ -33,9 +33,9 @@
 //   3. the trim COMMITS the difference rather than dropping it (the rows
 //      are scrollable, not lost)
 
-#include "agentty/runtime/app/update/internal.hpp"
-#include "agentty/runtime/model.hpp"
-#include "agentty/runtime/app/update.hpp"
+#include "xibe/runtime/app/update/internal.hpp"
+#include "xibe/runtime/model.hpp"
+#include "xibe/runtime/app/update.hpp"
 
 #include <maya/print.hpp>
 
@@ -50,9 +50,9 @@ void check(bool ok, const char* what) {
     if (!ok) ++failures;
 }
 
-using agentty::Model;
-using agentty::Message;
-using agentty::Role;
+using xibe::Model;
+using xibe::Message;
+using xibe::Role;
 
 // A transcript long enough to blow past even the wide budget, so the walk
 // and the trim both have real work. Bodies are multi-line so row counts
@@ -80,7 +80,7 @@ void build_long_thread(Model& m, int turns) {
 int rehydrate_scrollback_test_main() {
     std::printf("=== rehydrate_scrollback_test ===\n");
 
-    namespace detail = agentty::app::detail;
+    namespace detail = xibe::app::detail;
 
     // 1. The two budgets are distinct, and the seed is the wider one.
     //    Checked at a fixed row count so the assertion does not depend on
@@ -102,12 +102,12 @@ int rehydrate_scrollback_test_main() {
     //     Msg said, never what the test's own tty happens to be.
     {
         Model sized;
-        (void)agentty::app::update(sized, agentty::msg::MetaMsg{agentty::TerminalResized{120, 40}});
+        (void)xibe::app::update(sized, xibe::msg::MetaMsg{xibe::TerminalResized{120, 40}});
         check(sized.ui.term_cols == 120 && sized.ui.term_rows == 40,
               "TerminalResized lands in the Model");
         check(detail::frozen_row_budget(sized) == live,
               "the live budget follows the Model's rows");
-        (void)agentty::app::update(sized, agentty::msg::MetaMsg{agentty::TerminalResized{0, 0}});
+        (void)xibe::app::update(sized, xibe::msg::MetaMsg{xibe::TerminalResized{0, 0}});
         check(sized.ui.term_rows == 40,
               "a 0x0 report (detached tty) keeps the last good size");
     }
@@ -135,7 +135,7 @@ int rehydrate_scrollback_test_main() {
     //    stopping at the first unrecorded one. A freshly sealed block has
     //    no recorded height, so dropping it would shed real wire rows
     //    while accruing zero debt -- an under-commit, the stranded-
-    //    duplicate ghost. Hence agentty defers the trim to a post-paint
+    //    duplicate ghost. Hence xibe defers the trim to a post-paint
     //    Tick rather than running it inline after rehydrate.
     //
     //    Headless, nothing paints, so every block stays unrecorded and a

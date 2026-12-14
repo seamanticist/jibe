@@ -3,13 +3,13 @@
 // skills.cpp deliberately (same lenient frontmatter subset, same mtime-
 // signature cache) so the two loaders stay conceptually one thing.
 
-#include "agentty/util/user_root.hpp"
-#include "agentty/tool/commands.hpp"
-#include "agentty/util/home_dir.hpp"
+#include "xibe/util/user_root.hpp"
+#include "xibe/tool/commands.hpp"
+#include "xibe/util/home_dir.hpp"
 
-#include "agentty/scope/scope.hpp"
-#include "agentty/config/inventory.hpp"   // kCommandsLayout — the one declaration
-#include "agentty/util/capped_read.hpp"   // the one capped-read primitive
+#include "xibe/scope/scope.hpp"
+#include "xibe/config/inventory.hpp"   // kCommandsLayout — the one declaration
+#include "xibe/util/capped_read.hpp"   // the one capped-read primitive
 
 #include <maya/runtime.hpp>
 #include <algorithm>
@@ -24,7 +24,7 @@
 
 namespace fs = std::filesystem;
 
-namespace agentty::tools::commands {
+namespace xibe::tools::commands {
 
 namespace {
 
@@ -33,7 +33,7 @@ constexpr std::size_t kMaxBodyBytes = 64 * 1024;
 constexpr int         kMaxDepth     = 3;   // namespace nesting (a:b:c)
 
 [[nodiscard]] fs::path home_dir() noexcept {
-    return agentty::util::home_dir_or_empty();
+    return xibe::util::home_dir_or_empty();
 }
 
 [[nodiscard]] std::string trim(std::string_view v) {
@@ -140,13 +140,13 @@ void scan_dir(const fs::path& dir, const std::string& prefix,
         if (!sec)
             sig += std::to_string(static_cast<long long>(
                        fmt.time_since_epoch().count())) + ";";
-        // Commands have no `agentty commands` CLI to report into, so an
+        // Commands have no `xibe commands` CLI to report into, so an
         // oversized file is skipped -- but the TooBig case is now named
         // rather than hidden inside an empty string, so if that CLI ever
         // ships the branch to fill in is already here.
-        const auto got = ::agentty::util::capped_read(p, kMaxBodyBytes);
-        if (!::agentty::util::has_content(got)) continue;
-        const std::string& raw = ::agentty::util::bytes_or_empty(got);
+        const auto got = ::xibe::util::capped_read(p, kMaxBodyBytes);
+        if (!::xibe::util::has_content(got)) continue;
+        const std::string& raw = ::xibe::util::bytes_or_empty(got);
         if (raw.empty()) continue;
 
         std::string name = prefix.empty() ? stem : prefix + ":" + stem;
@@ -195,16 +195,16 @@ std::vector<Command> all(Io) {
     std::string sig;
     std::vector<Command> fresh;
     // Root ladder from scope::plan (Locus-major, Dialect-minor): project
-    // .agentty ▷ .agents ▷ .claude ▷ the same three under ~. scan_root does
+    // .xibe ▷ .agents ▷ .claude ▷ the same three under ~. scan_root does
     // the first-name-wins shadow + mtime-sig per root. Project stays cwd-
     // relative (env.project_root = ".") — commands has always resolved
-    // ".agentty/commands" against cwd.
+    // ".xibe/commands" against cwd.
     scope::Env env;
     env.home             = home_dir();
-    env.user_native_base = ::agentty::util::user_root();
+    env.user_native_base = ::xibe::util::user_root();
     env.project_root     = fs::path{"."};
     env.project_writable = true;
-    const scope::Layout& layout = ::agentty::config::kCommandsLayout;
+    const scope::Layout& layout = ::xibe::config::kCommandsLayout;
     for (const scope::Source& src : scope::plan(layout, env)) {
         scan_root(src.base / layout.leaf,
                   std::string{scope::to_string(src.locus)}, fresh, sig);
@@ -301,4 +301,4 @@ std::optional<std::string> try_expand(std::string_view text, const std::vector<C
     return expand(cmd->body, args);
 }
 
-} // namespace agentty::tools::commands
+} // namespace xibe::tools::commands

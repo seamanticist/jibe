@@ -1,17 +1,17 @@
 // save_bench <thread-id> [rounds] — per-round save cost on a real thread.
 //
-// Loads a thread from the user's store into a scratch AGENTTY_HOME, then
+// Loads a thread from the user's store into a scratch XIBE_HOME, then
 // simulates an agent loop: each round appends one message and calls
 // save_thread + flush. Round 1 is the full write (first save of the
 // process); later rounds take the incremental tail path. Prints both so a
 // regression back to whole-thread saves is obvious.
 //
-// Build: part of agentty_standalone_tests (LABELS perf).
-// Run:   agentty_standalone_tests save_bench 1c6fff4258e07787 10
+// Build: part of xibe_standalone_tests (LABELS perf).
+// Run:   xibe_standalone_tests save_bench 1c6fff4258e07787 10
 
-#include <agentty/io/persistence.hpp>
+#include <xibe/io/persistence.hpp>
 #include "agtest_cap.hpp"
-#include <agentty/io/thread_log.hpp>
+#include <xibe/io/thread_log.hpp>
 
 #include <chrono>
 #include <cstdio>
@@ -21,7 +21,7 @@
 #include <string>
 
 namespace fs = std::filesystem;
-using namespace agentty;
+using namespace xibe;
 using clk = std::chrono::steady_clock;
 
 static double ms(clk::duration d) {
@@ -36,12 +36,12 @@ int main(int argc, char** argv) {
     const fs::path src{argv[1]};
     const int rounds = argc > 2 ? std::atoi(argv[2]) : 8;
 
-    // The test main sandboxes AGENTTY_HOME, so take the source by path
+    // The test main sandboxes XIBE_HOME, so take the source by path
     // (read-only) and let every write land in the sandbox.
     std::optional<Thread> loaded;
     if (src.extension() == ".jsonl") {
         if (auto log = ThreadLog::open_path(src)) loaded = log->load_thread(agtest::cap());
-    } else if (auto t = persistence::load_thread_file(::agentty::IoAccess::grant(), src)) {
+    } else if (auto t = persistence::load_thread_file(::xibe::IoAccess::grant(), src)) {
         loaded = std::move(*t);
     }
     if (!loaded || loaded->messages.empty()) {
@@ -81,9 +81,9 @@ int main(int argc, char** argv) {
         t.messages.push_back(std::move(m));
 
         const auto a = clk::now();
-        persistence::save_thread(::agentty::IoAccess::grant(), agtest::cap(), t);            // reducer-side cost
+        persistence::save_thread(::xibe::IoAccess::grant(), agtest::cap(), t);            // reducer-side cost
         const auto b = clk::now();
-        persistence::flush_pending_saves(::agentty::IoAccess::grant(), agtest::cap());     // + writer-side cost
+        persistence::flush_pending_saves(::xibe::IoAccess::grant(), agtest::cap());     // + writer-side cost
         const auto c = clk::now();
         auto ms_local = [](auto d) {
             return std::chrono::duration<double, std::milli>(d).count();
@@ -98,8 +98,8 @@ int main(int argc, char** argv) {
         std::vector<std::uint64_t> saved;
         auto first = persistence::describe_save(t, saved);
         saved = first.fps;
-        (void)persistence::save_thread_delta(::agentty::IoAccess::grant(), agtest::cap(), std::move(first));
-        persistence::flush_pending_saves(::agentty::IoAccess::grant(), agtest::cap());
+        (void)persistence::save_thread_delta(::xibe::IoAccess::grant(), agtest::cap(), std::move(first));
+        persistence::flush_pending_saves(::xibe::IoAccess::grant(), agtest::cap());
         for (int r = 0; r < rounds; ++r) {
             Message m;
             m.role = Role::Assistant;
@@ -108,16 +108,16 @@ int main(int argc, char** argv) {
             const auto a = clk::now();
             auto d = persistence::describe_save(t, saved);
             saved = d.fps;
-            const bool ok = persistence::save_thread_delta(::agentty::IoAccess::grant(), agtest::cap(), std::move(d));
+            const bool ok = persistence::save_thread_delta(::xibe::IoAccess::grant(), agtest::cap(), std::move(d));
             const auto b = clk::now();
             Thread copy = t;   // what SaveThread{m.d.current} used to do
             const auto c = clk::now();
-            persistence::flush_pending_saves(::agentty::IoAccess::grant(), agtest::cap());
+            persistence::flush_pending_saves(::xibe::IoAccess::grant(), agtest::cap());
             std::printf("delta %2d  loop-thread %6.2f ms (queued=%d)   old whole copy %7.2f ms\n",
                         r, ms(b - a), int(ok), ms(c - b));
             (void)copy;
         }
     }
-    persistence::delete_thread(::agentty::IoAccess::grant(), agtest::cap(), t.id);
+    persistence::delete_thread(::xibe::IoAccess::grant(), agtest::cap(), t.id);
     return 0;
 }

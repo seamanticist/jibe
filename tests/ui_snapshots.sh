@@ -1,5 +1,5 @@
 #!/bin/sh
-# Golden snapshots of how agentty looks: every tool card plus the screen
+# Golden snapshots of how xibe looks: every tool card plus the screen
 # chrome, rendered by tool_gallery with colour (SGR) included, since colour
 # is most of what these surfaces are. A change that alters how something
 # looks shows up as a diff here.
@@ -18,9 +18,9 @@ mkdir -p "$dir"
 export COLS=92 THEME=Srcery FREEZE_CLOCK=1 TOOL_CORPUS="$here/fixtures/tool_corpus.json"
 # What happens to be installed or configured on this machine must not change
 # a fixture: no PATH discovery, and an empty agents file.
-export AGENTTY_NO_AGENT_DISCOVERY=1
-printf '{"acpAgents":{}}\n' > "${TMPDIR:-/tmp}/agentty-snap-acp-agents.json"
-export AGENTTY_ACP_AGENTS="${TMPDIR:-/tmp}/agentty-snap-acp-agents.json"
+export XIBE_NO_AGENT_DISCOVERY=1
+printf '{"acpAgents":{}}\n' > "${TMPDIR:-/tmp}/xibe-snap-acp-agents.json"
+export XIBE_ACP_AGENTS="${TMPDIR:-/tmp}/xibe-snap-acp-agents.json"
 unset TERM_FG TERM_BG TERM_PALETTE
 
 # name | args

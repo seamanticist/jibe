@@ -29,7 +29,7 @@ The defaults are fine. With nothing pinned, Smart Mode fills the roles from your
 | **Implementation** | writing and editing code, tests | the strongest mid-tier model |
 | **Utility** | search, reading, summaries, titles, compaction | the cheapest capable model |
 
-agentty never checks model names to decide behaviour. Each piece of work has a role, and the role picks the model. With Smart Mode off, every role is your single active model.
+xibe never checks model names to decide behaviour. Each piece of work has a role, and the role picks the model. With Smart Mode off, every role is your single active model.
 
 ## What it does
 

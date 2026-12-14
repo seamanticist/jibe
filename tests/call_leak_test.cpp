@@ -6,19 +6,19 @@
 // inside one read's arguments. A host that constrains decoding to the read
 // schema turned that into valid, schema-shaped garbage:
 //   {"path":"cmd/server/main.go}},{","symbol":"recipient_name","offset":1}
-// agentty ran it, read reported "not found", and the model learned nothing.
+// xibe ran it, read reported "not found", and the model learned nothing.
 
 #include "agtest.hpp"
 
-#include "agentty/runtime/app/update/stream_args.hpp"
-#include "agentty/tool/util/call_leak.hpp"
+#include "xibe/runtime/app/update/stream_args.hpp"
+#include "xibe/tool/util/call_leak.hpp"
 
 #include <string>
 
 #include <nlohmann/json.hpp>
 
 using json = nlohmann::json;
-namespace u = agentty::tools::util;
+namespace u = xibe::tools::util;
 
 namespace {
 bool has(const std::optional<std::string>& s, std::string_view needle) {
@@ -95,7 +95,7 @@ TEST_CASE("call leak: a single wrapped call to this tool is unwrapped") {
 
     // canonify (every parse site + the dispatch bridge) does it too.
     json d = {{"recipient_name", "functions.shell"}, {"parameters", {{"cmd", "ls"}}}};
-    CHECK(agentty::app::detail::canonify_tool_args("shell", d));
+    CHECK(xibe::app::detail::canonify_tool_args("shell", d));
     CHECK(d.value("command", "") == "ls");
 }
 

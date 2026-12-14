@@ -15,8 +15,8 @@
 
 #include "agtest.hpp"
 
-#include "agentty/runtime/model.hpp"
-#include "agentty/runtime/view/status_bar/status_bar.hpp"
+#include "xibe/runtime/model.hpp"
+#include "xibe/runtime/view/status_bar/status_bar.hpp"
 
 #include <maya/print.hpp>
 
@@ -24,10 +24,10 @@
 
 namespace {
 
-using agentty::Model;
+using xibe::Model;
 
 [[nodiscard]] std::uint64_t key_of(const Model& m) {
-    return agentty::ui::status_bar_config(m).content_key;
+    return xibe::ui::status_bar_config(m).content_key;
 }
 
 // A model with a plausible live turn in it, so the fields the ladder reads
@@ -35,14 +35,14 @@ using agentty::Model;
 // case builds its own rather than copying a shared base.
 [[nodiscard]] Model streaming_model() {
     Model m;
-    m.s.phase = agentty::phase::Streaming{};
+    m.s.phase = xibe::phase::Streaming{};
     return m;
 }
 
 }  // namespace
 
 TEST_CASE("status bar: the row carries a content key") {
-    // Opt-in caching: 0 means "rebuild every frame". agentty opts in, so a
+    // Opt-in caching: 0 means "rebuild every frame". xibe opts in, so a
     // zero key here would silently restore the 53% cost with no other symptom.
     const Model m = streaming_model();
     CHECK(key_of(m) != 0);
@@ -66,7 +66,7 @@ TEST_CASE("status bar: the key moves when the row's content moves") {
 
     {   // phase drives the verb, the glyph and the accent colour
         Model m = streaming_model();
-        m.s.phase = agentty::phase::Idle{};
+        m.s.phase = xibe::phase::Idle{};
         CHECK(key_of(m) != k0);
     }
     {   // a status banner TAKES OVER the slot entirely

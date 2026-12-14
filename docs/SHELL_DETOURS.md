@@ -1,6 +1,6 @@
 # shell detours
 
-how agentty gets the model to use `read`, `grep`, `list_dir`, `glob` and the
+how xibe gets the model to use `read`, `grep`, `list_dir`, `glob` and the
 `git_*` tools instead of `cat`, `sed -n`, `grep -rn`, `ls` and `git log` in
 the shell. and why it does it with advice, not by rewriting shell calls.
 
@@ -11,7 +11,7 @@ and write tools.
 code: `third_party/mcp-cpp/src/tools/util/bash_validate.cpp` (`analyze_detour`,
 `bash_tool_suggestion`), `third_party/mcp-cpp/src/tools/util/shellx.cpp` (parser),
 `third_party/mcp-cpp/src/tools/shell.cpp` (where the tip is added),
-`include/agentty/prefill/blocks/instructions/shell.hpp` (the `<shell>` section),
+`include/xibe/prefill/blocks/instructions/shell.hpp` (the `<shell>` section),
 `src/runtime/app/cmd_factory.cpp` (the `shell=` log field).
 
 ## why it matters
@@ -23,7 +23,7 @@ vendor trees, and page their own output.
 
 ## the problem, measured
 
-from 11,499 unique shell calls in `~/.agentty/threads` (sep 2026):
+from 11,499 unique shell calls in `~/.xibe/threads` (sep 2026):
 
 - 55% end in `| head`, 20% in `| tail`, 13% have `2>/dev/null`.
 - 19% are `cd X && <inspect>`.
@@ -137,7 +137,7 @@ tip: these are 2 native calls: `git_log count: 3, oneline: true (in maya)`;
 ```
 
 it names the calls and stops there: whether several calls in one turn run
-in parallel, and how they are shown, is the host's to say, and agentty's
+in parallel, and how they are shown, is the host's to say, and xibe's
 prompt says it.
 
 a grep pattern with `\|` gets a warning that the native pattern is `a|b`.
@@ -233,7 +233,7 @@ guidance at the moment of decision, not only up front.
 
 ## measuring it
 
-every shell call logs its verdict in `~/.agentty/logs/agentty.log`:
+every shell call logs its verdict in `~/.xibe/logs/xibe.log`:
 
 ```
 tool.exec: name=shell … shell=read+detour …

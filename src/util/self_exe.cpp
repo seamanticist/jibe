@@ -1,7 +1,7 @@
 // util/self_exe.cpp — see the header.
 
 #include <maya/core/target.hpp>
-#include "agentty/util/self_exe.hpp"
+#include "xibe/util/self_exe.hpp"
 
 #if MAYA_OS_WINDOWS
 #  ifndef WIN32_LEAN_AND_MEAN
@@ -16,7 +16,7 @@
 #  include <unistd.h>
 #endif
 
-namespace agentty::util {
+namespace xibe::util {
 
 std::filesystem::path self_exe_path() {
 #if MAYA_OS_WINDOWS
@@ -40,4 +40,4 @@ std::filesystem::path self_exe_path() {
 #endif
 }
 
-}  // namespace agentty::util
+}  // namespace xibe::util

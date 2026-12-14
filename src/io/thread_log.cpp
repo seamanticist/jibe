@@ -1,10 +1,10 @@
-// agentty::ThreadLog — append-only message log + byte-offset index.
+// xibe::ThreadLog — append-only message log + byte-offset index.
 // See thread_log.hpp for the design and the measurements behind it.
 
-#include "agentty/io/thread_log.hpp"
+#include "xibe/io/thread_log.hpp"
 
-#include "agentty/io/shared_file.hpp"
-#include "agentty/util/logx.hpp"
+#include "xibe/io/shared_file.hpp"
+#include "xibe/util/logx.hpp"
 
 #include <maya/runtime.hpp>   // maya::parallel_for: lines parse independently
 #include <nlohmann/json.hpp>
@@ -20,7 +20,7 @@
 #include <fstream>
 #include <system_error>
 
-namespace agentty {
+namespace xibe {
 
 namespace fs = std::filesystem;
 using json = nlohmann::json;
@@ -159,7 +159,7 @@ ThreadLog::open_impl(fs::path log_path, bool read_meta, bool persist_repair) {
     // failing the open — the messages are the irreplaceable part, and a
     // thread that comes back untitled beats one that won't open.
     if (read_meta) {
-        if (auto buf = persistence::read_file(::agentty::IoAccess::grant(), t.meta_)) {
+        if (auto buf = persistence::read_file(::xibe::IoAccess::grant(), t.meta_)) {
             json mj = json::parse(*buf, nullptr, /*allow_exceptions=*/false);
             if (!mj.is_discarded()) {
                 if (auto m = persistence::thread_meta_from_json(mj)) {
@@ -333,7 +333,7 @@ bool ThreadLog::write_index_() const {
     std::string buf(offsets_.size() * kOffsetWidth, '\0');
     for (std::size_t i = 0; i < offsets_.size(); ++i)
         put_u64_le(buf.data() + i * kOffsetWidth, offsets_[i]);
-    return persistence::write_json_atomic(::agentty::IoAccess::grant(), idx_, buf);
+    return persistence::write_json_atomic(::xibe::IoAccess::grant(), idx_, buf);
 }
 
 bool ThreadLog::append_offset_(std::uint64_t at) const {
@@ -342,7 +342,7 @@ bool ThreadLog::append_offset_(std::uint64_t at) const {
     // a cache, allowed to be wrong but never believed when it is.
     char b[kOffsetWidth];
     put_u64_le(b, at);
-    return persistence::append_atomic(::agentty::IoAccess::grant(), idx_,
+    return persistence::append_atomic(::xibe::IoAccess::grant(), idx_,
                                       std::string_view{b, sizeof b});
 }
 
@@ -353,7 +353,7 @@ bool ThreadLog::set_meta(const Thread& t) {
     meta_thread_.messages.clear();
     try {
         const auto cur = persistence::peek_file(meta_);
-        // A newer rename on disk (another agentty, or a rename that landed
+        // A newer rename on disk (another xibe, or a rename that landed
         // after this copy was taken) wins over the title this save carries.
         if (cur) {
             const json on_disk = json::parse(*cur, nullptr, /*allow_exceptions=*/false);
@@ -370,7 +370,7 @@ bool ThreadLog::set_meta(const Thread& t) {
         // compaction history). Rewriting and fsyncing ~45 KB every turn was
         // the bulk of a tail save's IO, so a same-bytes header isn't written.
         if (cur && *cur == bytes) return true;
-        return persistence::write_json_atomic(::agentty::IoAccess::grant(), meta_, bytes);
+        return persistence::write_json_atomic(::xibe::IoAccess::grant(), meta_, bytes);
     } catch (const std::exception& e) {
         AGT_LOG(General, Error, "thread_log.meta",
                 "could not serialise metadata for {}: {}",
@@ -385,7 +385,7 @@ std::vector<Message> ThreadLog::range(const maya::unlocked& cap, std::size_t fro
                                      std::size_t to) const {
     // Parse on every core through jaal's parallel_for: it joins every helper
     // before returning, and takes `unlocked` because it blocks on them.
-    // That is the same in every process, so the TUI, ACP, `agentty run` and
+    // That is the same in every process, so the TUI, ACP, `xibe run` and
     // the race tests all run this path; there's no runtime to install first.
     return read_window_(from, to, [&cap](std::size_t chunks,
                                          const std::function<void(std::size_t)>& parse) {
@@ -529,7 +529,7 @@ bool ThreadLog::append(const Message& m) {
     rec.reserve(line.size() + 1);
     rec += line;
     rec += '\n';
-    const auto landed = persistence::append_record(::agentty::IoAccess::grant(), log_, rec);
+    const auto landed = persistence::append_record(::xibe::IoAccess::grant(), log_, rec);
     if (!landed) return false;
     const std::uint64_t at = *landed;
 
@@ -606,7 +606,7 @@ bool ThreadLog::rewrite(const std::vector<Message>& msgs) {
     // Both files land atomically. write_json_atomic is temp+fsync+rename,
     // so an interrupted rewrite leaves the previous log AND its matching
     // index in place — never a new log with an old index.
-    if (!persistence::write_json_atomic(::agentty::IoAccess::grant(), log_, body)) return false;
+    if (!persistence::write_json_atomic(::xibe::IoAccess::grant(), log_, body)) return false;
     offsets_ = std::move(offs);
     torn_tail_at_ = kNoTear;   // a full rewrite always ends cleanly
     if (!write_index_()) {
@@ -657,4 +657,4 @@ void ThreadLog::remove() {
     meta_thread_ = Thread{};
 }
 
-} // namespace agentty
+} // namespace xibe

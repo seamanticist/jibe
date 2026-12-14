@@ -1,7 +1,7 @@
 // stats_visual_hash_test — the render gate must SEE the stats viewer.
 //
 // maya's run loop skips the whole view()+render() pair when
-// AgenttyApp::visual_hash is unchanged. That gate is what makes idle cheap,
+// XibeApp::visual_hash is unchanged. That gate is what makes idle cheap,
 // and it is also a trapdoor: any state the view reads but the hash does not
 // mix produces a model the loop calls "visually identical", so the frame is
 // skipped and the change only reaches the screen when some UNRELATED hashed
@@ -22,15 +22,15 @@
 
 #include "agtest.hpp"
 
-#include "agentty/runtime/app/program.hpp"
-#include "agentty/runtime/app/update.hpp"
-#include "agentty/runtime/model.hpp"
-#include "agentty/runtime/msg.hpp"
+#include "xibe/runtime/app/program.hpp"
+#include "xibe/runtime/app/update.hpp"
+#include "xibe/runtime/model.hpp"
+#include "xibe/runtime/msg.hpp"
 
-namespace pn = agentty::ui::panel;
+namespace pn = xibe::ui::panel;
 
-using namespace agentty;
-using agentty::app::AgenttyApp;
+using namespace xibe;
+using xibe::app::XibeApp;
 
 namespace {
 
@@ -76,12 +76,12 @@ Model open_viewer() {
 
 TEST_CASE("stats gate: scrolling advances the render hash") {
     Model m = open_viewer();
-    const std::uint64_t before = AgenttyApp::visual_hash(m);
+    const std::uint64_t before = XibeApp::visual_hash(m);
 
     auto [after, _] = app::update(std::move(m), Msg{StatsScroll{+3}});
     REQUIRE(after.ui.panel.get<pn::Stats>()->scroll.y == 3);  // really moved
 
-    CHECK(AgenttyApp::visual_hash(after) != before);
+    CHECK(XibeApp::visual_hash(after) != before);
 }
 
 TEST_CASE("stats gate: switching tabs advances the render hash") {
@@ -93,14 +93,14 @@ TEST_CASE("stats gate: switching tabs advances the render hash") {
     const auto* before_tab = m.ui.panel.get<pn::Stats>();
     REQUIRE(before_tab != nullptr);
     const stats::Tab t0 = before_tab->tab;
-    const std::uint64_t before = AgenttyApp::visual_hash(m);
+    const std::uint64_t before = XibeApp::visual_hash(m);
 
     auto [after, _] = app::update(std::move(m), Msg{StatsTab{+1}});
     const auto* after_tab = after.ui.panel.get<pn::Stats>();
     REQUIRE(after_tab != nullptr);
     REQUIRE(after_tab->tab != t0);              // the tab really changed
 
-    CHECK(AgenttyApp::visual_hash(after) != before);
+    CHECK(XibeApp::visual_hash(after) != before);
 }
 
 TEST_CASE("stats gate: closing the viewer advances the render hash") {
@@ -109,10 +109,10 @@ TEST_CASE("stats gate: closing the viewer advances the render hash") {
     // actually reported, and a future change to the slot walk must not
     // quietly break it.
     Model m = open_viewer();
-    const std::uint64_t before = AgenttyApp::visual_hash(m);
+    const std::uint64_t before = XibeApp::visual_hash(m);
 
     auto [after, _] = app::update(std::move(m), Msg{CloseStats{}});
-    CHECK(AgenttyApp::visual_hash(after) != before);
+    CHECK(XibeApp::visual_hash(after) != before);
 }
 
 TEST_CASE("stats gate: a scroll that changes nothing does not advance it") {
@@ -122,10 +122,10 @@ TEST_CASE("stats gate: a scroll that changes nothing does not advance it") {
     // keypress for no pixels.
     Model m = open_viewer();
     REQUIRE(m.ui.panel.get<pn::Stats>()->scroll.y == 0);
-    const std::uint64_t before = AgenttyApp::visual_hash(m);
+    const std::uint64_t before = XibeApp::visual_hash(m);
 
     auto [after, _] = app::update(std::move(m), Msg{StatsScroll{-5}});
     REQUIRE(after.ui.panel.get<pn::Stats>()->scroll.y == 0);  // clamped
 
-    CHECK(AgenttyApp::visual_hash(after) == before);
+    CHECK(XibeApp::visual_hash(after) == before);
 }

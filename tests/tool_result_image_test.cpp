@@ -7,23 +7,23 @@
 
 #include "agtest.hpp"
 
-#include "agentty/domain/conversation.hpp"
-#include "agentty/provider/anthropic/transport.hpp"
-#include "agentty/provider/ollama/transport.hpp"
-#include "agentty/provider/openai/transport.hpp"
-#include "agentty/provider/provider.hpp"
-#include "agentty/provider/responses/responses.hpp"
+#include "xibe/domain/conversation.hpp"
+#include "xibe/provider/anthropic/transport.hpp"
+#include "xibe/provider/ollama/transport.hpp"
+#include "xibe/provider/openai/transport.hpp"
+#include "xibe/provider/provider.hpp"
+#include "xibe/provider/responses/responses.hpp"
 
 #include <nlohmann/json.hpp>
 
-using agentty::ImageContent;
-using agentty::Message;
-using agentty::Role;
-using agentty::Thread;
-using agentty::ThreadId;
-using agentty::ToolCallId;
-using agentty::ToolName;
-using agentty::ToolUse;
+using xibe::ImageContent;
+using xibe::Message;
+using xibe::Role;
+using xibe::Thread;
+using xibe::ThreadId;
+using xibe::ToolCallId;
+using xibe::ToolName;
+using xibe::ToolUse;
 
 namespace {
 
@@ -73,9 +73,9 @@ bool json_has_image(const nlohmann::json& j) {
 } // namespace
 
 TEST_CASE("tool_result image on every wire dialect") {
-    namespace ap  = agentty::provider::anthropic;
-    namespace oll = agentty::provider::ollama;
-    namespace rsp = agentty::provider::responses;
+    namespace ap  = xibe::provider::anthropic;
+    namespace oll = xibe::provider::ollama;
+    namespace rsp = xibe::provider::responses;
 
     const ImageContent img = png();
 
@@ -97,7 +97,7 @@ TEST_CASE("tool_result image on every wire dialect") {
 
     // ── OpenAI Responses (ChatGPT/Codex + hosted OpenAI) ────────────────
     {
-        agentty::provider::Request req;
+        xibe::provider::Request req;
         req.messages = tool_image_messages(img, "[image pic.png]");
         auto input = rsp::build_input(req);
         // The function_call_output for our call must carry the image.
@@ -136,7 +136,7 @@ TEST_CASE("tool_result image on every wire dialect") {
     // message right after the tool results. It shipped missing: the model got
     // "image attached" and no image, and kept re-reading the file.
     {
-        namespace oai = agentty::provider::openai;
+        namespace oai = xibe::provider::openai;
         auto arr = oai::build_messages(
             Thread{ThreadId{"t"}, "", tool_image_messages(img, "[image pic.png]"), {}, {}});
         std::size_t tool_at = arr.size(), img_at = arr.size();
@@ -154,7 +154,7 @@ TEST_CASE("tool_result image on every wire dialect") {
 }
 
 TEST_CASE("text-only tool_result keeps the plain shape") {
-    namespace ap = agentty::provider::anthropic;
+    namespace ap = xibe::provider::anthropic;
 
     Message user; user.role = Role::User; user.text = "run it";
     Message asst; asst.role = Role::Assistant; asst.text = "";

@@ -3,7 +3,7 @@
 // shaping — so both thread.cpp (timeline compact-body) and tool_card.cpp
 // (widget render) can link against it without dragging widget headers.
 
-#include "agentty/runtime/view/thread/turn/agent_timeline/tool_args.hpp"
+#include "xibe/runtime/view/thread/turn/agent_timeline/tool_args.hpp"
 #include <maya/core/anim_clock.hpp>   // anim_now: the frame clock
 
 #include <chrono>
@@ -12,7 +12,7 @@
 #include <string>
 #include <string_view>
 
-namespace agentty::ui {
+namespace xibe::ui {
 
 std::string safe_arg(const nlohmann::json& args, const char* key) {
     if (!args.is_object()) return {};
@@ -269,4 +269,4 @@ std::string clean_output(std::string_view s) {
     return tidy;
 }
 
-} // namespace agentty::ui
+} // namespace xibe::ui

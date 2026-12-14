@@ -1,5 +1,5 @@
-// agentty::tools::util::sandbox — the claybin backend: how every shell
-// command agentty runs gets its sandbox.
+// xibe::tools::util::sandbox — the claybin backend: how every shell
+// command xibe runs gets its sandbox.
 //
 // This is where a Posture (what sandbox.cpp decided from the user's config)
 // becomes a claybin policy, gets compiled against THIS host, and is spawned:
@@ -9,7 +9,7 @@
 //
 // What it builds, per host:
 //   - with namespaces: a fresh mount tree (masks are empty mounts), a private
-//     netns whose only route out is agentty's proxy, a pid namespace.
+//     netns whose only route out is xibe's proxy, a pid namespace.
 //   - without them (Ubuntu 24.04's AppArmor default): landlock alone. Masks
 //     become per-entry rules, read-only paths inside the workspace likewise,
 //     and Full network becomes a host-loopback proxy that landlock pins the
@@ -24,10 +24,10 @@
 // read on `/`, which handed ~/.ssh and ~/.aws to any approved bash call while
 // still reporting "sandbox: active". One list.
 #include <maya/core/target.hpp>
-#include "agentty/tool/util/sandbox_claybin.hpp"
-#include "agentty/domain/sandbox_config.hpp"   // env_allowed
-#include "agentty/tool/util/sandbox_broker.hpp"
-#include "agentty/util/logx.hpp"   // AGT_LOG — the broker audit trail
+#include "xibe/tool/util/sandbox_claybin.hpp"
+#include "xibe/domain/sandbox_config.hpp"   // env_allowed
+#include "xibe/tool/util/sandbox_broker.hpp"
+#include "xibe/util/logx.hpp"   // AGT_LOG — the broker audit trail
 
 #include <maya/runtime.hpp>   // maya::snapshot: the recent host probe
 
@@ -95,7 +95,7 @@ extern "C" char** environ;
 #include "claybin/windows/backend.hpp"
 #endif
 
-namespace agentty::tools::util::sandbox::claybin_backend {
+namespace xibe::tools::util::sandbox::claybin_backend {
 
 namespace {
 
@@ -114,7 +114,7 @@ constexpr std::uint16_t kProxyPort = 3128;   // the squid port, for familiarity
 //
 // WHY A DEFAULT IS POSSIBLE HERE AND NOT FOR memory.max. A hard cap has to be
 // right: too low and a legitimate `cargo build` is OOM-killed, which looks
-// like agentty breaking the build, and there is no number that fits both an
+// like xibe breaking the build, and there is no number that fits both an
 // 8 GB laptop and a 128 GB workstation. memory.high is different in kind --
 // crossing it puts the guest under reclaim pressure, so the pathological case
 // crawls while a normal build that briefly peaks is merely slowed. Nothing
@@ -122,7 +122,7 @@ constexpr std::uint16_t kProxyPort = 3128;   // the squid port, for familiarity
 //
 // 75% of total RAM: high enough that no real build notices (a link step
 // peaking at 12 GB on a 32 GB box is under it), low enough that the host
-// keeps a quarter of its memory for the editor, the browser and agentty
+// keeps a quarter of its memory for the editor, the browser and xibe
 // itself. Derived from the machine rather than hardcoded, because that is the
 // part the original "no number works for someone else's laptop" objection
 // got right.
@@ -145,17 +145,17 @@ constexpr std::uint16_t kProxyPort = 3128;   // the squid port, for familiarity
 
 }  // namespace
 
-// What the guest inherits from agentty's own environment. Two layers:
+// What the guest inherits from xibe's own environment. Two layers:
 //
 //   1. a hard DENYLIST that nothing overrides -- not env_keep, not
 //      EnvScope::Host -- for what is either a door out of the box or a
-//      credential agentty itself holds:
+//      credential xibe itself holds:
 //   - session and desktop sockets: dbus (systemd-run, secret service),
 //     wayland/X11 (keystrokes, screenshots), the ssh/gpg agents, tmux, kitty
 //     and hyprland control sockets. most also point at a path the box can't
 //     see, but the address alone leaks host layout, and an abstract socket
 //     needs no path at all.
-//   - provider keys agentty uses to talk to the model. a command the agent
+//   - provider keys xibe uses to talk to the model. a command the agent
 //     runs has no business with the key that pays for the agent.
 //
 //   2. the user's EnvScope ALLOWLIST (sandbox_cfg::env_allowed). An allowlist
@@ -174,20 +174,20 @@ bool box_env_keeps(std::string_view key, int env_scope,
         "XDG_SESSION_COOKIE", "GNOME_KEYRING_CONTROL", "KDE_SESSION_UID",
         "AT_SPI_BUS_ADDRESS", "PULSE_SERVER", "PIPEWIRE_REMOTE",
         "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN",
-        "OPENAI_API_KEY", "AGENTTY_API_KEY",
+        "OPENAI_API_KEY", "XIBE_API_KEY",
     };
     for (auto d : kDrop)
         if (key == d) return false;
-    // Every *_API_KEY agentty's provider registry reads (GROQ_API_KEY,
+    // Every *_API_KEY xibe's provider registry reads (GROQ_API_KEY,
     // GEMINI_API_KEY, ...). Matched by suffix so a new provider is covered.
     if (key.size() > 8 && key.ends_with("_API_KEY")) return false;
-    namespace cfg = ::agentty::sandbox_cfg;
+    namespace cfg = ::xibe::sandbox_cfg;
     return cfg::env_allowed(static_cast<cfg::EnvScope>(env_scope), key, keep, value);
 }
 
 #if MAYA_OS_APPLE
 
-// The darwin proxy. ONE per agentty process, not one per command as on Linux:
+// The darwin proxy. ONE per xibe process, not one per command as on Linux:
 // macOS guests run through sandbox-exec in the argv (no adopt, see
 // run_shell_command), so there is no per-spawn lifetime to hang a proxy on.
 // It listens on a KERNEL-chosen loopback port, unlike Linux's fixed 3128:
@@ -202,7 +202,7 @@ bool box_env_keeps(std::string_view key, int env_scope,
 // force when it STARTED -- in practice one or two lists per process.
 //
 // The registry is a maya::snapshot, not a mutex (the concurrency banlist
-// keeps raw locks out of agentty): read lock-free, published with update().
+// keeps raw locks out of xibe): read lock-free, published with update().
 // Two commands racing on a NEW list may each start a proxy; update() keeps
 // the first one published, and the loser's is an idle listener for the
 // rest of the process -- one socket, once, in a race that needs the list to
@@ -283,7 +283,7 @@ namespace {
 
 // The own_config_ro entries a writable bind reaches: under the workspace (when
 // it is writable) or a write path, or containing one. Component-wise, so
-// ~/.agentty-old is not under ~/.agentty.
+// ~/.xibe-old is not under ~/.xibe.
 [[nodiscard]] std::vector<std::string> own_config_exposed(const Posture& p) {
     namespace fs = std::filesystem;
     auto norm = [](const std::string& s) {
@@ -461,10 +461,10 @@ namespace {
                 if (m.starts_with(p.workspace)) d = std::move(d).mask(m);
     }
 
-    // agentty's own config, read-only, over whichever writable bind exposed
+    // xibe's own config, read-only, over whichever writable bind exposed
     // it (the workspace at $HOME, or a write path). After the workspace block
     // because a write path can be the workspace's parent, and then its masks
-    // again: the masked memory and credential files live INSIDE ~/.agentty,
+    // again: the masked memory and credential files live INSIDE ~/.xibe,
     // and this bind just covered their masks.
     for (const auto& r : own_config_exposed(p)) {
         d = std::move(d).bind_try(r, r, /*ro=*/true);
@@ -478,7 +478,7 @@ namespace {
     //
     //   Full  the guest may reach the internet, but through its OWN network
     //         namespace and a loopback proxy this process serves. It used to
-    //         mean "share agentty's namespace", which is not a boundary at
+    //         mean "share xibe's namespace", which is not a boundary at
     //         all: the sandbox audit's one High finding was that a command
     //         the agent ran could reach the host's own loopback services and
     //         the whole LAN. Now the kernel gives the box no route off its
@@ -498,7 +498,7 @@ namespace {
         default:
 #if MAYA_OS_APPLE
             // No private netns on darwin: the guest is pinned by seatbelt to
-            // ONE loopback port, which agentty's own proxy serves. If that
+            // ONE loopback port, which xibe's own proxy serves. If that
             // proxy could not start, fail CLOSED (no network) -- compiling
             // the bare connect("", 0) would be (allow network*), i.e. the
             // exact hole the proxy exists to close.
@@ -515,7 +515,7 @@ namespace {
     // ── process hardening ──────────────────────────────────────────────
     // new_session: the child cannot steal the controlling tty (bwrap's
     //   --new-session, and why TIOCSTI injection is unreachable).
-    // die_with_parent: no detached zombies if agentty dies.
+    // die_with_parent: no detached zombies if xibe dies.
     d = std::move(d).new_session();
     d = std::move(d).die_with_parent();
 
@@ -657,7 +657,7 @@ namespace {
         // No quota configured. A WEIGHT is still safe to default: it changes
         // nothing on an idle machine (the guest gets every core), and under
         // contention the guest loses to anything at the default 100 -- your
-        // editor, your browser, agentty itself. So a 12-way build can no
+        // editor, your browser, xibe itself. So a 12-way build can no
         // longer make the desktop unusable, without ever slowing a build that
         // is the only thing running. A quota could not make that trade.
         d = std::move(d).cpu_weight(25);
@@ -685,7 +685,7 @@ namespace {
     d = std::move(d).hostname(p.fake_hostname ? "sandbox" : "");
 
     // When the OOM killer has to pick, it should pick the sandboxed build,
-    // not the user's editor or agentty itself. Balanced has no memory cap, so
+    // not the user's editor or xibe itself. Balanced has no memory cap, so
     // this is the one thing standing between a runaway build and the desktop.
     d = std::move(d).oom_score_adj(500);
 
@@ -720,7 +720,7 @@ std::string resolve_on_path(const std::string& name) {
 }  // namespace
 
 // The host's sandbox capabilities. Probed once (it forks), then reused: they
-// don't change while agentty runs, and the Sandbox pane asks on every key.
+// don't change while xibe runs, and the Sandbox pane asks on every key.
 #if MAYA_OS_APPLE
 const ::clay::macos::HostCapabilities& host() {
     static const ::clay::macos::HostCapabilities h = ::clay::macos::probe_host();
@@ -791,7 +791,7 @@ bool available() {
     //
     // In-process probing is not an option here. A seatbelt profile is
     // IRREVERSIBLE -- once entered, a process cannot leave it -- so a probe
-    // that applied one would confine agentty itself.
+    // that applied one would confine xibe itself.
     return host().seatbelt;
 }
 
@@ -829,7 +829,7 @@ SpawnResult spawn_shell(const Posture& p, const std::string& shell_cmd, int stdo
 
     auto sealed = build_policy(p);
     ::clay::macos::Options opts;
-    opts.profile_name = "agentty";
+    opts.profile_name = "xibe";
     // Live probe at spawn: what this command gets must match the kernel now.
     auto compiled = ::clay::macos::compile(sealed, ::clay::macos::probe_host(), opts);
     if (!compiled) {
@@ -862,7 +862,7 @@ SpawnResult spawn_shell(const Posture& p, const std::string& shell_cmd, int stdo
     req.stdout_fd = stdout_fd;
     req.stderr_fd = stderr_fd;
     // /dev/null unless the caller piped something in. -1 would inherit
-    // agentty's own terminal, and nothing a tool runs should read that.
+    // xibe's own terminal, and nothing a tool runs should read that.
     req.stdin_fd = stdin_fd >= 0 ? stdin_fd : ::clay::macos::SpawnRequest::kDevNull;
     if (!p.cwd.empty())
         req.workdir = p.cwd;
@@ -889,7 +889,7 @@ SpawnResult spawn_shell(const Posture& p, const std::string& shell_cmd, int stdo
 std::string compile_profile(const Posture& p, std::string& error) {
     auto sealed = build_policy(p);
     ::clay::macos::Options opts;
-    opts.profile_name = "agentty";
+    opts.profile_name = "xibe";
     auto compiled = ::clay::macos::compile(sealed, host(), opts);
     if (!compiled) {
         error = "claybin: compile failed: " + std::string{compiled.error().mechanism};
@@ -966,9 +966,9 @@ SpawnResult spawn_argv(const Posture& p, const std::vector<std::string>& argv_in
 
     auto sealed = build_policy(p);
     ::clay::windows::Options opts;
-    opts.profile_name = "agentty";
+    opts.profile_name = "xibe";
     // ACL stamping is a host-side mutation, so it stays opt-in at the API
-    // level -- and agentty opts in HERE, once, deliberately: the alternative
+    // level -- and xibe opts in HERE, once, deliberately: the alternative
     // is an appcontainer that can reach nothing the user asked the command to
     // reach, which makes the sandbox useless rather than safe. The compile
     // report still grades the walls honestly (partial, per-object semantics).
@@ -1133,7 +1133,7 @@ bool available() {
     // claybin useless on exactly the host that needs it most. Ubuntu 24.04
     // ships an AppArmor profile that denies the uid_map write to unconfined
     // binaries, so bwrap fails with "setting up uid map: permission denied"
-    // and agentty reported no backend at all (issue from KhazAkar). Copying
+    // and xibe reported no backend at all (issue from KhazAkar). Copying
     // bwrap's precondition meant copying bwrap's failure.
     //
     // But landlock and seccomp are UNPRIVILEGED mechanisms. Neither needs a
@@ -1207,7 +1207,7 @@ SpawnResult spawn_argv(const Posture& p, const std::vector<std::string>& argv_in
 
     // ── No network namespace: the proxy moves to the host's loopback ──
     //
-    // Full network is "through agentty's proxy, nowhere else". With a netns
+    // Full network is "through xibe's proxy, nowhere else". With a netns
     // the kernel gives the box no other route. Without one (Ubuntu 24.04's
     // AppArmor default) the box shares the host stack, and the guest used to
     // get the host network unfiltered: no RFC1918 refusal, no metadata
@@ -1282,7 +1282,7 @@ SpawnResult spawn_argv(const Posture& p, const std::vector<std::string>& argv_in
     const std::string program = resolve_on_path(argv_in.front());
     // The request's env, layered on a FILTERED copy of ours, as a ready envp:
     // the child can't build one (it may not allocate). Always built here --
-    // a null envp would hand the guest agentty's whole environ.
+    // a null envp would hand the guest xibe's whole environ.
     std::vector<std::string> env_store;
     std::vector<const char*> envp;
     {
@@ -1504,6 +1504,6 @@ SpawnResult spawn_shell(const Posture& p, const std::string& shell_cmd, int stdo
 
 #endif  // MAYA_OS_APPLE / MAYA_OS_LINUX
 
-}  // namespace agentty::tools::util::sandbox::claybin_backend
+}  // namespace xibe::tools::util::sandbox::claybin_backend
 
 #endif  // MAYA_OS_LINUX || MAYA_OS_APPLE

@@ -23,15 +23,15 @@
 
 #include "agtest.hpp"
 
-#include "agentty/runtime/app/update/internal.hpp"
-#include "agentty/runtime/app/subscribe.hpp"
-#include "agentty/runtime/login.hpp"
-#include "agentty/runtime/model.hpp"
-#include "agentty/runtime/msg.hpp"
+#include "xibe/runtime/app/update/internal.hpp"
+#include "xibe/runtime/app/subscribe.hpp"
+#include "xibe/runtime/login.hpp"
+#include "xibe/runtime/model.hpp"
+#include "xibe/runtime/msg.hpp"
 
-using agentty::Model;
-namespace login = agentty::ui::login;
-namespace msg = agentty::msg;
+using xibe::Model;
+namespace login = xibe::ui::login;
+namespace msg = xibe::msg;
 
 static int g_checks = 0;
 
@@ -42,7 +42,7 @@ TEST_CASE("codex login flow") {
     {
         Model m;
         m.ui.login = login::Picking{};
-        auto [m2, cmd] = ::agentty::app::detail::step(agentty::app::detail::login_update, std::move(m), msg::LoginMsg{agentty::LoginPickMethod{U'3'}});
+        auto [m2, cmd] = ::xibe::app::detail::step(xibe::app::detail::login_update, std::move(m), msg::LoginMsg{xibe::LoginPickMethod{U'3'}});
         check(std::holds_alternative<login::ChatGptWaiting>(m2.ui.login),
               "A: '3' from Picking enters ChatGptWaiting");
         // No Cmd any more: entering the state is what starts the worker.
@@ -56,10 +56,10 @@ TEST_CASE("codex login flow") {
     {
         Model m;
         m.ui.login = login::ChatGptWaiting{.attempt_id = 1};
-        agentty::auth::OAuthError err{
-            agentty::auth::OAuthErrorKind::Network, "callback timed out"};
-        auto [m2, cmd] = ::agentty::app::detail::step(agentty::app::detail::login_update, std::move(m),
-            msg::LoginMsg{agentty::CodexLoginDone{
+        xibe::auth::OAuthError err{
+            xibe::auth::OAuthErrorKind::Network, "callback timed out"};
+        auto [m2, cmd] = ::xibe::app::detail::step(xibe::app::detail::login_update, std::move(m),
+            msg::LoginMsg{xibe::CodexLoginDone{
                 .attempt_id = 1,
                 .result = std::unexpected(err),
             }});
@@ -74,10 +74,10 @@ TEST_CASE("codex login flow") {
     {
         Model m;
         m.ui.login = login::Closed{};
-        agentty::auth::OAuthError err{
-            agentty::auth::OAuthErrorKind::Network, "late arrival"};
-        auto [m2, cmd] = ::agentty::app::detail::step(agentty::app::detail::login_update, std::move(m),
-            msg::LoginMsg{agentty::CodexLoginDone{
+        xibe::auth::OAuthError err{
+            xibe::auth::OAuthErrorKind::Network, "late arrival"};
+        auto [m2, cmd] = ::xibe::app::detail::step(xibe::app::detail::login_update, std::move(m),
+            msg::LoginMsg{xibe::CodexLoginDone{
                 .attempt_id = 1,
                 .result = std::unexpected(err),
             }});
@@ -90,7 +90,7 @@ TEST_CASE("codex login flow") {
     {
         Model m;
         m.ui.login = login::Picking{.provider = "anthropic"};
-        auto [m2, cmd] = ::agentty::app::detail::step(agentty::app::detail::login_update, std::move(m), msg::LoginMsg{agentty::LoginPickMethod{U'3'}});
+        auto [m2, cmd] = ::xibe::app::detail::step(xibe::app::detail::login_update, std::move(m), msg::LoginMsg{xibe::LoginPickMethod{U'3'}});
         auto* picking = std::get_if<login::Picking>(&m2.ui.login);
         check(picking && picking->provider == "anthropic",
               "D: Anthropic add flow ignores ChatGPT choice");
@@ -105,7 +105,7 @@ TEST_CASE("codex login flow") {
         accounts.provider_label = "ChatGPT";
         accounts.cursor = 0; // empty list: row zero is "+ Add another account…"
         m.ui.login = std::move(accounts);
-        auto [m2, cmd] = ::agentty::app::detail::step(agentty::app::detail::login_update, std::move(m), msg::LoginMsg{agentty::AccountSelect{}});
+        auto [m2, cmd] = ::xibe::app::detail::step(xibe::app::detail::login_update, std::move(m), msg::LoginMsg{xibe::AccountSelect{}});
         check(std::holds_alternative<login::ChatGptWaiting>(m2.ui.login),
               "E: ChatGPT add row enters ChatGptWaiting directly");
         // Entering the state IS the launch — subscribe() returns the worker's
@@ -121,7 +121,7 @@ TEST_CASE("codex login flow") {
             .attempt_id = 42,
             .device_auth = true,
         };
-        auto [m2, cmd] = ::agentty::app::detail::step(agentty::app::detail::login_update, std::move(m), msg::LoginMsg{agentty::CodexDeviceCodeReady{
+        auto [m2, cmd] = ::xibe::app::detail::step(xibe::app::detail::login_update, std::move(m), msg::LoginMsg{xibe::CodexDeviceCodeReady{
                 .attempt_id = 42,
                 .verification_url = "https://auth.openai.com/codex/device",
                 .user_code = "ABCD-EFGH",
@@ -140,7 +140,7 @@ TEST_CASE("codex login flow") {
     {
         Model m;
         m.ui.login = login::Closed{};
-        auto [m2, cmd] = ::agentty::app::detail::step(agentty::app::detail::login_update, std::move(m), msg::LoginMsg{agentty::CodexDeviceCodeReady{
+        auto [m2, cmd] = ::xibe::app::detail::step(xibe::app::detail::login_update, std::move(m), msg::LoginMsg{xibe::CodexDeviceCodeReady{
                 .attempt_id = 7,
                 .verification_url = "https://auth.openai.com/codex/device",
                 .user_code = "LATE-CODE",
@@ -158,7 +158,7 @@ TEST_CASE("codex login flow") {
             .device_auth = true,
             .user_code = "CURRENT",
         };
-        auto [m2, cmd] = ::agentty::app::detail::step(agentty::app::detail::login_update, std::move(m), msg::LoginMsg{agentty::CodexDeviceCodeReady{
+        auto [m2, cmd] = ::xibe::app::detail::step(xibe::app::detail::login_update, std::move(m), msg::LoginMsg{xibe::CodexDeviceCodeReady{
                 .attempt_id = 199,
                 .verification_url = "https://auth.openai.com/codex/device",
                 .user_code = "STALE",
@@ -182,12 +182,12 @@ TEST_CASE("codex login flow") {
         };
         const auto count = [](const Model& mm) {
             int n = 0;
-            agentty::app::subscribe(mm).for_each([&](const auto&) { ++n; });
+            xibe::app::subscribe(mm).for_each([&](const auto&) { ++n; });
             return n;
         };
         const int waiting_subs = count(m);
 
-        auto [m2, cmd] = ::agentty::app::detail::step(agentty::app::detail::login_update, std::move(m), msg::LoginMsg{agentty::CloseLogin{}});
+        auto [m2, cmd] = ::xibe::app::detail::step(xibe::app::detail::login_update, std::move(m), msg::LoginMsg{xibe::CloseLogin{}});
         check(std::holds_alternative<login::Closed>(m2.ui.login),
               "I: Esc closes ChatGPT login modal");
         check(count(m2) == waiting_subs - 1,

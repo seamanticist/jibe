@@ -1,20 +1,20 @@
-// agentty::tools::skills — implementation. See skills.hpp for the
+// xibe::tools::skills — implementation. See skills.hpp for the
 // progressive-disclosure rationale and the discovery-root table.
 
 #include <maya/core/target.hpp>
-#include <maya/widget/agentty/report.hpp>
-#include "agentty/util/user_root.hpp"
-#include "agentty/tool/skills.hpp"
-#include "agentty/util/sendable.hpp"
-#include "agentty/util/home_dir.hpp"
+#include <maya/widget/xibe/report.hpp>
+#include "xibe/util/user_root.hpp"
+#include "xibe/tool/skills.hpp"
+#include "xibe/util/sendable.hpp"
+#include "xibe/util/home_dir.hpp"
 
-#include "agentty/scope/scope.hpp"
-#include "agentty/config/inventory.hpp"   // kSkillsLayout — the one declaration
-#include "agentty/util/capped_read.hpp"   // the one capped-read primitive
-#include "agentty/tool/util/fs_helpers.hpp"
-#include "agentty/domain/prefill_config.hpp"   // escape_closing_tags
-#include "agentty/io/persistence.hpp"            // load_settings (the cap slot's seed)
-#include "agentty/util/dbglog.hpp"
+#include "xibe/scope/scope.hpp"
+#include "xibe/config/inventory.hpp"   // kSkillsLayout — the one declaration
+#include "xibe/util/capped_read.hpp"   // the one capped-read primitive
+#include "xibe/tool/util/fs_helpers.hpp"
+#include "xibe/domain/prefill_config.hpp"   // escape_closing_tags
+#include "xibe/io/persistence.hpp"            // load_settings (the cap slot's seed)
+#include "xibe/util/dbglog.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -36,7 +36,7 @@
 #  include <sys/stat.h>
 #endif
 
-namespace agentty::tools::skills {
+namespace xibe::tools::skills {
 
 namespace fs = std::filesystem;
 
@@ -53,7 +53,7 @@ std::atomic<std::size_t>& cap_resolutions() noexcept {
 // ── Catalog cap: default + env override ────────────────────────
 //
 // kMaxSkills (header) is the default tier-1 catalog cap;
-// AGENTTY_MAX_SKILLS overrides it — for small-context models (a
+// XIBE_MAX_SKILLS overrides it — for small-context models (a
 // 100-skill library would eat the system prompt) or libraries that
 // legitimately exceed the default.
 //
@@ -110,7 +110,7 @@ maya::published<const std::optional<std::size_t>>& cap_slot() {
 // counting resolve_catalog_cap() below, so the two can never disagree about
 // the order or the clamping.
 [[nodiscard]] ResolvedCap compute_cap() noexcept {
-    if (const char* e = std::getenv("AGENTTY_MAX_SKILLS"); e && e[0]) {
+    if (const char* e = std::getenv("XIBE_MAX_SKILLS"); e && e[0]) {
         const char* end = e + std::strlen(e);
         std::size_t v   = 0;
         const auto [ptr, ec] = std::from_chars(e, end, v);
@@ -119,8 +119,8 @@ maya::published<const std::optional<std::size_t>>& cap_slot() {
             if (v > kMaxSkillCount) return {kMaxSkillCount, CapSource::Env};
             return {v, CapSource::Env};
         }
-        agentty::util::dbglog("skills.catalog_cap.env",
-                              "AGENTTY_MAX_SKILLS: not a positive integer — ignoring it");
+        xibe::util::dbglog("skills.catalog_cap.env",
+                              "XIBE_MAX_SKILLS: not a positive integer — ignoring it");
         // Fall THROUGH to the slot: a typo must not override what the user set
         // in Settings → Skills. With nothing installed this lands on the
         // default, so the message must not claim the setting is in force.
@@ -138,7 +138,7 @@ maya::published<const std::optional<std::size_t>>& cap_slot() {
 }
 
 [[nodiscard]] fs::path home_dir() noexcept {
-    return agentty::util::home_dir_or_empty();
+    return xibe::util::home_dir_or_empty();
 }
 
 // Trim ASCII whitespace from both ends.
@@ -376,7 +376,7 @@ void enumerate_resources(const fs::path& dir, std::vector<std::string>& out) {
 // `shadows` collects the skills this pass hides behind an earlier root.
 // Counts what this root could not catalog, by cause — each has a different
 // remedy, so they are never lumped together:
-//   over_cap    legal skills the CAP turned away: raise AGENTTY_MAX_SKILLS.
+//   over_cap    legal skills the CAP turned away: raise XIBE_MAX_SKILLS.
 //   uncounted   candidates past kMaxSkillCount the walk never reached: a
 //               FLOOR, since what it did not collect was never examined.
 //   unreadable  a SKILL.md that could not be read, was empty, or declared an
@@ -535,7 +535,7 @@ ScanCounts scan_root(Io io, const fs::path& root, const std::string& source,
     // because the caller's honest answer is identical: the number is a floor.
     if (ec) {
         ++counts.uncounted;
-        agentty::util::dbglog("skills.walk",
+        xibe::util::dbglog("skills.walk",
                               "directory walk stopped early: " + ec.message());
     }
     // Loadable skills already in `out` (earlier roots included). Counted once
@@ -578,14 +578,14 @@ ScanCounts scan_root(Io io, const fs::path& root, const std::string& source,
                    ";";
         // Visit, don't peek: the compiler refuses a lambda set that omits
         // TooBig, which is the whole reason this is a variant.
-        const auto got = ::agentty::util::capped_read(md, kMaxBodyBytes);
+        const auto got = ::xibe::util::capped_read(md, kMaxBodyBytes);
         std::string raw;
         bool skip = false;
         std::visit([&](const auto& v) {
             using V = std::decay_t<decltype(v)>;
-            if constexpr (std::is_same_v<V, ::agentty::util::Content>) {
+            if constexpr (std::is_same_v<V, ::xibe::util::Content>) {
                 raw = v.text;
-            } else if constexpr (std::is_same_v<V, ::agentty::util::TooBig>) {
+            } else if constexpr (std::is_same_v<V, ::xibe::util::TooBig>) {
                 // Keep a stub so discovery can REPORT it. A file on disk
                 // the catalog ignores is exactly what the shadow log exists
                 // to prevent; the size cap deserves the same treatment.
@@ -635,7 +635,7 @@ ScanCounts scan_root(Io io, const fs::path& root, const std::string& source,
         enumerate_resources(s.dir, s.resources);
         // Tier-3 access: allowlist the skill dir for READS so the model
         // can fetch bundled scripts/references that live outside the
-        // workspace (~/.agentty/skills/...) without tripping the
+        // workspace (~/.xibe/skills/...) without tripping the
         // boundary. Read-only — the write/edit gate never consults it.
         util::allow_read_root(io, s.dir);
         out.push_back(std::move(s));
@@ -662,7 +662,7 @@ struct Discovery {
     std::size_t           cap        = 0;
     // Where `cap` came from: env, the installed setting, or the default. The
     // pane names the knob in force, and a report that says "raise
-    // AGENTTY_MAX_SKILLS" to a user who set this in Settings → Skills sends
+    // XIBE_MAX_SKILLS" to a user who set this in Settings → Skills sends
     // them to the wrong place.
     CapSource             cap_source = CapSource::Default;
     std::string           sig = "\x01uninit";
@@ -712,9 +712,9 @@ void seed_cap(Io io) {
     try {
         n = persistence::load_settings(io).max_skills;
     } catch (const std::exception& e) {
-        agentty::util::dbglog("skills.cap_seed", e.what());
+        xibe::util::dbglog("skills.cap_seed", e.what());
     } catch (...) {
-        agentty::util::dbglog("skills.cap_seed", "non-std exception");
+        xibe::util::dbglog("skills.cap_seed", "non-std exception");
     }
     // Absent settings means "never set", which is not a value to install: the
     // default applies, and a later seed may still find one.
@@ -838,18 +838,18 @@ std::vector<Skill> all(Io io) {
     const std::size_t cap      = resolved.cap;
 
     // Precedence order comes from scope::plan (Locus-major, Dialect-minor):
-    // project .agentty ▷ .agents ▷ .claude ▷ user .agentty ▷ .agents ▷
+    // project .xibe ▷ .agents ▷ .claude ▷ user .xibe ▷ .agents ▷
     // .claude — exactly the ladder this used to hand-write. scan_root does the
     // shadow (earlier roots win) + mtime-sig + Tier-3 allowlist per root.
     // NOTE: project stays cwd-relative here (unlike memory's project_root()
-    // clamp) — skills has always resolved ".agentty/skills" against cwd, so
+    // clamp) — skills has always resolved ".xibe/skills" against cwd, so
     // env.project_root = "." preserves that exactly.
     scope::Env env;
     env.home             = home_dir();
-    env.user_native_base = ::agentty::util::user_root();
+    env.user_native_base = ::xibe::util::user_root();
     env.project_root     = fs::path{"."};
     env.project_writable = true;   // discovery reads all dialects; unused here
-    const scope::Layout& layout = ::agentty::config::kSkillsLayout;
+    const scope::Layout& layout = ::xibe::config::kSkillsLayout;
     const auto sources = scope::plan(layout, env);
 
     // PASS 1 — signature only. stat() per SKILL.md, no file read, no parse.
@@ -865,7 +865,7 @@ std::vector<Skill> all(Io io) {
         scan_root_signature(src.base / layout.leaf, sig);
 
     // The cap is an INPUT to the result, not just to the traversal: it
-    // decides how many skills survive, and AGENTTY_MAX_SKILLS can change
+    // decides how many skills survive, and XIBE_MAX_SKILLS can change
     // between calls in the same process. Keying on files alone meant a cap
     // change returned the previous list — caught by skills_engine_test,
     // which flips the env var and re-reads all().
@@ -941,7 +941,7 @@ std::vector<CatalogProblem> catalog_problems(const CatalogStats& st) {
     };
     if (st.skipped() > 0) {
         // Name the knob that is ACTUALLY in force. The cap resolves
-        // env ▷ setting ▷ default, so "raise AGENTTY_MAX_SKILLS" is only the
+        // env ▷ setting ▷ default, so "raise XIBE_MAX_SKILLS" is only the
         // right advice when the env var is what set it — otherwise it sends
         // the reader to a knob that is not theirs to turn.
         //
@@ -949,7 +949,7 @@ std::vector<CatalogProblem> catalog_problems(const CatalogStats& st) {
         // kMaxSkills, and advice that hardcoded 64 would keep saying 64 after
         // the constant moved.
         const std::string fix =
-            st.cap_source == CapSource::Env      ? std::string{"raise it: AGENTTY_MAX_SKILLS=<n>"}
+            st.cap_source == CapSource::Env      ? std::string{"raise it: XIBE_MAX_SKILLS=<n>"}
           : st.cap_source == CapSource::Settings ? std::string{"raise it: Settings \xe2\x86\x92 Skills"}
           : "raise it: Settings \xe2\x86\x92 Skills (default "
                 + std::to_string(kMaxSkills) + ")";
@@ -985,7 +985,7 @@ std::vector<CatalogProblem> catalog_problems(const CatalogStats& st) {
                        "check the file and its `name:`", false});
     if (st.shadowed > 0)
         out.push_back({n(st.shadowed, "skill", "skills") + " hidden by a same-named one",
-                       "see: agentty skill list", false});
+                       "see: xibe skill list", false});
     return out;
 }
 
@@ -1034,7 +1034,7 @@ std::string catalog_block(Io io) {
     // stat_sig the discovery signature uses; file_size + last_write_time
     // were two handle opens each on Windows).
     std::uintmax_t akey = 0;
-    if (const auto st = stat_sig(agentty::util::user_root() / std::string{kApprovalsLeaf});
+    if (const auto st = stat_sig(xibe::util::user_root() / std::string{kApprovalsLeaf});
         st && st->file)
         akey = st->size ^ static_cast<std::uintmax_t>(st->mtime) * 1099511628211ull;
     // The discovery generation says the skills changed; the approvals
@@ -1048,7 +1048,7 @@ std::string catalog_block(Io io) {
     // the model can't waste a turn trying to activate one. An UNAPPROVED
     // effectful skill is hidden for the same reason — listing something
     // the activation path will refuse just burns a turn and reads as a
-    // malfunction. `agentty skill list` shows it as PENDING, which is
+    // malfunction. `xibe skill list` shows it as PENDING, which is
     // where a human looks; the model is simply not told about it.
     const auto approvals = load_approvals(io);
     auto eligible_for_model = [&](const Skill& s) {
@@ -1056,7 +1056,7 @@ std::string catalog_block(Io io) {
         // An oversized SKILL.md produced a reporting stub with no body to
         // load. Offering it to the model would be offering a skill that
         // cannot be activated -- the same wasted turn user_only avoids.
-        // `agentty skills` is where it shows up, as a warning.
+        // `xibe skills` is where it shows up, as a warning.
         if (s.oversized_bytes > 0) return false;
         return std::holds_alternative<scope::Trusted>(trust_of(s, approvals));
     };
@@ -1077,7 +1077,7 @@ std::string catalog_block(Io io) {
          "activation result lists them — `read` the specific file "
          "when the instructions reference it, resolving relative paths "
          "against the skill's directory shown below. NEVER guess a skill "
-         "path — skills live in several roots (.agentty/, .agents/, "
+         "path — skills live in several roots (.xibe/, .agents/, "
          ".claude/, project and user) and only the listed directory is "
          "readable. Listed: name — description (directory).\n";
     for (const auto& s : skills) {
@@ -1120,7 +1120,7 @@ std::string activation_payload(const Skill& s, const scope::Approvals& approvals
                 "Do NOT attempt to read the skill file directly or guess what "
                 "it says — that defeats the approval. Tell the user they can "
                 "review and approve it with:\n"
-             << "  agentty skill approve " << s.name << "\n"
+             << "  xibe skill approve " << s.name << "\n"
              << "</skill_blocked>";
         return deny.str();
     }
@@ -1211,7 +1211,7 @@ Skill parse_skill_text(const std::string& raw, const std::string& slug,
 EffectSet parse_effects(std::string_view value) noexcept {
     // Lenient by design: `[exec, net]`, `exec net`, `exec,net` all mean
     // the same thing, and an unknown word is skipped rather than fatal so
-    // a skill written for a future agentty still loads on this one.
+    // a skill written for a future xibe still loads on this one.
     EffectSet out{};
     std::string tok;
     auto flush = [&] {
@@ -1257,7 +1257,7 @@ std::string effects_to_frontmatter(EffectSet e) {
 
 scope::Trust trust_of(const Skill& s, const scope::Approvals& approvals) noexcept {
     // Prose-only: the overwhelming majority, and the path that must stay
-    // byte-identical to pre-effects agentty.
+    // byte-identical to pre-effects xibe.
     if (!needs_trust_gate(s.effects)) return scope::Trusted{};
 
     // Content-bound, never name-bound (MCPoison). Hash the bytes that
@@ -1334,8 +1334,8 @@ int cmd_skills(Io io) {
     const auto sk = all(io);
     if (sk.empty()) {
         std::printf("no skills installed.\n"
-                    "add one: <project>/.agentty/skills/<name>/SKILL.md "
-                    "(or ~/.agentty/skills/, .agents/, .claude/)\n");
+                    "add one: <project>/.xibe/skills/<name>/SKILL.md "
+                    "(or ~/.xibe/skills/, .agents/, .claude/)\n");
         return 0;
     }
     int dirty = 0;
@@ -1375,4 +1375,4 @@ int cmd_skills(Io io) {
     return dirty ? 1 : 0;
 }
 
-} // namespace agentty::tools::skills
+} // namespace xibe::tools::skills

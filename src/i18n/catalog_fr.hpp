@@ -1,4 +1,4 @@
-// agentty::i18n — French.
+// xibe::i18n — French.
 //
 // The CLDR exception in this set: French's `one` category covers i = 0,1, so
 // ZERO TAKES THE SINGULAR -- "0 fichier", not "0 fichiers". Every other
@@ -26,13 +26,13 @@
 
 #include <string_view>
 
-namespace agentty::i18n::catalogs {
+namespace xibe::i18n::catalogs {
 
 inline constexpr std::string_view kFrench = R"JSON({
   "_meta": { "lang": "fr", "plurals": ["one", "other"] },
 
   "lang.picker.title":   { "text": "Langue" },
-  "lang.picker.help":    { "text": "les libellés propres à agentty · le modèle répond dans la langue que tu utilises" },
+  "lang.picker.help":    { "text": "les libellés propres à xibe · le modèle répond dans la langue que tu utilises" },
   "lang.auto":           { "text": "Automatique (système)" },
   "lang.incomplete":     { "text": "traduit à {pct}%" },
 
@@ -78,4 +78,4 @@ inline constexpr std::string_view kFrench = R"JSON({
   "common.custom": { "text": "Personnalisé" }
 })JSON";
 
-}  // namespace agentty::i18n::catalogs
+}  // namespace xibe::i18n::catalogs

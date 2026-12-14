@@ -1,8 +1,8 @@
 # assert_static_pie.cmake — build-time ELF-shape guard for the fully-static
-# Linux binary. Invoked as a POST_BUILD step (see the AGENTTY_FULLY_STATIC
+# Linux binary. Invoked as a POST_BUILD step (see the XIBE_FULLY_STATIC
 # block in CMakeLists.txt) with -DBIN=<binary> -DREADELF=<readelf>.
 #
-# WHY THIS EXISTS: agentty v0.2.7 shipped a Linux x86_64 "static" binary that
+# WHY THIS EXISTS: xibe v0.2.7 shipped a Linux x86_64 "static" binary that
 # was actually a *dynamic*-PIE — the musl/Alpine GCC driver resolved the CRT
 # startup to Scrt1.o and emitted an ET_DYN that kept `NEEDED libc.musl-*.so`
 # but DROPPED PT_INTERP. It ran on Alpine (loader present at the baked path)
@@ -11,7 +11,7 @@
 # caught it: CI only ran readelf on aarch64, as non-fatal warnings, and never
 # executed the binary.
 #
-# A CORRECT fully-static agentty binary is EITHER:
+# A CORRECT fully-static xibe binary is EITHER:
 #   * ET_EXEC (the default -static -no-pie build), OR
 #   * ET_DYN  (the opt-in -static-pie / Termux build),
 # and in BOTH cases has:
@@ -25,7 +25,7 @@
 # Any deviation means the link degraded and the artifact will crash on some
 # foreign libc. Fail the BUILD (message FATAL_ERROR → non-zero exit) so the
 # broken binary can never be packaged, uploaded, or installed — on the release
-# runner, a local AGENTTY_FULLY_STATIC build, or the installer's source build.
+# runner, a local XIBE_FULLY_STATIC build, or the installer's source build.
 
 if(NOT DEFINED BIN OR NOT EXISTS "${BIN}")
     message(FATAL_ERROR "assert_static_pie: binary not found: '${BIN}'")
@@ -98,5 +98,5 @@ if(_dyn MATCHES "NEEDED")
 endif()
 
 message(STATUS
-    "agentty: static ELF shape OK — ET_EXEC/DYN, no PT_INTERP, no NEEDED. "
+    "xibe: static ELF shape OK — ET_EXEC/DYN, no PT_INTERP, no NEEDED. "
     "Runs standalone on glibc, musl, and 64-bit Pi OS.")

@@ -1,10 +1,10 @@
-// agentty::i18n — picking a language at startup, and the embedded catalogs.
+// xibe::i18n — picking a language at startup, and the embedded catalogs.
 //
 // Separate from i18n.cpp because that file is pure storage and lookup: it has
 // no idea where catalogs come from or how a language gets chosen. This one
 // owns both, which keeps the testable core free of getenv and file IO.
 
-#include "agentty/i18n/startup.hpp"
+#include "xibe/i18n/startup.hpp"
 
 #include "catalog_de.hpp"
 #include "catalog_es.hpp"
@@ -16,7 +16,7 @@
 
 #include <cstdlib>
 
-namespace agentty::i18n {
+namespace xibe::i18n {
 
 namespace {
 
@@ -28,7 +28,7 @@ namespace {
 // who can be talked into dropping a JSON file in the right directory can be
 // shown a dialog that says something other than what it does.
 //
-// Debug builds hot-reload from $AGENTTY_HOME/i18n/ (see load_overrides) so a
+// Debug builds hot-reload from $XIBE_HOME/i18n/ (see load_overrides) so a
 // translator can iterate, and that path is debug-only for exactly this
 // reason.
 //
@@ -40,7 +40,7 @@ constexpr std::string_view kEnglish = R"JSON({
   "_meta": { "lang": "en", "plurals": ["one", "other"] },
 
   "lang.picker.title":   { "text": "Language",      "width_hint": 8 },
-  "lang.picker.help":    { "text": "agentty's own labels · the model answers in whatever language you write in", "width_hint": 72 },
+  "lang.picker.help":    { "text": "xibe's own labels · the model answers in whatever language you write in", "width_hint": 72 },
   "lang.auto":           { "text": "Auto (follow system)", "width_hint": 20 },
   "lang.incomplete":     { "text": "{pct}% translated",    "width_hint": 16 },
 
@@ -164,7 +164,7 @@ bool init(std::string_view cli_lang, std::string_view saved) {
     // switching language at runtime is a pointer store rather than a parse.
     //
     // Failures are IGNORED on purpose. A malformed translation must not stop
-    // agentty from starting; install_catalog leaves the slot empty,
+    // xibe from starting; install_catalog leaves the slot empty,
     // set_active refuses it, and the picker shows it at 0%. That is visible
     // and recoverable, which a startup abort is not.
     (void)install_catalog(Lang::de, catalogs::kGerman);
@@ -186,4 +186,4 @@ bool init(std::string_view cli_lang, std::string_view saved) {
     return true;
 }
 
-}  // namespace agentty::i18n
+}  // namespace xibe::i18n

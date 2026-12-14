@@ -1,28 +1,28 @@
 #include <maya/core/target.hpp>
-#include <maya/widget/agentty/report.hpp>
-#include "agentty/auth/auth.hpp"
-#include "agentty/version.hpp"
-#include "agentty/util/lock_levels.hpp"
+#include <maya/widget/xibe/report.hpp>
+#include "xibe/auth/auth.hpp"
+#include "xibe/version.hpp"
+#include "xibe/util/lock_levels.hpp"
 
-#include "agentty/util/logx.hpp"
+#include "xibe/util/logx.hpp"
 
 // OAuth config lives with the provider it belongs to; `using` lets the
 // existing OAuthConfig:: references below stay short.
-#include "agentty/provider/anthropic/oauth.hpp"
-#include "agentty/provider/chatgpt/codex_oauth.hpp"
-#include "agentty/provider/copilot/copilot_oauth.hpp"
+#include "xibe/provider/anthropic/oauth.hpp"
+#include "xibe/provider/chatgpt/codex_oauth.hpp"
+#include "xibe/provider/copilot/copilot_oauth.hpp"
 // Pasted-key routing: the registry owns the prefix table, credentials:: does
 // the per-provider store write, persistence sets the active provider. Same
 // three that io/account_switch.cpp in this objlib already reaches for, so no
 // new layering edge.
-#include "agentty/provider/registry.hpp"
-#include "agentty/provider/credentials.hpp"
-#include "agentty/io/persistence.hpp"
-#include "agentty/io/shared_file.hpp"
-#include "agentty/util/dbglog.hpp"
-#include "agentty/util/home_dir.hpp"
-#include "agentty/util/user_root.hpp"
-#include "agentty/util/url.hpp"
+#include "xibe/provider/registry.hpp"
+#include "xibe/provider/credentials.hpp"
+#include "xibe/io/persistence.hpp"
+#include "xibe/io/shared_file.hpp"
+#include "xibe/util/dbglog.hpp"
+#include "xibe/util/home_dir.hpp"
+#include "xibe/util/user_root.hpp"
+#include "xibe/util/url.hpp"
 
 #include <maya/runtime.hpp>
 #include <algorithm>
@@ -49,10 +49,10 @@
 #include <openssl/rand.h>
 #include <openssl/sha.h>
 
-#include "agentty/auth/cred_crypt.hpp"
-#include "agentty/auth/keystore.hpp"
-#include "agentty/io/http.hpp"
-#include "agentty/util/env.hpp"
+#include "xibe/auth/cred_crypt.hpp"
+#include "xibe/auth/keystore.hpp"
+#include "xibe/io/http.hpp"
+#include "xibe/util/env.hpp"
 
 #if MAYA_OS_WINDOWS
 #  include <io.h>
@@ -65,12 +65,12 @@
 #  include <sys/file.h>
 #  include <sys/stat.h>
 #  include <unistd.h>
-#  include "agentty/tool/util/exec.hpp"   // run_child: the browser opener
+#  include "xibe/tool/util/exec.hpp"   // run_child: the browser opener
 #endif
 
-namespace agentty::auth {
+namespace xibe::auth {
 
-using OAuthConfig = agentty::provider::anthropic::OAuthConfig;
+using OAuthConfig = xibe::provider::anthropic::OAuthConfig;
 
 namespace fs = std::filesystem;
 using json = nlohmann::json;
@@ -182,10 +182,10 @@ std::string OAuthError::render() const {
 
 fs::path config_dir() {
     // Consolidated: the credential store lives under the ONE per-user
-    // root — ~/.agentty/credentials — not $XDG_CONFIG_HOME/agentty.
+    // root — ~/.xibe/credentials — not $XDG_CONFIG_HOME/xibe.
     // See util/user_root.hpp for the full single-root rationale (why
     // .config is the WRONG home for tokens + threads) and the one-time
-    // migration that moves a legacy ~/.config/agentty install here.
+    // migration that moves a legacy ~/.config/xibe install here.
     // The name `config_dir` is kept for its 13 call sites; semantically
     // it has always been "where credentials live".
     return util::user_credentials_dir();
@@ -207,8 +207,8 @@ void prewarm_anthropic() {
         return;
     }
     AGT_LOG(Perf, Debug, "prewarm.anthropic", "fire=1");
-    const auto& ov = http::agentty_api_host_override();
-    http::default_client(::agentty::IoAccess::grant()).prewarm("api.anthropic.com", 443,
+    const auto& ov = http::xibe_api_host_override();
+    http::default_client(::xibe::IoAccess::grant()).prewarm("api.anthropic.com", 443,
                                    ov.active() ? ov.host : std::string{},
                                    ov.active() ? ov.port : uint16_t{0});
 }
@@ -559,10 +559,10 @@ FormPostResult http_post_form(const std::string& url,
     hreq.host   = parsed->host;
     hreq.port   = parsed->port;
     // Air-gapped users tunnel the OAuth host (token exchange + refresh)
-    // through SSH the same way they tunnel the API host — see AGENTTY_OAUTH_HOST
-    // in include/agentty/io/http.hpp.  Without this, OAuth refresh dies on
+    // through SSH the same way they tunnel the API host — see XIBE_OAUTH_HOST
+    // in include/xibe/io/http.hpp.  Without this, OAuth refresh dies on
     // getaddrinfo the moment the access token expires mid-session.
-    if (const auto& ov = http::agentty_oauth_host_override(); ov.active()) {
+    if (const auto& ov = http::xibe_oauth_host_override(); ov.active()) {
         hreq.dial_host = ov.host;
         hreq.dial_port = ov.port;
     }
@@ -570,7 +570,7 @@ FormPostResult http_post_form(const std::string& url,
     hreq.headers = {
         {"content-type", "application/x-www-form-urlencoded"},
         {"accept",       "application/json"},
-        {"user-agent",   ::agentty::user_agent()},
+        {"user-agent",   ::xibe::user_agent()},
     };
     hreq.body = form_urlencode(fields);
     // OAuth token exchange/refresh response is a tiny JSON object
@@ -583,7 +583,7 @@ FormPostResult http_post_form(const std::string& url,
     tos.connect = std::chrono::milliseconds(10'000);
     tos.total   = std::chrono::milliseconds(30'000);
 
-    auto resp = http::default_client(::agentty::IoAccess::grant()).send(hreq, tos);
+    auto resp = http::default_client(::xibe::IoAccess::grant()).send(hreq, tos);
     if (!resp) { r.transport_error = resp.error().render(); return r; }
     r.status = resp->status;
     r.body   = std::move(resp->body);
@@ -712,8 +712,8 @@ TokenResult refresh_access_token(Io /*io*/, const RefreshToken& refresh_token) {
             OAuthErrorKind::Network, r.transport_error});
     }
     auto parsed = parse_token_json(r.body, r.status);
-    AGT_LOGL(Auth, parsed ? ::agentty::logx::Level::Info
-                          : ::agentty::logx::Level::Warn,
+    AGT_LOGL(Auth, parsed ? ::xibe::logx::Level::Info
+                          : ::xibe::logx::Level::Warn,
              "auth.refresh", "result={} status={}",
              parsed ? "ok" : "rejected", r.status);
     return parsed;
@@ -801,7 +801,7 @@ TokenResult refresh_access_token_locked(Io, const locks::below_cred_file& cap,
 // ---------------------------------------------------------------------------
 
 // Single-shot mailbox: written by resolve() on the main thread before the
-// TUI is up, read by AgenttyApp::init() on the same main thread once
+// TUI is up, read by XibeApp::init() on the same main thread once
 // maya::run has started. Single-producer / single-consumer, so a plain
 // std::optional is sufficient — no atomics needed.
 namespace {
@@ -823,7 +823,7 @@ oauth_proactive_refresh_token(Io io, std::int64_t window_ms) {
     // Env-injected OAuth token (CLAUDE_CODE_OAUTH_TOKEN) carries no expiry or
     // refresh_token, and an env/CLI API key isn't refreshable at all — skip
     // the disk read for those so we never touch the network for them.
-    using namespace agentty::util;
+    using namespace xibe::util;
     if (env::get_or_null<env::Var::AnthropicApiKey>()
      || env::get_or_null<env::Var::ClaudeOAuthToken>())
         return std::nullopt;
@@ -844,7 +844,7 @@ oauth_proactive_refresh_token(Io io, std::int64_t window_ms) {
 Credentials resolve(Io io, const std::string& cli_api_key) {
     if (!cli_api_key.empty())
         return Credentials{cred::ApiKey{cli_api_key}};
-    using namespace agentty::util;
+    using namespace xibe::util;
     if (const char* k = env::get_or_null<env::Var::AnthropicApiKey>())
         return Credentials{cred::ApiKey{std::string{k}}};
     if (const char* t = env::get_or_null<env::Var::ClaudeOAuthToken>())
@@ -894,7 +894,7 @@ AuthHeader fresh_auth_header_locked(Io io, const maya::held<locks::auth_refresh>
 
 AuthHeader fresh_auth_header(Io /*io*/, const locks::below_auth_refresh& cap,
                              const AuthHeader& fallback) {
-    using namespace agentty::util;
+    using namespace xibe::util;
 
     // CLI/env API keys are static — nothing to refresh. The env OAuth token
     // (CLAUDE_CODE_OAUTH_TOKEN) is opaque with no refresh token, so also
@@ -938,7 +938,7 @@ AuthHeader fresh_auth_header_locked(Io io, const maya::held<locks::auth_refresh>
         return make_auth_header(*loaded);
 
     // Cross-process serialization + double-checked re-read lives in
-    // refresh_access_token_locked: it funnels every agentty instance through
+    // refresh_access_token_locked: it funnels every xibe instance through
     // one refresh at a time and adopts a peer's freshly-saved token instead of
     // firing a redundant (refresh-token-rotating, hence mutually-invalidating)
     // refresh — the multi-instance refresh loop this guards against. It also
@@ -984,7 +984,7 @@ void open_browser(const std::string& url) {
     const char* opener = "xdg-open";
 #  endif
     // stdin is /dev/null and its output is captured and dropped, so it
-    // cannot scribble on the terminal agentty owns. The opener forks the real
+    // cannot scribble on the terminal xibe owns. The opener forks the real
     // browser and exits promptly; the browser keeps running after it.
     tools::util::ChildRun run;
     run.argv = {opener, url};
@@ -1012,7 +1012,7 @@ void signed_in(const std::string& what, const std::string& hint) {
 
 int cmd_login(Io io, const maya::unlocked& cap) {
     // Surface what you're already signed into so switching accounts is
-    // obvious — pick a different option to add/replace, `agentty logout`
+    // obvious — pick a different option to add/replace, `xibe logout`
     // to drop one.
     {
         namespace codex = provider::chatgpt;
@@ -1032,7 +1032,7 @@ int cmd_login(Io io, const maya::unlocked& cap) {
         }
         if (any) std::cout << "\n";
     }
-    std::cout << "agentty — sign in (bring your own model)\n\n"
+    std::cout << "xibe — sign in (bring your own model)\n\n"
               << "  1) Paste an API key (Anthropic sk-ant-..., or any provider)\n"
               << "  2) OAuth via claude.ai (Pro/Max subscription)\n"
               << "  3) OAuth via ChatGPT (Codex / Plus / Pro)\n"
@@ -1056,7 +1056,7 @@ int cmd_login(Io io, const maya::unlocked& cap) {
                           << dc.user_code
                           << "\n\nNote: GitHub will label the app \"GitHub "
                              "Copilot Plugin\" on the consent page. That is "
-                             "expected \xE2\x80\x94 agentty signs in as VS "
+                             "expected \xE2\x80\x94 xibe signs in as VS "
                              "Code's Copilot client because the API's model "
                              "allowlist is keyed to that identity (see "
                              "docs/design/copilot-provider.md)."
@@ -1070,7 +1070,7 @@ int cmd_login(Io io, const maya::unlocked& cap) {
         }
         signed_in("Signed in to GitHub Copilot. Saved to "
                   + provider::copilot::credentials_path().string(),
-                  "Run agentty with `--provider copilot` to use it.");
+                  "Run xibe with `--provider copilot` to use it.");
         return 0;
     }
 
@@ -1105,7 +1105,7 @@ int cmd_login(Io io, const maya::unlocked& cap) {
         }
         signed_in("Signed in to ChatGPT. Saved to "
                   + provider::chatgpt::codex_credentials_path().string(),
-                  "Run agentty with `--provider chatgpt` to use it.");
+                  "Run xibe with `--provider chatgpt` to use it.");
         return 0;
     }
 
@@ -1175,7 +1175,7 @@ int cmd_login(Io io, const maya::unlocked& cap) {
     OAuthState   state{random_urlsafe(io, 32)};
     std::string  auth_url = oauth_authorize_url(verifier, state);
 
-    std::cout << "\nOpening browser to authorize agentty...\n"
+    std::cout << "\nOpening browser to authorize xibe...\n"
               << auth_url << "\n\n";
     open_browser(auth_url);
 
@@ -1266,7 +1266,7 @@ int cmd_logout(Io io, const maya::unlocked& cap) {
 
 int cmd_status(Io io, const maya::unlocked& cap) {
     std::cout << "Credentials file: " << credentials_path().string() << "\n";
-    using namespace agentty::util;
+    using namespace xibe::util;
     if (env::get_or_null<env::Var::AnthropicApiKey>()) {
         std::cout << env::name<env::Var::AnthropicApiKey>()
                   << ": set (will be used, overrides file)\n";
@@ -1295,13 +1295,13 @@ int cmd_status(Io io, const maya::unlocked& cap) {
         std::cout << "At-rest encryption: aes-256-gcm ("
                   << (crypt::passphrase_active()
                         ? "machine + passphrase"
-                        : "machine-bound; set AGENTTY_PASSPHRASE or "
-                          "AGENTTY_ENCRYPT_PASSPHRASE=1 to add a passphrase")
+                        : "machine-bound; set XIBE_PASSPHRASE or "
+                          "XIBE_ENCRYPT_PASSPHRASE=1 to add a passphrase")
                   << ")\n";
-        // OS keystore backing (opt-in via AGENTTY_USE_KEYSTORE).
+        // OS keystore backing (opt-in via XIBE_USE_KEYSTORE).
         std::cout << "OS keystore: " << keystore::backend_name();
         if (!keystore::available())
-            std::cout << " (set AGENTTY_USE_KEYSTORE=1 to enable)";
+            std::cout << " (set XIBE_USE_KEYSTORE=1 to enable)";
         std::cout << "\n";
     }
 
@@ -1325,7 +1325,7 @@ int cmd_status(Io io, const maya::unlocked& cap) {
                       << (cc->refresh_token.empty() ? "(none)" : "present")
                       << "\n";
         } else {
-            std::cout << "ChatGPT: (not signed in — `agentty login` → 3)\n";
+            std::cout << "ChatGPT: (not signed in — `xibe login` → 3)\n";
         }
     }
 
@@ -1360,10 +1360,10 @@ int cmd_status(Io io, const maya::unlocked& cap) {
                              "in may be revoked or lack a Copilot subscription\n";
             }
         } else {
-            std::cout << "GitHub Copilot: (not signed in — `agentty login` → 4)\n";
+            std::cout << "GitHub Copilot: (not signed in — `xibe login` → 4)\n";
         }
     }
     return 0;
 }
 
-} // namespace agentty::auth
+} // namespace xibe::auth

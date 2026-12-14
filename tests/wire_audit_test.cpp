@@ -31,11 +31,11 @@
 
 #include "agtest.hpp"
 
-#include "agentty/runtime/app/wire_audit.hpp"
-#include "agentty/domain/catalog.hpp"
+#include "xibe/runtime/app/wire_audit.hpp"
+#include "xibe/domain/catalog.hpp"
 
-using namespace agentty;
-using namespace agentty::app::cmd;
+using namespace xibe;
+using namespace xibe::app::cmd;
 
 namespace {
 

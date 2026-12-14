@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Time agentty's native tools through `agentty mcp-serve` (the real path:
-dispatcher, sandbox, gate). Usage: tool_latency.py [AGENTTY_BIN] [N] [--assert]
+"""Time xibe's native tools through `xibe mcp-serve` (the real path:
+dispatcher, sandbox, gate). Usage: tool_latency.py [XIBE_BIN] [N] [--assert]
 
 --assert fails (exit 1) when a tool's median blows its ceiling. Ceilings are
 ~5-10x today's numbers on a 12-core box: they catch an algorithm or a cache
@@ -10,7 +10,7 @@ import json, subprocess, sys, time, statistics, os
 
 ASSERT = "--assert" in sys.argv
 argv = [a for a in sys.argv[1:] if a != "--assert"]
-BIN = argv[0] if len(argv) > 0 else "./build/agentty"
+BIN = argv[0] if len(argv) > 0 else "./build/xibe"
 N = int(argv[1]) if len(argv) > 1 else 30
 ROOT = os.getcwd()
 # p50 ceilings in ms (today, release, 12 cores: shell 12, edit 0.4, grep 20).
@@ -59,15 +59,15 @@ cases = [
     ("list_dir", "list_dir", {"path": "src"}),
     ("outline", "outline", {"path": big}),
     ("edit: 1 line, 2k-line file", "edit", {}),
-    ("write: small", "write", {"file_path": os.path.join(ROOT, ".agentty_bench_w.txt"), "content": "x\n" * 50}),
+    ("write: small", "write", {"file_path": os.path.join(ROOT, ".xibe_bench_w.txt"), "content": "x\n" * 50}),
 ]
-EDIT = os.path.join(ROOT, ".agentty_bench_edit.txt")
+EDIT = os.path.join(ROOT, ".xibe_bench_edit.txt")
 open(EDIT, "w").write("".join(f"line {i} of a typical source file\n" for i in range(2000)))
 
 # A fresh checkout (CI's) leaves every index entry "racily clean": its mtime is
 # not older than the index, so every `git status` re-hashes the file, and plain
 # status never writes the result back. On the nightly runner that made `git
-# status --short` cost ~260 ms on EVERY call -- git's state, not agentty's.
+# status --short` cost ~260 ms on EVERY call -- git's state, not xibe's.
 # Refresh the indexes once (submodules too: status visits each) so the case
 # times the tool on a working copy like a user's.
 for cmd in (["git", "update-index", "-q", "--refresh"],
@@ -95,7 +95,7 @@ for label, tool, args in cases:
     if ASSERT and label in CEILING and p50 > CEILING[label]:
         failed.append(f"{label}: p50 {p50:.1f} ms > ceiling {CEILING[label]} ms")
 p.terminate()
-for f in (EDIT, os.path.join(ROOT, ".agentty_bench_w.txt")):
+for f in (EDIT, os.path.join(ROOT, ".xibe_bench_w.txt")):
     try: os.remove(f)
     except OSError: pass
 if failed:

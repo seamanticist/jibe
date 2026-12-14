@@ -1,8 +1,8 @@
-#include "agentty/runtime/view/changes_strip.hpp"
+#include "xibe/runtime/view/changes_strip.hpp"
 
-#include "agentty/runtime/view/palette.hpp"
+#include "xibe/runtime/view/palette.hpp"
 
-namespace agentty::ui {
+namespace xibe::ui {
 
 maya::ChangesStrip::Config changes_strip_config(const Model& m) {
     maya::ChangesStrip::Config cfg;
@@ -31,4 +31,4 @@ maya::ChangesStrip::Config changes_strip_config(const Model& m) {
     return cfg;
 }
 
-} // namespace agentty::ui
+} // namespace xibe::ui

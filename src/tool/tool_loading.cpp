@@ -1,6 +1,6 @@
-// agentty::tools::tool_loading — see tool_loading.hpp.
+// xibe::tools::tool_loading — see tool_loading.hpp.
 
-#include "agentty/tool/tool_loading.hpp"
+#include "xibe/tool/tool_loading.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -12,17 +12,17 @@
 #include <unordered_set>
 #include <utility>
 
-#include "agentty/domain/catalog.hpp"
-#include "agentty/io/persistence.hpp"
-#include "agentty/mcp/client.hpp"
-#include "agentty/domain/prefill_config.hpp"   // Reach, kSearchTool
-#include "agentty/provider/selection.hpp"
-#include "agentty/tool/subagent.hpp"
-#include "agentty/util/snapshot.hpp"
-#include "agentty/util/dbglog.hpp"
-#include "agentty/util/logx.hpp"
+#include "xibe/domain/catalog.hpp"
+#include "xibe/io/persistence.hpp"
+#include "xibe/mcp/client.hpp"
+#include "xibe/domain/prefill_config.hpp"   // Reach, kSearchTool
+#include "xibe/provider/selection.hpp"
+#include "xibe/tool/subagent.hpp"
+#include "xibe/util/snapshot.hpp"
+#include "xibe/util/dbglog.hpp"
+#include "xibe/util/logx.hpp"
 
-namespace agentty::tools::tool_loading {
+namespace xibe::tools::tool_loading {
 
 namespace {
 
@@ -47,7 +47,7 @@ util::AtomicSnapshot<plan::Profile>& profile_slot() {
 //    alias of ours (mcp-cpp ArgReader, canonify_tool_args), so the tool runs
 //    exactly the same code; only the vocabulary the model sees changes.
 //  * One or two sentences each, and only the arguments a model needs. The
-//    full descriptions teach agentty-specific affordances (display_description,
+//    full descriptions teach xibe-specific affordances (display_description,
 //    head_lines, block context) that a frontier model uses well and a small
 //    model spends attention on.
 //
@@ -251,7 +251,7 @@ plan::Loading current() {
 void install(plan::Loading l) { slot().store(std::move(l)); }
 
 plan::Profile current_profile() {
-    if (const char* e = std::getenv("AGENTTY_TOOL_PROFILE"); e && e[0])
+    if (const char* e = std::getenv("XIBE_TOOL_PROFILE"); e && e[0])
         return plan::profile_from(e);
     const auto s = profile_slot().load();
     return s ? *s : plan::Profile::Auto;
@@ -341,9 +341,9 @@ plan::Limits limits_for(const provider::Selection& sel, std::size_t context_wind
         l.discovery = plan::Discovery::ClientSide;
         l.max_tools = 128;
     }
-    // AGENTTY_MCP_TOOL_BUDGET still works: it overrides the per-request cap
+    // XIBE_MCP_TOOL_BUDGET still works: it overrides the per-request cap
     // on loaded tools (0 = no cap). Unparsable or negative keeps the default.
-    if (const char* e = std::getenv("AGENTTY_MCP_TOOL_BUDGET"); e && e[0]) {
+    if (const char* e = std::getenv("XIBE_MCP_TOOL_BUDGET"); e && e[0]) {
         char* end = nullptr;
         const long v = std::strtol(e, &end, 10);
         if (end && *end == '\0' && v >= 0) l.max_tools = static_cast<std::size_t>(v);
@@ -441,7 +441,7 @@ plan::Plan plan_into(const Request& r, std::vector<provider::ToolSpec>& out) {
             }
         std::string desc = t.description;
         if (!skipped_said && !skipped_note.empty() && t.origin == ToolOrigin::Mcp) {
-            desc += "\n\n(agentty: some plugin tools were left out because their input schema "
+            desc += "\n\n(xibe: some plugin tools were left out because their input schema "
                     "is invalid:" + skipped_note + ")";
             skipped_said = true;
         }
@@ -538,4 +538,4 @@ prefill::Reach reach_of(const std::vector<const ToolDef*>& pool, const plan::Pla
 }
 
 
-} // namespace agentty::tools::tool_loading
+} // namespace xibe::tools::tool_loading

@@ -5,7 +5,7 @@
 //                          (assistant tool_calls with OBJECT args + id,
 //                          separate role:"tool" results with tool_name,
 //                          user images as base64 array).
-//   2. parse_ndjson_for_test — scripted NDJSON frames → the agentty Msg
+//   2. parse_ndjson_for_test — scripted NDJSON frames → the xibe Msg
 //                          sequence the reducer consumes (text deltas,
 //                          STRUCTURED tool_calls → Start/Delta/End, usage,
 //                          done_reason→StopReason). NO content-salvage:
@@ -21,11 +21,11 @@
 
 #include "agtest.hpp"
 
-#include "agentty/prefill/policy.hpp"
-#include "agentty/provider/ollama/transport.hpp"
+#include "xibe/prefill/policy.hpp"
+#include "xibe/provider/ollama/transport.hpp"
 
-using namespace agentty;
-namespace oll = agentty::provider::ollama;
+using namespace xibe;
+namespace oll = xibe::provider::ollama;
 
 
 template <class Leaf>
@@ -688,7 +688,7 @@ TEST_CASE("options small window floored") {
 
 TEST_CASE("the gauge measures the window ollama will actually serve") {
     // A local model's published window is a claim about the WEIGHTS, not
-    // about the machine. Ollama allocates a KV cache to match, so agentty
+    // about the machine. Ollama allocates a KV cache to match, so xibe
     // clamps num_ctx to a ceiling that will load on a laptop rather than
     // OOMing the server mid-request. That clamp is correct.
     //
@@ -696,7 +696,7 @@ TEST_CASE("the gauge measures the window ollama will actually serve") {
     // scored the unclamped window, so on a 131k local model the bar read a
     // quarter of true usage and auto-compaction waited for four times the
     // thread it should have. The model silently truncated its own prompt
-    // long before agentty thought to compact — "local models forget
+    // long before xibe thought to compact — "local models forget
     // everything", invisible from inside because every layer was
     // individually right and no two agreed.
     //
@@ -777,8 +777,8 @@ TEST_CASE("think then tool call salvaged") {
 
 // ── 3. system_prompt ─────────────────────────────────────────────────────────
 TEST_CASE("system prompt shape") {
-    auto p = agentty::prefill::local_system_prompt(::agentty::IoAccess::grant(), ::agentty::prefill::kReachEverything);
-    CHECK(p.find("agentty") != std::string::npos);
+    auto p = xibe::prefill::local_system_prompt(::xibe::IoAccess::grant(), ::xibe::prefill::kReachEverything);
+    CHECK(p.find("xibe") != std::string::npos);
     CHECK(p.find("<conversation-memory>") != std::string::npos);
     CHECK(p.find("<environment>") != std::string::npos);
     // The long policy prose and the learned-memory dump must NOT be present.

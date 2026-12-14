@@ -1,9 +1,9 @@
-// agentty::provider — active-provider selection (process-global).
+// xibe::provider — active-provider selection (process-global).
 
-#include "agentty/provider/selection.hpp"
+#include "xibe/provider/selection.hpp"
 
-#include "agentty/util/logx.hpp"
-#include "agentty/util/parse_num.hpp"
+#include "xibe/util/logx.hpp"
+#include "xibe/util/parse_num.hpp"
 
 #include <algorithm>
 #include <cstdlib>
@@ -11,23 +11,23 @@
 #include <string_view>
 #include <vector>
 
-#include "agentty/provider/registry.hpp"
-#include "agentty/provider/auth_state.hpp"   // auth_source
-#include "agentty/domain/bundled_catalog.hpp"
-#include "agentty/provider/openai/transport.hpp"   // is_local_endpoint
-#include "agentty/provider/acp_agents.hpp"
-#include "agentty/provider/dispatch.hpp"      // acp_agent_hooks
-#include "agentty/provider/anthropic/transport.hpp"
-#include "agentty/provider/chatgpt/provider.hpp"
-#include "agentty/provider/copilot/provider.hpp"
-#include "agentty/provider/kimi/provider.hpp"
-#include "agentty/provider/openai/transport.hpp"
-#include "agentty/runtime/fuzzy.hpp"
-#include "agentty/io/http.hpp"
+#include "xibe/provider/registry.hpp"
+#include "xibe/provider/auth_state.hpp"   // auth_source
+#include "xibe/domain/bundled_catalog.hpp"
+#include "xibe/provider/openai/transport.hpp"   // is_local_endpoint
+#include "xibe/provider/acp_agents.hpp"
+#include "xibe/provider/dispatch.hpp"      // acp_agent_hooks
+#include "xibe/provider/anthropic/transport.hpp"
+#include "xibe/provider/chatgpt/provider.hpp"
+#include "xibe/provider/copilot/provider.hpp"
+#include "xibe/provider/kimi/provider.hpp"
+#include "xibe/provider/openai/transport.hpp"
+#include "xibe/runtime/fuzzy.hpp"
+#include "xibe/io/http.hpp"
 
 #include <maya/runtime.hpp>
 
-namespace agentty::provider {
+namespace xibe::provider {
 
 namespace {
 // Read by the UI thread (views, reducers) and by workers, replaced wholesale
@@ -167,7 +167,7 @@ auth::AuthHeader resolve_auth_for(std::string_view spec,
                                             : preset_for(spec);
 
     // Anthropic (or an unknown spec that parsed to Anthropic): use the creds
-    // resolved from `agentty login`.
+    // resolved from `xibe login`.
     if ((p && p->kind() == Kind::Anthropic)
         || (!p && parse_selection(spec).kind == Kind::Anthropic)) {
         return anthropic_creds;
@@ -326,11 +326,11 @@ PrewarmTarget prewarm_target(const Selection& s) {
         PrewarmTarget t;
         t.host = std::string{p->prewarm_host};
         t.port = 443;
-        // Anthropic honours the AGENTTY_API_HOST dial so the warm socket
+        // Anthropic honours the XIBE_API_HOST dial so the warm socket
         // targets the real upstream (kept out of the registry: it's a
         // per-run env override, not a static provider fact).
         if (s.kind == Kind::Anthropic) {
-            const auto& ov = http::agentty_api_host_override();
+            const auto& ov = http::xibe_api_host_override();
             if (ov.active()) {
                 t.override_host = ov.host;
                 t.override_port = ov.port;
@@ -486,4 +486,4 @@ FilteredProviders filter_provider_indices(std::string_view query,
     return out;
 }
 
-} // namespace agentty::provider
+} // namespace xibe::provider

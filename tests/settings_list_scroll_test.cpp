@@ -19,9 +19,9 @@
 
 #include "agtest.hpp"
 
-#include "agentty/runtime/model.hpp"
-#include "agentty/runtime/panel/settings/list.hpp"
-#include "agentty/runtime/view/panels.hpp"
+#include "xibe/runtime/model.hpp"
+#include "xibe/runtime/panel/settings/list.hpp"
+#include "xibe/runtime/view/panels.hpp"
 
 #include <maya/render/canvas.hpp>
 #include <maya/render/renderer.hpp>
@@ -31,9 +31,9 @@
 #include <string_view>
 #include <vector>
 
-namespace pn = agentty::ui::panel;
+namespace pn = xibe::ui::panel;
 
-using namespace agentty;
+using namespace xibe;
 
 namespace {
 

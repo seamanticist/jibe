@@ -1,6 +1,6 @@
 #include <maya/runtime.hpp>
-#include "agentty/workspace/symbols.hpp"
-#include "agentty/workspace/files.hpp"   // deprioritize_prewarm_thread
+#include "xibe/workspace/symbols.hpp"
+#include "xibe/workspace/files.hpp"   // deprioritize_prewarm_thread
 
 #include <algorithm>
 #include <atomic>
@@ -15,9 +15,9 @@
 #include <thread>
 #include <vector>
 
-#include "agentty/tool/util/fs_helpers.hpp"
+#include "xibe/tool/util/fs_helpers.hpp"
 
-namespace agentty {
+namespace xibe {
 
 namespace {
 namespace fs = std::filesystem;
@@ -88,7 +88,7 @@ bool scan_file(const fs::path& root, const fs::path& file,
 //
 // But "background" was only true of the THREAD, not of the COST. The pool
 // took min(hardware_concurrency, 12) workers and ran them flat out, so
-// launching agentty in a real repo pinned every core for ~6 s: measured
+// launching xibe in a real repo pinned every core for ~6 s: measured
 // 1129% CPU on this 2864-file tree, against 98% in a one-file directory.
 // On a laptop that is a fan spinning up and battery burned before the user
 // has typed anything (issue #38; #36 is the same complaint from the other
@@ -258,7 +258,7 @@ std::atomic<bool>& sym_building() {
 }  // namespace
 
 void prewarm_workspace_symbols(const maya::unlocked& lk, std::stop_token stop, std::size_t cap) {
-    // SYNCHRONOUS — see files.cpp for the full rationale. In short: agentty
+    // SYNCHRONOUS — see files.cpp for the full rationale. In short: xibe
     // had two mechanisms for "run this in the background" (maya's Cmd seam
     // and hand-rolled std::threads), and the duplication is what let the git
     // refresh ship with a bare detached thread and no single-flight at all.
@@ -325,4 +325,4 @@ filter_symbols(const std::vector<SymbolEntry>& entries, std::string_view query) 
     return matches;
 }
 
-} // namespace agentty
+} // namespace xibe

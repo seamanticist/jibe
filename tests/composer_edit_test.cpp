@@ -10,24 +10,24 @@
 
 #include "agtest.hpp"
 
-#include "agentty/runtime/app/update/internal.hpp"
-#include "agentty/runtime/composer_attachment.hpp"
-#include "agentty/runtime/model.hpp"
-#include "agentty/runtime/msg.hpp"
+#include "xibe/runtime/app/update/internal.hpp"
+#include "xibe/runtime/composer_attachment.hpp"
+#include "xibe/runtime/model.hpp"
+#include "xibe/runtime/msg.hpp"
 
-using agentty::Model;
-using agentty::Cmd;
-using agentty::app::detail::composer_update;
-namespace msg = agentty::msg;
-// The composer message structs live in the agentty:: namespace; the
+using xibe::Model;
+using xibe::Cmd;
+using xibe::app::detail::composer_update;
+namespace msg = xibe::msg;
+// The composer message structs live in the xibe:: namespace; the
 // msg::ComposerMsg variant aliases them. Pull the ones we drive in.
-using agentty::ComposerDeleteWordBack;
-using agentty::ComposerDeleteWordForward;
-using agentty::ComposerUndo;
-using agentty::ComposerCharInput;
-using agentty::ComposerCursorWordLeft;
-using agentty::ComposerCursorWordRight;
-using agentty::ComposerKillToEndOfLine;
+using xibe::ComposerDeleteWordBack;
+using xibe::ComposerDeleteWordForward;
+using xibe::ComposerUndo;
+using xibe::ComposerCharInput;
+using xibe::ComposerCursorWordLeft;
+using xibe::ComposerCursorWordRight;
+using xibe::ComposerKillToEndOfLine;
 
 namespace {
 
@@ -37,7 +37,7 @@ void check_edit(const char* name, bool cond, const std::string& got = {}) {
 
 // Run one ComposerMsg through the reducer, return the resulting model.
 Model step(Model m, msg::ComposerMsg cm) {
-    return ::agentty::app::detail::step(::agentty::app::detail::composer_update, std::move(m), std::move(cm)).first;
+    return ::xibe::app::detail::step(::xibe::app::detail::composer_update, std::move(m), std::move(cm)).first;
 }
 
 Model with_text(std::string text, int cursor) {
@@ -100,13 +100,13 @@ TEST_CASE("composer_edit") {
     {
         Model m;
         // Build "see <CHIP>" where CHIP is a real placeholder for att[0].
-        agentty::Attachment att;
-        att.kind       = agentty::Attachment::Kind::Paste;
+        xibe::Attachment att;
+        att.kind       = xibe::Attachment::Kind::Paste;
         att.line_count = 3;
         att.byte_count = 42;
         att.body.set_bytes("x\ny\nz");
         m.ui.composer.attachments.push_back(std::move(att));
-        std::string ph = agentty::attachment::make_placeholder(0);
+        std::string ph = xibe::attachment::make_placeholder(0);
         m.ui.composer.text   = "see " + ph;
         m.ui.composer.cursor = static_cast<int>(m.ui.composer.text.size());
 
@@ -127,22 +127,22 @@ TEST_CASE("composer_edit") {
 
     // ── ^E: the reducer gates the editor and applies what it returns. ──
     {
-        // Neither AGENTTY_EDITOR nor EDITOR: a toast, no suspend.
+        // Neither XIBE_EDITOR nor EDITOR: a toast, no suspend.
         auto m = with_text("draft", 5);
-        (void)composer_update(m, agentty::ComposerOpenEditor{});
-        CHECK(m.s.status == "neither AGENTTY_EDITOR nor EDITOR is set");
+        (void)composer_update(m, xibe::ComposerOpenEditor{});
+        CHECK(m.s.status == "neither XIBE_EDITOR nor EDITOR is set");
 
         // Chip bytes would not survive an editor: refused.
         m.env.editor = "vi";
-        m.ui.composer.text += agentty::attachment::make_placeholder(0);
-        (void)composer_update(m, agentty::ComposerOpenEditor{});
+        m.ui.composer.text += xibe::attachment::make_placeholder(0);
+        (void)composer_update(m, xibe::ComposerOpenEditor{});
         CHECK(m.s.status == "remove attachments before editing in $EDITOR");
     }
     {
         // The edit replaces the text, parks the caret at the end, and one
         // undo brings the draft back.
         auto m = step(with_text("draft", 2),
-                      agentty::ComposerEditorDone{std::string{"edited\nprompt"}});
+                      xibe::ComposerEditorDone{std::string{"edited\nprompt"}});
         CHECK(m.ui.composer.text == "edited\nprompt");
         CHECK(m.ui.composer.cursor == static_cast<int>(m.ui.composer.text.size()));
         m = step(std::move(m), ComposerUndo{});
@@ -151,7 +151,7 @@ TEST_CASE("composer_edit") {
     {
         // A failed editor leaves the draft alone and says why.
         auto m = with_text("draft", 5);
-        (void)composer_update(m, agentty::ComposerEditorDone{
+        (void)composer_update(m, xibe::ComposerEditorDone{
             std::unexpected(std::string{"editor exited with 1, prompt left unchanged"})});
         CHECK(m.ui.composer.text == "draft");
         CHECK(m.s.status == "editor exited with 1, prompt left unchanged");
@@ -201,7 +201,7 @@ TEST_CASE("composer_edit") {
     {
         Model m;
         m.ui.composer.queued.push_back({"queued msg", {}});
-        m.ui.composer.browsing = agentty::ComposerState::QueuePeek{0};   // pretend we Alt+↑'d
+        m.ui.composer.browsing = xibe::ComposerState::QueuePeek{0};   // pretend we Alt+↑'d
         m.ui.composer.text = "queued msg";
         m.ui.composer.cursor = 10;
         m = step(std::move(m), ComposerCharInput{U'!'});
@@ -242,7 +242,7 @@ TEST_CASE("composer_edit") {
         // An EMPTY composer cannot arm a loop — a loop with no payload would
         // never fire, so the state is refused rather than entered. (No submit
         // happens on this path, so no deps() are needed.)
-        auto m = step(with_text("", 0), agentty::ComposerToggleLoop{});
+        auto m = step(with_text("", 0), xibe::ComposerToggleLoop{});
         check_edit("^B on an empty composer does not arm",
                    !m.ui.composer.loop_armed, "armed with no payload");
         check_edit("empty arm leaves looping() false",
@@ -259,7 +259,7 @@ TEST_CASE("composer_edit") {
         m.ui.composer.loop_iterations = 3;
         check_edit("precondition: looping", m.ui.composer.looping(), "not looping");
 
-        auto off = step(std::move(m), agentty::ComposerToggleLoop{});
+        auto off = step(std::move(m), xibe::ComposerToggleLoop{});
         check_edit("^B disarms", !off.ui.composer.loop_armed, "still armed");
         check_edit("disarm clears the snapshot",
                    off.ui.composer.loop_text.empty(), off.ui.composer.loop_text);
@@ -275,7 +275,7 @@ TEST_CASE("composer_edit") {
         // While looping the composer is READ-ONLY: the box displays the
         // prompt being re-sent, so a keystroke must not let the display
         // diverge from loop_text (the user would read one thing while
-        // agentty sends another).
+        // xibe sends another).
         Model m;
         m.ui.composer.text            = "run the tests";
         m.ui.composer.cursor          = 13;
@@ -287,12 +287,12 @@ TEST_CASE("composer_edit") {
                    typed.ui.composer.text == "run the tests",
                    typed.ui.composer.text);
 
-        auto bsp = step(std::move(typed), agentty::ComposerBackspace{});
+        auto bsp = step(std::move(typed), xibe::ComposerBackspace{});
         check_edit("backspace is ignored while looping",
                    bsp.ui.composer.text == "run the tests", bsp.ui.composer.text);
 
         // ...but ^B still works, or the mode would be a trap.
-        auto out = step(std::move(bsp), agentty::ComposerToggleLoop{});
+        auto out = step(std::move(bsp), xibe::ComposerToggleLoop{});
         check_edit("^B still disarms from inside the locked state",
                    !out.ui.composer.loop_armed, "still armed");
         check_edit("the text survives the unlock",
@@ -309,7 +309,7 @@ TEST_CASE("composer_edit") {
     // The property that keeps a loop from turning into a DoS on the user's
     // own rate limit: a failed iteration must never re-send immediately.
     {
-        agentty::ComposerState c;
+        xibe::ComposerState c;
         c.loop_armed = true;
         c.loop_text  = "go";
         const std::int64_t t0 = 1'000'000;
@@ -345,7 +345,7 @@ TEST_CASE("composer_edit") {
     {
         // A rate limit must back off HARDER than a transient blip — retrying
         // a 429 quickly is what deepens it.
-        agentty::ComposerState a, b;
+        xibe::ComposerState a, b;
         a.loop_armed = b.loop_armed = true;
         a.loop_text  = b.loop_text  = "go";
         const std::int64_t t0 = 1'000'000;
@@ -359,7 +359,7 @@ TEST_CASE("composer_edit") {
     {
         // The server's own Retry-After wins outright: it stated when to come
         // back, and any guess of ours is either rude or needlessly slow.
-        agentty::ComposerState c;
+        xibe::ComposerState c;
         c.loop_armed = true;
         c.loop_text  = "go";
         const std::int64_t t0 = 1'000'000;
@@ -375,7 +375,7 @@ TEST_CASE("composer_edit") {
 // in place — submitting it would spend a turn on a message that only says
 // "you forgot an argument".
 TEST_CASE("composer slash: a missing prompt argument is a toast, not a send") {
-    using agentty::SlashPromptRendered;
+    using xibe::SlashPromptRendered;
     {
         Model m = with_text("/cbm:explore_codebase", 21);
         m.ui.composer.slash_pending = true;
@@ -405,14 +405,14 @@ TEST_CASE("composer slash: a missing prompt argument is a toast, not a send") {
 // A paste that could be a dropped image path goes to a worker (the check reads
 // the file); anything else pastes in place. The reply is handled either way.
 TEST_CASE("composer paste: image paths are checked off the fold") {
-    using agentty::ComposerPaste;
-    using agentty::ImagePathSniffed;
+    using xibe::ComposerPaste;
+    using xibe::ImagePathSniffed;
     {
         Model m;
         (void)composer_update(m, ComposerPaste{"hello world"});
         REQUIRE(m.ui.composer.attachments.size() == 1);   // pasted in place
         CHECK(m.ui.composer.attachments[0].kind
-              == agentty::Attachment::Kind::Paste);
+              == xibe::Attachment::Kind::Paste);
     }
     {
         Model m;
@@ -423,7 +423,7 @@ TEST_CASE("composer paste: image paths are checked off the fold") {
         (void)composer_update(m, ImagePathSniffed{.text = "/tmp/shot.png"});
         REQUIRE(m.ui.composer.attachments.size() == 1);
         CHECK(m.ui.composer.attachments[0].kind
-              == agentty::Attachment::Kind::Paste);
+              == xibe::Attachment::Kind::Paste);
     }
     {
         Model m;
@@ -432,17 +432,17 @@ TEST_CASE("composer paste: image paths are checked off the fold") {
             .media_type = "image/png", .body = "\x89PNG...."});
         REQUIRE(m.ui.composer.attachments.size() == 1);
         CHECK(m.ui.composer.attachments[0].kind
-              == agentty::Attachment::Kind::Image);
+              == xibe::Attachment::Kind::Image);
         CHECK(m.ui.composer.attachments[0].media_type == "image/png");
     }
 }
 
 // What Ctrl+V and a `richpaste:1:` paste put in the box.
 TEST_CASE("composer paste: clipboard items and armored text") {
-    using agentty::ClipboardItem;
-    using agentty::ClipboardRead;
-    using agentty::ComposerPaste;
-    using K = agentty::Attachment::Kind;
+    using xibe::ClipboardItem;
+    using xibe::ClipboardRead;
+    using xibe::ComposerPaste;
+    using K = xibe::Attachment::Kind;
     {
         // An image and some text from the clipboard: an image chip and a paste.
         Model m;

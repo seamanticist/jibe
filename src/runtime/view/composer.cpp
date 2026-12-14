@@ -1,5 +1,5 @@
-#include "agentty/runtime/view/composer.hpp"
-#include "agentty/runtime/view/slash_menu.hpp"
+#include "xibe/runtime/view/composer.hpp"
+#include "xibe/runtime/view/slash_menu.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -7,23 +7,23 @@
 #include <cstdlib>
 #include <string_view>
 
-#include "agentty/runtime/composer_attachment.hpp"
-#include "agentty/runtime/panel/top.hpp"
-#include "agentty/runtime/view/helpers.hpp"
-#include "agentty/runtime/view/palette.hpp"
-#include "agentty/runtime/view/status_bar/model_badge.hpp"
-#include "agentty/provider/selection.hpp"
+#include "xibe/runtime/composer_attachment.hpp"
+#include "xibe/runtime/panel/top.hpp"
+#include "xibe/runtime/view/helpers.hpp"
+#include "xibe/runtime/view/palette.hpp"
+#include "xibe/runtime/view/status_bar/model_badge.hpp"
+#include "xibe/provider/selection.hpp"
 #include <maya/core/anim_clock.hpp>
 #include <maya/terminal/tmux.hpp>
 #include <maya/core/motion.hpp>   // anim::keep_animating_after (typing-window lapse wake)
-#include <maya/widget/agentty/line.hpp>
-#include "agentty/runtime/view/look.hpp"
+#include <maya/widget/xibe/line.hpp>
+#include "xibe/runtime/view/look.hpp"
 
-namespace agentty::ui {
+namespace xibe::ui {
 
 namespace {
 
-// Map agentty runtime state → widget State enum. Pure data translation;
+// Map xibe runtime state → widget State enum. Pure data translation;
 // the widget owns all visual decisions (border color, prompt boldness,
 // placeholder text, height pin).
 maya::Composer::State composer_state(const Model& m) {
@@ -35,21 +35,21 @@ maya::Composer::State composer_state(const Model& m) {
 
 // Walk the composer text, replacing each placeholder token with a
 // human-readable chip caption ("[Pasted text · 412 lines · 14 KB]" /
-// "[@src/auth/login.cpp]"). Translate the agentty-space cursor into
-// view-space simultaneously: any agentty cursor position is — by the
+// "[@src/auth/login.cpp]"). Translate the xibe-space cursor into
+// view-space simultaneously: any xibe cursor position is — by the
 // chip-aware navigation in update/composer.cpp — always at a chip
 // boundary, never inside a token, so the mapping is well-defined.
 struct DisplayText {
     std::string text;
     int         cursor = 0;
 };
-DisplayText render_chips(std::string_view src, int agentty_cursor,
+DisplayText render_chips(std::string_view src, int xibe_cursor,
                          const std::vector<Attachment>& attachments) {
     DisplayText out;
     out.text.reserve(src.size());
     int i = 0;
     int n = static_cast<int>(src.size());
-    int cur = std::clamp(agentty_cursor, 0, n);
+    int cur = std::clamp(xibe_cursor, 0, n);
     while (i < n) {
         if (i == cur) out.cursor = static_cast<int>(out.text.size());
         if (static_cast<unsigned char>(src[i]) == 0x01) {
@@ -209,7 +209,7 @@ maya::Composer::Config::Progress plan_progress(const Model& m) {
 // the config builder and visual_hash must agree, and they live in different
 // files. Pure over the model, and cheap — visual_hash calls it every frame.
 bool composer_uses_hardware_caret(const Model& m) noexcept {
-    // AGENTTY_PAINTED_CARET=1 opts out wholesale (broken-DECTCEM terminals,
+    // XIBE_PAINTED_CARET=1 opts out wholesale (broken-DECTCEM terminals,
     // or users who prefer the painted block).
     const bool painted_caret_env = m.env.painted_caret;
     const auto state = composer_state(m);
@@ -219,7 +219,7 @@ bool composer_uses_hardware_caret(const Model& m) noexcept {
     // Whenever a widget-paced animation is on screen the frame repaints at
     // ~30 fps, and the hardware caret's per-frame ?25l→move→?25h dance makes
     // cursor-animating terminals (WezTerm, Windows Terminal) replay their fade
-    // on EVERY frame: a caret flicker (confirmed — AGENTTY_PAINTED_CARET=1
+    // on EVERY frame: a caret flicker (confirmed — XIBE_PAINTED_CARET=1
     // removes it). The painted block caret is a plain cell, immune to that.
     // Two on-screen animations drive this:
     //   • the welcome-screen letter bob (shown when the thread is empty), and
@@ -363,7 +363,7 @@ maya::Composer::Config composer_config(const Model& m) {
 
     // Idle blink-stop: hand the widget the last-interaction timestamp so
     // it stops blinking the painted cursor 15 s after the user goes idle
-    // (mirrors kitty's cursor_stop_blinking_after). Keeps an idle agentty
+    // (mirrors kitty's cursor_stop_blinking_after). Keeps an idle xibe
     // from driving the terminal compositor forever on GPU terminals with
     // an aggressive repaint_delay.
     cfg.last_edit_ms    = m.ui.composer.last_edit_ms;
@@ -386,7 +386,7 @@ maya::Composer::Config composer_config(const Model& m) {
     //     caret; a typing one gets it back on the first keystroke
     //     (ComposerCharInput refreshes last_edit_ms), and the
     //     streaming tick re-evaluates this window every frame.
-    // AGENTTY_PAINTED_CARET=1 opts out wholesale (broken-DECTCEM
+    // XIBE_PAINTED_CARET=1 opts out wholesale (broken-DECTCEM
     // terminals or users who prefer the block).
     // Read-only (loop mode) parks the caret: there is nothing to type into,
     // and a hardware caret would sit blinking in a buffer that ignores keys.
@@ -449,7 +449,7 @@ maya::Composer::Config composer_config(const Model& m) {
     // swaps). maya::Composer::build() only consults this while active
     // (steady cursor, no blink), so excluding the blink phase is safe.
     cfg.cache_id = maya::CacheIdBuilder{}
-        .add(std::string_view{"agentty-composer"})
+        .add(std::string_view{"xibe-composer"})
         .add(std::string_view{cfg.text})
         .add(static_cast<std::uint64_t>(cfg.cursor))
         .add(static_cast<std::uint64_t>(cfg.state))
@@ -493,4 +493,4 @@ maya::Composer::Config composer_config(const Model& m) {
     return cfg;
 }
 
-} // namespace agentty::ui
+} // namespace xibe::ui

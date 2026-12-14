@@ -1,14 +1,14 @@
-// agentty — terminal Claude Code clone built on maya.
+// xibe — terminal Claude Code clone built on maya.
 //
 // main.cpp is wiring only:
 //   1. parse argv (subcommands + options)
 //   2. resolve credentials
 //   3. construct the Provider + Store satisfying the io concepts
 //   4. install the Deps so update/cmd_factory can reach them
-//   5. hand AgenttyApp to maya's runtime
+//   5. hand XibeApp to maya's runtime
 
 // Global malloc/free and operator new/delete are routed through the mimalloc
-// static library fetched by CMake when -DAGENTTY_USE_MIMALLOC=ON (the default).
+// static library fetched by CMake when -DXIBE_USE_MIMALLOC=ON (the default).
 
 #include <maya/core/target.hpp>
 #if MAYA_OS_WINDOWS
@@ -56,7 +56,7 @@
 #endif
 
 // Portable process-id helper (POSIX getpid / Windows _getpid).
-[[nodiscard]] inline long agentty_pid() {
+[[nodiscard]] inline long xibe_pid() {
 #if MAYA_OS_WINDOWS
     return static_cast<long>(::_getpid());
 #else
@@ -78,81 +78,82 @@
 #endif
 
 #include <maya/maya.hpp>
-#include <maya/widget/agentty/report.hpp>
-#include <maya/widget/agentty/look.hpp>
+#include <maya/widget/xibe/report.hpp>
+#include <maya/widget/xibe/look.hpp>
 #include <maya/host/run.hpp>   // maya::run: the jaal host
 #include <maya/platform/io.hpp>   // query_terminal_size (sandbox banner)
-#include "agentty/runtime/app/host.hpp"   // agentty::app::Host
-#include "agentty/runtime/mem.hpp"        // tune_allocator
-#include "agentty/util/startup_trace.hpp"
+#include "xibe/util/legacy_env.hpp"
+#include "xibe/runtime/app/host.hpp"   // xibe::app::Host
+#include "xibe/runtime/mem.hpp"        // tune_allocator
+#include "xibe/util/startup_trace.hpp"
 
-#include "agentty/acp/server.hpp"
-#include "agentty/version.hpp"
-#include "agentty/airgap/airgap.hpp"
-#include "agentty/util/logx.hpp"   // flight recorder dump in crash handler
-#include "agentty/util/teardown.hpp"
-#include "agentty/util/storage_lock.hpp"
-#include "agentty/util/parse_num.hpp"
-#include "agentty/domain/bundled_catalog.hpp"
-#include "agentty/domain/profile.hpp"
-#include "agentty/runtime/app/deps.hpp"
-#include "agentty/runtime/view/palette.hpp"   // ui::status_warn — themed banner
-#include "agentty/runtime/app/program.hpp"
-#include "agentty/runtime/app/env.hpp"   // read_launch_env: the program's Flags
-#include "agentty/auth/auth.hpp"
-#include "agentty/auth/cred_crypt.hpp"
-#include "agentty/io/persistence.hpp"
-#include "agentty/io/shared_file.hpp"
-#include "agentty/i18n/startup.hpp"   // i18n::init — before anything renders
-#include "agentty/io/blob_gc.hpp"
-#include "agentty/io/clipboard.hpp"   // agentty paste
-#include "agentty/runtime/paste_cli.hpp"
-#include "agentty/io/http.hpp"
-#include "agentty/mcp/serve.hpp"
-#include "agentty/mcp/oauth.hpp"
-#include "agentty/mcp/client.hpp"   // mcp::release_servers
-#include "agentty/rag/rag_adapter.hpp"
-#include "agentty/rag/embed_secret.hpp"
-#include "agentty/util/update.hpp"
-#include "agentty/util/home_dir.hpp"   // window_title's ~/ abbreviation
-#include "agentty/util/dbglog.hpp"     // window_title's fallback log
-#include "agentty/tool/util/utf8.hpp"  // window_title's UTF-8 scrub
-#include "agentty/util/user_root.hpp"   // user_logs_dir (stderr.log home)
-#include "agentty/provider/anthropic/provider.hpp"
-#include "agentty/provider/chatgpt/provider.hpp"
-#include "agentty/provider/copilot/provider.hpp"
-#include "agentty/provider/kimi/provider.hpp"
-#include "agentty/provider/openai/provider.hpp"
-#include "agentty/provider/ollama/provider.hpp"
-#include "agentty/provider/acp_provider_adapter.hpp"
-#include "agentty/provider/dispatch.hpp"
-#include "agentty/provider/selection.hpp"
-#include "agentty/provider/credentials.hpp"
-#include "agentty/tool/web_search_policy.hpp"
-#include "agentty/tool/tool_loading.hpp"
-#include "agentty/tool/skills.hpp"
-#include "agentty/config/inventory.hpp"   // config::cmd_config
-#if defined(AGENTTY_MCP)
-#include "agentty/mcp/import.hpp"         // mcp::import_::cli
-#include "agentty/foreign/sessions.hpp"   // foreign::cli
+#include "xibe/acp/server.hpp"
+#include "xibe/version.hpp"
+#include "xibe/airgap/airgap.hpp"
+#include "xibe/util/logx.hpp"   // flight recorder dump in crash handler
+#include "xibe/util/teardown.hpp"
+#include "xibe/util/storage_lock.hpp"
+#include "xibe/util/parse_num.hpp"
+#include "xibe/domain/bundled_catalog.hpp"
+#include "xibe/domain/profile.hpp"
+#include "xibe/runtime/app/deps.hpp"
+#include "xibe/runtime/view/palette.hpp"   // ui::status_warn — themed banner
+#include "xibe/runtime/app/program.hpp"
+#include "xibe/runtime/app/env.hpp"   // read_launch_env: the program's Flags
+#include "xibe/auth/auth.hpp"
+#include "xibe/auth/cred_crypt.hpp"
+#include "xibe/io/persistence.hpp"
+#include "xibe/io/shared_file.hpp"
+#include "xibe/i18n/startup.hpp"   // i18n::init — before anything renders
+#include "xibe/io/blob_gc.hpp"
+#include "xibe/io/clipboard.hpp"   // xibe paste
+#include "xibe/runtime/paste_cli.hpp"
+#include "xibe/io/http.hpp"
+#include "xibe/mcp/serve.hpp"
+#include "xibe/mcp/oauth.hpp"
+#include "xibe/mcp/client.hpp"   // mcp::release_servers
+#include "xibe/rag/rag_adapter.hpp"
+#include "xibe/rag/embed_secret.hpp"
+#include "xibe/util/update.hpp"
+#include "xibe/util/home_dir.hpp"   // window_title's ~/ abbreviation
+#include "xibe/util/dbglog.hpp"     // window_title's fallback log
+#include "xibe/tool/util/utf8.hpp"  // window_title's UTF-8 scrub
+#include "xibe/util/user_root.hpp"   // user_logs_dir (stderr.log home)
+#include "xibe/provider/anthropic/provider.hpp"
+#include "xibe/provider/chatgpt/provider.hpp"
+#include "xibe/provider/copilot/provider.hpp"
+#include "xibe/provider/kimi/provider.hpp"
+#include "xibe/provider/openai/provider.hpp"
+#include "xibe/provider/ollama/provider.hpp"
+#include "xibe/provider/acp_provider_adapter.hpp"
+#include "xibe/provider/dispatch.hpp"
+#include "xibe/provider/selection.hpp"
+#include "xibe/provider/credentials.hpp"
+#include "xibe/tool/web_search_policy.hpp"
+#include "xibe/tool/tool_loading.hpp"
+#include "xibe/tool/skills.hpp"
+#include "xibe/config/inventory.hpp"   // config::cmd_config
+#if defined(XIBE_MCP)
+#include "xibe/mcp/import.hpp"         // mcp::import_::cli
+#include "xibe/foreign/sessions.hpp"   // foreign::cli
 #endif
-#include "agentty/tool/commands.hpp"
-#include "agentty/runtime/slash.hpp"   // `agentty run "/name"`
-#include "agentty/tool/hooks.hpp"
-#include "agentty/tool/plugin.hpp"
-#include "agentty/tool/util/fs_helpers.hpp"
-#include "agentty/workspace/files.hpp"
-#include "agentty/workspace/checkpoint.hpp"
-#include "agentty/workspace/symbols.hpp"
-#include "agentty/util/modelsdev.hpp"       // join_background_refresh
-#include "agentty/tool/util/sandbox.hpp"
-#include "agentty/tool/subagent.hpp"
-#include "agentty/tool/mcp_tools_bridge.hpp"
-#include "agentty/runtime/run_cli.hpp"
+#include "xibe/tool/commands.hpp"
+#include "xibe/runtime/slash.hpp"   // `xibe run "/name"`
+#include "xibe/tool/hooks.hpp"
+#include "xibe/tool/plugin.hpp"
+#include "xibe/tool/util/fs_helpers.hpp"
+#include "xibe/workspace/files.hpp"
+#include "xibe/workspace/checkpoint.hpp"
+#include "xibe/workspace/symbols.hpp"
+#include "xibe/util/modelsdev.hpp"       // join_background_refresh
+#include "xibe/tool/util/sandbox.hpp"
+#include "xibe/tool/subagent.hpp"
+#include "xibe/tool/mcp_tools_bridge.hpp"
+#include "xibe/runtime/run_cli.hpp"
 
 // Forward decl (mcp_tools_backends.hpp pulls in <mcp/tools/host.hpp>, whose
-// ::mcp namespace collides with agentty::mcp inside main.cpp's usings).
-namespace agentty::tools {
+// ::mcp namespace collides with xibe::mcp inside main.cpp's usings).
+namespace xibe::tools {
 // Validates `--agent` before any work happens (see the run subcommand).
 bool is_known_agent_type(std::string_view name);
 std::string known_agent_types();
@@ -162,7 +163,7 @@ void rag_shutdown();
 
 namespace {
 
-// Compiled-in project version: ::agentty::version() (agentty/version.hpp).
+// Compiled-in project version: ::xibe::version() (xibe/version.hpp).
 
 // ── Debug crash handler ───────────────────────────────────────────────────
 // In debug builds, install a SIGSEGV/SIGABRT handler that prints a
@@ -174,17 +175,17 @@ namespace {
 #include <unistd.h>
 
 void crash_handler(int sig) {
-    // Write to STDERR, not stdout: agentty's stdout is the live TUI render,
+    // Write to STDERR, not stdout: xibe's stdout is the live TUI render,
     // so a backtrace on stdout lands mangled in the middle of the frame and
     // can't be redirected. stderr is the conventional diagnostic channel and
     // is separable with `2>crash.log`. Raw write() only — fprintf and
     // backtrace_symbols both allocate, re-entering a possibly-corrupted
     // allocator.
     if (sig == SIGSEGV) {
-        const char msg[] = "\n=== agentty: SIGSEGV (segmentation fault) ===\n";
+        const char msg[] = "\n=== xibe: SIGSEGV (segmentation fault) ===\n";
         (void)!write(STDERR_FILENO, msg, sizeof(msg) - 1);
     } else if (sig == SIGABRT) {
-        const char msg[] = "\n=== agentty: SIGABRT (abort) ===\n";
+        const char msg[] = "\n=== xibe: SIGABRT (abort) ===\n";
         (void)!write(STDERR_FILENO, msg, sizeof(msg) - 1);
     }
     // backtrace()/backtrace_symbols_fd() are not strictly async-signal-safe
@@ -198,11 +199,11 @@ void crash_handler(int sig) {
         backtrace_symbols_fd(frames, n, STDERR_FILENO);
     }
     // Flight recorder: the last ~256 recorded events (Warn+ always, more
-    // when AGENTTY_LOG enables channels), preformatted at emit time — the
+    // when XIBE_LOG enables channels), preformatted at emit time — the
     // dump is raw write(2)s of ready bytes, async-signal-safe. This ships
     // "what was happening right before the crash" with every report even
     // when file logging was off.
-    (void)agentty::logx::dump_flight_recorder(STDERR_FILENO);
+    (void)xibe::logx::dump_flight_recorder(STDERR_FILENO);
     const char end[] = "==================\n";
     (void)!write(STDERR_FILENO, end, sizeof(end) - 1);
     // _exit (not exit) so no atexit handler runs in a corrupted process. Note
@@ -227,7 +228,7 @@ void install_crash_handler() {
 // "the last ~256 events" on a crash, which is exactly when it matters most.
 // Windows: std::signal(SIGSEGV/SIGABRT) is supported by the CRT; write()
 // maps via io.h in logx.cpp.
-extern "C" void agentty_release_crash_handler(int sig) {
+extern "C" void xibe_release_crash_handler(int sig) {
     // RE-ENTRANCY GUARD — see the matching one in maya's
     // emergency_signal_handler. maya installs its tty-restore handler for the
     // same fatal signals with SA_NODEFER and, on the way out, restores the
@@ -237,7 +238,7 @@ extern "C" void agentty_release_crash_handler(int sig) {
     // a two-handler ping-pong that never reaches the default action.
     //
     // The symptom is unmistakable and was seen in the field: thousands of
-    // "=== agentty crash ===" headers sharing ONE pid and ONE timestamp,
+    // "=== xibe crash ===" headers sharing ONE pid and ONE timestamp,
     // each followed by another full flight-recorder dump, burying the actual
     // first crash under megabytes of duplicates.
     //
@@ -257,19 +258,19 @@ extern "C" void agentty_release_crash_handler(int sig) {
     }
 
 #if MAYA_OS_WINDOWS
-    (void)agentty::logx::dump_flight_recorder(2);
+    (void)xibe::logx::dump_flight_recorder(2);
 #else
-    static const char hdr[] = "\n=== agentty crash ===\n";
+    static const char hdr[] = "\n=== xibe crash ===\n";
     (void)!write(2, hdr, sizeof(hdr) - 1);
-    (void)agentty::logx::dump_flight_recorder(2);
+    (void)xibe::logx::dump_flight_recorder(2);
 #endif
     std::signal(sig, SIG_DFL);
     std::raise(sig);   // re-raise for the default disposition (core dump etc.)
 }
 void install_crash_handler() {
 #if MAYA_OS_WINDOWS
-    (void)std::signal(SIGSEGV, agentty_release_crash_handler);
-    (void)std::signal(SIGABRT, agentty_release_crash_handler);
+    (void)std::signal(SIGSEGV, xibe_release_crash_handler);
+    (void)std::signal(SIGABRT, xibe_release_crash_handler);
 #else
     // sigaction, not std::signal: we need SA_ONSTACK, and std::signal has
     // no way to ask for it.
@@ -286,7 +287,7 @@ void install_crash_handler() {
     // has already provided it. SA_ONSTACK is then safe either way — it just
     // means "use whatever alternate stack this thread has".
     struct sigaction sa{};
-    sa.sa_handler = agentty_release_crash_handler;
+    sa.sa_handler = xibe_release_crash_handler;
     sigemptyset(&sa.sa_mask);
     sa.sa_flags = 0;
 
@@ -342,28 +343,28 @@ void fputs_utf8(FILE* f, std::string_view s) {
 }
 
 void print_version() {
-    std::printf("agentty %s\n", ::agentty::version());
+    std::printf("xibe %s\n", ::xibe::version());
     // Where diagnostics land, and whether they are being captured right now.
     // A user cannot send a log they cannot find, and `--version` is the first
     // thing anyone runs when asked "what are you on?" — so it is the one
     // place a bug-reporting workflow can rely on being seen.
-    const auto lf = agentty::logx::log_file();
+    const auto lf = xibe::logx::log_file();
     if (!lf.empty()) {
         std::printf("log: %.*s\n", static_cast<int>(lf.size()), lf.data());
-        if (const auto n = agentty::logx::redaction_count(); n > 0)
+        if (const auto n = xibe::logx::redaction_count(); n > 0)
             std::printf("     (%lu secret%s redacted)\n", n, n == 1 ? "" : "s");
     } else {
-        std::printf("log: off \u2014 set AGENTTY_LOG=trace to capture diagnostics\n");
+        std::printf("log: off \u2014 set XIBE_LOG=trace to capture diagnostics\n");
     }
 }
 
-// ── `agentty diagnostics` ─────────────────────────────────────────────────
+// ── `xibe diagnostics` ─────────────────────────────────────────────────
 //
 // One command that produces ONE file a user can attach to a bug report.
 //
 // The alternative — what we had — is a four-step ritual: know that
-// AGENTTY_LOG exists, set it BEFORE reproducing (bugs are noticed after),
-// find ~/.agentty/logs, and remember to also state your version, OS and
+// XIBE_LOG exists, set it BEFORE reproducing (bugs are noticed after),
+// find ~/.xibe/logs, and remember to also state your version, OS and
 // provider. Every step loses people; the field evidence is that a user
 // reported a wire bug by photographing their screen.
 //
@@ -375,14 +376,14 @@ int cmd_diagnostics() {
     namespace fs = std::filesystem;
     std::string out;
     out.reserve(1 << 16);
-    const auto dir = agentty::util::user_logs_dir();
+    const auto dir = xibe::util::user_logs_dir();
 
     const auto section = [&](const char* name) {
         out += "\n===== "; out += name; out += " =====\n";
     };
 
-    section("agentty");
-    out += std::string{"version: "} + ::agentty::version() + "\n";
+    section("xibe");
+    out += std::string{"version: "} + ::xibe::version() + "\n";
     out += std::string{"os: "} +
 #if MAYA_OS_WINDOWS
         "windows"
@@ -419,11 +420,11 @@ int cmd_diagnostics() {
         // reachability is exactly the thing a user filing "retrieval is bad"
         // needs answered — and a silent fall back to keyword-only search is
         // this subsystem's most common invisible failure.
-        namespace eb = agentty::rag::embed;
+        namespace eb = xibe::rag::embed;
         eb::EmbedConfig ec;
-        eb::apply_env(::agentty::IoAccess::grant(), ec);
+        eb::apply_env(::xibe::IoAccess::grant(), ec);
         try {
-            const auto s = agentty::persistence::load_settings(::agentty::IoAccess::grant());
+            const auto s = xibe::persistence::load_settings(::xibe::IoAccess::grant());
             if (!s.rag.embed_backend.empty()) {
                 ec.backend = eb::backend_from_id(s.rag.embed_backend);
                 if (!s.rag.embed_model.empty()) ec.model = s.rag.embed_model;
@@ -461,7 +462,7 @@ int cmd_diagnostics() {
 
     section("session (from the log)");
     {
-        const auto lf = agentty::logx::log_file();
+        const auto lf = xibe::logx::log_file();
         std::error_code sec;
         if (!lf.empty() && std::filesystem::exists(
                 std::filesystem::path{std::string{lf}}, sec)) {
@@ -471,7 +472,7 @@ int cmd_diagnostics() {
             //
             // The log interleaves events with raw wire bytes, and a request
             // body routinely quotes text the user typed — including, when the
-            // user is debugging agentty, the literal string "provider.select:".
+            // user is debugging xibe, the literal string "provider.select:".
             // A bare find() over the whole line therefore matched a request
             // body and reported a chunk of conversation as the active
             // provider. Observed, not hypothetical.
@@ -497,7 +498,7 @@ int cmd_diagnostics() {
             // keeps — so "missing" does NOT mean the level was too low. It
             // means logging was turned off, or the log rotated past them
             // (they are written once, at startup, and a 32 MB rotation mid-
-            // session drops the head of the file). Advising AGENTTY_LOG=info
+            // session drops the head of the file). Advising XIBE_LOG=info
             // here, as this used to, sends the user to change a setting that
             // was never the cause.
             out += (startup.empty()
@@ -520,7 +521,7 @@ int cmd_diagnostics() {
     // captured. Without this section the common case is useless: a release
     // user hits a bug, runs `diagnostics`, and gets a file saying "logging
     // was off" — the bug is over, and asking them to reproduce it under
-    // AGENTTY_LOG is exactly the friction this command exists to remove.
+    // XIBE_LOG is exactly the friction this command exists to remove.
     //
     // Same process, so this only covers a bug hit in THIS run. That is the
     // interactive case (hit the bug, run diagnostics from the same shell);
@@ -528,13 +529,13 @@ int cmd_diagnostics() {
     // Only when there is no log file: with one, the same Warn+ events are
     // already in the tail below and duplicating them just makes the report
     // harder to read.
-    if (agentty::logx::log_file().empty()) {
+    if (xibe::logx::log_file().empty()) {
     section("recent warnings + errors (in-memory flight recorder)");
     {
-        const auto fr = dir / "agentty-flight.txt";
+        const auto fr = dir / "xibe-flight.txt";
         std::error_code fec;
         fs::create_directories(dir, fec);
-        if (agentty::logx::dump_flight_recorder_to(fr.string().c_str())) {
+        if (xibe::logx::dump_flight_recorder_to(fr.string().c_str())) {
             std::ifstream in{fr, std::ios::binary};
             std::string body{std::istreambuf_iterator<char>(in),
                              std::istreambuf_iterator<char>()};
@@ -548,12 +549,12 @@ int cmd_diagnostics() {
     }
 
     // Where bytes live, and how many. Generated from the SAME inventory
-    // `agentty config` prints, so a bug report can never describe a layout
+    // `xibe config` prints, so a bug report can never describe a layout
     // the binary does not have -- and "my disk is full" / "can I move this"
     // arrives already answered instead of needing a round trip.
     section("storage");
-    for (const auto& e : agentty::config::inventory()) {
-        const auto r = agentty::config::describe(e);
+    for (const auto& e : xibe::config::inventory()) {
+        const auto r = xibe::config::describe(e);
         if (!r.write) continue;
         out += std::string{e.name};
         out += ": ";
@@ -570,24 +571,24 @@ int cmd_diagnostics() {
         } else if (r.write->shared_dir) {
             out += "  (shared)";
         }
-        if (r.write->origin != agentty::dirs::Origin::Default)
+        if (r.write->origin != xibe::dirs::Origin::Default)
             out += "  [overridden]";
         out += "\n";
     }
 
     section("log");
     {
-        const auto lf = agentty::logx::log_file();
+        const auto lf = xibe::logx::log_file();
         if (lf.empty()) {
             out += "logging: OFF at collection time\n";
             out += "NOTE: the warnings above were captured automatically.\n"
                    "      For a FULL byte-level trace (raw provider traffic),\n"
-                   "      re-run with AGENTTY_LOG=trace, reproduce, then\n"
-                   "      run `agentty diagnostics` again.\n";
+                   "      re-run with XIBE_LOG=trace, reproduce, then\n"
+                   "      run `xibe diagnostics` again.\n";
         } else {
             out += "file: " + std::string{lf} + "\n";
             out += "secrets redacted so far: "
-                 + std::to_string(agentty::logx::redaction_count()) + "\n";
+                 + std::to_string(xibe::logx::redaction_count()) + "\n";
         }
     }
 
@@ -595,7 +596,7 @@ int cmd_diagnostics() {
     // nobody pastes that. The tail holds the failure, which is what matters.
     section("log tail (last 4000 lines)");
     {
-        const auto lf = agentty::logx::log_file();
+        const auto lf = xibe::logx::log_file();
         std::error_code ec;
         if (!lf.empty() && fs::exists(fs::path{std::string{lf}}, ec)) {
             std::ifstream in{std::string{lf}, std::ios::binary};
@@ -612,16 +613,16 @@ int cmd_diagnostics() {
     }
 
     // Redacted, but still a log of this machine: born 0600.
-    const auto path = dir / "agentty-diagnostics.txt";
-    (void)agentty::persistence::write_atomic(::agentty::IoAccess::grant(), path, out,
-        {.durability = agentty::persistence::Durability::Atomic, .mode = 0600});
+    const auto path = dir / "xibe-diagnostics.txt";
+    (void)xibe::persistence::write_atomic(::xibe::IoAccess::grant(), path, out,
+        {.durability = xibe::persistence::Durability::Atomic, .mode = 0600});
 
-    std::printf("agentty %s \u2014 diagnostics written\n", ::agentty::version());
-    if (const auto n = agentty::logx::redaction_count(); n > 0)
+    std::printf("xibe %s \u2014 diagnostics written\n", ::xibe::version());
+    if (const auto n = xibe::logx::redaction_count(); n > 0)
         std::printf("  %lu secret%s redacted\n", n, n == 1 ? "" : "s");
-    if (agentty::logx::log_file().empty())
+    if (xibe::logx::log_file().empty())
         std::printf("  note: logging was OFF \u2014 for a full trace run\n"
-                    "        AGENTTY_LOG=trace agentty   (reproduce, then re-run this)\n");
+                    "        XIBE_LOG=trace xibe   (reproduce, then re-run this)\n");
     std::printf("\n  %s\n\n  Attach that file to your report.\n",
                 path.string().c_str());
     return 0;
@@ -648,10 +649,10 @@ int cmd_diagnostics() {
 //
 // (maya::print() is deliberately not used: it writes cursor and
 // tmux-passthrough sequences even into a pipe — measured — so
-// `agentty --help | less` would be garbage.)
+// `xibe --help | less` would be garbage.)
 namespace help_ui {
 
-// The help page's rows are maya::report's (widget/agentty/report.hpp):
+// The help page's rows are maya::report's (widget/xibe/report.hpp):
 // an exact name gutter, descriptions wrapping beside it.
 using maya::report::entry;
 inline maya::Element heading(std::string s) { return maya::report::words(std::move(s)); }
@@ -674,16 +675,16 @@ void print_usage() {
     constexpr int kOptGutter  = 23;   // "  -w, --workspace DIR " + a space
 
     auto body = maya::report::doc({
-        maya::report::words(std::string{"agentty "} + ::agentty::version(), maya::look::tone::bold()),
+        maya::report::words(std::string{"xibe "} + ::xibe::version(), maya::look::tone::bold()),
         gap(),
-        maya::report::words("usage: agentty [subcommand] [options]", maya::look::tone::dim()),
+        maya::report::words("usage: xibe [subcommand] [options]", maya::look::tone::dim()),
         gap(),
         heading("subcommands"),
         entry("  login", "Authenticate (API key, or OAuth via claude.ai)", kCmdGutter),
         entry("  logout", "Remove saved credentials", kCmdGutter),
         entry("  status", "Show current auth status", kCmdGutter),
-        entry("  airgap", "Launch agentty on an air-gapped host via SSH tunnel "
-                          "(`agentty airgap --help` for details)", kCmdGutter),
+        entry("  airgap", "Launch xibe on an air-gapped host via SSH tunnel "
+                          "(`xibe airgap --help` for details)", kCmdGutter),
         entry("  acp", "Run as an ACP agent over stdio (for Zed et al.)", kCmdGutter),
         entry("  paste [cmd]", "Clipboard tools (richpaste). `paste setup` once on your "
                              "laptop makes Ctrl+V images work over ssh; `paste` prints "
@@ -693,7 +694,7 @@ void print_usage() {
         entry("  run [PROMPT]", "Headless one-shot: run PROMPT through the full agent "
                                 "loop (tools, sandbox) and print only the answer to "
                                 "stdout. PROMPT `-` or absent reads stdin: "
-                                "`git diff | agentty run \"review this\"`. Flags: "
+                                "`git diff | xibe run \"review this\"`. Flags: "
                                 "--agent TYPE (general, explorer, reviewer, tester, "
                                 "coder), --json, -o FILE, --max-turns N, --timeout "
                                 "5m, --effort LEVEL, --read-only, --no-network, "
@@ -703,10 +704,10 @@ void print_usage() {
                                 "no such thread, 5 context full, 124 timeout, 130 "
                                 "Ctrl-C.",
               kCmdGutter),
-        entry("  mcp-serve", "Serve agentty's native tools over MCP (stdio). Point any "
-                             "MCP client at `agentty mcp-serve`.", kCmdGutter),
+        entry("  mcp-serve", "Serve xibe's native tools over MCP (stdio). Point any "
+                             "MCP client at `xibe mcp-serve`.", kCmdGutter),
         entry("  mcp import", "Copy another tool's MCP servers into "
-                             "~/.agentty/mcp.json (`--from junie|claude|cursor|"
+                             "~/.xibe/mcp.json (`--from junie|claude|cursor|"
                              "vscode|codex`, `--dry-run`). No args lists what each "
                              "tool offers.", kCmdGutter),
         entry("  mcp-login <srv>", "Authorize an OAuth-gated MCP server from mcp.json "
@@ -718,7 +719,7 @@ void print_usage() {
                                "(build info, logs, config \u2014 no secrets)", kCmdGutter),
         entry("  skills", "List discovered skills with spec-lint diagnostics "
                           "(exit 1 on warnings \u2014 CI-friendly validate)", kCmdGutter),
-        entry("  config [what]", "Every folder agentty reads or writes, where it is and "
+        entry("  config [what]", "Every folder xibe reads or writes, where it is and "
                                 "how big. `config <name>` for one, `config env` for the "
                                 "storage variables", kCmdGutter),
         entry("  config move", "`config move <dir> <path>`: move a folder's data "
@@ -731,15 +732,15 @@ void print_usage() {
                                  "run unapproved; any change re-gates)", kCmdGutter),
         entry("  plugin <verb>",
               "Manage plugins (add | list | remove | approve) \u2014 a plugin IS an MCP "
-              "server, any language, one mcp.json entry: `agentty plugin add today "
+              "server, any language, one mcp.json entry: `xibe plugin add today "
               "--python today.py`, `--uvx pkg`, `--npx pkg`, `--http <url>`, or "
               "`-- cmd args`; add --project for the repo config (approve it with "
               "`plugin approve <name> --project`). Docs: /docs/plugins", kCmdGutter),
         entry("  rag-bench [dir]", "Benchmark search_docs retrieval on your own corpus "
                                    "(recall@k / MRR / nDCG per pipeline stage)", kCmdGutter),
-        entry("  update", "Update agentty to the latest release "
+        entry("  update", "Update xibe to the latest release "
                           "(--check: only report, don't install)", kCmdGutter),
-        entry("  version", "Print the agentty version and exit", kCmdGutter),
+        entry("  version", "Print the xibe version and exit", kCmdGutter),
         entry("  help", "Show this message", kCmdGutter),
         gap(),
         heading("options"),
@@ -762,11 +763,11 @@ void print_usage() {
                                             "settings. `bwrap` is accepted and runs claybin.",
               kOptGutter),
         entry("      --log-file PATH", "Write the diagnostic log here instead of "
-                                       "~/.agentty/logs/agentty.log (or "
-                                       "$AGENTTY_LOGS_DIR, to move just the logs off "
+                                       "~/.xibe/logs/xibe.log (or "
+                                       "$XIBE_LOGS_DIR, to move just the logs off "
                                        "the config disk). What gets captured "
-                                       "is AGENTTY_LOG (default: warnings and errors) \u2014 "
-                                       "e.g. AGENTTY_LOG=debug, or AGENTTY_LOG=wire=trace "
+                                       "is XIBE_LOG (default: warnings and errors) \u2014 "
+                                       "e.g. XIBE_LOG=debug, or XIBE_LOG=wire=trace "
                                        "for raw HTTP bytes.", kOptGutter),
         entry("      --events jsonl", "Headless `run`: one JSON object per line on stderr: "
                                       "`turn` at each model turn, `reasoning` and `text` "
@@ -788,15 +789,15 @@ void print_usage() {
                                     "in-app with Ctrl-P \u2014 the picker has a "
                                     "\"Custom host\u2026\" entry too.) chatgpt talks to ChatGPT "
                                     "natively via the reverse-engineered OAuth login "
-                                    "(`agentty login` \u2192 ChatGPT); no Codex binary is "
+                                    "(`xibe login` \u2192 ChatGPT); no Codex binary is "
                                     "needed. copilot and kimi sign in the same way via "
-                                    "their device-flow OAuth (`agentty login` \u2192 GitHub "
+                                    "their device-flow OAuth (`xibe login` \u2192 GitHub "
                                     "Copilot / Kimi) \u2014 no API key needed. Note: hosted "
                                     "Claude output is watermarked per the EU AI Act "
                                     "(invisible, no opt-out, set server-side). "
                                     "Local/open-weight backends (ollama, llama.cpp) carry "
                                     "no provider watermark.", kOptGutter),
-        entry("  -V, --version", "Print the agentty version and exit.", kOptGutter),
+        entry("  -V, --version", "Print the xibe version and exit.", kOptGutter),
         entry("      --auth-header N", "Auth header NAME for OpenAI-compatible backends "
                                        "whose gateway doesn't accept `Authorization: "
                                        "Bearer` (e.g. X-API-Key). The key (-k / "
@@ -872,29 +873,29 @@ Args parse_args(int argc, char** argv) {
          || a == "diagnostics") {
             out.subcommand = std::move(a);
         } else if (a == "config") {
-            // `agentty config [concern]` — the optional concern rides in
+            // `xibe config [concern]` — the optional concern rides in
             // plugin_argv, the same verbatim-tail channel `plugin` uses.
             out.subcommand = std::move(a);
             while (i + 1 < argc) out.plugin_argv.emplace_back(argv[++i]);
         } else if (a == "update") {
-            // `agentty update [--check]`
+            // `xibe update [--check]`
             out.subcommand = std::move(a);
             if (i + 1 < argc && std::string{argv[i + 1]} == "--check") {
                 out.update_check_only = true;
                 ++i;
             }
         } else if (a == "hooks") {
-            // `agentty hooks [list|approve]`
+            // `xibe hooks [list|approve]`
             out.subcommand = std::move(a);
             if (i + 1 < argc && argv[i + 1][0] != '-')
                 out.hooks_verb = argv[++i];
         } else if (a == "mcp") {
-            // `agentty mcp import [...]` — verb + tail ride verbatim in
+            // `xibe mcp import [...]` — verb + tail ride verbatim in
             // plugin_argv, the same channel `plugin` and `config` use.
             out.subcommand = std::move(a);
             while (i + 1 < argc) out.plugin_argv.emplace_back(argv[++i]);
         } else if (a == "mcp-login" || a == "mcp-logout" || a == "mcp-status") {
-            // `agentty mcp-login <server> [--metadata <url>] [--client-id <id>]`
+            // `xibe mcp-login <server> [--metadata <url>] [--client-id <id>]`
             out.subcommand = std::move(a);
             if (i + 1 < argc && argv[i + 1][0] != '-')
                 out.cli_mcp_server = argv[++i];
@@ -905,18 +906,18 @@ Args parse_args(int argc, char** argv) {
                 else break;
             }
         } else if (a == "rag-bench") {
-            // Optional positional docs root: `agentty rag-bench [dir]`.
+            // Optional positional docs root: `xibe rag-bench [dir]`.
             out.subcommand = std::move(a);
             if (i + 1 < argc && argv[i + 1][0] != '-')
                 out.cli_bench_root = argv[++i];
         } else if (a == "rag-eval") {
-            // `agentty rag-eval <cases.json>`: judged search_code eval.
+            // `xibe rag-eval <cases.json>`: judged search_code eval.
             out.subcommand = std::move(a);
             if (i + 1 < argc) out.cli_bench_root = argv[++i];
         } else if (a == "run") {
-            // Headless one-shot: `agentty run "prompt" [--agent TYPE]`.
+            // Headless one-shot: `xibe run "prompt" [--agent TYPE]`.
             // A missing / `-` prompt reads stdin (pipe usage:
-            // `git diff | agentty run -` or `… | agentty run`).
+            // `git diff | xibe run -` or `… | xibe run`).
             out.subcommand = std::move(a);
             // Scan the WHOLE tail, not just the leading run of arguments.
             //
@@ -925,8 +926,8 @@ Args parse_args(int argc, char** argv) {
             // after one of those was never claimed here — it fell through to
             // the outer loop and died as "unknown arg". So
             //
-            //     agentty run --agent coder "prompt"        worked
-            //     agentty run -w dir "prompt"                did not
+            //     xibe run --agent coder "prompt"        worked
+            //     xibe run -w dir "prompt"                did not
             //
             // and the rule ("a positional may not follow a global flag")
             // was invisible: the error named the prompt, which was fine.
@@ -973,10 +974,10 @@ Args parse_args(int argc, char** argv) {
                 // concatenate.
                 if (opt.empty() || opt[0] != '-' || opt == "-") {
                     // `claimed`, not `!prompt.empty()`: an EMPTY positional
-                    // (`agentty run ""`) is still a prompt the scan took
+                    // (`xibe run ""`) is still a prompt the scan took
                     // ownership of. Keying off emptiness meant it could
                     // never match itself in the unknown-arg check below, so
-                    // `agentty run ""` reported `unknown arg:` with a blank
+                    // `xibe run ""` reported `unknown arg:` with a blank
                     // name instead of the real "no prompt" error.
                     if (!out.cli_run_prompt_claimed) {
                         out.cli_run_prompt = opt;
@@ -996,12 +997,12 @@ Args parse_args(int argc, char** argv) {
                 if (j + 1 < argc && argv[j + 1][0] != '-') ++j;
             }
         } else if (a == "paste") {
-            // `agentty paste [cmd] …` — richpaste's own CLI owns the tail.
+            // `xibe paste [cmd] …` — richpaste's own CLI owns the tail.
             out.subcommand = std::move(a);
             while (i + 1 < argc) out.plugin_argv.emplace_back(argv[++i]);
             break;
         } else if (a == "plugin" || a == "skill") {
-            // `agentty plugin <verb> …` / `agentty skill <verb> …` — hand the
+            // `xibe plugin <verb> …` / `xibe skill <verb> …` — hand the
             // whole tail to the subcommand CLI verbatim (each owns its own
             // flags: --uvx/--python/--npx/-- for plugin, --force/--yes for
             // skill). NOTE: `skill` (install one) is distinct from `skills`
@@ -1012,8 +1013,8 @@ Args parse_args(int argc, char** argv) {
                 out.plugin_argv.emplace_back(argv[j]);
             return out;
         } else if (a == "sessions") {
-            // `agentty sessions [--dump N]` — list Codex / Claude Code
-            // sessions agentty can continue.
+            // `xibe sessions [--dump N]` — list Codex / Claude Code
+            // sessions xibe can continue.
             out.subcommand = std::move(a);
             for (int j = i + 1; j < argc; ++j)
                 out.plugin_argv.emplace_back(argv[j]);
@@ -1052,16 +1053,16 @@ Args parse_args(int argc, char** argv) {
                 std::exit(2);
             }
 #if MAYA_OS_WINDOWS
-            _putenv_s("AGENTTY_EVENTS", "jsonl");
+            _putenv_s("XIBE_EVENTS", "jsonl");
 #else
-            ::setenv("AGENTTY_EVENTS", "jsonl", 1);
+            ::setenv("XIBE_EVENTS", "jsonl", 1);
 #endif
         } else if (a == "--log-file" && i + 1 < argc) {
             // Applied immediately, not stashed on Args: the log sink
             // resolves lazily on its FIRST use, and something between
             // here and the end of parsing may log. Setting it now is
             // what guarantees the override lands before the file opens.
-            ::agentty::logx::set_log_path(argv[++i]);
+            ::xibe::logx::set_log_path(argv[++i]);
         } else if ((a == "-p" || a == "--profile") && i + 1 < argc) {
             out.cli_profile = argv[++i];
         } else if (a == "--provider" && i + 1 < argc) {
@@ -1073,7 +1074,7 @@ Args parse_args(int argc, char** argv) {
         } else if (a == "-V" || a == "--version" || a == "version") {
             // Standalone version subcommand / flag. Treated as a
             // top-level dispatch path so it short-circuits the rest
-            // of argparse — `agentty --version -k garbage` shouldn't
+            // of argparse — `xibe --version -k garbage` shouldn't
             // complain about the unused -k.
             out.subcommand = "version";
             return out;
@@ -1085,9 +1086,9 @@ Args parse_args(int argc, char** argv) {
             //
             // This is what lets every placement work:
             //
-            //     agentty run --agent coder "prompt"
-            //     agentty run -w dir "prompt"
-            //     agentty run --agent coder -w dir "prompt"
+            //     xibe run --agent coder "prompt"
+            //     xibe run -w dir "prompt"
+            //     xibe run --agent coder -w dir "prompt"
             //
             // Previously the scan stopped at the first flag it didn't own,
             // so a prompt after -w/-m was never claimed and died here as
@@ -1178,18 +1179,18 @@ Utf8Argv recover_utf8_argv() {
 #endif
 
 namespace {
-// "agentty ~/path": the workspace (--workspace, default cwd) in the window
+// "xibe ~/path": the workspace (--workspace, default cwd) in the window
 // title, so concurrent instances can be told apart. $HOME shows as ~; a bare
 // basename would collide across same-named projects.
 std::string window_title() {
     namespace fs = std::filesystem;
     try {
-        const fs::path& root = agentty::tools::util::workspace_root();
+        const fs::path& root = xibe::tools::util::workspace_root();
         fs::path shown = root;
         // home gets the weakly_canonical set_workspace_root() gave root, so a
         // symlinked $HOME still matches. A home of "/" is skipped, as bash's
         // prompt does; any other mismatch (drive, case) shows the full path.
-        if (const fs::path home = agentty::util::home_dir_or_empty(); !home.empty()) {
+        if (const fs::path home = xibe::util::home_dir_or_empty(); !home.empty()) {
             std::error_code ec;
             const fs::path canon_home = fs::weakly_canonical(home, ec);
             if (!ec && canon_home.has_relative_path()) {
@@ -1203,12 +1204,12 @@ std::string window_title() {
         // string(): on Windows that goes through the ANSI code page and MSVC
         // throws on characters it cannot represent.
         const auto u8 = shown.generic_u8string();
-        const std::string text = agentty::tools::util::sanitize_utf8(
+        const std::string text = xibe::tools::util::sanitize_utf8(
             {reinterpret_cast<const char*>(u8.data()), u8.size()});
         // maya writes the title verbatim inside OSC 0, and Linux/macOS allow
         // control characters in names: an ESC or BEL would end the OSC early and
         // inject sequences. C0, DEL and C1 (UTF-8 C2 80..9F) become '?'.
-        std::string out = "agentty ";
+        std::string out = "xibe ";
         for (std::size_t i = 0; i < text.size(); ++i) {
             const auto c = static_cast<unsigned char>(text[i]);
             const bool c1 = c == 0xC2 && i + 1 < text.size()
@@ -1225,8 +1226,8 @@ std::string window_title() {
     } catch (const std::exception& e) {
         // Same fallback prefill/gather.cpp takes for an unconvertible cwd: log it and
         // keep the fixed title rather than abort startup.
-        agentty::util::dbglog("startup.window_title", e.what());
-        return "agentty";
+        xibe::util::dbglog("startup.window_title", e.what());
+        return "xibe";
     }
 }
 
@@ -1235,7 +1236,7 @@ std::string window_title() {
 // `cap` is the root capability every lock, wait and join below is checked
 // against. main() (at the bottom of this file) mints it, once.
 int run_main(int argc, char** argv, const maya::unlocked& cap) {
-    using namespace agentty;
+    using namespace xibe;
     startup::mark("run_main");
 
     // Any setenv happens here, before a thread exists: setenv racing a getenv
@@ -1252,11 +1253,11 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
 
     install_crash_handler();
 
-    // AGENTTY_FORCE_EFFORT and AGENTTY_MAX_OUTPUT_TOKENS into the capability
+    // XIBE_FORCE_EFFORT and XIBE_MAX_OUTPUT_TOKENS into the capability
     // registry, once, for every mode (TUI, run, acp). The domain does not
     // read the environment.
-    set_effort_force(parse_effort_force(std::getenv("AGENTTY_FORCE_EFFORT")));
-    set_max_output_override(parse_max_output(std::getenv("AGENTTY_MAX_OUTPUT_TOKENS")));
+    set_effort_force(parse_effort_force(std::getenv("XIBE_FORCE_EFFORT")));
+    set_max_output_override(parse_max_output(std::getenv("XIBE_MAX_OUTPUT_TOKENS")));
 
     // ── Teardown, on EVERY exit path ────────────────────────────────────
     //
@@ -1287,7 +1288,7 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
             // main() all skipped them and left a background thread running
             // into CRT/OpenSSL/mimalloc atexit teardown. That is the
             // 0xC0000005 the MSYS2 pipe-stdin smoke test hits
-            // intermittently: `type NUL | agentty.exe` closes stdin before
+            // intermittently: `type NUL | xibe.exe` closes stdin before
             // the TUI has drawn, so the prewarm dial and the workspace walks
             // are still starting up while main() is already on its way out.
             // Whether it faults depends on who wins, which is why it fails
@@ -1316,12 +1317,12 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
 #endif
 
     // ── Ignore SIGPIPE process-wide ────────────────────────────────────
-    // agentty writes to many pipes it doesn't fully control: spawned MCP
+    // xibe writes to many pipes it doesn't fully control: spawned MCP
     // plugin servers (stdio), the sandbox/bash child procs, clipboard
     // helpers. If ANY of them dies mid-write — a plugin that crashes on its
     // startup handshake, a server pointed at a bad path that spawns then
     // exits — a write to the now-closed pipe delivers SIGPIPE, whose DEFAULT
-    // action is to KILL the process. That is a real "agentty suddenly
+    // action is to KILL the process. That is a real "xibe suddenly
     // crashes" cause: one flaky plugin takes down the whole app with no
     // abort message. Individual sites used MSG_NOSIGNAL / local SIG_IGN, but
     // the stdio-pipe writes (MCP transport) can't, so ignore it globally and
@@ -1329,39 +1330,39 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
     // before any child is spawned.
 #if !MAYA_OS_WINDOWS
     std::signal(SIGPIPE, SIG_IGN);
-    // Dev bug-marker: `kill -USR1 $(pgrep agentty)` stamps the live log with
+    // Dev bug-marker: `kill -USR1 $(pgrep xibe)` stamps the live log with
     // a MARK banner + flight-recorder snapshot at the moment a bug is SEEN.
     // signal_mark() is async-signal-safe (static bytes, raw write(2)s).
-    std::signal(SIGUSR1, [](int) { agentty::logx::signal_mark(); });
+    std::signal(SIGUSR1, [](int) { xibe::logx::signal_mark(); });
 #endif
 
     auto args = parse_args(argc, argv);
     startup::mark("args parsed");
 
-    // `agentty paste …` runs before the log banner and every init below:
-    // ssh runs `agentty paste ssh-hook` on each connection, so it must be
+    // `xibe paste …` runs before the log banner and every init below:
+    // ssh runs `xibe paste ssh-hook` on each connection, so it must be
     // quick and quiet. It honours Settings → Paste like Ctrl+V does, and
-    // `agentty paste config` edits those settings.
+    // `xibe paste config` edits those settings.
     if (args.subcommand == "paste")
-        return paste_cli::run(::agentty::IoAccess::grant(), cap, args.plugin_argv);
+        return paste_cli::run(::xibe::IoAccess::grant(), cap, args.plugin_argv);
 
     // Every run self-identifies in the (append-mode, multi-session) log:
-    // version + build type + pid + cwd. `grep "=== agentty"` splits the file
+    // version + build type + pid + cwd. `grep "=== xibe"` splits the file
     // into runs; a shared log names the exact binary that produced it.
     {
         std::string banner;
-        banner += ::agentty::version();
+        banner += ::xibe::version();
 #if defined(NDEBUG)
         banner += " release";
 #else
         banner += " debug";
 #endif
         banner += " pid=";
-        banner += std::to_string(agentty_pid());
+        banner += std::to_string(xibe_pid());
         std::error_code cwd_ec;
         const auto cwd = std::filesystem::current_path(cwd_ec);
         if (!cwd_ec) { banner += " cwd="; banner += cwd.string(); }
-        agentty::logx::session_banner(banner);
+        xibe::logx::session_banner(banner);
     }
     if (args.bad)                    { print_usage(); return 2; }
 
@@ -1408,8 +1409,8 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
     );
 
     AGT_LOG(General, Warn, "startup",
-            "agentty {} os={} arch={} build={} pid={}",
-            ::agentty::version(), os_name, arch_name, build_kind, pid_ll);
+            "xibe {} os={} arch={} build={} pid={}",
+            ::xibe::version(), os_name, arch_name, build_kind, pid_ll);
 
     if (args.subcommand == "help")    { print_usage();   return 0; }
     if (args.subcommand == "version") { print_version(); return 0; }
@@ -1429,7 +1430,7 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
     // is the one that matters: no vault unseal and no /dev/tty prompt.)
     // Idempotent (seed_cap returns early when a cap is installed), so the
     // headless call further down is free.
-    tools::skills::seed_cap(::agentty::IoAccess::grant());
+    tools::skills::seed_cap(::xibe::IoAccess::grant());
 
     // The passphrase prompt reads /dev/tty. Ask it here, so it lands before the
     // TUI starts and before any worker that could consume input — maya's input
@@ -1441,7 +1442,7 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
     (void)auth::crypt::passphrase_active();
     if (args.subcommand == "update") {
         const bool check_only = args.update_check_only;
-        std::printf("agentty %s — checking for updates…\n",
+        std::printf("xibe %s — checking for updates…\n",
                     update::current_version().c_str());
         auto c = update::check_latest(/*force=*/true);
         if (!c.error.empty()) {
@@ -1455,7 +1456,7 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
                 print_check(maya::report::Mark::Ok,
                             "up to date \xe2\x80\x94 v" + c.latest + " is out, but its "
                             + update::platform_asset() + " binary is still building (usually "
-                            "under an hour). Run `agentty update` again later.", c.url);
+                            "under an hour). Run `xibe update` again later.", c.url);
             else
                 print_check(maya::report::Mark::Ok, "up to date (latest is v" + c.latest + ")", {});
             return 0;
@@ -1489,7 +1490,7 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
             return 1;
         }
         print_check(maya::report::Mark::Ok,
-                    "updated to v" + c.target + " \xe2\x80\x94 restart agentty to use it", {});
+                    "updated to v" + c.target + " \xe2\x80\x94 restart xibe to use it", {});
         return 0;
     }
     if (args.subcommand == "login")  return auth::cmd_login(IoAccess::grant(), cap);
@@ -1497,22 +1498,22 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
     if (args.subcommand == "status") return auth::cmd_status(IoAccess::grant(), cap);
     if (args.subcommand == "skills") return tools::skills::cmd_skills(IoAccess::grant());
     if (args.subcommand == "config") return config::cmd_config(args.plugin_argv);
-#if defined(AGENTTY_MCP)
+#if defined(XIBE_MCP)
     if (args.subcommand == "mcp") {
         if (args.plugin_argv.empty() || args.plugin_argv.front() != "import") {
-            std::fprintf(stderr, "usage: agentty mcp import [--from <tool>]"
+            std::fprintf(stderr, "usage: xibe mcp import [--from <tool>]"
                                  " [--dry-run] [--force]\n");
             return 1;
         }
-        return mcp::import_::cli(::agentty::IoAccess::grant(), cap, {args.plugin_argv.begin() + 1,
+        return mcp::import_::cli(::xibe::IoAccess::grant(), cap, {args.plugin_argv.begin() + 1,
                                   args.plugin_argv.end()});
     }
 #endif
-    if (args.subcommand == "skill")  return tools::skills::cli(::agentty::IoAccess::grant(), cap, args.plugin_argv);
-    if (args.subcommand == "hooks")  return tools::hooks::cli(::agentty::IoAccess::grant(), cap, args.hooks_verb);
-    if (args.subcommand == "plugin") return tools::plugin::cli(::agentty::IoAccess::grant(), cap, args.plugin_argv);
+    if (args.subcommand == "skill")  return tools::skills::cli(::xibe::IoAccess::grant(), cap, args.plugin_argv);
+    if (args.subcommand == "hooks")  return tools::hooks::cli(::xibe::IoAccess::grant(), cap, args.hooks_verb);
+    if (args.subcommand == "plugin") return tools::plugin::cli(::xibe::IoAccess::grant(), cap, args.plugin_argv);
     if (args.subcommand == "mcp-login")
-        return mcp::oauth::cmd_mcp_login(::agentty::IoAccess::grant(), args.cli_mcp_server, args.cli_mcp_metadata,
+        return mcp::oauth::cmd_mcp_login(::xibe::IoAccess::grant(), args.cli_mcp_server, args.cli_mcp_metadata,
                                          args.cli_mcp_client_id);
     if (args.subcommand == "mcp-logout")
         return mcp::oauth::cmd_mcp_logout(args.cli_mcp_server);
@@ -1521,19 +1522,19 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
     if (args.subcommand == "rag-bench")
         return rag::bench::run(args.cli_bench_root);
     if (args.subcommand == "rag-eval") {
-        // AGENTTY_RAG_EVAL_K=32 shows recall of the wider pool.
-        const int k = ::agentty::util::env_num<int>("AGENTTY_RAG_EVAL_K", 8, 1, 1024);
+        // XIBE_RAG_EVAL_K=32 shows recall of the wider pool.
+        const int k = ::xibe::util::env_num<int>("XIBE_RAG_EVAL_K", 8, 1, 1024);
         return rag::bench::eval(args.cli_bench_root, k);
     }
     if (args.subcommand == "sessions")
-        return foreign::cli(::agentty::IoAccess::grant(), args.plugin_argv);
+        return foreign::cli(::xibe::IoAccess::grant(), args.plugin_argv);
     if (args.subcommand == "airgap") {
         // --clipboard-relay starts the paste agent: give it Settings → Paste.
-        clipboard_configure(persistence::load_settings(::agentty::IoAccess::grant()).paste);
+        clipboard_configure(persistence::load_settings(::xibe::IoAccess::grant()).paste);
         return airgap::cmd_airgap(args.airgap_argc, args.airgap_argv);
     }
     // From here on this is a session (TUI, run, acp, mcp-serve), and it
-    // writes the store. Held to exit so `agentty config move` waits for us.
+    // writes the store. Held to exit so `xibe config move` waits for us.
     const auto store_lock = util::hold_store_shared();
     startup::mark("store lock");
 
@@ -1551,7 +1552,7 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
     const bool interactive = args.subcommand.empty();
     if (!args.cli_model.empty() && args.subcommand != "acp") {
         if (interactive) {
-            auto s = persistence::load_settings(::agentty::IoAccess::grant());
+            auto s = persistence::load_settings(::xibe::IoAccess::grant());
             s.model_id = ModelId{args.cli_model};
             // init() starts on the provider's recalled model, so -m must be
             // that recall too or it's ignored. With --provider the block
@@ -1559,7 +1560,7 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
             if (args.cli_provider.empty())
                 s.provider_models[provider::parse_selection(s.provider).catalog_id()] =
                     args.cli_model;
-            persistence::save_settings(::agentty::IoAccess::grant(), cap, s);
+            persistence::save_settings(::xibe::IoAccess::grant(), cap, s);
         }
         // An explicit --model binds every role, not just the main turn. Set
         // here so the TUI's init() sees it too -- it takes no argv (#70).
@@ -1577,15 +1578,15 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
         std::error_code ec;
         if (!std::filesystem::is_directory(req, ec)) {
             std::fprintf(stderr,
-                "agentty: --workspace path is not a directory: %s\n",
+                "xibe: --workspace path is not a directory: %s\n",
                 args.cli_workspace.c_str());
             return 2;
         }
-        tools::util::set_workspace_root(::agentty::IoAccess::grant(), std::move(req));
+        tools::util::set_workspace_root(::xibe::IoAccess::grant(), std::move(req));
     } else {
         std::error_code ec;
         auto cwd = std::filesystem::current_path(ec);
-        if (!ec) tools::util::set_workspace_root(::agentty::IoAccess::grant(), std::move(cwd));
+        if (!ec) tools::util::set_workspace_root(::xibe::IoAccess::grant(), std::move(cwd));
     }
 
     // ── UI language ─────────────────────────────────────────────────────
@@ -1604,12 +1605,12 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
     // the ids on screen are an unmissable bug report. Refusing to start over
     // a label table would be a worse trade.
     {
-        const auto saved = persistence::load_settings(::agentty::IoAccess::grant());
+        const auto saved = persistence::load_settings(::xibe::IoAccess::grant());
         // Ctrl+V reads the clipboard by these (Settings → Paste).
         clipboard_configure(saved.paste);
         if (!i18n::init(args.cli_lang, saved.ui.lang)) {
             std::fprintf(stderr,
-                "agentty: the embedded English string catalog failed to "
+                "xibe: the embedded English string catalog failed to "
                 "parse; labels will show as ids. This is a build defect.\n");
         }
     }
@@ -1630,7 +1631,7 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
               || args.cli_sandbox.empty())   mode = tools::util::sandbox::Mode::Auto;
         else {
             std::fprintf(stderr,
-                "agentty: --sandbox must be auto, on, or off (got '%s')\n",
+                "xibe: --sandbox must be auto, on, or off (got '%s')\n",
                 args.cli_sandbox.c_str());
             return 2;
         }
@@ -1648,7 +1649,7 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
         // --sandbox-backend would be silently overwritten by the saved one.
         // A flag the user typed this run beats a setting they saved once.
         {
-            auto sb = persistence::load_settings(::agentty::IoAccess::grant()).sandbox;
+            auto sb = persistence::load_settings(::xibe::IoAccess::grant()).sandbox;
             // `run --no-network`: no network for any command this run spawns.
             // Only this process; the saved setting is untouched.
             if (args.subcommand == "run" && args.cli_run_no_network) {
@@ -1665,12 +1666,12 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
         if (!args.cli_sandbox_backend.empty()) {
             if (args.cli_sandbox_backend == "bwrap") {
                 std::fprintf(stderr,
-                    "agentty: bwrap has been removed; using claybin, which is "
+                    "xibe: bwrap has been removed; using claybin, which is "
                     "stronger on every measured capability (seccomp, landlock, "
                     "cgroup2) and available wherever bwrap was.\n");
             } else if (args.cli_sandbox_backend != "claybin") {
                 std::fprintf(stderr,
-                    "agentty: --sandbox-backend only accepts 'claybin' (got '%s')\n",
+                    "xibe: --sandbox-backend only accepts 'claybin' (got '%s')\n",
                     args.cli_sandbox_backend.c_str());
                 return 2;
             }
@@ -1678,7 +1679,7 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
         bool ok = tools::util::sandbox::init(mode);
         if (!ok) {
             std::fprintf(stderr,
-                "agentty: --sandbox=on but no backend available. %s\n",
+                "xibe: --sandbox=on but no backend available. %s\n",
                 tools::util::sandbox::describe_state().c_str());
             return 2;
         }
@@ -1689,7 +1690,7 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
                  && tools::util::sandbox::detected_backend()
                         == tools::util::sandbox::Backend::Claybin)) {
             std::fprintf(stderr,
-                "agentty run: --no-network needs the claybin sandbox, which isn't active (%s)\n",
+                "xibe run: --no-network needs the claybin sandbox, which isn't active (%s)\n",
                 tools::util::sandbox::describe_state().c_str());
             return 2;
         }
@@ -1712,7 +1713,7 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
                 }
             if (!net_strong) {
                 std::fprintf(stderr,
-                    "agentty run: --no-network can't be enforced on this host "
+                    "xibe run: --no-network can't be enforced on this host "
                     "(network isolation: %s). Network namespaces are "
                     "unavailable -- often unprivileged user namespaces are "
                     "disabled (sysctl kernel.apparmor_restrict_unprivileged_userns).\n",
@@ -1747,7 +1748,7 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
         // terminal state to restore. Safe here, before the TUI exists.
         //
         // On stderr via render_to_string so it cannot be mistaken for tool
-        // output on stdout, which `agentty run` callers parse.
+        // output on stdout, which `xibe run` callers parse.
         if (mode == tools::util::sandbox::Mode::Off) {
             const auto warn = ui::status_warn;
             auto banner = maya::report::banner(
@@ -1758,12 +1759,12 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
                                      "credentials.",
                                      ui::fg_bold(warn)),
                  maya::report::blank(),
-                 maya::report::words("Re-enable by starting agentty without  --sandbox off  "
+                 maya::report::words("Re-enable by starting xibe without  --sandbox off  "
                                      "(the Settings pane can't turn it back on).",
                                      ui::fg_dim(ui::muted))},
                 warn);
             // render_to_string_ansi, not maya::print: print() writes to
-            // STDOUT, and `agentty run` callers parse stdout. A banner there
+            // STDOUT, and `xibe run` callers parse stdout. A banner there
             // would corrupt the one stream a script reads.
             //
             // Colour only when it is wanted: the ansi variant ALWAYS emits
@@ -1811,7 +1812,7 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
         } else {
             // When a wall is up, say how to take it down: people who hit it
             // shouldn't have to dig for the switch.
-            std::fprintf(stderr, "agentty: %s%s\n",
+            std::fprintf(stderr, "xibe: %s%s\n",
                          tools::util::sandbox::describe_state().c_str(),
                          tools::util::sandbox::is_active()
                              ? " \xc2\xb7 turn it off entirely with --sandbox off" : "");
@@ -1825,7 +1826,7 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
         // have.
         if (!tools::util::sandbox::config_enforceable()) {
             std::fprintf(stderr,
-                "agentty: a saved sandbox policy exists but the active backend "
+                "xibe: a saved sandbox policy exists but the active backend "
                 "cannot enforce it — only claybin can. Pass "
                 "--sandbox-backend claybin to apply it.\n");
         }
@@ -1839,7 +1840,7 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
     std::string provider_spec = args.cli_provider;
     startup::mark("sandbox + rest");
     if (provider_spec.empty()) {
-        auto s = persistence::load_settings(::agentty::IoAccess::grant());
+        auto s = persistence::load_settings(::xibe::IoAccess::grant());
         provider_spec = s.provider;          // empty → anthropic
     } else if (args.subcommand != "acp") {
         // Canonicalise BEFORE the spec becomes a settings key: two spellings
@@ -1861,7 +1862,7 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
         if (!interactive) {
             // Headless: this process runs on the spec, nothing is saved.
         } else if (is_preset) {
-            auto s = persistence::load_settings(::agentty::IoAccess::grant());
+            auto s = persistence::load_settings(::xibe::IoAccess::grant());
             s.provider = provider_spec;
             if (args.cli_model.empty()) {
                 if (auto it = s.provider_models.find(provider_spec);
@@ -1872,20 +1873,20 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
                 // provider's recall so a later bare relaunch restores it.
                 s.provider_models[provider_spec] = args.cli_model;
             }
-            persistence::save_settings(::agentty::IoAccess::grant(), cap, s);
+            persistence::save_settings(::xibe::IoAccess::grant(), cap, s);
         } else {
             // Register for persist-on-success: the ModelsLoaded reducer
             // writes settings the moment this host answers a non-empty
             // model fetch. The -m recall (if any) is filed with it.
-            provider::set_unproven_spec(::agentty::IoAccess::grant(), provider_spec, args.cli_model);
+            provider::set_unproven_spec(::xibe::IoAccess::grant(), provider_spec, args.cli_model);
         }
     }
     // Session-scoped --auth-header override; must be installed BEFORE
     // parse_selection so the initial Selection (and every live-switch
     // rebuild) stamps it onto the OpenAI-family Endpoint.
-    provider::set_custom_auth_header(::agentty::IoAccess::grant(), args.cli_auth_header);
+    provider::set_custom_auth_header(::xibe::IoAccess::grant(), args.cli_auth_header);
     auto selection = provider::parse_selection(provider_spec);
-    provider::select(::agentty::IoAccess::grant(), selection);
+    provider::select(::xibe::IoAccess::grant(), selection);
     startup::mark("provider selected");
 
     // What hosts taught us in past sessions (fields they 400'd, effort sets,
@@ -1943,7 +1944,7 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
     auto copilot_provider =
         std::make_shared<provider::copilot::CopilotProvider>();
     auto kimi_provider = std::make_shared<provider::kimi::KimiProvider>();
-    io::FsStore                            store{::agentty::IoAccess::grant()};
+    io::FsStore                            store{::xibe::IoAccess::grant()};
     startup::mark("providers built");
 
     // The seam: a single std::function the runtime calls. It dispatches on
@@ -2099,14 +2100,14 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
     // provider::active() at call time), so subagents work on Anthropic,
     // OpenAI-compat, and Ollama alike — not just the Anthropic transport.
     {
-        auto sa_settings = persistence::load_settings(::agentty::IoAccess::grant());
+        auto sa_settings = persistence::load_settings(::xibe::IoAccess::grant());
         std::string sa_model =
             !args.cli_model.empty()       ? args.cli_model
           : !sa_settings.model_id.empty() ? sa_settings.model_id.value
           :                                 std::string{"claude-opus-4-5"};
         // Smart Mode config, resolved the same way init() does. The TUI
         // re-pushes this from init() once the Model exists (and again on any
-        // overlay edit / catalog load), but `agentty run` and `agentty acp`
+        // overlay edit / catalog load), but `xibe run` and `xibe acp`
         // never build a Model — without this they delegated with a
         // default-constructed RoleConfig, i.e. Smart Mode silently off and
         // every pinned role slot ignored. Headless runs are exactly where
@@ -2117,7 +2118,7 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
         // second hand-written copy of the slot mapping, which is precisely how
         // the two drifted.
         smart::RoleConfig sa_smart = sa_settings.smart;
-        const auto sa_env = settings::registry::read_env(::agentty::IoAccess::grant());
+        const auto sa_env = settings::registry::read_env(::xibe::IoAccess::grant());
         if (sa_env.smart_enabled) sa_smart.enabled = *sa_env.smart_enabled;
         settings::registry::apply_env(sa_smart, sa_env);
         // An explicit --model is a contract, not a hint: every role runs on
@@ -2129,8 +2130,8 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
         // The model CATALOG, for the same reason and with the same history.
         //
         // The TUI pushes this from init() and again on every catalog load
-        // (set_candidates in init.cpp / models.cpp), but `agentty run` and
-        // `agentty acp` never build a Model — so they ran with an EMPTY
+        // (set_candidates in init.cpp / models.cpp), but `xibe run` and
+        // `xibe acp` never build a Model — so they ran with an EMPTY
         // candidate list, and everything that reads it silently degraded:
         //
         //   • context_window resolved to 0 on every headless turn, so the
@@ -2155,8 +2156,8 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
         // bundled floor and ModelsLoaded pushes the live catalog the moment
         // it lands, both through set_candidates — so fetching here too would
         // put a synchronous network round trip in front of the first frame
-        // to produce a list that is about to be replaced. `agentty run` and
-        // `agentty acp` have no such refresh, which is exactly why they need
+        // to produce a list that is about to be replaced. `xibe run` and
+        // `xibe acp` have no such refresh, which is exactly why they need
         // it now.
         std::vector<ModelInfo> sa_candidates;
         const bool headless = args.subcommand == "run"
@@ -2164,20 +2165,20 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
                            || args.subcommand == "mcp-serve";
         if (headless) {
             // No Model to publish the web_search policy: load it from settings.
-            tools::web_search_policy::seed(::agentty::IoAccess::grant());
+            tools::web_search_policy::seed(::xibe::IoAccess::grant());
             // Same for MCP tool loading (#98).
-            tools::tool_loading::seed(::agentty::IoAccess::grant());
+            tools::tool_loading::seed(::xibe::IoAccess::grant());
             // Same for the skill catalog cap (Settings → Skills): no Model to
             // publish it, so read it from settings once. Already seeded above
             // for every subcommand; this is the belt-and-braces call the
             // plan names, and seed_cap's guard makes it a no-op.
-            tools::skills::seed_cap(::agentty::IoAccess::grant());
+            tools::skills::seed_cap(::xibe::IoAccess::grant());
             // Falls back to the provider's static seed when auth is empty or
             // the network is unreachable, so an offline run still gets a
             // floor. Wrapped anyway: a catalog fetch must never be the thing
             // that stops a headless run from starting.
             try {
-                sa_candidates = provider::list_models_for(::agentty::IoAccess::grant(), cap,
+                sa_candidates = provider::list_models_for(::xibe::IoAccess::grant(), cap,
                                                           provider::active(), provider_auth);
             } catch (...) { /* fall through to the bundled floor below */ }
         }
@@ -2204,9 +2205,9 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
         // never entitled to. The extended window is opt-in per turn, not a
         // property of the id.
         const auto seed_windows = [](const std::vector<ModelInfo>& rows) {
-            agentty::CatalogBatch batch;   // one publish, not one per model
+            xibe::CatalogBatch batch;   // one publish, not one per model
             for (const auto& mi : rows) {
-                if (mi.id.value != agentty::wire_model_id(mi.id.value)) continue;
+                if (mi.id.value != xibe::wire_model_id(mi.id.value)) continue;
                 batch.set_context_window(mi.id.value, mi.context_window);
             }
             batch.commit();
@@ -2224,7 +2225,7 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
             .smart = std::move(sa_smart)});
     }
 
-    // ── MCP server mode: serve agentty's native tools over MCP (stdio) ──
+    // ── MCP server mode: serve xibe's native tools over MCP (stdio) ──
     // No maya, no terminal UI. An external MCP client (Claude Desktop, an
     // IDE, another agent) drives tools/list + tools/call over stdin/stdout;
     // diagnostics go to stderr. Reuses the provider/subagent/sandbox seams
@@ -2232,17 +2233,17 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
     // as they do in the TUI (filesystem tools stay sandboxed to --workspace).
     startup::mark("subagent + tools wired");
     if (args.subcommand == "mcp-serve") {
-        provider::prewarm_active_provider(::agentty::IoAccess::grant());   // `task`/web tools reuse the warm session
+        provider::prewarm_active_provider(::xibe::IoAccess::grant());   // `task`/web tools reuse the warm session
         int rc = mcp::serve_stdio(cap);
-        persistence::flush_pending_saves(::agentty::IoAccess::grant(), cap);
+        persistence::flush_pending_saves(::xibe::IoAccess::grant(), cap);
         return rc;
     }
 
-    // ── Headless one-shot: `agentty run "prompt"` ───────────────────
+    // ── Headless one-shot: `xibe run "prompt"` ───────────────────
     // No maya, no terminal UI. Runs the prompt through the SAME agent loop
     // the `task` tool uses — full toolset, sandbox, doom-loop breaker,
     // bounded turns — and prints the final report to stdout. Perfect for
-    // scripting/CI: `git diff | agentty run "review this change"`.
+    // scripting/CI: `git diff | xibe run "review this change"`.
     if (args.subcommand == "run") {
         // Reject a typo'd role BEFORE reading stdin or talking to a
         // provider. resolve_agent_type() falls back to `general` on
@@ -2252,7 +2253,7 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
         // user got the wrong agent with no signal at all.
         if (!args.cli_run_agent.empty()
             && !tools::is_known_agent_type(args.cli_run_agent)) {
-            std::fprintf(stderr, "agentty run: unknown --agent '%s'\n  known: %s\n",
+            std::fprintf(stderr, "xibe run: unknown --agent '%s'\n  known: %s\n",
                          args.cli_run_agent.c_str(),
                          tools::known_agent_types().c_str());
             return 2;
@@ -2265,11 +2266,11 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
         ro.read_only  = args.cli_run_read_only;
         ro.no_network = args.cli_run_no_network;
         ro.save       = args.cli_run_save;
-        if (const char* ev = std::getenv("AGENTTY_EVENTS"); ev && std::string_view{ev} == "jsonl")
+        if (const char* ev = std::getenv("XIBE_EVENTS"); ev && std::string_view{ev} == "jsonl")
             ro.events = true;
         if (!args.cli_run_effort.empty()) {
             if (!run_cli::valid_effort(args.cli_run_effort)) {
-                std::fprintf(stderr, "agentty run: --effort wants off, low, medium, high, xhigh, max or auto, got '%s'\n",
+                std::fprintf(stderr, "xibe run: --effort wants off, low, medium, high, xhigh, max or auto, got '%s'\n",
                              args.cli_run_effort.c_str());
                 return 2;
             }
@@ -2277,7 +2278,7 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
         }
         if (!args.cli_run_resume.empty()) {
             if (!run_cli::valid_resume(args.cli_run_resume)) {
-                std::fprintf(stderr, "agentty run: --resume wants a thread id (16 hex digits) or 'last', got '%s'\n",
+                std::fprintf(stderr, "xibe run: --resume wants a thread id (16 hex digits) or 'last', got '%s'\n",
                              args.cli_run_resume.c_str());
                 return 2;
             }
@@ -2286,7 +2287,7 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
         if (!args.cli_run_max_turns.empty()) {
             const auto n = run_cli::parse_count(args.cli_run_max_turns);
             if (!n) {
-                std::fprintf(stderr, "agentty run: --max-turns wants a number from 1 to 500, got '%s'\n",
+                std::fprintf(stderr, "xibe run: --max-turns wants a number from 1 to 500, got '%s'\n",
                              args.cli_run_max_turns.c_str());
                 return 2;
             }
@@ -2295,7 +2296,7 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
         if (!args.cli_run_timeout.empty()) {
             const auto t = run_cli::parse_duration(args.cli_run_timeout);
             if (!t) {
-                std::fprintf(stderr, "agentty run: --timeout wants a duration like 90, 90s, 5m or 1h, got '%s'\n",
+                std::fprintf(stderr, "xibe run: --timeout wants a duration like 90, 90s, 5m or 1h, got '%s'\n",
                              args.cli_run_timeout.c_str());
                 return 2;
             }
@@ -2303,14 +2304,14 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
         }
         std::string prompt = args.cli_run_prompt;
         // `-` asks for stdin explicitly; so does giving no positional at all.
-        // An EXPLICIT empty prompt (`agentty run ""`) does not: the scan
+        // An EXPLICIT empty prompt (`xibe run ""`) does not: the scan
         // claimed it, so the user did supply one, it just happens to be empty.
         // Without this distinction `run ""` fell into the non-tty branch below
         // and hung.
         const bool want_stdin =
             prompt == "-" || (prompt.empty() && !args.cli_run_prompt_claimed);
         std::string piped;
-        // Attach piped stdin when it exists. The idiom is `git diff | agentty
+        // Attach piped stdin when it exists. The idiom is `git diff | xibe
         // run "review"` — the diff bytes become context after the prompt — so
         // this must trigger on any non-tty stdin that has data.
         //
@@ -2321,14 +2322,14 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
         // shape and timed out ctest at 60 s, cascading 15 later tests into
         // Not Run — every earlier case in that test appended `--help` (exits
         // before touching stdin) or piped through `head` (closes early), so
-        // the ONE bare invocation (`agentty run ""`) was the trip.
+        // the ONE bare invocation (`xibe run ""`) was the trip.
         //
         // poll() with a zero timeout answers "is there data or EOF now?"
         // without reading. Empty and open → skip; bytes ready or writer closed
         // → drain (a closed pipe returns POLLHUP and cin hits EOF at once,
         // matching the interactive case where a shell hands us a tty and
         // there is nothing to drain). want_stdin bypasses the peek so
-        // `agentty run -` still waits, which is its whole point.
+        // `xibe run -` still waits, which is its whole point.
         //
         // Windows has no poll(); keep the old permissive behaviour there
         // (drain any non-tty). No easy WaitForSingleObject dance reliably
@@ -2353,7 +2354,7 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
             prompt = std::move(piped);
             piped.clear();
         }
-        // Trim: `echo "" | agentty run` pipes a lone newline — that is
+        // Trim: `echo "" | xibe run` pipes a lone newline — that is
         // NOT a prompt, and an accidental empty run bills a real API call.
         while (!prompt.empty() && (prompt.back() == '\n' || prompt.back() == '\r'
                                    || prompt.back() == ' ' || prompt.back() == '\t'))
@@ -2370,10 +2371,10 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
         }
         if (prompt.empty()) {
             std::fprintf(stderr,
-                "agentty run: no prompt (pass one, or pipe stdin)\n");
+                "xibe run: no prompt (pass one, or pipe stdin)\n");
             return 2;
         }
-        // Slash names work here too: `agentty run "/review src/x.cpp"`, a
+        // Slash names work here too: `xibe run "/review src/x.cpp"`, a
         // skill, or an MCP prompt, resolved the same way as the TUI and ACP.
         if (prompt.starts_with('/')) {
             const Io io = IoAccess::grant();
@@ -2381,17 +2382,17 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
                 // A prompt missing a required argument is a usage mistake:
                 // say so and stop, like any other bad command line.
                 if (expanded->usage) {
-                    std::fprintf(stderr, "agentty run: %s\n", expanded->text.c_str());
+                    std::fprintf(stderr, "xibe run: %s\n", expanded->text.c_str());
                     return 2;
                 }
                 prompt = std::move(expanded->text);
             }
         }
 
-        provider::prewarm_active_provider(::agentty::IoAccess::grant());
+        provider::prewarm_active_provider(::xibe::IoAccess::grant());
         ro.prompt = std::move(prompt);
         const int code = run_cli::run(cap, ro);
-        persistence::flush_pending_saves(::agentty::IoAccess::grant(), cap);
+        persistence::flush_pending_saves(::xibe::IoAccess::grant(), cap);
         return code;
     }
 
@@ -2400,7 +2401,7 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
     // JSON-RPC; all diagnostics go to stderr so the protocol channel stays
     // clean. Reuses the same provider/tools/sandbox wired above.
     if (args.subcommand == "acp") {
-        auto settings = persistence::load_settings(::agentty::IoAccess::grant());
+        auto settings = persistence::load_settings(::xibe::IoAccess::grant());
         // -m wins for this subprocess WITHOUT persisting to settings (an ACP
         // agent shouldn't clobber the TUI's saved model). Otherwise fall back
         // to the saved model, then the built-in default.
@@ -2413,7 +2414,7 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
         // reuses the SSL session + connection cache instead of paying the
         // ~150–300 ms handshake. Uniform for Anthropic and ChatGPT/Codex
         // alike. The TUI does the same before launching maya.
-        provider::prewarm_active_provider(::agentty::IoAccess::grant());
+        provider::prewarm_active_provider(::xibe::IoAccess::grant());
 
         // Permission profile gates which tools trigger a Zed approval prompt.
         // Default Ask: prompt for write/exec/net, auto-run reads. `minimal`
@@ -2425,7 +2426,7 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
                                                 profile = Profile::Ask;
         else {
             std::fprintf(stderr,
-                "agentty: --profile must be write, ask, or minimal (got '%s')\n",
+                "xibe: --profile must be write, ask, or minimal (got '%s')\n",
                 args.cli_profile.c_str());
             return 2;
         }
@@ -2439,30 +2440,30 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
         _setmode(_fileno(stdin),  _O_BINARY);
         _setmode(_fileno(stdout), _O_BINARY);
 #endif
-        auto server = maya::co_owned<agentty::acp::AgentServer>::make(
-            agentty::rpc::fd_channel(0, 1),
+        auto server = maya::co_owned<xibe::acp::AgentServer>::make(
+            xibe::rpc::fd_channel(0, 1),
             [stream_fn](const maya::unlocked& c, provider::Request r, provider::EventSink s) {
                 (void)stream_fn(c, std::move(r), std::move(s));
             },
             provider_auth,
             std::move(model_id),
             profile,
-            agentty::acp::AgentServer::Extras{
+            xibe::acp::AgentServer::Extras{
                 // Lets a session pick a model on any signed-in provider, not
                 // just the active one (Zed's model dropdown lists them all).
                 .stream_to = [stream_to_fn](const maya::unlocked& c, const std::string& pid,
                                             provider::Request r, provider::EventSink s) {
                     (void)stream_to_fn(c, pid, std::move(r), std::move(s));
                 },
-                // After the editor runs `agentty login` for us, `authenticate`
+                // After the editor runs `xibe login` for us, `authenticate`
                 // re-reads the store with this.
                 .reauth = [provider_spec] {
                     return provider::credentials::resolve(IoAccess::grant(), provider_spec);
                 }});
-        std::fprintf(stderr, "agentty: ACP agent ready on stdio (profile=%s)\n",
+        std::fprintf(stderr, "xibe: ACP agent ready on stdio (profile=%s)\n",
                      std::string(to_string(profile)).c_str());
         int rc = server->serve(cap);
-        persistence::flush_pending_saves(::agentty::IoAccess::grant(), cap);
+        persistence::flush_pending_saves(::xibe::IoAccess::grant(), cap);
         return rc;
     }
 
@@ -2471,17 +2472,17 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
     // + connection cache, skipping ~150–300 ms of first-byte handshake.
     // Uniform: whether the user launched on Claude or ChatGPT/Codex, the
     // active backend gets the head start — no provider is privileged.
-    provider::prewarm_active_provider(::agentty::IoAccess::grant());
+    provider::prewarm_active_provider(::xibe::IoAccess::grant());
     startup::mark("prewarm queued");
 
     // ── Keep diagnostics OFF the rendered terminal ──────────────────────
-    // agentty's TUI runs in INLINE mode (not the alt-screen), so anything
+    // xibe's TUI runs in INLINE mode (not the alt-screen), so anything
     // written to stderr lands directly in the viewport/scrollback and
     // corrupts maya's render — e.g. an MCP server that fails to spawn used
     // to smear "mcp::cap: exec … failed" across the frame and trip the
     // scrollback gate. Redirect stderr to a per-session log so every
     // subsystem's diagnostics (MCP, providers, sandbox) are preserved but
-    // never touch the screen. Opt out with AGENTTY_NO_STDERR_REDIRECT=1
+    // never touch the screen. Opt out with XIBE_NO_STDERR_REDIRECT=1
     // (e.g. when debugging startup). ACP / mcp-serve / run keep stderr as
     // their diagnostic channel and are handled above, before this point.
     //
@@ -2498,10 +2499,10 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
     const int real_stderr = ::dup(fileno(stderr));
 #endif
     if (!running_under_wine()) {
-        if (const char* off = std::getenv("AGENTTY_NO_STDERR_REDIRECT");
+        if (const char* off = std::getenv("XIBE_NO_STDERR_REDIRECT");
             !(off && off[0] && off[0] != '0')) {
             std::error_code lec;
-            std::filesystem::path logdir = util::user_logs_dir();   // ~/.agentty/logs
+            std::filesystem::path logdir = util::user_logs_dir();   // ~/.xibe/logs
             std::filesystem::create_directories(logdir, lec);
             std::filesystem::path logpath = logdir / "stderr.log";
             // Append so a crash's trailing output survives across sessions;
@@ -2515,29 +2516,29 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
                 // UCRT does not, and only the MSVC release build links that CRT --
                 // which is why a MinGW/clang64 build of the same source survived.
                 std::setvbuf(stderr, nullptr, _IOLBF, BUFSIZ);   // line-buffered
-                std::fprintf(stderr, "\n=== agentty session %ld ===\n",
-                             static_cast<long>(agentty_pid()));
+                std::fprintf(stderr, "\n=== xibe session %ld ===\n",
+                             static_cast<long>(xibe_pid()));
             }
         }
     }
 
     // fps = 0 → pure event-driven: maya only renders on Msg / input / timer.
     // The spinner-tick subscription (gated on stream.active) supplies frames
-    // while streaming; idle agentty costs zero CPU.
+    // while streaming; idle xibe costs zero CPU.
     //
     // Grid backend: when hosted by a cooperating editor that paints cells
-    // natively (AGENTTY_HOST=emacs — the agentty-mode Emacs render module —
-    // or AGENTTY_HOST=vscode — the agentty-vscode webview grid renderer),
+    // natively (XIBE_HOST=emacs — the xibe-mode Emacs render module —
+    // or XIBE_HOST=vscode — the xibe-vscode webview grid renderer),
     // emit binary grid frames instead of ANSI, skipping the terminal-emulator
     // ANSI encode/reparse round trip.  Any other host falls back to ANSI.
     maya::RenderBackend backend = maya::RenderBackend::Ansi;
-    if (const char* host = std::getenv("AGENTTY_HOST")) {
+    if (const char* host = std::getenv("XIBE_HOST")) {
         const std::string_view h{host};
         if (h == "emacs" || h == "vscode") {
-            // Opt-out: AGENTTY_GRID=0 (or the legacy AGENTTY_EMACS_GRID=0)
+            // Opt-out: XIBE_GRID=0 (or the legacy XIBE_EMACS_GRID=0)
             // keeps the plain-ANSI path.
-            const char* g  = std::getenv("AGENTTY_GRID");
-            const char* ge = std::getenv("AGENTTY_EMACS_GRID");
+            const char* g  = std::getenv("XIBE_GRID");
+            const char* ge = std::getenv("XIBE_EMACS_GRID");
             const bool off = (g && g[0] == '0') || (ge && ge[0] == '0');
             if (!off)
                 backend = maya::RenderBackend::Grid;
@@ -2583,9 +2584,9 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
         });
     }
 
-    // Run on agentty's host: maya's terminal_host plus agentty's own
+    // Run on xibe's host: maya's terminal_host plus xibe's own
     // effects (runtime/app/host.hpp). maya::run opens the terminal, installs
-    // maya's executor and runs the program on jaal; agentty never calls jaal.
+    // maya's executor and runs the program on jaal; xibe never calls jaal.
     {
         const std::string title = window_title();
         maya::Options cfg{.title = title, .fps = 0,
@@ -2593,17 +2594,17 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
         startup::mark("maya::run");
         // The launch environment, read here once and handed to init() as the
         // program's Flags (jaal: the data a run starts with is passed in).
-        app::LaunchFlags flags{app::read_launch_env(::agentty::IoAccess::grant())};
+        app::LaunchFlags flags{app::read_launch_env(::xibe::IoAccess::grant())};
         // Kernel options: the fold budget and where a slow fold is reported
-        // (agentty.log, not the stderr redirect) -- app::run_options().
-        if (const int rc = maya::run<app::AgenttyApp, app::Host>(
+        // (xibe.log, not the stderr redirect) -- app::run_options().
+        if (const int rc = maya::run<app::XibeApp, app::Host>(
                 cfg, app::run_options(), std::move(flags));
             rc == 70) {
             // Couldn't take the terminal (or a fault stopped the program).
             // The why went to stderr.log; say so where the user is looking.
             if (real_stderr >= 0) {
                 const std::string msg =
-                    "agentty: couldn't start the terminal UI (exit 70). "
+                    "xibe: couldn't start the terminal UI (exit 70). "
                     "Is stdin/stdout a terminal? Details: "
                     + (util::user_logs_dir() / "stderr.log").string() + "\n";
 #if MAYA_OS_WINDOWS
@@ -2647,7 +2648,7 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
     // Drain the async persistence queue. The Quit reducer arm enqueues
     // a final save_thread() right before maya returns; this blocks
     // until that (and any earlier-still-queued) write lands on disk.
-    persistence::flush_pending_saves(::agentty::IoAccess::grant(), cap);
+    persistence::flush_pending_saves(::xibe::IoAccess::grant(), cap);
     // Tear down any cached external ACP agent subprocesses (bounded even for a
     // wedged agent via ExternalAcpBackend's teardown watchdog).
     provider::release_acp_agents(cap);
@@ -2669,8 +2670,10 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
 // capability from here, from a job/task entry, or from a lock body.
 // (lint: cap_roots lists this file.)
 int main(int argc, char** argv) {
-    agentty::startup::mark("main");
-    agentty::tune_allocator();
+    // Before anything reads the environment: $AGENTTY_X still means $XIBE_X.
+    xibe::util::adopt_legacy_env();
+    xibe::startup::mark("main");
+    xibe::tune_allocator();
     const int rc = maya::thread_root(
         [&](const maya::unlocked& cap) { return run_main(argc, argv, cap); });
     // run_main's teardown is done. If a bounded shutdown gave up on a thread

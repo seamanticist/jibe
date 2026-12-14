@@ -5,14 +5,14 @@
 // pass-through, and the single-tier no-regression guarantee.
 #include "agtest.hpp"
 
-#include "agentty/domain/smart_mode.hpp"
-#include "agentty/domain/catalog.hpp"   // ModelCapabilities
+#include "xibe/domain/smart_mode.hpp"
+#include "xibe/domain/catalog.hpp"   // ModelCapabilities
 
-namespace sm = agentty::smart;
-using agentty::Effort;
-using agentty::ModelInfo;
-using agentty::ModelId;
-using agentty::ModelCapabilities;
+namespace sm = xibe::smart;
+using xibe::Effort;
+using xibe::ModelInfo;
+using xibe::ModelId;
+using xibe::ModelCapabilities;
 
 static ModelInfo mi(const char* id, int ctx = 200000) {
     ModelInfo m;
@@ -112,7 +112,7 @@ TEST_CASE("smart_mode") {
         sm::RoleConfig cfg;
         // The three layers are now the master switch — there are no per-layer
         // flags to clear. A user cannot run Smart Mode with orchestration off;
-        // only the AGENTTY_SMART_NO_* developer escape hatches can do that,
+        // only the XIBE_SMART_NO_* developer escape hatches can do that,
         // and they are env-only by design.
         CHECK(!cfg.internal_routing() && !cfg.orchestration() && !cfg.subagent_routing(),
               "layers: disabled master → all layers inactive");
@@ -240,7 +240,7 @@ TEST_CASE("smart_mode") {
               "cue: long turns carry their own signal");
     }
 
-    // ── AGENTTY_SMART_MODE session pin ────────────────────────
+    // ── XIBE_SMART_MODE session pin ────────────────────────
     // Parsing only: the domain no longer reads the environment.
     // settings::registry::read_env calls this with getenv's answer.
     {
@@ -365,10 +365,10 @@ TEST_CASE("smart_mode") {
         const auto claude4 = ModelCapabilities::from_id("claude-sonnet-4-20250514");
 
         // Premises. If these stop holding the rest of the case is vacuous.
-        REQUIRE(agentty::effort_set_of(gpt) & agentty::effort_bit(Effort::Minimal));
-        REQUIRE(agentty::effort_set_of(o3) & agentty::effort_bit(Effort::Low));
-        REQUIRE(!(agentty::effort_set_of(o3) & agentty::effort_bit(Effort::Minimal)));
-        REQUIRE(agentty::effort_set_of(claude4) == 0);
+        REQUIRE(xibe::effort_set_of(gpt) & xibe::effort_bit(Effort::Minimal));
+        REQUIRE(xibe::effort_set_of(o3) & xibe::effort_bit(Effort::Low));
+        REQUIRE(!(xibe::effort_set_of(o3) & xibe::effort_bit(Effort::Minimal)));
+        REQUIRE(xibe::effort_set_of(claude4) == 0);
 
         // (a) A Standard turn is a NO-OP on effort, at every rung including
         //     the bottom one. This is the bug in its purest form, and it must
@@ -448,7 +448,7 @@ TEST_CASE("smart_mode") {
                 for (const auto& caps : {gpt, o3, claude4}) {
                     const Effort got = sm::detail::effort_step(base, n, caps);
                     CHECK((got == Effort::None
-                           || (agentty::effort_set_of(caps) & agentty::effort_bit(got))),
+                           || (xibe::effort_set_of(caps) & xibe::effort_bit(got))),
                           "a step never lands on a rung the model lacks");
                 }
 
@@ -470,18 +470,18 @@ TEST_CASE("smart_mode") {
 // Implementation and Utility never, ZERO `task` calls (the only other way to
 // reach them) — while 142 of those turns (25%) were scored trivial/simple.
 TEST_CASE("smart_mode: a pinned --model wins every role") {
-    // #70: `agentty run --model X` bound the main turn and nothing else.
+    // #70: `xibe run --model X` bound the main turn and nothing else.
     // Compaction and read-only subagents still asked the tier router, so a
     // harness got billed for a model it never named -- and the reporter's
-    // spend limit was what caught it, not any output agentty produced.
+    // spend limit was what caught it, not any output xibe produced.
     //
     // Smart Mode answers "optimise cost for me" (a preference). The pin
     // answers "is --model binding" (a contract). They were one switch, which
     // is why turning Smart Mode OFF did not stop routing: it fell through to
     // the tier router instead.
-    std::vector<agentty::ModelInfo> catalog;
-    catalog.push_back({.id = agentty::ModelId{"claude-opus-4-5"}});
-    catalog.push_back({.id = agentty::ModelId{"claude-haiku-4-5"}});
+    std::vector<xibe::ModelInfo> catalog;
+    catalog.push_back({.id = xibe::ModelId{"claude-opus-4-5"}});
+    catalog.push_back({.id = xibe::ModelId{"claude-haiku-4-5"}});
 
     const std::string parent = "claude-opus-4-5";
 
@@ -501,10 +501,10 @@ TEST_CASE("smart_mode: a pinned --model wins every role") {
         CHECK_MESSAGE(sm::utility_model(parent, catalog, cfg) == parent,
                       "compaction honours the pin");
         CHECK_MESSAGE(sm::role_model(parent, catalog, cfg,
-                                     agentty::ModelCapabilities::Tier::Mid) == parent,
+                                     xibe::ModelCapabilities::Tier::Mid) == parent,
                       "read-only subagents honour the pin");
         CHECK_MESSAGE(sm::role_model(parent, catalog, cfg,
-                                     agentty::ModelCapabilities::Tier::Cheap) == parent,
+                                     xibe::ModelCapabilities::Tier::Cheap) == parent,
                       "the cheapest floor honours it too");
     }
 
@@ -575,22 +575,22 @@ TEST_CASE("smart_mode: a pinned --model wins every role") {
     // A single-model account is unaffected either way -- the router never
     // routes UP, so there is nothing to pin against.
     {
-        std::vector<agentty::ModelInfo> only;
-        only.push_back({.id = agentty::ModelId{"claude-opus-4-5"}});
+        std::vector<xibe::ModelInfo> only;
+        only.push_back({.id = xibe::ModelId{"claude-opus-4-5"}});
         sm::RoleConfig cfg;
         CHECK(sm::utility_model(parent, only, cfg) == parent);
         cfg.pinned_model = true;
         CHECK(sm::utility_model(parent, only, cfg) == parent);
     }
 
-    // AGENTTY_SMART_NO_INTERNAL is documented as "compaction/titles stay on
+    // XIBE_SMART_NO_INTERNAL is documented as "compaction/titles stay on
     // the main model". It used to gate only the Smart Mode slot, leaving the
     // tier fallback running -- so the promise was false and the reporter had
     // set it expecting exactly this.
     {
         sm::RoleConfig cfg;
         cfg.enabled = true;
-        cfg.no_internal = true;   // what AGENTTY_SMART_NO_INTERNAL=1 sets
+        cfg.no_internal = true;   // what XIBE_SMART_NO_INTERNAL=1 sets
         CHECK_MESSAGE(sm::utility_model(parent, catalog, cfg) == parent,
                       "NO_INTERNAL keeps utility turns on the main model");
         cfg.no_internal = false;

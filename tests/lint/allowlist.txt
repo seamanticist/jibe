@@ -6,9 +6,9 @@
 # jaal's tests/lint/banlist.cmake for the check itself.
 #
 # WHY THIS FILE EXISTS. jaal runs that check over its OWN tree, which says
-# nothing about a consumer: agentty could spawn a bare thread beside the
+# nothing about a consumer: xibe could spawn a bare thread beside the
 # loop, park reducer state in a thread_local, or forge a Sink, and jaal
-# would never notice. Pointing the same check at agentty is what closes it.
+# would never notice. Pointing the same check at xibe is what closes it.
 #
 # ── Lock-order capability roots (cap_mint) ───────────────────────────────────
 # jaal makes lock order a type (jaal core/capability.hpp): taking a lock needs
@@ -17,14 +17,14 @@
 # scope bodies), inside lock bodies, and nowhere else -- EXCEPT the roots
 # listed with `cap_mint` below, each a place a thread starts holding nothing
 # but whose signature a library or the language fixes. Each is a claim a
-# human checked: no agentty lock can be held when control reaches it.
+# human checked: no xibe lock can be held when control reaches it.
 # Adding one is a review.
 #
 # main(): the process root; run_main threads `cap` everywhere below it.
 runtime/main.cpp: cap_mint
 # The ACP server: the URL-elicitation-complete callback (MCP transport
 # thread), tool progress / update sinks and the elicit relay (tool worker
-# thread) -- all reached from threads that hold no agentty lock.
+# thread) -- all reached from threads that hold no xibe lock.
 acp/server.cpp: cap_mint
 # rpc::Peer's destructor joins its tasks. Peer is joins_on_destroy, so no
 # guarded can own one and it is never destroyed inside a lock body.
@@ -62,7 +62,7 @@ tool/util/sandbox_netproxy.cpp: atomic
 # "convention". Everything on this list is Level B. A file here has been
 # READ and judged correct; nothing stops the next edit to it from adding a
 # second lock and an inversion. jaal's guarded<T> would make that Level A
-# (a second lock cannot be named inside with()/read()), and agentty uses it
+# (a second lock cannot be named inside with()/read()), and xibe uses it
 # in zero places — 44 files hold a raw std::mutex instead.
 #
 # That is a deliberate position, not an oversight: most of these locks guard
@@ -239,7 +239,7 @@ runtime/run_cli.cpp: atomic
 # Also cap_mint for ~AsyncWriter: a static destructor stops the drain worker
 # if no exit path flushed it (otherwise the worker waits forever and
 # ~WorkerGroup joins it). Runs on the exiting thread after main; nothing in
-# the file calls exit() from a lock body, so no agentty lock is held there.
+# the file calls exit() from a lock body, so no xibe lock is held there.
 io/persistence.cpp: atomic cap_mint
 # codex_oauth: the login listener's wake fds + in-flight count, touched by
 # the cancel callback on whichever thread requests the stop.

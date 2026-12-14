@@ -2,7 +2,7 @@
 
 Bug reports, fixes and well-scoped features are welcome.
 
-- **Bugs:** open an issue with `agentty --version`, your OS, and for screen
+- **Bugs:** open an issue with `xibe --version`, your OS, and for screen
   bugs your terminal and `$TERM`.
 - **Questions:** use [Discussions](https://github.com/agentty-org/agentty/discussions)
   or the [Discord](https://discord.gg/ZEM3CTAJH7).
@@ -14,5 +14,5 @@ Bug reports, fixes and well-scoped features are welcome.
   submodule commits can be merged first.
 
 Code conventions, building and the release flow are on
-https://agentty.org/contributing. By taking part you agree to the
+https://xibe.ai/contributing. By taking part you agree to the
 [Code of Conduct](CODE_OF_CONDUCT.md).

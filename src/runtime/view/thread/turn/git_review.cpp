@@ -1,14 +1,14 @@
 // The git review card, handed to maya's Permission widget: its [y] allow and
 // [n] deny are this card's allow and undo. All drawing is in maya
-// (widget/agentty/permission.hpp).
+// (widget/xibe/permission.hpp).
 
-#include "agentty/runtime/view/thread/turn/git_review.hpp"
+#include "xibe/runtime/view/thread/turn/git_review.hpp"
 
 #include <utility>
 
-#include <maya/widget/agentty/permission.hpp>
+#include <maya/widget/xibe/permission.hpp>
 
-namespace agentty::ui {
+namespace xibe::ui {
 
 maya::Element git_review_card(const std::string& command,
                               const std::vector<std::string>& paths) {
@@ -24,4 +24,4 @@ maya::Element git_review_card(const std::string& command,
     return maya::Permission{std::move(cfg)}.build();
 }
 
-} // namespace agentty::ui
+} // namespace xibe::ui

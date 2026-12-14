@@ -31,7 +31,7 @@ The first three behaviours above used to be user-facing toggles
 the master switch: no user rationally ran Smart Mode with orchestration off,
 and "make my compaction summaries more expensive" is not a preference worth a
 row. A toggle earns its place only where a reasonable user would reasonably
-choose either way. Developer escape hatches survive as `AGENTTY_SMART_NO_*`
+choose either way. Developer escape hatches survive as `XIBE_SMART_NO_*`
 env vars — deliberately env-only, deliberately negative.
 
 Four further layers were **deleted outright**:
@@ -54,20 +54,20 @@ loops is a product hedging, not an opinion.
 The *useful half* of the signal is retained where it costs nothing: the
 **session** cascade still reads delegation count, build failures and next-turn
 corrections, still decays each turn, is still clamped by
-`AGENTTY_SMART_BIAS_CLAMP` — and dies with the process, so it can never ratchet
+`XIBE_SMART_BIAS_CLAMP` — and dies with the process, so it can never ratchet
 one week's cost into the next.
 
 Net: −1 012 lines of runtime code (−1 542 with tests and docs), two
 state files no longer written, 11 overlay rows → 4.
 
-Existing workspaces keep an inert `.agentty/routing_memory.tsv` (and
+Existing workspaces keep an inert `.xibe/routing_memory.tsv` (and
 `decompositions.jsonl`) until deleted by hand. Nothing reads them, and no
 migration runs: silently deleting a user's files on upgrade is worse than
 leaving a few stale KB. The same applies to the seven dead `smart_mode` keys
 in `settings.json` — unknown keys were always tolerated on load.
 
 ---
-**Author:** agentty
+**Author:** xibe
 **Scope:** cost reduction without quality regression, via a three-model role hierarchy
 
 ---
@@ -213,12 +213,12 @@ enum class ModelRole { Strategic, Implementation, Utility };
 
 The submitted spec describes a **planner → static `ExecutionPlan` → runtime
 loops over typed steps** pipeline. That is the *right mental model* but the
-*wrong execution model* for agentty — and, as it turns out, for every
+*wrong execution model* for xibe — and, as it turns out, for every
 production coding agent that has actually shipped this.
 
-### 2.1 What agentty actually is
+### 2.1 What xibe actually is
 
-agentty is a **single reactive turn-loop** (Elm-style: `Msg → update → Cmd`).
+xibe is a **single reactive turn-loop** (Elm-style: `Msg → update → Cmd`).
 One user prompt triggers exactly one `launch_stream` (`src/runtime/app/
 cmd_factory.cpp`), which fixes `req.model` for the **whole turn**. The *model
 itself* emits tool calls mid-stream; `kick_pending_tools` runs them; results
@@ -244,7 +244,7 @@ typed plan that a scheduler replays. The rejected alternative — "encode
 decision logic as explicit state graphs with typed edges" — is named in the
 paper as the **LangGraph family**, chosen against deliberately.
 
-A literal `vector<ExecutionStep>` planner in agentty would be a *second agent
+A literal `vector<ExecutionStep>` planner in xibe would be a *second agent
 framework* bolted next to the existing one: it would duplicate context
 assembly, tool dispatch, permission preflight, the doom-loop breaker,
 compaction, and cancellation — every one of which is already load-bearing in
@@ -261,7 +261,7 @@ The user's role taxonomy is preserved *exactly*. What changes is *where the
 role classification happens*: the **Strategic model, running the main loop, is
 the planner** — it decides moment-to-moment which work to keep and which to
 delegate, using a tool. This is the orchestrator-workers pattern, and it is the
-only version of this feature that (a) matches agentty's grain, (b) matches
+only version of this feature that (a) matches xibe's grain, (b) matches
 every shipped competitor, and (c) reuses the subagent + model-tier machinery
 that **already exists** in the codebase (commits `8f9f503`, `2ede4b4`,
 `4dc3c4a`).
@@ -318,8 +318,8 @@ A tiny, pure, provider-agnostic module. This is the *only* code that knows the
 mapping; everything else asks it.
 
 ```cpp
-// include/agentty/domain/smart_mode.hpp
-namespace agentty {
+// include/xibe/domain/smart_mode.hpp
+namespace xibe {
 
 enum class ModelRole : std::uint8_t { Strategic, Implementation, Utility };
 
@@ -342,7 +342,7 @@ struct SmartMode {
         return fallback;
     }
 };
-} // namespace agentty
+} // namespace xibe
 ```
 
 Design notes:
@@ -518,7 +518,7 @@ When Smart Mode is on, the status/footer shows a compact `SMART` chip; hovering
 ## 8. Context transfer between roles (§"structured artifact, not transcript")
 
 The spec's insight — pass a **structured artifact** downstream, not the whole
-reasoning transcript — is already how agentty subagents work and why they're
+reasoning transcript — is already how xibe subagents work and why they're
 cheap: a subagent returns **one condensed report**, not its transcript
 (`subagent_report_test` locks this). The parent sees only that report.
 
@@ -637,7 +637,7 @@ smart_mode:
   utility:        { provider: anthropic, model: claude-haiku-5 }
 ```
 
-Stored under the existing `Settings` (`include/agentty/store/store.hpp`) as a
+Stored under the existing `Settings` (`include/xibe/store/store.hpp`) as a
 nested object; `provider` on each slot is validated to equal the active
 provider in v1 (§9). The planner and runtime depend only on the role→model map,
 never on the provider/model names — satisfying the spec's final invariant.
@@ -648,7 +648,7 @@ never on the provider/model names — satisfying the spec's final invariant.
 
 - **Preserves the user's whole vision** — three user-owned models, role-based
   routing, "engine controls *when*, user controls *which*", full transparency.
-- **Matches agentty's architecture** — extends the reactive loop + existing
+- **Matches xibe's architecture** — extends the reactive loop + existing
   subagent delegation instead of forking a second framework.
 - **Matches what actually shipped elsewhere** — orchestrator-workers is the
   pattern Claude Code uses; static planning graphs are the path the research

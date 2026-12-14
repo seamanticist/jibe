@@ -12,10 +12,10 @@
 #include <string>
 #include <utility>
 
-#include "agentty/runtime/view/palette.hpp"
-#include "agentty/runtime/view/thread/turn/agent_timeline/tool_args.hpp"
+#include "xibe/runtime/view/palette.hpp"
+#include "xibe/runtime/view/thread/turn/agent_timeline/tool_args.hpp"
 
-namespace agentty::ui::detail {
+namespace xibe::ui::detail {
 
 bool write_body(const ToolUse& tc, maya::ToolBodyPreview::Config& out) {
     using Kind = maya::ToolBodyPreview::Kind;
@@ -101,4 +101,4 @@ bool write_body(const ToolUse& tc, maya::ToolBodyPreview::Config& out) {
     return true;
 }
 
-} // namespace agentty::ui::detail
+} // namespace xibe::ui::detail

@@ -1,6 +1,6 @@
 // empty_turn_test — a turn that produced NOTHING must say so.
 //
-// THE BUG THIS PINS, from a real saved thread (~/.agentty/threads):
+// THE BUG THIS PINS, from a real saved thread (~/.xibe/threads):
 //
 //   rec  7   out=726   bytes=1150   ttft=3442   ← healthy turn
 //   rec  9   out=4     bytes=—      ttft=—      ← "stress test this sandbox"
@@ -34,13 +34,13 @@
 #include "agtest.hpp"
 
 #include <maya/print.hpp>            // render_to_string
-#include <maya/widget/agentty/turn.hpp>
+#include <maya/widget/xibe/turn.hpp>
 
-#include "agentty/runtime/app/update.hpp"
-#include "agentty/runtime/model.hpp"
-#include "agentty/runtime/msg.hpp"
+#include "xibe/runtime/app/update.hpp"
+#include "xibe/runtime/model.hpp"
+#include "xibe/runtime/msg.hpp"
 
-using namespace agentty;
+using namespace xibe;
 
 namespace {
 
@@ -96,7 +96,7 @@ TEST_CASE("empty turn: a refusal says it was refused") {
     agtest::check(has(*msg.error, "declined"),
                   "the refusal is described as a decline");
 
-    // THE CHANNEL IS THE POINT. agentty's own words must never land in
+    // THE CHANNEL IS THE POINT. xibe's own words must never land in
     // `text`: that is the model's voice. There they would render as
     // assistant prose behind the model's name, persist to disk that way,
     // and replay to the model next turn as something it said.
@@ -191,7 +191,7 @@ TEST_CASE("empty turn render: the notice is marked, not spoken") {
     cfg.error = *msg.error;
     const auto out = maya::render_to_string(maya::Turn{cfg}.build(), 100);
 
-    // The ⚠ is what separates "agentty is telling you something" from "the
+    // The ⚠ is what separates "xibe is telling you something" from "the
     // model said this". Model prose never carries it.
     agtest::check(out.find("\xe2\x9a\xa0") != std::string::npos,
                   "the notice paints behind a warning glyph");

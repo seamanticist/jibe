@@ -57,22 +57,22 @@
 
 #include "agtest.hpp"
 
-#include "agentty/runtime/app/program.hpp"
-#include "agentty/runtime/panel/smart_form.hpp"
-#include "agentty/runtime/model.hpp"
+#include "xibe/runtime/app/program.hpp"
+#include "xibe/runtime/panel/smart_form.hpp"
+#include "xibe/runtime/model.hpp"
 
-namespace pn = agentty::ui::panel;
-namespace smart = agentty::smart;
+namespace pn = xibe::ui::panel;
+namespace smart = xibe::smart;
 
-using agentty::Model;
-using agentty::app::AgenttyApp;
+using xibe::Model;
+using xibe::app::XibeApp;
 
 namespace {
 
 int g_checks = 0;
 
 
-std::uint64_t hash_of(const Model& m) { return AgenttyApp::visual_hash(m); }
+std::uint64_t hash_of(const Model& m) { return XibeApp::visual_hash(m); }
 
 // A baseline model that is "settled and idle" — no active stream, empty
 // composer, no modal open, a couple of messages so frozen/live axes are
@@ -82,15 +82,15 @@ Model baseline() {
     Model m;
     // Two settled messages so messages.size() / render_key axes have
     // something to move against.
-    agentty::Message u;
-    u.role = agentty::Role::User;
+    xibe::Message u;
+    u.role = xibe::Role::User;
     u.text = "hello";
     m.d.current.messages.push_back(u);
-    agentty::Message a;
-    a.role = agentty::Role::Assistant;
+    xibe::Message a;
+    a.role = xibe::Role::Assistant;
     a.text = "hi there";
     m.d.current.messages.push_back(a);
-    m.s.phase = agentty::phase::Idle{};
+    m.s.phase = xibe::phase::Idle{};
     return m;
 }
 
@@ -106,7 +106,7 @@ struct Axis {
 const std::vector<Axis>& visual_axes() {
     static const std::vector<Axis> axes = {
         {"messages.size (append a turn)", [](Model& m) {
-            agentty::Message x; x.role = agentty::Role::User; x.text = "new";
+            xibe::Message x; x.role = xibe::Role::User; x.text = "new";
             m.d.current.messages.push_back(x);
         }},
         {"live tail message text (render_key)", [](Model& m) {
@@ -120,20 +120,20 @@ const std::vector<Axis>& visual_axes() {
             m.d.current.messages.back().pending_stream += "buffered";
         }},
         {"profile cycle", [](Model& m) {
-            m.d.profile = (m.d.profile == agentty::Profile::Write)
-                        ? agentty::Profile::Ask : agentty::Profile::Write;
+            m.d.profile = (m.d.profile == xibe::Profile::Write)
+                        ? xibe::Profile::Ask : xibe::Profile::Write;
         }},
         {"reasoning effort tier", [](Model& m) {
             // The effort tier renders in the model badge (and picker line);
             // ←/→ must repaint. High → Low is a visible change.
-            m.d.effort = (m.d.effort == agentty::Effort::High)
-                       ? agentty::Effort::Low : agentty::Effort::High;
+            m.d.effort = (m.d.effort == xibe::Effort::High)
+                       ? xibe::Effort::Low : xibe::Effort::High;
         }},
         {"model_id swap", [](Model& m) {
-            m.d.model_id = agentty::ModelId{std::string{"claude-haiku-4-5"}};
+            m.d.model_id = xibe::ModelId{std::string{"claude-haiku-4-5"}};
         }},
         {"pending_permission appears", [](Model& m) {
-            m.d.pending_permission = agentty::PendingPermission{};
+            m.d.pending_permission = xibe::PendingPermission{};
         }},
 
         // ── Appearance ────────────────────────────────────────────────
@@ -150,13 +150,13 @@ const std::vector<Axis>& visual_axes() {
             m.d.ui().theme = "Dracula";
         }},
         {"ui color tier override", [](Model& m) {
-            m.d.ui().tier = agentty::ui_prefs::ColorTier::Ansi16;
+            m.d.ui().tier = xibe::ui_prefs::ColorTier::Ansi16;
         }},
         {"ui background polarity override", [](Model& m) {
-            m.d.ui().polarity = agentty::ui_prefs::Polarity::Light;
+            m.d.ui().polarity = xibe::ui_prefs::Polarity::Light;
         }},
         {"ui density", [](Model& m) {
-            m.d.ui().density = agentty::ui_prefs::Density::Compact;
+            m.d.ui().density = xibe::ui_prefs::Density::Compact;
         }},
         {"ui prose width cap", [](Model& m) {
             m.d.ui().prose_width = 88;
@@ -165,22 +165,22 @@ const std::vector<Axis>& visual_axes() {
             m.d.ui().compact_turns = true;
         }},
         {"ui motion", [](Model& m) {
-            m.d.ui().motion = agentty::ui_prefs::Motion::Off;
+            m.d.ui().motion = xibe::ui_prefs::Motion::Off;
         }},
         {"ui syntax highlighting", [](Model& m) {
             m.d.ui().syntax = false;
         }},
         {"ui tool output", [](Model& m) {
-            m.d.ui().tool_output = agentty::ui_prefs::ToolOutput::Collapsed;
+            m.d.ui().tool_output = xibe::ui_prefs::ToolOutput::Collapsed;
         }},
         {"ui thinking", [](Model& m) {
-            m.d.ui().thinking = agentty::ui_prefs::Thinking::Hidden;
+            m.d.ui().thinking = xibe::ui_prefs::Thinking::Hidden;
         }},
         {"ui timestamps", [](Model& m) {
-            m.d.ui().timestamps = agentty::ui_prefs::Timestamps::Absolute;
+            m.d.ui().timestamps = xibe::ui_prefs::Timestamps::Absolute;
         }},
         {"phase Idle -> Streaming", [](Model& m) {
-            m.s.phase = agentty::phase::Streaming{agentty::phase::Active{}};
+            m.s.phase = xibe::phase::Streaming{xibe::phase::Active{}};
         }},
         {"status banner text", [](Model& m) {
             m.s.status = "something happened";
@@ -191,7 +191,7 @@ const std::vector<Axis>& visual_axes() {
                              + std::chrono::seconds(5);
         }},
         {"spinner frame (while active)", [](Model& m) {
-            m.s.phase = agentty::phase::Streaming{agentty::phase::Active{}};
+            m.s.phase = xibe::phase::Streaming{xibe::phase::Active{}};
             // The spinner is clock-driven: advance the shared animation
             // clock past a full frame-interval so frame_index() changes.
             maya::testing::advance_anim_clock_ms(1000);
@@ -204,7 +204,7 @@ const std::vector<Axis>& visual_axes() {
             m.ui.composer.cursor = 2;
         }},
         {"composer attachment count", [](Model& m) {
-            m.ui.composer.attachments.push_back(agentty::Attachment{});
+            m.ui.composer.attachments.push_back(xibe::Attachment{});
         }},
         {"composer queued count", [](Model& m) {
             m.ui.composer.queued.push_back({"queued msg", {}});
@@ -222,7 +222,7 @@ const std::vector<Axis>& visual_axes() {
             m.ui.panel.descend(pn::Models{{3}});
         }},
         {"model_picker query", [](Model& m) {
-            agentty::ui::pick::OpenAt o; o.index = 0; o.query = "free";
+            xibe::ui::pick::OpenAt o; o.index = 0; o.query = "free";
             m.ui.panel.descend(pn::Models{std::move(o)});
         }},
         {"provider_picker opens", [](Model& m) {
@@ -238,9 +238,9 @@ const std::vector<Axis>& visual_axes() {
             m.ui.panel.descend(pn::ThreadList{{4}});
         }},
         {"thread_list delete confirm", [](Model& m) {
-            auto o = agentty::ui::pick::OpenAt{2};
+            auto o = xibe::ui::pick::OpenAt{2};
             o.confirm_remove = "abc123";
-            m.ui.panel.descend(agentty::ui::panel::ThreadList{std::move(o)});
+            m.ui.panel.descend(xibe::ui::panel::ThreadList{std::move(o)});
         }},
         {"thread_list rename draft", [](Model& m) {
             pn::ThreadList t{{0}};
@@ -269,37 +269,37 @@ const std::vector<Axis>& visual_axes() {
             m.ui.panel.descend(pn::Palette{{"git", 5}});
         }},
         {"mention opens", [](Model& m) {
-            m.ui.panel.descend(agentty::ui::panel::Mention{});
+            m.ui.panel.descend(xibe::ui::panel::Mention{});
         }},
         {"mention query", [](Model& m) {
             // The picker owns query + cursor now; drive it through its own
             // verbs so the test exercises the same path the reducer does.
-            agentty::mention::Open o;
+            xibe::mention::Open o;
             o.picker.type(std::string_view{"src"});
             m.ui.panel.descend(pn::Mention{std::move(o)});
         }},
         {"mention index", [](Model& m) {
-            agentty::mention::Open o;
+            xibe::mention::Open o;
             o.picker.type(std::string_view{"src"});
             o.picker.jump_to(3);
             m.ui.panel.descend(pn::Mention{std::move(o)});
         }},
         {"symbol opens", [](Model& m) {
-            m.ui.panel.descend(agentty::ui::panel::Symbol{});
+            m.ui.panel.descend(xibe::ui::panel::Symbol{});
         }},
         {"symbol query", [](Model& m) {
-            agentty::symbol::Open o;
+            xibe::symbol::Open o;
             o.picker.type(std::string_view{"foo"});
             m.ui.panel.descend(pn::Symbol{std::move(o)});
         }},
         {"symbol index", [](Model& m) {
-            agentty::symbol::Open o;
+            xibe::symbol::Open o;
             o.picker.type(std::string_view{"foo"});
             o.picker.jump_to(2);
             m.ui.panel.descend(pn::Symbol{std::move(o)});
         }},
         {"todo modal opens", [](Model& m) {
-            m.ui.todo.open = agentty::ui::pick::OpenModal{};
+            m.ui.todo.open = xibe::ui::pick::OpenModal{};
         }},
         {"tool viewer opens", [](Model& m) {
             m.ui.panel.descend(pn::ToolOutput{{{}, 0, false}});
@@ -316,7 +316,7 @@ const std::vector<Axis>& visual_axes() {
         }},
         {"tool viewer live tail toggled", [](Model& m) {
             m.ui.panel.descend(pn::ToolOutput{{
-                {agentty::tool_output::Entry{}}, 0, /*viewing=*/true}});
+                {xibe::tool_output::Entry{}}, 0, /*viewing=*/true}});
             m.ui.tool_viewer_tail = false;
         }},
         {"code block picker opens", [](Model& m) {
@@ -326,73 +326,73 @@ const std::vector<Axis>& visual_axes() {
             m.ui.panel.descend(pn::CodeBlocks{{{}, 3}});
         }},
         {"login modal opens", [](Model& m) {
-            m.ui.login = agentty::ui::login::Picking{};
+            m.ui.login = xibe::ui::login::Picking{};
         }},
         {"login chatgpt waiting", [](Model& m) {
-            m.ui.login = agentty::ui::login::ChatGptWaiting{};
+            m.ui.login = xibe::ui::login::ChatGptWaiting{};
         }},
         {"settings_list opens (Plugins)", [](Model& m) {
-            agentty::settings::ListOpen o;
-            o.concern = agentty::settings::Category::Plugins;
-            m.ui.panel.descend(agentty::ui::panel::SettingsList{o});
+            xibe::settings::ListOpen o;
+            o.concern = xibe::settings::Category::Plugins;
+            m.ui.panel.descend(xibe::ui::panel::SettingsList{o});
         }},
         {"settings_list cursor move", [](Model& m) {
-            agentty::settings::ListOpen o;
-            o.concern = agentty::settings::Category::Plugins;
+            xibe::settings::ListOpen o;
+            o.concern = xibe::settings::Category::Plugins;
             o.index = 3;
-            m.ui.panel.descend(agentty::ui::panel::SettingsList{o});
+            m.ui.panel.descend(xibe::ui::panel::SettingsList{o});
         }},
         {"settings_list add-mode input", [](Model& m) {
-            agentty::settings::ListOpen o;
-            o.concern = agentty::settings::Category::Plugins;
+            xibe::settings::ListOpen o;
+            o.concern = xibe::settings::Category::Plugins;
             o.input_active = true;
             o.input = "date -- /path/date_server";
             o.cursor = 4;
-            m.ui.panel.descend(agentty::ui::panel::SettingsList{o});
+            m.ui.panel.descend(xibe::ui::panel::SettingsList{o});
         }},
         {"plugins loading flag", [](Model& m) {
             m.ui.plugins_loading = true;
         }},
         {"plugins snapshot lands (server connected)", [](Model& m) {
-            agentty::mcp::ServerState s;
+            xibe::mcp::ServerState s;
             s.name = "date";
             s.connected = true;
             s.tools.push_back({"current_date", "", true, false});
             m.ui.plugins.servers.push_back(std::move(s));
         }},
         {"plugins server disabled toggles the hash", [](Model& m) {
-            agentty::mcp::ServerState s;
+            xibe::mcp::ServerState s;
             s.name = "date";
             s.disabled = true;   // distinct from plain disconnected
             s.tools.push_back({"current_date", "", true, false});
             m.ui.plugins.servers.push_back(std::move(s));
         }},
         {"smart_mode overlay opens", [](Model& m) {
-            agentty::smart_form::Inputs in;
+            xibe::smart_form::Inputs in;
             in.enabled = true;
-            m.ui.panel.descend(pn::SmartMode{{}, agentty::smart_form::build_form(in)});
+            m.ui.panel.descend(pn::SmartMode{{}, xibe::smart_form::build_form(in)});
         }},
         {"smart_mode cursor move", [](Model& m) {
-            agentty::smart_form::Inputs in;
+            xibe::smart_form::Inputs in;
             in.enabled = true;
-            auto f = agentty::smart_form::build_form(in);
-            agentty::smart_form::focus_role(f, agentty::smart::ModelRole::Utility);
+            auto f = xibe::smart_form::build_form(in);
+            xibe::smart_form::focus_role(f, xibe::smart::ModelRole::Utility);
             m.ui.panel.descend(pn::SmartMode{{}, std::move(f)});
         }},
         {"rag picker opens", [](Model& m) {
-            agentty::rag_settings::Open o;
-            m.ui.panel.descend(agentty::ui::panel::Rag{o});
+            xibe::rag_settings::Open o;
+            m.ui.panel.descend(xibe::ui::panel::Rag{o});
         }},
         {"rag picker cursor move", [](Model& m) {
-            agentty::rag_settings::Open o;
-            o.cursor = agentty::store::RagMode::Off;
-            m.ui.panel.descend(agentty::ui::panel::Rag{o});
+            xibe::rag_settings::Open o;
+            o.cursor = xibe::store::RagMode::Off;
+            m.ui.panel.descend(xibe::ui::panel::Rag{o});
         }},
         {"fork picker opens", [](Model& m) {
-            m.ui.panel.descend(pn::Fork{{agentty::fork_panel::Choice::RagPerTurn}});
+            m.ui.panel.descend(pn::Fork{{xibe::fork_panel::Choice::RagPerTurn}});
         }},
         {"fork picker cursor move", [](Model& m) {
-            m.ui.panel.descend(pn::Fork{{agentty::fork_panel::Choice::RagOff}});
+            m.ui.panel.descend(pn::Fork{{xibe::fork_panel::Choice::RagOff}});
         }},
     };
     return axes;
@@ -498,11 +498,11 @@ TEST_CASE("visual hash: spinner advances the hash while models load") {
     REQUIRE(!m.s.active());          // idle: the streaming gate is off
     m.s.models_loading = true;
 
-    const auto h0 = agentty::app::AgenttyApp::visual_hash(m);
+    const auto h0 = xibe::app::XibeApp::visual_hash(m);
     // The spinner derives its frame from the shared clock; move it past a
     // full frame-interval so frame_index() changes.
     maya::testing::advance_anim_clock_ms(1000);
-    const auto h1 = agentty::app::AgenttyApp::visual_hash(m);
+    const auto h1 = xibe::app::XibeApp::visual_hash(m);
     CHECK(h0 != h1);
     maya::testing::unfreeze_anim_clock();
 }
@@ -510,7 +510,7 @@ TEST_CASE("visual hash: spinner advances the hash while models load") {
 TEST_CASE("visual hash: an idle picker with no load does NOT animate") {
     maya::testing::freeze_anim_clock(2000000);
     // The complement: without models_loading (and not streaming) the
-    // spinner must stay out of the hash, or an idle agentty repaints
+    // spinner must stay out of the hash, or an idle xibe repaints
     // forever for a glyph nobody is looking at. STRONGER than the old
     // advance()-based check: with a clock-driven spinner we assert the
     // hash is time-independent outright — moving the clock (which moves
@@ -519,12 +519,12 @@ TEST_CASE("visual hash: an idle picker with no load does NOT animate") {
     REQUIRE(!m.s.active());
     m.s.models_loading = false;
 
-    const auto h0 = agentty::app::AgenttyApp::visual_hash(m);
+    const auto h0 = xibe::app::XibeApp::visual_hash(m);
     // Parity-neutral advance: a multiple of the 530 ms blink period so the
     // caret parity bucket (now/265 & 1) is unchanged, while the spinner
     // (80 ms/frame) moves through ~13 frames. Isolates the axis under test.
     maya::testing::advance_anim_clock_ms(1060);
-    CHECK(agentty::app::AgenttyApp::visual_hash(m) == h0);
+    CHECK(xibe::app::XibeApp::visual_hash(m) == h0);
     maya::testing::unfreeze_anim_clock();
 }
 
@@ -541,35 +541,35 @@ TEST_CASE("visual hash: spinner animates while a PICKER catalog loads") {
     Model m;
     REQUIRE(!m.s.active());
     REQUIRE(!m.s.models_loading);
-    agentty::ProviderCatalog c;
+    xibe::ProviderCatalog c;
     c.provider_id = "openai";
-    c.state = agentty::ProviderCatalog::State::Loading;
+    c.state = xibe::ProviderCatalog::State::Loading;
     m.d.provider_catalogs.push_back(std::move(c));
-    m.ui.panel.descend(agentty::ui::panel::Models{});
+    m.ui.panel.descend(xibe::ui::panel::Models{});
     REQUIRE(m.loading_spinner_visible());
 
-    const auto h0 = agentty::app::AgenttyApp::visual_hash(m);
+    const auto h0 = xibe::app::XibeApp::visual_hash(m);
     maya::testing::advance_anim_clock_ms(1000);   // move the spinner's frame
-    CHECK(agentty::app::AgenttyApp::visual_hash(m) != h0);
+    CHECK(xibe::app::XibeApp::visual_hash(m) != h0);
     maya::testing::unfreeze_anim_clock();
 }
 
 TEST_CASE("visual hash: a READY catalog does not animate") {
     maya::testing::freeze_anim_clock(2000000);
     Model m;
-    agentty::ProviderCatalog c;
+    xibe::ProviderCatalog c;
     c.provider_id = "openai";
-    c.state = agentty::ProviderCatalog::State::Ready;
+    c.state = xibe::ProviderCatalog::State::Ready;
     m.d.provider_catalogs.push_back(std::move(c));
-    m.ui.panel.descend(agentty::ui::panel::Models{});
+    m.ui.panel.descend(xibe::ui::panel::Models{});
     REQUIRE(!m.loading_spinner_visible());
 
-    const auto h0 = agentty::app::AgenttyApp::visual_hash(m);
+    const auto h0 = xibe::app::XibeApp::visual_hash(m);
     // Parity-neutral advance (multiple of the 530 ms blink period) — see
     // the idle-picker case above; moves the spinner ~13 frames while the
     // caret parity bucket stays put.
     maya::testing::advance_anim_clock_ms(1060);
-    CHECK(agentty::app::AgenttyApp::visual_hash(m) == h0);
+    CHECK(xibe::app::XibeApp::visual_hash(m) == h0);
     maya::testing::unfreeze_anim_clock();
 }
 
@@ -580,7 +580,7 @@ TEST_CASE("visual hash: a READY catalog does not animate") {
 // widget-paced (it calls request_animation_frame(_after) and maya's run loop
 // renders it on its own schedule). Never both.
 //
-// Both is what broke: agentty bucketed the RAF-driven welcome screen at its
+// Both is what broke: xibe bucketed the RAF-driven welcome screen at its
 // streaming-tick period (80 ms over ssh) while welcome_screen.hpp was asking
 // for 110 ms. Two independent clocks for one visual, so renders landed
 // part-way through animation steps — 42 hash values per 30 requested frames,
@@ -605,7 +605,7 @@ TEST_CASE("visual hash: a widget-paced frame gets no host time bucket") {
     std::set<std::uint64_t> distinct;
     for (std::int64_t t = 0; t < 3300; t += 7) {
         maya::testing::freeze_anim_clock(1000000 + t);
-        distinct.insert(agentty::app::AgenttyApp::visual_hash(m));
+        distinct.insert(xibe::app::XibeApp::visual_hash(m));
     }
     CHECK(distinct.size() == 1);
 
@@ -614,12 +614,12 @@ TEST_CASE("visual hash: a widget-paced frame gets no host time bucket") {
     // hash's own animations. An active turn is host-paced (Tick-driven).
     maya::detail::animation_requested_ = false;
     REQUIRE(!maya::animation_pending());
-    m.s.phase = agentty::phase::Streaming{agentty::phase::Active{}};
+    m.s.phase = xibe::phase::Streaming{xibe::phase::Active{}};
     REQUIRE(m.s.active());
     std::set<std::uint64_t> active_hashes;
     for (std::int64_t t = 0; t < 3300; t += 7) {
         maya::testing::freeze_anim_clock(1000000 + t);
-        active_hashes.insert(agentty::app::AgenttyApp::visual_hash(m));
+        active_hashes.insert(xibe::app::XibeApp::visual_hash(m));
     }
     CHECK(active_hashes.size() > 1);
 
@@ -645,9 +645,9 @@ TEST_CASE("visual hash: an idle welcome screen is hash-stable") {
     REQUIRE(!m.s.active());
     REQUIRE(m.d.current.messages.empty());
 
-    const auto h0 = agentty::app::AgenttyApp::visual_hash(m);
+    const auto h0 = xibe::app::XibeApp::visual_hash(m);
     for (int i = 0; i < 16; ++i) {
-        CHECK(agentty::app::AgenttyApp::visual_hash(m) == h0);
+        CHECK(xibe::app::XibeApp::visual_hash(m) == h0);
     }
 
     // Advancing the clock must not move the hash WHEN THE TERMINAL OWNS THE
@@ -659,11 +659,11 @@ TEST_CASE("visual hash: an idle welcome screen is hash-stable") {
     // With the PAINTED caret the opposite is true — maya blinks it and asks
     // for the frames — so a parity term is correct and the hash SHOULD move.
     // Asserting time-independence unconditionally would be asserting a bug.
-    if (agentty::ui::composer_uses_hardware_caret(m)) {
+    if (xibe::ui::composer_uses_hardware_caret(m)) {
         maya::request_animation_frame_after(110);
         for (std::int64_t t = 0; t < 2000; t += 37) {
             maya::testing::freeze_anim_clock(1000000 + t);
-            CHECK(agentty::app::AgenttyApp::visual_hash(m) == h0);
+            CHECK(xibe::app::XibeApp::visual_hash(m) == h0);
         }
     }
     maya::detail::animation_requested_ = false;
@@ -702,31 +702,31 @@ TEST_CASE("visual hash: every reveal-armed state carries a time term") {
     };
     const Case cases[] = {
         {"streaming answer bytes", [](Model& m) {
-            m.s.phase = agentty::phase::Streaming{agentty::phase::Active{}};
-            agentty::Message a; a.role = agentty::Role::Assistant;
+            m.s.phase = xibe::phase::Streaming{xibe::phase::Active{}};
+            xibe::Message a; a.role = xibe::Role::Assistant;
             a.streaming_text = "partial answer";
             m.d.current.messages.push_back(std::move(a));
         }},
         {"pure reasoning phase", [](Model& m) {
-            m.s.phase = agentty::phase::Streaming{agentty::phase::Active{}};
+            m.s.phase = xibe::phase::Streaming{xibe::phase::Active{}};
             m.d.show_reasoning = true;
-            agentty::Message a; a.role = agentty::Role::Assistant;
+            xibe::Message a; a.role = xibe::Role::Assistant;
             a.thinking = "chain of thought so far";
             m.d.current.messages.push_back(std::move(a));
         }},
         {"undrained bytes after active dropped", [](Model& m) {
-            agentty::Message a; a.role = agentty::Role::Assistant;
+            xibe::Message a; a.role = xibe::Role::Assistant;
             a.pending_stream = "tail not yet drained";
             m.d.current.messages.push_back(std::move(a));
         }},
         {"settle-freeze pending", [](Model& m) {
-            agentty::Message a; a.role = agentty::Role::Assistant;
+            xibe::Message a; a.role = xibe::Role::Assistant;
             a.text = "done";
             m.d.current.messages.push_back(std::move(a));
             m.ui.pending_settle_freeze = true;
         }},
         {"settle cooldown", [](Model& m) {
-            agentty::Message a; a.role = agentty::Role::Assistant;
+            xibe::Message a; a.role = xibe::Role::Assistant;
             a.text = "done";
             m.d.current.messages.push_back(std::move(a));
             m.ui.settle_cooldown_ticks = 2;
@@ -738,15 +738,15 @@ TEST_CASE("visual hash: every reveal-armed state carries a time term") {
         c.setup(m);
         // Only assert on states the subscription actually arms for reveal
         // reasons — the agreement under test.
-        if (!agentty::app::animation_demand(m)) continue;
+        if (!xibe::app::animation_demand(m)) continue;
 
         maya::testing::freeze_anim_clock(3000000);
-        const auto h0 = agentty::app::AgenttyApp::visual_hash(m);
+        const auto h0 = xibe::app::XibeApp::visual_hash(m);
         // One reveal bucket is 16-33ms; 300ms crosses several regardless
         // of terminal sync mode. If no time term is mixed, the hash is
         // frozen and the armed wakes render nothing.
         maya::testing::freeze_anim_clock(3000000 + 300);
-        const auto h1 = agentty::app::AgenttyApp::visual_hash(m);
+        const auto h1 = xibe::app::XibeApp::visual_hash(m);
         maya::testing::unfreeze_anim_clock();
 
         INFO(c.name);

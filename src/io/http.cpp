@@ -1,12 +1,12 @@
 #include <maya/core/target.hpp>
-#include "agentty/io/http.hpp"
+#include "xibe/io/http.hpp"
 
-#include "agentty/util/logx.hpp"
-#include "agentty/io/fsm.hpp"
-#include "agentty/io/inflate.hpp"
-#include "agentty/io/tls.hpp"
-#include "agentty/util/env.hpp"
-#include "agentty/util/parse_num.hpp"
+#include "xibe/util/logx.hpp"
+#include "xibe/io/fsm.hpp"
+#include "xibe/io/inflate.hpp"
+#include "xibe/io/tls.hpp"
+#include "xibe/util/env.hpp"
+#include "xibe/util/parse_num.hpp"
 
 // A prewarm dial can be DETACHED at shutdown (see join_prewarm()) when it is
 // wedged in a blocking getaddrinfo(). But the more common race is a prewarm
@@ -19,10 +19,10 @@
 // shutdown SIGSEGV. Two mitigations:
 //   1. mi_option_destroy_on_exit=0 (load-time ctor below) — mimalloc leaves
 //      the heap for the OS rather than freeing it under a live detached dial.
-//   2. AGENTTY_NO_PREWARM=1 (checked in Client::prewarm) — the test harness
+//   2. XIBE_NO_PREWARM=1 (checked in Client::prewarm) — the test harness
 //      opts out of the dial entirely, so no undrained network thread is ever
 //      spawned. Tests don't need the latency win; the app still prewarms.
-#if defined(AGENTTY_USE_MIMALLOC)
+#if defined(XIBE_USE_MIMALLOC)
 #  include <mimalloc.h>
 #endif
 
@@ -114,12 +114,12 @@ static void sock_set_nonblock(socket_t s) {
 }
 #endif
 
-namespace agentty::http {
+namespace xibe::http {
 
 using clock_t_ = std::chrono::steady_clock;
 using ms_t     = std::chrono::milliseconds;
 
-#if defined(AGENTTY_USE_MIMALLOC)
+#if defined(XIBE_USE_MIMALLOC)
 namespace {
 // Runs once when this TU loads. A prewarm dial detached at shutdown — or one
 // in a standalone binary that never calls join_prewarm() — keeps allocating
@@ -257,7 +257,7 @@ struct Endpoint {
 struct EndpointHash {
     size_t operator()(const Endpoint& e) const noexcept {
         // djb2 over host + dial_host plus the two ports — good enough for
-        // the handful of endpoints agentty ever talks to.
+        // the handful of endpoints xibe ever talks to.
         size_t h = 5381;
         for (char c : e.host) h = ((h << 5) + h) + static_cast<unsigned char>(c);
         for (char c : e.dial_host) h = ((h << 5) + h) + static_cast<unsigned char>(c);
@@ -286,8 +286,8 @@ class Connection;
 //     time.  We pay framing + HPACK cost on every byte; we cash zero of
 //     the multiplex benefit those costs are designed to amortize.
 //
-// Why this is fine for agentty (not the same as why we picked it):
-//   agentty's request shape is inherently sequential — one chat stream at a
+// Why this is fine for xibe (not the same as why we picked it):
+//   xibe's request shape is inherently sequential — one chat stream at a
 //   time, tool calls dispatched in series after the assistant turn closes.
 //   Nothing in the runtime ever asks for two streams to the same provider
 //   in parallel, so the unused multiplexer doesn't actually cost us
@@ -305,7 +305,7 @@ class Connection;
 //   build for it."
 //
 // Why h2 at all rather than h1.1:
-//   Anthropic's edge serves both.  Claude Code negotiates h2, and agentty's
+//   Anthropic's edge serves both.  Claude Code negotiates h2, and xibe's
 //   transport mimics Claude Code's wire shape so OAuth tokens are
 //   accepted (see the project_claude_code_wire memory).  The marginal
 //   wins on top of h1.1 — HPACK's smaller retry headers, PING-based
@@ -586,7 +586,7 @@ static int on_header(nghttp2_session* /*s*/, const nghttp2_frame* frame,
     std::string_view v{reinterpret_cast<const char*>(value), vlen};
     if (n == ":status") {
         // nghttp2 validates :status as three digits; 0 = unparseable either way.
-        sc->status = ::agentty::util::parse_num<int>(v).value_or(0);
+        sc->status = ::xibe::util::parse_num<int>(v).value_or(0);
     } else {
         sc->headers.push_back({std::string{n}, std::string{v}});
     }
@@ -851,7 +851,7 @@ dial_tcp(const Endpoint& ep, Timeouts tos, CancelToken* cancel) {
     // then negotiate a tunnel to the upstream's tcp_host()/tcp_port().
     // The fd we return looks like a direct connection to the upstream,
     // ready for TLS — wrap_client below uses ep.host for SNI as ever.
-    const auto& sx = agentty_socks_proxy();
+    const auto& sx = xibe_socks_proxy();
 
     addrinfo hints{}; hints.ai_family = AF_UNSPEC; hints.ai_socktype = SOCK_STREAM;
     addrinfo* res = nullptr;
@@ -1406,7 +1406,7 @@ Connection::run(const Request& req, StreamCtx& sctx, Timeouts tos,
 // return `fsm::Result<NextState, HttpError>`. They begin with
 // `fsm::assert_legal_edge<From,To>()`, a consteval guard: calling a
 // transition the machine doesn't declare (e.g. skipping TLS) fails to
-// COMPILE. The edges are declared via AGENTTY_FSM_EDGE below.
+// COMPILE. The edges are declared via XIBE_FSM_EDGE below.
 //
 // This is the SAME sequence of syscalls/library calls as the old
 // straight-line dial_new — the bodies are moved verbatim into the
@@ -1545,7 +1545,7 @@ io::fsm::Result<H2Ready, HttpError> establish_h2(TlsUp&& s) {
     // Client preface + SETTINGS.  We bump INITIAL_WINDOW_SIZE to 8 MiB on
     // our side so long response bodies (SSE for a 32k-token message) don't
     // stall on flow control.  The default 64 KiB is exactly the footgun
-    // that bit agentty under libcurl — we fix it here explicitly rather than
+    // that bit xibe under libcurl — we fix it here explicitly rather than
     // trusting an implementation detail.
     nghttp2_settings_entry iv[] = {
         { NGHTTP2_SETTINGS_INITIAL_WINDOW_SIZE,    8 * 1024 * 1024 },
@@ -1722,7 +1722,7 @@ enum class TransferFraming { Identity, Chunked, Invalid };
     return saw ? TransferFraming::Chunked : TransferFraming::Identity;
 }
 
-// Decode a response body in place per its `content-encoding`. agentty asks for
+// Decode a response body in place per its `content-encoding`. xibe asks for
 // `identity`, but a gateway can gzip anyway (z.ai's /models does — issue #30);
 // without this the compressed bytes reach the JSON parser as garbage and the
 // model list silently comes back empty. On success the body is replaced with
@@ -2554,7 +2554,7 @@ h1_tls_stream(const Endpoint& ep, const Request& req, StreamHandler& handler,
 // well past a minute, but we recycle proactively so the pool doesn't
 // stagnate on a dead-but-silent socket.
 //
-// Through AGENTTY_SOCKS_PROXY (the air-gapped-via-SSH path), every reconnect
+// Through XIBE_SOCKS_PROXY (the air-gapped-via-SSH path), every reconnect
 // is *much* more expensive: SOCKS5 handshake over the SSH channel + DNS
 // on the proxy host + TLS handshake on the tunnelled byte stream.
 // Together that's typically 200-500 ms of overhead per dial.  The
@@ -2564,11 +2564,11 @@ h1_tls_stream(const Endpoint& ep, const Request& req, StreamHandler& handler,
 // connections 5× longer when SOCKS is active sidesteps that — the
 // kMaxLifetime ceiling (10 min) still bounds tenure for proxy-drain
 // safety so we don't hang on to a connection forever.
-// AGENTTY_POOL_IDLE_TTL (seconds) overrides both defaults.
+// XIBE_POOL_IDLE_TTL (seconds) overrides both defaults.
 //
 // The default 90 s is longer than the idle timeout many corporate proxies,
 // VPNs and CDN edges enforce (30-60 s is common). When the network kills the
-// connection first, agentty discovers the corpse only when it writes — and if
+// connection first, xibe discovers the corpse only when it writes — and if
 // that write already produced a 2xx, the stream is semantically committed, so
 // it CANNOT be replayed without risking a duplicate assistant turn. The user
 // sees `h2 socket hangup (server accepted request; not replayed
@@ -2584,13 +2584,13 @@ h1_tls_stream(const Endpoint& ep, const Request& req, StreamHandler& handler,
 // on a hostile network, at the cost of a TLS handshake per turn.
 inline auto idle_ttl() noexcept -> std::chrono::seconds {
     static const std::chrono::seconds v = [] {
-        if (const char* e = std::getenv("AGENTTY_POOL_IDLE_TTL"); e && *e) {
+        if (const char* e = std::getenv("XIBE_POOL_IDLE_TTL"); e && *e) {
             char* end = nullptr;
             const long n = std::strtol(e, &end, 10);
             if (end != e && n >= 0 && n <= 3600)
                 return std::chrono::seconds(n);
         }
-        return agentty_socks_proxy().active() ? std::chrono::seconds(450)
+        return xibe_socks_proxy().active() ? std::chrono::seconds(450)
                                               : std::chrono::seconds(90);
     }();
     return v;
@@ -2605,7 +2605,7 @@ struct PooledConn {
 
 // Cap entries-per-endpoint so a misbehaving caller (e.g. an auto-retry
 // loop) can't grow the pool unboundedly and exhaust file descriptors.
-// 16 covers any realistic concurrency for a single CLI session — agentty
+// 16 covers any realistic concurrency for a single CLI session — xibe
 // currently never has more than one in-flight request to api.anthropic.com.
 constexpr std::size_t kMaxPoolEntriesPerEndpoint = 16;
 
@@ -2639,15 +2639,15 @@ constexpr std::size_t kMaxPoolEntriesPerEndpoint = 16;
 }
 
 } // namespace
-} // namespace agentty::http
+} // namespace xibe::http
 
 // A Connection solely owns its socket, SSL and nghttp2 session (the dtor
 // frees all three); pend_buf_ points into that same session. Only a
 // connection whose run() succeeded is pooled, and run() clears the session's
 // user_data on success, so a pooled one points at nothing outside itself.
-MAYA_SENDABLE(agentty::http::Connection);
+MAYA_SENDABLE(xibe::http::Connection);
 
-namespace agentty::http {
+namespace xibe::http {
 namespace {
 
 // Lock-free by design, not a guarded map: acquire()/release() run inside
@@ -2673,7 +2673,7 @@ class Pool {
                   "a pooled connection crosses threads; it must be Sendable");
 
     enum : int { kEmpty = 0, kBusy = 1, kFull = 2 };
-    // Per-endpoint cap is kMaxPoolEntriesPerEndpoint; agentty talks to a
+    // Per-endpoint cap is kMaxPoolEntriesPerEndpoint; xibe talks to a
     // handful of endpoints, so 64 slots never constrain real use. If they
     // fill, release() evicts the oldest entry overall.
     static constexpr std::size_t kSlots = 64;
@@ -2806,12 +2806,12 @@ private:
 };
 
 } // namespace
-} // namespace agentty::http
+} // namespace xibe::http
 
 // Every member is reached only through a CAS-claimed slot (see above).
-MAYA_SYNC(agentty::http::Pool);
+MAYA_SYNC(xibe::http::Pool);
 
-namespace agentty::http {
+namespace xibe::http {
 
 namespace test {
 std::expected<std::string, std::string>
@@ -2872,7 +2872,7 @@ Client::Client(Config cfg) : impl_(std::make_unique<Impl>()) {
     ensure_net_init();
     // The TLS context (which parses the whole system CA bundle, ~15 ms) is
     // built on first use by wrap_client, under its own once-guard. Building
-    // it here put that on every launch, even `agentty --version`.
+    // it here put that on every launch, even `xibe --version`.
 }
 
 // No explicit join: a destructor can't be handed `unlocked`. The prewarm
@@ -2919,7 +2919,7 @@ static bool is_cancelled(const CancelTokenPtr& c) {
 // stale-pool case). Attempt N → a randomised wait in [0, base·2^(N-1)] with
 // base = 100 ms, i.e. FULL JITTER over an exponentially growing window
 // (attempt 1 → [0,100] ms, attempt 2 → [0,200] ms). Jitter is not cosmetic:
-// agentty fans out parallel subagent streams and multiple instances hit the
+// xibe fans out parallel subagent streams and multiple instances hit the
 // same edge, so a fixed backoff makes every retrier re-dial in lockstep and
 // re-synchronise the very overload/RST that triggered the retry (thundering
 // herd). Randomising each waiter's delay decorrelates them. The window stays
@@ -2977,7 +2977,7 @@ Client::send(const Request& req, Timeouts tos, CancelTokenPtr cancel) {
             : dial_new(ep, tos, cancel);
         if (!conn_or) {
             last_err = std::move(conn_or).error();
-            // Connect failures are the single most common "agentty is broken"
+            // Connect failures are the single most common "xibe is broken"
             // report (wrong port, dead local server, proxy, DNS, TLS). Each
             // attempt is logged with the endpoint it tried, so the log names
             // the host instead of the user guessing at it.
@@ -3190,7 +3190,7 @@ Client::stream(const Request& req, StreamHandler handler, Timeouts tos,
 
 void Client::prewarm(std::string host, uint16_t port,
                      std::string dial_host, uint16_t dial_port) {
-    // AGENTTY_NO_PREWARM suppresses the latency-hiding dial entirely. Set by
+    // XIBE_NO_PREWARM suppresses the latency-hiding dial entirely. Set by
     // the test harness: a prewarm is a detached background TLS handshake to a
     // real host, and a standalone binary that never calls join_prewarm() lets
     // it outlive main() and race libcrypto/allocator atexit teardown
@@ -3374,24 +3374,24 @@ bool ssrf_ip_blocked(std::string_view ip_literal) noexcept {
 // mid-session would silently re-route in-flight connection reuse (the
 // pool is keyed on the logical host, not the dialed one), which is far
 // harder to debug than a value that is simply fixed at startup. Set
-// these before launching agentty; changing them afterwards has no
+// these before launching xibe; changing them afterwards has no
 // effect until restart. Initialization is thread-safe per [stmt.dcl]/4.
-const DialOverride& agentty_api_host_override() {
+const DialOverride& xibe_api_host_override() {
     static const DialOverride cached =
         parse_dial_env(util::env::name<util::env::Var::ApiHost>().data());
     return cached;
 }
 
-const DialOverride& agentty_oauth_host_override() {
+const DialOverride& xibe_oauth_host_override() {
     static const DialOverride cached =
         parse_dial_env(util::env::name<util::env::Var::OAuthHost>().data());
     return cached;
 }
 
-const DialOverride& agentty_socks_proxy() {
+const DialOverride& xibe_socks_proxy() {
     static const DialOverride cached =
         parse_dial_env(util::env::name<util::env::Var::SocksProxy>().data());
     return cached;
 }
 
-} // namespace agentty::http
+} // namespace xibe::http

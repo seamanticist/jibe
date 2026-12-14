@@ -10,7 +10,7 @@
 //
 // A boundary you cannot observe is a boundary you cannot trust. The failure
 // mode is never "the switch was set wrong" -- it is "the switch said active
-// and nothing was enforced", and agentty has shipped exactly that (issue #21:
+// and nothing was enforced", and xibe has shipped exactly that (issue #21:
 // "sandbox: active" while every command died on a uid_map denial). Two more
 // of the same shape turned up while building this: the claybin backend was
 // compiled out of the default build, so every row here configured dead code;
@@ -29,15 +29,15 @@
 // from ever describing a config the rows no longer say.
 
 #include "panels_prologue.hpp"
-#include "agentty/runtime/view/form_panel.hpp"
-#include "agentty/runtime/panel/sandbox.hpp"
-#include "agentty/tool/util/sandbox_broker.hpp"   // blocked_feed()
-#include "agentty/tool/util/handoff_gate.hpp"     // handoff_feed()
+#include "xibe/runtime/view/form_panel.hpp"
+#include "xibe/runtime/panel/sandbox.hpp"
+#include "xibe/tool/util/sandbox_broker.hpp"   // blocked_feed()
+#include "xibe/tool/util/handoff_gate.hpp"     // handoff_feed()
 
 #include <string>
-#include "agentty/runtime/view/look.hpp"
+#include "xibe/runtime/view/look.hpp"
 
-namespace agentty::ui {
+namespace xibe::ui {
 
 namespace {
 
@@ -205,7 +205,7 @@ maya::Element sandbox_panel(const Model& m) {
     //
     // The policy is sealed when the process starts (tool/util/sandbox.hpp),
     // so edits land on disk and take effect next launch. Everywhere else in
-    // agentty saving means "in force now", so the exception has to be stated
+    // xibe saving means "in force now", so the exception has to be stated
     // rather than assumed -- a user who tightens the syscall filter and keeps
     // working would otherwise trust a wall that is not up yet.
     //
@@ -293,4 +293,4 @@ maya::Element sandbox_list_panel(const Model& m) {
                                    panel_terminal_cols())}.build();
 }
 
-}  // namespace agentty::ui
+}  // namespace xibe::ui

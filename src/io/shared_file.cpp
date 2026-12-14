@@ -1,7 +1,7 @@
-// src/io/shared_file.cpp — see include/agentty/io/shared_file.hpp
+// src/io/shared_file.cpp — see include/xibe/io/shared_file.hpp
 
 #include <maya/core/target.hpp>
-#include "agentty/io/shared_file.hpp"
+#include "xibe/io/shared_file.hpp"
 
 #include <algorithm>
 #include <array>
@@ -12,7 +12,7 @@
 #include <set>
 #include <string>
 
-#include "agentty/util/logx.hpp"
+#include "xibe/util/logx.hpp"
 
 #if MAYA_OS_WINDOWS
 #  ifndef WIN32_LEAN_AND_MEAN
@@ -32,7 +32,7 @@
 #  include <unistd.h>
 #endif
 
-namespace agentty::persistence {
+namespace xibe::persistence {
 
 namespace fs = std::filesystem;
 
@@ -157,13 +157,13 @@ std::optional<maya::platform::native_file_lock> acquire_cross(const std::string&
     if (first_failure_for(t)) {
         if (got)
             AGT_LOG(Persist, Warn, "shared_file.busy",
-                    "file={} another agentty held its lock past {} ms; going on "
+                    "file={} another xibe held its lock past {} ms; going on "
                     "with the in-process guarantee only",
                     t, kSharedFileWait.count());
         else
             AGT_LOG(Persist, Warn, "shared_file.degraded",
                     "file={} err={} — in-process guarantee only; a second "
-                    "agentty instance can interleave on this file",
+                    "xibe instance can interleave on this file",
                     t, got.error().what);
     }
     return std::nullopt;
@@ -329,4 +329,4 @@ std::optional<std::string> read_file(Io, const fs::path& p) {
     return out;
 }
 
-}  // namespace agentty::persistence
+}  // namespace xibe::persistence

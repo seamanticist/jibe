@@ -15,19 +15,19 @@
 
 #include "agtest.hpp"
 
-#include "agentty/domain/complexity.hpp"
-#include "agentty/domain/catalog.hpp"
-#include "agentty/domain/smart_mode.hpp"
-#include "agentty/domain/smart_tuning.hpp"
-#include "agentty/runtime/app/cmd_factory.hpp"
-#include "agentty/runtime/model.hpp"
+#include "xibe/domain/complexity.hpp"
+#include "xibe/domain/catalog.hpp"
+#include "xibe/domain/smart_mode.hpp"
+#include "xibe/domain/smart_tuning.hpp"
+#include "xibe/runtime/app/cmd_factory.hpp"
+#include "xibe/runtime/model.hpp"
 
 #include <string>
 
 namespace {
 
-using namespace agentty;
-namespace sm = agentty::smart;
+using namespace xibe;
+namespace sm = xibe::smart;
 
 // A model on the brink of a turn: Smart Mode on, one user message, the
 // classifier about to run. `tuning` is the user's configured policy.

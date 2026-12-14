@@ -11,13 +11,13 @@
 
 #include "agtest.hpp"
 
-#include "agentty/runtime/model.hpp"
-#include "agentty/runtime/provider_rows.hpp"
-#include "agentty/runtime/fused_models.hpp"
-#include "agentty/runtime/app/update.hpp"
-#include "agentty/runtime/app/subscribe.hpp"
-#include "agentty/runtime/msg.hpp"
-#include "agentty/runtime/view/panels.hpp"
+#include "xibe/runtime/model.hpp"
+#include "xibe/runtime/provider_rows.hpp"
+#include "xibe/runtime/fused_models.hpp"
+#include "xibe/runtime/app/update.hpp"
+#include "xibe/runtime/app/subscribe.hpp"
+#include "xibe/runtime/msg.hpp"
+#include "xibe/runtime/view/panels.hpp"
 
 #include <maya/render/canvas.hpp>
 #include <maya/render/renderer.hpp>
@@ -26,8 +26,8 @@
 #include <string>
 #include <vector>
 
-using namespace agentty;
-namespace pn = agentty::ui::panel;
+using namespace xibe;
+namespace pn = xibe::ui::panel;
 
 namespace {
 
@@ -112,7 +112,7 @@ TEST_CASE("provider picker: Enter on the signpost expands, doesn't close") {
     // The signpost shares the NewCustomHost payload with the "Custom host..."
     // sentinel, so Enter on it must be intercepted BEFORE the close/switch
     // path or it would open the host prompt instead of expanding.
-    namespace P = agentty::provider;
+    namespace P = xibe::provider;
     Model m;
     m.ui.panel.descend(pn::Providers{});
 

@@ -18,21 +18,21 @@ The default preset is `balanced`. Under it, a command:
 - **can read your toolchains and system files**: `/usr`, `/bin`, `/lib`, `~/.cargo/bin`, `~/.rustup`, `~/.nvm`, `~/.pyenv` and similar, plus your git config.
 - **sees credentials as empty files**: `~/.ssh`, `~/.aws`, `.env` in your repo, and many more (full list [below](#what-the-command-can-reach)). The file opens but reads as empty. This is on purpose: a tool that gets "permission denied" often crashes, while one that reads an empty config usually carries on.
 - **inherits only the environment variables it needs**: `PATH`, `HOME`, locale, temp dirs and toolchain variables. A token you export in your shell (`GH_TOKEN`, a registry token) doesn't reach the command. See [environment variables](#environment-variables).
-- **reaches the internet through agentty's proxy**. The proxy refuses `localhost`, your local network, and cloud metadata addresses.
+- **reaches the internet through xibe's proxy**. The proxy refuses `localhost`, your local network, and cloud metadata addresses.
 - **can't write outside your project**. Those writes are refused.
 - **can't write files your editor or shell will later run** (git hooks, `.vscode/tasks.json`, `.envrc`). See [the escape a sandbox can't see](#the-escape-a-sandbox-cant-see).
 
 ## Something got blocked?
 
-At startup agentty prints one line about the sandbox:
+At startup xibe prints one line about the sandbox:
 
 ```
-agentty: sandbox: active (claybin) · turn it off entirely with --sandbox off
+xibe: sandbox: active (claybin) · turn it off entirely with --sandbox off
 ```
 
-agentty prints `active` only after it has actually built a test sandbox and the kernel allowed it. If the sandbox can't run, the line says so.
+xibe prints `active` only after it has actually built a test sandbox and the kernel allowed it. If the sandbox can't run, the line says so.
 
-Approving a command doesn't give it more access. The approval profile you pick with [[Shift+Tab]] (Write, Ask, Minimal) only decides whether agentty asks you first. Every command still runs inside the sandbox.
+Approving a command doesn't give it more access. The approval profile you pick with [[Shift+Tab]] (Write, Ask, Minimal) only decides whether xibe asks you first. Every command still runs inside the sandbox.
 
 On macOS, opening apps, Finder or URLs (`open .`, `osascript`) needs system services the sandbox blocks. It fails with errors like `No application knows how to open URL` or `Unable to find application named 'Finder'`. Run it in your own terminal, or restart with `--sandbox off`.
 
@@ -42,12 +42,12 @@ To loosen the sandbox, open **Settings → Sandbox**. There you can:
 - add folders the command may read or write ([adding paths](#adding-paths))
 - set **Allowed hosts** to limit the network to named sites ([below](#only-the-sites-you-name))
 
-Changes save as you type but **apply on the next launch**, so restart agentty afterwards ([why](#why-changes-need-a-restart)).
+Changes save as you type but **apply on the next launch**, so restart xibe afterwards ([why](#why-changes-need-a-restart)).
 
 To turn the sandbox off entirely:
 
 ```sh
-agentty --sandbox off
+xibe --sandbox off
 ```
 
 :::tip
@@ -97,13 +97,13 @@ In every mode with network, a command that can read your files can also send the
 - **Other agents' sign-ins:** `~/.codex/auth.json`, `~/.claude/.credentials.json`, `~/.claude.json`, `~/.config/github-copilot`.
 - **Keyrings and browser profiles:** `~/.local/share/keyrings`, `~/.config/google-chrome`, `~/.config/chromium`, `~/.config/BraveSoftware`, `~/.mozilla`. These are encrypted, but a key and the data it unlocks shouldn't leave together.
 - **Shell and REPL history:** `~/.bash_history`, `~/.zsh_history`, fish history, and the Python, psql, MySQL and Node REPL histories. Pasted tokens end up there.
-- **agentty's own state:** its credential store and its memory file.
+- **xibe's own state:** its credential store and its memory file.
 
 A mask always wins. Nothing else the sandbox mounts can make a masked path readable again.
 
 **Not there at all:** everything else in your home directory, such as other projects and documents.
 
-**The network:** with Network set to `full` (the default), a command reaches the internet only through agentty's proxy. The proxy refuses your machine's own services, your local network and cloud metadata addresses. So a command can't reach your router, a database on `localhost`, or a cloud credentials endpoint. agentty sets `https_proxy` and friends, so `curl`, `git`, `pip`, `npm`, Python and Node work as usual.
+**The network:** with Network set to `full` (the default), a command reaches the internet only through xibe's proxy. The proxy refuses your machine's own services, your local network and cloud metadata addresses. So a command can't reach your router, a database on `localhost`, or a cloud credentials endpoint. xibe sets `https_proxy` and friends, so `curl`, `git`, `pip`, `npm`, Python and Node work as usual.
 
 ### Only the sites you name
 
@@ -137,7 +137,7 @@ Allowed hosts only applies while Network is `full`. Under `ports` or `none` it's
 
 ## Secrets inside your own repo
 
-Credentials also end up inside projects: committed, copied into examples, or made by tooling. So agentty walks your project and masks these files by name:
+Credentials also end up inside projects: committed, copied into examples, or made by tooling. So xibe walks your project and masks these files by name:
 
 `.env` and its variants, `.npmrc`, `.netrc`, `.git-credentials`, `.pgpass`, SSH keys (`id_rsa`, `id_ed25519`, `id_ecdsa`, `id_dsa`), `credentials.json`, `service-account.json`, and anything ending in `.pem` or `.tfvars`.
 
@@ -149,7 +149,7 @@ A monorepo's `services/api/.env` is masked too, not just the one at the repo roo
 
 ## Environment variables
 
-A secret in your shell's environment is one no file mask can see, so commands get a filtered copy of agentty's environment. **Settings → Sandbox → Environment variables** picks how much:
+A secret in your shell's environment is one no file mask can see, so commands get a filtered copy of xibe's environment. **Settings → Sandbox → Environment variables** picks how much:
 
 | Scope | Passes | Used by |
 | --- | --- | --- |
@@ -161,7 +161,7 @@ A secret in your shell's environment is one no file mask can see, so commands ge
 - **Custom variables** lists additional names to pass under `toolchain` and `essential`, such as `MKLROOT` or `GH_TOKEN`. A name you list passes whatever it is called and whatever its value. Adding to it keeps your preset's label.
 - **Some variables never pass**, under any scope and even if listed: the desktop and session sockets (`DISPLAY`, `WAYLAND_DISPLAY`, `DBUS_SESSION_BUS_ADDRESS`, `SSH_AUTH_SOCK`, `GPG_AGENT_INFO`, tmux, kitty and compositor sockets) and every model provider key (`*_API_KEY`, `ANTHROPIC_AUTH_TOKEN`). Each is a way out of the sandbox or the key that pays for the agent. To push over ssh, use an https remote with a token instead.
 - **Changing the scope** makes the preset read `custom`. Pick `host` in Balanced if you want the agent to push over https with a token from your environment, and keep the rest of Balanced's walls.
-- The variables agentty itself sets for its tools (`TERM`, `PAGER`, `GIT_TERMINAL_PROMPT`, the proxy) reach the command under every scope.
+- The variables xibe itself sets for its tools (`TERM`, `PAGER`, `GIT_TERMINAL_PROMPT`, the proxy) reach the command under every scope.
 
 :::note
 Matching a name against a list can't catch everything. `toolchain` admits names nobody listed, by prefix. `essential` admits nothing you didn't name, which is why the strict presets use it.
@@ -171,7 +171,7 @@ Matching a name against a list can't catch everything. `toolchain` admits names 
 
 Need a folder outside your project to be readable? In **Settings → Sandbox**, the **Also readable** row opens a list editor with path completion. Type a few characters and [[Tab]] accepts. It completes folders and files.
 
-The lists cover agentty's own file tools as well as commands: `read`, `grep`, `glob` and `list_dir` reach **Also readable** paths, and `edit` and `write` reach **Also writable** ones. **Masked** paths and agentty's built-in credential masks (`~/.ssh`, `~/.aws` and the like) stay hidden from both. A search over a granted folder that contains a masked one is refused; search a narrower folder.
+The lists cover xibe's own file tools as well as commands: `read`, `grep`, `glob` and `list_dir` reach **Also readable** paths, and `edit` and `write` reach **Also writable** ones. **Masked** paths and xibe's built-in credential masks (`~/.ssh`, `~/.aws` and the like) stay hidden from both. A search over a granted folder that contains a masked one is refused; search a narrower folder.
 
 - clear a line (or press [[Ctrl+X]]) to remove an entry
 - **Masked** hides something *inside* a folder you granted ("this whole folder, except that one file")
@@ -180,7 +180,7 @@ The lists cover agentty's own file tools as well as commands: `read`, `grep`, `g
 
 ## Why changes need a restart
 
-This is the one place in agentty where saving doesn't apply right away.
+This is the one place in xibe where saving doesn't apply right away.
 
 If the walls could change while commands run, they could only usefully get looser, and loosening can't be undone: tightening again doesn't un-read a key that already left. It would also make the sandbox hard to audit, with two commands in one session getting different walls.
 
@@ -192,11 +192,11 @@ One attack gets past any process sandbox, and it shows up in real incidents.
 
 The agent writes an ordinary file in your project, such as `.vscode/tasks.json`, a git hook, a `.envrc` or a virtualenv interpreter. That's a normal write inside the folder it may write. Later **you** open the project in your editor, run `git commit`, or activate the virtualenv, and that file runs outside any sandbox.
 
-agentty refuses those writes by default and tells the model to write the content somewhere inert and ask you to wire it up. You can relax this to warn-and-allow in the pane, but `refuse` is the default.
+xibe refuses those writes by default and tells the model to write the content somewhere inert and ask you to wire it up. You can relax this to warn-and-allow in the pane, but `refuse` is the default.
 
 The files it guards:
 
-- **Editor and agent config:** `.vscode`, `.idea`, `.cursor`, `.claude`, `.agentty`, `.codex`, `.gemini`
+- **Editor and agent config:** `.vscode`, `.idea`, `.cursor`, `.claude`, `.xibe`, `.codex`, `.gemini`
 - **git:** `.git/config`, `.git/hooks`, `.git/info/attributes`, and what `.git/config` points at inside your project. These follow their own rows, not this one: see [Git](#git) below.
 - **Shell start-up:** `.bashrc`, `.zshrc`, `.profile`, `.bash_profile`, `.zprofile`, `.zshenv`, `.xprofile`, `.xinitrc`, `.envrc`, `.config/fish`, `.config/environment.d`, a virtualenv's `bin/activate`
 - **Login session:** `.config/autostart`, `.config/systemd`, and window-manager config (Hyprland, Sway, i3, Plasma)
@@ -247,7 +247,7 @@ This is a guard on intent, not a wall: an alias or `sh -c "$cmd"` gets past it. 
 
 ### The git review card
 
-When a shell command creates a file inside an existing git dir (a new hook, or a `commondir` that points git at another repository), agentty holds the result before the model sees it and asks you:
+When a shell command creates a file inside an existing git dir (a new hook, or a `commondir` that points git at another repository), xibe holds the result before the model sees it and asks you:
 
 - [[y]] keeps the files, and the result goes to the model.
 - [[n]] or [[Esc]] deletes the files the command created, and tells the model the operation is prohibited and was undone.
@@ -259,17 +259,17 @@ Undo deletes only regular files still inside a git dir. A symlink, or a path tha
 - a git file the command **modified or deleted**: there is no copy to restore
 - a **new repository** (`git init` or `git clone` in a subfolder): that is ordinary work
 
-Only the interactive session shows the card. In `task` subagents, `agentty run` and `mcp serve`, these writes are recorded in the feed, and the read-only switches still apply.
+Only the interactive session shows the card. In `task` subagents, `xibe run` and `mcp serve`, these writes are recorded in the feed, and the read-only switches still apply.
 
-### agentty's own git
+### xibe's own git
 
-agentty runs git itself: `status` and `log` for the `@` picker, and checkpoints before each turn. These run inside the sandbox too, over the whole repository even when you started agentty in a subfolder, so a planted config can't use agentty to run a program on your machine. With the sandbox off, agentty switches off what git lets it switch off for one command: fsmonitor, hooks, filter drivers, signature checks and external diff. That narrows what runs; it isn't a wall.
+xibe runs git itself: `status` and `log` for the `@` picker, and checkpoints before each turn. These run inside the sandbox too, over the whole repository even when you started xibe in a subfolder, so a planted config can't use xibe to run a program on your machine. With the sandbox off, xibe switches off what git lets it switch off for one command: fsmonitor, hooks, filter drivers, signature checks and external diff. That narrows what runs; it isn't a wall.
 
 Restoring a checkpoint can't bring back a file that is read-only in the sandbox and has changed since, such as a hook in `.husky/`, or `.vscode/tasks.json` under `refuse`.
 
 ## What it doesn't stop
 
-- **Sending data over a network you allowed.** If a command can read your files and the network is on, it can upload them: to any public site, or with **Allowed hosts** set, to the sites on your list (and anywhere they forward it). Blocking the network breaks `git push` and `npm install`, which is why `airgapped` and Allowed hosts are opt-in. For one headless run, `agentty run --no-network` removes the network without changing your saved setting.
+- **Sending data over a network you allowed.** If a command can read your files and the network is on, it can upload them: to any public site, or with **Allowed hosts** set, to the sites on your list (and anywhere they forward it). Blocking the network breaks `git push` and `npm install`, which is why `airgapped` and Allowed hosts are opt-in. For one headless run, `xibe run --no-network` removes the network without changing your saved setting.
 - **Tools that ignore the proxy settings.** They get *no* network, not an unfiltered one.
 - **UDP in ports mode.** With Network set to `ports`, the allowed-ports list limits TCP only. UDP and ICMP aren't filtered, so DNS-based exfiltration still works there. Under `full` there is no ports list; every port is open.
 - **Map, write, then make executable.** W^X refuses a mapping that is writable and executable at once. Writing a page and then making it executable still works, because JITs need it.
@@ -282,17 +282,17 @@ Restoring a checkpoint can't bring back a file that is read-only in the sandbox 
 
 A model that doesn't know it's confined misreads every wall it hits. A permission error becomes "your corporate proxy is blocking this". Then it sends you after a problem that doesn't exist, or retries a command that will never be allowed.
 
-So agentty tells it twice: in the system prompt (what's *allowed*, so it works in the right place first time), and on the output of any command that was denied. Both tell it that approval doesn't widen the sandbox, to say the sandbox is the likely cause rather than certain, and to offer you a next step: run the command yourself, add the folder in Settings → Sandbox, or restart with `--sandbox off`.
+So xibe tells it twice: in the system prompt (what's *allowed*, so it works in the right place first time), and on the output of any command that was denied. Both tell it that approval doesn't widen the sandbox, to say the sandbox is the likely cause rather than certain, and to offer you a next step: run the command yourself, add the folder in Settings → Sandbox, or restart with `--sandbox off`.
 
 ## Locking down a single run
 
-`agentty run` takes two flags for running on code you don't trust, like a pull request in CI:
+`xibe run` takes two flags for running on code you don't trust, like a pull request in CI:
 
 - `--read-only` gives the model only tools that read. Write, shell and network tools aren't offered, and if the model asks for one anyway the call is refused.
 - `--no-network` runs every command with no network at all (an empty network namespace, so not even DNS works) and refuses network tools. It needs the claybin sandbox. With the sandbox off or unavailable, the run refuses to start.
 
 ```sh
-agentty run --read-only --no-network "review this branch for anything that leaks secrets"
+xibe run --read-only --no-network "review this branch for anything that leaks secrets"
 ```
 
 Both apply to that run only. Your saved sandbox setting is untouched.
@@ -306,17 +306,17 @@ Both apply to that run only. Your saved sandbox setting is untouched.
 | `off` | No sandbox, including the write gate above. "Off" means off. |
 
 ```sh
-agentty --sandbox on
+xibe --sandbox on
 ```
 
-If your machine blocks a feature agentty needs, `--sandbox auto` runs unsandboxed and prints why, and `--sandbox on` refuses to start. On Linux, on a host that blocks unprivileged user namespaces, you can allow them: an AppArmor profile for `/usr/bin/bwrap` containing `userns,`, or `sudo sysctl -w kernel.unprivileged_userns_clone=1`. (claybin's default path doesn't need user namespaces, which is why it's tried first.) On macOS there's nothing to enable: seatbelt is always present.
+If your machine blocks a feature xibe needs, `--sandbox auto` runs unsandboxed and prints why, and `--sandbox on` refuses to start. On Linux, on a host that blocks unprivileged user namespaces, you can allow them: an AppArmor profile for `/usr/bin/bwrap` containing `userns,`, or `sudo sysctl -w kernel.unprivileged_userns_clone=1`. (claybin's default path doesn't need user namespaces, which is why it's tried first.) On macOS there's nothing to enable: seatbelt is always present.
 
 :::warn
-Running with `--workspace /` makes your whole filesystem the project folder, so there's nothing left to contain. agentty reports the sandbox as degraded. Keep the workspace scoped to your project.
+Running with `--workspace /` makes your whole filesystem the project folder, so there's nothing left to contain. xibe reports the sandbox as degraded. Keep the workspace scoped to your project.
 :::
 
 :::warn Don't use your home directory as the workspace
-The workspace is the one place commands may write. Start agentty in `~` and every dotfile becomes writable: shell start-up files, `~/.local/bin`, autostart entries, other tools' config. The masks and read-only binds still hold for the files they cover, but anything they don't name is open, and the trust-handoff check hits its size cap on a whole home directory. Settings → Sandbox warns when this is the case. Start agentty in a project folder instead.
+The workspace is the one place commands may write. Start xibe in `~` and every dotfile becomes writable: shell start-up files, `~/.local/bin`, autostart entries, other tools' config. The masks and read-only binds still hold for the files they cover, but anything they don't name is open, and the trust-handoff check hits its size cap on a whole home directory. Settings → Sandbox warns when this is the case. Start xibe in a project folder instead.
 :::
 
 ## See it work
@@ -341,10 +341,10 @@ The sandbox is several mechanisms, each closing a different way out. Linux has a
 - **File rules the kernel checks.** *Landlock* (Linux 5.13+) lets a program permanently drop its own file access. It applies to that process and everything it starts, so a build script that starts a shell that starts Python is still confined.
 - **Resource ceilings.** *cgroups* cap memory, CPU and process count. A runaway build hits a limit instead of taking your laptop down.
 - **No new privileges.** The `no_new_privs` flag stops a program from gaining permissions through a setuid binary.
-- **A detached terminal session.** Without it, a command could push fake keystrokes into your terminal (the `TIOCSTI` trick) and make your shell run them after agentty exits.
+- **A detached terminal session.** Without it, a command could push fake keystrokes into your terminal (the `TIOCSTI` trick) and make your shell run them after xibe exits.
 
 :::note
-Each platform compiles the same policy into what it has. On Linux: namespaces, Landlock, seccomp and cgroup2 at full strength. On macOS: seatbelt plus rlimits. A seatbelt profile can't be dropped by `exec`, which matches `no_new_privs`. Resource ceilings become POSIX rlimits, which are weaker than cgroups (they count *per process*, not per process tree). There is **no syscall filter** on macOS, so agentty reports it as `none`. On Windows: an AppContainer, a restricted token, a job object and process mitigation policies. Memory, CPU and process caps are as strong as cgroup2. Filesystem and exec walls are `partial`, because Windows enforces ACLs per object, not per path prefix. There is no syscall filter either (mitigation policies are a fixed menu of hardening switches, not a programmable filter).
+Each platform compiles the same policy into what it has. On Linux: namespaces, Landlock, seccomp and cgroup2 at full strength. On macOS: seatbelt plus rlimits. A seatbelt profile can't be dropped by `exec`, which matches `no_new_privs`. Resource ceilings become POSIX rlimits, which are weaker than cgroups (they count *per process*, not per process tree). There is **no syscall filter** on macOS, so xibe reports it as `none`. On Windows: an AppContainer, a restricted token, a job object and process mitigation policies. Memory, CPU and process caps are as strong as cgroup2. Filesystem and exec walls are `partial`, because Windows enforces ACLs per object, not per path prefix. There is no syscall filter either (mitigation policies are a fixed menu of hardening switches, not a programmable filter).
 :::
 
 ## Which backend, and why
@@ -373,9 +373,9 @@ The rlimits count *per process*, not per process tree: four children under a 1 G
 
 What claybin's macOS profile closes that a simple seatbelt profile leaves open (each has a test that runs on every build):
 
-- **Your clipboard and keychains.** macOS system services run outside any sandbox. A profile that allows all of them lets a command read the clipboard (`pbpaste`) and list your keychains. agentty allows only the few real tools need.
+- **Your clipboard and keychains.** macOS system services run outside any sandbox. A profile that allows all of them lets a command read the clipboard (`pbpaste`) and list your keychains. xibe allows only the few real tools need.
 - **The map of your disk.** A file's *metadata* (does `~/.ssh/id_ed25519` exist, how big is it) leaks even when its contents are walled off. A command can only look up the folders on the way to what it was granted.
-- **The network.** A command can reach one place: agentty's proxy, on a private port on `127.0.0.1`. No LAN, no other local services, no DNS of its own.
+- **The network.** A command can reach one place: xibe's proxy, on a private port on `127.0.0.1`. No LAN, no other local services, no DNS of its own.
 - **Apple's own tools still work.** `/usr/bin/git`, `cc` and `python3` are launchers that load the real tool from Xcode and write a cache to your per-user temp folder. Both are allowed.
 
 Two things no seatbelt profile can do: `launchctl print` (read-only) always works, because it uses a channel every process is born with; and setuid programs like `/bin/ps` refuse to run inside any sandbox on macOS.
@@ -385,8 +385,8 @@ On macOS the fallback works both ways, so a Mac missing `sandbox-exec` still get
 **Windows.** There is no weaker engine and no `bwrap`. The probe either proves it can build a wall (an AppContainer or a job object) and claybin runs, or the startup line says `sandbox: unavailable, running unsandboxed` and commands run unconfined. Windows Sandbox (the Hyper-V VM) wasn't chosen: it is a whole-OS VM with seconds of boot time, no piped stdout and no per-command exit codes.
 
 ```sh
-agentty --sandbox-backend claybin   # default everywhere
-agentty --sandbox-backend bwrap     # accepted for old scripts; bwrap is gone
+xibe --sandbox-backend claybin   # default everywhere
+xibe --sandbox-backend bwrap     # accepted for old scripts; bwrap is gone
 ```
 
 Technical detail, the full threat model, and how to verify all of this on your machine: [`docs/SANDBOX.md`](https://github.com/agentty-org/agentty/blob/master/docs/SANDBOX.md).

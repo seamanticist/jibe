@@ -2,8 +2,8 @@
 // live-switches the active backend (no restart). Split from panels.cpp;
 // self-contained (none of the fused/MRU machinery).
 
-#include "agentty/runtime/app/update/internal.hpp"
-#include "agentty/runtime/app/update.hpp"
+#include "xibe/runtime/app/update/internal.hpp"
+#include "xibe/runtime/app/update.hpp"
 
 #include <algorithm>
 #include <utility>
@@ -11,27 +11,27 @@
 #include <maya/core/overload.hpp>
 #include <maya/platform/io.hpp>
 
-#include "agentty/runtime/app/cmd_factory.hpp"
-#include "agentty/runtime/app/deps.hpp"
-#include "agentty/provider/registry.hpp"
-#include "agentty/provider/auth_state.hpp"
-#include "agentty/provider/acp_agents.hpp"
-#include "agentty/provider/selection.hpp"
-#include "agentty/auth/vault.hpp"
-#include "agentty/provider/credentials.hpp"
-#include "agentty/auth/auth.hpp"
-#include "agentty/auth/accounts.hpp"
-#include "agentty/runtime/login.hpp"
-#include "agentty/runtime/panel/common.hpp"
-#include "agentty/runtime/provider_rows.hpp"
-#include "agentty/runtime/view/cache.hpp"
-#include "agentty/runtime/view/helpers.hpp"
-#include "agentty/tool/skills.hpp"
-#include "agentty/tool/subagent.hpp"
+#include "xibe/runtime/app/cmd_factory.hpp"
+#include "xibe/runtime/app/deps.hpp"
+#include "xibe/provider/registry.hpp"
+#include "xibe/provider/auth_state.hpp"
+#include "xibe/provider/acp_agents.hpp"
+#include "xibe/provider/selection.hpp"
+#include "xibe/auth/vault.hpp"
+#include "xibe/provider/credentials.hpp"
+#include "xibe/auth/auth.hpp"
+#include "xibe/auth/accounts.hpp"
+#include "xibe/runtime/login.hpp"
+#include "xibe/runtime/panel/common.hpp"
+#include "xibe/runtime/provider_rows.hpp"
+#include "xibe/runtime/view/cache.hpp"
+#include "xibe/runtime/view/helpers.hpp"
+#include "xibe/tool/skills.hpp"
+#include "xibe/tool/subagent.hpp"
 
-namespace pn = agentty::ui::panel;
+namespace pn = xibe::ui::panel;
 
-namespace agentty::app::detail {
+namespace xibe::app::detail {
 
 namespace {
 // Re-enter the whole-Msg reducer, in place.
@@ -42,14 +42,14 @@ namespace {
 // dispatch table. update() still returns a pair, so unpack it here — one
 // place rather than at every row.
 [[nodiscard]] Cmd reenter(Model& m, Msg msg) {
-    auto [next, cmd] = agentty::app::update(std::move(m), std::move(msg));
+    auto [next, cmd] = xibe::app::update(std::move(m), std::move(msg));
     m = std::move(next);
     return std::move(cmd);
 }
 } // namespace
 
 
-namespace pick = agentty::ui::pick;
+namespace pick = xibe::ui::pick;
 using maya::overload;
 // ── Provider picker ────────────────────────────────────────────────────────
 // Selecting a row live-switches the active backend: parse the preset id
@@ -350,7 +350,7 @@ Cmd providers_update(Model& m, msg::ProvidersMsg pm) {
                 return Cmd::none();
             }
 
-            // An external ACP agent row: agentty drives the agent subprocess,
+            // An external ACP agent row: xibe drives the agent subprocess,
             // which does its OWN auth — no key resolution here. A discovered
             // (installed, not configured) agent is written to acp-agents.json
             // first, off the UI thread; AcpAgentAdded then switches to it.
@@ -469,4 +469,4 @@ Cmd providers_update(Model& m, msg::ProvidersMsg pm) {
     }, pm);
 }
 
-} // namespace agentty::app::detail
+} // namespace xibe::app::detail

@@ -4,7 +4,7 @@
 //   1. build_body_for_test  — Request → Responses-API JSON (flat function
 //                             tools, input[] items, function_call +
 //                             function_call_output pairing, reasoning/effort).
-//   2. parse_sse_for_test   — scripted Responses SSE `data:` JSON → the agentty
+//   2. parse_sse_for_test   — scripted Responses SSE `data:` JSON → the xibe
 //                             Msg sequence the reducer consumes (text deltas,
 //                             reasoning, streamed tool-call assembly,
 //                             response.completed → StopReason + usage).
@@ -20,11 +20,11 @@
 
 #include "agtest.hpp"
 
-#include "agentty/provider/chatgpt/responses.hpp"
-#include "agentty/provider/error_class.hpp"
+#include "xibe/provider/chatgpt/responses.hpp"
+#include "xibe/provider/error_class.hpp"
 
-using namespace agentty;
-namespace cc = agentty::provider::chatgpt;
+using namespace xibe;
+namespace cc = xibe::provider::chatgpt;
 using json = nlohmann::json;
 
 

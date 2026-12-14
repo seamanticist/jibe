@@ -7,7 +7,7 @@
 // is the part that should be readable.
 
 #include <maya/core/target.hpp>
-#include "agentty/tool/util/exec.hpp"
+#include "xibe/tool/util/exec.hpp"
 
 #include <algorithm>
 #include <thread>
@@ -19,14 +19,14 @@
 #include <vector>
 
 #include <maya/runtime.hpp>
-#include "agentty/util/background.hpp"   // util::WorkerGroup, run_isolated_detached
+#include "xibe/util/background.hpp"   // util::WorkerGroup, run_isolated_detached
 
 #include <mcp/tools/util/utf8.hpp>
-#include "agentty/tool/util/utf8.hpp"   // progress_tail
+#include "xibe/tool/util/utf8.hpp"   // progress_tail
 
-#include "agentty/tool/util/sandbox.hpp"
-#include "agentty/tool/util/sandbox_claybin.hpp"
-#include "agentty/tool/host_call.hpp"   // the dispatcher's per-call data
+#include "xibe/tool/util/sandbox.hpp"
+#include "xibe/tool/util/sandbox_claybin.hpp"
+#include "xibe/tool/host_call.hpp"   // the dispatcher's per-call data
 
 #if MAYA_OS_WINDOWS
 #ifndef WIN32_LEAN_AND_MEAN
@@ -52,7 +52,7 @@
 #  include <sys/syscall.h>
 #endif
 
-namespace agentty::tools::util {
+namespace xibe::tools::util {
 namespace {
 
 namespace pf = maya::platform;
@@ -68,11 +68,11 @@ constexpr std::uint64_t kBrokerToken = 3;
 constexpr std::uint64_t kInToken   = 4;
 constexpr std::uint64_t kErrToken  = 5;
 
-// AGENTTY_STOP_TRACE=1 logs the exec stop sequence to stderr, each line
+// XIBE_STOP_TRACE=1 logs the exec stop sequence to stderr, each line
 // prefixed with ms since `since`.
 bool stop_trace_on() {
     static const bool on = [] {
-        const char* v = std::getenv("AGENTTY_STOP_TRACE");
+        const char* v = std::getenv("XIBE_STOP_TRACE");
         return v && v[0] == '1';
     }();
     return on;
@@ -106,7 +106,7 @@ sandbox_spawner(const std::vector<std::string>& argv, const std::string& cwd,
                 std::vector<std::string> extra_roots = {},
                 const handoff::TrustedSnapshot* trusted = nullptr,
                 std::vector<std::pair<std::string, std::string>> env = {}) {
-    namespace sb = agentty::tools::util::sandbox;
+    namespace sb = xibe::tools::util::sandbox;
     if (sb::is_active() && sb::detected_backend() == sb::Backend::Claybin) {
         // `trusted` is the dispatcher's, alive for the whole call; the spawn
         // runs inside that call (start_child), never later.
@@ -174,10 +174,10 @@ start_child(const ChildRun& run) {
         // never reads EOF. A file has no write end. It also can't fill up.
         if (!run.stdin_data.empty()) {
 #if MAYA_OS_LINUX
-            in[0] = static_cast<int>(::syscall(SYS_memfd_create, "agentty-stdin", MFD_CLOEXEC));
+            in[0] = static_cast<int>(::syscall(SYS_memfd_create, "xibe-stdin", MFD_CLOEXEC));
 #endif
             if (in[0] < 0) {
-                std::string tmpl = (std::filesystem::temp_directory_path() / "agentty-stdin-XXXXXX").string();
+                std::string tmpl = (std::filesystem::temp_directory_path() / "xibe-stdin-XXXXXX").string();
                 in[0] = ::mkstemp(tmpl.data());
                 if (in[0] >= 0) {
                     ::unlink(tmpl.c_str());
@@ -346,7 +346,7 @@ std::size_t drain_into(pf::borrowed_handle h, std::string& out, std::size_t cap,
 }
 
 std::optional<std::chrono::seconds> env_wall_override() {
-    const char* e = std::getenv("AGENTTY_TOOL_HARD_TIMEOUT_SECS");
+    const char* e = std::getenv("XIBE_TOOL_HARD_TIMEOUT_SECS");
     if (!e || !e[0]) return std::nullopt;
     char* end = nullptr;
     const long v = std::strtol(e, &end, 10);
@@ -371,7 +371,7 @@ struct SandboxHooks {
 
 // A background session's complete output, for when the bounded window the
 // model polls has scrolled (process_start / shell's soft timeout ask for it
-// with ExecRequest::keep_full_log). Lives in $TMPDIR/agentty-proc-<uid>/
+// with ExecRequest::keep_full_log). Lives in $TMPDIR/xibe-proc-<uid>/
 // (0700, owner-checked), one 0600 file per session, capped at 64 MiB with a
 // marker. Opened by the handle BEFORE the pump starts; after that only the
 // pump appends, so there is no lock. At most 32 logs are kept, and none
@@ -394,7 +394,7 @@ class FullLog {
         std::error_code ec;
         const auto base = std::filesystem::temp_directory_path(ec);
         if (ec || base.empty()) return;
-        const auto dir = base / ("agentty-proc-" + std::to_string(::getuid()));
+        const auto dir = base / ("xibe-proc-" + std::to_string(::getuid()));
         ::mkdir(dir.c_str(), 0700);
         struct stat st{};
         // Refuse a directory someone else planted (or a symlink to one).
@@ -469,13 +469,13 @@ class FullLog {
 };
 }  // namespace session_detail
 }  // namespace
-}  // namespace agentty::tools::util
+}  // namespace xibe::tools::util
 // Moved once into the pump, never shared: the closures own what they
 // capture (the listener and the cgroup, by shared_ptr only they hold), and
 // the FullLog is created by the constructor and dropped by it before the
 // pump starts, so the pump holds the only reference.
-MAYA_SENDABLE(agentty::tools::util::session_detail::SandboxHooks);
-namespace agentty::tools::util {
+MAYA_SENDABLE(xibe::tools::util::session_detail::SandboxHooks);
+namespace xibe::tools::util {
 namespace {
 
 namespace session_detail {
@@ -490,7 +490,7 @@ namespace session_detail {
 // That split is what makes it Sync (the opt-in below the namespace).
 class PumpKey {
     PumpKey() = default;
-    friend class ::agentty::tools::util::JaalSession;
+    friend class ::xibe::tools::util::JaalSession;
 };
 class PumpReactor {
   public:
@@ -507,10 +507,10 @@ class PumpReactor {
 };
 }  // namespace session_detail
 }  // namespace
-}  // namespace agentty::tools::util
+}  // namespace xibe::tools::util
 // wake() is thread-safe; drive() is reachable only from the pump (PumpKey).
-MAYA_SYNC(agentty::tools::util::session_detail::PumpReactor);
-namespace agentty::tools::util {
+MAYA_SYNC(xibe::tools::util::session_detail::PumpReactor);
+namespace xibe::tools::util {
 namespace {
 
 /// A started program, polled for later: an actor.
@@ -528,14 +528,14 @@ namespace {
 ///     blocks. The pump sends SIGTERM, then SIGKILL after a grace.
 ///   * destruction: stop(), and that's all. The pump finishes the kill, keeps
 ///     draining to EOF, reaps, and exits on its own. It runs as an isolated
-///     background job, so it never ties up a pool worker, and agentty's
+///     background job, so it never ties up a pool worker, and xibe's
 ///     teardown bounds it at exit.
 ///
 /// Lock order: the Stream is a LEAF whose bodies only move bytes and flags.
 /// read() is an mcp-cpp virtual whose signature the library fixes, so it
 /// re-states `unlocked` with thread_root at that one entry (listed in
 /// tests/lint/allowlist.txt); sound because mcp-cpp calls it only from a
-/// tool body, outside every agentty lock. stop() takes no capability at all:
+/// tool body, outside every xibe lock. stop() takes no capability at all:
 /// a leaf lock is the only thing it touches.
 class JaalSession final : public mt::Session {
   public:
@@ -570,7 +570,7 @@ class JaalSession final : public mt::Session {
             });
             return;
         }
-        ::agentty::util::run_isolated_detached("exec.session.pump",
+        ::xibe::util::run_isolated_detached("exec.session.pump",
             [](const maya::unlocked& c, std::stop_token st, process_t proc,
                std::size_t win, core_t core, session_detail::SandboxHooks hk) {
                 pump(c, std::move(st), std::move(proc), win, std::move(core), std::move(hk));
@@ -836,10 +836,10 @@ class JaalExec final : public mt::Exec {
         for (const auto& r : call.scope_extra_roots) roots.push_back(r.string());
 #if MAYA_OS_LINUX || MAYA_OS_WINDOWS
         run.spawn_adopted = sandbox_spawner(run.argv, run.cwd, roots,
-                                            ::agentty::tools::host_call(call.host).trusted,
+                                            ::xibe::tools::host_call(call.host).trusted,
                                             run.env);
 #elif MAYA_OS_APPLE
-        namespace sb = agentty::tools::util::sandbox;
+        namespace sb = xibe::tools::util::sandbox;
         if (sb::is_active()) {
             auto wrapped = sb::wrap_argv_for_exec(run.argv, run.cwd, roots);
             if (!wrapped) return "sandbox: " + wrapped.error();
@@ -978,7 +978,7 @@ ChildResult run_child(const ChildRun& run) {
     std::optional<reactor_t::registration> out_reg, err_reg, in_reg, broker_reg;
     bool err_truncated = false;
 #if MAYA_OS_WINDOWS
-    ::agentty::util::WorkerGroup feeder{"exec.stdin_feed"};   // destroyed after the reap
+    ::xibe::util::WorkerGroup feeder{"exec.stdin_feed"};   // destroyed after the reap
     bool feeder_started = false;   // a feeder job is running, so there's something to join
 #endif
     if (auto h = proc.stdout_handle())
@@ -1190,7 +1190,7 @@ ChildResult run_child(const ChildRun& run) {
     // probes, and the RAG docs converter. That last one runs inside the RAG
     // index lock, where a join can't be re-stated (#112), but it passes no
     // stdin, so there is no feeder to join. Only a run that started one joins
-    // it, and those all come from outside every agentty lock.
+    // it, and those all come from outside every xibe lock.
     if (feeder_started) {
         maya::thread_root([&](const maya::unlocked& c) { feeder.stop(c); });
         stop_trace(started_at, "feeder joined");
@@ -1204,8 +1204,8 @@ ChildResult run_child(const ChildRun& run) {
 // Splitter (a std::function whose signature those libraries fix). Joining
 // helpers needs `unlocked`; it is re-stated here, the one reviewed root for
 // the splitter (tests/lint/allowlist.txt). Sound: the libraries call it from
-// a tool body, never from inside an agentty lock body, and `fn` (their
-// per-share scan) takes no agentty lock.
+// a tool body, never from inside an xibe lock body, and `fn` (their
+// per-share scan) takes no xibe lock.
 //
 // Never hand this splitter to an object that runs inside a lock body: the
 // RAG index builds and searches holding rag_index, so its engines get an
@@ -1226,4 +1226,4 @@ mt::Splitter make_splitter() {
     return mt::Splitter{scope_fan_out, fan_out_width()};
 }
 
-}  // namespace agentty::tools::util
+}  // namespace xibe::tools::util

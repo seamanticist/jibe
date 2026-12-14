@@ -13,9 +13,9 @@
 #include <string>
 #include <thread>
 
-#include "agentty/io/http.hpp"
-#include "agentty/provider/stream_scaffold.hpp"
-#include "agentty/util/io.hpp"
+#include "xibe/io/http.hpp"
+#include "xibe/provider/stream_scaffold.hpp"
+#include "xibe/util/io.hpp"
 
 #if MAYA_OS_WINDOWS
 #  include <winsock2.h>
@@ -27,7 +27,7 @@
 #  include <unistd.h>
 #endif
 
-using namespace agentty;
+using namespace xibe;
 using namespace std::chrono_literals;
 
 namespace {

@@ -5,22 +5,22 @@
 #include "agtest.hpp"
 #include "agtest_fx.hpp"
 
-#include "agentty/domain/prefill_config.hpp"
-#include "agentty/prefill/budget.hpp"
-#include "agentty/provider/selection.hpp"
-#include "agentty/runtime/app/update.hpp"
-#include "agentty/runtime/app/update/internal.hpp"
-#include "agentty/runtime/model.hpp"
-#include "agentty/runtime/msg.hpp"
-#include "agentty/runtime/panel/nav.hpp"
-#include "agentty/runtime/panel/settings/items.hpp"
+#include "xibe/domain/prefill_config.hpp"
+#include "xibe/prefill/budget.hpp"
+#include "xibe/provider/selection.hpp"
+#include "xibe/runtime/app/update.hpp"
+#include "xibe/runtime/app/update/internal.hpp"
+#include "xibe/runtime/model.hpp"
+#include "xibe/runtime/msg.hpp"
+#include "xibe/runtime/panel/nav.hpp"
+#include "xibe/runtime/panel/settings/items.hpp"
 
 #include <string>
 
-using namespace agentty;
-namespace pn = agentty::ui::panel;
-namespace pf = agentty::prefill;
-namespace se = agentty::settings;
+using namespace xibe;
+namespace pn = xibe::ui::panel;
+namespace pf = xibe::prefill;
+namespace se = xibe::settings;
 namespace fx = agtest::fx;
 
 namespace {
@@ -81,12 +81,12 @@ TEST_CASE("prefill pane: the General list has a door that opens it") {
         if (i.action == se::Action::OpenPrefill) door = &i;
     REQUIRE(door != nullptr);
     CHECK(door->primary == "Prefill");
-    CHECK(door->secondary.starts_with("agentty"));
+    CHECK(door->secondary.starts_with("xibe"));
     CHECK(se::opens_pane(door->action));
 
     m = send(std::move(m), Msg{OpenPrefill{}});
     const auto& f = pane_of(m).form;
-    CHECK(choice_id(m, "prefill.profile") == "agentty");
+    CHECK(choice_id(m, "prefill.profile") == "xibe");
     for (pf::Section s : pf::kSections) {
         const bool row = f.find("prefill.section." + std::string{pf::tag_name(s)}) != nullptr;
         CHECK(row == !is_format(s));
@@ -111,19 +111,19 @@ TEST_CASE("settings: General lists doors first, then rows, each alphabetical") {
 TEST_CASE("prefill pane: picking a profile writes every row and saves") {
     Model m = send(Model{}, Msg{OpenPrefill{}});
     focus_row(m, "prefill.profile");
-    // custom is not offered on a preset, so Right from agentty wraps to none.
+    // custom is not offered on a preset, so Right from xibe wraps to none.
     {
         Model w = send(Model{}, Msg{OpenPrefill{}});
         focus_row(w, "prefill.profile");
         auto [mn, c] = app::update(std::move(w), key(form::keys::Intent::AdjustUp));
         CHECK(mn.d.persisted.prefill == pf::apply_profile({}, pf::Profile::None));
-        CHECK(fx::count<agentty::SaveSettings>(c) == 1);
+        CHECK(fx::count<xibe::SaveSettings>(c) == 1);
     }
-    // One step down from agentty is local.
+    // One step down from xibe is local.
     auto [m2, cmd] = app::update(std::move(m), key(form::keys::Intent::AdjustDown));
     const auto local = pf::apply_profile({}, pf::Profile::Local);
     CHECK(m2.d.persisted.prefill == local);
-    CHECK(fx::count<agentty::SaveSettings>(cmd) == 1);
+    CHECK(fx::count<xibe::SaveSettings>(cmd) == 1);
     CHECK(choice_id(m2, "prefill.profile") == "local");
     CHECK(choice_id(m2, "prefill.identity") == "compact");
     CHECK(choice_id(m2, "prefill.formatting") == "compact");
@@ -143,11 +143,11 @@ TEST_CASE("prefill pane: editing a row reports custom and saves") {
     CHECK(!m2.d.persisted.prefill.sections.has(pf::Section::Shell));
     CHECK(pf::detect_profile(m2.d.persisted.prefill) == pf::Profile::Custom);
     CHECK(choice_id(m2, "prefill.profile") == "custom");
-    CHECK(fx::count<agentty::SaveSettings>(cmd) == 1);
-    // Turning it back on is the agentty preset again.
+    CHECK(fx::count<xibe::SaveSettings>(cmd) == 1);
+    // Turning it back on is the xibe preset again.
     auto m3 = send(std::move(m2), key(form::keys::Intent::Activate));
-    CHECK(pf::detect_profile(m3.d.persisted.prefill) == pf::Profile::Agentty);
-    CHECK(choice_id(m3, "prefill.profile") == "agentty");
+    CHECK(pf::detect_profile(m3.d.persisted.prefill) == pf::Profile::Xibe);
+    CHECK(choice_id(m3, "prefill.profile") == "xibe");
 }
 
 // One choice writes both formatting bits, so at most one text is ever sent.
@@ -165,7 +165,7 @@ TEST_CASE("prefill pane: output-formatting is full, compact or off") {
     CHECK(!m.d.persisted.prefill.sections.has(S::OutputRules));
     m = send(std::move(m), key(form::keys::Intent::AdjustUp));
     CHECK(choice_id(m, "prefill.formatting") == "full");
-    CHECK(pf::detect_profile(m.d.persisted.prefill) == pf::Profile::Agentty);
+    CHECK(pf::detect_profile(m.d.persisted.prefill) == pf::Profile::Xibe);
 }
 
 TEST_CASE("prefill pane: layout - spacer after Profile, compact rows grouped") {
@@ -236,7 +236,7 @@ TEST_CASE("prefill pane: IDENTITY.md review shows every line, Esc cancels") {
     // Enter opens the review: every line of the file, nothing approved.
     auto [m2, c1] = app::update(std::move(m), key(form::keys::Intent::Activate));
     CHECK(pane_of(m2).identity_view);
-    CHECK(fx::count<agentty::SaveSettings>(c1) == 0);
+    CHECK(fx::count<xibe::SaveSettings>(c1) == 0);
     std::string shown;
     for (const auto& f : pane_of(m2).form.fields)
         if (f.id.starts_with("prefill.identity_line.")) shown += f.label + "\n";
@@ -293,10 +293,10 @@ TEST_CASE("prefill pane: Wire tools opens per-tool rows, Esc comes back") {
     auto [m2, c] = app::update(std::move(m), key(form::keys::Intent::Activate));
     CHECK(!m2.d.persisted.prefill.tools.enabled("git_rebase"));
     CHECK(pf::detect_profile(m2.d.persisted.prefill) == pf::Profile::Custom);
-    CHECK(fx::count<agentty::SaveSettings>(c) == 1);
-    // Switching it back on restores the preset: agentty again.
+    CHECK(fx::count<xibe::SaveSettings>(c) == 1);
+    // Switching it back on restores the preset: xibe again.
     auto m3 = send(std::move(m2), key(form::keys::Intent::Activate));
-    CHECK(pf::detect_profile(m3.d.persisted.prefill) == pf::Profile::Agentty);
+    CHECK(pf::detect_profile(m3.d.persisted.prefill) == pf::Profile::Xibe);
 
     // Esc returns to the main rows, on the Wire tools row; a second Esc closes.
     m3 = send(std::move(m3), key(form::keys::Intent::Close));

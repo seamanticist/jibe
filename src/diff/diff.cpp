@@ -1,4 +1,4 @@
-#include "agentty/diff/diff.hpp"
+#include "xibe/diff/diff.hpp"
 
 #include <mcp/tools/util/myers.hpp>
 
@@ -9,7 +9,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace agentty::diff {
+namespace xibe::diff {
 
 namespace {
 std::vector<std::string> split_lines(const std::string& s) {
@@ -188,4 +188,4 @@ std::string apply_accepted(const FileChange& c) {
     return joined;
 }
 
-} // namespace agentty::diff
+} // namespace xibe::diff

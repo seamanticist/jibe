@@ -1,13 +1,13 @@
 # Internal ACP — one turn vocabulary for every backend
 
 > Status: design. Supersedes the ad-hoc per-provider stream epilogue
-> (`include/agentty/provider/stream_epilogue.hpp`). Motivated by two live
+> (`include/xibe/provider/stream_epilogue.hpp`). Motivated by two live
 > bugs that are really the *same* bug — provider transports each open-code
 > "how a turn streams and ends", and they drift.
 
 ## 1. The problem
 
-agentty talks to four model backends through four hand-written transports:
+xibe talks to four model backends through four hand-written transports:
 
 - `src/provider/anthropic/transport.cpp` — Messages SSE.
 - `src/provider/openai/transport.cpp` — Chat Completions SSE.
@@ -36,8 +36,8 @@ The runtime should never see them.
 
 ## 2. The realization: we already own the vocabulary
 
-agentty is already an ACP **agent**: `agentty acp` (`src/acp/server.cpp`)
-maps agentty's engine onto the ACP `session/update` stream for Zed. That
+xibe is already an ACP **agent**: `xibe acp` (`src/acp/server.cpp`)
+maps xibe's engine onto the ACP `session/update` stream for Zed. That
 stream — `acp::SessionUpdate` in `third_party/acp-cpp/include/acp/updates.hpp` — is a
 complete, normalized description of a streaming agent turn:
 
@@ -55,7 +55,7 @@ SessionUpdate ≅
 We emit this **outbound** today. The fix for "every provider is different"
 is to make the same coproduct the **inbound** boundary: every backend
 produces a `SessionUpdate` stream, and the core consumes only that. Then
-agentty speaks ACP on *both* sides and a provider quirk lives in exactly one
+xibe speaks ACP on *both* sides and a provider quirk lives in exactly one
 adapter.
 
 ## 3. What the reference adapters taught us
@@ -88,7 +88,7 @@ Three patterns worth stealing verbatim:
    settles.
 
 The deeper lesson: the upstream owns the hard parts, the adapter owns the
-*translation*. agentty has two flavors of "upstream" (see §6).
+*translation*. xibe has two flavors of "upstream" (see §6).
 
 ## 4. Architecture
 
@@ -96,7 +96,7 @@ One boundary. Two backend flavors feeding it. The reducer downstream is
 unchanged for now (a bridge maps `SessionUpdate` → the existing `Msg`s).
 
 ```
-              ┌──────────────── agentty runtime / reducer ────────────────┐
+              ┌──────────────── xibe runtime / reducer ────────────────┐
               │      consumes ONE normalized stream of acp::SessionUpdate   │
               │      (+ a per-round StopReason to drive the agent loop)     │
               └───────────────────────────▲────────────────────────────────┘
@@ -120,8 +120,8 @@ The provider contract stops being "emit `Msg`". It becomes "drive one round,
 emit `SessionUpdate`, settle with a `StopReason`." Quirks stay inside.
 
 ```cpp
-// include/agentty/provider/acp_backend.hpp
-namespace agentty::provider {
+// include/xibe/provider/acp_backend.hpp
+namespace xibe::provider {
 
 // The single streaming sink. One normalized event in ACP's vocabulary.
 struct TurnSink {
@@ -136,7 +136,7 @@ struct TurnError {
 };
 
 struct TurnResult {
-    // agentty's StopReason keeps `ToolUse` — a ROUND-level signal the agent
+    // xibe's StopReason keeps `ToolUse` — a ROUND-level signal the agent
     // loop reads to decide continue-vs-finish. (ACP's own StopReason is a
     // FULL-TURN concept and is applied only at the outbound server seam.)
     StopReason               stop  = StopReason::EndTurn;
@@ -150,37 +150,37 @@ public:
 
     // Drive ONE provider round-trip (one model completion). Streams
     // SessionUpdates through `sink`; returns the round's stop reason.
-    // agentty's existing agent loop (kick_pending_tools) turns N rounds
+    // xibe's existing agent loop (kick_pending_tools) turns N rounds
     // into one user-visible turn and executes tools itself.
     virtual TurnResult prompt(const Request&               req,
                               const TurnSink&              sink,
                               const http::CancelTokenPtr&  cancel) = 0;
 };
 
-} // namespace agentty::provider
+} // namespace xibe::provider
 ```
 
-Key seam: **tool execution stays agentty's job.** A `SU_ToolCall` is only the
-model *requesting* a tool; agentty's sandbox/permission/RAG tool stack runs
+Key seam: **tool execution stays xibe's job.** A `SU_ToolCall` is only the
+model *requesting* a tool; xibe's sandbox/permission/RAG tool stack runs
 it and feeds the result back on the next round. This is why normalizing to
-ACP does not surrender agentty's identity — providers never executed tools,
+ACP does not surrender xibe's identity — providers never executed tools,
 they only asked.
 
 ## 6. Two backend flavors, one boundary
 
 - **Native, in-process (default).** The current HTTP+SSE transports,
   refactored to emit `SessionUpdate` + a `TurnResult` instead of `Msg`s.
-  agentty keeps its agent loop, tools, sandbox, RAG, permissions. Round
+  xibe keeps its agent loop, tools, sandbox, RAG, permissions. Round
   granularity = one model completion; `StopReason::ToolUse` drives the loop.
 - **External ACP subprocess (opt-in).** For a backend that already ships an
   ACP adapter, spawn it (`codex-acp`, `claude-agent-acp`, any ACP agent) and
   drive it over an `rpc::Peer` with acp-cpp's method types. Its `session/update`
   stream *is already* `SessionUpdate` — near-zero translation. Here the
-  subprocess owns the tool loop; agentty is the ACP **client**, servicing
+  subprocess owns the tool loop; xibe is the ACP **client**, servicing
   `fs/read_text_file`, `fs/write_text_file`, `terminal/create` callbacks
   through its own sandbox + permission policy. This is the escape hatch that
   gets Codex's exact behavior (reasoning replay included) for free — but it
-  trades away agentty's own tools, so it is a backend *choice*, not the
+  trades away xibe's own tools, so it is a backend *choice*, not the
   unification's core.
 
 Both converge on the identical inbound type. The runtime cannot tell which
@@ -188,9 +188,9 @@ flavor produced a given `SessionUpdate`, which is the whole point.
 
 ## 7. Mapping tables
 
-### agentty `Msg` ⇄ `acp::SessionUpdate`
+### xibe `Msg` ⇄ `acp::SessionUpdate`
 
-| agentty `Msg`                    | `acp::SessionUpdate`                         |
+| xibe `Msg`                    | `acp::SessionUpdate`                         |
 |----------------------------------|----------------------------------------------|
 | `StreamTextDelta{text}`          | `SU_AgentMessageChunk{TextContent{text}}`    |
 | `StreamThinkingDelta{text,sig}`  | `SU_AgentThoughtChunk{TextContent{text}}` (\*) |
@@ -207,9 +207,9 @@ request-builder (see §8), not in the `SessionUpdate`. That is exactly why
 this design fixes the reasoning-loop: replay state is *owned by the one
 adapter that needs it*.
 
-### StopReason (round-level, agentty) vs ACP (turn-level)
+### StopReason (round-level, xibe) vs ACP (turn-level)
 
-| agentty `StopReason` | meaning                | ACP `StopReason` at server seam |
+| xibe `StopReason` | meaning                | ACP `StopReason` at server seam |
 |----------------------|------------------------|---------------------------------|
 | `ToolUse`            | run tools, loop again  | (internal — never surfaced)     |
 | `EndTurn`            | model done             | `end_turn`                      |
@@ -292,10 +292,10 @@ no `Kind` fan-out. The pieces:
   configured id to its argv. To opt into an external agent, add it to
   `acp-agents.json` (resolution mirrors `mcp.json`):
 
-  1. `$AGENTTY_ACP_AGENTS` — explicit path (trusted).
-  2. `~/.agentty/acp-agents.json` — user-global (trusted).
-  3. `./.agentty/acp-agents.json` — workspace-local (gated behind
-     `AGENTTY_ACP_ALLOW_PROJECT=1`, since it spawns arbitrary commands).
+  1. `$XIBE_ACP_AGENTS` — explicit path (trusted).
+  2. `~/.xibe/acp-agents.json` — user-global (trusted).
+  3. `./.xibe/acp-agents.json` — workspace-local (gated behind
+     `XIBE_ACP_ALLOW_PROJECT=1`, since it spawns arbitrary commands).
 
   ```json
   {

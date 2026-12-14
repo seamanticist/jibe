@@ -1,13 +1,13 @@
 #include <maya/core/target.hpp>
-#include "agentty/tool/util/sandbox.hpp"
+#include "xibe/tool/util/sandbox.hpp"
 
-#include "agentty/tool/util/fs_helpers.hpp"
-#include "agentty/io/shared_file.hpp"   // write_atomic: the identity file
-#include "agentty/tool/util/subprocess.hpp"   // host_git_identity
-#include "agentty/util/home_dir.hpp"   // git_global_stamp
-#include "agentty/util/logx.hpp"   // AGT_LOG — the sealed-policy refusal
-#include "agentty/util/user_root.hpp"   // trust_roots: own config read-only
-#include "agentty/tool/util/sandbox_broker.hpp"   // record: file denials in the blocked feed
+#include "xibe/tool/util/fs_helpers.hpp"
+#include "xibe/io/shared_file.hpp"   // write_atomic: the identity file
+#include "xibe/tool/util/subprocess.hpp"   // host_git_identity
+#include "xibe/util/home_dir.hpp"   // git_global_stamp
+#include "xibe/util/logx.hpp"   // AGT_LOG — the sealed-policy refusal
+#include "xibe/util/user_root.hpp"   // trust_roots: own config read-only
+#include "xibe/tool/util/sandbox_broker.hpp"   // record: file denials in the blocked feed
 
 #include <algorithm>
 #include <atomic>
@@ -40,18 +40,18 @@
 // this include is unconditional and the enforcement is what is guarded --
 // otherwise "what is my policy" would be a question only some builds could
 // answer, and the settings pane has to work in both.
-#include "agentty/domain/sandbox_config.hpp"
+#include "xibe/domain/sandbox_config.hpp"
 
 // claybin is a required submodule, so the only question left is PLATFORM: it
 // compiles a plan anywhere, and can APPLY one on Linux (namespaces, landlock,
 // seccomp, cgroup2) and on macOS (seatbelt, rlimits). Windows compiles the
 // policy and refuses to apply it, so the include stays out there.
 #if MAYA_OS_LINUX || MAYA_OS_APPLE || MAYA_OS_WINDOWS
-#include "agentty/tool/util/sandbox_claybin.hpp"
-#include "agentty/tool/util/handoff_gate.hpp"   // snapshot_trusted: ONE path table
+#include "xibe/tool/util/sandbox_claybin.hpp"
+#include "xibe/tool/util/handoff_gate.hpp"   // snapshot_trusted: ONE path table
 #endif
 
-namespace agentty::tools::util::sandbox {
+namespace xibe::tools::util::sandbox {
 
 namespace fs = std::filesystem;
 
@@ -93,7 +93,7 @@ std::atomic<Backend> g_backend{Backend::None};
 //
 // It used to be bwrap, on the reasoning that a decade of upstream hardening
 // beat days and that an upgrade should not silently move anyone's boundary.
-// The measurement retired that argument: agentty's bwrap path emits no
+// The measurement retired that argument: xibe's bwrap path emits no
 // --seccomp, no cgroup limits and no landlock, so against claybin it is
 // strictly weaker on syscall.filter (none vs strong), all three resource caps
 // (none vs strong), filesystem.exec (binds vs landlock) and brokering (none vs
@@ -107,7 +107,7 @@ std::atomic<Backend> g_backend{Backend::None};
 // it makes the sandbox unauditable because two commands in one session get
 // two different walls.
 //
-// This is the ONLY setting in agentty that behaves this way. Everything else
+// This is the ONLY setting in xibe that behaves this way. Everything else
 // in the settings store is live by design; a theme is judged by looking at
 // it. The sandbox is judged by reading what it promises, so it trades
 // immediacy for a property nothing else here needs.
@@ -165,7 +165,7 @@ maya::published<const std::string> g_degraded_reason;
 // `kernel.unprivileged_userns_clone=0` or `user.max_user_namespaces=0`, and
 // many container/CI hosts. There every REAL command then died with
 //     bwrap: setting up uid map: Permission denied
-// while agentty happily reported "sandbox: active (bwrap)" — GitHub issue #21.
+// while xibe happily reported "sandbox: active (bwrap)" — GitHub issue #21.
 //
 // So we run the SAME namespace unshares a real command uses against a trivial
 // /bin/true and require it to actually start AND exit 0. This makes the probe
@@ -207,7 +207,7 @@ maya::published<const std::string> g_degraded_reason;
 // we're actually defending against: a compromised or sloppy model
 // running `rm -rf ~` or `cat ~/.ssh/id_rsa` after one user approval.
 //
-// `--die-with-parent` ensures the sandbox dies if agentty dies — no
+// `--die-with-parent` ensures the sandbox dies if xibe dies — no
 // detached zombies. `--unshare-pid` gives the child a clean PID
 // namespace so kills work cleanly. `--new-session` so the child can't
 // steal the controlling tty.
@@ -403,7 +403,7 @@ void relax_wx_for_jit(claybin_backend::Posture& p, std::string_view cmd) {
     if (const char* g = std::getenv("GIT_CONFIG_GLOBAL"); g && *g) {
         files.emplace_back(g);
     } else {
-        const fs::path home = ::agentty::util::home_dir_or_empty();
+        const fs::path home = ::xibe::util::home_dir_or_empty();
         if (!home.empty()) files.push_back(home / ".gitconfig");
         if (const char* x = std::getenv("XDG_CONFIG_HOME"); x && *x)
             files.push_back(fs::path{x} / "git" / "config");
@@ -464,13 +464,13 @@ void relax_wx_for_jit(claybin_backend::Posture& p, std::string_view cmd) {
     return id;
 }
 
-// `<workspace>/.agentty/cache/git-identity`, holding only [user] name and
+// `<workspace>/.xibe/cache/git-identity`, holding only [user] name and
 // email, rewritten when it differs. Nullopt when the host has no global
 // identity or the file cannot be written.
 [[nodiscard]] std::optional<std::string> global_git_identity_file(const std::string& workspace) {
     const std::string body = host_git_identity();
     if (body.empty() || workspace.empty()) return std::nullopt;
-    const fs::path file = fs::path{workspace} / ".agentty" / "cache" / "git-identity";
+    const fs::path file = fs::path{workspace} / ".xibe" / "cache" / "git-identity";
     std::error_code ec;
     fs::create_directories(file.parent_path(), ec);
     if (ec) return std::nullopt;
@@ -478,7 +478,7 @@ void relax_wx_for_jit(claybin_backend::Posture& p, std::string_view cmd) {
     if (std::ifstream in{file, std::ios::binary}; in)
         have.assign(std::istreambuf_iterator<char>{in}, {});
     if (have != body
-        && !persistence::write_atomic(::agentty::IoAccess::grant(), file, body,
+        && !persistence::write_atomic(::xibe::IoAccess::grant(), file, body,
                                       {.durability = persistence::Durability::Atomic}))
         return std::nullopt;
     return file.string();
@@ -658,7 +658,7 @@ void relax_wx_for_jit(claybin_backend::Posture& p, std::string_view cmd) {
     }
 
 #if !MAYA_OS_WINDOWS
-    // ── /dev/tty: the controlling terminal is agentty's own screen ────
+    // ── /dev/tty: the controlling terminal is xibe's own screen ────
     //
     // Not a credential, so it is not in kAlwaysMasked (that list is $HOME
     // secrets) -- but it is masked for the same reason, on every backend that
@@ -722,9 +722,9 @@ void relax_wx_for_jit(claybin_backend::Posture& p, std::string_view cmd) {
         // Files under a .git/hooks dir get one ro bind of that dir instead of
         // one each. A checkout of many repos has thousands.
         std::set<std::string> dirs;
-        // A masked path must stay masked. The handoff walk matches .agentty
+        // A masked path must stay masked. The handoff walk matches .xibe
         // as a hook-config dir, so with the workspace at $HOME it found
-        // ~/.agentty/memory.jsonl and bound the real file read-only on top
+        // ~/.xibe/memory.jsonl and bound the real file read-only on top
         // of its mask. Skip anything that is masked or sits under a mask.
         auto under_mask = [&](const std::string& path) {
             for (const auto& m : p.masked) {
@@ -797,14 +797,14 @@ void relax_wx_for_jit(claybin_backend::Posture& p, std::string_view cmd) {
         }
     }
 
-    // ── agentty's own config: never writable from inside ────────────
+    // ── xibe's own config: never writable from inside ────────────
     //
     // Not subject to the handoff policy, and not only when the workspace is
     // $HOME: a write path the user added can reach it too, and so can an
     // agent's own home. build_policy keeps only the roots some writable bind
     // reaches. Resolved paths as well as spelled ones, because the bind acts
     // on whatever the path resolves to.
-    for (const auto& r : ::agentty::util::trust_roots()) {
+    for (const auto& r : ::xibe::util::trust_roots()) {
         std::error_code ec;
         if (!fs::exists(r, ec)) continue;
         p.own_config_ro.push_back(r.string());
@@ -850,7 +850,7 @@ void relax_wx_for_jit(claybin_backend::Posture& p, std::string_view cmd) {
 // `command_line` is the line the shell will see: the string itself for a
 // shell command, join_argv() for an argv. The JIT check reads command
 // position from it, and a joined argv loses the quoting a shell string keeps.
-// `workspace`, when set, stands in for workspace_root(): agentty's own git
+// `workspace`, when set, stands in for workspace_root(): xibe's own git
 // runs over the enclosing repo, which can sit above the workspace.
 [[nodiscard]] claybin_backend::Posture command_posture(
         std::string_view command_line, std::string_view cwd = {},
@@ -1046,7 +1046,7 @@ void relax_wx_for_jit(claybin_backend::Posture& p, std::string_view cmd) {
     p += "(allow file-write* (subpath \"/dev/null\"))\n";
     // /dev/tty is deliberately NOT allowed — see the long note on the bwrap
     // backend's --dev-bind /dev/null /dev/tty. It is the controlling
-    // terminal, i.e. agentty's own screen, and it bypasses the pipe that
+    // terminal, i.e. xibe's own screen, and it bypasses the pipe that
     // clean_capture() scrubs. A child writing \033[2J\033[3J there wipes the
     // transcript. Captured stdout/stderr are unaffected; this only removes a
     // child's ability to paint the UI directly.
@@ -1293,7 +1293,7 @@ void set_config(const sandbox_cfg::Config& cfg) {
     // SEALED AFTER THE FIRST CALL. A later call is ignored, and says so.
     //
     // This is the whole security model of the pane, so it is worth stating
-    // plainly. Every other setting in agentty is live: change the theme and
+    // plainly. Every other setting in xibe is live: change the theme and
     // the next frame is painted with it. A sandbox cannot work that way,
     // because the thing it configures is a BOUNDARY, and a boundary that can
     // move while the process runs has three problems no amount of care fixes:
@@ -1724,7 +1724,7 @@ void record_denials(std::string_view out, std::string_view cwd) {
          "doesn't widen the sandbox. Do not retry the same command unchanged. Say "
          "the sandbox is the likely cause (not certain), then offer next "
          "steps: the user runs it in their own terminal, adds the folder in "
-         "Settings > Sandbox (applies after a restart), or restarts agentty "
+         "Settings > Sandbox (applies after a restart), or restarts xibe "
          "with --sandbox off for that run.";
     return n;
 }
@@ -1787,7 +1787,7 @@ constexpr std::pair<std::string_view, std::string_view> kGitHostOverrides[] = {
     {"core.fsmonitor", "false"},
     {"core.hooksPath", "/dev/null"},
     // An implicit bare repo (a dir with HEAD, objects, refs) is refused, so a
-    // repo planted under another name cannot be the one agentty runs git in.
+    // repo planted under another name cannot be the one xibe runs git in.
     {"safe.bareRepository", "explicit"},
     // `git log` verifies a signed commit with gpg.program, which config names.
     {"log.showSignature", "false"},
@@ -2015,7 +2015,7 @@ SubprocessResult run_git_confined(const std::string& repo_root,
     (void)trusted;
     // Active but nothing can wrap it: refuse rather than run the repo's
     // config on the host, the same rule run_wrapped follows.
-    return git_refused("sandbox is active but cannot confine agentty's git; "
+    return git_refused("sandbox is active but cannot confine xibe's git; "
                        "refusing to run it unconfined");
 }
 
@@ -2066,7 +2066,7 @@ wrap_argv_for_exec(const std::vector<std::string>& argv, std::string_view cwd,
     std::vector<std::string> out{"/usr/bin/sandbox-exec", "-p", std::move(profile)};
     // The guest's only route out is the proxy port, so it has to be TOLD the
     // address: env(1) inside the sandbox, so it applies to exactly this
-    // command and every tool it runs, and nothing in agentty's own env.
+    // command and every tool it runs, and nothing in xibe's own env.
     if (!proxy_env.empty()) {
         out.emplace_back("/usr/bin/env");
         for (auto& kv : proxy_env) out.push_back(std::move(kv));
@@ -2272,10 +2272,10 @@ spawn_long_lived(Role role, const std::vector<std::string>& argv,
 #endif
 }
 
-std::function<std::optional<::agentty::util::ChildProcess::Spawn::Adopt>(
-    const ::agentty::util::ChildProcess::Spawn&)>
+std::function<std::optional<::xibe::util::ChildProcess::Spawn::Adopt>(
+    const ::xibe::util::ChildProcess::Spawn&)>
 child_spawner(Role role) {
-    using Spawn = ::agentty::util::ChildProcess::Spawn;
+    using Spawn = ::xibe::util::ChildProcess::Spawn;
     return [role](const Spawn& s) -> std::optional<Spawn::Adopt> {
         std::vector<std::string> argv;
         argv.reserve(s.args.size() + 1);
@@ -2402,4 +2402,4 @@ bool command_needs_jit(std::string_view cmd) noexcept {
     return false;
 }
 
-} // namespace agentty::tools::util::sandbox
+} // namespace xibe::tools::util::sandbox

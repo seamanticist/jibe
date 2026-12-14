@@ -1,16 +1,16 @@
 ---
 title: "An open-source Continue alternative for the terminal (2026)"
-description: "agentty is a native, open-source terminal coding agent and a Continue alternative — one static binary, multi-provider, sandboxed, editor-agnostic."
+description: "xibe is a native, open-source terminal coding agent and a Continue alternative — one static binary, multi-provider, sandboxed, editor-agnostic."
 competitor: "Continue"
-verdict: "Continue is an open-source IDE extension. agentty brings the same open, multi-provider approach to the terminal as a single native binary with a sandbox by default."
+verdict: "Continue is an open-source IDE extension. xibe brings the same open, multi-provider approach to the terminal as a single native binary with a sandbox by default."
 updated: "2026-11-09"
 ---
 
 # An open-source Continue alternative for the terminal
 
-Continue is a great open-source autocomplete/chat extension for your IDE. agentty is for developers who want an autonomous coding agent **in the terminal**.
+Continue is a great open-source autocomplete/chat extension for your IDE. xibe is for developers who want an autonomous coding agent **in the terminal**.
 
-## How agentty compares
+## How xibe compares
 
 - **Terminal-first, editor-agnostic** — standalone, or in Zed or JetBrains over ACP.
 - **Single native binary** — millisecond startup, no runtime to manage.
@@ -21,10 +21,10 @@ Continue is a great open-source autocomplete/chat extension for your IDE. agentt
 
 ## When to keep Continue
 
-If you want inline IDE completions and chat inside your editor, Continue is excellent. For a terminal-native autonomous agent, choose agentty.
+If you want inline IDE completions and chat inside your editor, Continue is excellent. For a terminal-native autonomous agent, choose xibe.
 
 ## Install in one line
 
 ```
-curl -fsSL https://agentty.org/install.sh | sh
+curl -fsSL https://xibe.ai/install.sh | sh
 ```

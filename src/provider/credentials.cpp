@@ -1,4 +1,4 @@
-// agentty::provider::credentials — implementation. See credentials.hpp for the
+// xibe::provider::credentials — implementation. See credentials.hpp for the
 // design. Storage backends per provider:
 //   • Anthropic          → auth::credentials.json (OAuth or x-api-key).
 //   • ChatGPT/Copilot/Kimi (oauth_native) → their own credential files, read at
@@ -10,18 +10,18 @@
 //   • Local (AuthStyle::None) → no credential; still persisted as an empty
 //     keyless row so host pickers keep their entry.
 
-#include "agentty/provider/credentials.hpp"
+#include "xibe/provider/credentials.hpp"
 
 #include <cstdlib>
 
-#include "agentty/provider/registry.hpp"
-#include "agentty/provider/selection.hpp"
-#include "agentty/provider/chatgpt/codex_oauth.hpp"
-#include "agentty/provider/copilot/copilot_oauth.hpp"
-#include "agentty/provider/kimi/kimi_oauth.hpp"
-#include "agentty/io/persistence.hpp"
+#include "xibe/provider/registry.hpp"
+#include "xibe/provider/selection.hpp"
+#include "xibe/provider/chatgpt/codex_oauth.hpp"
+#include "xibe/provider/copilot/copilot_oauth.hpp"
+#include "xibe/provider/kimi/kimi_oauth.hpp"
+#include "xibe/io/persistence.hpp"
 
-namespace agentty::provider::credentials {
+namespace xibe::provider::credentials {
 
 namespace {
 
@@ -162,4 +162,4 @@ bool add_key(Io io, const maya::unlocked& cap, std::string_view provider_id,
     return true;
 }
 
-} // namespace agentty::provider::credentials
+} // namespace xibe::provider::credentials

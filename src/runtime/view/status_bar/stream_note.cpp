@@ -1,14 +1,14 @@
-#include <maya/widget/agentty/look.hpp>
-#include "agentty/runtime/view/status_bar/stream_note.hpp"
+#include <maya/widget/xibe/look.hpp>
+#include "xibe/runtime/view/status_bar/stream_note.hpp"
 #include <maya/core/anim_clock.hpp>   // anim_now: the frame clock
 
 #include <algorithm>
 #include <chrono>
 #include <string>
 
-#include "agentty/provider/selection.hpp"
+#include "xibe/provider/selection.hpp"
 
-namespace agentty::ui {
+namespace xibe::ui {
 
 // The phase chip names the state in one verb; this says the rest — WHY, and
 // what happens next — in the activity row's middle, so it never covers the
@@ -86,4 +86,4 @@ maya::StreamNote::Config stream_note_config(const Model& m) {
     return cfg;
 }
 
-} // namespace agentty::ui
+} // namespace xibe::ui

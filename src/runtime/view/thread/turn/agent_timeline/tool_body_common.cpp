@@ -8,10 +8,10 @@
 
 #include <maya/platform/io.hpp>
 
-#include "agentty/runtime/view/thread/turn/agent_timeline/tool_args.hpp"
-#include "agentty/runtime/view/look.hpp"
+#include "xibe/runtime/view/thread/turn/agent_timeline/tool_args.hpp"
+#include "xibe/runtime/view/look.hpp"
 
-namespace agentty::ui::detail {
+namespace xibe::ui::detail {
 
 // ── Streaming-card body budget ────────────────────────────────────────
 //
@@ -97,9 +97,9 @@ std::string read_path_arg(const nlohmann::json& args) {
 }
 
 // Parse `## Matches in <path>` and `### L<start>-<end>` markers out of
-// agentty's grep tool output and accumulate (path → {start lines}) into
+// xibe's grep tool output and accumulate (path → {start lines}) into
 // `out`. We use the BLOCK START line as a representative match anchor
-// — agentty's output groups matches with surrounding context, so the
+// — xibe's output groups matches with surrounding context, so the
 // individual match offsets aren't recoverable from the rendered body.
 // Block-start is good enough for the highlight_lines anchor; the user's
 // eye lands on the right region of the file.
@@ -304,4 +304,4 @@ std::string lang_for_tool_or_content(const ToolUse& tc) {
     return lang_from_content(card_output(tc));
 }
 
-} // namespace agentty::ui::detail
+} // namespace xibe::ui::detail

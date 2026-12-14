@@ -3,7 +3,7 @@
 // the design contract.
 
 #include <maya/core/target.hpp>
-#include "agentty/util/logx.hpp"
+#include "xibe/util/logx.hpp"
 
 #include <array>
 #include <algorithm>
@@ -42,16 +42,28 @@
   #define AGT_LSEEK  ::lseek
 #endif
 
-namespace agentty::logx {
+namespace xibe::logx {
 
 namespace detail {
+
+// Is `p` an existing directory? (No <filesystem>: see the note at its use.)
+inline bool is_dir(const std::string& p) noexcept {
+#if MAYA_OS_WINDOWS
+    struct _stat st;
+    return ::_stat(p.c_str(), &st) == 0 && (st.st_mode & _S_IFDIR) != 0;
+#else
+    struct stat st;
+    return ::stat(p.c_str(), &st) == 0 && S_ISDIR(st.st_mode);
+#endif
+}
+
 std::atomic<std::uint8_t> g_min_level[kChannels];   // zero-init → Trace; init() raises
 std::atomic<bool>         g_ring_all{false};
 } // namespace detail
 
 bool full_bodies() noexcept {
     static const bool on = [] {
-        const char* v = std::getenv("AGENTTY_LOG_BODIES");
+        const char* v = std::getenv("XIBE_LOG_BODIES");
         return v && *v && !(v[0] == '0' && v[1] == '\0');
     }();
     return on;
@@ -128,7 +140,7 @@ namespace {
 // the JSON stays diagnosable. We deliberately do not try to be exhaustive —
 // an over-eager redactor that eats real payload makes the log useless, which
 // is a worse failure than a missed exotic token. The shapes below cover the
-// credentials agentty actually handles.
+// credentials xibe actually handles.
 //
 // COST: this runs only on a line that is already going to be written, i.e.
 // only when a channel is enabled. A disabled log statement never reaches
@@ -330,7 +342,7 @@ constexpr std::size_t kStackLine = 4096;
 // What an embedded newline in a MESSAGE BODY becomes on disk.
 //
 // A record is one line; a body is arbitrary bytes (SSE frames, request
-// bodies, whole conversations when someone debugs agentty with agentty).
+// bodies, whole conversations when someone debugs xibe with xibe).
 // Raw newlines would split one record across many lines and break every
 // grep the log promises to support.
 //
@@ -369,7 +381,7 @@ int channel_index(std::string_view s) noexcept {
     return -1;
 }
 
-// Parse "$AGENTTY_LOG" — "level" and "chan=level" atoms, comma-separated.
+// Parse "$XIBE_LOG" — "level" and "chan=level" atoms, comma-separated.
 // A bare level sets the default for every channel; chan=level overrides.
 // Unknown channels/levels are skipped (never fatal — this parses user
 // input at startup, a typo must not take the log system down).
@@ -559,22 +571,22 @@ bool init() {
     // one ignored SSE event, but the symptom read as a weak model, so the
     // first instinct was to try a different one.)
     //
-    // RELEASE builds stay silent unless AGENTTY_LOG asks: logging costs I/O
+    // RELEASE builds stay silent unless XIBE_LOG asks: logging costs I/O
     // and a release binary must not write to a user's disk uninvited.
     //
-    // Either way there is exactly ONE knob (AGENTTY_LOG) and ONE file
-    // (AGENTTY_LOG_FILE). Per-module trace vars are how you end up with eight
+    // Either way there is exactly ONE knob (XIBE_LOG) and ONE file
+    // (XIBE_LOG_FILE). Per-module trace vars are how you end up with eight
     // ways to ask the same question and no way to remember any of them.
     // RELEASE keeps WARN+ rather than going fully silent. That costs a few
     // lines per session and is the difference between a usable first bug
     // report and none at all: without it a user hits a bug, runs
-    // `agentty diagnostics`, and gets a file that says "logging was off" —
+    // `xibe diagnostics`, and gets a file that says "logging was off" —
     // the failure is over, and asking them to reproduce it under
-    // AGENTTY_LOG is exactly the friction the command exists to remove.
+    // XIBE_LOG is exactly the friction the command exists to remove.
     //
     // Warn+ is already always kept in the crash ring; this simply persists
     // the same events so they survive the process. Trace/Debug (raw wire
-    // bytes, per-event chatter) still require AGENTTY_LOG.
+    // bytes, per-event chatter) still require XIBE_LOG.
 #if defined(NDEBUG)
     constexpr Level kDefault = Level::Warn;
 #else
@@ -583,32 +595,32 @@ bool init() {
     for (auto& lv : g_min_level)
         lv.store(static_cast<std::uint8_t>(kDefault), std::memory_order_relaxed);
 
-    const char* spec = std::getenv("AGENTTY_LOG");
+    const char* spec = std::getenv("XIBE_LOG");
     // WHERE the log goes is a FLAG (`--log-file`), not an environment
     // variable. Two reasons it moved:
     //
-    //   * AGENTTY_LOG says WHAT to capture; a path says WHERE to put it.
+    //   * XIBE_LOG says WHAT to capture; a path says WHERE to put it.
     //     Two unrelated decisions do not belong in the same mechanism,
     //     and having both as env vars meant three spellings of one idea
-    //     (AGENTTY_LOG_FILE, AGENTTY_DEBUG_LOG=<path>, and the implicit
+    //     (XIBE_LOG_FILE, XIBE_DEBUG_LOG=<path>, and the implicit
     //     default) with no obvious precedence between them.
     //   * a flag shows up in --help. An env var is only findable if you
     //     already know it exists, which is how a documented knob still
     //     goes unused.
     //
     // So the environment now has exactly two logging variables, both
-    // answering "what to capture": AGENTTY_LOG and AGENTTY_LOG_BODIES.
-    // Retired here: AGENTTY_LOG_FILE (-> --log-file) and
-    // AGENTTY_DEBUG_LOG (-> --log-file plus AGENTTY_LOG=debug).
+    // answering "what to capture": XIBE_LOG and XIBE_LOG_BODIES.
+    // Retired here: XIBE_LOG_FILE (-> --log-file) and
+    // XIBE_DEBUG_LOG (-> --log-file plus XIBE_LOG=debug).
     const char* file = detail::g_path_override.empty()
                            ? nullptr
                            : detail::g_path_override.c_str();
 
     if (spec && *spec) parse_filter(spec);
-    // A filter without a file logs to <user-root>/logs/agentty.log
-    // ($AGENTTY_HOME/logs or ~/.agentty/logs — the single-root layout,
-    // see util/user_root.hpp), or to $AGENTTY_LOGS_DIR when that is set,
-    // so AGENTTY_LOG=debug alone just works.
+    // A filter without a file logs to <user-root>/logs/xibe.log
+    // ($XIBE_HOME/logs or ~/.xibe/logs — the single-root layout,
+    // see util/user_root.hpp), or to $XIBE_LOGS_DIR when that is set,
+    // so XIBE_LOG=debug alone just works.
     // In a non-release build the same is true with NO env var at all.
     const bool want_file = (spec && *spec) || kDefault != Level::Off;
     if (file && *file) open_sink(file);
@@ -618,28 +630,41 @@ bool init() {
     //
     // That independence is also a HAZARD, and this block is where it bit:
     // the layout was spelled out here as `root + "/logs"` rather than
-    // asked for, so when $AGENTTY_LOGS_DIR was added to user_root.cpp the
-    // logs — the single biggest thing agentty writes — were the one
+    // asked for, so when $XIBE_LOGS_DIR was added to user_root.cpp the
+    // logs — the single biggest thing xibe writes — were the one
     // category that silently ignored it. Duplicated layout knowledge
     // drifts; the fix is to duplicate the OVERRIDE too, and to keep the
     // two spellings adjacent in the comments so the next change to either
     // is obvious.
     if (g_fd.load(std::memory_order_relaxed) < 0 && want_file) {
         std::string root;
-        if (const char* ah = std::getenv("AGENTTY_HOME"); ah && *ah)
+        if (const char* ah = std::getenv("XIBE_HOME"); ah && *ah)
             root = ah;
         else if (const char* home = std::getenv("HOME"); home && *home)
-            root = std::string{home} + "/.agentty";
+            root = std::string{home} + "/.xibe";
 #if MAYA_OS_WINDOWS
         if (root.empty())
             if (const char* prof = std::getenv("USERPROFILE"); prof && *prof)
-                root = std::string{prof} + "\\.agentty";
+                root = std::string{prof} + "\\.xibe";
 #endif
-        // $AGENTTY_LOGS_DIR wins over the default leaf. Same rule as
+        // The product was called agentty before it was xibe, and user_root()
+        // moves ~/.agentty to ~/.xibe the first time it runs. This sink opens
+        // before that, so creating ~/.xibe here would pre-empt the move and
+        // strand the user's data. While ~/.agentty is the real home and
+        // ~/.xibe does not exist yet, write into ~/.agentty: the move keeps
+        // the open file (same inode), so nothing is lost either way.
+        if (!root.empty() && !std::getenv("XIBE_HOME") && !is_dir(root)) {
+            std::string old = root;
+            if (const auto at = old.rfind(".xibe"); at != std::string::npos) {
+                old.replace(at, 5, ".agentty");
+                if (is_dir(old)) root = old;
+            }
+        }
+        // $XIBE_LOGS_DIR wins over the default leaf. Same rule as
         // util::resolve_subdir(): absolute is taken as-is, relative is
         // resolved against the ROOT and not the CWD, so one setting means
         // one directory rather than one per launch directory.
-        const char* logs_env = std::getenv("AGENTTY_LOGS_DIR");
+        const char* logs_env = std::getenv("XIBE_LOGS_DIR");
         const bool have_env = logs_env && *logs_env;
 #if MAYA_OS_WINDOWS
         const bool env_abs =
@@ -657,14 +682,14 @@ bool init() {
                                     : env_abs  ? std::string{logs_env}
                                                : root + "\\" + logs_env;
             ::_mkdir(dir.c_str());
-            open_sink((dir + "\\agentty.log").c_str());
+            open_sink((dir + "\\xibe.log").c_str());
 #else
             if (!root.empty()) ::mkdir(root.c_str(), 0700);
             const std::string dir = !have_env  ? root + "/logs"
                                     : env_abs  ? std::string{logs_env}
                                                : root + "/" + logs_env;
             ::mkdir(dir.c_str(), 0755);
-            open_sink((dir + "/agentty.log").c_str());
+            open_sink((dir + "/xibe.log").c_str());
 #endif
         }
     }
@@ -771,7 +796,7 @@ void emit(Channel ch, Level lv, std::string_view site,
         // ONE EVENT IS ONE LINE.
         //
         // The message body is arbitrary: raw SSE frames, request bodies,
-        // and — when the user is debugging agentty by talking to agentty —
+        // and — when the user is debugging xibe by talking to xibe —
         // whole conversations. Any of it can contain newlines, and copying
         // them verbatim splits one record across many physical lines.
         //
@@ -780,7 +805,7 @@ void emit(Channel ch, Level lv, std::string_view site,
         // indistinguishable from a real record, and a payload that quotes
         // "provider.select:" at the start of its own line becomes
         // impossible to tell from the event — which is exactly how
-        // `agentty diagnostics` came to report a chunk of conversation as
+        // `xibe diagnostics` came to report a chunk of conversation as
         // the active provider.
         //
         // Escaping here, over the BODY ONLY, keeps the header parseable
@@ -851,7 +876,7 @@ std::size_t dump_flight_recorder(int fd) noexcept {
     // Oldest → newest. Only async-signal-safe operations: atomic loads,
     // memcpy-free raw writes of the preformatted slots.
     if (fd < 0) return 0;
-    static const char hdr[] = "=== agentty flight recorder (last events, oldest first) ===\n";
+    static const char hdr[] = "=== xibe flight recorder (last events, oldest first) ===\n";
     std::size_t total = 0;
     auto wr = [&](const char* p, std::size_t len) {
         const auto k = AGT_WRITE(fd, p, static_cast<unsigned>(len));
@@ -892,7 +917,7 @@ void signal_mark() noexcept {
     // ASYNC-SIGNAL-SAFE by construction: static preformatted bytes, raw
     // write(2)s, atomic loads inside dump_flight_recorder — no allocation,
     // no locks, no formatting. Installed on SIGUSR1 so a dev can stamp the
-    // live log from outside (`kill -USR1 $(pgrep agentty)`) the moment they
+    // live log from outside (`kill -USR1 $(pgrep xibe)`) the moment they
     // SEE a bug, without touching the TUI: the marker line plus a flight-
     // recorder snapshot land at the exact observation point.
     if (g_fd.load(std::memory_order_relaxed) < 0) return;
@@ -909,7 +934,7 @@ void session_banner(std::string_view info) noexcept {
     if (g_fd.load(std::memory_order_relaxed) < 0) return;
     std::string line;
     line.reserve(info.size() + 32);
-    line += "\n=== agentty session: ";
+    line += "\n=== xibe session: ";
     // The banner carries the CWD, and a directory name may legally contain
     // a newline. Copied verbatim that ends the banner line early and lets
     // the REST of the path land in column 0 — where it is indistinguishable
@@ -927,4 +952,4 @@ void session_banner(std::string_view info) noexcept {
                       std::memory_order_relaxed);
 }
 
-} // namespace agentty::logx
+} // namespace xibe::logx

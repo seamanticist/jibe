@@ -34,7 +34,7 @@ The role rows are locked while Smart Mode is off. Turning Smart Mode on enables 
 
 ## Persisted config
 
-The overlay saves your choices to the `smart` object in `settings.json` (`~/.agentty/settings.json`, or the platform equivalent). You never need to edit it by hand.
+The overlay saves your choices to the `smart` object in `settings.json` (`~/.xibe/settings.json`, or the platform equivalent). You never need to edit it by hand.
 
 | Key | Meaning |
 |-----|---------|
@@ -48,9 +48,9 @@ Older files may still contain `route_internal`, `orchestrate`, `route_subagents`
 
 ## Nothing is stored per workspace
 
-Smart Mode keeps **no on-disk state**. The only feedback it uses is the session correction (see [Roles & Routing](/docs/smart-mode-routing#the-cascade-correction)). It lives in memory, is capped by `AGENTTY_SMART_BIAS_CLAMP`, and resets when you start a new thread or exit.
+Smart Mode keeps **no on-disk state**. The only feedback it uses is the session correction (see [Roles & Routing](/docs/smart-mode-routing#the-cascade-correction)). It lives in memory, is capped by `XIBE_SMART_BIAS_CLAMP`, and resets when you start a new thread or exit.
 
-Older builds wrote `.agentty/routing_memory.tsv` and `.agentty/decompositions.jsonl`. Nothing reads them now. `agentty config clean` lists and removes leftover `routing_memory.tsv` files, or you can delete them yourself.
+Older builds wrote `.xibe/routing_memory.tsv` and `.xibe/decompositions.jsonl`. Nothing reads them now. `xibe config clean` lists and removes leftover `routing_memory.tsv` files, or you can delete them yourself.
 
 ## Environment variables
 
@@ -60,33 +60,33 @@ These override the advanced rows. Values are clamped to a safe range; unset uses
 
 | Variable | Controls |
 |----------|----------|
-| `AGENTTY_SMART_COMPLEX_THRESHOLD` | how readily a turn counts as Complex (the main cost/quality dial) |
-| `AGENTTY_SMART_DEEP_MARGIN` | how deep into a tier a turn must be for an extra effort step |
-| `AGENTTY_SMART_BIAS_CLAMP` | how far session correction can move effort from baseline |
-| `AGENTTY_SMART_ROUTE_MAIN` | the *Route the main turn* row |
-| `AGENTTY_SMART_MAIN_FLOOR` | the *Cheapest main-turn role* row |
+| `XIBE_SMART_COMPLEX_THRESHOLD` | how readily a turn counts as Complex (the main cost/quality dial) |
+| `XIBE_SMART_DEEP_MARGIN` | how deep into a tier a turn must be for an extra effort step |
+| `XIBE_SMART_BIAS_CLAMP` | how far session correction can move effort from baseline |
+| `XIBE_SMART_ROUTE_MAIN` | the *Route the main turn* row |
+| `XIBE_SMART_MAIN_FLOOR` | the *Cheapest main-turn role* row |
 
 Individual classifier weights are not exposed. The threshold is the control to use.
 
 ### Force the switch for one run
 
-`AGENTTY_SMART_MODE=1` forces Smart Mode on for that process; `=0` forces it off. `1`/`true`/`yes`/`on` mean on, `0`/`false`/`no`/`off` mean off. Unset means your saved setting applies.
+`XIBE_SMART_MODE=1` forces Smart Mode on for that process; `=0` forces it off. `1`/`true`/`yes`/`on` mean on, `0`/`false`/`no`/`off` mean off. Unset means your saved setting applies.
 
 ```bash
-AGENTTY_SMART_MODE=1 agentty   # predictable routing for a scripted run
-AGENTTY_SMART_MODE=0 agentty   # force it off without touching your config
+XIBE_SMART_MODE=1 xibe   # predictable routing for a scripted run
+XIBE_SMART_MODE=0 xibe   # force it off without touching your config
 ```
 
-The override is never saved, so a benchmark or CI run can't change your normal preference. While it is set, the overlay's Smart Mode row is locked and shows `env: AGENTTY_SMART_MODE`. Unset the variable to toggle it again.
+The override is never saved, so a benchmark or CI run can't change your normal preference. While it is set, the overlay's Smart Mode row is locked and shows `env: XIBE_SMART_MODE`. Unset the variable to toggle it again.
 
 ### Debug overrides
 
 Each part of Smart Mode can be turned off alone, for tracking down a routing bug:
 
 ```bash
-AGENTTY_SMART_NO_INTERNAL=1     # compaction/titles stay on the main model
-AGENTTY_SMART_NO_ORCHESTRATE=1  # main turn stays on the selected model
-AGENTTY_SMART_NO_SUBAGENTS=1    # workers use the tier auto-router
+XIBE_SMART_NO_INTERNAL=1     # compaction/titles stay on the main model
+XIBE_SMART_NO_ORCHESTRATE=1  # main turn stays on the selected model
+XIBE_SMART_NO_SUBAGENTS=1    # workers use the tier auto-router
 ```
 
 These exist only as env variables, on purpose: the default is on, and they are for debugging.
@@ -105,7 +105,7 @@ Smart Mode follows the **orchestrator-workers** pattern: a strong model owns the
 
 1. **Roles, not model names.** Keeping behaviour separate from model identity means you can pin models or switch providers without touching anything else.
 2. **Complexity-scaled effort plus correction.** Most turns are simple, and flagship effort on them is waste. The classifier scales effort to the turn, and session correction raises effort when a cheap attempt falls short.
-3. **One reactive loop.** The lead stays in agentty's normal agent loop and delegates with the `task` tool it already has. There is no static plan to fall out of date and no second agent framework.
+3. **One reactive loop.** The lead stays in xibe's normal agent loop and delegates with the `task` tool it already has. There is no static plan to fall out of date and no second agent framework.
 
 Earlier versions also persisted learned routing across sessions. That was removed because it was never shown to beat the fixed policy and it could raise cost from one week to the next without you noticing.
 

@@ -7,32 +7,32 @@
 // had to. So the resolution order matters, and it is pinned here.
 //
 // The bug these were written for: a user running 1M-token models behind
-// LiteLLM saw agentty cap them at 200k with no way to change it. TWO causes,
+// LiteLLM saw xibe cap them at 200k with no way to change it. TWO causes,
 // both covered below — the /v1/models parser ignored every field a gateway
 // could advertise a window in, and there was no user override at all.
 
 #include "agtest.hpp"
 
-#include "agentty/domain/catalog.hpp"
-#include "agentty/provider/openai/transport.hpp"
-#include "agentty/runtime/view/helpers.hpp"
-#include "agentty/store/store.hpp"
+#include "xibe/domain/catalog.hpp"
+#include "xibe/provider/openai/transport.hpp"
+#include "xibe/runtime/view/helpers.hpp"
+#include "xibe/store/store.hpp"
 
 #include <cstdlib>   // setenv/unsetenv
 #include <nlohmann/json.hpp>
 
 using json = nlohmann::json;
-using agentty::store::Settings;
-namespace ui = agentty::ui;
+using xibe::store::Settings;
+namespace ui = xibe::ui;
 
 // The parser under test lives in the transport TU; it is re-declared here
 // rather than exported, because it is an implementation detail of
 // list_models and the test is the only other caller.
-namespace agentty::provider::openai::detail {
+namespace xibe::provider::openai::detail {
 [[nodiscard]] int advertised_context_window(const nlohmann::json& m);
-[[nodiscard]] bool is_local_endpoint(const agentty::provider::openai::Endpoint& ep);
+[[nodiscard]] bool is_local_endpoint(const xibe::provider::openai::Endpoint& ep);
 }
-namespace det = agentty::provider::openai::detail;
+namespace det = xibe::provider::openai::detail;
 
 TEST_CASE("context: a bare OpenAI /v1/models row advertises nothing") {
     // OpenAI's own schema is {id, object, created, owned_by} — no window.
@@ -180,8 +180,8 @@ TEST_CASE("context: an architectural maximum is not the loaded window") {
 // the endpoint keeps whatever its /v1/models row declared. Both mistakes are
 // silent, which is why the classification is pinned here.
 namespace {
-agentty::provider::openai::Endpoint host_ep(const char* h) {
-    agentty::provider::openai::Endpoint ep;
+xibe::provider::openai::Endpoint host_ep(const char* h) {
+    xibe::provider::openai::Endpoint ep;
     ep.host = h;
     return ep;
 }
@@ -246,7 +246,7 @@ TEST_CASE("probe: a learned host is treated as self-hosted from then on") {
     // repeat an answer we have.
     CHECK_FALSE(det::is_local_endpoint(host_ep("llm.example.com")));
 
-    agentty::provider::openai::install_probe_hosts({"llm.example.com"});
+    xibe::provider::openai::install_probe_hosts({"llm.example.com"});
     CHECK(det::is_local_endpoint(host_ep("llm.example.com")));
     // Exact host only — learning one host must not opt in its neighbours.
     CHECK_FALSE(det::is_local_endpoint(host_ep("other.example.com")));
@@ -254,29 +254,29 @@ TEST_CASE("probe: a learned host is treated as self-hosted from then on") {
 
     // Install replaces wholesale, so a host dropped from settings stops
     // being probed rather than lingering in a stale set.
-    agentty::provider::openai::install_probe_hosts({});
+    xibe::provider::openai::install_probe_hosts({});
     CHECK_FALSE(det::is_local_endpoint(host_ep("llm.example.com")));
 }
 
-TEST_CASE("probe: AGENTTY_PROBE_HOSTS opts a public host in") {
+TEST_CASE("probe: XIBE_PROBE_HOSTS opts a public host in") {
     // The escape hatch for a server reached over a VPN with its own DNS, or
     // through a tunnel, where no heuristic can tell. Without this the answer
     // to "my server is at llm.example.com" is "unsupported", and the window
     // stays wrong forever — the probe is the ONLY way to learn it.
     CHECK_FALSE(det::is_local_endpoint(host_ep("llm.example.com")));
 
-    ::setenv("AGENTTY_PROBE_HOSTS", "llm.example.com", 1);
+    ::setenv("XIBE_PROBE_HOSTS", "llm.example.com", 1);
     CHECK(det::is_local_endpoint(host_ep("llm.example.com")));
     // Exact match only — a suffix must not opt in the whole domain.
     CHECK_FALSE(det::is_local_endpoint(host_ep("evil-llm.example.com")));
 
     // Comma-separated, spaces tolerated.
-    ::setenv("AGENTTY_PROBE_HOSTS", "a.example.com, b.example.com", 1);
+    ::setenv("XIBE_PROBE_HOSTS", "a.example.com, b.example.com", 1);
     CHECK(det::is_local_endpoint(host_ep("a.example.com")));
     CHECK(det::is_local_endpoint(host_ep("b.example.com")));
     CHECK_FALSE(det::is_local_endpoint(host_ep("c.example.com")));
 
-    ::unsetenv("AGENTTY_PROBE_HOSTS");
+    ::unsetenv("XIBE_PROBE_HOSTS");
     CHECK_FALSE(det::is_local_endpoint(host_ep("a.example.com")));
 }
 
@@ -377,7 +377,7 @@ TEST_CASE("context: labels read the way the picker prints them") {
 
 TEST_CASE("context: the override ladder starts at auto and covers the range") {
     // "auto" must be rung 0 so one full lap of ^W always returns to
-    // "let agentty decide" — the control clears itself.
+    // "let xibe decide" — the control clears itself.
     REQUIRE(std::size(ui::kContextLadder) > 1);
     CHECK(ui::kContextLadder[0] == 0, "auto is the first rung");
     // Strictly ascending, so stepping is monotonic in both directions.

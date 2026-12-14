@@ -1,12 +1,12 @@
-// rag_adapter_test — locks the agentty↔rag-cpp adapter contract.
+// rag_adapter_test — locks the xibe↔rag-cpp adapter contract.
 //
-// agentty's retrieval engine is the external rag-cpp library (rag::Engine),
-// driven through the compact agentty::rag::Retriever boundary in
-// include/agentty/rag/rag_adapter.hpp. This test drives that REAL boundary
+// xibe's retrieval engine is the external rag-cpp library (rag::Engine),
+// driven through the compact xibe::rag::Retriever boundary in
+// include/xibe/rag/rag_adapter.hpp. This test drives that REAL boundary
 // end to end, fully OFFLINE: an unreachable Ollama endpoint is probed once and
 // the adapter runs BM25 without repeated network timeouts.
 //
-// It pins the properties the rest of agentty depends on:
+// It pins the properties the rest of xibe depends on:
 //   1. A docs folder is indexed and a relevant query returns ranked passages
 //      whose `source` is "docs" and whose `path` is the file (provenance
 //      survives the uri round-trip).
@@ -20,8 +20,8 @@
 #include <maya/core/target.hpp>
 #include "agtest.hpp"
 
-#include "agentty/rag/rag_adapter.hpp"
-#include "agentty/tool/util/fs_helpers.hpp"   // workspace_root / set_workspace_root
+#include "xibe/rag/rag_adapter.hpp"
+#include "xibe/tool/util/fs_helpers.hpp"   // workspace_root / set_workspace_root
 
 #include <chrono>
 #include <atomic>
@@ -209,7 +209,7 @@ private:
             if (header_end == std::string::npos) {
                 header_end = request.find("\r\n\r\n");
                 if (header_end != std::string::npos) {
-                    // Header names are case-insensitive (agentty sends lowercase).
+                    // Header names are case-insensitive (xibe sends lowercase).
                     std::string headers = request.substr(0, header_end);
                     for (auto& ch : headers) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
                     const auto marker = headers.find("content-length:");
@@ -322,33 +322,33 @@ void set_test_env(const char* name, const std::string& value) {
 
 TEST_CASE("rag auto embedder prefers qwen3-embedding when ollama has it") {
     ScopedEnvSandbox sandbox;
-    EnvironmentRestore env({"AGENTTY_DOCS_DIR", "AGENTTY_OLLAMA_HOST", "AGENTTY_EMBED_BACKEND",
-                            "AGENTTY_EMBED_ENDPOINT", "AGENTTY_EMBED_MODEL", "AGENTTY_RAG_PERSIST"});
+    EnvironmentRestore env({"XIBE_DOCS_DIR", "XIBE_OLLAMA_HOST", "XIBE_EMBED_BACKEND",
+                            "XIBE_EMBED_ENDPOINT", "XIBE_EMBED_MODEL", "XIBE_RAG_PERSIST"});
     auto status_with = [&](const std::string& served) {
         LoopbackEmbeddingServer server;
         REQUIRE(server.valid(), "loopback embedding server starts");
         server.serve_only(served);
-        set_test_env("AGENTTY_EMBED_BACKEND", "auto");
-        set_test_env("AGENTTY_OLLAMA_HOST", "127.0.0.1:" + std::to_string(server.port()));
-        set_test_env("AGENTTY_RAG_PERSIST", "0");
-        agentty::rag::Retriever r;
+        set_test_env("XIBE_EMBED_BACKEND", "auto");
+        set_test_env("XIBE_OLLAMA_HOST", "127.0.0.1:" + std::to_string(server.port()));
+        set_test_env("XIBE_RAG_PERSIST", "0");
+        xibe::rag::Retriever r;
         return r.embed_status();
     };
     const auto with_qwen = status_with("qwen3-embedding:0.6b");
-    check(with_qwen.state == agentty::rag::Retriever::EmbedStatus::State::Ready
+    check(with_qwen.state == xibe::rag::Retriever::EmbedStatus::State::Ready
               && with_qwen.describe.find("qwen3-embedding") != std::string::npos,
           "auto picks qwen3-embedding when it's pulled");
     const auto without = status_with("nomic-embed-text");
-    check(without.state == agentty::rag::Retriever::EmbedStatus::State::Ready
+    check(without.state == xibe::rag::Retriever::EmbedStatus::State::Ready
               && without.describe.find("nomic-embed-text") != std::string::npos,
           "auto falls back to nomic when qwen3 isn't there");
     // A model the user named is used as is, never swapped.
-    set_test_env("AGENTTY_EMBED_MODEL", "nomic-embed-text");
+    set_test_env("XIBE_EMBED_MODEL", "nomic-embed-text");
     LoopbackEmbeddingServer server;
     REQUIRE(server.valid(), "loopback embedding server starts");
-    set_test_env("AGENTTY_OLLAMA_HOST", "127.0.0.1:" + std::to_string(server.port()));
-    set_test_env("AGENTTY_EMBED_BACKEND", "ollama");
-    agentty::rag::Retriever r;
+    set_test_env("XIBE_OLLAMA_HOST", "127.0.0.1:" + std::to_string(server.port()));
+    set_test_env("XIBE_EMBED_BACKEND", "ollama");
+    xibe::rag::Retriever r;
     check(r.embed_status().describe.find("nomic-embed-text") != std::string::npos,
           "an explicit backend keeps its model");
 }
@@ -356,16 +356,16 @@ TEST_CASE("rag auto embedder prefers qwen3-embedding when ollama has it") {
 TEST_CASE("rag cold retrieval serializes fan-out under the index lock") {
     ScopedEnvSandbox sandbox;
     EnvironmentRestore env({
-        "AGENTTY_DOCS_DIR", "AGENTTY_OLLAMA_HOST", "AGENTTY_EMBED_BACKEND",
-        "AGENTTY_EMBED_ENDPOINT", "AGENTTY_EMBED_MODEL", "AGENTTY_EMBED_PATH",
-        "AGENTTY_EMBED_API_KEY", "AGENTTY_RAG_SKILLS", "AGENTTY_RAG_MEMORY",
-        "AGENTTY_RAG_MCP", "AGENTTY_RAG_CONTEXTUAL", "AGENTTY_RAG_MMR",
-        "AGENTTY_RAG_MMR_LAMBDA", "AGENTTY_RAG_STITCH", "AGENTTY_RAG_DEDUP",
-        "AGENTTY_RAG_DEDUP_THRESHOLD", "AGENTTY_RAG_AUTOCUT",
-        "AGENTTY_RAG_AUTOCUT_SENSITIVITY", "AGENTTY_RAG_TRACE", "AGENTTY_RAG_PRF",
-        "AGENTTY_RAG_CORRECT", "AGENTTY_RAG_GRAPH", "AGENTTY_RAG_EXPAND",
-        "AGENTTY_RAG_HYDE", "AGENTTY_RAG_PERSIST", "AGENTTY_RAG_LEARN",
-        "AGENTTY_RAG_ADAPTIVE", "AGENTTY_RAG_PROACTIVE", "AGENTTY_RAG_FUSION"});
+        "XIBE_DOCS_DIR", "XIBE_OLLAMA_HOST", "XIBE_EMBED_BACKEND",
+        "XIBE_EMBED_ENDPOINT", "XIBE_EMBED_MODEL", "XIBE_EMBED_PATH",
+        "XIBE_EMBED_API_KEY", "XIBE_RAG_SKILLS", "XIBE_RAG_MEMORY",
+        "XIBE_RAG_MCP", "XIBE_RAG_CONTEXTUAL", "XIBE_RAG_MMR",
+        "XIBE_RAG_MMR_LAMBDA", "XIBE_RAG_STITCH", "XIBE_RAG_DEDUP",
+        "XIBE_RAG_DEDUP_THRESHOLD", "XIBE_RAG_AUTOCUT",
+        "XIBE_RAG_AUTOCUT_SENSITIVITY", "XIBE_RAG_TRACE", "XIBE_RAG_PRF",
+        "XIBE_RAG_CORRECT", "XIBE_RAG_GRAPH", "XIBE_RAG_EXPAND",
+        "XIBE_RAG_HYDE", "XIBE_RAG_PERSIST", "XIBE_RAG_LEARN",
+        "XIBE_RAG_ADAPTIVE", "XIBE_RAG_PROACTIVE", "XIBE_RAG_FUSION"});
     // 150 ms a request: long enough that requests visibly overlap when the
     // batches run side by side, and that a reader can get in between while
     // they're in flight; short enough to keep the test under a second or two.
@@ -386,11 +386,11 @@ TEST_CASE("rag cold retrieval serializes fan-out under the index lock") {
     // next test in this binary runs from a deleted directory.
     struct RestoreWorkspace {
         fs::path cwd = fs::current_path();
-        fs::path ws  = ::agentty::tools::util::workspace_root();
+        fs::path ws  = ::xibe::tools::util::workspace_root();
         ~RestoreWorkspace() {
             std::error_code e;
             fs::current_path(cwd, e);
-            ::agentty::tools::util::set_workspace_root(::agentty::IoAccess::grant(), ws);
+            ::xibe::tools::util::set_workspace_root(::xibe::IoAccess::grant(), ws);
         }
     };
     // Declared after `tmp`, so it runs first on the way out.
@@ -398,28 +398,28 @@ TEST_CASE("rag cold retrieval serializes fan-out under the index lock") {
     std::error_code ec;
     fs::current_path(tmp.path(), ec);
     REQUIRE(!ec, "temporary project becomes the current directory");
-    ::agentty::tools::util::set_workspace_root(::agentty::IoAccess::grant(), tmp.path());
+    ::xibe::tools::util::set_workspace_root(::xibe::IoAccess::grant(), tmp.path());
 
-    set_test_env("AGENTTY_DOCS_DIR", docs.string());
-    set_test_env("AGENTTY_EMBED_BACKEND", "openai");
-    set_test_env("AGENTTY_EMBED_ENDPOINT",
+    set_test_env("XIBE_DOCS_DIR", docs.string());
+    set_test_env("XIBE_EMBED_BACKEND", "openai");
+    set_test_env("XIBE_EMBED_ENDPOINT",
                  "http://127.0.0.1:" + std::to_string(server.port()));
-    set_test_env("AGENTTY_EMBED_MODEL", "issue-112-fixture");
-    set_test_env("AGENTTY_EMBED_PATH", "/v1/embeddings");
-    set_test_env("AGENTTY_EMBED_API_KEY", "test-key");
-    for (const char* name : {"AGENTTY_RAG_SKILLS", "AGENTTY_RAG_MEMORY",
-                             "AGENTTY_RAG_MCP", "AGENTTY_RAG_CONTEXTUAL",
-                             "AGENTTY_RAG_MMR", "AGENTTY_RAG_STITCH",
-                             "AGENTTY_RAG_DEDUP", "AGENTTY_RAG_AUTOCUT",
-                             "AGENTTY_RAG_TRACE", "AGENTTY_RAG_PRF",
-                             "AGENTTY_RAG_CORRECT", "AGENTTY_RAG_GRAPH",
-                             "AGENTTY_RAG_EXPAND", "AGENTTY_RAG_HYDE",
-                             "AGENTTY_RAG_LEARN", "AGENTTY_RAG_ADAPTIVE",
-                             "AGENTTY_RAG_PROACTIVE"})
+    set_test_env("XIBE_EMBED_MODEL", "issue-112-fixture");
+    set_test_env("XIBE_EMBED_PATH", "/v1/embeddings");
+    set_test_env("XIBE_EMBED_API_KEY", "test-key");
+    for (const char* name : {"XIBE_RAG_SKILLS", "XIBE_RAG_MEMORY",
+                             "XIBE_RAG_MCP", "XIBE_RAG_CONTEXTUAL",
+                             "XIBE_RAG_MMR", "XIBE_RAG_STITCH",
+                             "XIBE_RAG_DEDUP", "XIBE_RAG_AUTOCUT",
+                             "XIBE_RAG_TRACE", "XIBE_RAG_PRF",
+                             "XIBE_RAG_CORRECT", "XIBE_RAG_GRAPH",
+                             "XIBE_RAG_EXPAND", "XIBE_RAG_HYDE",
+                             "XIBE_RAG_LEARN", "XIBE_RAG_ADAPTIVE",
+                             "XIBE_RAG_PROACTIVE"})
         set_test_env(name, "0");
-    set_test_env("AGENTTY_RAG_PERSIST", "0");
+    set_test_env("XIBE_RAG_PERSIST", "0");
 
-    agentty::rag::Retriever retriever;
+    xibe::rag::Retriever retriever;
     // While the cold retrieve runs, another thread keeps asking a lock-free
     // question that reads the index (the UI's status row does this every
     // frame). With the embedding done under the lock, every one of those
@@ -481,9 +481,9 @@ TEST_CASE("rag cold retrieval serializes fan-out under the index lock") {
 // of silently reopening one built with incompatible geometry.
 static fs::path find_index(const fs::path& root, std::string_view stem) {
     std::error_code ec;
-    // Indexes live under .agentty/cache/ (derived data, sweepable). The old
+    // Indexes live under .xibe/cache/ (derived data, sweepable). The old
     // flat location is checked too so this still passes mid-migration.
-    for (const auto& dir : {root / ".agentty" / "cache", root / ".agentty"}) {
+    for (const auto& dir : {root / ".xibe" / "cache", root / ".xibe"}) {
         if (!fs::is_directory(dir, ec)) continue;
         for (const auto& e : fs::directory_iterator(dir, ec)) {
             const auto name = e.path().filename().string();
@@ -502,14 +502,14 @@ TEST_CASE("rag adapter") {
     // Isolated temp workspace: a docs/ folder + an env pointing at it.
     auto nonce = std::chrono::steady_clock::now().time_since_epoch().count();
     fs::path tmp = fs::temp_directory_path() /
-                   ("agentty_rag_" + std::to_string(nonce));
+                   ("xibe_rag_" + std::to_string(nonce));
     fs::path docs = tmp / "docs";
     fs::remove_all(tmp);
     write_file(docs / "auth.md",
                "# Authentication\n\n"
-               "agentty stores OAuth credentials in an encrypted keystore. "
+               "xibe stores OAuth credentials in an encrypted keystore. "
                "The token is refreshed automatically before every request. "
-               "To log in run `agentty login` which opens the browser flow.\n");
+               "To log in run `xibe login` which opens the browser flow.\n");
     write_file(docs / "sandbox.md",
                "# Filesystem sandbox\n\n"
                "Every tool call is confined to the workspace root. Writes "
@@ -534,16 +534,16 @@ TEST_CASE("rag adapter") {
     // Make the sandbox a PROJECT, not just a directory.
     //
     // Persisted indexes resolve through dirs::Root::Project, which walks up
-    // from the cwd to the nearest project marker (.git/.agentty/.hg/.svn) --
+    // from the cwd to the nearest project marker (.git/.xibe/.hg/.svn) --
     // that walk is what gives one checkout one index no matter which subdir
     // you launch from (#61). A markerless temp dir has no marker to find, so
     // the walk ran all the way up and anchored on whatever real repo the test
     // binary happened to be launched from: the 33 MB rag_code.*.ragdb landed
-    // in agentty's OWN .agentty/ instead of here, find_index(tmp, ...) found
+    // in xibe's OWN .xibe/ instead of here, find_index(tmp, ...) found
     // nothing, and the next block threw on `fs::path{""} + ".meta.json"`.
     //
     // That is why this only failed in a FULL run: alone, ctest's cwd already
-    // sat inside the repo whose .agentty the index went to, so find_index
+    // sat inside the repo whose .xibe the index went to, so find_index
     // happened to see a pre-existing one and the assertions passed by
     // accident. The marker makes the sandbox self-contained either way.
     fs::create_directories(tmp / ".git");
@@ -556,38 +556,38 @@ TEST_CASE("rag adapter") {
     // set_workspace_root and never restore it). So this sandbox has to claim
     // the boundary explicitly, or the anchor resolves into whatever directory
     // the last test left behind and the index lands there.
-    const auto old_ws = ::agentty::tools::util::workspace_root();
-    ::agentty::tools::util::set_workspace_root(::agentty::IoAccess::grant(), tmp);
+    const auto old_ws = ::xibe::tools::util::workspace_root();
+    ::xibe::tools::util::set_workspace_root(::xibe::IoAccess::grant(), tmp);
 
 #if MAYA_OS_WINDOWS
-    _putenv_s("AGENTTY_DOCS_DIR", docs.string().c_str());
+    _putenv_s("XIBE_DOCS_DIR", docs.string().c_str());
     // Force the offline path: one bounded probe, then BM25-only retrieval.
-    _putenv_s("AGENTTY_OLLAMA_HOST", "127.0.0.1:1");
+    _putenv_s("XIBE_OLLAMA_HOST", "127.0.0.1:1");
     // Isolate ranking from the AMBIENT environment: the developer's installed
     // skills and learned memory would otherwise be indexed alongside the tiny
     // temp docs and can out-rank them, and a stale .ragdb / feedback TSV under
-    // the repo's own .agentty/ would perturb results. Disable both knowledge
+    // the repo's own .xibe/ would perturb results. Disable both knowledge
     // sources, persistence, and the learning loop for the deterministic
     // ranking assertions.
-    _putenv_s("AGENTTY_RAG_SKILLS", "0");
-    _putenv_s("AGENTTY_RAG_MEMORY", "0");
-    _putenv_s("AGENTTY_RAG_PERSIST", "1");
-    _putenv_s("AGENTTY_RAG_LEARN", "0");
-    _putenv_s("AGENTTY_RAG_GRAPH", "0");
-    _putenv_s("AGENTTY_RAG_PRF", "0");
+    _putenv_s("XIBE_RAG_SKILLS", "0");
+    _putenv_s("XIBE_RAG_MEMORY", "0");
+    _putenv_s("XIBE_RAG_PERSIST", "1");
+    _putenv_s("XIBE_RAG_LEARN", "0");
+    _putenv_s("XIBE_RAG_GRAPH", "0");
+    _putenv_s("XIBE_RAG_PRF", "0");
 #else
-    ::setenv("AGENTTY_DOCS_DIR", docs.string().c_str(), 1);
-    ::setenv("AGENTTY_OLLAMA_HOST", "127.0.0.1:1", 1);   // bounded probe, then BM25
-    ::setenv("AGENTTY_RAG_SKILLS", "0", 1);
-    ::setenv("AGENTTY_RAG_MEMORY", "0", 1);
-    ::setenv("AGENTTY_RAG_PERSIST", "1", 1);
-    ::setenv("AGENTTY_RAG_LEARN", "0", 1);
-    ::setenv("AGENTTY_RAG_GRAPH", "0", 1);
-    ::setenv("AGENTTY_RAG_PRF", "0", 1);
+    ::setenv("XIBE_DOCS_DIR", docs.string().c_str(), 1);
+    ::setenv("XIBE_OLLAMA_HOST", "127.0.0.1:1", 1);   // bounded probe, then BM25
+    ::setenv("XIBE_RAG_SKILLS", "0", 1);
+    ::setenv("XIBE_RAG_MEMORY", "0", 1);
+    ::setenv("XIBE_RAG_PERSIST", "1", 1);
+    ::setenv("XIBE_RAG_LEARN", "0", 1);
+    ::setenv("XIBE_RAG_GRAPH", "0", 1);
+    ::setenv("XIBE_RAG_PRF", "0", 1);
 #endif
 
     {
-        agentty::rag::Retriever r;
+        xibe::rag::Retriever r;
 
         // (1)+(2): a pointed query returns docs-sourced, well-ranked passages.
         auto res = r.retrieve("how do I log in / authenticate", 5, /*skip_docs=*/false);
@@ -672,12 +672,12 @@ TEST_CASE("rag adapter") {
         // Generator seam is callable and drives HyDE when enabled.
         {
 #if MAYA_OS_WINDOWS
-            _putenv_s("AGENTTY_RAG_HYDE", "1");
+            _putenv_s("XIBE_RAG_HYDE", "1");
 #else
-            ::setenv("AGENTTY_RAG_HYDE", "1", 1);
+            ::setenv("XIBE_RAG_HYDE", "1", 1);
 #endif
             bool gen_called = false;
-            agentty::rag::Retriever r2;
+            xibe::rag::Retriever r2;
             r2.set_generator([&](const std::string&, int n) {
                 gen_called = true;
                 std::vector<std::string> outs;
@@ -689,9 +689,9 @@ TEST_CASE("rag adapter") {
             check(hy.error.empty(), "HyDE-enabled retrieve succeeds");
             check(gen_called, "generator seam is invoked when HyDE is on");
 #if MAYA_OS_WINDOWS
-            _putenv_s("AGENTTY_RAG_HYDE", "0");
+            _putenv_s("XIBE_RAG_HYDE", "0");
 #else
-            ::setenv("AGENTTY_RAG_HYDE", "0", 1);
+            ::setenv("XIBE_RAG_HYDE", "0", 1);
 #endif
         }
 
@@ -699,10 +699,10 @@ TEST_CASE("rag adapter") {
         // create feedback that systematically penalizes skills/memory.
         {
             std::error_code ec;
-            auto fb = tmp / ".agentty" / "rag_feedback.tsv";
+            auto fb = tmp / ".xibe" / "rag_feedback.tsv";
             fs::remove(fb, ec);
             (void)r.retrieve("filesystem sandbox workspace root", 3);
-            agentty::rag::feedback::note_file_opened(agtest::cap(), "sandbox.md");
+            xibe::rag::feedback::note_file_opened(agtest::cap(), "sandbox.md");
             check(!fs::exists(fb, ec), "implicit learning is disabled by default");
         }
 
@@ -775,7 +775,7 @@ TEST_CASE("rag adapter") {
         std::error_code ec;
         auto before = fs::last_write_time(db, ec);
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
-        agentty::rag::Retriever warm;
+        xibe::rag::Retriever warm;
         auto res = warm.retrieve("encrypted OAuth keystore", 5);
         auto after = fs::last_write_time(db, ec);
         check(res.error.empty() && !res.passages.empty(), "fresh retriever opens persisted index");
@@ -801,7 +801,7 @@ TEST_CASE("rag adapter") {
         check(code_before == code_after, "warm code open does not rewrite its index");
     }
 
-    // Files edited while agentty was closed: a fresh Retriever loads the saved
+    // Files edited while xibe was closed: a fresh Retriever loads the saved
     // index and updates just those files, so new text is found and the rest
     // of the corpus (survey docs here) is still there.
     {
@@ -810,7 +810,7 @@ TEST_CASE("rag adapter") {
                    "# Sandbox\nThe quokka filter drops writes outside the jail.\n");
         write_file(tmp / "src" / "auth_guard.cpp",
                    "bool quokka_nonce_gate(int nonce) { return nonce > 7; }\n");
-        agentty::rag::Retriever warm;
+        xibe::rag::Retriever warm;
         auto res = warm.retrieve("quokka filter drops writes", 5);
         check(res.error.empty() && !res.passages.empty()
                   && res.passages.front().path.find("sandbox") != std::string::npos,
@@ -843,7 +843,7 @@ TEST_CASE("rag adapter") {
         // Truncated JSON object: exactly what an interrupted write could leave
         // if writes were not atomic.
         write_file(meta, "{\"version\": 3, \"root\": \"/tmp\", \"docs_fp\":");
-        agentty::rag::Retriever r;
+        xibe::rag::Retriever r;
         auto res = r.retrieve("encrypted OAuth keystore", 5);
         check(res.error.empty(), "corrupt .meta.json recovers via rebuild, no crash");
         check(!res.passages.empty(), "rebuild after corrupt meta still returns results");
@@ -859,7 +859,7 @@ TEST_CASE("rag adapter") {
     // plus vendored/build dirs and an oversized blob, must index a BOUNDED
     // corpus and never crash. This guards the OOM that unbounded DirOptions
     // (max_files=0, 4 MB files, no _deps/build exclusion) caused on large
-    // codebases when AGENTTY_DOCS_DIR pointed at a repo root.
+    // codebases when XIBE_DOCS_DIR pointed at a repo root.
     {
         fs::path big = tmp / "big_corpus";
         fs::remove_all(big);
@@ -879,11 +879,11 @@ TEST_CASE("rag adapter") {
         write_file(big / "huge.md", blob);
 
 #if MAYA_OS_WINDOWS
-        _putenv_s("AGENTTY_DOCS_DIR", big.string().c_str());
+        _putenv_s("XIBE_DOCS_DIR", big.string().c_str());
 #else
-        ::setenv("AGENTTY_DOCS_DIR", big.string().c_str(), 1);
+        ::setenv("XIBE_DOCS_DIR", big.string().c_str(), 1);
 #endif
-        agentty::rag::Retriever r;
+        xibe::rag::Retriever r;
         auto res = r.retrieve("alpha beta gamma delta", 5);
         check(res.error.empty(), "large-corpus retrieve() does not crash or error");
         check(!res.passages.empty(), "large-corpus retrieve() returns passages");
@@ -899,15 +899,15 @@ TEST_CASE("rag adapter") {
         fs::path empty_dir = tmp / "empty";
         fs::create_directories(empty_dir);
 #if MAYA_OS_WINDOWS
-        _putenv_s("AGENTTY_DOCS_DIR", empty_dir.string().c_str());
-        _putenv_s("AGENTTY_RAG_SKILLS", "0");
-        _putenv_s("AGENTTY_RAG_MEMORY", "0");
+        _putenv_s("XIBE_DOCS_DIR", empty_dir.string().c_str());
+        _putenv_s("XIBE_RAG_SKILLS", "0");
+        _putenv_s("XIBE_RAG_MEMORY", "0");
 #else
-        ::setenv("AGENTTY_DOCS_DIR", empty_dir.string().c_str(), 1);
-        ::setenv("AGENTTY_RAG_SKILLS", "0", 1);
-        ::setenv("AGENTTY_RAG_MEMORY", "0", 1);
+        ::setenv("XIBE_DOCS_DIR", empty_dir.string().c_str(), 1);
+        ::setenv("XIBE_RAG_SKILLS", "0", 1);
+        ::setenv("XIBE_RAG_MEMORY", "0", 1);
 #endif
-        agentty::rag::Retriever r;
+        xibe::rag::Retriever r;
         auto res = r.retrieve("anything at all", 5);
         check(!res.error.empty(), "empty knowledge set reports an error");
         check(res.passages.empty(), "empty knowledge set returns no passages");
@@ -917,7 +917,7 @@ TEST_CASE("rag adapter") {
     // Hand the process-global workspace boundary back exactly as we found it:
     // leaving a deleted temp dir pinned is what broke the NEXT test, and this
     // test should not propagate the hazard it just worked around.
-    ::agentty::tools::util::set_workspace_root(::agentty::IoAccess::grant(), old_ws);
+    ::xibe::tools::util::set_workspace_root(::xibe::IoAccess::grant(), old_ws);
     fs::remove_all(tmp);
 }
 
@@ -929,12 +929,12 @@ TEST_CASE("rag shutdown interrupts warm promptly") {
     namespace fs = std::filesystem;
     auto nonce = std::chrono::steady_clock::now().time_since_epoch().count();
     auto tmp = fs::temp_directory_path() /
-               ("agentty_rag_shutdown_" + std::to_string(nonce));
+               ("xibe_rag_shutdown_" + std::to_string(nonce));
     fs::remove_all(tmp);
     fs::create_directories(tmp);
     // Same project marker as the main sandbox above: without it this cwd has
     // no anchor, so anything persisted here resolves into the enclosing real
-    // repo's .agentty/ instead.
+    // repo's .xibe/ instead.
     fs::create_directories(tmp / ".git");
     auto old_cwd = fs::current_path();
     fs::current_path(tmp);
@@ -945,8 +945,8 @@ TEST_CASE("rag shutdown interrupts warm promptly") {
     // set_workspace_root and never restore it). So this sandbox has to claim
     // the boundary explicitly, or the anchor resolves into whatever directory
     // the last test left behind and the index lands there.
-    const auto old_ws = ::agentty::tools::util::workspace_root();
-    ::agentty::tools::util::set_workspace_root(::agentty::IoAccess::grant(), tmp);
+    const auto old_ws = ::xibe::tools::util::workspace_root();
+    ::xibe::tools::util::set_workspace_root(::xibe::IoAccess::grant(), tmp);
 
     // A large-ish corpus so a real warm has work to do (and thus a window in
     // which cancellation matters).
@@ -959,8 +959,8 @@ TEST_CASE("rag shutdown interrupts warm promptly") {
     }
 
     {
-        agentty::rag::Retriever r;
-        agentty::rag::Config cfg;
+        xibe::rag::Retriever r;
+        xibe::rag::Config cfg;
         cfg.docs_root = (tmp / "docs").string();
         r.apply_config(cfg);
 
@@ -987,6 +987,6 @@ TEST_CASE("rag shutdown interrupts warm promptly") {
     // Hand the process-global workspace boundary back exactly as we found it:
     // leaving a deleted temp dir pinned is what broke the NEXT test, and this
     // test should not propagate the hazard it just worked around.
-    ::agentty::tools::util::set_workspace_root(::agentty::IoAccess::grant(), old_ws);
+    ::xibe::tools::util::set_workspace_root(::xibe::IoAccess::grant(), old_ws);
     fs::remove_all(tmp);
 }

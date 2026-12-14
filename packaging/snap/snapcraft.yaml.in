@@ -1,20 +1,20 @@
-# snap/snapcraft.yaml.in — agentty as a snap.
+# snap/snapcraft.yaml.in — xibe as a snap.
 #
 # @VERSION@ is rewritten from CMakeLists.txt (project VERSION) by
 # scripts/release.sh — this file is a TEMPLATE; do not hardcode the version.
 #
-# Build:   snapcraft            (produces agentty_<ver>_<arch>.snap)
-# Publish: snapcraft upload --release=stable agentty_<ver>_amd64.snap
-# Install: snap install agentty
+# Build:   snapcraft            (produces xibe_<ver>_<arch>.snap)
+# Publish: snapcraft upload --release=stable xibe_<ver>_amd64.snap
+# Install: snap install xibe
 #
-# agentty is a single fully-static binary, so the snap is essentially a thin
+# xibe is a single fully-static binary, so the snap is essentially a thin
 # wrapper: pull the published release binary for the target arch and drop it in.
-name: agentty
+name: xibe
 base: core22
 version: '@VERSION@'
 summary: Blazing-fast Claude in your terminal
 description: |
-  agentty is a single-binary terminal client for Anthropic's Claude, written
+  xibe is a single-binary terminal client for Anthropic's Claude, written
   in C++26. Sub-millisecond cold start, sandboxed shell calls by default, and
   one-command SSH airgap for running the agent on hosts without direct
   internet access.
@@ -24,7 +24,7 @@ description: |
   or Claude Pro/Max OAuth.
 
 grade: stable
-confinement: classic  # agentty edits arbitrary files in the user's workspace
+confinement: classic  # xibe edits arbitrary files in the user's workspace
 
 architectures:
   - build-on: amd64
@@ -33,19 +33,19 @@ architectures:
     build-for: arm64
 
 apps:
-  agentty:
-    command: bin/agentty
+  xibe:
+    command: bin/xibe
     environment:
       TERM: xterm-256color
 
 parts:
-  agentty:
+  xibe:
     plugin: dump
     # $CRAFT_ARCH_TRIPLET_BUILD_FOR-free: map snap arch → release asset name.
-    source: https://github.com/agentty-org/agentty/releases/download/v@VERSION@/agentty-linux-x86_64
+    source: https://github.com/agentty-org/agentty/releases/download/v@VERSION@/xibe-linux-x86_64
     source-type: file
     organize:
-      agentty-linux-x86_64: bin/agentty
+      xibe-linux-x86_64: bin/xibe
     override-build: |
       craftctl default
-      chmod 0755 $CRAFT_PART_INSTALL/bin/agentty
+      chmod 0755 $CRAFT_PART_INSTALL/bin/xibe

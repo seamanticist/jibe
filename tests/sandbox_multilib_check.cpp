@@ -7,10 +7,10 @@
 //     ./build/sandbox_multilib_check            # skips what the host can't do
 //     ./build/sandbox_multilib_check --require  # ...or fails on it
 #include <maya/core/target.hpp>
-#include "agentty/tool/util/sandbox.hpp"
-#include "agentty/tool/util/subprocess.hpp"
-#include "agentty/domain/sandbox_config.hpp"
-#include "agentty/util/io.hpp"
+#include "xibe/tool/util/sandbox.hpp"
+#include "xibe/tool/util/subprocess.hpp"
+#include "xibe/domain/sandbox_config.hpp"
+#include "xibe/util/io.hpp"
 
 #include <chrono>
 #include <cstdio>
@@ -24,10 +24,10 @@
 #include <unistd.h>
 #endif
 
-namespace sb = agentty::tools::util::sandbox;
-namespace util = agentty::tools::util;
+namespace sb = xibe::tools::util::sandbox;
+namespace util = xibe::tools::util;
 // Same narrow tool-layer stub as exec_exit_probe / sandbox_live_check.
-namespace agentty::tools::util { void set_workspace_root(Io, std::filesystem::path); }
+namespace xibe::tools::util { void set_workspace_root(Io, std::filesystem::path); }
 
 namespace {
 std::string quote(const std::string& s) {
@@ -79,7 +79,7 @@ int main(int argc, char** argv) {
     else base = std::filesystem::current_path();
     std::error_code mk;
     std::filesystem::create_directories(base, mk);
-    std::string pattern = (base / "agentty-multilib-XXXXXX").string();
+    std::string pattern = (base / "xibe-multilib-XXXXXX").string();
     const char* made = ::mkdtemp(pattern.data());
     if (!made) { std::perror("mkdtemp"); return 1; }
     const std::filesystem::path root(made);
@@ -169,12 +169,12 @@ int main(int argc, char **argv) {
 )C");
         if (!expect("compile native restrictions", host("gcc -m64 restrictions.c -o restrictions64"), 0)) return 1;
 
-        util::set_workspace_root(agentty::IoAccess::grant(), root);
-        agentty::sandbox_cfg::Config cfg; // Default balanced/compiler policy; no relaxed syscall overrides.
+        util::set_workspace_root(xibe::IoAccess::grant(), root);
+        xibe::sandbox_cfg::Config cfg; // Default balanced/compiler policy; no relaxed syscall overrides.
         cfg.configured = true;
         // Visible and host-writable, but deliberately not in write_paths.
         cfg.read_paths.push_back(outside);
-        cfg.net_mode = agentty::sandbox_cfg::NetMode::None;
+        cfg.net_mode = xibe::sandbox_cfg::NetMode::None;
         sb::set_config(cfg);
         if (!sb::init(sb::Mode::On) || !sb::is_active())
             return skip(require, "real sandbox unavailable: " + sb::describe_state());

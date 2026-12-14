@@ -13,7 +13,7 @@
 #include <string>
 #include <utility>
 
-namespace agentty::ui::detail {
+namespace xibe::ui::detail {
 
 bool todo_body(const ToolUse& tc, maya::ToolBodyPreview::Config& out) {
     using Kind = maya::ToolBodyPreview::Kind;
@@ -42,4 +42,4 @@ bool todo_body(const ToolUse& tc, maya::ToolBodyPreview::Config& out) {
     return true;
 }
 
-} // namespace agentty::ui::detail
+} // namespace xibe::ui::detail

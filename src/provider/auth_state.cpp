@@ -1,18 +1,18 @@
 // provider::auth_state — see auth_state.hpp.
 
-#include "agentty/provider/auth_state.hpp"
+#include "xibe/provider/auth_state.hpp"
 
 #include <cstdlib>
 
-#include "agentty/provider/registry.hpp"
-#include "agentty/auth/auth.hpp"
-#include "agentty/auth/vault.hpp"
-#include "agentty/auth/accounts.hpp"
-#include "agentty/provider/chatgpt/responses.hpp"
-#include "agentty/provider/copilot/copilot_oauth.hpp"
-#include "agentty/provider/kimi/kimi_oauth.hpp"
+#include "xibe/provider/registry.hpp"
+#include "xibe/auth/auth.hpp"
+#include "xibe/auth/vault.hpp"
+#include "xibe/auth/accounts.hpp"
+#include "xibe/provider/chatgpt/responses.hpp"
+#include "xibe/provider/copilot/copilot_oauth.hpp"
+#include "xibe/provider/kimi/kimi_oauth.hpp"
 
-namespace agentty::provider {
+namespace xibe::provider {
 
 namespace {
 
@@ -177,4 +177,4 @@ auth::AuthView load_auth_view(Io io, const store::Settings& settings) {
     return v;
 }
 
-} // namespace agentty::provider
+} // namespace xibe::provider

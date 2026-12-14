@@ -1,12 +1,12 @@
-// agentty run: the CLI side. Reads the prompt, runs it, turns signals into a
+// xibe run: the CLI side. Reads the prompt, runs it, turns signals into a
 // clean cancel, and prints the answer the way a script wants it.
 
-#include "agentty/runtime/run_cli.hpp"
-#include "agentty/domain/catalog.hpp"
-#include "agentty/io/persistence.hpp"
-#include "agentty/io/shared_file.hpp"
+#include "xibe/runtime/run_cli.hpp"
+#include "xibe/domain/catalog.hpp"
+#include "xibe/io/persistence.hpp"
+#include "xibe/io/shared_file.hpp"
 
-#include "agentty/tool/one_shot.hpp"
+#include "xibe/tool/one_shot.hpp"
 
 #include <maya/runtime.hpp>
 #include <nlohmann/json.hpp>
@@ -22,7 +22,7 @@
 #include <stop_token>
 #include <string>
 
-namespace agentty::run_cli {
+namespace xibe::run_cli {
 
 namespace pf = maya::platform;
 using Status = tools::OneShotResult::Status;
@@ -138,10 +138,10 @@ void watch_signals(std::stop_token, maya::co_owned<Watch> w,
         for (auto s : sigs->take()) {
             if (++seen == 1) {
                 w->got = static_cast<int>(s);
-                std::fputs("\nagentty run: stopping (again to force)\n", stderr);
+                std::fputs("\nxibe run: stopping (again to force)\n", stderr);
                 std::stop_source(w->cancel).request_stop();
             } else {
-                std::fputs("agentty run: forced exit\n", stderr);
+                std::fputs("xibe run: forced exit\n", stderr);
                 std::fflush(stderr);
                 std::_Exit(exit_code_for(Status::Cancelled,
                                          static_cast<maya::sig>(w->got.load())));
@@ -251,7 +251,7 @@ int run(const maya::unlocked& cap, const Options& o) {
 
     if (!o.output.empty()) {
         if (!write_file(o.output, body)) {
-            std::fprintf(stderr, "agentty run: can't write %s\n", o.output.c_str());
+            std::fprintf(stderr, "xibe run: can't write %s\n", o.output.c_str());
             return code == 0 ? 1 : code;
         }
     } else if (o.json || r.ok() || !r.text.empty()) {
@@ -263,24 +263,24 @@ int run(const maya::unlocked& cap, const Options& o) {
     }
 
     if (!r.ok())
-        std::fprintf(stderr, "agentty run: %s: %s\n",
+        std::fprintf(stderr, "xibe run: %s: %s\n",
                      std::string(tools::status_name(r.status)).c_str(), r.error.c_str());
     if (o.verbose) {
         std::fprintf(stderr,
-                     "agentty run: %s, %s, %d turns, %d tool calls (%d failed), "
+                     "xibe run: %s, %s, %d turns, %d tool calls (%d failed), "
                      "%lld in / %lld out tokens, %.1fs\n",
                      r.agent.c_str(), r.model.empty() ? "?" : r.model.c_str(), r.turns,
                      r.tool_calls, r.tool_errors, r.input_tokens, r.output_tokens,
                      static_cast<double>(r.duration_ms) / 1000.0);
         if (r.context_window > 0 && r.last_input_tokens > 0)
-            std::fprintf(stderr, "agentty run: context %lld of %lld tokens (%lld%%)\n",
+            std::fprintf(stderr, "xibe run: context %lld of %lld tokens (%lld%%)\n",
                          r.last_input_tokens, r.context_window,
                          r.last_input_tokens * 100 / r.context_window);
         if (!r.thread_id.empty())
-            std::fprintf(stderr, "agentty run: saved as thread %s (--resume %s)\n",
+            std::fprintf(stderr, "xibe run: saved as thread %s (--resume %s)\n",
                          r.thread_id.c_str(), r.thread_id.c_str());
     }
     return code;
 }
 
-}  // namespace agentty::run_cli
+}  // namespace xibe::run_cli

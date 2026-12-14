@@ -2,7 +2,7 @@
 
 Status: **SHIPPED**. `^/` opens the one and only model surface; the old
 single-provider picker has been deleted.
-Author: agentty
+Author: xibe
 Scope: `runtime/app/update/picker.cpp`, `runtime/view/pickers/`, `domain/catalog.hpp`, `provider/selection.*`, `runtime/msg.hpp`
 
 ## The problem

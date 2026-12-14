@@ -1,23 +1,23 @@
 ---
-title: "How to use DeepSeek as a coding agent with agentty"
-description: "Run DeepSeek (V4 and reasoner) as your terminal coding agent with agentty — set DEEPSEEK_API_KEY, point one flag at it, and get native tool-calling, live-streamed reasoning, and file edits from a single static binary."
+title: "How to use DeepSeek as a coding agent with xibe"
+description: "Run DeepSeek (V4 and reasoner) as your terminal coding agent with xibe — set DEEPSEEK_API_KEY, point one flag at it, and get native tool-calling, live-streamed reasoning, and file edits from a single static binary."
 competitor: "DeepSeek coding agent"
 verdict: "Drop in a DEEPSEEK_API_KEY and drive DeepSeek V4 (or the reasoner, with live chain-of-thought) as a full tool-calling agent — native, instant, cheap, with no Node or Python runtime."
 updated: "2026-08-22"
 ---
 
-# How to use DeepSeek as a coding agent with agentty
+# How to use DeepSeek as a coding agent with xibe
 
 [DeepSeek](https://www.deepseek.com) is one of the cheapest frontier-class
-coding models available. **agentty** makes it a first-class terminal coding
+coding models available. **xibe** makes it a first-class terminal coding
 agent: set your API key, point one flag at it, and get native tool-calling,
 file edits, shell, retrieval, and **live-streamed reasoning** — from a single
 static binary with a millisecond cold start.
 
-## 1. Install agentty
+## 1. Install xibe
 
 ```
-curl -fsSL https://agentty.org/install.sh | sh
+curl -fsSL https://xibe.ai/install.sh | sh
 ```
 
 One static binary — no Node, no Python, no Electron.
@@ -28,7 +28,7 @@ One static binary — no Node, no Python, no Electron.
 export DEEPSEEK_API_KEY=sk-deepseek-YOURKEY
 ```
 
-agentty knows DeepSeek's endpoint natively — you don't configure a URL. It
+xibe knows DeepSeek's endpoint natively — you don't configure a URL. It
 reads `DEEPSEEK_API_KEY` (falling back to `OPENAI_API_KEY`, or an explicit `-k`
 for the session).
 
@@ -36,18 +36,18 @@ for the session).
 
 ```
 # general coding — DeepSeek V4
-agentty --provider deepseek -m deepseek-v4-pro
+xibe --provider deepseek -m deepseek-v4-pro
 
 # the thinking model — reasoning streams live as it works
-agentty --provider deepseek -m deepseek-reasoner
+xibe --provider deepseek -m deepseek-reasoner
 ```
 
 `--provider` and `-m` persist. Switch provider live with `^P` and model with
 `^/` — both have a search filter, so type `deepseek` to jump to it. With
-`deepseek-reasoner`, the model's chain-of-thought streams live in agentty's
+`deepseek-reasoner`, the model's chain-of-thought streams live in xibe's
 reasoning view, the same place Claude/Grok/Gemini thinking appears.
 
-## Why DeepSeek + agentty
+## Why DeepSeek + xibe
 
 - **Very cheap, very capable** — frontier coding at a fraction of the cost.
 - **Native tool-calling** — read/edit files, ripgrep search, shell, apply-patch,
@@ -56,4 +56,4 @@ reasoning view, the same place Claude/Grok/Gemini thinking appears.
 - **No lock-in** — switch to Kimi, Claude, GPT, or Gemini live, no restart.
 
 See the [providers docs](/docs/providers/) for details, or the deep-dive:
-[Kimi K2 and DeepSeek in agentty](/blog/kimi-k2-deepseek-terminal-coding-agent).
+[Kimi K2 and DeepSeek in xibe](/blog/kimi-k2-deepseek-terminal-coding-agent).

@@ -2,7 +2,7 @@
 //
 // Most tests dispatch Msg values straight into update(), which skips the
 // half of the input path that decides WHICH handler a key reaches. These
-// drive it: route a key through AgenttyApp::on (what jaal calls, with the
+// drive it: route a key through XibeApp::on (what jaal calls, with the
 // live model), apply the result, route the next key.
 //
 // Routing used to be a router closed over a snapshot built by subscribe(),
@@ -15,27 +15,27 @@
 #include <optional>
 #include <vector>
 
-#include "agentty/runtime/model.hpp"
-#include "agentty/runtime/msg.hpp"
-#include "agentty/runtime/app/program.hpp"
-#include "agentty/runtime/app/update.hpp"
-#include "agentty/runtime/app/update/internal.hpp"
-#include "agentty/runtime/app/subscribe.hpp"
-#include "agentty/runtime/panel/appearance.hpp"
-#include "agentty/runtime/panel/top.hpp"
-#include "agentty/runtime/panel/settings/categories.hpp"
-#include "agentty/runtime/composer_attachment.hpp"
-#include "agentty/runtime/app/deps.hpp"
+#include "xibe/runtime/model.hpp"
+#include "xibe/runtime/msg.hpp"
+#include "xibe/runtime/app/program.hpp"
+#include "xibe/runtime/app/update.hpp"
+#include "xibe/runtime/app/update/internal.hpp"
+#include "xibe/runtime/app/subscribe.hpp"
+#include "xibe/runtime/panel/appearance.hpp"
+#include "xibe/runtime/panel/top.hpp"
+#include "xibe/runtime/panel/settings/categories.hpp"
+#include "xibe/runtime/composer_attachment.hpp"
+#include "xibe/runtime/app/deps.hpp"
 
-using namespace agentty;
-namespace pn = agentty::ui::panel;
+using namespace xibe;
+namespace pn = xibe::ui::panel;
 
 namespace {
 
 // Route one key the way the kernel does: the program's on() for KeyEvent,
 // called with the model as it is now.
 std::optional<Msg> route(const Model& m, const maya::KeyEvent& ev) {
-    return app::AgenttyApp::on(m, ev);
+    return app::XibeApp::on(m, ev);
 }
 
 // Press a key: route it against the current model, then apply whatever it

@@ -6,11 +6,11 @@
 // subscribe() for nothing.
 #include "agtest.hpp"
 
-#include "agentty/runtime/app/subscribe.hpp"
-#include "agentty/runtime/model.hpp"
-#include "agentty/runtime/panel/appearance.hpp"
+#include "xibe/runtime/app/subscribe.hpp"
+#include "xibe/runtime/model.hpp"
+#include "xibe/runtime/panel/appearance.hpp"
 
-using namespace agentty;
+using namespace xibe;
 
 TEST_CASE("subs_key: stable when nothing subscribe() reads has changed") {
     Model m;

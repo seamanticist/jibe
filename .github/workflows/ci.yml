@@ -1,6 +1,6 @@
 name: ci
 
-# Push/PR gate: build the agentty binary ONCE per platform (linux, macos,
+# Push/PR gate: build the xibe binary ONCE per platform (linux, macos,
 # msvc, msys2) and check it starts, plus the static source lints (a minute,
 # no build). The test suite runs in nightly.yml (schedule + manual dispatch),
 # which takes over an hour.
@@ -116,7 +116,7 @@ jobs:
   #
   # Ubuntu 24.04's AppArmor default denies unprivileged user namespaces, and
   # that is the host claybin's landlock-only path exists for. It used to fail
-  # there silently: every agentty preset was refused, and at claybin's level a
+  # there silently: every xibe preset was refused, and at claybin's level a
   # mask under a granted directory was dropped while the report still said
   # filesystem.read strong (a masked .env read back in full). Nothing caught
   # it because every CI runner HAS user namespaces.
@@ -255,7 +255,7 @@ jobs:
           #
           # 3G is not tight for the sanitizer lane any more even though it
           # measured 3.0/3.0 (100.3%, self-evicting): that reading was from
-          # when sanitizer_tests still pulled agentty_tests and compiled 467
+          # when sanitizer_tests still pulled xibe_tests and compiled 467
           # TUs. It compiles 109 now, so the working set is roughly a quarter
           # of what filled that cache. If the hit rate does not climb well
           # past the old 54%, check the TU count before raising the ceiling.
@@ -283,20 +283,20 @@ jobs:
           cmake -S . -B build -GNinja -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache \
             -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
-            -DAGENTTY_AUTO_PULL_MAYA=OFF \
-            -DAGENTTY_USE_MIMALLOC=OFF \
+            -DXIBE_AUTO_PULL_MAYA=OFF \
+            -DXIBE_USE_MIMALLOC=OFF \
             -DMAYA_NATIVE_TUNING=OFF \
-            -DAGENTTY_BUILD_TESTS=OFF
+            -DXIBE_BUILD_TESTS=OFF
 
       - name: Build
         # Only the binary. Tests (and the perf gate) run in nightly.yml.
-        run: cmake --build build -j"$(nproc)" --target agentty
+        run: cmake --build build -j"$(nproc)" --target xibe
       - name: Smoke
-        # Also: agentty.org/paste must be what this binary prints (the one
+        # Also: xibe.ai/paste must be what this binary prints (the one
         # static check that needs a built binary).
         run: |
-          ./build/agentty --version
-          cmake -DBIN=./build/agentty -DPAGE=docs/website/static/paste.html \
+          ./build/xibe --version
+          cmake -DBIN=./build/xibe -DPAGE=docs/website/static/paste.html \
                 -P tests/lint/paste_page_sync.cmake
 
   # macOS. Not a courtesy leg: a Mac is a first-class sandbox platform
@@ -355,21 +355,21 @@ jobs:
             ${SDK:+-DCMAKE_OSX_SYSROOT="$SDK"} \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache \
             -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
-            -DAGENTTY_AUTO_PULL_MAYA=OFF \
+            -DXIBE_AUTO_PULL_MAYA=OFF \
             -DMAYA_NATIVE_TUNING=OFF \
-            -DAGENTTY_BUILD_TESTS=OFF
+            -DXIBE_BUILD_TESTS=OFF
 
       - name: Build
-        run: cmake --build build -j"$(sysctl -n hw.ncpu)" --target agentty
+        run: cmake --build build -j"$(sysctl -n hw.ncpu)" --target xibe
       - name: Smoke
-        run: ./build/agentty --version
+        run: ./build/xibe --version
 
   # Compile-only Windows gate. Mirrors release.yml's build-windows configure
   # (vcpkg static openssl+nghttp2, MSVC, Release) but stops at the build:
   # no MSI, no signing, no upload. Purpose is narrow but important — prove
   # the tree still COMPILES under MSVC so a POSIX-only header or API sneaking
   # into a TU that Windows builds (notably mcp-cpp's tests/examples, which
-  # agentty's standalone build pulls in) is caught here on every push instead
+  # xibe's standalone build pulls in) is caught here on every push instead
   # of blowing up the Windows release leg with C1083 ~19 min into a release.
   windows-compile:
     name: windows compile (msvc)
@@ -413,7 +413,7 @@ jobs:
           & "$env:VCPKG_INSTALLATION_ROOT\bootstrap-vcpkg.bat"
           & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" install openssl nghttp2 --triplet x64-windows-static
       # Compiler cache. The vcpkg archives above cache the DEPENDENCIES; this
-      # caches agentty's own ~200 TUs, which is where the 39 minutes went —
+      # caches xibe's own ~200 TUs, which is where the 39 minutes went —
       # every one of them recompiled from scratch on every run, while the
       # linux and mingw lanes had had ccache all along.
       #
@@ -454,7 +454,7 @@ jobs:
           #      silent no-op: the build still works, still takes 39
           #      minutes, and nothing warns you.
           #   2. `cmake --build -j` with MSBuild parallelises across
-          #      PROJECTS, not translation units. agentty is a handful of
+          #      PROJECTS, not translation units. xibe is a handful of
           #      object libraries, so most of the build is one project at a
           #      time — a runner mostly idle. Ninja schedules every
           #      independent TU.
@@ -463,14 +463,14 @@ jobs:
           #      --config on build. It was passed both ways here, which
           #      happened to work but only because the two agreed.
           cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release `
-            -DAGENTTY_STANDALONE=ON -DAGENTTY_AUTO_PULL_MAYA=OFF `
+            -DXIBE_STANDALONE=ON -DXIBE_AUTO_PULL_MAYA=OFF `
             -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" `
             -DVCPKG_TARGET_TRIPLET=x64-windows-static `
             -DCMAKE_C_COMPILER_LAUNCHER=sccache `
             -DCMAKE_CXX_COMPILER_LAUNCHER=sccache `
             -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded `
             -DCMAKE_POLICY_DEFAULT_CMP0141=NEW
-          cmake --build build --target agentty
+          cmake --build build --target xibe
           # $LASTEXITCODE, explicitly, because pwsh does NOT fail a step when a
           # NATIVE command fails mid-script -- the step's exit code is the LAST
           # command's, and `sccache --show-stats` below always succeeds. So a
@@ -566,8 +566,8 @@ jobs:
           cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache \
             -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
-            -DAGENTTY_STANDALONE=ON -DAGENTTY_AUTO_PULL_MAYA=OFF
-          cmake --build build -j --target agentty
+            -DXIBE_STANDALONE=ON -DXIBE_AUTO_PULL_MAYA=OFF
+          cmake --build build -j --target xibe
           ccache -s
 
       # Save whatever got compiled, even if the build was cancelled or
@@ -618,17 +618,17 @@ jobs:
           CXX: g++-16
         run: |
           cmake -S . -B build -GNinja -DCMAKE_BUILD_TYPE=Debug \
-            -DAGENTTY_AUTO_PULL_MAYA=OFF -DAGENTTY_USE_MIMALLOC=OFF \
-            -DAGENTTY_BUILD_TESTS=ON
+            -DXIBE_AUTO_PULL_MAYA=OFF -DXIBE_USE_MIMALLOC=OFF \
+            -DXIBE_BUILD_TESTS=ON
       - name: Static checks
         # paste_page_sync runs the binary, so it lives in the linux build lane.
         run: ctest --test-dir build -L static -E '^paste_page_sync$' --output-on-failure -j"$(nproc)"
 
-  # ── AUR source package: does agentty-git still CONFIGURE? ────────────────
+  # ── AUR source package: does xibe-git still CONFIGURE? ────────────────
   #
-  # packaging/arch/agentty-git/PKGBUILD wires each submodule to a local clone
+  # packaging/arch/xibe-git/PKGBUILD wires each submodule to a local clone
   # by hand, so it does not track .gitmodules. When claybin became a REQUIRED
-  # submodule, nothing added it there -- and AgenttySubmodules.cmake raises
+  # submodule, nothing added it there -- and XibeSubmodules.cmake raises
   # FATAL_ERROR on an empty third_party/claybin, so the package stopped
   # configuring entirely. Nobody could install it, and no workflow referenced
   # the file, so it stayed broken silently until someone tried by hand.
@@ -638,7 +638,7 @@ jobs:
   # submodule lands, and it costs ~1 minute instead of the ~25 a full compile
   # would. The real compile is already covered by build-test on the same code.
   aur-source-package:
-    name: AUR agentty-git configures
+    name: AUR xibe-git configures
     runs-on: ubuntu-latest
     container: archlinux:base-devel
     steps:
@@ -646,14 +646,14 @@ jobs:
       - name: FetchContent pins match the PKGBUILD
         # The PKGBUILD feeds nlohmann_json / simdjson / mimalloc through
         # FETCHCONTENT_SOURCE_DIR_* from sha256-checked tarballs. If a commit
-        # moves a pin in cmake/AgenttySubmodules.cmake without updating the
+        # moves a pin in cmake/XibeSubmodules.cmake without updating the
         # PKGBUILD, every from-source AUR build breaks on users' machines — and
         # the configure step below would not notice, since it uses whatever
         # tarball the PKGBUILD names. Fix = update the tags AND sha256sums
         # (`curl -sL <tarball-url> | sha256sum`), deliberately by hand.
         shell: sh
         run: |
-          cm=cmake/AgenttySubmodules.cmake; pb=packaging/arch/agentty-git/PKGBUILD
+          cm=cmake/XibeSubmodules.cmake; pb=packaging/arch/xibe-git/PKGBUILD
           pin_of() { awk -v n="$1" '$0 ~ "^[[:space:]]*" n "$" {f=1} f&&/GIT_TAG/{print $2; exit}' "$cm"; }
           fail=0
           check() {
@@ -666,7 +666,7 @@ jobs:
           }
           check nlohmann_json "$(pin_of nlohmann_json)" "$(sed -nE 's/^_json_tag=(.*)/\1/p' "$pb")"
           check simdjson      "$(pin_of simdjson)"      "$(sed -nE 's/^_simdjson_tag=(.*)/\1/p' "$pb")"
-          check mimalloc "$(sed -nE 's/.*AGENTTY_MIMALLOC_TAG "([^"]+)".*/\1/p' "$cm" | head -1)" \
+          check mimalloc "$(sed -nE 's/.*XIBE_MIMALLOC_TAG "([^"]+)".*/\1/p' "$cm" | head -1)" \
                          "$(sed -nE 's/^_mimalloc_tag=(.*)/\1/p' "$pb")"
           exit $fail
       - name: Deps
@@ -675,17 +675,17 @@ jobs:
         run: |
           # makepkg refuses to run as root.
           useradd -m build
-          cp packaging/arch/agentty-git/PKGBUILD /home/build/
+          cp packaging/arch/xibe-git/PKGBUILD /home/build/
           chown -R build /home/build
           # --nobuild stops after prepare(); --nodeps because the container
           # already has what we need and we are not producing a package.
           su build -c 'cd ~ && makepkg --nobuild --nodeps --noconfirm' 2>&1 | tail -40
           # Prove every submodule the build system REQUIRES actually landed,
           # rather than trusting that prepare() exited 0.
-          src=/home/build/src/agentty
+          src=/home/build/src/xibe
           for m in maya acp-cpp mcp-cpp rag-cpp claybin; do
             if [ ! -f "$src/third_party/$m/CMakeLists.txt" ]; then
-              echo "::error::third_party/$m is empty in the agentty-git build -- wire it in packaging/arch/agentty-git/PKGBUILD"
+              echo "::error::third_party/$m is empty in the xibe-git build -- wire it in packaging/arch/xibe-git/PKGBUILD"
               exit 1
             fi
             echo "ok: third_party/$m"

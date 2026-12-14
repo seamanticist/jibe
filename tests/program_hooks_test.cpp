@@ -1,4 +1,4 @@
-// The jaal hooks AgenttyApp must actually expose.
+// The jaal hooks XibeApp must actually expose.
 //
 // Every one of these is OPTIONAL in jaal: detected with a `requires` test, so
 // a signature the kernel can't call is not an error — it reads as "this
@@ -8,7 +8,7 @@
 // runtime's `static std::pair<Model, Cmd> init()` instead of jaal's
 // `Cmd init(Model&)`, so `has_init` was false, the kernel value-initialised
 // the Model, and everything init() loads — saved settings, the thread list,
-// the active provider — was built and thrown away. It presented as agentty
+// the active provider — was built and thrown away. It presented as xibe
 // remembering nothing across restarts and showing the first-run starter card
 // on every launch, with no diagnostic anywhere.
 //
@@ -16,13 +16,13 @@
 // nothing about it fails at runtime, it just silently does less.
 #include "agtest.hpp"
 
-#include "agentty/runtime/app/program.hpp"
-#include "agentty/runtime/app/host.hpp"
+#include "xibe/runtime/app/program.hpp"
+#include "xibe/runtime/app/host.hpp"
 
 #include <maya/host/sources.hpp>
 #include <maya/host/terminal.hpp>
 
-using P = agentty::app::AgenttyApp;
+using P = xibe::app::XibeApp;
 
 // ── init ─────────────────────────────────────────────────────────────────
 // THE regression. Must be callable as jaal calls it: fills in place, returns
@@ -30,7 +30,7 @@ using P = agentty::app::AgenttyApp;
 static_assert(requires(P::Model& m, const P::Flags& f) {
                   { P::init(m, f) } -> std::convertible_to<P::Cmd>;
               },
-              "AgenttyApp::init must be `Cmd init(Model&, const Flags&)`. With "
+              "XibeApp::init must be `Cmd init(Model&, const Flags&)`. With "
               "Flags declared jaal refuses any other init, and the launch "
               "environment reaches init only through them.");
 
@@ -40,28 +40,28 @@ static_assert(requires(P::Model& m, const P::Flags& f) {
 static_assert(maya::Postable<P::Msg>,
               "every Msg must be Postable (jaal core/sendable.hpp)");
 static_assert(maya::RuntimeProgram<P>,
-              "AgenttyApp must satisfy maya::RuntimeProgram.");
+              "XibeApp must satisfy maya::RuntimeProgram.");
 static_assert(maya::Program<P>,
-              "AgenttyApp must satisfy maya::Program (RuntimeProgram + view()).");
+              "XibeApp must satisfy maya::Program (RuntimeProgram + view()).");
 static_assert(maya::Subscribing<P>,
-              "AgenttyApp::subscribe must be `Sub subscribe(const Model&)`; "
+              "XibeApp::subscribe must be `Sub subscribe(const Model&)`; "
               "otherwise the app runs with NO event sources — no keys, no "
               "timers — and simply sits there.");
 static_assert(maya::HasVisualHash<P>,
-              "AgenttyApp::visual_hash must be `std::uint64_t (const Model&)`; "
+              "XibeApp::visual_hash must be `std::uint64_t (const Model&)`; "
               "without it the host re-runs view() every wakeup.");
 static_assert(maya::HasNeedsWarmup<P>,
-              "AgenttyApp::needs_warmup must be `bool (const Model&)`.");
+              "XibeApp::needs_warmup must be `bool (const Model&)`.");
 
 // The host that actually runs it must be able to carry out every effect in
 // the app's Cmd row. `require_host_for` names the offender when it can't.
 //
-// app::Host, not maya::terminal_host: agentty's row carries its own
+// app::Host, not maya::terminal_host: xibe's row carries its own
 // persistence effects (save_thread, write_file, …) on top of maya's
 // terminal ones, and app::Host is the wrapper that handles both. Asserting
-// maya's host here would be asserting something agentty never runs on.
-TEST_CASE("program: agentty's Cmd row is runnable by its host") {
-    maya::require_host_for<agentty::app::Host<P>, P>();
+// maya's host here would be asserting something xibe never runs on.
+TEST_CASE("program: xibe's Cmd row is runnable by its host") {
+    maya::require_host_for<xibe::app::Host<P>, P>();
     CHECK(true);   // reaching here means the static checks above all passed
 }
 
@@ -72,16 +72,16 @@ TEST_CASE("program: agentty's Cmd row is runnable by its host") {
 //
 // jaal calls a host's attach() only `if constexpr (requires { host.attach(cx) })`,
 // where cx is `host_context<TheHost>`. maya's terminal_host originally
-// declared `attach(host_context<terminal_host>&)` — exact type. agentty's
+// declared `attach(host_context<terminal_host>&)` — exact type. xibe's
 // Host DERIVES from it to add persistence effects, so its context is
 // `host_context<Host>`, the requires-test failed, and the kernel silently
 // skipped attach(). The terminal's input was never registered with the
-// reactor: agentty opened, painted, and accepted no keys. Nothing logged,
+// reactor: xibe opened, painted, and accepted no keys. Nothing logged,
 // nothing failed — it just sat there.
 //
 // Fixed by templating maya's hooks on the context type. These assert the
 // property that fix provides, because nothing else would notice losing it.
-using H = agentty::app::Host<P>;
+using H = xibe::app::Host<P>;
 
 static_assert(requires(H& h, maya::host_context<H>& cx) { h.attach(cx); },
               "Host::attach must accept host_context<Host>. jaal detects it "
@@ -104,9 +104,9 @@ static_assert(requires(H& h, maya::host_context<H>& cx, maya::sig s) {
 // The kernel options main() runs with. jaal times every fold and catches
 // every fault; with these unset it reports both to stderr, which with the UI
 // up is a redirect nobody reads. A refactor that dropped either hook would
-// only show as a slow or crashed session with nothing in agentty.log.
+// only show as a slow or crashed session with nothing in xibe.log.
 TEST_CASE("program: run_options budgets a frame and routes slow folds and faults") {
-    const auto opt = agentty::app::run_options();
+    const auto opt = xibe::app::run_options();
     CHECK(opt.kernel.fold_budget_time == std::chrono::milliseconds{16});
     CHECK(static_cast<bool>(opt.kernel.slow));
     CHECK(static_cast<bool>(opt.kernel.faults));

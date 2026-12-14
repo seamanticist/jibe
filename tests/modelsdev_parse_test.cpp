@@ -2,14 +2,14 @@
 // exact same catalog facts whatever JSON parser it uses.
 //
 // A checked-in fixture covers every field shape the loader reads; a second
-// case runs over the real ~/.agentty cache when present and prints a
+// case runs over the real ~/.xibe cache when present and prints a
 // fingerprint of every fact, so a parser swap can be checked against the
 // full live document.
 
 #include "agtest.hpp"
 
-#include "agentty/domain/catalog.hpp"
-#include "agentty/util/modelsdev.hpp"
+#include "xibe/domain/catalog.hpp"
+#include "xibe/util/modelsdev.hpp"
 
 #include <algorithm>
 #include <cstdio>
@@ -19,7 +19,7 @@
 #include <string>
 #include <vector>
 
-using namespace agentty;
+using namespace xibe;
 
 namespace {
 
@@ -200,7 +200,7 @@ TEST_CASE("reasoning off: picker never offers off on a model that can't stop") {
 TEST_CASE("modelsdev parse: the real cache gives the same facts") {
     const char* home = std::getenv("HOME");
     if (!home) return;
-    std::ifstream in(std::string{home} + "/.agentty/cache/modelsdev.json", std::ios::binary);
+    std::ifstream in(std::string{home} + "/.xibe/cache/modelsdev.json", std::ios::binary);
     if (!in) return;   // no cache on this machine: nothing to compare
     std::ostringstream ss;
     ss << in.rdbuf();

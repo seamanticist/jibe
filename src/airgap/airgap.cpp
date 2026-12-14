@@ -1,21 +1,21 @@
-// `agentty airgap` — one-command launcher for running agentty on an air-gapped
+// `xibe airgap` — one-command launcher for running xibe on an air-gapped
 // host through an SSH-tunneled SOCKS5 proxy.  Run from a laptop/box that
 // *has* internet to reach an air-gapped host that doesn't:
 //
-//   agentty airgap user@host                 # connect + run remote agentty
-//   agentty airgap --setup user@host         # also: scp ~/.agentty/credentials/credentials.json -> remote
+//   xibe airgap user@host                 # connect + run remote xibe
+//   xibe airgap --setup user@host         # also: scp ~/.xibe/credentials/credentials.json -> remote
 //
 // What it does:
 //   - `ssh -R 1080` (port-only form) tells OpenSSH to expose a SOCKS5
 //     proxy on the remote at localhost:1080.  Connections to it are
 //     tunnelled back through the SSH session and dialed by *this*
-//     laptop's OpenSSH.  Net: every TCP destination the remote agentty
+//     laptop's OpenSSH.  Net: every TCP destination the remote xibe
 //     wants — api.anthropic.com (chat), platform.claude.com (OAuth
 //     refresh), arbitrary hosts hit by web_fetch / web_search — reaches
 //     the public internet via this laptop, in one tunnel, with no
 //     per-host enumeration.
-//   - Sets AGENTTY_SOCKS_PROXY=localhost:1080 in the remote shell so the
-//     remote agentty routes every dial through that SOCKS proxy instead
+//   - Sets XIBE_SOCKS_PROXY=localhost:1080 in the remote shell so the
+//     remote xibe routes every dial through that SOCKS proxy instead
 //     of trying to resolve hosts directly (which would fail on an
 //     air-gapped box).
 //   - TLS, cert verification, and the HTTP Host header on the remote
@@ -30,10 +30,10 @@
 // future contributor with a Win32 box to test on.
 
 #include <maya/core/target.hpp>
-#include "agentty/airgap/airgap.hpp"
-#include "agentty/auth/auth.hpp"
-#include "agentty/io/clipboard.hpp"
-#include "agentty/util/env.hpp"
+#include "xibe/airgap/airgap.hpp"
+#include "xibe/auth/auth.hpp"
+#include "xibe/io/clipboard.hpp"
+#include "xibe/util/env.hpp"
 
 #include <cstdio>
 #include <cstdlib>
@@ -48,7 +48,7 @@
 
 namespace fs = std::filesystem;
 
-namespace agentty::airgap {
+namespace xibe::airgap {
 
 namespace {
 
@@ -63,35 +63,35 @@ std::string home_dir() {
 #endif
 void print_usage() {
     std::fprintf(stderr,
-        "usage: agentty airgap [--setup] [--clipboard-relay] [--remote-agentty PATH] <user@host>\n"
-        "       agentty airgap [--setup] <user@host> --acp [acp flags…]\n"
+        "usage: xibe airgap [--setup] [--clipboard-relay] [--remote-xibe PATH] <user@host>\n"
+        "       xibe airgap [--setup] <user@host> --acp [acp flags…]\n"
         "\n"
         "  Opens an SSH session to <user@host> with `-R 1080`, which makes\n"
         "  OpenSSH expose a SOCKS5 proxy on the remote's localhost:1080.\n"
         "  Connections to it are tunnelled back through SSH and dialed by\n"
-        "  this laptop, so the remote agentty — pointed at the proxy via\n"
-        "  AGENTTY_SOCKS_PROXY — can reach every destination it needs (chat,\n"
+        "  this laptop, so the remote xibe — pointed at the proxy via\n"
+        "  XIBE_SOCKS_PROXY — can reach every destination it needs (chat,\n"
         "  OAuth refresh, web tools) over a single tunnel.  TLS / cert\n"
         "  verification stay pinned on the real upstream end-to-end, so\n"
         "  the network path between laptop and remote can't MITM you.\n"
         "\n"
         "  Trust boundary (read this before --setup): the remote ends up\n"
-        "  with a copy of ~/.agentty/credentials/credentials.json, which contains\n"
+        "  with a copy of ~/.xibe/credentials/credentials.json, which contains\n"
         "  your OAuth refresh token (or API key). A compromised remote\n"
         "  can therefore exfiltrate your Anthropic credentials independent\n"
-        "  of the tunnel. agentty airgap protects the *network* between\n"
+        "  of the tunnel. xibe airgap protects the *network* between\n"
         "  laptop and remote, not the remote itself — treat the remote as\n"
         "  a credential-bearing peer, not a sandboxed proxy.\n"
         "\n"
-        "  --setup            Copy ~/.agentty/credentials/credentials.json from\n"
+        "  --setup            Copy ~/.xibe/credentials/credentials.json from\n"
         "                     this laptop to the remote (chmod 600) before\n"
         "                     launching.  Run this once on first connect or\n"
         "                     after re-OAuthing locally.\n"
-        "  --remote-agentty PATH Absolute path to agentty on the remote.  Default:\n"
-        "                     `agentty` (resolved via remote PATH).\n"
+        "  --remote-xibe PATH Absolute path to xibe on the remote.  Default:\n"
+        "                     `xibe` (resolved via remote PATH).\n"
         "  --acp [acp flags…] Don't launch the TUI — instead print a ready-to-\n"
         "                     paste Zed `agent_servers` config that runs the\n"
-        "                     remote `agentty acp` over this same SSH+SOCKS\n"
+        "                     remote `xibe acp` over this same SSH+SOCKS\n"
         "                     tunnel, with Zed owning the process. Everything\n"
         "                     after --acp is forwarded to the remote acp agent\n"
         "                     (e.g. --acp -m claude-haiku-4-5 --profile ask).\n"
@@ -99,14 +99,14 @@ void print_usage() {
         "  --clipboard-relay  Make Ctrl+V paste images and files on the remote.\n"
         "                     Starts the clipboard agent here and forwards a\n"
         "                     socket to it, so the remote reads THIS machine's\n"
-        "                     clipboard. Not needed if you ran `agentty paste\n"
+        "                     clipboard. Not needed if you ran `xibe paste\n"
         "                     setup` here: then every ssh session carries it.\n"
         "\n"
         "  ssh and scp must be on this laptop's PATH.  Pass extra ssh args\n"
-        "  via the AGENTTY_AIRGAP_SSH env var (e.g. -i, -p, -J).\n"
+        "  via the XIBE_AIRGAP_SSH env var (e.g. -i, -p, -J).\n"
         "\n"
         "  Without a relay, paste still works for text, and for images in\n"
-        "  terminals that share the clipboard (kitty). `agentty paste doctor`\n"
+        "  terminals that share the clipboard (kitty). `xibe paste doctor`\n"
         "  on the remote shows which route a paste takes.\n");
 }
 
@@ -127,7 +127,7 @@ int run_sync(const std::vector<std::string>& argv) {
     spec.new_session = false;
     auto p = pf::native_process::spawn(spec);
     if (!p) {
-        std::fprintf(stderr, "agentty airgap: failed to spawn `%s`: %.*s\n",
+        std::fprintf(stderr, "xibe airgap: failed to spawn `%s`: %.*s\n",
                      argv[0].c_str(), static_cast<int>(p.error().what.size()),
                      p.error().what.data());
         return -1;
@@ -148,39 +148,39 @@ int run_sync(const std::vector<std::string>& argv) {
 }
 
 // Copy this machine's credentials.json to the remote's default store,
-// ~/.agentty/credentials/. Three steps: mkdir, scp, chmod; abort on the
+// ~/.xibe/credentials/. Three steps: mkdir, scp, chmod; abort on the
 // first failure so the user sees which one broke.
 int copy_credentials(const std::string& remote) {
-    const fs::path local = agentty::auth::credentials_path();
+    const fs::path local = xibe::auth::credentials_path();
     std::error_code ec;
     if (!fs::exists(local, ec) || ec) {
         std::fprintf(stderr,
-            "agentty airgap: no local credentials at %s\n"
-            "             run `agentty login` on this machine first.\n",
+            "xibe airgap: no local credentials at %s\n"
+            "             run `xibe login` on this machine first.\n",
             local.string().c_str());
         return 1;
     }
 
-    std::fprintf(stderr, "agentty airgap: copying credentials -> %s …\n",
+    std::fprintf(stderr, "xibe airgap: copying credentials -> %s …\n",
                  remote.c_str());
 
     // 1) mkdir + chmod 700 for the remote config dir.  -p is idempotent.
     if (int rc = run_sync({
             "ssh", remote,
-            "mkdir -p ~/.agentty/credentials && chmod 700 ~/.agentty ~/.agentty/credentials",
+            "mkdir -p ~/.xibe/credentials && chmod 700 ~/.xibe ~/.xibe/credentials",
         }); rc != 0) {
         std::fprintf(stderr,
-            "agentty airgap: remote mkdir failed (ssh exit %d).\n", rc);
+            "xibe airgap: remote mkdir failed (ssh exit %d).\n", rc);
         return rc < 0 ? 1 : rc;
     }
 
     // 2) scp the credentials file.
     {
-        std::string dest = remote + ":.agentty/credentials/credentials.json";
+        std::string dest = remote + ":.xibe/credentials/credentials.json";
         if (int rc = run_sync({"scp", "-q", local.string(), dest});
             rc != 0) {
             std::fprintf(stderr,
-                "agentty airgap: scp failed (exit %d).\n", rc);
+                "xibe airgap: scp failed (exit %d).\n", rc);
             return rc < 0 ? 1 : rc;
         }
     }
@@ -189,14 +189,14 @@ int copy_credentials(const std::string& remote) {
     //    the loader expects 0600 for the OAuth token.
     if (int rc = run_sync({
             "ssh", remote,
-            "chmod 600 ~/.agentty/credentials/credentials.json",
+            "chmod 600 ~/.xibe/credentials/credentials.json",
         }); rc != 0) {
         std::fprintf(stderr,
-            "agentty airgap: remote chmod failed (ssh exit %d).\n", rc);
+            "xibe airgap: remote chmod failed (ssh exit %d).\n", rc);
         return rc < 0 ? 1 : rc;
     }
 
-    std::fprintf(stderr, "agentty airgap: credentials copied.\n");
+    std::fprintf(stderr, "xibe airgap: credentials copied.\n");
     return 0;
 }
 
@@ -221,9 +221,9 @@ std::string sh_squote(std::string_view v) {
 // clipboard: when set, also forward a remote unix socket to this machine's
 // richpaste agent; the remote's paste finds it in /tmp.
 [[noreturn]] void exec_ssh(const std::string& remote,
-                           const std::string& remote_agentty,
+                           const std::string& remote_xibe,
                            const ClipboardForward& clipboard) {
-    // Remote command: point agentty at the tunnelled SOCKS5 proxy, exec it.
+    // Remote command: point xibe at the tunnelled SOCKS5 proxy, exec it.
     // `exec` matters — without it the user's $SHELL stays around as a
     // parent process and signal forwarding gets one extra hop wrong.
     //
@@ -236,12 +236,12 @@ std::string sh_squote(std::string_view v) {
     // private CSIs, so forcing it here is no-op on the unlucky few and
     // a cure for the visible "new turn appears at the bottom then
     // realigns" flicker on the rest.
-    std::string remote_cmd = "AGENTTY_SOCKS_PROXY=localhost:1080 MAYA_FORCE_SYNC=1";
+    std::string remote_cmd = "XIBE_SOCKS_PROXY=localhost:1080 MAYA_FORCE_SYNC=1";
     // The clipboard forward needs nothing on the remote command line: the
     // remote's paste finds /tmp/richpaste-<user>-*.sock by itself.
 
     // Forward terminal-identifying env vars from this laptop to the
-    // remote shell so the remote agentty can tell whether the user's
+    // remote shell so the remote xibe can tell whether the user's
     // terminal supports DEC 2026 (synchronized output / "begin sync
     // update").  Without sync, compose_inline_frame's per-cell rewrite
     // is rendered byte-by-byte and the user sees flicker every time the
@@ -266,7 +266,7 @@ std::string sh_squote(std::string_view v) {
         // TERM is typically already propagated by SSH, but force it in
         // case the user's sshd_config doesn't pass it through.
         "TERM",
-        // COLORTERM signals truecolor support — useful for agentty's
+        // COLORTERM signals truecolor support — useful for xibe's
         // colour rendering.
         "COLORTERM",
     };
@@ -279,11 +279,11 @@ std::string sh_squote(std::string_view v) {
         }
     }
 
-    remote_cmd += " exec " + remote_agentty;
+    remote_cmd += " exec " + remote_xibe;
 
     std::vector<std::string> argv;
     argv.push_back("ssh");
-    argv.push_back("-t");                       // agentty is interactive
+    argv.push_back("-t");                       // xibe is interactive
     // -R <port> with no `host:hostport` tail tells OpenSSH to expose a
     // SOCKS proxy on the remote's <port> and resolve+dial connections
     // it receives via *this* (laptop) side.  Requires OpenSSH ≥ 7.6 on
@@ -305,7 +305,7 @@ std::string sh_squote(std::string_view v) {
         argv.push_back(sock + ":" + clipboard.local);
     }
 
-    // Liveness defaults.  All passed *before* AGENTTY_AIRGAP_SSH so a user-
+    // Liveness defaults.  All passed *before* XIBE_AIRGAP_SSH so a user-
     // supplied `-o Foo=bar` later silently wins (OpenSSH applies the last
     // `-o` for any given key).
     //
@@ -320,7 +320,7 @@ std::string sh_squote(std::string_view v) {
     //   ExitOnForwardFailure=yes Bail loudly if the -R 1080 reverse listener
     //                            can't bind on the remote (something else
     //                            already on 1080), instead of silently
-    //                            exposing no SOCKS proxy and letting agentty
+    //                            exposing no SOCKS proxy and letting xibe
     //                            fail later with a confusing getaddrinfo.
     //
     // Compression intentionally NOT enabled by default.  Inline-mode frames
@@ -329,7 +329,7 @@ std::string sh_squote(std::string_view v) {
     // sync markers — perceived UI lag was the dominant complaint.  Bulk
     // file payloads (web_fetch, large bash outputs) compress less than the
     // UI frames lose, on net.  Users on bandwidth-constrained links can
-    // opt in: `AGENTTY_AIRGAP_SSH="-o Compression=yes" agentty airgap …`.
+    // opt in: `XIBE_AIRGAP_SSH="-o Compression=yes" xibe airgap …`.
     auto add_o = [&](const char* spec) {
         argv.push_back("-o"); argv.push_back(spec);
     };
@@ -339,7 +339,7 @@ std::string sh_squote(std::string_view v) {
     add_o("ConnectTimeout=10");
     add_o("ExitOnForwardFailure=yes");
 
-    // AGENTTY_AIRGAP_SSH lets the user inject extra flags (`-i`, `-p`, `-J`,
+    // XIBE_AIRGAP_SSH lets the user inject extra flags (`-i`, `-p`, `-J`,
     // or override any of the defaults above with a later `-o ...`).
     // We split on whitespace — primitive but enough for the common case.
     if (const char* extra = util::env::get_or_null<util::env::Var::AirgapSsh>()) {
@@ -365,7 +365,7 @@ std::string sh_squote(std::string_view v) {
     int rc = run_sync(argv);
     if (rc < 0) {
         std::fprintf(stderr,
-            "agentty airgap: failed to run `ssh`.\n"
+            "xibe airgap: failed to run `ssh`.\n"
             "             ensure the OpenSSH client is installed and on PATH.\n");
         std::exit(1);
     }
@@ -374,22 +374,22 @@ std::string sh_squote(std::string_view v) {
 
 // Emit a ready-to-paste Zed `agent_servers` config that makes Zed itself
 // own the airgap tunnel: `command` is `ssh`, and its args open the reverse
-// SOCKS tunnel AND exec `agentty acp` on the remote in one invocation. The
+// SOCKS tunnel AND exec `xibe acp` on the remote in one invocation. The
 // ACP JSON-RPC rides ssh's stdio, so there's nothing to babysit — no separate
 // `ssh -N`, no remote wrapper script, no env block. Zed spawns it, Zed kills
 // it. This is the whole point of `--acp`: copy-paste and go.
 //
-// `acp_extra` is the agentty-acp tail the user passed after `--acp`
+// `acp_extra` is the xibe-acp tail the user passed after `--acp`
 // (e.g. "-m claude-haiku-4-5 --profile ask --workspace /"). It's appended
-// verbatim to the remote `agentty acp` command.
+// verbatim to the remote `xibe acp` command.
 void print_acp_config(const std::string& remote,
-                      const std::string& remote_agentty,
+                      const std::string& remote_xibe,
                       const std::string& acp_extra) {
-    // Remote command: point agentty at the tunnelled SOCKS proxy, then exec
-    // the ACP agent. `exec` so signals reach agentty directly and ssh tears
+    // Remote command: point xibe at the tunnelled SOCKS proxy, then exec
+    // the ACP agent. `exec` so signals reach xibe directly and ssh tears
     // it down cleanly when Zed closes stdin.
     std::string remote_cmd =
-        "AGENTTY_SOCKS_PROXY=localhost:1080 exec " + remote_agentty + " acp";
+        "XIBE_SOCKS_PROXY=localhost:1080 exec " + remote_xibe + " acp";
     if (!acp_extra.empty()) remote_cmd += " " + acp_extra;
 
     // The ssh args, as a JSON array. -T: no PTY (ACP is a byte protocol, a
@@ -428,22 +428,22 @@ void print_acp_config(const std::string& remote,
 #endif
 
     std::fprintf(stderr,
-        "agentty airgap --acp: add this to Zed's settings.json%s%s\n"
+        "xibe airgap --acp: add this to Zed's settings.json%s%s\n"
         "  (the laptop's settings — NOT the remote's; Zed runs `ssh` locally\n"
         "   and the agent over its stdio, so this works for a LOCAL Zed\n"
         "   project too, not just an SSH-remote one):\n"
         "\n"
         "  \"agent_servers\": {\n"
-        "    \"agentty (airgap)\": {\n"
+        "    \"xibe (airgap)\": {\n"
         "      \"command\": \"ssh\",\n"
         "      \"args\": [%s]\n"
         "    }\n"
         "  }\n"
         "\n"
-        "Then pick “agentty (airgap)” in Zed's agent panel. One ssh process is\n"
+        "Then pick “xibe (airgap)” in Zed's agent panel. One ssh process is\n"
         "the tunnel, the agent, and the transport — nothing to keep running by\n"
-        "hand. Make sure `%s` has agentty installed and its credentials\n"
-        "(run `agentty airgap --setup %s` once to copy them over).\n",
+        "hand. Make sure `%s` has xibe installed and its credentials\n"
+        "(run `xibe airgap --setup %s` once to copy them over).\n",
         settings_hint.empty() ? "" : "\n  → ",
         settings_hint.c_str(),
         args_json.c_str(), remote.c_str(), remote.c_str());
@@ -455,9 +455,9 @@ int cmd_airgap(int argc, char** argv) {
     bool        setup_mode = false;
     bool        clipboard_relay = false;
     bool        acp_mode = false;
-    std::string remote_agentty = "agentty";
+    std::string remote_xibe = "xibe";
     std::string remote;
-    std::string acp_extra;   // everything after --acp, forwarded to `agentty acp`
+    std::string acp_extra;   // everything after --acp, forwarded to `xibe acp`
 
     for (int i = 0; i < argc; ++i) {
         std::string a = argv[i];
@@ -465,7 +465,7 @@ int cmd_airgap(int argc, char** argv) {
         else if (a == "--setup")       { setup_mode = true; }
         else if (a == "--clipboard-relay") { clipboard_relay = true; }
         else if (a == "--acp") {
-            // Everything after --acp is the agentty-acp flag tail (model,
+            // Everything after --acp is the xibe-acp flag tail (model,
             // profile, workspace, sandbox …). Slurp the rest verbatim and
             // stop parsing our own flags.
             acp_mode = true;
@@ -475,14 +475,14 @@ int cmd_airgap(int argc, char** argv) {
             }
             break;
         }
-        else if (a == "--remote-agentty" && i + 1 < argc) {
-            remote_agentty = argv[++i];
+        else if (a == "--remote-xibe" && i + 1 < argc) {
+            remote_xibe = argv[++i];
         }
         else if (!a.empty() && a[0] != '-' && remote.empty()) {
             remote = std::move(a);
         }
         else {
-            std::fprintf(stderr, "agentty airgap: unrecognized argument: %s\n\n",
+            std::fprintf(stderr, "xibe airgap: unrecognized argument: %s\n\n",
                          a.c_str());
             print_usage();
             return 64;
@@ -499,7 +499,7 @@ int cmd_airgap(int argc, char** argv) {
     // wires ssh-as-agent-server, then exits. Zed owns the process lifecycle
     // from there.
     if (acp_mode) {
-        print_acp_config(remote, remote_agentty, acp_extra);
+        print_acp_config(remote, remote_xibe, acp_extra);
         return 0;
     }
 
@@ -509,12 +509,12 @@ int cmd_airgap(int argc, char** argv) {
         clipboard = clipboard_ssh_forward(&why);
         if (clipboard.remote.empty())
             std::fprintf(stderr,
-                "agentty airgap: clipboard relay off: %s\n"
+                "xibe airgap: clipboard relay off: %s\n"
                 "             continuing; text paste still works.\n",
                 why.c_str());
     }
 
-    exec_ssh(remote, remote_agentty, clipboard);  // [[noreturn]]
+    exec_ssh(remote, remote_xibe, clipboard);  // [[noreturn]]
 }
 
-} // namespace agentty::airgap
+} // namespace xibe::airgap

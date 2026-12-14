@@ -11,12 +11,12 @@
 
 #include "agtest.hpp"
 
-#include "agentty/runtime/panel/palette.hpp"
+#include "xibe/runtime/panel/palette.hpp"
 
 #include <array>
 #include <string_view>
 
-using namespace agentty;
+using namespace xibe;
 
 
 // Every enum value, so we can assert the catalog covers each exactly once.
@@ -31,7 +31,7 @@ static constexpr std::array kAll = {
     Command::RewindCheckpoint, Command::ForkThread,
     Command::OpenGeneralSettings,
     Command::OpenStats, Command::OpenSkills, Command::OpenLogin,
-    Command::UpdateAgentty, Command::Quit,
+    Command::UpdateXibe, Command::Quit,
 };
 
 static bool has_id(const std::vector<const CommandDef*>& v, Command id) {
@@ -193,11 +193,11 @@ TEST_CASE("command palette — categories, gating, danger") {
               "no code block hides Run code block");
     }
     {
-        // No update available → Update agentty hidden (pre-existing contract).
+        // No update available → Update xibe hidden (pre-existing contract).
         PaletteContext no_update;
         no_update.update_available = false;
-        check(!has_id(filtered_commands("", no_update), Command::UpdateAgentty),
-              "no update hides Update agentty");
+        check(!has_id(filtered_commands("", no_update), Command::UpdateXibe),
+              "no update hides Update xibe");
     }
 
     // ── command_visible predicate agrees with the filter ─────────────────

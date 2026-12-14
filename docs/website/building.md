@@ -1,22 +1,22 @@
 ---
 title: Building from Source
-description: Compile agentty with CMake, including the standalone static build.
+description: Compile xibe with CMake, including the standalone static build.
 nav_section: Advanced
 nav_order: 60
 slug: building
 ---
 
-To build agentty, clone it and run the build script:
+To build xibe, clone it and run the build script:
 
 ```bash
-git clone https://github.com/agentty-org/agentty.git && cd agentty
+git clone https://github.com/agentty-org/agentty.git && cd xibe
 scripts/build.sh --preset release          # configure + build at -j12
 ```
 
 Then run it:
 
 ```bash
-./build/agentty
+./build/xibe
 ```
 
 You need a C++26 compiler. See [Requirements](#requirements). Configure
@@ -33,20 +33,20 @@ If you plan to change code, use [The development loop](#the-development-loop).
 
 ## The development loop
 
-Use this if you are editing agentty. The `debug` preset is the default. It uses
+Use this if you are editing xibe. The `debug` preset is the default. It uses
 Ninja, Debug, ccache and lld, with no LTO. A rebuild after an edit drops from
 ~36 seconds to under two:
 
 ```bash
-scripts/build.sh -- --target agentty       # once (configures the debug preset), then after each edit
-./build/agentty
+scripts/build.sh -- --target xibe       # once (configures the debug preset), then after each edit
+./build/xibe
 ```
 
 The plain-CMake equivalent is `cmake --preset debug` once, then
-`cmake --build build --target agentty -j 12`.
+`cmake --build build --target xibe -j 12`.
 
-Pass `--target agentty`. Without it the build also makes every example,
-benchmark and submodule tool: 19.6 s versus 0.65 s for agentty alone.
+Pass `--target xibe`. Without it the build also makes every example,
+benchmark and submodule tool: 19.6 s versus 0.65 s for xibe alone.
 
 **Measured on a 12-core Linux box**, changing one `.cpp` and rebuilding:
 
@@ -66,7 +66,7 @@ Four settings make it fast. All are already configured:
 | Ninja | Tighter dependency graph than Make; parallelises the objlib fan-out well. |
 | No LTO | The biggest cost in an incremental Release build. |
 | `-g1` | Line tables only. Backtraces and breakpoints work; `print localvar` does not. Use `--preset debug-full` when you need it. |
-| ccache | Auto-detected by `cmake/AgenttyToolchain.cmake`. Switching branches mostly hits the cache. |
+| ccache | Auto-detected by `cmake/XibeToolchain.cmake`. Switching branches mostly hits the cache. |
 
 ### Running tests fast
 
@@ -74,8 +74,8 @@ Tests live in one consolidated binary plus a handful of standalone ones. Build
 and run only what your change touches:
 
 ```bash
-scripts/build.sh -- --target agentty_tests   # ~1.3 s incremental
-./build/agentty_tests -tc="*framing*"        # ~0.16 s
+scripts/build.sh -- --target xibe_tests   # ~1.3 s incremental
+./build/xibe_tests -tc="*framing*"        # ~0.16 s
 ```
 
 `-tc` takes a doctest pattern and matches on test-case *names*, so
@@ -84,12 +84,12 @@ matches nothing reports `0 passed` and still exits 0 — check the case count.
 
 A few suites are separate executables (they need their own process to set
 environment before anything initialises). They are folded into
-`agentty_standalone_tests` (plus a few raw targets like
+`xibe_standalone_tests` (plus a few raw targets like
 `mcp_connection_race_test`) and are not part of the default build, so ctest
 reports them as **Not Run** until you build them. Build, then run by name:
 
 ```bash
-scripts/build.sh -- --target agentty_standalone_tests
+scripts/build.sh -- --target xibe_standalone_tests
 cd build && ctest -R "logx"      # logx_test, logx_redaction_test, logx_format_test
 ```
 
@@ -128,7 +128,7 @@ log tests depended on an environment variable the suite did not set.
 | `release` | `-O3` + thin LTO + strip. The optimized local binary. |
 | `pch` | Release + shared PCH. Opt-in experiment; slower on 8-core Apple clang. |
 | `ci` | Mirrors the Linux CI job (Release, no mimalloc, tests on). |
-| `sanitizer` | ASan + UBSan over agentty's own-logic set. |
+| `sanitizer` | ASan + UBSan over xibe's own-logic set. |
 | `standalone` | Portable release binary, no third-party shared libs. |
 
 Every preset builds into the **same** `build/` tree. Switching preset
@@ -141,26 +141,26 @@ configurations at once, override the directory:
 ### Parallelism and the build lock
 
 Build with **`-j 12`**. `scripts/build.sh` passes it by default; set
-`AGENTTY_BUILD_JOBS=N` or pass your own `-- -jN` to change it.
+`XIBE_BUILD_JOBS=N` or pass your own `-- -jN` to change it.
 
 `-j` caps the total number of jobs. Configure also sizes two Ninja pools from
 your RAM as well as your cores, and those cap each kind of job:
 
 | Pool | Size | Override |
 |---|---|---|
-| `agentty_compile` | `min(cores, usable RAM / 3 GiB)` | `-DAGENTTY_COMPILE_JOBS=N` |
-| `agentty_link` | `min(compile, usable RAM / 3 GiB)`; 8 GiB per link for Release (LTO); 1 on MinGW | `-DAGENTTY_LINK_JOBS=N` |
+| `xibe_compile` | `min(cores, usable RAM / 3 GiB)` | `-DXIBE_COMPILE_JOBS=N` |
+| `xibe_link` | `min(compile, usable RAM / 3 GiB)`; 8 GiB per link for Release (LTO); 1 on MinGW | `-DXIBE_LINK_JOBS=N` |
 
 "Usable RAM" is total RAM minus max(4 GiB, RAM/8), left for the desktop and
 anything else running. Configure prints the result, e.g.
-`agentty: job pools — 12 compile / 9 link (12 threads, 27824 MiB RAM budgeted)`.
+`xibe: job pools — 12 compile / 9 link (12 threads, 27824 MiB RAM budgeted)`.
 A maya-heavy translation unit peaks around 2.2 GB in `cc1plus`, so an
 unbounded `-j` on a 32 GB machine fills RAM and thrashes swap. If the pools
 come out below 12 on a machine that can take it, pin them with
-`cmake --preset debug -DAGENTTY_COMPILE_JOBS=12`. `0` (the default) means
+`cmake --preset debug -DXIBE_COMPILE_JOBS=12`. `0` (the default) means
 auto, recomputed on every configure.
 
-`scripts/build.sh` also takes an exclusive lock on `build/.agentty-build.lock`.
+`scripts/build.sh` also takes an exclusive lock on `build/.xibe-build.lock`.
 A second build of the same tree (another terminal, an IDE, another agent
 session) prints `another build holds … — waiting` and runs when the first
 finishes. Two ninjas in one tree tear `.ninja_log` / `.ninja_deps`. The
@@ -183,19 +183,19 @@ A bare `cmake --build build -j 12` still gets the pools, but not the lock.
 ## Platform notes
 
 :::warn macOS
-AppleClang tops out at C++23. To build the tests (`AGENTTY_BUILD_TESTS`) on
+AppleClang tops out at C++23. To build the tests (`XIBE_BUILD_TESTS`) on
 macOS, use `g++` or stock LLVM `clang++`, not Xcode's bundled toolchain.
 :::
 
 ### Standalone (static) build
 
 ```bash
-scripts/build.sh --preset standalone   # sets AGENTTY_STANDALONE=ON, builds at -j12
+scripts/build.sh --preset standalone   # sets XIBE_STANDALONE=ON, builds at -j12
 ```
 
 This statically links OpenSSL, nghttp2, libstdc++ and libgcc when their `.a`
 archives are installed. libc stays dynamic. For a fully static binary that
-runs on any Linux userland, add `-DAGENTTY_FULLY_STATIC=ON`.
+runs on any Linux userland, add `-DXIBE_FULLY_STATIC=ON`.
 
 The prebuilt Linux release binaries are fully static. They are linked
 `-static -no-pie` into a classic `ET_EXEC` with no `NEEDED` entry and no
@@ -203,7 +203,7 @@ The prebuilt Linux release binaries are fully static. They are linked
 64-bit Raspberry Pi OS. A build-time check (`cmake/assert_static_pie.cmake`)
 fails the build if the binary gains a dynamic dependency.
 
-Termux/Android needs a PIE. Build it with `-DAGENTTY_STATIC_PIE=ON` on a musl
+Termux/Android needs a PIE. Build it with `-DXIBE_STATIC_PIE=ON` on a musl
 toolchain.
 
 ## Optimized builds
@@ -214,16 +214,16 @@ Release builds already ship with link-time optimization and a stripped symbol ta
 # mimalloc allocator — measurable keystroke-latency win on the
 # allocation-heavy render/parse paths. Not enabled on the fully-static
 # release binaries (allocator override under static musl is a hazard).
-cmake -B build -DCMAKE_BUILD_TYPE=Release -DAGENTTY_USE_MIMALLOC=ON
+cmake -B build -DCMAKE_BUILD_TYPE=Release -DXIBE_USE_MIMALLOC=ON
 
 # Profile-guided optimization (two phases). Phase 1 builds an instrumented
 # binary and runs a scripted PTY workload over the hot paths; phase 2
 # rebuilds using the collected counters.
-cmake -B build-pgogen -G Ninja -DCMAKE_BUILD_TYPE=Release -DAGENTTY_PGO=generate
-scripts/build.sh -B build-pgogen -- --target agentty
-scripts/pgo-train.sh build-pgogen/agentty
-cmake -B build-pgouse -G Ninja -DCMAKE_BUILD_TYPE=Release -DAGENTTY_PGO=use
-scripts/build.sh -B build-pgouse -- --target agentty
+cmake -B build-pgogen -G Ninja -DCMAKE_BUILD_TYPE=Release -DXIBE_PGO=generate
+scripts/build.sh -B build-pgogen -- --target xibe
+scripts/pgo-train.sh build-pgogen/xibe
+cmake -B build-pgouse -G Ninja -DCMAKE_BUILD_TYPE=Release -DXIBE_PGO=use
+scripts/build.sh -B build-pgouse -- --target xibe
 ```
 
 See [Performance](/docs/performance) for what each buys you.
@@ -237,7 +237,7 @@ scripts\cut-release.cmd X.Y.Z       # Windows cmd.exe
 scripts/cut-release.sh X.Y.Z --dry-run   # preview the exact diff, write nothing
 ```
 
-Single source of truth: `CMakeLists.txt`'s `project(agentty VERSION …)` line. `cut-release.sh` bumps it, promotes `CHANGELOG.md`'s `[Unreleased]` section to a dated `[X.Y.Z]`, commits `release: vX.Y.Z`, tags `vX.Y.Z`, and pushes. The tag push fires GitHub Actions, which builds every binary + OS package (Linux x86_64/aarch64 on native runners, macOS Intel/ARM, Windows exe/msi) and auto-submits to winget, Homebrew, Scoop, and the AUR — nix/snap/gentoo manifests are attached to the release. Guards refuse a downgrade, duplicate version, dirty tree, or existing tag.
+Single source of truth: `CMakeLists.txt`'s `project(xibe VERSION …)` line. `cut-release.sh` bumps it, promotes `CHANGELOG.md`'s `[Unreleased]` section to a dated `[X.Y.Z]`, commits `release: vX.Y.Z`, tags `vX.Y.Z`, and pushes. The tag push fires GitHub Actions, which builds every binary + OS package (Linux x86_64/aarch64 on native runners, macOS Intel/ARM, Windows exe/msi) and auto-submits to winget, Homebrew, Scoop, and the AUR — nix/snap/gentoo manifests are attached to the release. Guards refuse a downgrade, duplicate version, dirty tree, or existing tag.
 
 The pipeline is **fully automatic and self-verifying** — after `cut-release.sh` there is nothing left to do by hand:
 

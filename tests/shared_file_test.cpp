@@ -1,11 +1,11 @@
-// shared_file_test — persistence::SharedFile excludes a second agentty
-// PROCESS, and the agentty side of the lock is actually wired to jaal.
+// shared_file_test — persistence::SharedFile excludes a second xibe
+// PROCESS, and the xibe side of the lock is actually wired to jaal.
 //
 // WHAT THIS TESTS, AND WHAT IT DELIBERATELY DOES NOT CLAIM
 //
 // jaal's file_lock conformance suite owns the kernel semantics (a second
 // process waits, a dead holder strands nothing, shared vs exclusive). This
-// test owns the question jaal cannot answer: is AGENTTY's critical section
+// test owns the question jaal cannot answer: is XIBE's critical section
 // really taking that lock, on the sidecar for the file it names, or has the
 // policy layer been wired to nothing?
 //
@@ -20,7 +20,7 @@
 // alone and would prove nothing about the half that was missing.
 
 #include <maya/core/target.hpp>
-#include "agentty/io/shared_file.hpp"
+#include "xibe/io/shared_file.hpp"
 #include <thread>
 #include "agtest_cap.hpp"
 
@@ -41,9 +41,9 @@
 #endif
 
 namespace fs = std::filesystem;
-namespace sf = agentty::persistence;
+namespace sf = xibe::persistence;
 
-namespace {  // fold: TU-local (bundled into agentty_standalone_tests)
+namespace {  // fold: TU-local (bundled into xibe_standalone_tests)
 static int g_fail = 0;
 #define CHECK(cond, msg)                                                       \
     do {                                                                       \
@@ -65,7 +65,7 @@ int main() {
 
     const fs::path dir =
         fs::temp_directory_path()
-        / ("agentty_sharedfile_" + std::to_string(
+        / ("xibe_sharedfile_" + std::to_string(
 #if HAVE_FORK
                ::getpid()
 #else
@@ -78,16 +78,16 @@ int main() {
     // The lock must be real, not a silently-degraded no-op. A tmpfs/ext4
     // /tmp supports locks, so a false here means the policy layer failed to
     // reach jaal at all — which is the wiring bug this test exists to catch.
-    CHECK(sf::with_shared_file(agtest::cap(), test_mu(), target, [](const maya::held<agentty::lock_levels::file_lane>&, sf::Held h) { return h.cross_process; }),
+    CHECK(sf::with_shared_file(agtest::cap(), test_mu(), target, [](const maya::held<xibe::lock_levels::file_lane>&, sf::Held h) { return h.cross_process; }),
           "with_shared_file took the cross-process lock (jaal is wired in)");
 
     // The lock lives on the SIDECAR, never on the target. This is the whole
-    // correctness argument: agentty writes these files by renaming a new
+    // correctness argument: xibe writes these files by renaming a new
     // inode over the target, so a lock held on the target would guard a file
     // that is no longer the file.
     {
         const auto [sidecar, touched] = sf::with_shared_file(agtest::cap(), test_mu(), target,
-            [](const maya::held<agentty::lock_levels::file_lane>&, sf::Held, std::string t) {
+            [](const maya::held<xibe::lock_levels::file_lane>&, sf::Held, std::string t) {
                 return std::pair{fs::exists(fs::path(t + ".lock")), fs::exists(fs::path(t))};
             }, target.string());
         CHECK(sidecar, "the lock is held on <target>.lock");
@@ -113,7 +113,7 @@ int main() {
         // The whole parent side runs inside the critical section: fork,
         // hold for kHold, then leave, and read the child's verdict after.
         const auto child_waited = sf::with_shared_file(agtest::cap(), test_mu(), target,
-            [](const maya::held<agentty::lock_levels::file_lane>&, sf::Held, std::string t) -> long long {
+            [](const maya::held<xibe::lock_levels::file_lane>&, sf::Held, std::string t) -> long long {
                 constexpr auto kHold = std::chrono::milliseconds{400};
                 int pipefd[2] = {-1, -1};
                 if (::pipe(pipefd) != 0) return -2;
@@ -130,7 +130,7 @@ int main() {
                     std::thread([&] {
                         try {
                             sf::with_shared_file(agtest::cap(), child_lane, fs::path{t},
-                                [](const maya::held<agentty::lock_levels::file_lane>&, sf::Held) {});
+                                [](const maya::held<xibe::lock_levels::file_lane>&, sf::Held) {});
                             v = std::chrono::duration_cast<std::chrono::milliseconds>(
                                 std::chrono::steady_clock::now() - t0).count();
                         } catch (const std::exception& e) {

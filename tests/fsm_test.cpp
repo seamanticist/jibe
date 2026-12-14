@@ -1,7 +1,7 @@
 // fsm_test — unit coverage for the generic typestate machinery in
-// include/agentty/io/fsm.hpp.
+// include/xibe/io/fsm.hpp.
 //
-// The header is the compile-time core of agentty's IO/network typestate
+// The header is the compile-time core of xibe's IO/network typestate
 // pattern (the HTTP/2 connection lifecycle in src/io/http.cpp is its first
 // real consumer). This test pins the three guarantees the header makes:
 //
@@ -24,7 +24,7 @@
 
 #include "agtest.hpp"
 
-#include "agentty/io/fsm.hpp"
+#include "xibe/io/fsm.hpp"
 
 #include <cassert>
 #include <expected>
@@ -32,7 +32,7 @@
 #include <type_traits>
 #include <vector>
 
-namespace fsm = agentty::io::fsm;
+namespace fsm = xibe::io::fsm;
 
 // ---------------------------------------------------------------------------
 // A toy 4-state linear machine that mirrors the dial lifecycle shape:

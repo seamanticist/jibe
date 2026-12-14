@@ -29,13 +29,13 @@
 
 #include "agtest.hpp"
 
-#include "agentty/provider/anthropic/transport.hpp"
-#include "agentty/provider/chatgpt/responses.hpp"
-#include "agentty/provider/ollama/transport.hpp"
-#include "agentty/provider/openai/transport.hpp"
-#include "agentty/provider/stream_scaffold.hpp"
+#include "xibe/provider/anthropic/transport.hpp"
+#include "xibe/provider/chatgpt/responses.hpp"
+#include "xibe/provider/ollama/transport.hpp"
+#include "xibe/provider/openai/transport.hpp"
+#include "xibe/provider/stream_scaffold.hpp"
 
-using namespace agentty;
+using namespace xibe;
 using json = nlohmann::json;
 
 namespace {
@@ -618,7 +618,7 @@ TEST_CASE("conformance: every dialect reads every promised request field") {
          "gates reasoning_summary_text deltas."},
     };
 
-    const std::filesystem::path root{AGENTTY_SRC_ROOT};
+    const std::filesystem::path root{XIBE_SRC_ROOT};
     for (const auto& r : kRows) {
         const auto path = root / "src" / "provider" / r.file;
         INFO("dialect = " << r.file << "  field = " << r.field);

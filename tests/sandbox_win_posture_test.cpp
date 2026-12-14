@@ -2,15 +2,15 @@
 //
 // claybin's windows backend keeps the translate/apply split: compile() is
 // pure and testable anywhere (windows_backend_test already pins it); this
-// file pins the ADAPTER layer — what agentty's posture becomes on windows,
-// and which walls the report promises. It runs in the agentty_tests binary
+// file pins the ADAPTER layer — what xibe's posture becomes on windows,
+// and which walls the report promises. It runs in the xibe_tests binary
 // on every host; the LIVE enforcement question is claybin's windows_live_
 // check, which runs (and currently passes) on a windows box.
 #include <maya/core/target.hpp>
 #include "agtest.hpp"
 
-#include "agentty/tool/util/sandbox.hpp"
-#include "agentty/domain/sandbox_config.hpp"
+#include "xibe/tool/util/sandbox.hpp"
+#include "xibe/domain/sandbox_config.hpp"
 
 #if MAYA_OS_WINDOWS
 #ifndef WIN32_LEAN_AND_MEAN
@@ -20,10 +20,10 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
-#include "agentty/tool/util/sandbox_claybin.hpp"
+#include "xibe/tool/util/sandbox_claybin.hpp"
 
-namespace ag = agentty::tools::util::sandbox;
-namespace sb = agentty::tools::util::sandbox::claybin_backend;
+namespace ag = xibe::tools::util::sandbox;
+namespace sb = xibe::tools::util::sandbox::claybin_backend;
 
 TEST_CASE("sandbox/win: probe picks claybin when a wall is real") {
     // The floor is deliberately one working wall (appcontainer or job), so

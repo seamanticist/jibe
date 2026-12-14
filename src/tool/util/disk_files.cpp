@@ -1,8 +1,8 @@
-// The disk as mcp-cpp's FileSystem, plus the read/write helpers agentty's
-// own code uses. The one place agentty's tool layer touches file bytes.
+// The disk as mcp-cpp's FileSystem, plus the read/write helpers xibe's
+// own code uses. The one place xibe's tool layer touches file bytes.
 #include <maya/core/target.hpp>
-#include "agentty/tool/util/disk_files.hpp"
-#include "agentty/tool/util/fs_helpers.hpp"   // read_file / write_file
+#include "xibe/tool/util/disk_files.hpp"
+#include "xibe/tool/util/fs_helpers.hpp"   // read_file / write_file
 
 #include <algorithm>
 #include <cerrno>
@@ -36,7 +36,7 @@
 #  endif
 #endif
 
-namespace agentty::tools::util {
+namespace xibe::tools::util {
 
 using ::mcp::tools::DirEntry;
 using ::mcp::tools::FileStat;
@@ -212,7 +212,7 @@ std::string write_file(const fs::path& p, std::string_view content) {
     fs::path tmp;
     auto tmp_name = [&](int attempt) {
         fs::path t = real;
-        t += fs::path(".agentty-tmp-" + std::to_string(pid) + "-"
+        t += fs::path(".xibe-tmp-" + std::to_string(pid) + "-"
                       + std::to_string((salt >> 4) ^ (static_cast<std::uint64_t>(attempt) * 0x9e3779b97f4a7c15ULL)));
         return t;
     };
@@ -566,4 +566,4 @@ void DiskFiles::copy(const fs::path& from, const fs::path& to, std::error_code& 
     fs::copy(from, to, fs::copy_options::recursive | fs::copy_options::copy_symlinks, ec);
 }
 
-}  // namespace agentty::tools::util
+}  // namespace xibe::tools::util

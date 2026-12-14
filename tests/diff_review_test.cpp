@@ -8,14 +8,14 @@
 // feature dead. This locks the resurrected wiring so it can't silently die
 // again.
 
-#include "agentty/runtime/app/update/internal.hpp"
+#include "xibe/runtime/app/update/internal.hpp"
 #include "agtest_fx.hpp"
-#include "agentty/runtime/app/update.hpp"
-#include "agentty/runtime/model.hpp"
-#include "agentty/runtime/app/deps.hpp"
-#include "agentty/runtime/panel/common.hpp"
-#include "agentty/diff/diff.hpp"
-#include "agentty/runtime/view/diff_review.hpp"
+#include "xibe/runtime/app/update.hpp"
+#include "xibe/runtime/model.hpp"
+#include "xibe/runtime/app/deps.hpp"
+#include "xibe/runtime/panel/common.hpp"
+#include "xibe/diff/diff.hpp"
+#include "xibe/runtime/view/diff_review.hpp"
 #include <maya/print.hpp>
 #include <cstdlib>
 
@@ -24,11 +24,11 @@
 #include <print>
 #include <string>
 
-namespace pn = agentty::ui::panel;
+namespace pn = xibe::ui::panel;
 
-using namespace agentty;
-namespace detail = agentty::app::detail;
-namespace pick = agentty::ui::pick;
+using namespace xibe;
+namespace detail = xibe::app::detail;
+namespace pick = xibe::ui::pick;
 
 namespace {
 int g_fail = 0;
@@ -58,7 +58,7 @@ S&& apply_fx(S&& step) {
 
 void install_stub_deps() {
     g_writes.clear();
-    agentty::app::install_deps(agentty::app::Deps{
+    xibe::app::install_deps(xibe::app::Deps{
         .stream        = [](const maya::unlocked&, provider::Request, provider::EventSink) {},
         .save_thread   = [](const Thread&) {},
         .delete_thread = [](const ThreadId&) {},
@@ -106,8 +106,8 @@ int main() {
         m.d.pending_changes.push_back(make_change("src/x.cpp",
             "int f() {\n    a();\n    b();\n    c();\n    d();\n    auto timeout = 30;\n    return go(timeout);\n}\n",
             "int f() {\n    a();\n    b();\n    c();\n    d();\n    auto timeout = config().limit;\n    return go(timeout);\n}\n"));
-        m.ui.panel.descend(agentty::ui::panel::DiffReview{{0, 0}});
-        const std::string out = maya::render_to_string_ansi(agentty::ui::diff_review(m), 100);
+        m.ui.panel.descend(xibe::ui::panel::DiffReview{{0, 0}});
+        const std::string out = maya::render_to_string_ansi(xibe::ui::diff_review(m), 100);
         // The strong add band is the rail colour; find the runs that wear it.
         std::string strong;
         for (std::size_t p = out.find("\x1b["); p != std::string::npos; p = out.find("\x1b[", p + 1)) {
@@ -178,7 +178,7 @@ int main() {
         detail::apply_tool_output(m, ToolCallId{"t1"},
             std::expected<std::string, tools::ToolError>{"ok"},
             make_change("a.txt", before, after));
-        m.ui.panel.descend(agentty::ui::panel::DiffReview{{0, 0}});
+        m.ui.panel.descend(xibe::ui::panel::DiffReview{{0, 0}});
         // Two-press guard (commit 7498bf3f): from the OPEN pane the first
         // ^X arms (no write), the second executes. The palette's "Reject all"
         // sends RejectAllChanges{confirmed=true} and bypasses the guard —
@@ -194,7 +194,7 @@ int main() {
         check(g_writes["a.txt"] == before,
               "reject-all reverted the file to ORIGINAL contents");
         check(s.first.d.pending_changes.empty(), "queue cleared after reject-all");
-        check(!s.first.ui.panel.is<agentty::ui::panel::DiffReview>(),
+        check(!s.first.ui.panel.is<xibe::ui::panel::DiffReview>(),
               "pane closes after reject-all");
     }
 
@@ -205,7 +205,7 @@ int main() {
         detail::apply_tool_output(m, ToolCallId{"t1"},
             std::expected<std::string, tools::ToolError>{"ok"},
             make_change("b.txt", before, after));
-        m.ui.panel.descend(agentty::ui::panel::DiffReview{{0, 0}});
+        m.ui.panel.descend(xibe::ui::panel::DiffReview{{0, 0}});
         auto s = apply_fx(detail::step(detail::diff_review_update, std::move(m), AcceptAllChanges{}));
         check(g_writes.empty(), "accept-all writes nothing (tool already wrote)");
         check(s.first.d.pending_changes.empty(), "queue cleared after accept-all");
@@ -226,7 +226,7 @@ int main() {
             make_change("c.txt", b, a));
         auto& fc0 = m.d.pending_changes[0];
         check(fc0.hunks.size() >= 2, "distinct edits produce >=2 hunks");
-        m.ui.panel.descend(agentty::ui::panel::DiffReview{{0, 0}});
+        m.ui.panel.descend(xibe::ui::panel::DiffReview{{0, 0}});
         // Accept the first hunk, reject the second, then close.
         auto s1 = apply_fx(detail::step(detail::diff_review_update, std::move(m), AcceptHunk{}));
         auto s2 = apply_fx(detail::step(detail::diff_review_update, std::move(s1.first), RejectHunk{}));
@@ -250,7 +250,7 @@ int main() {
         detail::apply_tool_output(m, ToolCallId{"t1"},
             std::expected<std::string, tools::ToolError>{"ok"},
             make_change("d.txt", before, after));
-        m.ui.panel.descend(agentty::ui::panel::DiffReview{{0, 0}});
+        m.ui.panel.descend(xibe::ui::panel::DiffReview{{0, 0}});
         auto s = apply_fx(detail::step(detail::diff_review_update, std::move(m), AcceptHunk{}));
         // ACCEPTING writes nothing — the tool already put that content on
         // disk, so persist() skips the file ("nothing to revert; disk is
@@ -262,7 +262,7 @@ int main() {
         check(g_writes.count("d.txt") == 0,
               "accepting the last hunk needs no write — disk already matches");
         check(s.first.d.pending_changes.empty(), "queue cleared on auto-close");
-        check(!s.first.ui.panel.is<agentty::ui::panel::DiffReview>(),
+        check(!s.first.ui.panel.is<xibe::ui::panel::DiffReview>(),
               "pane closed itself after the last hunk was decided");
     }
 
@@ -273,11 +273,11 @@ int main() {
         detail::apply_tool_output(m, ToolCallId{"t1"},
             std::expected<std::string, tools::ToolError>{"ok"},
             make_change("e.txt", before, after));
-        m.ui.panel.descend(agentty::ui::panel::DiffReview{{0, 0}});
+        m.ui.panel.descend(xibe::ui::panel::DiffReview{{0, 0}});
         auto s = apply_fx(detail::step(detail::diff_review_update, std::move(m), RejectHunk{}));
         check(g_writes.count("e.txt") == 1 && g_writes["e.txt"] == before,
               "last-hunk reject reverted the file (auto-closed)");
-        check(!s.first.ui.panel.is<agentty::ui::panel::DiffReview>(),
+        check(!s.first.ui.panel.is<xibe::ui::panel::DiffReview>(),
               "pane closed itself after the last reject");
     }
 
@@ -290,9 +290,9 @@ int main() {
         detail::apply_tool_output(m, ToolCallId{"t1"},
             std::expected<std::string, tools::ToolError>{"ok"},
             make_change("m.txt", b, a));
-        m.ui.panel.descend(agentty::ui::panel::DiffReview{{0, 0}});
+        m.ui.panel.descend(xibe::ui::panel::DiffReview{{0, 0}});
         auto s = apply_fx(detail::step(detail::diff_review_update, std::move(m), AcceptHunk{}));
-        check(s.first.ui.panel.is<agentty::ui::panel::DiffReview>(),
+        check(s.first.ui.panel.is<xibe::ui::panel::DiffReview>(),
               "pane stays open while pending hunks remain");
         check(s.first.d.pending_changes.size() == 1, "queue kept mid-review");
     }
@@ -312,7 +312,7 @@ int main() {
         check(g_writes.count("x1.txt") == 1 && g_writes["x1.txt"] == before,
               "second closed-pane X reverts the file");
         check(!done.first.d.reject_all_armed, "guard consumed after execution");
-        check(!done.first.ui.panel.is<agentty::ui::panel::DiffReview>(),
+        check(!done.first.ui.panel.is<xibe::ui::panel::DiffReview>(),
               "reject-all from outside leaves no pane behind");
     }
 

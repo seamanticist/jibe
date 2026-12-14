@@ -1,4 +1,4 @@
-// exec_session_race_test — agentty's real Exec (src/tool/util/exec.cpp) under
+// exec_session_race_test — xibe's real Exec (src/tool/util/exec.cpp) under
 // concurrent use, built small enough to run under TSan.
 //
 // Several threads start background sessions, poll them, stop them, and drop
@@ -13,8 +13,8 @@
 // same sessions under claybin, with brokered syscalls.
 
 #include <maya/core/target.hpp>
-#include "agentty/tool/util/exec.hpp"
-#include "agentty/tool/util/sandbox.hpp"
+#include "xibe/tool/util/exec.hpp"
+#include "xibe/tool/util/sandbox.hpp"
 
 #include <mcp/tools/host.hpp>
 #include <mcp/tools/state.hpp>
@@ -31,7 +31,7 @@
 #include <vector>
 
 #if !defined(EXEC_RACE_REAL_SANDBOX)
-namespace agentty::tools::util::sandbox {
+namespace xibe::tools::util::sandbox {
 Backend detected_backend() noexcept { return Backend::None; }
 bool is_active() noexcept { return false; }
 claybin_backend::SpawnResult spawn_in_sandbox(const std::vector<std::string>&, std::string_view,
@@ -48,7 +48,7 @@ wrap_argv_for_exec(const std::vector<std::string>& argv, std::string_view,
     return argv;   // unreachable: is_active() is false above
 }
 #endif
-}  // namespace agentty::tools::util::sandbox
+}  // namespace xibe::tools::util::sandbox
 #endif  // !EXEC_RACE_REAL_SANDBOX
 
 namespace {
@@ -153,8 +153,8 @@ void foreground(mt::Exec& exec, const mt::Call& call, int i) {
 int main() {
 #if defined(EXEC_RACE_REAL_SANDBOX)
     {
-        namespace sb = agentty::tools::util::sandbox;
-        agentty::sandbox_cfg::Config cfg;
+        namespace sb = xibe::tools::util::sandbox;
+        xibe::sandbox_cfg::Config cfg;
         cfg.configured = true;   // the default posture: filter + broker on
         sb::set_config(cfg);
         if (!sb::init(sb::Mode::On) || !sb::is_active()) {
@@ -163,7 +163,7 @@ int main() {
         }
     }
 #endif
-    auto exec = agentty::tools::util::make_exec({});
+    auto exec = xibe::tools::util::make_exec({});
     mt::Call call{};
 
     constexpr int kThreads = 8;

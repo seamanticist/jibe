@@ -11,7 +11,7 @@
 
 #include "agtest.hpp"
 
-#include "agentty/io/persistence.hpp"
+#include "xibe/io/persistence.hpp"
 
 #include <cstdlib>
 #include <filesystem>
@@ -20,13 +20,13 @@
 #include <unistd.h>   // getpid
 
 namespace fs = std::filesystem;
-using namespace agentty;
+using namespace xibe;
 
 
 TEST_CASE("persistence proactive") {
-    // Isolate the data dir: persistence::data_dir() resolves $HOME/.agentty.
+    // Isolate the data dir: persistence::data_dir() resolves $HOME/.xibe.
     auto tmp = fs::temp_directory_path()
-             / ("agentty_persist_test_" + std::to_string(::getpid()));
+             / ("xibe_persist_test_" + std::to_string(::getpid()));
     fs::remove_all(tmp);
     fs::create_directories(tmp);
     ::setenv("HOME", tmp.c_str(), 1);
@@ -73,15 +73,15 @@ TEST_CASE("persistence proactive") {
     t.messages.push_back(fnote);
 
     // ── Round-trip through real disk ────────────────────────────────────
-    persistence::save_thread(::agentty::IoAccess::grant(), agtest::cap(), t);
-    persistence::flush_pending_saves(::agentty::IoAccess::grant(), agtest::cap());
+    persistence::save_thread(::xibe::IoAccess::grant(), agtest::cap(), t);
+    persistence::flush_pending_saves(::xibe::IoAccess::grant(), agtest::cap());
 
     // Through the store seam: a saved thread now lives in the log format
     // and <id>.json is retired once it verifies.
     auto log_path = persistence::threads_dir() / (t.id.value + ".jsonl");
     check(fs::exists(log_path), "thread written to disk");
 
-    auto loaded = persistence::load_thread_by_id(::agentty::IoAccess::grant(), agtest::cap(), t.id);
+    auto loaded = persistence::load_thread_by_id(::xibe::IoAccess::grant(), agtest::cap(), t.id);
     check(loaded.has_value(), "thread reloaded without error");
     if (!loaded) { REQUIRE(loaded.has_value()); return; }
 
@@ -135,7 +135,7 @@ TEST_CASE("persistence: a tool in flight does not fail log verification") {
     // This drives the REAL save path with a tool mid-flight and asserts the
     // migration completes anyway.
     auto tmp = fs::temp_directory_path()
-             / ("agentty_inflight_test_" + std::to_string(::getpid()));
+             / ("xibe_inflight_test_" + std::to_string(::getpid()));
     fs::remove_all(tmp);
     fs::create_directories(tmp);
     ::setenv("HOME", tmp.c_str(), 1);
@@ -163,8 +163,8 @@ TEST_CASE("persistence: a tool in flight does not fail log verification") {
     asst.tool_calls.push_back(tc);
     t.messages.push_back(asst);
 
-    persistence::save_thread(::agentty::IoAccess::grant(), agtest::cap(), t);
-    persistence::flush_pending_saves(::agentty::IoAccess::grant(), agtest::cap());
+    persistence::save_thread(::xibe::IoAccess::grant(), agtest::cap(), t);
+    persistence::flush_pending_saves(::xibe::IoAccess::grant(), agtest::cap());
 
     const auto log_path    = persistence::threads_dir() / (t.id.value + ".jsonl");
     const auto legacy_path = persistence::threads_dir() / (t.id.value + ".json");
@@ -177,7 +177,7 @@ TEST_CASE("persistence: a tool in flight does not fail log verification") {
 
     // And the turn still reloads intact, with the call made terminal so a
     // reload never waits on a tool whose process is gone.
-    auto loaded = persistence::load_thread_by_id(::agentty::IoAccess::grant(), agtest::cap(), t.id);
+    auto loaded = persistence::load_thread_by_id(::xibe::IoAccess::grant(), agtest::cap(), t.id);
     REQUIRE(loaded.has_value());
     REQUIRE(loaded->messages.size() == 2u);
     REQUIRE(loaded->messages[1].tool_calls.size() == 1u);

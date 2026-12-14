@@ -1,9 +1,9 @@
-// agentty::util::home_dir — see the header for the MSYS2 split-brain rationale.
-#include "agentty/util/home_dir.hpp"
+// xibe::util::home_dir — see the header for the MSYS2 split-brain rationale.
+#include "xibe/util/home_dir.hpp"
 
 #include <cstdlib>
 
-namespace agentty::util {
+namespace xibe::util {
 
 namespace fs = std::filesystem;
 
@@ -22,4 +22,4 @@ fs::path home_dir_or_empty() {
     return {};
 }
 
-} // namespace agentty::util
+} // namespace xibe::util

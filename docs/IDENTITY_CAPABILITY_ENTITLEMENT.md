@@ -5,7 +5,7 @@
 > This is the *theory* doc. Its concrete instances are
 > [PROVIDER_HETEROGENEITY.md](PROVIDER_HETEROGENEITY.md) (how identity and
 > capability are expressed as data) and
-> `include/agentty/domain/entitlement.hpp` (how the third layer is keyed).
+> `include/xibe/domain/entitlement.hpp` (how the third layer is keyed).
 
 ---
 
@@ -128,7 +128,7 @@ reset hook is the smell; a missing key axis is the disease.
 
 ## The fix: key it, don't reset it
 
-`include/agentty/domain/entitlement.hpp` stores facts under
+`include/xibe/domain/entitlement.hpp` stores facts under
 
 ```
 "<fact>\x1f<provider>\x1f<account>[\x1f<folded-model>]"

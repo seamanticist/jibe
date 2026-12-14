@@ -1,13 +1,13 @@
 #!/bin/sh
-# cli_arg_order_test.sh — `agentty run` accepts its arguments in any order.
+# cli_arg_order_test.sh — `xibe run` accepts its arguments in any order.
 #
 # The parser used to scan only the LEADING run of arguments after `run` and
 # stop at the first option it didn't own, so the prompt was claimed only when
 # nothing global preceded it:
 #
-#     agentty run --agent coder "prompt"        worked
-#     agentty run -w dir "prompt"               "unknown arg: prompt"
-#     agentty run --agent coder -w dir "prompt" "unknown arg: prompt"
+#     xibe run --agent coder "prompt"        worked
+#     xibe run -w dir "prompt"               "unknown arg: prompt"
+#     xibe run --agent coder -w dir "prompt" "unknown arg: prompt"
 #
 # Reported as "agent flag positioning only accepts one version". The rule was
 # real but invisible, because the error named the PROMPT rather than the
@@ -16,10 +16,10 @@
 # This is a shell test because parse_args is internal to main.cpp; the thing
 # worth pinning is the BINARY's contract, which is what a user actually hits.
 #
-#   sh tests/cli_arg_order_test.sh [path/to/agentty]
+#   sh tests/cli_arg_order_test.sh [path/to/xibe]
 
 set -u
-BIN="${1:-./build/agentty}"
+BIN="${1:-./build/xibe}"
 [ -x "$BIN" ] || { echo "SKIP: no binary at $BIN"; exit 0; }
 
 fails=0

@@ -13,14 +13,14 @@
 
 #include "agtest.hpp"
 
-#include "agentty/domain/conversation.hpp"
-#include "agentty/runtime/view/thread/turn/agent_timeline/tool_body_preview.hpp"
-#include "agentty/runtime/view/thread/turn/agent_timeline/tool_helpers.hpp"
+#include "xibe/domain/conversation.hpp"
+#include "xibe/runtime/view/thread/turn/agent_timeline/tool_body_preview.hpp"
+#include "xibe/runtime/view/thread/turn/agent_timeline/tool_helpers.hpp"
 #include "maya/print.hpp"
-#include "maya/widget/agentty/tool_body_preview.hpp"
+#include "maya/widget/xibe/tool_body_preview.hpp"
 
-namespace A = agentty;
-namespace U = agentty::ui;
+namespace A = xibe;
+namespace U = xibe::ui;
 using Kind = maya::ToolBodyPreview::Kind;
 
 namespace {

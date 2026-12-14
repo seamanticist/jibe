@@ -7,7 +7,7 @@
   from the **prompt cache** at a tenth of the price. The cache only works for
   a prompt whose **start stays byte-for-byte the same** from one request to
   the next.
-- agentty broke that rule. It rewrote old tool results on most requests
+- xibe broke that rule. It rewrote old tool results on most requests
   (shrinking them as they aged, replacing a file read once a later read
   covered it, marking a read stale after an edit). Every rewrite made the
   provider re-cache everything after the changed result, often 300k–600k
@@ -40,7 +40,7 @@ Everything below is Anthropic's model; OpenAI's (automatic, with
   - A different model has a different cache.
 - **Breakpoints:** at most four per request. When looking for a hit, the
   provider checks your breakpoints and about 20 block boundaries back from
-  each one. agentty places them:
+  each one. xibe places them:
   - on the system prompt and the tool list, with a 1-hour lifetime;
   - on an **anchor** message, which only moves every 20 messages so it keeps
     hitting, also with a 1-hour lifetime;
@@ -99,7 +99,7 @@ read  29,156  wrote 521,830        <- again, three requests later
 ### Why
 
 `tests/wire_cache_probe.cpp` rebuilds every request a thread made, through
-agentty's real request builder, and finds the first byte that differs from
+xibe's real request builder, and finds the first byte that differs from
 the previous request. The breaks were all old tool results being rewritten:
 
 ```
@@ -122,7 +122,7 @@ was cache-safe; the behaviour itself stayed.
 
 ## The fix: append-only history, batched settling
 
-`wire::plan_results` (`include/agentty/provider/wire_supersede.hpp`) decides
+`wire::plan_results` (`include/xibe/provider/wire_supersede.hpp`) decides
 for every request which results may differ from how they were first sent.
 All four request builders use it: Anthropic, OpenAI-compatible, Responses
 and Ollama.
@@ -145,7 +145,7 @@ and Ollama.
    - a batch of parallel tool calls is never split across the line.
 4. **It is a pure function of the messages**, walked oldest first. Adding a
    message never changes an earlier decision. Subagents, ACP and a restarted
-   agentty all compute the same line, with no extra saved state.
+   xibe all compute the same line, with no extra saved state.
 
 This is the same trade Anthropic's context editing makes
 (`clear_tool_uses_20250919` with `trigger` / `keep` / `clear_at_least`): clear
@@ -203,7 +203,7 @@ above). None of these is fixed yet.
 |---|---|---|---|
 | **Very large live contexts** | 12% of usage above 350k, 20% above 200k | Even with a perfect cache, every request reads the whole history at 0.1×. At 800k tokens that is 80k token-equivalents per request, and a cache miss re-bills all of it. Auto-compaction used to run only at 95% of the window. | **Done:** auto-compaction caps the live context at 200k (`compaction::kAutoCap`; Settings → Auto-compact: off / auto / 50% / 65% / 80% / 95% of the conversation room). Per request, compacting at T costs about a + b·(S+T)/2 + g·C/(T−S). Measured on 22k requests (Opus 5.5): a warm-cache request costs about 8k + 0.06 × prompt tokens, g ≈ 2k per request, S ≈ 44k after a compaction; the optimum is flat near 100-150k, and 200k costs about 15% more per request, 400k 45%, 950k 150%. It only fires when a turn ends. Switching to a model with a smaller window compacts at once when the thread no longer fits its trigger, instead of the next request dropping the oldest turns. |
 | **Idle gaps of 5–60 minutes** | 3.6% | The newest-message breakpoint lasts 5 minutes. After a longer pause, only the anchor (up to 20 messages back) still hits. | **Measured, not done:** a 1-hour lifetime on the newest message would save 3.8% on pauses but cost 2.6% on every request's newly written part. That nets about 1%, and less once the re-cache bug is gone, because then every request has a newly written part. |
-| **Memory and instruction files change mid-thread** | 1.0% over two weeks; after the append-only fix, 4 of the 7 whole-prompt re-caches left (each 530k–870k tokens, about 17% of that stretch's prompt cost) | Learned memory, CLAUDE.md / AGENTS.md and the skills list sat in the system prompt and were re-read every request. A `remember` call, an edit to AGENTS.md (including by another agentty session), or recall bumping a fact's hit count (which reorders the block) re-cached the **entire** conversation: only the tools were read back. | **Done:** the files and memory the prompt shows are read once per thread and compaction (`prefill::gather_pinned`, keyed on thread id + compaction count; the ACP server keys on its session's thread). A change reaches the prompt at the next compaction or in a new thread. The model knows what it remembered: the call is in the transcript. |
+| **Memory and instruction files change mid-thread** | 1.0% over two weeks; after the append-only fix, 4 of the 7 whole-prompt re-caches left (each 530k–870k tokens, about 17% of that stretch's prompt cost) | Learned memory, CLAUDE.md / AGENTS.md and the skills list sat in the system prompt and were re-read every request. A `remember` call, an edit to AGENTS.md (including by another xibe session), or recall bumping a fact's hit count (which reorders the block) re-cached the **entire** conversation: only the tools were read back. | **Done:** the files and memory the prompt shows are read once per thread and compaction (`prefill::gather_pinned`, keyed on thread id + compaction count; the ACP server keys on its session's thread). A change reaches the prompt at the next compaction or in a new thread. The model knows what it remembered: the call is in the transcript. |
 | **Switching model or thinking settings** | not measured (this user never switched) | The cache belongs to one model. Anthropic also documents that changing thinking settings invalidates cached messages. Smart Mode routing to another model starts cold, and changing effort per turn may do the same (unverified for the `effort` parameter). | Keep one model per thread, and route other work to subagents, which have their own small contexts. Check effort changes with the probe before using them to save money. |
 | **Providers without `defer_loading`** | not measured | Loading a tool through `tool_search` adds it to the tool list, which is the start of the prompt. | Load tools in batches. A stable order is already in place. |
 | **Edit results repeat the call** | 7.2% of tool-output bytes | An edit's diff repeats, line for line, the `old_text` / `new_text` the model just sent, which are already in the request. | **Done:** for an edit whose every hunk matched exactly (91% of edits), the copy sent to the model folds those lines into one marker (`wire::compact_edit_echo`). Context lines, line numbers and the match report stay; fuzzy matches keep the full diff; the TUI card is unchanged. |
@@ -211,7 +211,7 @@ above). None of these is fixed yet.
 
 ## What you can do today
 
-- **Run a build with `83899b0b` or later.** Up to v0.9.75, every agentty has
+- **Run a build with `83899b0b` or later.** Up to v0.9.75, every xibe has
   the bug.
 - **Edits to AGENTS.md / CLAUDE.md take effect at the next compaction** or in
   a new thread; `/compact` applies them now.
@@ -225,7 +225,7 @@ above). None of these is fixed yet.
   ```sh
   DAYS=14 scripts/usage_audit.py        # where usage went, by token kind / model / thread
   DAYS=14 scripts/cache_bust_audit.py   # big re-caches, by gap and by how much was lost
-  build/agentty_standalone_tests wire_cache_probe ~/.agentty/threads/<id>.jsonl [samples] [window] [skip_last]
+  build/xibe_standalone_tests wire_cache_probe ~/.xibe/threads/<id>.jsonl [samples] [window] [skip_last]
   ```
 
   These figures come from the telemetry each assistant message stores
@@ -247,7 +247,7 @@ above). None of these is fixed yet.
   deterministically, mark breakpoints explicitly, and mask tools rather than
   remove them.
 - In this repo:
-  - `include/agentty/provider/wire_supersede.hpp`: `plan_results`, the settle
+  - `include/xibe/provider/wire_supersede.hpp`: `plan_results`, the settle
     rule.
   - `src/provider/anthropic/wire_body.cpp`: breakpoints and their lifetimes.
   - `tests/wire_cache_probe.cpp`, `tests/wire_golden_test.cpp`.

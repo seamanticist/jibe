@@ -1,4 +1,4 @@
-#include "agentty/runtime/view/status_bar/phase_chip.hpp"
+#include "xibe/runtime/view/status_bar/phase_chip.hpp"
 #include <maya/core/anim_clock.hpp>   // anim_now: the frame clock
 
 #include <algorithm>
@@ -6,12 +6,12 @@
 #include <string>
 #include <string_view>
 
-#include "agentty/runtime/view/helpers.hpp"
-#include "agentty/runtime/view/palette.hpp"
-#include "agentty/provider/selection.hpp"   // provider::active (local-host verb)
-#include "agentty/runtime/view/look.hpp"
+#include "xibe/runtime/view/helpers.hpp"
+#include "xibe/runtime/view/palette.hpp"
+#include "xibe/provider/selection.hpp"   // provider::active (local-host verb)
+#include "xibe/runtime/view/look.hpp"
 
-namespace agentty::ui {
+namespace xibe::ui {
 
 // ─────────────────────────────────────────────────────────────────────
 // Phase chip — single-line "what is the app doing right now?" readout.
@@ -247,4 +247,4 @@ maya::PhaseChip::Config phase_chip_config(const Model& m) {
     return cfg;
 }
 
-} // namespace agentty::ui
+} // namespace xibe::ui

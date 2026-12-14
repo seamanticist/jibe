@@ -17,7 +17,7 @@ Four words used to cover this ground — *overlay*, *picker*, *pane*, and
 They named implementation history, not concepts. The remaining legitimate
 survivors: `palette` (the ^K panel's proper name), `pick::` (the cursor
 state-machine namespace), and `rag_settings` (the rag panel's state
-namespace — `agentty::rag` is the retrieval engine, and colliding with it
+namespace — `xibe::rag` is the retrieval engine, and colliding with it
 would be worse than the suffix).
 
 ---
@@ -26,9 +26,9 @@ would be worse than the suffix).
 
 | File | Owns |
 |---|---|
-| `include/agentty/runtime/panel/slot.hpp` | **The slot.** `ui::panel::State` wraps a variant of every exclusive panel. Opening is assignment; "two panels open" is unrepresentable. Also: `From`, `descend`/`adopt`/`ascend` (§ Navigation). |
-| `include/agentty/runtime/panel/top.hpp` | **`panel::top(m)`** — the single priority decision: login → permission → the slot → todo. |
-| `include/agentty/runtime/panel/nav.hpp` | **`NavSpec`** — the declarative key grammar (Esc/Enter/arrows/j-k/PgUp/filter/toggle-close), translated once. |
+| `include/xibe/runtime/panel/slot.hpp` | **The slot.** `ui::panel::State` wraps a variant of every exclusive panel. Opening is assignment; "two panels open" is unrepresentable. Also: `From`, `descend`/`adopt`/`ascend` (§ Navigation). |
+| `include/xibe/runtime/panel/top.hpp` | **`panel::top(m)`** — the single priority decision: login → permission → the slot → todo. |
+| `include/xibe/runtime/panel/nav.hpp` | **`NavSpec`** — the declarative key grammar (Esc/Enter/arrows/j-k/PgUp/filter/toggle-close), translated once. |
 | `src/runtime/view/view.cpp` | **What renders**: `pick_panel()` switches on `top(m)`. |
 | `src/runtime/app/subscribe.cpp` | **Who gets keys**: the same `top(m)`, a parallel exhaustive switch. |
 
@@ -106,14 +106,14 @@ still backstops panels whose handlers mishandle Esc — see
 ## The widget — one Panel, items, kinds
 
 maya has exactly **one** overlay widget: `maya::Panel`
-(`third_party/maya/include/maya/widget/agentty/panel.hpp`, umbrella). It replaced Picker and
+(`third_party/maya/include/maya/widget/xibe/panel.hpp`, umbrella). It replaced Picker and
 Form, which were two implementations of the same box; every fix to one had
 to be repeated in the other, and the ones that weren't became bugs.
 
 The family is modular, one file per concern:
 
 ```
-third_party/maya/include/maya/widget/agentty/panel/
+third_party/maya/include/maya/widget/xibe/panel/
 ├── item.hpp      the ONE Item (badge · leading · highlight · trailing ·
 │                 help-under-focused-row · error · locked · origin)
 ├── item/         ★ one widget per kind: value struct + renderer, side by side
@@ -148,10 +148,10 @@ dropdown from becoming a second, worse picker.
 
 ### Model vs projection — why `form::Field` still exists
 
-`agentty::form` (in `runtime/panel/form.hpp`) looks like a duplicate of the
+`xibe::form` (in `runtime/panel/form.hpp`) looks like a duplicate of the
 maya kinds. It is not, and **must not be folded in**:
 
-| | `form::field` (agentty) | `maya::panel` kind |
+| | `form::field` (xibe) | `maya::panel` kind |
 |---|---|---|
 | Secret | the real string + cursor | a character **count** |
 | Number | value + clamp bounds | just the value |
@@ -176,7 +176,7 @@ enforceable where the one-ness lives.
 For every panel `<name>`, the SAME filename appears in three places:
 
 ```
-include/agentty/runtime/panel/<name>.hpp    its state (slot alternative)
+include/xibe/runtime/panel/<name>.hpp    its state (slot alternative)
 src/runtime/app/update/<name>.cpp           its reducer
 src/runtime/view/panels/<name>.cpp          its view (Model → Panel::Config)
 ```
@@ -192,7 +192,7 @@ subsystem.)
 The COMMON machinery is clearly separate:
 
 ```
-include/agentty/runtime/panel/    slot.hpp top.hpp nav.hpp common.hpp
+include/xibe/runtime/panel/    slot.hpp top.hpp nav.hpp common.hpp
                                   form.hpp form_keys.hpp   (the form machine)
 src/runtime/panel/                their .cpps + per-panel form builders
 src/runtime/view/panels/          panels_prologue.hpp (shared includes),
@@ -315,7 +315,7 @@ content instead of inventing a magic number.
   panel established the pattern; the palette adopted it.
 - **The widget owns all chrome** — border, viewport, scrollbar math,
   keep-selection-in-view. Hosts fill a `Config` and never touch layout.
-- A grep-shaped test (`fused_models_test`, via `AGENTTY_PICKERS_SRC_DIR`)
+- A grep-shaped test (`fused_models_test`, via `XIBE_PICKERS_SRC_DIR`)
   guards style rules that have no runtime seam: primary labels are never
   dimmed, trailing chips are secondary, badge padding measures columns.
 
@@ -323,7 +323,7 @@ content instead of inventing a magic number.
 
 ## Adding a panel — the checklist
 
-1. State header in `include/agentty/runtime/panel/<name>.hpp`; the open
+1. State header in `include/xibe/runtime/panel/<name>.hpp`; the open
    struct inherits `WithFrom` via its slot alternative.
 2. Add the alternative to the variant + `Kind` in `slot.hpp` (one visitor
    arm in `kind_of`).
@@ -405,5 +405,5 @@ list is reviewed prose, flagged as such at the definition.
 | `third_party/maya/tests/test_widgets.cpp` | Panel rendering + scroll behaviour |
 
 History: the merge and renames landed as maya `315e4f2` (item-kind widgets),
-`03ef3a0` (Row→Item), `6d9cdb6` (Header as kind); agentty `caada52d`
+`03ef3a0` (Row→Item), `6d9cdb6` (Header as kind); xibe `caada52d`
 (descend/adopt/ascend), `0c2a88a2` (file layout), `77817a22` (vocabulary).

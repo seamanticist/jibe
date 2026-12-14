@@ -10,12 +10,12 @@
 //
 // The gap between them is what every arrow key used to pay.
 
-#include "agentty/runtime/app/deps.hpp"
-#include "agentty/runtime/app/update.hpp"
-#include "agentty/runtime/app/update/internal.hpp"
-#include "agentty/runtime/model.hpp"
-#include "agentty/runtime/msg.hpp"
-#include "agentty/runtime/panel/appearance.hpp"
+#include "xibe/runtime/app/deps.hpp"
+#include "xibe/runtime/app/update.hpp"
+#include "xibe/runtime/app/update/internal.hpp"
+#include "xibe/runtime/model.hpp"
+#include "xibe/runtime/msg.hpp"
+#include "xibe/runtime/panel/appearance.hpp"
 
 #include <chrono>
 #include <cstdio>
@@ -23,7 +23,7 @@
 #include <string>
 #include <vector>
 
-using namespace agentty;
+using namespace xibe;
 using clk = std::chrono::steady_clock;
 
 namespace {

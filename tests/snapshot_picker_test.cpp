@@ -15,18 +15,18 @@
 //                         once the query was non-empty the guard could never
 //                         fire again.
 
-#include "agentty/runtime/panel/filtered_picker.hpp"
-#include "agentty/util/snapshot.hpp"
+#include "xibe/runtime/panel/filtered_picker.hpp"
+#include "xibe/util/snapshot.hpp"
 
 #include <doctest/doctest.h>
 
 #include <string>
 #include <vector>
 
-using agentty::ui::FilteredPicker;
-using agentty::ui::SnapshotSource;
-using agentty::util::Snapshot;
-using agentty::util::make_snapshot;
+using xibe::ui::FilteredPicker;
+using xibe::ui::SnapshotSource;
+using xibe::util::Snapshot;
+using xibe::util::make_snapshot;
 
 namespace {
 

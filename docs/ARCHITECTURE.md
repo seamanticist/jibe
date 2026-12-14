@@ -1,4 +1,4 @@
-# agentty — Architecture
+# xibe — Architecture
 
 A field guide to how the binary is put together. This is a map for someone
 about to change the code, not marketing. The single source of truth is always
@@ -8,7 +8,7 @@ the code itself; where this doc and the code disagree, the code wins.
 
 ## 1. The shape of the program
 
-agentty is an Elm-style application. The entire runtime is one pure function
+xibe is an Elm-style application. The entire runtime is one pure function
 applied in a loop:
 
 ```
@@ -26,14 +26,14 @@ constructs chrome glyphs or makes layout decisions; it builds widget *Config*
 values from `Model` state and maya owns every pixel, border, and animation.
 
 The loop itself, the effects, tasks, subscriptions and every thread and lock
-in the process are **jaal**, which agentty reaches only through maya:
-agentty → maya → jaal, strictly. agentty orchestrates; no other submodule
+in the process are **jaal**, which xibe reaches only through maya:
+xibe → maya → jaal, strictly. xibe orchestrates; no other submodule
 runs anything of its own. See [LAYERING.md](LAYERING.md), and for the
 protocol libraries (mcp-cpp, acp-cpp, rag-cpp) the binding rules in
 [PROTOCOL_LIBRARIES.md](PROTOCOL_LIBRARIES.md).
 
 The four maya `Program` hooks are bound in
-`include/agentty/runtime/app/program.hpp`:
+`include/xibe/runtime/app/program.hpp`:
 
 | Hook           | Meaning                                         |
 |----------------|-------------------------------------------------|
@@ -46,13 +46,13 @@ The four maya `Program` hooks are bound in
 
 `main.cpp` is wiring only: parse argv, resolve credentials, construct the
 concrete `AnthropicProvider` + `FsStore`, install them behind the `Deps` seam,
-then hand `AgenttyApp` to `maya::run`.
+then hand `XibeApp` to `maya::run`.
 
 ---
 
 ## 2. Directory layout
 
-`include/agentty/` and `src/` mirror each other by domain. Headers carry the
+`include/xibe/` and `src/` mirror each other by domain. Headers carry the
 types and inline logic; `src/` carries the heavier implementations.
 
 - **`domain/`** — pure data, no I/O. `session`, `conversation`, `catalog`,
@@ -91,9 +91,9 @@ types and inline logic; `src/` carries the heavier implementations.
 
 ## 3. Seams: how concrete types stay hidden
 
-`AgenttyApp` must not be templated on the Provider and Store types — that would
+`XibeApp` must not be templated on the Provider and Store types — that would
 force every translation unit to know the concrete types and rebuild when they
-change. Instead, `include/agentty/runtime/app/deps.hpp` defines a small
+change. Instead, `include/xibe/runtime/app/deps.hpp` defines a small
 `Deps` struct of `std::function`s:
 
 - **Provider seam** — `stream(Request, EventSink)`.
@@ -155,7 +155,7 @@ A naive design inlines every leaf event in one giant variant. That pins
 `sizeof(Msg)` to the heaviest leaf, instantiates an N-wide `std::visit`
 dispatch table, and forces the whole reducer TU to rebuild on any leaf change.
 
-agentty instead groups leaves into ~15 **domain sub-variants** in `msg.hpp`
+xibe instead groups leaves into ~15 **domain sub-variants** in `msg.hpp`
 (`ComposerMsg`, `StreamMsg`, `ToolMsg`, `ModelPickerMsg`, `ThreadListMsg`,
 `CommandPaletteMsg`, `MentionPaletteMsg`, `SymbolPaletteMsg`, `TodoMsg`,
 `LoginMsg`, `DiffReviewMsg`, `CheckpointMsg`, `MetaMsg`). The top-level reducer in
@@ -180,7 +180,7 @@ unambiguous.
 
 ## 5. Tools: typed bundles behind a JSON edge
 
-The `Tool` concept (`include/agentty/tool/tool.hpp`) requires a static bundle
+The `Tool` concept (`include/xibe/tool/tool.hpp`) requires a static bundle
 of identity + schema + effects + behavior:
 
 ```cpp
@@ -416,12 +416,12 @@ sees no behavior change.
 
 ## 9. Safety boundaries
 
-- **Two roots: access boundary vs active project.** agentty keeps these
+- **Two roots: access boundary vs active project.** xibe keeps these
   distinct. The **access boundary** (`util::workspace_root()`) is the security
   gate: filesystem tools refuse any path outside it. It defaults to the launch
   directory and is *widenable* — `--workspace DIR` moves it, and `--workspace /`
   opts out entirely (whole-disk power). The **active project**
-  (`util::project_root()`) is the process cwd (agentty never `chdir`s away from
+  (`util::project_root()`) is the process cwd (xibe never `chdir`s away from
   the launch dir) *clamped inside the boundary*. Relative tool paths and
   repo/project-scoped defaults resolve against the **project**, not the
   boundary, so under `--workspace /` a model's `read src/foo.cpp` still lands in
@@ -453,7 +453,7 @@ sees no behavior change.
 
 ## 10. Rendering performance
 
-Idle agentty costs zero CPU: `fps = 0` means maya only renders on a `Msg`,
+Idle xibe costs zero CPU: `fps = 0` means maya only renders on a `Msg`,
 input, or timer tick. Two host-side optimizations keep it cheap under load:
 
 - **`visual_hash`** mixes only the axes that change what's on screen. When the
@@ -473,10 +473,10 @@ input, or timer tick. Two host-side optimizations keep it cheap under load:
 ## 11. Build notes
 
 - Requires GCC 14+ / Clang 18+ / MSVC 14.40+ and CMake 3.28+ (C++26).
-- `-DAGENTTY_STANDALONE=ON` statically links OpenSSL + nghttp2 + libstdc++ +
+- `-DXIBE_STANDALONE=ON` statically links OpenSSL + nghttp2 + libstdc++ +
   libgcc when their `.a` archives are present; libc stays dynamic. A musl
-  toolchain with `-DAGENTTY_FULLY_STATIC=ON` yields a 100% static binary.
-- `-DAGENTTY_USE_MIMALLOC=ON` (default) routes `malloc`/`free` and global
+  toolchain with `-DXIBE_FULLY_STATIC=ON` yields a 100% static binary.
+- `-DXIBE_USE_MIMALLOC=ON` (default) routes `malloc`/`free` and global
   `new`/`delete` through **mimalloc**. CMake `FetchContent` follows upstream
   `main` and checks for updates on every configure; no mimalloc source or
   submodule is stored in this repository. mimalloc is compiled as a static C
@@ -484,7 +484,7 @@ input, or timer tick. Two host-side optimizations keep it cheap under load:
   `release_to_kernel()` calls `mi_collect(true)` at coarse memory-release
   boundaries.
 - **Submodules don't move on their own.** Auto-pull is OFF by default
-  (`AGENTTY_AUTO_PULL_SUBMODULES`), because fetching during a normal build
+  (`XIBE_AUTO_PULL_SUBMODULES`), because fetching during a normal build
   perturbs header mtimes and needlessly rebuilds the ~64 TUs that include
   them. Sync on demand with `cmake --build build --target submodules_sync`
   (or `./resync.sh`). The pull refuses to touch a submodule that has unstaged
@@ -492,13 +492,13 @@ input, or timer tick. Two host-side optimizations keep it cheap under load:
   `merge --ff-only`, so it never discards local work.
 - **Missing submodules are fetched, never moved.** In a git checkout,
   configure runs `git submodule update --init --recursive` for any submodule
-  that isn't checked out yet (`AGENTTY_AUTO_INIT_SUBMODULES`, default ON). It
+  that isn't checked out yet (`XIBE_AUTO_INIT_SUBMODULES`, default ON). It
   only fills empty submodules at their pinned commits, so it never fights
   the no-auto-pull rule above.
 - **The build is bounded by RAM and serialized per tree.** With Ninja,
-  configure creates the `agentty_compile` / `agentty_link` job pools from
-  cores and usable RAM (override with `AGENTTY_COMPILE_JOBS` /
-  `AGENTTY_LINK_JOBS`). Submodules are added after this, so they use the same
+  configure creates the `xibe_compile` / `xibe_link` job pools from
+  cores and usable RAM (override with `XIBE_COMPILE_JOBS` /
+  `XIBE_LINK_JOBS`). Submodules are added after this, so they use the same
   pools. `scripts/build.sh` (default `-j12`) holds an exclusive lock on the
   build tree and recompacts ninja logs that an interrupted build tore. See
   [Building](website/building.md#parallelism-and-the-build-lock).

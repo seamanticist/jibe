@@ -1,15 +1,15 @@
-// util/storage_lock.cpp — the "agentty is running" lock. See the header.
+// util/storage_lock.cpp — the "xibe is running" lock. See the header.
 
-#include "agentty/util/storage_lock.hpp"
+#include "xibe/util/storage_lock.hpp"
 
-#include "agentty/util/user_root.hpp"
+#include "xibe/util/user_root.hpp"
 
-namespace agentty::util {
+namespace xibe::util {
 
 namespace {
 std::string target() {
     const auto r = user_root();
-    return r.empty() ? std::string{} : (r / "agentty.running").string();
+    return r.empty() ? std::string{} : (r / "xibe.running").string();
 }
 }  // namespace
 
@@ -29,4 +29,4 @@ std::optional<maya::platform::native_file_lock> try_store_exclusive() {
     return std::move(**got);
 }
 
-}  // namespace agentty::util
+}  // namespace xibe::util

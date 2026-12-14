@@ -21,17 +21,17 @@
 
 #include <nlohmann/json.hpp>
 
-#include "agentty/domain/conversation.hpp"
-#include "agentty/provider/anthropic/transport.hpp"
-#include "agentty/provider/wire.hpp"
+#include "xibe/domain/conversation.hpp"
+#include "xibe/provider/anthropic/transport.hpp"
+#include "xibe/provider/wire.hpp"
 
-using agentty::Message;
-using agentty::Role;
-using agentty::Thread;
-using agentty::ThreadId;
-using agentty::ToolCallId;
-using agentty::ToolName;
-using agentty::ToolUse;
+using xibe::Message;
+using xibe::Role;
+using xibe::Thread;
+using xibe::ThreadId;
+using xibe::ToolCallId;
+using xibe::ToolName;
+using xibe::ToolUse;
 
 namespace {
 
@@ -111,7 +111,7 @@ std::uint64_t fnv1a(const std::string& s) {
 } // namespace
 
 TEST_CASE("wire_golden") {
-    namespace ap = agentty::provider::anthropic;
+    namespace ap = xibe::provider::anthropic;
 
     const std::string wire = ap::messages_json_string(golden_thread(),
                                                       /*include_thinking=*/false);
@@ -170,7 +170,7 @@ TEST_CASE("wire_golden") {
 // end of a string. Drive the REAL encoder with those bytes and require the
 // result to parse back to exactly what went in.
 TEST_CASE("wire escaping: hostile bytes round-trip through the encoder") {
-    namespace ap = agentty::provider::anthropic;
+    namespace ap = xibe::provider::anthropic;
 
     std::vector<std::string> payloads = {
         "plain", "\"quoted\"", "trailing backslash \\",
@@ -200,7 +200,7 @@ TEST_CASE("wire escaping: hostile bytes round-trip through the encoder") {
         }
         // scrub_utf8 may legitimately repair invalid UTF-8 on the way out,
         // so compare against the scrubbed form rather than the raw input.
-        const std::string want = agentty::provider::wire::scrub_utf8(p);
+        const std::string want = xibe::provider::wire::scrub_utf8(p);
         // A payload that scrubs away to nothing emits no content block at
         // all (an empty message is dropped upstream) — nothing to compare.
         if (want.empty() || j.empty() || j.at(0).at("content").empty()) {
@@ -224,7 +224,7 @@ TEST_CASE("wire escaping: hostile bytes round-trip through the encoder") {
 // rewrite of a sent result re-bills everything after it -- except at the rare
 // settle points, which must still reclaim what fading and collapsing used to.
 TEST_CASE("wire: sent history is append-only between settles") {
-    namespace ap = agentty::provider::anthropic;
+    namespace ap = xibe::provider::anthropic;
     auto done = [](std::string id, const char* name, nlohmann::json args, std::string out) {
         ToolUse tc; tc.id = ToolCallId{std::move(id)}; tc.name = ToolName{name};
         tc.args = std::move(args); tc.status = ToolUse::Done{{}, {}, std::move(out)};

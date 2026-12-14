@@ -5,7 +5,7 @@
 - **Always build through `scripts/build.sh`, at `-j12`** (the script's default):
   ```sh
   scripts/build.sh                          # debug preset (tests on), all targets
-  scripts/build.sh -- --target agentty      # just the binary (fastest loop)
+  scripts/build.sh -- --target xibe      # just the binary (fastest loop)
   scripts/build.sh --preset release         # reconfigure the tree as release
   ```
 - Several sessions often share `build/`. The script holds an exclusive lock on
@@ -19,8 +19,8 @@
 - Full builds take several minutes. Run them as a background process and poll,
   rather than in a blocking command with a short timeout.
 - Configure fetches missing submodules itself. Parallelism is also capped by
-  RAM-sized Ninja pools (`AGENTTY_COMPILE_JOBS` / `AGENTTY_LINK_JOBS`). On a
-  12-thread / 32 GB box, configure with `-DAGENTTY_COMPILE_JOBS=12` so the pool
+  RAM-sized Ninja pools (`XIBE_COMPILE_JOBS` / `XIBE_LINK_JOBS`). On a
+  12-thread / 32 GB box, configure with `-DXIBE_COMPILE_JOBS=12` so the pool
   matches `-j12`.
 
 ## Tests
@@ -29,31 +29,31 @@
 - `ctest -L toolchain` runs every test of the wire tools (prompt vs tool list,
   planner, tool_search, schemas). Its per-file entries are also labelled
   `rerun`; a full run passes `-LE rerun` so each failure is reported once.
-- Standalone suites (MCP, logx, PTY, …) live in `agentty_standalone_tests`. Build
-  that target first (`scripts/build.sh -- --target agentty_standalone_tests`),
+- Standalone suites (MCP, logx, PTY, …) live in `xibe_standalone_tests`. Build
+  that target first (`scripts/build.sh -- --target xibe_standalone_tests`),
   otherwise ctest reports them as *Not Run*. A few `race` tests are their own
   targets, e.g. `mcp_connection_race_test`.
 
 Details: [docs/website/building.md](docs/website/building.md).
 
-## UI lives in maya, never in agentty
+## UI lives in maya, never in xibe
 
-- agentty only fills widget Configs from the Model. Every pixel is drawn by a
-  maya widget in `third_party/maya/include/maya/widget/agentty/`. No
+- xibe only fills widget Configs from the Model. Every pixel is drawn by a
+  maya widget in `third_party/maya/include/maya/widget/xibe/`. No
   `Element{}`, `dsl::`, `text(`/`h(`/`v(`, `| border(` pipes or
-  `using namespace maya` anywhere under `src/` or `include/agentty/`, and
+  `using namespace maya` anywhere under `src/` or `include/xibe/`, and
   no raw `\x1b[` escapes, hand-built `StyledRun`s, or `printf` that pads
   columns or draws marks (✓ ✗ ━ ─).
 - Need something drawn that no widget offers? Add or extend the widget in
   maya; panel rows are `maya::Line`s, CLI output is `maya::report`
   (`Table`, `check`, `print`), the Ctrl+G runner's tty bytes are
   `maya::RunTranscript`.
-- agentty never picks a colour, weight or glyph: it names a role from
+- xibe never picks a colour, weight or glyph: it names a role from
   `maya::look` (`ui::ink`, `ui::tone`, `ui::mark`, or the `ui::` aliases)
   and passes facts (a tool's category, a model's family). So the WHOLE look
-  changes by editing `third_party/maya/.../widget/agentty/` alone. See
+  changes by editing `third_party/maya/.../widget/xibe/` alone. See
   [docs/LOOK.md](docs/LOOK.md).
-- `ctest -R no_ui_in_agentty` enforces it (no allowlist), and
+- `ctest -R no_ui_in_xibe` enforces it (no allowlist), and
   `ctest -R ui_snapshots` pins every screen byte-for-byte; update the
   snapshots with `tests/ui_snapshots.sh build/tool_gallery --update` only
   when a look changes on purpose. Details: [docs/UI.md](docs/UI.md).
@@ -65,7 +65,7 @@ runs on the agent's critical path. The rules below come from bugs that made
 edit 20x and shell 2x slower than they had to be, with every test green.
 
 - **Measure, don't guess.** `python3 scripts/tool_latency.py <bin>` times the
-  real tools through `agentty mcp-serve`; profile with `perf record
+  real tools through `xibe mcp-serve`; profile with `perf record
   --call-graph dwarf` wrapping that process, on a RelWithDebInfo build (debug
   numbers mislead). `third_party/mcp-cpp/tests/edit_stress --bench` times
   edit on 1 MiB files.

@@ -24,8 +24,8 @@
 // typed text lives only in the Secret row until the field is left, and in the
 // task that stores it.
 
-#include "agentty/runtime/app/update/internal.hpp"
-#include "agentty/runtime/app/update.hpp"
+#include "xibe/runtime/app/update/internal.hpp"
+#include "xibe/runtime/app/update.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -40,12 +40,12 @@
 
 #include <mcp/tools/web_search.hpp>
 
-#include "agentty/runtime/panel/web_search_form.hpp"
-#include "agentty/tool/web_search_secret.hpp"
+#include "xibe/runtime/panel/web_search_form.hpp"
+#include "xibe/tool/web_search_secret.hpp"
 
-namespace pn = agentty::ui::panel;
+namespace pn = xibe::ui::panel;
 
-namespace agentty::app::detail {
+namespace xibe::app::detail {
 
 using maya::overload;
 
@@ -313,4 +313,4 @@ Cmd web_search_update(Model& m, msg::WebSearchMsg wm) {
     }, wm);
 }
 
-} // namespace agentty::app::detail
+} // namespace xibe::app::detail

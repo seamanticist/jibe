@@ -1,12 +1,12 @@
 # Windows installer (MSI) — build & code-signing
 
-`agentty.wxs` is a [WiX v4](https://wixtoolset.org/) source that produces a
-proper Windows installer (`agentty-windows-x86_64.msi`) which:
+`xibe.wxs` is a [WiX v4](https://wixtoolset.org/) source that produces a
+proper Windows installer (`xibe-windows-x86_64.msi`) which:
 
 - installs **per-user, with no admin rights / UAC prompt** — a double-click
   just works
-- installs `agentty.exe` to `%LocalAppData%\Programs\agentty\`
-- adds that folder to the **user PATH** (so `agentty` works in any shell)
+- installs `xibe.exe` to `%LocalAppData%\Programs\xibe\`
+- adds that folder to the **user PATH** (so `xibe` works in any shell)
 - creates a **Start Menu** shortcut
 - registers a normal **Add/Remove Programs** entry with a working uninstall
 - carries a fixed `UpgradeCode`, so installing a newer MSI cleanly replaces the old
@@ -18,10 +18,10 @@ release — see the `build-windows` job in `.github/workflows/release.yml`.
 
 ```powershell
 dotnet tool install --global wix
-.\packaging\windows\build-msi.ps1 -Version 0.1.0 -Exe agentty-windows-x86_64.exe -Arch x64
+.\packaging\windows\build-msi.ps1 -Version 0.1.0 -Exe xibe-windows-x86_64.exe -Arch x64
 ```
 
-That emits `agentty-windows-x86_64.msi` (unsigned). Add `-Sign` to sign it (see below).
+That emits `xibe-windows-x86_64.msi` (unsigned). Add `-Sign` to sign it (see below).
 
 ## Code signing — getting rid of the SmartScreen warning
 
@@ -35,7 +35,7 @@ SmartScreen warning at all** — the manager is trusted, not your binary. For a
 CLI this is what most users prefer:
 
 ```powershell
-winget install agentty        # or: scoop install agentty
+winget install xibe        # or: scoop install xibe
 ```
 
 The winget manifest lives in `packaging/winget/`; the `publish-winget` job in
@@ -80,7 +80,7 @@ warning.
 
 | File | Purpose |
 |------|---------|
-| `agentty.wxs` | WiX v4 installer definition |
-| `agentty.ico` | Multi-resolution app icon (16–256px) |
+| `xibe.wxs` | WiX v4 installer definition |
+| `xibe.ico` | Multi-resolution app icon (16–256px) |
 | `build-msi.ps1` | Builds + optionally signs the MSI |
 | `license.rtf` | Generated from `LICENSE` for the installer UI (gitignored) |

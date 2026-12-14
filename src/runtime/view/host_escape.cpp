@@ -1,24 +1,24 @@
-// agentty::ui::host — cooperating-host integration escapes. See the header.
+// xibe::ui::host — cooperating-host integration escapes. See the header.
 //
 // Deliberately nlohmann-FREE: this is a tiny leaf TU on the reducer's path,
 // and pulling <nlohmann/json.hpp> in just to serialize a 3-field object would
 // cost far more compile time than it's worth. The payload is small and fully
 // under our control, so we emit the JSON with a minimal, correct string
 // escaper instead.
-#include "agentty/runtime/view/host_escape.hpp"
+#include "xibe/runtime/view/host_escape.hpp"
 
 #include <cstdio>
 #include <cstdlib>
 
-namespace agentty::ui::host {
+namespace xibe::ui::host {
 
 namespace {
 
-// AGENTTY_HOST is the explicit first-class signal (an editor launching
-// agentty sets AGENTTY_HOST=emacs); INSIDE_EMACS is Emacs's own marker and
+// XIBE_HOST is the explicit first-class signal (an editor launching
+// xibe sets XIBE_HOST=emacs); INSIDE_EMACS is Emacs's own marker and
 // only its "vterm" frontend can run our OSC hooks.
 bool detect_integration_impl() {
-    if (const char* h = std::getenv("AGENTTY_HOST"); h && *h) {   // launch-env: read once by read_launch_env
+    if (const char* h = std::getenv("XIBE_HOST"); h && *h) {   // launch-env: read once by read_launch_env
         std::string_view v{h};
         if (v == "emacs" || v == "vterm") return true;
     }
@@ -64,11 +64,11 @@ file_event_osc(std::string_view kind, std::string_view path,
                std::optional<int> line) {
     if (path.empty()) return std::nullopt;
 
-    // OSC 5379 ; agentty ; {"event":"file","kind":..,"path":..,"line":N}
+    // OSC 5379 ; xibe ; {"event":"file","kind":..,"path":..,"line":N}
     // We return only the OSC PAYLOAD (everything after "ESC ] <code> ;"); the
     // caller hands 5379 + this to maya's cmd::emit_osc, which prepends the
     // "ESC ] 5379 ;" and appends the ST terminator.
-    std::string out = "agentty;{\"event\":\"file\",\"kind\":\"";
+    std::string out = "xibe;{\"event\":\"file\",\"kind\":\"";
     append_json_escaped(out, kind);
     out += "\",\"path\":\"";
     append_json_escaped(out, path);
@@ -83,4 +83,4 @@ file_event_osc(std::string_view kind, std::string_view path,
     return out;
 }
 
-} // namespace agentty::ui::host
+} // namespace xibe::ui::host

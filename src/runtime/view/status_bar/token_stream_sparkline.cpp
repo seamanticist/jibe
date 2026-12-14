@@ -1,13 +1,13 @@
-#include "agentty/runtime/view/status_bar/token_stream_sparkline.hpp"
+#include "xibe/runtime/view/status_bar/token_stream_sparkline.hpp"
 #include <maya/core/anim_clock.hpp>   // anim_now: the frame clock
 
 #include <algorithm>
 #include <chrono>
 #include <vector>
 
-#include "agentty/runtime/view/palette.hpp"
+#include "xibe/runtime/view/palette.hpp"
 
-namespace agentty::ui {
+namespace xibe::ui {
 
 namespace {
 
@@ -71,4 +71,4 @@ maya::TokenStreamSparkline::Config token_stream_sparkline_config(const Model& m)
     return cfg;
 }
 
-} // namespace agentty::ui
+} // namespace xibe::ui

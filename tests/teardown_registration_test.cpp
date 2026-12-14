@@ -23,10 +23,10 @@
 // without registering shows up here rather than as a hang at exit six
 // months later.
 
-#include "agentty/util/teardown.hpp"
+#include "xibe/util/teardown.hpp"
 #include "agtest_cap.hpp"
-#include "agentty/util/modelsdev.hpp"
-#include "agentty/io/blob_gc.hpp"
+#include "xibe/util/modelsdev.hpp"
+#include "xibe/io/blob_gc.hpp"
 
 #include <cstdio>
 
@@ -40,19 +40,19 @@ void expect(bool ok, const char* what) {
 
 int teardown_registration_test_main() {
     std::printf("=== teardown_registration_test ===\n");
-    namespace td = agentty::util::teardown;
+    namespace td = xibe::util::teardown;
 
     // Baseline: nothing registered by merely linking.
     const std::size_t base = td::pending();
 
     // Each of these spawns a background thread. Each must register its own
     // join as a side effect of starting -- that is the property under test.
-    agentty::modelsdev::start_background_refresh(/*no_net=*/true);
+    xibe::modelsdev::start_background_refresh(/*no_net=*/true);
     const std::size_t after_modelsdev = td::pending();
     expect(after_modelsdev > base,
            "modelsdev.start_background_refresh registers its join");
 
-    agentty::blobs::start_background_gc();
+    xibe::blobs::start_background_gc();
     const std::size_t after_blobgc = td::pending();
     expect(after_blobgc > after_modelsdev,
            "blobs.start_background_gc registers its join");
@@ -77,8 +77,8 @@ int teardown_registration_test_main() {
     // Starting twice must not register twice: the registry is a list, and a
     // subsystem that re-registers on every call would grow it without bound
     // (and join itself N times at exit).
-    agentty::modelsdev::start_background_refresh(true);
-    agentty::blobs::start_background_gc();
+    xibe::modelsdev::start_background_refresh(true);
+    xibe::blobs::start_background_gc();
     expect(td::pending() == after_blobgc,
            "re-starting a subsystem does not re-register");
 

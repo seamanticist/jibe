@@ -1,4 +1,4 @@
-#include "agentty/tool/util/utf8.hpp"
+#include "xibe/tool/util/utf8.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -13,7 +13,7 @@
 #  include <windows.h>
 #endif
 
-namespace agentty::tools::util {
+namespace xibe::tools::util {
 
 bool is_valid_utf8(std::string_view s) noexcept {
     size_t i = 0;
@@ -205,4 +205,4 @@ std::string strip_terminal_controls(std::string_view in) {
     return out;
 }
 
-} // namespace agentty::tools::util
+} // namespace xibe::tools::util

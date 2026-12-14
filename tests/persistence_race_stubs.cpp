@@ -14,7 +14,7 @@
 // CI race lane lives, every one of those is compiled instrumented.
 //
 // The alternative to these stubs is what CI did before: build the whole
-// 375-TU agentty_standalone_tests under TSan to run this one test.
+// 375-TU xibe_standalone_tests under TSan to run this one test.
 //
 // SAFETY. Each stub stands in for a function the test provably never
 // reaches, and each aborts rather than returning a fake value -- so if a
@@ -23,7 +23,7 @@
 // lie. That is the property that makes stubbing honest here: the stubs
 // cannot silently change what the test measures.
 
-#include "agentty/auth/keys.hpp"
+#include "xibe/auth/keys.hpp"
 
 #include <cstdio>
 #include <cstdlib>
@@ -35,13 +35,13 @@ namespace {
         "it out because the THREAD save path is not supposed to reach the "
         "settings/vault half of persistence.cpp.\n"
         "Either the test grew a settings dependency (then link the real "
-        "vault sources in cmake/AgenttyTests.cmake), or persistence.cpp's "
+        "vault sources in cmake/XibeTests.cmake), or persistence.cpp's "
         "thread path grew one (then that is the bug).\n", who);
     std::abort();
 }
 }  // namespace
 
-namespace agentty::auth::keys {
+namespace xibe::auth::keys {
 
 KeyMap load() { unreachable("auth::keys::load"); }
 bool save(const KeyMap&) { unreachable("auth::keys::save"); }
@@ -49,7 +49,7 @@ std::optional<KeyMap> save_merged(const KeyMap&, const KeyMap&) {
     unreachable("auth::keys::save_merged");
 }
 
-}  // namespace agentty::auth::keys
+}  // namespace xibe::auth::keys
 
 // persistence_race_test.cpp is ALSO a member of the standalone fold, and
 // the fold renames each member's main() to <name>_main via a source

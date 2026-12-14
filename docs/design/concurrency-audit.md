@@ -1,4 +1,4 @@
-# concurrency audit: agentty → maya → jaal
+# concurrency audit: xibe → maya → jaal
 
 Written from the code. Each item names where to look.
 

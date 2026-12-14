@@ -26,13 +26,13 @@
 
 #include "agtest.hpp"
 
-#include "agentty/runtime/app/deps.hpp"
-#include "agentty/runtime/app/update.hpp"
-#include "agentty/runtime/app/update/internal.hpp"
-#include "agentty/runtime/model.hpp"
-#include "agentty/runtime/msg.hpp"
+#include "xibe/runtime/app/deps.hpp"
+#include "xibe/runtime/app/update.hpp"
+#include "xibe/runtime/app/update/internal.hpp"
+#include "xibe/runtime/model.hpp"
+#include "xibe/runtime/msg.hpp"
 
-using namespace agentty;
+using namespace xibe;
 using std::chrono::steady_clock;
 using std::chrono::seconds;
 
@@ -112,7 +112,7 @@ bool tool_failed(const Model& m) {
 
 Model tick(Model m) {
     m.now = kNow;   // the fold's time
-    auto [next, _] = ::agentty::app::detail::step(::agentty::app::detail::meta_update, std::move(m), msg::MetaMsg{Tick{}});
+    auto [next, _] = ::xibe::app::detail::step(::xibe::app::detail::meta_update, std::move(m), msg::MetaMsg{Tick{}});
     return std::move(next);
 }
 

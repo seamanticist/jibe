@@ -3,7 +3,7 @@
 // `<abs path>\t<symbol>`; the symbol is known to appear in the file. Reports
 // how many resolve, and prints the misses. Also pass --verbose to show the
 // first line of each resolved span (sanity: it should be the definition).
-//   agentty_standalone_tests symbol_read_corpus <corpus.tsv> [--verbose]
+//   xibe_standalone_tests symbol_read_corpus <corpus.tsv> [--verbose]
 
 #include "agtest_cap.hpp"
 #include <cstdio>
@@ -12,18 +12,18 @@
 
 #include <nlohmann/json.hpp>
 
-#include "agentty/tool/mcp_tools_bridge.hpp"
-#include "agentty/tool/registry.hpp"
-#include "agentty/tool/tool.hpp"
-#include "agentty/tool/util/fs_helpers.hpp"
+#include "xibe/tool/mcp_tools_bridge.hpp"
+#include "xibe/tool/registry.hpp"
+#include "xibe/tool/tool.hpp"
+#include "xibe/tool/util/fs_helpers.hpp"
 
 using nlohmann::json;
-using namespace agentty;
+using namespace xibe;
 
 int main(int argc, char** argv) {
     if (argc < 2) { std::printf("usage: symbol_read_corpus <corpus.tsv> [--verbose]\n"); return 2; }
     const bool verbose = argc > 2 && std::string{argv[2]} == "--verbose";
-    tools::util::set_workspace_root(::agentty::IoAccess::grant(), "/");
+    tools::util::set_workspace_root(::xibe::IoAccess::grant(), "/");
     const auto read = tools::find("read");
     if (!read) { std::printf("read tool not registered\n"); return 1; }
     std::ifstream in(argv[1]);
@@ -34,7 +34,7 @@ int main(int argc, char** argv) {
         if (tab == std::string::npos) continue;
         const std::string path = line.substr(0, tab), sym = line.substr(tab + 1);
         ++total;
-        auto r = agentty::tool::DynamicDispatch::execute_with(agtest::cap(), read, read->name.value, json{{"path", path}, {"symbol", sym}}, agentty::tools::CallContext{});
+        auto r = xibe::tool::DynamicDispatch::execute_with(agtest::cap(), read, read->name.value, json{{"path", path}, {"symbol", sym}}, xibe::tools::CallContext{});
         if (r && r->text.find("no definition of") == std::string::npos) {
             ++ok;
             if (verbose) {

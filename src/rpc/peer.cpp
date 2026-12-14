@@ -21,7 +21,7 @@
 // abandoned at shutdown without touching a dead Peer.
 
 #include <maya/core/target.hpp>
-#include "agentty/rpc/peer.hpp"
+#include "xibe/rpc/peer.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -38,8 +38,8 @@
 #include <unistd.h>
 #endif
 
-#include "agentty/util/dbglog.hpp"
-#include "agentty/util/sendable.hpp"   // nlohmann::json
+#include "xibe/util/dbglog.hpp"
+#include "xibe/util/sendable.hpp"   // nlohmann::json
 
 // jsonrpc's values own everything they hold. jaal can't see past private
 // members or std::expected, so they are opted in here.
@@ -49,7 +49,7 @@ MAYA_SENDABLE(jsonrpc::Completed);
 MAYA_SENDABLE(jsonrpc::Effects);
 MAYA_SENDABLE(jsonrpc::Event);
 
-namespace agentty::rpc {
+namespace xibe::rpc {
 
 namespace {
 using namespace std::chrono_literals;
@@ -519,4 +519,4 @@ void Peer::cancel(const maya::unlocked& cap, jsonrpc::RequestId id) {
     core_->perform(cap, core_->step(cap, jsonrpc::Cancel{id}));
 }
 
-}  // namespace agentty::rpc
+}  // namespace xibe::rpc

@@ -1,7 +1,7 @@
-// agentty::provider — ExternalAcpBackend → Provider adapter.
+// xibe::provider — ExternalAcpBackend → Provider adapter.
 // See acp_provider_adapter.hpp.
 
-#include "agentty/provider/acp_provider_adapter.hpp"
+#include "xibe/provider/acp_provider_adapter.hpp"
 
 #include <cstdint>
 #include <memory>
@@ -15,17 +15,17 @@
 #include <acp/acp.hpp>          // acp::InitializeParams, SessionUpdate arms, match
 #include <nlohmann/json.hpp>
 
-#include "agentty/io/http.hpp"                       // http::CancelToken
-#include "agentty/mcp/client.hpp"                    // configured MCP delegation
-#include "agentty/provider/acp_agents.hpp"           // resolve_acp_agent
-#include "agentty/provider/acp_backend.hpp"          // TurnSink, TurnResult
-#include "agentty/provider/external_acp_backend.hpp" // ExternalAcpBackend, spawn_acp_agent
-#include "agentty/provider/stream_epilogue.hpp"        // StreamResult
-#include "agentty/runtime/msg.hpp"                   // Stream* Msgs
-#include "agentty/tool/util/fs_helpers.hpp"          // workspace_root (for cwd)
-#include "agentty/util/logx.hpp"
+#include "xibe/io/http.hpp"                       // http::CancelToken
+#include "xibe/mcp/client.hpp"                    // configured MCP delegation
+#include "xibe/provider/acp_agents.hpp"           // resolve_acp_agent
+#include "xibe/provider/acp_backend.hpp"          // TurnSink, TurnResult
+#include "xibe/provider/external_acp_backend.hpp" // ExternalAcpBackend, spawn_acp_agent
+#include "xibe/provider/stream_epilogue.hpp"        // StreamResult
+#include "xibe/runtime/msg.hpp"                   // Stream* Msgs
+#include "xibe/tool/util/fs_helpers.hpp"          // workspace_root (for cwd)
+#include "xibe/util/logx.hpp"
 
-namespace agentty::provider {
+namespace xibe::provider {
 
 // One spawned agent + the backend that drives it. Cached per agent id: the
 // subprocess is long-lived, its ACP session reused across requests.
@@ -41,13 +41,13 @@ struct LiveAgent {
     ~LiveAgent() { agent.reset(); }
 };
 
-} // namespace agentty::provider
+} // namespace xibe::provider
 // Both members are set by acquire() before the map is published and never
 // reassigned; what readers call on them is the backend's prompt() (one round
 // at a time, guarded inside) and the peer (Sync). Joins on destroy (the peer).
-MAYA_SYNC(agentty::provider::LiveAgent);
-MAYA_JOINS_ON_DESTROY(agentty::provider::LiveAgent);
-namespace agentty::provider {
+MAYA_SYNC(xibe::provider::LiveAgent);
+MAYA_JOINS_ON_DESTROY(xibe::provider::LiveAgent);
+namespace xibe::provider {
 namespace {
 
 namespace a = acp;
@@ -137,7 +137,7 @@ std::shared_ptr<LiveAgent> acquire(const maya::unlocked& cap, const std::string&
     auto spec = resolve_acp_agent(agent_id);
     if (!spec) {
         err = "unknown ACP agent '" + agent_id +
-              "' (no built-in default and no .agentty/acp-agents.json entry)";
+              "' (no built-in default and no .xibe/acp-agents.json entry)";
         return nullptr;
     }
 
@@ -485,4 +485,4 @@ std::optional<std::string> set_acp_agent_model(const maya::unlocked& cap,
     return live->backend->set_config_option(cap, opt ? opt->id : std::string{"model"}, model);
 }
 
-} // namespace agentty::provider
+} // namespace xibe::provider

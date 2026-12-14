@@ -1,9 +1,9 @@
 // plugin_form.cpp — the plugin editor's row model. See header for the
 // kind-first add contract. Pure projection: inputs → rows, no IO.
 
-#include "agentty/runtime/panel/plugin_form.hpp"
+#include "xibe/runtime/panel/plugin_form.hpp"
 
-namespace agentty::plugin_form {
+namespace xibe::plugin_form {
 
 namespace {
 
@@ -92,7 +92,7 @@ form::Form build_form(const PluginFormInputs& in) {
                    "comma-separated tool names the proxy advertises");
         }
         b.toggle(kAdvertise, "Advertise on the wire", in.advertise,
-                 "off = proxy owns the schema (usual); on = agentty "
+                 "off = proxy owns the schema (usual); on = xibe "
                  "advertises it too");
     } else {   // http / sse
         b.text(kUrl, "URL", in.url,
@@ -102,7 +102,7 @@ form::Form build_form(const PluginFormInputs& in) {
     // ── Scope + provenance ─────────────────────────────────────────
     if (add) {
         b.toggle(kScopeProject, "Project-scoped", in.project,
-                 "write to ./.agentty/mcp.json instead of your user config");
+                 "write to ./.xibe/mcp.json instead of your user config");
     } else {
         b.header("Where it lives");
         b.text("scope_ro", "Scope", in.scope_label, {});
@@ -146,4 +146,4 @@ form::Form build_form(const PluginFormInputs& in) {
     return b.build();
 }
 
-} // namespace agentty::plugin_form
+} // namespace xibe::plugin_form

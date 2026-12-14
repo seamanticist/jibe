@@ -27,7 +27,7 @@
 // mechanism does not exist on this platform.
 #if MAYA_OS_LINUX
 
-#include "agentty/tool/util/sandbox_broker.hpp"
+#include "xibe/tool/util/sandbox_broker.hpp"
 
 #include <sys/ptrace.h>
 #include <sys/syscall.h>
@@ -38,7 +38,7 @@
 #include <thread>
 #include <vector>
 
-namespace br = agentty::tools::util::sandbox::broker;
+namespace br = xibe::tools::util::sandbox::broker;
 
 namespace {
 

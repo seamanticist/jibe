@@ -23,13 +23,13 @@
 
 #include "agtest.hpp"
 
-#include "agentty/provider/registry.hpp"
+#include "xibe/provider/registry.hpp"
 
 #include <string>
 #include <string_view>
 
 TEST_CASE("login routing: only ChatGPT uses the Codex flow") {
-    namespace pr = agentty::provider;
+    namespace pr = xibe::provider;
 
     // The three OAuth providers, and what each must do.
     const auto* chatgpt = pr::preset_for("chatgpt");
@@ -64,7 +64,7 @@ TEST_CASE("login routing: the two flags cannot both claim a provider") {
     // codex_login() and device_login are mutually exclusive by construction;
     // what this pins is that every OAuth-native row resolves to exactly one
     // launcher, so none can fall through to the wrong panel (or to none).
-    namespace pr = agentty::provider;
+    namespace pr = xibe::provider;
 
     int native = 0, codex = 0;
     for (const auto& p : pr::providers()) {

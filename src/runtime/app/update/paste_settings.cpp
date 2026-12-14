@@ -5,8 +5,8 @@
 // Telling the clipboard reader is publish_derived's job (PublishPasteConfig),
 // the same way Web Search's policy reaches the tool layer.
 
-#include "agentty/runtime/app/update/internal.hpp"
-#include "agentty/runtime/app/update.hpp"
+#include "xibe/runtime/app/update/internal.hpp"
+#include "xibe/runtime/app/update.hpp"
 
 #include <string>
 #include <utility>
@@ -14,18 +14,18 @@
 
 #include <maya/core/overload.hpp>
 
-#include "agentty/runtime/settings_registry.hpp"
+#include "xibe/runtime/settings_registry.hpp"
 
-namespace pn  = agentty::ui::panel;
-namespace reg = agentty::settings::registry;
+namespace pn  = xibe::ui::panel;
+namespace reg = xibe::settings::registry;
 
-namespace agentty::app::detail {
+namespace xibe::app::detail {
 
 using maya::overload;
 
 form::Form paste_settings_form(const paste_cfg::Config& c, const reg::EnvSnapshot& env) {
     form::Builder b{" Paste "};
-    b.subtitle("how Ctrl+V reads the clipboard \xc2\xb7 `agentty paste doctor` shows the route it takes");
+    b.subtitle("how Ctrl+V reads the clipboard \xc2\xb7 `xibe paste doctor` shows the route it takes");
     bool first = true;
     auto last_group = reg::Group::PasteRoutes;
     // Nine rows: show them all rather than hide the advanced ones.
@@ -87,4 +87,4 @@ Cmd paste_settings_update(Model& m, msg::PasteSettingsMsg pm) {
     }, pm);
 }
 
-} // namespace agentty::app::detail
+} // namespace xibe::app::detail

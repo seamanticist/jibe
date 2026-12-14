@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """io_roots: only the files in io_roots.txt may mint an Io.
 
-agentty::Io (include/agentty/util/io.hpp) is the permission to do IO. A
+xibe::Io (include/xibe/util/io.hpp) is the permission to do IO. A
 function that touches the world takes one, and reducers and views never get
 one. That only holds if nobody else can make one, so IoAccess, the one way to
 make one, is allowed only in the files listed in io_roots.txt.

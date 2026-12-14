@@ -1,7 +1,7 @@
 # Discovery / distribution submissions
 
-Ready-to-paste text for getting agentty into the directories and lists that
-drive **organic** discovery. Brand search already ranks #1 (`agentty …`); the
+Ready-to-paste text for getting xibe into the directories and lists that
+drive **organic** discovery. Brand search already ranks #1 (`xibe …`); the
 gap is intent search (`claude code alternative …`), which is dominated by
 curated lists and listicles — so the play is to get *into* those lists.
 
@@ -26,20 +26,20 @@ Most awesome lists want a single markdown bullet. Match the surrounding style;
 this is the canonical form:
 
 ```markdown
-- [agentty](https://github.com/agentty-org/agentty) — Native C++26 terminal coding agent and drop-in claude-code alternative. Single static binary, sub-millisecond cold start, sandboxed by default, runs any model (Claude, GPT, Groq, OpenRouter, Ollama), and drives an air-gapped host over SSH. MIT.
+- [xibe](https://github.com/agentty-org/agentty) — Native C++26 terminal coding agent and drop-in claude-code alternative. Single static binary, sub-millisecond cold start, sandboxed by default, runs any model (Claude, GPT, Groq, OpenRouter, Ollama), and drives an air-gapped host over SSH. MIT.
 ```
 
-PR title: `Add agentty (native C++ terminal coding agent)`
+PR title: `Add xibe (native C++ terminal coding agent)`
 PR body:
 
-> agentty is a native C++26 terminal coding agent — a drop-in claude-code
+> xibe is a native C++26 terminal coding agent — a drop-in claude-code
 > alternative that ships as a single static binary (no Node/Python/Electron),
 > cold-starts in under a millisecond, sandboxes every shell call by default,
 > and runs against Claude, OpenAI, Groq, OpenRouter, Together, Cerebras, or a
 > local Ollama model. Also runs inside Zed over ACP and on air-gapped hosts
 > over SSH. MIT-licensed, ~82★ and growing.
 >
-> Repo: https://github.com/agentty-org/agentty · Site: https://agentty.org
+> Repo: https://github.com/agentty-org/agentty · Site: https://xibe.ai
 
 ---
 
@@ -47,22 +47,22 @@ PR body:
 
 Form at https://terminaltrove.com/submit/. Fields:
 
-- **Name:** agentty
+- **Name:** xibe
 - **Category:** AI Coding Agents / TUI
-- **Homepage:** https://agentty.org
+- **Homepage:** https://xibe.ai
 - **Repo:** https://github.com/agentty-org/agentty
 - **Short description:** A blazing-fast native C++26 coding agent in your terminal — a single static binary, sub-ms cold start, sandboxed by default, any model.
-- **Long description:** agentty is a drop-in claude-code alternative written in C++26. One ~13.6 MB static binary with no runtime dependencies (no Node, Python, or Electron). Bring your own model — point it at OpenAI, Groq, OpenRouter, Together, Cerebras, an Anthropic API key, or a local Ollama model, or sign in with your Claude Pro/Max OAuth. Every shell call is sandboxed by default (claybin: landlock + seccomp on Linux, seatbelt on macOS, AppContainer + job objects on Windows). Runs inside Zed over ACP, and can drive an agent on an air-gapped host with a single SSH command. Linux, macOS, Windows, and Termux/Android. MIT.
+- **Long description:** xibe is a drop-in claude-code alternative written in C++26. One ~13.6 MB static binary with no runtime dependencies (no Node, Python, or Electron). Bring your own model — point it at OpenAI, Groq, OpenRouter, Together, Cerebras, an Anthropic API key, or a local Ollama model, or sign in with your Claude Pro/Max OAuth. Every shell call is sandboxed by default (claybin: landlock + seccomp on Linux, seatbelt on macOS, AppContainer + job objects on Windows). Runs inside Zed over ACP, and can drive an agent on an air-gapped host with a single SSH command. Linux, macOS, Windows, and Termux/Android. MIT.
 
 ---
 
 ## 3. AlternativeTo
 
-At https://alternativeto.net, add agentty as an alternative to **Claude Code**,
+At https://alternativeto.net, add xibe as an alternative to **Claude Code**,
 **Aider**, and **GitHub Copilot CLI**.
 
-- **Name:** agentty
-- **URL:** https://agentty.org
+- **Name:** xibe
+- **URL:** https://xibe.ai
 - **Tagline:** Native C++26 terminal coding agent — single static binary, any model, sandboxed by default.
 - **Description:** A drop-in claude-code alternative written in C++26 that ships as a single static binary with millisecond cold start. Model-agnostic (Claude, OpenAI, Groq, OpenRouter, Together, Cerebras, local Ollama), sandboxed by default, runs inside Zed over ACP, and can drive an air-gapped host over SSH. Open source (MIT), Linux/macOS/Windows/Termux.
 - **Tags:** cli, terminal, ai, coding-assistant, open-source, self-hosted
@@ -74,7 +74,7 @@ At https://alternativeto.net, add agentty as an alternative to **Claude Code**,
 
 ## 4. Show HN (when ready for a spike)
 
-- **Title:** `Show HN: agentty – a native C++26 claude-code alternative (single static binary)`
+- **Title:** `Show HN: xibe – a native C++26 claude-code alternative (single static binary)`
 - **URL:** https://github.com/agentty-org/agentty
 - **First comment:** lead with the honest technical hook — why C++ (sub-ms
   start, no Node/GC), the sandbox-by-default design, model-agnostic, ACP-in-Zed,

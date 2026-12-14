@@ -11,14 +11,14 @@
 //      once. So N arrows must land on exactly the same state as N separate
 //      frames would. If they don't, that's the "input race" class: a
 //      coalesced burst that ends somewhere a single-stepped run wouldn't.
-#include "agentty/runtime/model.hpp"
-#include "agentty/runtime/msg.hpp"
-#include "agentty/runtime/app/deps.hpp"
-#include "agentty/runtime/app/update.hpp"
-#include "agentty/runtime/app/update/internal.hpp"
-#include "agentty/runtime/panel/appearance.hpp"
-#include "agentty/runtime/view/view.hpp"
-#include "agentty/runtime/panel/form_keys.hpp"
+#include "xibe/runtime/model.hpp"
+#include "xibe/runtime/msg.hpp"
+#include "xibe/runtime/app/deps.hpp"
+#include "xibe/runtime/app/update.hpp"
+#include "xibe/runtime/app/update/internal.hpp"
+#include "xibe/runtime/panel/appearance.hpp"
+#include "xibe/runtime/view/view.hpp"
+#include "xibe/runtime/panel/form_keys.hpp"
 
 #include <maya/core/render_context.hpp>
 #include <maya/print.hpp>
@@ -28,9 +28,9 @@
 #include <string>
 #include <vector>
 
-using namespace agentty;
+using namespace xibe;
 using clk = std::chrono::steady_clock;
-namespace pn = agentty::ui::panel;
+namespace pn = xibe::ui::panel;
 
 static int g_fail = 0;
 #define CHECK(c, ...) do { if (!(c)) { std::printf("  FAIL: " __VA_ARGS__); \

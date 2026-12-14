@@ -18,15 +18,15 @@
 
 #include "agtest.hpp"
 
-#include "agentty/runtime/app/update.hpp"
-#include "agentty/runtime/panel/settings/items.hpp"
-#include "agentty/mcp/plugin_model.hpp"
+#include "xibe/runtime/app/update.hpp"
+#include "xibe/runtime/panel/settings/items.hpp"
+#include "xibe/mcp/plugin_model.hpp"
 
 #include <string>
 
-namespace pn = agentty::ui::panel;
+namespace pn = xibe::ui::panel;
 
-using namespace agentty;
+using namespace xibe;
 
 
 TEST_CASE("plugins in model") {
@@ -194,7 +194,7 @@ TEST_CASE("plugins in model") {
         proj.name = "repo-tool";
         proj.connected = true;
         proj.origin = mcp::Origin::Project;
-        proj.config_dir = ".agentty";
+        proj.config_dir = ".xibe";
         proj.tools.push_back({"t", "", true, false});
         m.ui.plugins.servers.push_back(std::move(proj));
 
@@ -202,13 +202,13 @@ TEST_CASE("plugins in model") {
         usr.name = "my-tool";
         usr.connected = true;
         usr.origin = mcp::Origin::User;
-        usr.config_dir = "/home/u/.agentty";
+        usr.config_dir = "/home/u/.xibe";
         m.ui.plugins.servers.push_back(std::move(usr));
 
         for (const auto& r : settings::items_for(m, settings::Category::Plugins)) {
             if (r.primary == "repo-tool") {
                 check(r.scope_label == "project", "scope: project row labelled 'project'");
-                check(r.config_dir == ".agentty",
+                check(r.config_dir == ".xibe",
                       "scope: project row carries its config dir (edit routing)");
                 check(r.secondary.find("project") != std::string::npos,
                       "scope: project badge shows in the row text");
@@ -228,7 +228,7 @@ TEST_CASE("plugins in model") {
         untrusted.origin = mcp::Origin::Project;
         untrusted.untrusted = true;
         untrusted.error = "untrusted project config — approve to enable";
-        untrusted.config_dir = ".agentty";
+        untrusted.config_dir = ".xibe";
         u.ui.plugins.servers.push_back(std::move(untrusted));
         for (const auto& r : settings::items_for(u, settings::Category::Plugins)) {
             if (r.primary == "risky") {

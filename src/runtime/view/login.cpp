@@ -18,24 +18,24 @@
 // so long URLs / API key labels reflow rather than truncate. Mirrors
 // the picker chrome (see view/pickers.cpp's wrap_picker).
 
-#include "agentty/runtime/view/login.hpp"
+#include "xibe/runtime/view/login.hpp"
 
 #include <string>
 #include <variant>
 #include <vector>
 
-#include "agentty/domain/ui_live.hpp"   // panel_rows(): Density
-#include "agentty/provider/registry.hpp"
-#include "agentty/provider/selection.hpp"
-#include "agentty/runtime/login.hpp"
-#include "agentty/runtime/view/palette.hpp"
+#include "xibe/domain/ui_live.hpp"   // panel_rows(): Density
+#include "xibe/provider/registry.hpp"
+#include "xibe/provider/selection.hpp"
+#include "xibe/runtime/login.hpp"
+#include "xibe/runtime/view/palette.hpp"
 
-#include <maya/widget/agentty/login_pane.hpp>
-#include "agentty/runtime/view/look.hpp"
+#include <maya/widget/xibe/login_pane.hpp>
+#include "xibe/runtime/view/look.hpp"
 
-namespace agentty::ui {
+namespace xibe::ui {
 
-// `login::` resolves to `agentty::ui::login::` from this scope without an
+// `login::` resolves to `xibe::ui::login::` from this scope without an
 // alias — and MSVC rejects an alias whose name shadows the existing
 // nested namespace, so don't write one.
 
@@ -63,7 +63,7 @@ Blocks picking_blocks(std::string_view provider, bool failed, std::string_view f
     const bool anthropic_only = prow && prow->method_menu;
     Blocks b;
     b.push_back(LP::title(anthropic_only ? "Add a " + std::string{prow->label} + " account"
-                                         : std::string{"Sign in to agentty"}));
+                                         : std::string{"Sign in to xibe"}));
     b.push_back(LP::prose(anthropic_only
         ? "Choose how to authenticate this new Anthropic account."
         : "Bring your own model. Pick how you want to connect — you can "
@@ -123,7 +123,7 @@ LP::Config input_config(std::string title, Blocks prose, maya::PanelControl cont
 }
 
 LP::Config oauth_code(const login::OAuthCode& s) {
-    Blocks prose{LP::prose("  Step 1 \xe2\x80\x94 open this URL and authorize agentty:"),
+    Blocks prose{LP::prose("  Step 1 \xe2\x80\x94 open this URL and authorize xibe:"),
                  LP::gap(), LP::url(s.authorize_url), LP::gap(),
                  LP::prose("  Step 2 \xe2\x80\x94 paste the callback code below:")};
     // The code is a credential in transit: Secret, count-only.
@@ -163,13 +163,13 @@ Blocks chatgpt_waiting(const login::ChatGptWaiting& s) {
             b.push_back(LP::title(s.user_code));
             b.push_back(LP::gap());
             b.push_back(LP::prose("The code expires in 15 minutes. Continue only because you "
-                                  "started this login in agentty."));
+                                  "started this login in xibe."));
         }
     } else {
         b.push_back(LP::title("Waiting for ChatGPT\xE2\x80\xA6"));
         b.push_back(LP::gap());
         b.push_back(LP::prose(
-            "A browser tab has opened at chatgpt.com \xE2\x80\x94 authorize agentty "
+            "A browser tab has opened at chatgpt.com \xE2\x80\x94 authorize xibe "
             "there. The sign-in completes automatically over a local callback "
             "(http://localhost:1455); you don't need to paste anything."));
         b.push_back(LP::gap());
@@ -208,13 +208,13 @@ Blocks device_waiting(const login::DeviceWaiting& s) {
                           "expires in ~15 minutes; no API key is needed."));
     if (s.provider == "copilot") {
         // GitHub labels this consent page "GitHub Copilot Plugin", not
-        // agentty: the token exchange only accepts VS Code's GitHub App id,
+        // xibe: the token exchange only accepts VS Code's GitHub App id,
         // and the model allowlist is keyed to it (docs/design/copilot-provider.md
         // §2). Say so, so nobody aborts thinking they clicked the wrong link.
         b.push_back(LP::gap());
         b.push_back(LP::prose(
             "Note: GitHub will label the app \"GitHub Copilot Plugin\" on "
-            "the consent page. That is expected \xe2\x80\x94 agentty signs "
+            "the consent page. That is expected \xe2\x80\x94 xibe signs "
             "in as VS Code's Copilot client because the API's model "
             "allowlist is keyed to that identity."));
     }
@@ -231,15 +231,15 @@ LP::Config api_key(const login::ApiKeyInput& s) {
     Blocks prose{LP::prose(
         anthropic
             ? "  Paste an sk-ant-\xe2\x80\xa6 key. It's saved encrypted under "
-              "~/.agentty/credentials."
+              "~/.xibe/credentials."
         : optional
             ? "  Paste this host's API key, or leave it empty if the server "
-              "needs none. A key is saved encrypted under ~/.agentty/credentials."
+              "needs none. A key is saved encrypted under ~/.xibe/credentials."
         : custom
             ? "  This host answered 401: it needs an API key. Paste it here; "
-              "it's saved encrypted under ~/.agentty/credentials."
+              "it's saved encrypted under ~/.xibe/credentials."
             : "  Paste your " + s.provider_label + " API key to switch to "
-              "it. It's saved encrypted under ~/.agentty/credentials so you "
+              "it. It's saved encrypted under ~/.xibe/credentials so you "
               "won't be asked again.")};
     // The KEY never reaches the widget — panel::Secret carries a count.
     maya::panel::Secret sec;
@@ -313,11 +313,11 @@ LP::Config account_list(const login::AccountList& s, maya::ScrollState* scroll,
     // Scroll like every list panel: many accounts must window inside the
     // modal, not grow it past the terminal edge.
     cfg.scroll     = scroll;
-    cfg.viewport_h = agentty::ui_prefs::panel_rows();   // Density, like every panel
+    cfg.viewport_h = xibe::ui_prefs::panel_rows();   // Density, like every panel
     const int n = static_cast<int>(s.rows.size());
     cfg.selected  = std::min(s.cursor, n);   // last item = add-new
     if (s.rows.empty())
-        c.panel_header = {LP::prose("  No saved accounts. Add one to sign in without leaving agentty."),
+        c.panel_header = {LP::prose("  No saved accounts. Add one to sign in without leaving xibe."),
                           LP::gap()};
     for (const auto& r : s.rows) {
         maya::Panel::Item it;
@@ -406,4 +406,4 @@ maya::Element login_modal(const Model& m) {
     return maya::LoginPane{std::move(cfg)}.build();
 }
 
-} // namespace agentty::ui
+} // namespace xibe::ui

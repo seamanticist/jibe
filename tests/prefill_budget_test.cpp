@@ -2,22 +2,22 @@
 
 #include "agtest.hpp"
 
-#include "agentty/domain/prefill_config.hpp"
-#include "agentty/domain/retrieved_context.hpp"
-#include "agentty/prefill/budget.hpp"
-#include "agentty/prefill/compose.hpp"
-#include "agentty/prefill/gather.hpp"
-#include "agentty/tool/registry.hpp"
-#include "agentty/tool/tool_plan.hpp"
+#include "xibe/domain/prefill_config.hpp"
+#include "xibe/domain/retrieved_context.hpp"
+#include "xibe/prefill/budget.hpp"
+#include "xibe/prefill/compose.hpp"
+#include "xibe/prefill/gather.hpp"
+#include "xibe/tool/registry.hpp"
+#include "xibe/tool/tool_plan.hpp"
 
 #include <string>
 #include <vector>
 
-namespace pf = agentty::prefill;
-namespace tools = agentty::tools;
+namespace pf = xibe::prefill;
+namespace tools = xibe::tools;
 
 namespace {
-auto io() { return ::agentty::IoAccess::grant(); }
+auto io() { return ::xibe::IoAccess::grant(); }
 // The test process's world, read once; compose() and measure() are pure over it.
 pf::Inputs world() { return pf::gather(io(), pf::kAllSections); }
 
@@ -45,7 +45,7 @@ TEST_CASE("prefill budget: text bytes equal compose() for every preset") {
     }
     // Both memory tiers on and off, sandbox without environment: the two
     // corrections hold off the presets too.
-    pf::Config odd = pf::apply_profile({}, pf::Profile::Agentty);
+    pf::Config odd = pf::apply_profile({}, pf::Profile::Xibe);
     odd.sections.set(pf::Section::Environment, false);
     odd.sections.set(pf::Section::ClaudeMd, false);
     const auto t = pf::tally(b, odd);
@@ -87,7 +87,7 @@ TEST_CASE("prefill budget: text bytes equal compose() for every preset") {
     // The retrieval notice is appended after compose(), so the tally adds
     // exactly its bytes, and only for a thread whose requests carry it.
     const auto noticed = pf::measure(world(), natives(), {}, false, true);
-    check(noticed.retrieval_notice_bytes == agentty::retrieved_context::kNotice.size(),
+    check(noticed.retrieval_notice_bytes == xibe::retrieved_context::kNotice.size(),
           "the notice is measured");
     check(pf::tally(b, full).text_bytes == idle, "no retrieval, no notice");
     check(pf::tally(noticed, full).text_bytes == idle + noticed.retrieval_notice_bytes,
@@ -113,14 +113,14 @@ TEST_CASE("prefill budget: custom identity is the user's, and counted") {
     pf::Config c{};
     c.identity = pf::Identity::Custom;
     const auto t = pf::tally(b, c);
-    check(t.text_bytes == 0, "no agentty text");
+    check(t.text_bytes == 0, "no xibe text");
     check(t.yours_bytes == pf::compose({pf::Identity::Custom, {}, persona, false, pf::kReachEverything}, world()).size(),
           "persona bytes counted as yours");
-    // Unverified: the turn sends the agentty line, so the calculator does too.
+    // Unverified: the turn sends the xibe line, so the calculator does too.
     const auto fallback = pf::measure(world(), {});
     check(pf::tally(fallback, c).yours_bytes
-              == pf::compose({pf::Identity::Agentty, {}, {}, false, pf::kReachEverything}, world()).size(),
-          "fallback priced as the agentty line");
+              == pf::compose({pf::Identity::Xibe, {}, {}, false, pf::kReachEverything}, world()).size(),
+          "fallback priced as the xibe line");
 }
 
 TEST_CASE("prefill budget: tools follow the selection") {
@@ -129,11 +129,11 @@ TEST_CASE("prefill budget: tools follow the selection") {
     std::size_t all = 0;
     for (const auto& t : cat) all += t.tokens;
 
-    const auto agentty = pf::apply_profile({}, pf::Profile::Agentty);
-    check(pf::tally(b, agentty).tool_tokens == all, "agentty prices every advertised native");
+    const auto xibe = pf::apply_profile({}, pf::Profile::Xibe);
+    check(pf::tally(b, xibe).tool_tokens == all, "xibe prices every advertised native");
     check(pf::tally(b, pf::apply_profile({}, pf::Profile::Chat)).tool_tokens == 0, "chat has no tools");
 
-    auto less = agentty;
+    auto less = xibe;
     less.tools.set_tool("edit", false);
     const auto edit = b.tool_tokens[pf::tool_index("edit")];
     check(edit > 0, "edit has a cost");
@@ -142,7 +142,7 @@ TEST_CASE("prefill budget: tools follow the selection") {
     // The ladder costs more at every rung.
     std::size_t prev = 0;
     for (pf::Profile p : {pf::Profile::Chat, pf::Profile::Draft, pf::Profile::Refine,
-                          pf::Profile::Build, pf::Profile::Agentty}) {
+                          pf::Profile::Build, pf::Profile::Xibe}) {
         const auto n = pf::tally(b, pf::apply_profile({}, p)).total_tokens();
         check(n >= prev, std::string{pf::to_string(p)} + " costs at least the rung below");
         prev = n;

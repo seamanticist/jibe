@@ -16,9 +16,9 @@
 //   4. Fresh thread identity + forked_from provenance + the parent id
 //      unchanged + a per-choice RAG override.
 
-#include "agentty/runtime/app/update/internal.hpp"
-#include "agentty/runtime/model.hpp"
-#include "agentty/runtime/app/deps.hpp"
+#include "xibe/runtime/app/update/internal.hpp"
+#include "xibe/runtime/model.hpp"
+#include "xibe/runtime/app/deps.hpp"
 #include "agtest_fx.hpp"
 
 #include <optional>
@@ -26,8 +26,8 @@
 #include <string>
 #include <vector>
 
-using namespace agentty;
-namespace detail = agentty::app::detail;
+using namespace xibe;
+namespace detail = xibe::app::detail;
 
 namespace {
 
@@ -38,12 +38,12 @@ void check(bool cond, const std::string& msg) {
 
 int g_thread_ids = 0;
 void install_stub_deps() {
-    agentty::app::install_deps(agentty::app::Deps{
+    xibe::app::install_deps(xibe::app::Deps{
         .stream        = [](const maya::unlocked&, provider::Request, provider::EventSink) {},
-        .save_thread   = [](const agentty::Thread&) {},
-        .delete_thread = [](const agentty::ThreadId&) {},
-        .load_threads  = [] { return std::vector<agentty::Thread>{}; },
-        .load_thread   = [](const ThreadId&) { return std::optional<agentty::Thread>{}; },
+        .save_thread   = [](const xibe::Thread&) {},
+        .delete_thread = [](const xibe::ThreadId&) {},
+        .load_threads  = [] { return std::vector<xibe::Thread>{}; },
+        .load_thread   = [](const ThreadId&) { return std::optional<xibe::Thread>{}; },
         .load_settings = [] { return store::Settings{}; },
         .save_settings = [](const store::Settings&) {},
         .new_thread_id = [] { return ThreadId{"fork-" + std::to_string(++g_thread_ids)}; },
@@ -79,7 +79,7 @@ Model fork_with(Model m, int choice_index) {
     auto s2 = detail::step(detail::fork_update, std::move(m1), ForkThread{});
     // ForkThread only saves the parent and starts the transcript write. Play
     // the worker's part with the reply it would send, if it was asked to.
-    if (agtest::fx::count<agentty::SaveThread>(s2.second) == 0) return std::move(s2.first);
+    if (agtest::fx::count<xibe::SaveThread>(s2.second) == 0) return std::move(s2.first);
     auto s3 = detail::step(detail::fork_update, std::move(s2.first),
         ForkTranscriptWritten{parent_id, choice, "/tmp/" + parent_id + ".transcript.md"});
     return std::move(s3.first);
@@ -89,7 +89,7 @@ void fork_is_an_effect() {
     std::println("--- fork_is_an_effect ---");
     auto s1 = detail::step(detail::fork_update, make_parent(), OpenFork{});
     auto s2 = detail::step(detail::fork_update, std::move(s1.first), ForkThread{});
-    check(agtest::fx::count<agentty::SaveThread>(s2.second) == 1,
+    check(agtest::fx::count<xibe::SaveThread>(s2.second) == 1,
           "ForkThread saves the parent");
     check(s2.first.d.current.id.value == "parent",
           "the fork waits for the transcript; the parent is still current");
@@ -157,8 +157,8 @@ void distinct_rag_modes() {
     const auto m1 = fork_with(make_parent(), 1).d.current.rag_mode_override;
     const auto m2 = fork_with(make_parent(), 2).d.current.rag_mode_override;
     check(m0 && m1 && m2, "every choice sets an override");
-    auto name = [](const std::optional<agentty::RagMode>& v) {
-        return v ? std::string{agentty::to_string(*v)} : std::string{"inherit"};
+    auto name = [](const std::optional<xibe::RagMode>& v) {
+        return v ? std::string{xibe::to_string(*v)} : std::string{"inherit"};
     };
     check(m0 != m1 && m1 != m2 && m0 != m2,
           "each RAG choice sets a distinct override (" +

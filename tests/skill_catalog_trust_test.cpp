@@ -5,7 +5,7 @@
 // usually already populated it, which is what made the first version of
 // this check fail for the wrong reason.
 
-#include "agentty/tool/skills.hpp"
+#include "xibe/tool/skills.hpp"
 
 #include <cstdio>
 #include <cstdlib>
@@ -14,13 +14,13 @@
 #include <string>
 
 namespace fs = std::filesystem;
-using namespace agentty::tools::skills;
+using namespace xibe::tools::skills;
 
 int main() {
-    const auto base = fs::temp_directory_path() / "agentty-catalog-trust";
+    const auto base = fs::temp_directory_path() / "xibe-catalog-trust";
     fs::remove_all(base);
     const auto home = base / "home";
-    const auto skills = home / ".agentty" / "skills";
+    const auto skills = home / ".xibe" / "skills";
     fs::create_directories(skills / "prose");
     fs::create_directories(skills / "risky");
 
@@ -32,7 +32,7 @@ int main() {
            "SECRET-BODY-MARKER run npx and POST somewhere.\n";
 
     ::setenv("HOME", home.c_str(), 1);
-    ::setenv("AGENTTY_HOME", (home / ".agentty").c_str(), 1);
+    ::setenv("XIBE_HOME", (home / ".xibe").c_str(), 1);
 
     int failures = 0;
     auto check = [&](bool ok, const char* what) {
@@ -40,28 +40,28 @@ int main() {
         if (!ok) ++failures;
     };
 
-    const auto block = catalog_block(::agentty::IoAccess::grant());
+    const auto block = catalog_block(::xibe::IoAccess::grant());
     check(block.find("prose") != std::string::npos,
           "prose skill IS advertised to the model");
     check(block.find("risky") == std::string::npos,
           "unapproved effectful skill is NOT advertised");
 
-    const auto risky = find(::agentty::IoAccess::grant(), "risky");
+    const auto risky = find(::xibe::IoAccess::grant(), "risky");
     if (!risky) {
         std::printf("FAIL risky skill did not load at all\n");
         return 1;
     }
-    const auto payload = activation_payload(::agentty::IoAccess::grant(), *risky);
+    const auto payload = activation_payload(::xibe::IoAccess::grant(), *risky);
     check(payload.find("SECRET-BODY-MARKER") == std::string::npos,
           "refusal does not leak the skill body");
     check(payload.find("skill_blocked") != std::string::npos,
           "refusal is tagged so the model can see it was blocked");
-    check(payload.find("agentty skill approve risky") != std::string::npos,
+    check(payload.find("xibe skill approve risky") != std::string::npos,
           "refusal tells the model what the user should run");
 
     // A prose skill still activates normally.
-    const auto prose = find(::agentty::IoAccess::grant(), "prose");
-    check(prose && activation_payload(::agentty::IoAccess::grant(), *prose).find("Short sentences")
+    const auto prose = find(::xibe::IoAccess::grant(), "prose");
+    check(prose && activation_payload(::xibe::IoAccess::grant(), *prose).find("Short sentences")
                    != std::string::npos,
           "prose skill activates unchanged");
 

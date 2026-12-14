@@ -8,7 +8,7 @@ issue: the tooling is the point.
 
 ## The pipeline in one paragraph
 
-Wire deltas arrive bursty (fat SSE chunks with idle gaps). agentty does **no
+Wire deltas arrive bursty (fat SSE chunks with idle gaps). xibe does **no
 host-side pacing**: on each Tick it moves `pending_stream → streaming_text`
 and feeds the widget the full `text + streaming_text + pending_stream`
 (`turn.cpp`). All animation lives in maya's `StreamingMarkdown` reveal-fx: a
@@ -47,9 +47,9 @@ each time it came back. What actually worked:
 
 3. **Measure the REAL running binary when the harness can't reproduce it.**
    The last two bugs only appeared in the real app (bursty wire with idle
-   gaps + tool cards) which the fixture didn't capture. `AGENTTY_STREAM_PROF=1
-   ./build/agentty` logs one line per streaming frame to
-   `/tmp/agentty-stream-prof.log`:
+   gaps + tool cards) which the fixture didn't capture. `XIBE_STREAM_PROF=1
+   ./build/xibe` logs one line per streaming frame to
+   `/tmp/xibe-stream-prof.log`:
 
    ```
    [stream] src=182 clip=182 dclip=+142 live=1 finalizing=0 settled=0 fastpath=0 build_us=230
@@ -205,7 +205,7 @@ fixed together (reveal_fx.cpp / animation.hpp / stream.cpp / turn.cpp):
    `live_tail_reveal_settled`) settles + freezes after the widget flips
    `live_` off itself. Over SSH/fps=0 the immediate-finish path is kept
    (sparse frames can't hold the height mid-glide — the original stranded-
-   duplicate bug). Escape hatch: `AGENTTY_NO_REVEAL_GLIDE=1`.
+   duplicate bug). Escape hatch: `XIBE_NO_REVEAL_GLIDE=1`.
 6. **Instant-snap clock skew**: `snap_reveal_to_edge(0)` stamped only
    `reveal_ms_`; per-frame dt integrates off `reveal_us_`, so bytes arriving
    right after a mid-stream resize snap burst-integrated up to 250 ms. Both
@@ -320,8 +320,8 @@ oracle with a broken reveal.
 
 ## Quick reference — debugging a new reveal complaint
 
-1. `AGENTTY_STREAM_PROF=1 ./build/agentty`, do the offending turn, then
-   inspect `/tmp/agentty-stream-prof.log`:
+1. `XIBE_STREAM_PROF=1 ./build/xibe`, do the offending turn, then
+   inspect `/tmp/xibe-stream-prof.log`:
    - big `dclip` with `live=1 finalizing=0` → a mid-stream paste (clip/cursor).
    - `dclip=+0 live=1` for many frames → the cursor is frozen (pacing too fast
      for the wire).

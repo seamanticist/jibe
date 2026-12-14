@@ -3,16 +3,16 @@
 // The synthetic long_session_bench says a frame costs 1-3 ms, but the live
 // log of a 760-message session shows 17-33 ms views. This loads the actual
 // thread, freezes it the way the TUI does, and times view() (the real
-// AgenttyApp::view, every widget) plus the paint, repeatedly, so the gap
+// XibeApp::view, every widget) plus the paint, repeatedly, so the gap
 // can be attributed. BENCH_PERF_LOOPS=N repeats for perf sampling.
 //
-//   ./build/agentty_standalone_tests real_thread_frame_probe <thread> [width]
+//   ./build/xibe_standalone_tests real_thread_frame_probe <thread> [width]
 
-#include <agentty/io/persistence.hpp>
-#include <agentty/io/thread_log.hpp>
-#include <agentty/runtime/app/update/internal.hpp>
-#include <agentty/runtime/model.hpp>
-#include <agentty/runtime/view/view.hpp>
+#include <xibe/io/persistence.hpp>
+#include <xibe/io/thread_log.hpp>
+#include <xibe/runtime/app/update/internal.hpp>
+#include <xibe/runtime/model.hpp>
+#include <xibe/runtime/view/view.hpp>
 #include "agtest_cap.hpp"
 
 #include <maya/render/canvas.hpp>
@@ -26,7 +26,7 @@
 #include <filesystem>
 #include <vector>
 
-using namespace agentty;
+using namespace xibe;
 using Clock = std::chrono::steady_clock;
 
 static double ms(Clock::duration d) {
@@ -46,7 +46,7 @@ int main(int argc, char** argv) {
     std::optional<Thread> loaded;
     if (p.extension() == ".jsonl") {
         if (auto log = ThreadLog::open_path(p)) loaded = log->load_thread(agtest::cap());
-    } else if (auto r = persistence::load_thread_file(::agentty::IoAccess::grant(), p)) {
+    } else if (auto r = persistence::load_thread_file(::xibe::IoAccess::grant(), p)) {
         loaded = std::move(*r);
     }
     if (!loaded) { std::fprintf(stderr, "load failed\n"); return 2; }

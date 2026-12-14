@@ -9,15 +9,15 @@
 // seconds, then ask how far BEHIND the UI is when you let go. Latency, not
 // throughput — the number that decides whether the browser feels instant or
 // mushy.
-#include "agentty/runtime/model.hpp"
-#include "agentty/runtime/msg.hpp"
-#include "agentty/runtime/app/deps.hpp"
-#include "agentty/runtime/app/update.hpp"
-#include "agentty/runtime/panel/appearance.hpp"
-#include "agentty/runtime/view/view.hpp"
+#include "xibe/runtime/model.hpp"
+#include "xibe/runtime/msg.hpp"
+#include "xibe/runtime/app/deps.hpp"
+#include "xibe/runtime/app/update.hpp"
+#include "xibe/runtime/panel/appearance.hpp"
+#include "xibe/runtime/view/view.hpp"
 
-#include "agentty/runtime/app/update/internal.hpp"   // rehydrate_frozen
-#include "agentty/io/persistence.hpp"
+#include "xibe/runtime/app/update/internal.hpp"   // rehydrate_frozen
+#include "xibe/io/persistence.hpp"
 
 #include <maya/core/render_context.hpp>
 #include <maya/print.hpp>
@@ -28,7 +28,7 @@
 #include <string>
 #include <vector>
 
-using namespace agentty;
+using namespace xibe;
 using clk = std::chrono::steady_clock;
 
 int main(int argc, char** argv) {
@@ -50,15 +50,15 @@ int main(int argc, char** argv) {
     });
 
     Model m;
-    // A REAL thread when one is named (argv[4] or AGENTTY_THREAD), else a
+    // A REAL thread when one is named (argv[4] or XIBE_THREAD), else a
     // synthetic one. The difference matters more than it looks: frozen state
     // is established by rehydrate_frozen, and a transcript that is mostly
     // FROZEN renders from prebuilt Elements while the live tail does not.
     // Measuring with everything live would blame the renderer for work no
     // real session performs.
-    const char* thread_path = argc > 4 ? argv[4] : std::getenv("AGENTTY_THREAD");
+    const char* thread_path = argc > 4 ? argv[4] : std::getenv("XIBE_THREAD");
     if (thread_path && *thread_path) {
-        auto t = persistence::load_thread_file(::agentty::IoAccess::grant(), thread_path);
+        auto t = persistence::load_thread_file(::xibe::IoAccess::grant(), thread_path);
         if (t) {
             m.d.current = std::move(*t);
             std::printf("loaded %s: %zu messages\n",

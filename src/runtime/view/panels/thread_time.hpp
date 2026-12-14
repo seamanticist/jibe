@@ -6,7 +6,7 @@
 #include <ctime>
 #include <string>
 
-namespace agentty::ui {
+namespace xibe::ui {
 
 // Which band a thread falls in, by the local calendar day it was last
 // active, relative to `now`. Ordered newest first.
@@ -61,4 +61,4 @@ namespace thread_time_detail {
     return std::to_string(s / (86400 * 365)) + "y";
 }
 
-}  // namespace agentty::ui
+}  // namespace xibe::ui

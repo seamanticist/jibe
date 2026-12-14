@@ -1,16 +1,16 @@
-#include "agentty/runtime/view/thread/welcome_screen.hpp"
+#include "xibe/runtime/view/thread/welcome_screen.hpp"
 
 #include <maya/core/render_context.hpp>
-#include <maya/widget/agentty/model_badge.hpp>
-#include <maya/widget/agentty/composer.hpp>
-#include <maya/widget/agentty/status_bar.hpp>
+#include <maya/widget/xibe/model_badge.hpp>
+#include <maya/widget/xibe/composer.hpp>
+#include <maya/widget/xibe/status_bar.hpp>
 
-#include "agentty/domain/model_name.hpp"
-#include "agentty/runtime/view/helpers.hpp"
-#include "agentty/runtime/view/palette.hpp"
-#include "agentty/runtime/view/look.hpp"
+#include "xibe/domain/model_name.hpp"
+#include "xibe/runtime/view/helpers.hpp"
+#include "xibe/runtime/view/palette.hpp"
+#include "xibe/runtime/view/look.hpp"
 
-namespace agentty::ui {
+namespace xibe::ui {
 
 maya::WelcomeScreen::Config welcome_screen_config(const Model& m) {
     // The welcome screen has the whole terminal to itself, so it shows the
@@ -32,7 +32,7 @@ maya::WelcomeScreen::Config welcome_screen_config(const Model& m) {
     // suggestions read as landing-page filler once you know the tool. But a
     // brand-new user staring at an empty composer has no idea what to type
     // first — these three concrete, real prompts teach the three things
-    // agentty is for (understand a codebase, make a change, run/fix), so the
+    // xibe is for (understand a codebase, make a change, run/fix), so the
     // very first message is a copy of something useful rather than a blank.
     const bool first_run = !m.s.threads_loading && m.d.threads.empty();
     if (first_run) {
@@ -47,7 +47,7 @@ maya::WelcomeScreen::Config welcome_screen_config(const Model& m) {
         cfg.starters       = {};
     }
     // First run: the welcome says which theme is in force and where to
-    // change it (worded in maya; agentty passes the data).
+    // change it (worded in maya; xibe passes the data).
     if (first_run) {
         cfg.theme_hint = true;
         cfg.theme_name = m.d.ui().theme;
@@ -101,4 +101,4 @@ maya::WelcomeScreen::Config welcome_screen_config(const Model& m) {
     return cfg;
 }
 
-} // namespace agentty::ui
+} // namespace xibe::ui

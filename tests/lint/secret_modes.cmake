@@ -1,6 +1,6 @@
 # secret_modes.cmake — files under credentials/ are created 0600, structurally.
 #
-# `~/.agentty/credentials/` is the one directory where a permission audit
+# `~/.xibe/credentials/` is the one directory where a permission audit
 # should find no exceptions. It holds OAuth refresh tokens, API keys and the
 # saved-account registry; the directory is 0700 and every file in it is 0600.
 #
@@ -11,7 +11,7 @@
 #
 # That was contained (the 0700 directory means nothing could read it anyway)
 # and it was still worth fixing: the containment is one `chmod 755`, or one
-# $AGENTTY_HOME pointed at a pre-existing directory, away from being the only
+# $XIBE_HOME pointed at a pre-existing directory, away from being the only
 # thing between a token registry and another local account. Defence in depth
 # means the file mode is not load-bearing on the directory mode.
 #
@@ -84,7 +84,7 @@ if(_offenders)
     string(REPLACE ";" "\n" _report "${_offenders}")
     message(FATAL_ERROR
         "a secrets writer does not set a file mode:\n\n${_report}\n\n"
-        "Everything under ~/.agentty/credentials/ is 0600. std::ofstream\n"
+        "Everything under ~/.xibe/credentials/ is 0600. std::ofstream\n"
         "creates at 0666 & ~umask, so a writer that does not say otherwise\n"
         "lands 0644 -- which is what accounts.json did, among seven 0600\n"
         "siblings. Any of these counts, and all three are already in use:\n"

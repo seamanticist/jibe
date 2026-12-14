@@ -10,9 +10,9 @@
 
 #include <nlohmann/json.hpp>
 
-#include "agentty/tool/schema.hpp"
+#include "xibe/tool/schema.hpp"
 
-namespace sc = agentty::tools::schema;
+namespace sc = xibe::tools::schema;
 using nlohmann::json;
 
 TEST_CASE("schema check: what the live API rejects is caught") {

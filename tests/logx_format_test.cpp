@@ -1,6 +1,6 @@
 // logx_format_test — the log LINE FORMAT is a contract.
 //
-// Users grep it, we ask them to paste it, and `agentty diagnostics` parses it
+// Users grep it, we ask them to paste it, and `xibe diagnostics` parses it
 // back out to reconstruct the session. A format change that looks harmless
 // (dropping the channel column, reordering the level) silently breaks all
 // three. These tests pin the shape.
@@ -11,9 +11,9 @@
 #include <string>
 
 #include "agtest.hpp"
-#include "agentty/util/logx.hpp"
+#include "xibe/util/logx.hpp"
 
-using namespace agentty;
+using namespace xibe;
 
 namespace {
 
@@ -32,8 +32,8 @@ std::string last_line() {
 // See the note in logx_redaction_test: a skipped log test is a green lie.
 void require_logging() {
     REQUIRE_MESSAGE(!logx::log_file().empty(),
-                    "AGENTTY_LOG/_FILE must be set for this binary "
-                    "(ctest sets them; see cmake/AgenttyTests.cmake)");
+                    "XIBE_LOG/_FILE must be set for this binary "
+                    "(ctest sets them; see cmake/XibeTests.cmake)");
 }
 
 } // namespace
@@ -82,7 +82,7 @@ TEST_CASE("logx: every channel and level renders") {
 
 TEST_CASE("logx: a site name quoted inside a payload is not a site field") {
     require_logging();
-    // `agentty diagnostics` reconstructs the session by scanning the log for
+    // `xibe diagnostics` reconstructs the session by scanning the log for
     // the `startup` and `provider.select` events. It used to do that with a
     // bare find() over the whole line — which matched a REQUEST BODY that
     // happened to quote the string, and printed a chunk of the user's
@@ -120,7 +120,7 @@ TEST_CASE("logx: the session banner cannot forge a record") {
     //
     // Verified exploitable against the built binary before the guard
     // existed: `cd $'…/x\n2026-01-01T00:00:00.000 +0000000ms dead E
-    // general auth' && agentty --version` put a forged auth error in the
+    // general auth' && xibe --version` put a forged auth error in the
     // log. Same rule as an event body — one record is one line.
     logx::session_banner(
         "1.0 pid=1 cwd=/tmp/x\n"

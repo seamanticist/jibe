@@ -10,9 +10,9 @@
 // compiled out on platforms where rag-cpp is unavailable — the rest of the
 // file is pure and always builds.
 
-#include "agentty/rag/embed_backend.hpp"
-#include "agentty/rag/rag_host.hpp"
-#include "agentty/util/parse_num.hpp"
+#include "xibe/rag/embed_backend.hpp"
+#include "xibe/rag/rag_host.hpp"
+#include "xibe/util/parse_num.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -22,15 +22,15 @@
 
 #include <nlohmann/json.hpp>
 
-#ifndef AGENTTY_HAS_RAGCPP
-#  define AGENTTY_HAS_RAGCPP 1
+#ifndef XIBE_HAS_RAGCPP
+#  define XIBE_HAS_RAGCPP 1
 #endif
 
-#if AGENTTY_HAS_RAGCPP
+#if XIBE_HAS_RAGCPP
 #  include <rag/rag.hpp>
 #endif
 
-namespace agentty::rag::embed {
+namespace xibe::rag::embed {
 
 namespace {
 
@@ -135,8 +135,8 @@ Validity validate(const EmbedConfig& c) {
 
 // ── Identity ─────────────────────────────────────────────────────────────
 std::pair<std::string, std::string> prefixes(const EmbedConfig& c) {
-    // AGENTTY_EMBED_PREFIX=0 turns them off (for A/B).
-    if (const char* e = std::getenv("AGENTTY_EMBED_PREFIX"); e && e[0] == '0') return {};
+    // XIBE_EMBED_PREFIX=0 turns them off (for A/B).
+    if (const char* e = std::getenv("XIBE_EMBED_PREFIX"); e && e[0] == '0') return {};
     if (!needs_model_name(concrete(c.backend))) return {};
     std::string m = c.model;
     for (auto& ch : m) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
@@ -206,7 +206,7 @@ std::optional<std::string> spec_json(const EmbedConfig& c) {
             j["port"]  = c.port;
             // Ollama loads a model on first use (1-2 s for nomic-embed-text,
             // more on a busy GPU) and a big batch takes a while too. 1.2 s
-            // timed out the very first probe, and agentty then ran BM25-only
+            // timed out the very first probe, and xibe then ran BM25-only
             // for the whole session. A dead endpoint still fails fast: the
             // connect is refused, not timed out.
             j["timeout_ms"] = 30000;
@@ -275,14 +275,14 @@ std::string describe(const EmbedConfig& c) {
 // ── Environment ──────────────────────────────────────────────────────────
 void apply_env(Io, EmbedConfig& c) {
     // Legacy names first so the new ones win when both are present.
-    if (const char* m = env_or_null("AGENTTY_EMBED_MODEL")) c.model = m;
-    if (const char* h = env_or_null("AGENTTY_OLLAMA_HOST")) {
+    if (const char* m = env_or_null("XIBE_EMBED_MODEL")) c.model = m;
+    if (const char* h = env_or_null("XIBE_OLLAMA_HOST")) {
         const auto e = parse_endpoint(h);
         if (!e.host.empty()) c.host = e.host;
         if (e.have_port)     c.port = e.port;
     }
 
-    if (const char* b = env_or_null("AGENTTY_EMBED_BACKEND")) {
+    if (const char* b = env_or_null("XIBE_EMBED_BACKEND")) {
         std::string id{b};
         std::transform(id.begin(), id.end(), id.begin(),
                        [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
@@ -292,7 +292,7 @@ void apply_env(Io, EmbedConfig& c) {
         if (id == "openai-compatible" || id == "custom")      id = "openai";
         c.backend = backend_from_id(id);
     }
-    if (const char* e = env_or_null("AGENTTY_EMBED_ENDPOINT")) {
+    if (const char* e = env_or_null("XIBE_EMBED_ENDPOINT")) {
         const auto ep = parse_endpoint(e);
         if (!ep.host.empty()) c.host = ep.host;
         if (ep.have_port)     c.port = ep.port;
@@ -300,14 +300,14 @@ void apply_env(Io, EmbedConfig& c) {
         // Default the port from the scheme when the URL omitted one.
         if (!ep.have_port && ep.tls) c.port = 443;
     }
-    if (const char* p = env_or_null("AGENTTY_EMBED_PATH"))       c.path           = p;
-    if (const char* p = env_or_null("AGENTTY_EMBED_MODEL_PATH")) c.model_path     = p;
-    if (const char* p = env_or_null("AGENTTY_EMBED_TOKENIZER"))  c.tokenizer_path = p;
-    if (const char* k = env_or_null("AGENTTY_EMBED_API_KEY"))    c.api_key        = k;
+    if (const char* p = env_or_null("XIBE_EMBED_PATH"))       c.path           = p;
+    if (const char* p = env_or_null("XIBE_EMBED_MODEL_PATH")) c.model_path     = p;
+    if (const char* p = env_or_null("XIBE_EMBED_TOKENIZER"))  c.tokenizer_path = p;
+    if (const char* k = env_or_null("XIBE_EMBED_API_KEY"))    c.api_key        = k;
 }
 
 // ── Probe ────────────────────────────────────────────────────────────────
-#if AGENTTY_HAS_RAGCPP
+#if XIBE_HAS_RAGCPP
 
 namespace {
 // Auto's first choice when the model was left at the default: measured
@@ -330,10 +330,10 @@ ProbeResult probe_one(const EmbedConfig& c) {
     try {
         const auto t0 = std::chrono::steady_clock::now();
         ::rag::Engine engine;
-        if (!engine.with_embedder_spec(::rag::plugin::Json::parse(*spec), ::agentty::rag::registries()))
+        if (!engine.with_embedder_spec(::rag::plugin::Json::parse(*spec), ::xibe::rag::registries()))
             return ProbeErr{"backend '" + std::string{id_of(concrete(c.backend))}
                             + "' could not be constructed"};
-        auto vector = engine.corpus().embed_text("agentty retrieval availability probe");
+        auto vector = engine.corpus().embed_text("xibe retrieval availability probe");
         const auto t1 = std::chrono::steady_clock::now();
         if (!vector)
             return ProbeErr{"embed failed — endpoint unreachable or model missing"};
@@ -373,4 +373,4 @@ ProbeResult probe(const EmbedConfig&) {
 
 #endif
 
-} // namespace agentty::rag::embed
+} // namespace xibe::rag::embed

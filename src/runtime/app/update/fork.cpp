@@ -4,7 +4,7 @@
 // into a brand-new one (new id, forked_from = parent) that starts FRESH
 // with near-zero context — NOT a copy or a summary of the parent. The
 // parent's full transcript is exported to a Markdown file under
-// ~/.agentty/threads, and the fork is seeded with a single synthetic
+// ~/.xibe/threads, and the fork is seeded with a single synthetic
 // `fork_note` message (Role::User) that:
 //   • tells the MODEL where that transcript lives, to be read ON DEMAND
 //     with the `read` tool only when earlier context is actually needed;
@@ -23,30 +23,30 @@
 // The original thread is saved and left completely untouched — a fork is
 // non-destructive by construction.
 
-#include "agentty/runtime/app/update/internal.hpp"
-#include "agentty/runtime/app/update.hpp"
-#include "agentty/runtime/app/deps.hpp"
-#include "agentty/runtime/app/cmd_factory.hpp"
+#include "xibe/runtime/app/update/internal.hpp"
+#include "xibe/runtime/app/update.hpp"
+#include "xibe/runtime/app/deps.hpp"
+#include "xibe/runtime/app/cmd_factory.hpp"
 
 #include <chrono>
 #include <utility>
 
 #include <maya/core/overload.hpp>
 
-#include "agentty/runtime/panel/fork.hpp"
-#include "agentty/runtime/panel/common.hpp"
-#include "agentty/runtime/panel/palette.hpp"
-#include "agentty/store/store.hpp"
-#include "agentty/io/persistence.hpp"
-#include "agentty/tool/skills.hpp"
-#include "agentty/provider/selection.hpp"   // prewarm_active_provider
+#include "xibe/runtime/panel/fork.hpp"
+#include "xibe/runtime/panel/common.hpp"
+#include "xibe/runtime/panel/palette.hpp"
+#include "xibe/store/store.hpp"
+#include "xibe/io/persistence.hpp"
+#include "xibe/tool/skills.hpp"
+#include "xibe/provider/selection.hpp"   // prewarm_active_provider
 
-namespace pn = agentty::ui::panel;
+namespace pn = xibe::ui::panel;
 
-namespace agentty::app::detail {
+namespace xibe::app::detail {
 
-namespace fp   = agentty::fork_panel;
-namespace pick = agentty::ui::pick;
+namespace fp   = xibe::fork_panel;
+namespace pick = xibe::ui::pick;
 using maya::overload;
 
 namespace {
@@ -218,4 +218,4 @@ Cmd fork_update(Model& m, msg::ForkMsg fm) {
     }, fm);
 }
 
-} // namespace agentty::app::detail
+} // namespace xibe::app::detail

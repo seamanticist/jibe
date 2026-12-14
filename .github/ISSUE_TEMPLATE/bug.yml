@@ -14,14 +14,14 @@ body:
     attributes:
       label: Steps to reproduce
       placeholder: |
-        1. agentty ...
+        1. xibe ...
         2. ...
   - type: input
     id: version
     attributes:
-      label: agentty version
-      description: Output of `agentty --version`.
-      placeholder: agentty 0.9.28
+      label: xibe version
+      description: Output of `xibe --version`.
+      placeholder: xibe 0.9.28
     validations:
       required: true
   - type: dropdown
@@ -46,5 +46,5 @@ body:
     id: logs
     attributes:
       label: Logs
-      description: The end of `~/.agentty/logs/agentty.log` helps a lot. Check it for anything private first.
+      description: The end of `~/.xibe/logs/xibe.log` helps a lot. Check it for anything private first.
       render: text

@@ -13,9 +13,9 @@
 // only on request, Windows degradation).
 
 #include <maya/core/target.hpp>
-#include "agentty/runtime/app/cmd_code_block_run.hpp"
+#include "xibe/runtime/app/cmd_code_block_run.hpp"
 
-#include "agentty/runtime/app/update/internal.hpp"
+#include "xibe/runtime/app/update/internal.hpp"
 
 #if !MAYA_OS_WINDOWS
     #include <cerrno>
@@ -40,15 +40,15 @@
 #include <utility>
 
 #include <maya/style/theme.hpp>
-#include <maya/widget/agentty/run_transcript.hpp>
+#include <maya/widget/xibe/run_transcript.hpp>
 
-#include "agentty/runtime/panel/code_blocks.hpp"
-#include "agentty/runtime/win_shell_encode.hpp"
-#include "agentty/tool/util/subprocess.hpp"
+#include "xibe/runtime/panel/code_blocks.hpp"
+#include "xibe/runtime/win_shell_encode.hpp"
+#include "xibe/tool/util/subprocess.hpp"
 
-namespace agentty::app::cmd {
+namespace xibe::app::cmd {
 
-namespace cbp = agentty::code_blocks;
+namespace cbp = xibe::code_blocks;
 
 namespace {
 // the real terminal with a stdout/stderr tee — fully interactive, output
@@ -126,7 +126,7 @@ namespace runner_ui {
     const int exit_fd = proc.exit_handle().get();
 
     // ── Parent ── classic system() semantics: ignore INT/QUIT while the
-    // child runs so Ctrl+C kills only the command, not agentty.
+    // child runs so Ctrl+C kills only the command, not xibe.
     struct sigaction ign{}, old_int{}, old_quit{};
     ign.sa_handler = SIG_IGN;
     ::sigaction(SIGINT,  &ign, &old_int);
@@ -446,4 +446,4 @@ Cmd run_code_block(std::string command, cbp::BlockShell shell) {
     return run_block_cmd(std::move(command), shell);
 }
 
-} // namespace agentty::app::cmd
+} // namespace xibe::app::cmd

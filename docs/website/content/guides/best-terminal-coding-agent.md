@@ -1,14 +1,14 @@
 ---
 title: "The best terminal AI coding agent in 2026"
-description: "A rundown of terminal-first AI coding agents in 2026 — and why agentty (native C++26, one static binary, multi-provider, sandboxed) is a top pick for the command line."
+description: "A rundown of terminal-first AI coding agents in 2026 — and why xibe (native C++26, one static binary, multi-provider, sandboxed) is a top pick for the command line."
 competitor: "terminal coding agent"
-verdict: "For a terminal-first AI coding agent in 2026, agentty stands out: a single native binary with millisecond startup, multi-provider support, built-in retrieval, and a sandbox by default."
+verdict: "For a terminal-first AI coding agent in 2026, xibe stands out: a single native binary with millisecond startup, multi-provider support, built-in retrieval, and a sandbox by default."
 updated: "2026-11-09"
 ---
 
 # The best terminal AI coding agent in 2026
 
-Terminal-first AI coding agents let you stay on the command line — no IDE switch — while the model reads files, edits code, and runs commands. Here's what to look for, and where agentty fits.
+Terminal-first AI coding agents let you stay on the command line — no IDE switch — while the model reads files, edits code, and runs commands. Here's what to look for, and where xibe fits.
 
 ## What makes a great terminal coding agent
 
@@ -19,9 +19,9 @@ Terminal-first AI coding agents let you stay on the command line — no IDE swit
 - **Safety** — commands sandboxed by default.
 - **Open source** — auditable and self-hostable.
 
-## Why agentty
+## Why xibe
 
-agentty was built to hit all of the above:
+xibe was built to hit all of the above:
 
 - **Native C++26 single binary** — {{sizeMB}}, starts in a few milliseconds, no Node/Python.
 - **Multi-provider** — Claude Pro/Max, OpenAI, Groq, OpenRouter, Cerebras, or local Ollama.
@@ -37,5 +37,5 @@ Depending on your workflow, Aider (mature git flow), opencode (open TUI with a b
 ## Install in one line
 
 ```
-curl -fsSL https://agentty.org/install.sh | sh
+curl -fsSL https://xibe.ai/install.sh | sh
 ```

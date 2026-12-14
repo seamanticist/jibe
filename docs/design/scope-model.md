@@ -7,11 +7,11 @@ there, and may I execute it" with a *different, incompatible* shape:
 
 - **memory** — a `Scope{User,Project}` enum → one path; Project gated on
   writability.
-- **skills / agents / commands** — a six-root ladder (`.agentty`,
+- **skills / agents / commands** — a six-root ladder (`.xibe`,
   `.agents`, `.claude` under the project, then the same three under `~`),
   hand-written **three times**, first-name-wins shadow.
 - **MCP** — `resolve_config()`: env ▷ project ▷ user, **one winning file**,
-  and a coarse env-var trust gate (`AGENTTY_MCP_ALLOW_PROJECT`).
+  and a coarse env-var trust gate (`XIBE_MCP_ALLOW_PROJECT`).
 
 Those are five partial functions pretending to be total —
 `config_path(bool project)`, `resolve_config()` returning an empty path on
@@ -20,7 +20,7 @@ precedence, and none could tell you *which file* a resolved value came from
 (so an editor couldn't write back to the right place — the root of the MCP
 "toggled the wrong file" bug).
 
-`agentty::scope` replaces them with one pure algebra they all fold through.
+`xibe::scope` replaces them with one pure algebra they all fold through.
 
 ## The three axes (kept separate on purpose)
 
@@ -29,7 +29,7 @@ distinct types is what makes the model clean:
 
 ```
 Locus     WHOSE config          Explicit ▷ Local ▷ Project ▷ User
-Dialect   the DIRECTORY tribe   .agentty (native) ▷ .agents ▷ .claude
+Dialect   the DIRECTORY tribe   .xibe (native) ▷ .agents ▷ .claude
 Trust     may I EXECUTE it      Trusted | Pending | Blocked
 ```
 
@@ -40,7 +40,7 @@ Trust     may I EXECUTE it      Trusted | Pending | Blocked
   reserved between them (see "Local", below).
 - **`Dialect`** is a separate axis so the six-root ladder is the *product*
   `Locus × Dialect`, generated once, instead of four hand-written arrays.
-  Within a locus the native `.agentty` dir shadows the interop conventions.
+  Within a locus the native `.xibe` dir shadows the interop conventions.
   **Breadth is per-feature**, declared on the `Layout` (`dialects`), not a
   global list — see "Dialect breadth" below.
 - **`Trust`** is bound to **content**, never inferred from `Locus` (see
@@ -51,8 +51,8 @@ Trust     may I EXECUTE it      Trusted | Pending | Blocked
 ```
 Source                     (a resolved origin — carries its own provenance)
   locus       (Explicit | Local | Project | User)
-  dialect     (Agentty | Agents | Claude)
-  base        (the concrete <…>/.agentty dir this maps to)
+  dialect     (Xibe | Agents | Claude)
+  base        (the concrete <…>/.xibe dir this maps to)
   writable    (is this a valid WRITE target here?)
 
 Tagged<T>  { value: T, source: Source }   (every resolved item knows its origin)
@@ -85,14 +85,14 @@ Which dialects a feature reads answers a question only that feature can:
 
 This used to be one array inside `plan()`, shared by everyone, so the ladder
 always carried three dialects per locus and MCP filtered the extras back out
-downstream (`if (src.dialect != Agentty) continue;`). **Two decision sites for
+downstream (`if (src.dialect != Xibe) continue;`). **Two decision sites for
 one decision**: `plan()` reported six sources where three were read, so
 anything built on it — a `config where` command, a doc, a test — described
 behaviour that did not exist. Adding a dialect *looked* like it widened MCP
 and silently did nothing, because the downstream filter still dropped it.
 
 Moving the choice onto `Layout` collapses that to one site, and flips the
-default to the safe end: a feature gets `.agentty` only and must opt **into**
+default to the safe end: a feature gets `.xibe` only and must opt **into**
 interop. Forgetting now fails closed — one fewer directory read, instead of a
 cloned repo's `.claude/` read by accident.
 
@@ -178,7 +178,7 @@ shadow) instead of picking one winning file, each server tagged with its
 routes every edit (remove / toggle server / toggle tool) to the server's
 *own* `Source::base` — fixing the long-standing "toggled a project server,
 silently edited the user file" bug, and the false `no "command"` error on
-HTTP/SSE servers. **Stage C:** the `AGENTTY_MCP_ALLOW_PROJECT`-only
+HTTP/SSE servers. **Stage C:** the `XIBE_MCP_ALLOW_PROJECT`-only
 connect-gate is replaced with content-bound trust — a workspace-local
 config's stdio servers connect only when the human has vouched for it,
 either via the env opt-in (back-compat) or an approval of the file's
@@ -206,10 +206,10 @@ landed last. It had been carrying a second resolver:
 | `resolve_config` (gone) | hand-rolled env ▷ project ▷ user | ONE winning file |
 
 Two answers to one question, and they disagreed in the worst direction. The
-Plugins pane, `agentty config mcp` and ACP delegation all read the merged
+Plugins pane, `xibe config mcp` and ACP delegation all read the merged
 map, so they listed every server. The **connect loop** read the single file —
-so the moment a repo had `./.agentty/mcp.json`, every server in
-`~/.agentty/mcp.json` silently stopped running while still being listed.
+so the moment a repo had `./.xibe/mcp.json`, every server in
+`~/.xibe/mcp.json` silently stopped running while still being listed.
 You saw your server; it never ran.
 
 The fix is the union fold everywhere, plus trust moving from a whole-config
@@ -219,14 +219,14 @@ verdict to a per-source one:
   overload that discarded it (`bool ignore`), is gone. That bool was
   provenance being reconstructed badly when `plan()` already returned it as
   `Source::locus`.
-- The locus decision is `trust_of`'s alone. `$AGENTTY_MCP_ALLOW_PROJECT`
+- The locus decision is `trust_of`'s alone. `$XIBE_MCP_ALLOW_PROJECT`
   survives as a back-compat pre-check and nothing more — it is blunt (one
   variable trusts every project config forever) where the content hash
   re-gates on any edit.
 - An unvouched project config no longer takes the user's own servers down
   with it. Trust is per source, then per server within it.
 
-That last point is what earned `agentty config mcp` its trust column: with
+That last point is what earned `xibe config mcp` its trust column: with
 one gate there is one answer to print, and it is computed by calling the
 same `trust_of` the spawn path calls.
 
@@ -236,7 +236,7 @@ The three tiers of foreignness, by **who owns which part**:
 
 | tier | example | their dir | their leaf | their schema | policy |
 |---|---|---|---|---|---|
-| native | `.agentty/mcp.json` | no | no | no | read + write |
+| native | `.xibe/mcp.json` | no | no | no | read + write |
 | dialect | `.claude/skills/` | yes | no | no | read, same product |
 | foreign | `~/.junie/mcp/mcp.json` | yes | yes | yes | **adapter** |
 
@@ -258,11 +258,11 @@ change what we execute — silently, because nothing tells us it changed.
 
 ### Why import is what #60 actually asked for
 
-[#60](https://github.com/agentty-org/agentty/issues/60) asked agentty to *read*
+[#60](https://github.com/agentty-org/agentty/issues/60) asked xibe to *read*
 `~/.ai/mcp/mcp.json`, "to have all my custom MCP servers in one place". The
 literal ask is a sixth read location; the stated wish is the opposite of it.
-If agentty read that file, the servers would live in **two** places with a
-precedence rule between them. After `agentty mcp import --from junie` there
+If xibe read that file, the servers would live in **two** places with a
+precedence rule between them. After `xibe mcp import --from junie` there
 is one file, which is what was asked for.
 
 Two things fell out of checking rather than assuming:
@@ -270,11 +270,11 @@ Two things fell out of checking rather than assuming:
 - **The path in the title does not exist.** JetBrains documents Junie's
   user-scope config at `~/.junie/mcp/mcp.json` (project: `.junie/mcp/mcp.json`).
   The reporter remembered the shape, not the directory.
-- **Which is exactly why `agentty config mcp` prints what it does NOT read**,
-  with the command that adopts it. That turns "agentty ignores my servers"
+- **Which is exactly why `xibe config mcp` prints what it does NOT read**,
+  with the command that adopts it. That turns "xibe ignores my servers"
   from an issue someone files into a line they already read.
 
-Import never replaces a name agentty already has (without `--force`):
+Import never replaces a name xibe already has (without `--force`):
 swapping a command under an approved name is the MCPoison shape arriving
 through the front door. A malformed foreign config refuses rather than
 importing half of itself.
@@ -284,7 +284,7 @@ importing half of itself.
 The entry is adopted **verbatim**, and that is the whole trick. `mcp.json` is
 ONE schema shared across tools, so a foreign entry may carry `env`,
 `headers`, `timeoutMs`, `connectTimeoutMs` or `tools.exclude` — every one of
-which agentty's own connect path already reads.
+which xibe's own connect path already reads.
 
 The first version of this rebuilt the entry from a `ServerSpec`, which models
 only what `plugin add` can set (command/args/url/type). That looked principled
@@ -303,7 +303,7 @@ reject an entry with no transport at all.
 Codex keeps servers in TOML under `[mcp_servers.<name>]` with its own field
 names, so its entries can't be copied as they are. `import.cpp` translates
 them (`util/toml_lite` reads the file) and records anything with no
-agentty equivalent in `Found::notes`, which the scan prints under the
+xibe equivalent in `Found::notes`, which the scan prints under the
 server. Secrets held in env vars (`bearer_token_env_var`,
 `env_http_headers`) are reported, never resolved into the file: writing a
 token to disk is a choice the user makes, not one an import makes for them.
@@ -315,7 +315,7 @@ Reading a conversation executes nothing, so it's read live: `^J` lists
 them straight from `~/.codex/sessions` and `~/.claude/projects`, and the
 other tool's files are never written.
 
-Continuing one is different, because it turns into agentty state. Opening
+Continuing one is different, because it turns into xibe state. Opening
 a session (`src/foreign/sessions.cpp`) parses it into a normal `Thread` and
 saves it, with `Thread::imported` recording the source, the file, the size
 and mtime it had, and how many messages came from it. Two choices fall out
@@ -325,7 +325,7 @@ of that:
   session_id)`. Opening it twice reaches the same thread, so there are no
   duplicates and no lookup table to keep.
 - **Re-reading is a merge, not a replace.** When the file has grown since
-  the import, it's parsed again and the turns added in agentty (everything
+  the import, it's parsed again and the turns added in xibe (everything
   past `imported->messages`) go back on the end. Neither tool's turns are
   lost.
 
@@ -335,7 +335,7 @@ model and key that made them, so only their readable text comes across.
 
 ## Where it lives
 
-- `include/agentty/scope/scope.hpp` — the types + the two inline fold
+- `include/xibe/scope/scope.hpp` — the types + the two inline fold
   templates (generic, so they live in the header).
 - `src/scope/scope.cpp` — the impure edge: `plan`, `current_env`,
   `trust_of`, `Approvals`.

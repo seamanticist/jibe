@@ -22,14 +22,14 @@
 // the output has no parseable -/+ preview (e.g. the "no matches" message).
 
 #include "tool_body_common.hpp"
-#include "agentty/util/digits.hpp"
+#include "xibe/util/digits.hpp"
 
 #include <string>
 #include <string_view>
 
-#include "agentty/runtime/view/palette.hpp"
+#include "xibe/runtime/view/palette.hpp"
 
-namespace agentty::ui::detail {
+namespace xibe::ui::detail {
 
 namespace {
 
@@ -43,7 +43,7 @@ int take_line_prefix(std::string_view& s) {
     int n = 0;
     bool got = false;
     while (!t.empty() && t.front() >= '0' && t.front() <= '9') {
-        n = ::agentty::util::push_digit(n, t.front());
+        n = ::xibe::util::push_digit(n, t.front());
         t.remove_prefix(1);
         got = true;
     }
@@ -157,4 +157,4 @@ bool diff_preview_body(const ToolUse& tc, maya::ToolBodyPreview::Config& out) {
     return true;
 }
 
-} // namespace agentty::ui::detail
+} // namespace xibe::ui::detail

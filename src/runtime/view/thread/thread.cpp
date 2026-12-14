@@ -1,9 +1,9 @@
-#include "agentty/runtime/view/thread/thread.hpp"
+#include "xibe/runtime/view/thread/thread.hpp"
 
-#include "agentty/runtime/view/thread/conversation.hpp"
-#include "agentty/runtime/view/thread/welcome_screen.hpp"
+#include "xibe/runtime/view/thread/conversation.hpp"
+#include "xibe/runtime/view/thread/welcome_screen.hpp"
 
-namespace agentty::ui {
+namespace xibe::ui {
 
 maya::Thread::Config thread_config(const Model& m) {
     maya::Thread::Config cfg;
@@ -16,4 +16,4 @@ maya::Thread::Config thread_config(const Model& m) {
     return cfg;
 }
 
-} // namespace agentty::ui
+} // namespace xibe::ui

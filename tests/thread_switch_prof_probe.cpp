@@ -13,21 +13,21 @@
 // reducer. Reporting each stage separately is the point; a total tells
 // you nothing about which part to fix.
 //
-//   ./build/agentty_standalone_tests thread_switch_prof_probe <thread> [width]
+//   ./build/xibe_standalone_tests thread_switch_prof_probe <thread> [width]
 //
 // Accepts .json or .jsonl so the same thread can be measured either side
 // of the migration. No argument = no-op pass.
 
 #include "agtest_cap.hpp"
-#include <agentty/domain/session.hpp>
-#include <agentty/io/persistence.hpp>
-#include <agentty/io/thread_log.hpp>
-#include <agentty/runtime/model.hpp>
-#include <agentty/runtime/view/thread/conversation.hpp>
-#include <agentty/runtime/app/update/internal.hpp>
+#include <xibe/domain/session.hpp>
+#include <xibe/io/persistence.hpp>
+#include <xibe/io/thread_log.hpp>
+#include <xibe/runtime/model.hpp>
+#include <xibe/runtime/view/thread/conversation.hpp>
+#include <xibe/runtime/app/update/internal.hpp>
 
 #include <maya/render/renderer.hpp>
-#include <maya/widget/agentty/conversation.hpp>
+#include <maya/widget/xibe/conversation.hpp>
 
 #include <chrono>
 #include <cstdio>
@@ -38,7 +38,7 @@
 #include <vector>
 
 namespace fs = std::filesystem;
-using namespace agentty;
+using namespace xibe;
 
 namespace {
 
@@ -72,7 +72,7 @@ int main(int argc, char** argv) {
     if (p.extension() == ".jsonl") {
         if (auto log = ThreadLog::open_path(p)) loaded = log->load_thread(agtest::cap());
     } else {
-        if (auto r = persistence::load_thread_file(::agentty::IoAccess::grant(), p)) loaded = std::move(*r);
+        if (auto r = persistence::load_thread_file(::xibe::IoAccess::grant(), p)) loaded = std::move(*r);
     }
     const double load_ms = ms_since(t);
     if (!loaded) {

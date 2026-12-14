@@ -50,7 +50,7 @@ Two rows in [[Ctrl+S]] control this:
 - **Route the main turn** (default on). Off means every main turn runs on Strategic.
 - **Cheapest main-turn role** (default `utility`). Set it to `implementation` to keep simple turns off the cheapest model, or `strategic` to never route down.
 
-If you start agentty with an explicit `--model`, that model is honoured.
+If you start xibe with an explicit `--model`, that model is honoured.
 
 ## Complexity-scaled effort
 
@@ -80,7 +80,7 @@ The table above is **relative to a baseline**: the effort setting on your model,
 
 **Trivial turns never get a reasoning budget**, at any baseline.
 
-To fix the level yourself, pick any rung and it stays there. **`off` is a real choice**: agentty then sends no reasoning parameter on any turn, including complex ones.
+To fix the level yourself, pick any rung and it stays there. **`off` is a real choice**: xibe then sends no reasoning parameter on any turn, including complex ones.
 
 :::note
 In older versions "never set" and "off" were the same value. If you had chosen **off** on purpose, set it again once; an untouched setting is now read as `auto`.
@@ -102,18 +102,18 @@ Other rules:
 - **Context counts.** A short follow-up to a hard turn (*"now do the same for the other module"*) inherits weight from the turn it continues. A plain *"thanks"* is taken at face value. An attached payload can also lift the tier.
 - **Effort stays in range.** A model with no reasoning control gets none.
 
-To make the router more or less eager to escalate, [tune](/docs/configuration#smart-mode-tuning) `AGENTTY_SMART_COMPLEX_THRESHOLD` and `AGENTTY_SMART_DEEP_MARGIN`, or the matching advanced rows in [[Ctrl+S]] ([[Ctrl+E]]).
+To make the router more or less eager to escalate, [tune](/docs/configuration#smart-mode-tuning) `XIBE_SMART_COMPLEX_THRESHOLD` and `XIBE_SMART_DEEP_MARGIN`, or the matching advanced rows in [[Ctrl+S]] ([[Ctrl+E]]).
 
 ### The cascade correction
 
-The up-front rating is a first guess. After each turn, agentty looks at what actually happened and adjusts an effort bias for the rest of the session:
+The up-front rating is a first guess. After each turn, xibe looks at what actually happened and adjusts an effort bias for the rest of the session:
 
 - A Simple or Standard turn that started two or more `task` workers was really harder. The bias goes up.
 - A failed `shell`, `test`, `diagnostics` or `edit` call is a sign the route was too weak.
 - A Complex turn that delegated nothing and answered directly was easier. The bias goes down.
 - A message that corrects the last turn ("no", "that's wrong", "actually…", "undo", "revert") pushes the bias up.
 
-The bias moves back toward neutral each turn, so one odd turn doesn't stick. It is capped by `AGENTTY_SMART_BIAS_CLAMP` (the *Self-correction cap* row). The bias is **session-only**: it resets on a new thread and on exit, and is never saved. The routing card shows it as `session +N`.
+The bias moves back toward neutral each turn, so one odd turn doesn't stick. It is capped by `XIBE_SMART_BIAS_CLAMP` (the *Self-correction cap* row). The bias is **session-only**: it resets on a new thread and on exit, and is never saved. The routing card shows it as `session +N`.
 
 ## Where each role is used
 

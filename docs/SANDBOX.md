@@ -1,6 +1,6 @@
 # Sandboxing
 
-Every shell command agentty runs — the `bash` tool, `diagnostics`, git, lifecycle
+Every shell command xibe runs — the `bash` tool, `diagnostics`, git, lifecycle
 hooks, ACP terminals — runs inside an OS-enforced sandbox. This is the reference
 for what that boundary is, how to configure it, and what it deliberately does
 not cover.
@@ -24,7 +24,7 @@ granted, and must not be able to write outside the workspace.**
 
 Everything below serves that. The failure mode this subsystem is built around is
 not "the user set a switch wrong" — it is **a boundary that reports itself as
-active while enforcing nothing**. agentty shipped exactly that once (issue #21:
+active while enforcing nothing**. xibe shipped exactly that once (issue #21:
 `sandbox: active` while every command died on a `uid_map` denial), which is why
 so much of the design is about *measuring* rather than *claiming*.
 
@@ -71,7 +71,7 @@ carries is reported per capability rather than hidden (see
 
 ### Why claybin is the only Linux engine
 
-bwrap was removed. agentty's bwrap path emitted no seccomp, no cgroup limits
+bwrap was removed. xibe's bwrap path emitted no seccomp, no cgroup limits
 and no landlock, so it only ever gave the mount walls. The case for keeping it
 as a fallback was hosts where claybin can't run, but claybin needs only
 landlock **or** seccomp, and seccomp (Linux 3.5) predates the unprivileged
@@ -105,7 +105,7 @@ What differs is what the OS will enforce:
 | per-path grants from the pane | yes | **yes** | no |
 | guarantee report | yes | **yes** | no |
 
-† `strong` for a same-path policy. agentty's own posture adds a `proc_fs`, a
+† `strong` for a same-path policy. xibe's own posture adds a `proc_fs`, a
 `dev_fs`, a `tmpfs` and a mask — none of which have an access-control reading
 that is *exactly* the tree reading — so its plan's fidelity is `approximate`
 and the filesystem rows report `partial`. See
@@ -126,7 +126,7 @@ tries 21 routes out:
 
 - **Network goes through the proxy, nowhere else.** macOS has no private
   network namespace, so the guest is pinned with
-  `(remote ip "localhost:PORT")` to the one loopback port agentty's proxy
+  `(remote ip "localhost:PORT")` to the one loopback port xibe's proxy
   listens on (kernel-chosen, so nothing else on your machine can own it).
   Every other port, `::1`, the LAN and the internet are `EPERM`. The proxy
   address is handed to the command as `http_proxy` / `https_proxy` /
@@ -204,7 +204,7 @@ hands it to `claybin_backend::spawn_shell`, which on this platform is
    one), plus the restricted token, the job limits and the mitigation list.
 3. **`opts.allow_host_acl_mutation = true`**, set once, deliberately. ACL
    stamping mutates the host, so claybin keeps it opt-in at the API level;
-   agentty opts in here because the alternative is an AppContainer that can
+   xibe opts in here because the alternative is an AppContainer that can
    reach nothing the user asked the command to reach — a sandbox that is
    useless rather than safe. The guarantee report still grades the filesystem
    rows `partial`, because per-object ACLs are not a path-prefix model.
@@ -280,7 +280,7 @@ codebase-scale rebuild:
 
 | variable | what it prints | where |
 |---|---|---|
-| `AGENTTY_STOP_TRACE=1` | every reactor wait (deadline requested vs actual), every event with its token, the stop/tree-kill/force sequence, and the drain + feeder-join tail of `run_child` | `src/tool/util/exec.cpp` |
+| `XIBE_STOP_TRACE=1` | every reactor wait (deadline requested vs actual), every event with its token, the stop/tree-kill/force sequence, and the drain + feeder-join tail of `run_child` | `src/tool/util/exec.cpp` |
 | `CLAYBIN_TRACE=1` | one line per spawn: which API was used, whether the appcontainer and restricted token were applied, capability count, limits, workdir, flags, and whether `CreateProcess` itself succeeded | claybin `src/windows/spawn.cpp` |
 
 Both cost one `GetEnvironmentVariable` per call when unset and are silent
@@ -300,7 +300,7 @@ came to mean nothing.
 
 The macOS probe runs in a **child** for a reason beyond honesty: a seatbelt
 profile is irreversible. A process that enters one cannot leave it, so an
-in-process probe would confine agentty itself.
+in-process probe would confine xibe itself.
 
 ---
 
@@ -313,7 +313,7 @@ writes every other row:
 | posture | what it is | what it costs |
 |---|---|---|
 | `permissive` | mount walls only | no syscall filter, no memory/cpu/time caps |
-| `balanced` | the default, byte for byte | network is filtered, not open: the box has its own namespace and reaches the internet through a proxy agentty serves (no host loopback, no LAN, no cloud metadata, no tailnet) |
+| `balanced` | the default, byte for byte | network is filtered, not open: the box has its own namespace and reaches the internet through a proxy xibe serves (no host loopback, no LAN, no cloud metadata, no tailnet) |
 | `hardened` | every wall claybin can build | a build needing an unusual syscall may fail |
 | `airgapped` | hardened + no network at all | `git push`, `npm install`, `curl` all stop working |
 | `custom` | not selectable | what the pane *reports* when the rows match no preset |
@@ -339,7 +339,7 @@ and it will stick.
 **`permissive` keeps the fork-bomb cap.** It drops memory, CPU, file-descriptor
 and time limits, because the right ceiling for those is a property of the
 machine and a wrong guess turns a working `cargo build` into an OOM kill that
-looks like agentty's fault. `max_procs` is the exception the field comment
+looks like xibe's fault. `max_procs` is the exception the field comment
 already argued for: there *is* a number safe everywhere (no build needs 4096
 concurrent processes; `:(){ :|:& };:` wants millions). It used to be zeroed
 along with the rest, and `0` means *unlimited* at the boundary — claybin sets
@@ -386,7 +386,7 @@ Three properties make presets safe rather than a second source of truth:
 
 ## Allowed hosts
 
-With Access at `full`, every connection goes through agentty's proxy, which
+With Access at `full`, every connection goes through xibe's proxy, which
 already refuses loopback, private ranges, link-local and cloud metadata. The
 **Allowed hosts** row narrows it further, by name:
 
@@ -418,7 +418,7 @@ already refuses loopback, private ranges, link-local and cloud metadata. The
   where *every* entry is invalid blocks everything rather than widening to
   "any host".
 - **Proxy-aware clients only.** curl, git, pip, npm, python's urllib and
-  node's `fetch` all honour the proxy variables agentty sets. A tool that
+  node's `fetch` all honour the proxy variables xibe sets. A tool that
   ignores them gets **no network**, never an unfiltered one — the kernel
   rule underneath only lets it reach the proxy.
 
@@ -539,7 +539,7 @@ the report refuses to round up:
   window moves the limit. It is a number the guest tends to respect, not a
   wall, and the vocabulary has a word for that.
 - **`filesystem.*: partial`** — not because seatbelt is weak, but because
-  agentty's posture includes a `proc_fs`, a `dev_fs`, a `tmpfs` and a mask.
+  xibe's posture includes a `proc_fs`, a `dev_fs`, a `tmpfs` and a mask.
   Those have no access-control interpretation that is *exactly* the tree
   interpretation (a tmpfs becomes "you may write here", losing "starts empty"
   and "is size-capped"), so the plan's fidelity is `approximate` and the
@@ -576,7 +576,7 @@ Three sources, in order of how much they are your business:
 1. **`kAlwaysMasked`** — `$HOME` credential paths. `.ssh`, `.aws`, `.gnupg`,
    `.kube`, `.docker/config.json`, `.config/gh`, `.config/gcloud`, `.azure`,
    `.netrc`, `.npmrc`, `.pypirc`, `.cargo/credentials`, `.git-credentials`, and
-   agentty's own credential store. Not configurable.
+   xibe's own credential store. Not configurable.
 2. **`kAlwaysMaskedNames`** — credential *basenames*, found by walking the
    workspace to `mask_scan_depth`. Not configurable except for the depth.
 3. **`deny_paths`** — whatever you add in the pane's **Masked** row. Applied
@@ -643,7 +643,7 @@ sometimes wrong. That is why the list is two entries long.
 
 ## What runs sandboxed
 
-Every process agentty starts has a **role**, and the role decides its walls.
+Every process xibe starts has a **role**, and the role decides its walls.
 
 | process | role | filesystem | network |
 |---|---|---|---|
@@ -792,16 +792,16 @@ feed-only: there is no old copy to restore, and `git init` in a subdirectory is
 ordinary work.
 
 The card is raised under every Trusted files policy, but only by the
-interactive session. Subagents, `agentty run` and `mcp serve` record the same
+interactive session. Subagents, `xibe run` and `mcp serve` record the same
 writes in the feed without holding the result. `PostToolUse` hooks run on the
 result before the card is answered.
 
-### agentty's own git
+### xibe's own git
 
 The `@` picker's file signals (`status`, `log`) and checkpoints (`add -A`,
 `write-tree`, `commit-tree`, `read-tree`, `checkout-index`, `diff`) go through
 `sandbox::run_git_confined`. With a sandbox active, they run inside it, rooted
-at the repository's toplevel even when agentty started in a subdirectory. If
+at the repository's toplevel even when xibe started in a subdirectory. If
 the sandbox cannot wrap the call, it is refused, never run on the host. Repo
 discovery (`rev-parse --show-toplevel`) runs on the host with fsmonitor and
 hooks off and `safe.bareRepository=explicit`: it runs no configured program.
@@ -830,7 +830,7 @@ A sandbox that the sandboxed agent can reconfigure is a suggestion. Ona showed
 the chain against Claude Code in 2026: the denylist matched a *command name*,
 the agent ran the same binary under another path, and when that was blocked too
 it turned the sandbox off with the tool parameter that existed for retrying
-unsandboxed. agentty closes each link:
+unsandboxed. xibe closes each link:
 
 - **No wall looks at names.** Landlock, seccomp and the mount tree act on the
   file and the syscall, so `/proc/self/root/bin/sh`, `ld.so /bin/sh` and a copy
@@ -840,20 +840,20 @@ unsandboxed. agentty closes each link:
   (`toolset_e2e_test` fails if one appears). A blocked command is reported as
   blocked; only you change the posture, in the Sandbox pane, and it applies on
   restart.
-- **agentty's own config is read-only to everything it runs.** `~/.agentty`
-  (`$AGENTTY_HOME`) holds `settings.json` — the sandbox policy itself — and
+- **xibe's own config is read-only to everything it runs.** `~/.xibe`
+  (`$XIBE_HOME`) holds `settings.json` — the sandbox policy itself — and
   `mcp.json`, `hooks.json` and `acp-agents.json`, which run without an approval
   prompt because of where they are. `state/` is the approval store. The native
   tools (`write`, `edit`, `apply_patch`, `move`, `replace`, `remove`, …) refuse
   to write, delete or move anything in there **under every Trust handoff
   setting, `allow` included**, through a symlink too; so do the stores and
-  files `$AGENTTY_STATE_DIR`, `$AGENTTY_CREDENTIALS_DIR`, `$AGENTTY_MCP_CONFIG`
-  and `$AGENTTY_ACP_AGENTS` point at. Inside the box it is read-only (or
+  files `$XIBE_STATE_DIR`, `$XIBE_CREDENTIALS_DIR`, `$XIBE_MCP_CONFIG`
+  and `$XIBE_ACP_AGENTS` point at. Inside the box it is read-only (or
   invisible) wherever a writable bind would otherwise reach it — the workspace
   at `$HOME`, a write path you added — with the memory and credential masks
   inside it kept.
 
-The project's `.agentty/` is not in that list. What can *run* from it (servers,
+The project's `.xibe/` is not in that list. What can *run* from it (servers,
 hooks, agents) is gated by a content-hash approval that lives in the user
 store, so a cloned repo cannot vouch for itself; it stays an ordinary
 trust-handoff path.
@@ -917,7 +917,7 @@ noise the model learns to skip, which is how an explanation stops working.
 ## Why the policy is sealed
 
 The pane writes to disk for the **next** launch. Restart is the apply step.
-Everything else in agentty applies live; this is the one exception.
+Everything else in xibe applies live; this is the one exception.
 
 A boundary that can move mid-session only ever moves usefully in the loosening
 direction — and loosening cannot be undone, because re-tightening does not
@@ -956,7 +956,7 @@ authoring a file your host later executes.
   can send only to those names (and anything a listed host will relay). This
   is why the default read set is narrow rather than convenient, and why
   `airgapped` exists.
-- **A proxy bug.** The private-range refusal is policy code in agentty, not a
+- **A proxy bug.** The private-range refusal is policy code in xibe, not a
   kernel rule, so its strength is that code being right. What the KERNEL
   guarantees is the part underneath: without a descriptor from the supervisor
   the box has no route off its own loopback, so a bug there fails closed
@@ -967,7 +967,7 @@ authoring a file your host later executes.
   invisible to a basename list.
 - **Kernel-level escape.** The command shares your kernel. A kernel LPE defeats
   every process backend, which is what `host.kernel_isolation: none` means.
-- **agentty's own API traffic.** In-process, never crosses the boundary.
+- **xibe's own API traffic.** In-process, never crosses the boundary.
 
 ---
 
@@ -991,7 +991,7 @@ The startup banner states the backend, and it is a capability probe rather than 
 claim:
 
 ```
-agentty: sandbox: active (claybin)
+xibe: sandbox: active (claybin)
 ```
 
 ---

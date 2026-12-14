@@ -2,15 +2,15 @@
 // The editing functions are pure JSON-file surgery (testable without a
 // terminal); cli() is the argv shell over them.
 
-#include "agentty/tool/plugin.hpp"
-#include <maya/widget/agentty/report.hpp>
-#include "agentty/util/user_root.hpp"
+#include "xibe/tool/plugin.hpp"
+#include <maya/widget/xibe/report.hpp>
+#include "xibe/util/user_root.hpp"
 
-#include "agentty/scope/scope.hpp"
-#include "agentty/config/inventory.hpp"   // kMcpApprovals — the one name
-#include "agentty/io/shared_file.hpp"
+#include "xibe/scope/scope.hpp"
+#include "xibe/config/inventory.hpp"   // kMcpApprovals — the one name
+#include "xibe/io/shared_file.hpp"
 
-#include "agentty/util/sendable.hpp"  // json is Sendable
+#include "xibe/util/sendable.hpp"  // json is Sendable
 
 #include <nlohmann/json.hpp>
 
@@ -25,14 +25,14 @@
 namespace fs = std::filesystem;
 using nlohmann::json;
 
-namespace agentty::tools::plugin {
+namespace xibe::tools::plugin {
 
 namespace {
 
 // Every config MUTATION (add/remove/toggle) is one load→modify→store inside
 // the file's shared-file section (io/shared_file.hpp): the lane stops our own
-// worker threads racing, the file lock stops another agentty (a TUI and
-// `agentty plugin add` in another terminal). Measured before: 20 of 20
+// worker threads racing, the file lock stops another xibe (a TUI and
+// `xibe plugin add` in another terminal). Measured before: 20 of 20
 // concurrent `plugin add` pairs lost one server.
 [[nodiscard]] persistence::Lane& mutations() {
     static persistence::Lane m;
@@ -67,7 +67,7 @@ struct Loaded {
     // the failure surfaces later as an exception out of the first read,
     // which nlohmann's noexcept parse does not catch. `mkdir mcp.json` used
     // to abort the process with `basic_filebuf::underflow error reading the
-    // file: Is a directory`, naming neither agentty nor the path.
+    // file: Is a directory`, naming neither xibe nor the path.
     //
     // Treat it as "present but broken" rather than absent: ok=false is what
     // stops every writer here from clobbering a file it could not read, and
@@ -116,19 +116,19 @@ struct Loaded {
 } // namespace
 
 fs::path config_path(Io, bool project) {
-    return config_path(project, project ? fs::path{} : ::agentty::util::user_root());
+    return config_path(project, project ? fs::path{} : ::xibe::util::user_root());
 }
 
 fs::path config_path(bool project, const fs::path& user_root) {
-    if (project) return fs::path{".agentty"} / "mcp.json";
-    return (user_root.empty() ? fs::path{".agentty"} : user_root) / "mcp.json";
+    if (project) return fs::path{".xibe"} / "mcp.json";
+    return (user_root.empty() ? fs::path{".xibe"} : user_root) / "mcp.json";
 }
 
 namespace {
 // Must match the bridge's kMcpApprovalsLeaf + hashing exactly — both sides
 // read/write the SAME user-root store keyed by the SAME content hash.
 constexpr std::string_view kMcpApprovalsLeaf =
-    ::agentty::config::kMcpApprovals;
+    ::xibe::config::kMcpApprovals;
 
 // The current project mcp.json's content hash, or empty if there's no file.
 [[nodiscard]] std::string project_config_hash(Io io) {
@@ -144,7 +144,7 @@ constexpr std::string_view kMcpApprovalsLeaf =
 }  // namespace
 
 bool is_project_config_trusted(Io io) {
-    if (const char* e = std::getenv("AGENTTY_MCP_ALLOW_PROJECT");
+    if (const char* e = std::getenv("XIBE_MCP_ALLOW_PROJECT");
         e && (e[0] == '1' || e[0] == 't' || e[0] == 'T'
            || e[0] == 'y' || e[0] == 'Y'))
         return true;
@@ -274,7 +274,7 @@ EditResult add_server(Io /*io*/, const lock_levels::below_file_lane& cap, const 
                  {"url", spec.url}};
     } else {
         // `type: stdio` is the emerging cross-client convention (MCP config
-        // standard proposals; Claude Code / VS Code / Cursor tag it). agentty's
+        // standard proposals; Claude Code / VS Code / Cursor tag it). xibe's
         // command-based add flow is stdio; writing it explicitly makes the
         // file portable to stricter clients that require the tag.
         entry = {{"type", "stdio"}, {"command", spec.command}};
@@ -294,7 +294,7 @@ EditResult add_server_raw(Io, const lock_levels::below_file_lane& cap, const fs:
     if (servers.contains(name) && !force)
         return EditResult::AlreadyExists;
     // Verbatim. Every key the source carried -- env, headers, timeoutMs,
-    // tools.exclude -- survives, because the schema is the same one agentty
+    // tools.exclude -- survives, because the schema is the same one xibe
     // reads. Rebuilding the entry from a ServerSpec is what loses them.
     servers[name] = std::move(entry);
     return std::nullopt;
@@ -482,7 +482,7 @@ namespace {
 
 int usage() {
     std::fprintf(stderr,
-        "usage: agentty plugin <verb> …   (a plugin IS an MCP server entry)\n"
+        "usage: xibe plugin <verb> …   (a plugin IS an MCP server entry)\n"
         "\n"
         "  add <name> --uvx <pypi-pkg> [extra args…]\n"
         "        Python plugin from PyPI, run via uv (auto-installs,\n"
@@ -496,18 +496,18 @@ int usage() {
         "  add <name> -- <command> [args…]\n"
         "        Anything else, verbatim argv.\n"
         "\n"
-        "  options for add: --project (write ./.agentty/mcp.json instead of\n"
-        "        ~/.agentty/mcp.json), --force (overwrite an existing name)\n"
+        "  options for add: --project (write ./.xibe/mcp.json instead of\n"
+        "        ~/.xibe/mcp.json), --force (overwrite an existing name)\n"
         "\n"
         "  list  [--project]      show configured plugins (\u2713/\u2014 trust marks)\n"
         "  approve <name> --project   trust a project server (per-server)\n"
         "  remove <name> [--project]\n"
         "\n"
-        "Connected at startup; restart agentty (or start a new session) to\n"
+        "Connected at startup; restart xibe (or start a new session) to\n"
         "pick up changes. Project-scope stdio servers can spawn arbitrary\n"
         "commands, so they connect only once trusted: approve each one\n"
-        "(agentty plugin approve <name> --project, or the Plugins picker), or\n"
-        "set AGENTTY_MCP_ALLOW_PROJECT=1 to blanket-trust the whole config.\n");
+        "(xibe plugin approve <name> --project, or the Plugins picker), or\n"
+        "set XIBE_MCP_ALLOW_PROJECT=1 to blanket-trust the whole config.\n");
     return 2;
 }
 
@@ -562,14 +562,14 @@ int cli(Io io, const maya::unlocked& cap, const std::vector<std::string>& argv) 
             std::fflush(stdout);
             rep::print(rep::line({rep::words(rep::mark(rep::Mark::Ok).text, rep::mark(rep::Mark::Ok).style),
                                   rep::words("trusted \xc2\xb7 \xe2\x80\x94 pending approval "
-                                             "(agentty plugin approve <name> --project)")}));
+                                             "(xibe plugin approve <name> --project)")}));
         }
         return 0;
     }
 
     if (verb == "approve") {
         // Grant per-server trust for a project stdio server: record its spec
-        // hash so agentty will spawn it. Only meaningful for --project (user
+        // hash so xibe will spawn it. Only meaningful for --project (user
         // configs are already trusted). Headless equivalent of the picker's
         // "trust & enable".
         if (rest.size() != 1) return usage();
@@ -583,7 +583,7 @@ int cli(Io io, const maya::unlocked& cap, const std::vector<std::string>& argv) 
             return 0;
         }
         if (approve_server(io, cap, path, rest[0])) {
-            std::printf("approved %s — restart agentty to connect it\n",
+            std::printf("approved %s — restart xibe to connect it\n",
                         rest[0].c_str());
             return 0;
         }
@@ -656,7 +656,7 @@ int cli(Io io, const maya::unlocked& cap, const std::vector<std::string>& argv) 
         } else if (recipe == "--python") {
             if (tail.empty()) return usage();
             spec.command = "python3";
-            // Absolutise the script path: agentty's cwd at connect time is
+            // Absolutise the script path: xibe's cwd at connect time is
             // whatever directory the user launches from, not where they ran
             // `plugin add` — a relative path would break silently.
             std::error_code ec;
@@ -700,13 +700,13 @@ int cli(Io io, const maya::unlocked& cap, const std::vector<std::string>& argv) 
                 std::fflush(stdout);
                 rep::print(rep::doc({t.build(), rep::arrow(path.string(), 2)}));
             }
-            std::printf("restart agentty to connect (tools appear as "
+            std::printf("restart xibe to connect (tools appear as "
                         "mcp__%s__<tool>)\n", spec.name.c_str());
             // A url server spawns no local command, so it's never trust-gated;
             // only stdio project servers need approval.
             if (project && spec.url.empty())
                 std::printf("note: project servers are untrusted until"
-                            " approved — run\n      agentty plugin approve %s"
+                            " approved — run\n      xibe plugin approve %s"
                             " --project\n", spec.name.c_str());
             return 0;
         }
@@ -729,4 +729,4 @@ int cli(Io io, const maya::unlocked& cap, const std::vector<std::string>& argv) 
     return usage();
 }
 
-} // namespace agentty::tools::plugin
+} // namespace xibe::tools::plugin

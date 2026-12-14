@@ -44,9 +44,9 @@
 
 #include "agtest.hpp"
 
-#include "agentty/domain/ui_live.hpp"
+#include "xibe/domain/ui_live.hpp"
 
-using agentty::ui_prefs::Motion;
+using xibe::ui_prefs::Motion;
 
 namespace {
 

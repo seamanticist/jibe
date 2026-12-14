@@ -1,5 +1,5 @@
 #include <maya/core/target.hpp>
-#include "agentty/auth/cred_crypt.hpp"
+#include "xibe/auth/cred_crypt.hpp"
 
 #include <array>
 #include <cstdint>
@@ -18,7 +18,7 @@
 #include <openssl/kdf.h>
 #include <openssl/rand.h>
 
-#include "agentty/util/base64.hpp"
+#include "xibe/util/base64.hpp"
 
 #if MAYA_OS_WINDOWS
 #  include <windows.h>
@@ -27,7 +27,7 @@
 #  include <unistd.h>
 #endif
 
-namespace agentty::auth::crypt {
+namespace xibe::auth::crypt {
 
 namespace {
 
@@ -35,8 +35,8 @@ using json = nlohmann::json;
 
 // Fixed application context bound into the key derivation. Changing this
 // string invalidates every previously-sealed file (they'll fail auth and
-// be treated as unrecoverable → the user re-runs `agentty login`).
-constexpr std::string_view kInfo = "agentty-credentials-v1";
+// be treated as unrecoverable → the user re-runs `xibe login`).
+constexpr std::string_view kInfo = "xibe-credentials-v1";
 
 // libcrypto's first use would otherwise read and parse openssl.cnf (~0.4 ms
 // on every launch). Nothing here needs it.
@@ -89,7 +89,7 @@ std::string machine_seed() {
     seed += std::to_string(static_cast<unsigned long>(::getuid()));
 #endif
 
-    if (seed.empty()) seed = "agentty-fallback-seed";
+    if (seed.empty()) seed = "xibe-fallback-seed";
     seed += '\x1f';
     seed.append(kInfo);
     return seed;
@@ -156,7 +156,7 @@ std::optional<std::string> prompt_passphrase() {
         restored = true;   // couldn't toggle echo; still read, just echoes
     }
 
-    std::fputs("Enter agentty credential passphrase: ", tty);
+    std::fputs("Enter xibe credential passphrase: ", tty);
     std::fflush(tty);
 
     std::string line;
@@ -170,8 +170,8 @@ std::optional<std::string> prompt_passphrase() {
 }
 
 // Resolve the passphrase for this process, ONCE. Precedence:
-//   1. AGENTTY_PASSPHRASE (explicit secret, e.g. CI)
-//   2. AGENTTY_ENCRYPT_PASSPHRASE truthy → interactive prompt on /dev/tty
+//   1. XIBE_PASSPHRASE (explicit secret, e.g. CI)
+//   2. XIBE_ENCRYPT_PASSPHRASE truthy → interactive prompt on /dev/tty
 //   3. neither → no passphrase (machine-only mode)
 // The result (present-or-absent) is cached so we prompt at most once per run
 // and every seal/unseal in the session agrees.
@@ -180,9 +180,9 @@ const std::optional<std::string>& resolve_passphrase() {
     // that reads the same value without a lock).
     static const maya::lazy<std::optional<std::string>> cached;
     return cached.get([]() -> std::optional<std::string> {
-        if (const char* p = std::getenv("AGENTTY_PASSPHRASE"); p && *p)
+        if (const char* p = std::getenv("XIBE_PASSPHRASE"); p && *p)
             return std::string{p};
-        const char* want = std::getenv("AGENTTY_ENCRYPT_PASSPHRASE");
+        const char* want = std::getenv("XIBE_ENCRYPT_PASSPHRASE");
         const bool truthy = want && *want
             && std::strcmp(want, "0") != 0
             && std::strcmp(want, "false") != 0;
@@ -306,8 +306,8 @@ bool derive_final_key(const unsigned char* salt, size_t salt_len,
     if (pass && !pass->empty()) {
         std::array<unsigned char, 32> pk{};
         // Prefer Argon2id where available; fall back to scrypt on older
-        // OpenSSL. AGENTTY_KDF=scrypt forces the fallback (testing / parity).
-        const char* force = std::getenv("AGENTTY_KDF");
+        // OpenSSL. XIBE_KDF=scrypt forces the fallback (testing / parity).
+        const char* force = std::getenv("XIBE_KDF");
         const bool want_scrypt = force && std::strcmp(force, "scrypt") == 0;
         if (!want_scrypt && argon2id_available()
             && argon2id_derive_params(*pass, salt, salt_len,
@@ -553,4 +553,4 @@ bool passphrase_active() {
     return p.has_value() && !p->empty();
 }
 
-} // namespace agentty::auth::crypt
+} // namespace xibe::auth::crypt

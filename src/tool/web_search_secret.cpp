@@ -1,11 +1,11 @@
 // web_search_secret.cpp — API keys for web_search services. See the header.
 
-#include "agentty/tool/web_search_secret.hpp"
+#include "xibe/tool/web_search_secret.hpp"
 
-#include "agentty/auth/auth.hpp"
-#include "agentty/auth/cred_crypt.hpp"
-#include "agentty/auth/keystore.hpp"
-#include "agentty/io/shared_file.hpp"
+#include "xibe/auth/auth.hpp"
+#include "xibe/auth/cred_crypt.hpp"
+#include "xibe/auth/keystore.hpp"
+#include "xibe/io/shared_file.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -17,7 +17,7 @@
 
 #include <maya/runtime.hpp>
 
-namespace agentty::tools::web_search_secret {
+namespace xibe::tools::web_search_secret {
 
 namespace {
 
@@ -48,7 +48,7 @@ void forget(std::string_view service) {
 }
 
 [[nodiscard]] std::string keystore_key(std::string_view service) {
-    return "agentty:web_search:" + std::string{service};
+    return "xibe:web_search:" + std::string{service};
 }
 
 // The sealed file, opened. nullopt when a file IS there but cannot be read
@@ -115,7 +115,7 @@ persistence::Update update_key(Io io, const lock_levels::below_file_lane& cap,
 } // namespace
 
 std::string env_name(std::string_view service) {
-    std::string out = "AGENTTY_WEB_SEARCH_KEY_";
+    std::string out = "XIBE_WEB_SEARCH_KEY_";
     for (char c : service)
         out.push_back(c == '-' ? '_'
                       : static_cast<char>(std::toupper(static_cast<unsigned char>(c))));
@@ -127,7 +127,7 @@ std::string load(std::string_view service) {
     if (auto e = from_env(service); !e.empty()) return e;
     // A search reads up to three keys per call, and a store read may spawn
     // secret-tool. Keep what we read, per secrets file (a different
-    // AGENTTY_HOME is a different store); store()/erase() drop the entry.
+    // XIBE_HOME is a different store); store()/erase() drop the entry.
     const std::string ck = secrets_path().string() + '\n' + std::string{service};
     {
         const auto c = key_cache().load();
@@ -135,7 +135,7 @@ std::string load(std::string_view service) {
     }
     std::string got = from_store(service);
     // Only a found key is kept: "none" must not hide one stored by another
-    // agentty window later.
+    // xibe window later.
     if (!got.empty())
         (void)key_cache().update([](const KeyCache& old, std::string s, std::string k) {
             KeyCache c = old;
@@ -197,4 +197,4 @@ bool erase(Io io, const lock_levels::below_file_lane& cap, std::string_view serv
     return any;
 }
 
-} // namespace agentty::tools::web_search_secret
+} // namespace xibe::tools::web_search_secret

@@ -1,20 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 // update.cpp — self-update against the GitHub releases of agentty-org/agentty.
-// See include/agentty/util/update.hpp for the design contract.
+// See include/xibe/util/update.hpp for the design contract.
 
 #include <maya/core/target.hpp>
-#include "agentty/util/update.hpp"
-#include "agentty/version.hpp"
-#include "agentty/util/digits.hpp"
+#include "xibe/util/update.hpp"
+#include "xibe/version.hpp"
+#include "xibe/util/digits.hpp"
 
-#include "agentty/util/user_root.hpp"   // user_cache_dir()
-#include "agentty/util/self_exe.hpp"
-#include "agentty/io/http.hpp"
-#include "agentty/io/shared_file.hpp"
-#include "agentty/util/dbglog.hpp"
-#include "agentty/util/url.hpp"
-#include "agentty/auth/auth.hpp"     // sha256_hex: verify the asset digest
+#include "xibe/util/user_root.hpp"   // user_cache_dir()
+#include "xibe/util/self_exe.hpp"
+#include "xibe/io/http.hpp"
+#include "xibe/io/shared_file.hpp"
+#include "xibe/util/dbglog.hpp"
+#include "xibe/util/url.hpp"
+#include "xibe/auth/auth.hpp"     // sha256_hex: verify the asset digest
 
 #include <nlohmann/json.hpp>
 
@@ -32,7 +32,7 @@
 #endif
 
 
-namespace agentty::update {
+namespace xibe::update {
 
 namespace fs = std::filesystem;
 using nlohmann::json;
@@ -68,13 +68,13 @@ HttpResult https_get(std::string_view host, std::string_view path,
     req.path   = std::string{path};
     req.headers = {
         {"accept", "application/vnd.github+json"},
-        {"user-agent", std::string{"agentty-updater/"} + ::agentty::version()},
+        {"user-agent", std::string{"xibe-updater/"} + ::xibe::version()},
     };
     req.max_body_bytes = max_bytes;
     http::Timeouts tos;
     tos.connect = std::chrono::milliseconds(8'000);
     tos.total   = std::chrono::milliseconds(120'000);
-    auto resp = http::default_client(::agentty::IoAccess::grant()).send(req, tos);
+    auto resp = http::default_client(::xibe::IoAccess::grant()).send(req, tos);
     if (!resp) { r.err = resp.error().render(); return r; }
     r.status = resp->status;
     r.body   = std::move(resp->body);
@@ -116,7 +116,7 @@ void write_cache(const CheckResult& c) {
     };
     // Was a truncating write: two instances checking at once could leave a
     // torn cache that parsed as "no update". Atomic now; a cache, so no fsync.
-    (void)persistence::write_atomic(::agentty::IoAccess::grant(), cache_path(), j.dump(2),
+    (void)persistence::write_atomic(::xibe::IoAccess::grant(), cache_path(), j.dump(2),
                                     {.durability = persistence::Durability::Atomic});
 }
 
@@ -131,7 +131,7 @@ bool version_less(const std::string& a, const std::string& b) {
             int v = 0;
             bool any = false;
             while (i < s.size() && std::isdigit((unsigned char)s[i])) {
-                v = ::agentty::util::push_digit(v, s[i]);
+                v = ::xibe::util::push_digit(v, s[i]);
                 ++i;
                 any = true;
             }
@@ -149,24 +149,24 @@ bool version_less(const std::string& a, const std::string& b) {
     return false;
 }
 
-std::string current_version() { return ::agentty::version(); }
+std::string current_version() { return ::xibe::version(); }
 
 std::string platform_asset() {
 #if MAYA_OS_WINDOWS
-    return "agentty-windows-x86_64.exe";
+    return "xibe-windows-x86_64.exe";
 #elif MAYA_OS_APPLE
 #  if MAYA_CPU_ARM64
-    return "agentty-macos-arm64";
+    return "xibe-macos-arm64";
 #  else
-    return "agentty-macos-x86_64";
+    return "xibe-macos-x86_64";
 #  endif
 #elif MAYA_OS_LINUX
 #  if MAYA_CPU_ARM64
-    return "agentty-linux-aarch64";
+    return "xibe-linux-aarch64";
 #  elif MAYA_CPU_X86_32
-    return "agentty-linux-i686";
+    return "xibe-linux-i686";
 #  else
-    return "agentty-linux-x86_64";
+    return "xibe-linux-x86_64";
 #  endif
 #else
     return {};
@@ -312,7 +312,7 @@ bool self_update_possible(std::string& reason) {
     // Once the binary is replaced, /proc/self/exe reads "<path> (deleted)".
     // Writing there creates a stray file instead of updating anything.
     if (p.ends_with(" (deleted)")) {
-        reason = "the running binary was replaced on disk; restart agentty first";
+        reason = "the running binary was replaced on disk; restart xibe first";
         return false;
     }
     // Package-manager territory: overwriting under /usr (except /usr/local
@@ -375,7 +375,7 @@ std::string perform_update(
     if (r.status == 404)
         return "the " + vtag + " binary for this platform (" + asset +
                ") isn't published yet \xe2\x80\x94 release builds take up to an hour. "
-               "Try again later; `agentty update` will pick it up.";
+               "Try again later; `xibe update` will pick it up.";
     if (r.status != 200)
         return "download failed: HTTP " + std::to_string(r.status) +
                " for " + asset + " (release " + vtag + ")";
@@ -408,9 +408,9 @@ std::string perform_update(
 
     // Atomic swap over the live binary: the running process keeps executing
     // its old (unlinked) image, the next launch gets the new one. Born 0755,
-    // and durable, so a power cut can't leave a half-written agentty.
+    // and durable, so a power cut can't leave a half-written xibe.
     fs::path self = self_path();
-    if (!persistence::write_atomic(::agentty::IoAccess::grant(), self, r.body,
+    if (!persistence::write_atomic(::xibe::IoAccess::grant(), self, r.body,
                                    {.durability = persistence::Durability::Durable,
                                     .mode = 0755}))
         return "could not replace " + self.string();
@@ -420,4 +420,4 @@ std::string perform_update(
     return {};
 }
 
-} // namespace agentty::update
+} // namespace xibe::update

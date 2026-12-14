@@ -1,6 +1,6 @@
 // The turn state machine, under maya::sim.
 //
-// agentty's phase is a variant — Idle, Streaming, AwaitingPermission,
+// xibe's phase is a variant — Idle, Streaming, AwaitingPermission,
 // ExecutingTool — and the reducers move between them from a dozen places:
 // a stream finishing, a tool asking for permission, Esc, a retry, a queued
 // message firing on the way out of a turn. The transitions are covered
@@ -23,15 +23,15 @@
 #include <maya/runtime.hpp>
 #include <maya/device/events.hpp>
 
-#include "agentty/runtime/app/program.hpp"
-#include "agentty/runtime/app/deps.hpp"
-#include "agentty/provider/stream_epilogue.hpp"
-#include "agentty/io/persistence.hpp"
-#include "agentty/io/blob_gc.hpp"
-#include "agentty/util/modelsdev.hpp"
+#include "xibe/runtime/app/program.hpp"
+#include "xibe/runtime/app/deps.hpp"
+#include "xibe/provider/stream_epilogue.hpp"
+#include "xibe/io/persistence.hpp"
+#include "xibe/io/blob_gc.hpp"
+#include "xibe/util/modelsdev.hpp"
 
-using namespace agentty;
-using P = app::AgenttyApp;
+using namespace xibe;
+using P = app::XibeApp;
 
 // The sim drives with messages; it takes the program's declared Event.
 using Sim = maya::sim<P>;
@@ -93,7 +93,7 @@ void arm_invariants(Sim& s) {
     //    the stale-turn guards: if they could drift apart, a late message
     //    from a dead turn would have something to corrupt again.
     s.check("active iff a turn context exists", [](const P::Model& m) {
-        const bool has_ctx = agentty::active_ctx(m.s.phase) != nullptr;
+        const bool has_ctx = xibe::active_ctx(m.s.phase) != nullptr;
         return m.s.active() == has_ctx;
     });
 
@@ -109,7 +109,7 @@ void arm_invariants(Sim& s) {
     //    an approval ends up with nothing to resume.
     s.check("a permission prompt belongs to a turn", [](const P::Model& m) {
         if (!m.s.is_awaiting_permission()) return true;
-        return agentty::active_ctx(m.s.phase) != nullptr;
+        return xibe::active_ctx(m.s.phase) != nullptr;
     });
 
     // 4. The composer's cursor is always inside its text. Every editing arm

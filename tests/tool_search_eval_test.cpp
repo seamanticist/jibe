@@ -17,11 +17,11 @@
 #include <string>
 #include <vector>
 
-#include "agentty/tool/tool_plan.hpp"
+#include "xibe/tool/tool_plan.hpp"
 
-namespace tp = agentty::tools::plan;
-using agentty::tools::ToolDef;
-using agentty::tools::ToolOrigin;
+namespace tp = xibe::tools::plan;
+using xibe::tools::ToolDef;
+using xibe::tools::ToolOrigin;
 
 namespace {
 

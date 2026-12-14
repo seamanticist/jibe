@@ -29,9 +29,9 @@ jobs:
         run: gh api repos/1ay1/winget-pkgs/merge-upstream -X POST -f branch=master || true
       - uses: vedantmgoyal9/winget-releaser@main
         with:
-          identifier: agentty.agentty
+          identifier: xibe.xibe
           fork-user: 1ay1
           version: ${{ steps.v.outputs.version }}
           release-tag: ${{ inputs.tag }}
-          installers-regex: 'agentty-windows-x86_64\.msi$'
+          installers-regex: 'xibe-windows-x86_64\.msi$'
           token: ${{ secrets.WINGET_TOKEN }}

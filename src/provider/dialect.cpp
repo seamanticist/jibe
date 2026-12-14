@@ -1,7 +1,7 @@
-// agentty::provider — dialect selection. See dialect.hpp for the rationale.
+// xibe::provider — dialect selection. See dialect.hpp for the rationale.
 
-#include "agentty/provider/dialect.hpp"
-#include "agentty/util/digits.hpp"
+#include "xibe/provider/dialect.hpp"
+#include "xibe/util/digits.hpp"
 
 #include <maya/runtime.hpp>
 #include <algorithm>
@@ -10,11 +10,11 @@
 #include <string>
 #include <utility>
 
-#include "agentty/domain/catalog.hpp"   // ModelCapabilities: does the MODEL reason
-#include "agentty/provider/registry.hpp"
-#include "agentty/util/logx.hpp"
+#include "xibe/domain/catalog.hpp"   // ModelCapabilities: does the MODEL reason
+#include "xibe/provider/registry.hpp"
+#include "xibe/util/logx.hpp"
 
-namespace agentty::provider {
+namespace xibe::provider {
 namespace {
 
 // Case/punctuation-insensitive family matching. Model slugs arrive in many
@@ -50,7 +50,7 @@ namespace {
     int minor = 0;
     std::size_t i = 0;
     for (; i < rest.size() && std::isdigit(static_cast<unsigned char>(rest[i])); ++i)
-        minor = ::agentty::util::push_digit(minor, rest[i]);
+        minor = ::xibe::util::push_digit(minor, rest[i]);
     if (i == 0) return 50;
     return 50 + std::min(minor, 9);
 }
@@ -88,7 +88,7 @@ bool model_requires_responses(std::string_view model) noexcept {
     // ── GPT-5.4 and later ────────────────────────────────────────────────
     // OpenAI's reasoning guide: "Starting with GPT-5.4, Chat Completions does
     // not support tool calling with reasoning_effort values other than none."
-    // agentty always sends tools, so for an agent this is a hard requirement.
+    // xibe always sends tools, so for an agent this is a hard requirement.
     if (const int gen = gpt5_generation(m); gen >= 54) return true;
 
     // ── GPT-6 / Astra generation ─────────────────────────────────────────
@@ -275,4 +275,4 @@ void reset_dialect_observations() noexcept {
     observations().store(Observations{});
 }
 
-} // namespace agentty::provider
+} // namespace xibe::provider

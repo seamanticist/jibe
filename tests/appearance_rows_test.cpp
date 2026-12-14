@@ -17,13 +17,13 @@
 
 #include "agtest.hpp"
 
-#include "agentty/domain/ui_prefs.hpp"
-#include "agentty/domain/ui_live.hpp"   // publish() / motion_frame_divisor()
-#include "agentty/runtime/model.hpp"
-#include "agentty/runtime/panel/appearance.hpp"
-#include "agentty/runtime/panel/settings/items.hpp"
+#include "xibe/domain/ui_prefs.hpp"
+#include "xibe/domain/ui_live.hpp"   // publish() / motion_frame_divisor()
+#include "xibe/runtime/model.hpp"
+#include "xibe/runtime/panel/appearance.hpp"
+#include "xibe/runtime/panel/settings/items.hpp"
 #include <maya/core/motion.hpp>
-#include <maya/widget/agentty/markdown.hpp>
+#include <maya/widget/xibe/markdown.hpp>
 
 #include <print>
 #include <functional>
@@ -32,15 +32,15 @@
 
 namespace {
 
-namespace up = agentty::ui_prefs;
-namespace pn = agentty::ui::panel;
-using agentty::Model;
+namespace up = xibe::ui_prefs;
+namespace pn = xibe::ui::panel;
+using xibe::Model;
 
 // The ids the Appearance form emits, and whether changing each one must
 // re-style what is already painted.
 struct Row { std::string_view id; bool recolours; };
 
-[[nodiscard]] const agentty::form::Field* field(const agentty::form::Form& f,
+[[nodiscard]] const xibe::form::Field* field(const xibe::form::Form& f,
                                                 std::string_view id) {
     for (const auto& row : f.fields)
         if (row.id == id) return &row;
@@ -106,7 +106,7 @@ TEST_CASE("appearance: Thinking is the only home for reasoning display") {
     REQUIRE(thinking != nullptr);
 
     // Three states, and the row says what each one does.
-    const auto* choice = std::get_if<agentty::form::field::Choice>(&thinking->value);
+    const auto* choice = std::get_if<xibe::form::field::Choice>(&thinking->value);
     REQUIRE(choice != nullptr);
     CHECK(choice->labels.size() == 3);
 }
@@ -167,7 +167,7 @@ TEST_CASE("appearance: Animation Off actually stops animation") {
 }
 
 TEST_CASE("appearance: Reduced motion is a real middle, not a relabelled Full") {
-    // 0xfk0 (#36) runs agentty over mosh on a high-latency link and asked to
+    // 0xfk0 (#36) runs xibe over mosh on a high-latency link and asked to
     // "disable all unnecessary animations and keep only the essential
     // updates". Reduced is the setting that should have answered that, and
     // it did not: it dropped only the DECORATIVE layer (scramble, gradient,
@@ -188,7 +188,7 @@ TEST_CASE("appearance: Reduced motion is a real middle, not a relabelled Full") 
     // accessibility), repaint rate is bandwidth. Reduced now thins the
     // frame REQUESTS as well, so the text still walks in — progress stays
     // legible — at a quarter of the frames.
-    namespace up = agentty::ui_prefs;
+    namespace up = xibe::ui_prefs;
 
     // The policy, as the domain states it.
     const auto divisor_for = [](up::Motion mo) {
@@ -283,7 +283,7 @@ TEST_CASE("settings: every row that opens a pane shows the door arrow") {
     // opens_pane() is a RANGE over the contiguous door block, so adding one
     // between the brackets picks up the arrow with no second edit. This
     // pins the three that exist, and that nothing else claims to be a door.
-    namespace se = agentty::settings;
+    namespace se = xibe::settings;
 
     CHECK(se::opens_pane(se::Action::OpenRag));
     CHECK(se::opens_pane(se::Action::OpenAppearance));
@@ -315,10 +315,10 @@ TEST_CASE("settings: a row's description says what it DOES, in every state") {
     // So: no row may describe itself with a bare state word. Checked over
     // BOTH values of the toggles, because the defect only existed in one of
     // them — a test that built the list once would have passed all along.
-    namespace se = agentty::settings;
+    namespace se = xibe::settings;
 
     for (bool smart_on : {false, true}) {
-        agentty::Model m;
+        xibe::Model m;
         m.d.smart.enabled = smart_on;
 
         const auto rows = se::items_for(m, se::Category::General);
@@ -343,11 +343,11 @@ TEST_CASE("settings: a stateful row reports its state, not just its topic") {
     // the TOPIC but never the value, so the row looks identical whether
     // retrieval is on or off — you have to open the pane to find out. A row
     // that owns a setting must show what that setting currently IS.
-    namespace se = agentty::settings;
+    namespace se = xibe::settings;
 
-    agentty::Model off;
+    xibe::Model off;
     off.d.smart.enabled = false;
-    agentty::Model on;
+    xibe::Model on;
     on.d.smart.enabled = true;
 
     const auto a = se::items_for(off, se::Category::General);

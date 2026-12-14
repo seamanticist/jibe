@@ -14,14 +14,14 @@
 #include <doctest/doctest.h>
 
 #include <maya/print.hpp>
-#include <maya/widget/agentty/panel/caret.hpp>
+#include <maya/widget/xibe/panel/caret.hpp>
 
-#include "agentty/runtime/panel/form.hpp"
-#include "agentty/runtime/panel/form_keys.hpp"
-#include "agentty/runtime/view/form_panel.hpp"
+#include "xibe/runtime/panel/form.hpp"
+#include "xibe/runtime/panel/form_keys.hpp"
+#include "xibe/runtime/view/form_panel.hpp"
 
-using namespace agentty::form;
-namespace keys = agentty::form::keys;
+using namespace xibe::form;
+namespace keys = xibe::form::keys;
 
 namespace {
 
@@ -354,7 +354,7 @@ TEST_CASE("form: slider steps stay on the grid") {
 TEST_CASE("form: locked rows refuse edits") {
     auto f = Builder{"Locked"}
         .text("host", "Host", "127.0.0.1")
-        .lock("env: AGENTTY_EMBED_ENDPOINT")
+        .lock("env: XIBE_EMBED_ENDPOINT")
         .build();
     f.cursor = 0;
     press(f, key(maya::SpecialKey::Enter));
@@ -388,7 +388,7 @@ TEST_CASE("form view: a Secret's plaintext never reaches the widget") {
     // Not "is masked" — structurally absent. maya::panel::Secret has no field
     // that could hold it, so no present or future render path can leak it.
     auto f = demo();
-    const auto cfg = agentty::ui::form_config(f, maya::Color::blue());
+    const auto cfg = xibe::ui::form_config(f, maya::Color::blue());
 
     bool saw_secret = false;
     for (const auto& row : cfg.items) {
@@ -406,10 +406,10 @@ TEST_CASE("form view: a Secret's plaintext never reaches the widget") {
 TEST_CASE("form view: menu is present only while choosing") {
     auto f = demo();
     f.cursor = 0;
-    CHECK_FALSE(agentty::ui::form_config(f, maya::Color::blue()).menu.has_value());
+    CHECK_FALSE(xibe::ui::form_config(f, maya::Color::blue()).menu.has_value());
 
     press(f, key(maya::SpecialKey::Enter));
-    const auto cfg = agentty::ui::form_config(f, maya::Color::blue());
+    const auto cfg = xibe::ui::form_config(f, maya::Color::blue());
     REQUIRE(cfg.menu.has_value());
     CHECK(cfg.menu_row == 0);
     CHECK(cfg.menu->options.size() == 3);
@@ -422,7 +422,7 @@ TEST_CASE("form view: the widget renders every control kind") {
     auto f = demo();
     f.cursor = 0;
     press(f, key(maya::SpecialKey::Enter));
-    auto cfg = agentty::ui::form_config(f, maya::Color::blue());
+    auto cfg = xibe::ui::form_config(f, maya::Color::blue());
     cfg.items[1].origin = "settings.json";
     cfg.items[2].error  = "port must be 1-65535";
     maya::Element el = maya::Panel{std::move(cfg)}.build();
@@ -445,7 +445,7 @@ TEST_CASE("form view: one setting is one row") {
         .build();
 
     const auto height = [&](const Form& form) {
-        auto cfg = agentty::ui::form_config(form, maya::Color::blue());
+        auto cfg = xibe::ui::form_config(form, maya::Color::blue());
         cfg.viewport_h = 100;            // no clamping: measure the content
         const auto out = maya::render_to_string(
             maya::Panel{std::move(cfg)}.build(), 80);
@@ -466,7 +466,7 @@ TEST_CASE("form view: one setting is one row") {
     // And the help shown is the one under the cursor, not all of them.
     const auto text_at = [&](int cursor) {
         f.cursor = cursor;
-        auto cfg = agentty::ui::form_config(f, maya::Color::blue());
+        auto cfg = xibe::ui::form_config(f, maya::Color::blue());
         cfg.viewport_h = 100;
         return maya::render_to_string(maya::Panel{std::move(cfg)}.build(), 80);
     };
@@ -495,7 +495,7 @@ TEST_CASE("form view: headers cost one row, not two") {
         .toggle("b", "Beta", false)
         .build();
 
-    auto cfg = agentty::ui::form_config(f, maya::Color::blue());
+    auto cfg = xibe::ui::form_config(f, maya::Color::blue());
     cfg.viewport_h = 100;
     const auto out = maya::render_to_string(
         maya::Panel{std::move(cfg)}.build(), 80);
@@ -545,7 +545,7 @@ TEST_CASE("form view: the current row is tinted, the others are not") {
         .build();
     f.cursor = 0;
 
-    auto cfg = agentty::ui::form_config(f, maya::Color::blue());
+    auto cfg = xibe::ui::form_config(f, maya::Color::blue());
     cfg.viewport_h = 100;
     const auto ansi = maya::render_to_string_ansi(
         maya::Panel{std::move(cfg)}.build(), 80);
@@ -573,7 +573,7 @@ TEST_CASE("form view: the panel is FRAMED like every other picker") {
     // picker-family overlay and must sit in the same frame.
     auto f = demo();
     const auto out = maya::render_to_string(
-        maya::Panel{agentty::ui::form_config(f, maya::Color::blue())}.build(), 80);
+        maya::Panel{xibe::ui::form_config(f, maya::Color::blue())}.build(), 80);
 
     // Rounded border corners, exactly as Picker draws them.
     CHECK(out.find("\xe2\x94\x8c") != std::string::npos);   // ┌
@@ -594,7 +594,7 @@ TEST_CASE("form view: an open dropdown paints its options over the panel") {
     REQUIRE(f.choosing());
 
     const auto out = maya::render_to_string(
-        maya::Panel{agentty::ui::form_config(f, maya::Color::blue())}.build(), 80);
+        maya::Panel{xibe::ui::form_config(f, maya::Color::blue())}.build(), 80);
     // Every backend option is on screen, including ones that are not the
     // current selection (i.e. this is the list, not the closed control).
     CHECK(out.find("Ollama") != std::string::npos);
@@ -613,7 +613,7 @@ TEST_CASE("form view: the option list is INLINE, inside the panel") {
     REQUIRE(f.choosing());
 
     const auto out = maya::render_to_string(
-        maya::Panel{agentty::ui::form_config(f, maya::Color::blue())}.build(), 80);
+        maya::Panel{xibe::ui::form_config(f, maya::Color::blue())}.build(), 80);
 
     std::size_t start = 0;
     int checked = 0;
@@ -645,7 +645,7 @@ TEST_CASE("form view: a Secret is never painted in the clear") {
     // widget and confirm the plaintext appears nowhere in the output.
     auto f = demo();
     const auto out = maya::render_to_string(
-        maya::Panel{agentty::ui::form_config(f, maya::Color::blue())}.build(), 80);
+        maya::Panel{xibe::ui::form_config(f, maya::Color::blue())}.build(), 80);
     CHECK(out.find("sk-super-secret") == std::string::npos);
     CHECK(out.find("sk-")             == std::string::npos);
     CHECK(out.find("*")               != std::string::npos);   // masked instead
@@ -661,14 +661,14 @@ TEST_CASE("form: a Secret's placeholder is shown only while it is empty") {
     CHECK(std::get<field::Secret>(f.find("key")->value).placeholder == "held elsewhere");
     f.cursor = 1;   // off the Secret: it is drawn unfocused
     auto out = maya::render_to_string(
-        maya::Panel{agentty::ui::form_config(f, maya::Color::blue())}.build(), 80);
+        maya::Panel{xibe::ui::form_config(f, maya::Color::blue())}.build(), 80);
     CHECK(out.find("held elsewhere") != std::string::npos);
     CHECK(out.find("not set")        == std::string::npos);
 
     // A typed value wins: the row shows the mask, never the placeholder.
     std::get<field::Secret>(f.find("key")->value).value = "sk-typed-value";
     out = maya::render_to_string(
-        maya::Panel{agentty::ui::form_config(f, maya::Color::blue())}.build(), 80);
+        maya::Panel{xibe::ui::form_config(f, maya::Color::blue())}.build(), 80);
     CHECK(out.find("held elsewhere") == std::string::npos);
     CHECK(out.find("sk-typed")       == std::string::npos);
 }

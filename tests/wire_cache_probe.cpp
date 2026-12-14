@@ -6,16 +6,16 @@
 // two consecutive requests share from the start are what can be read back;
 // everything after the first difference is written again. Run by hand:
 //
-//   ./build/agentty_standalone_tests wire_cache_probe ~/.agentty/threads/<id>.jsonl [samples]
+//   ./build/xibe_standalone_tests wire_cache_probe ~/.xibe/threads/<id>.jsonl [samples]
 //
 // Prints the share of the previous request each one keeps, and for the worst
 // breaks, the bytes on either side of the first difference. No thread given:
 // prints usage and succeeds (ctest runs it bare).
 
 #include "agtest_cap.hpp"
-#include "agentty/io/thread_log.hpp"
-#include "agentty/provider/anthropic/transport.hpp"
-#include "agentty/runtime/app/cmd_factory.hpp"
+#include "xibe/io/thread_log.hpp"
+#include "xibe/provider/anthropic/transport.hpp"
+#include "xibe/runtime/app/cmd_factory.hpp"
 
 #include <algorithm>
 #include <cstdio>
@@ -26,7 +26,7 @@
 #include <string>
 #include <vector>
 
-using namespace agentty;
+using namespace xibe;
 
 namespace {
 

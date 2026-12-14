@@ -12,13 +12,13 @@
 
 #include "agtest.hpp"
 
-#include "agentty/domain/capkey.hpp"
+#include "xibe/domain/capkey.hpp"
 
-#include "agentty/domain/catalog.hpp"
-#include "agentty/provider/selection.hpp"
-#include "agentty/provider/registry.hpp"
+#include "xibe/domain/catalog.hpp"
+#include "xibe/provider/selection.hpp"
+#include "xibe/provider/registry.hpp"
 
-using namespace agentty;
+using namespace xibe;
 
 
 
@@ -197,7 +197,7 @@ TEST_CASE("max output tokens") {
 }
 
 TEST_CASE("flagship lane caps") {
-    using agentty::ModelCapabilities;
+    using xibe::ModelCapabilities;
     // Fable/Mythos 5 must decode as a KNOWN Claude family (else they'd be
     // treated as unknown/non-Claude: wrong output cap, no effort, no betas).
     for (const char* id : {"claude-fable-5", "claude-mythos-5"}) {
@@ -218,9 +218,9 @@ TEST_CASE("flagship lane caps") {
 }
 
 TEST_CASE("gpt5 codex caps") {
-    using agentty::ModelCapabilities;
-    using agentty::Effort;
-    using agentty::effort_wire_for;
+    using xibe::ModelCapabilities;
+    using xibe::Effort;
+    using xibe::effort_wire_for;
 
     // gpt-5.x (ChatGPT/Codex Responses) decodes as Family::Gpt with effort.
     {
@@ -261,7 +261,7 @@ TEST_CASE("gpt5 codex caps") {
     {
         const auto c = ModelCapabilities::from_id("gpt-5.6-sol");
         CHECK(effort_wire_for(Effort::Minimal, c) == "minimal");
-        const auto ladder = agentty::available_efforts(c);
+        const auto ladder = xibe::available_efforts(c);
         // auto + off + minimal + low + medium + high + xhigh + max
         REQUIRE(ladder.size() >= 4);
         CHECK(ladder[0] == Effort::Auto);
@@ -269,12 +269,12 @@ TEST_CASE("gpt5 codex caps") {
         CHECK(ladder[2] == Effort::Minimal);
         CHECK(ladder[3] == Effort::Low);
         // A Minimal request stays minimal (nearest at-or-below is itself).
-        CHECK(agentty::clamp_effort(Effort::Minimal, c) == Effort::Minimal);
+        CHECK(xibe::clamp_effort(Effort::Minimal, c) == Effort::Minimal);
     }
     // gpt-5.4-mini output ceiling is the large-output 64k (not the 16k
     // non-Claude default).
-    CHECK(agentty::max_output_tokens_for("gpt-5.4-mini") == 64000);
-    CHECK(agentty::max_output_tokens_for("gpt-5.6-sol") == 64000);
+    CHECK(xibe::max_output_tokens_for("gpt-5.4-mini") == 64000);
+    CHECK(xibe::max_output_tokens_for("gpt-5.6-sol") == 64000);
 
     // CRITICAL non-regression: gpt-4o / gpt-4.1 / gpt-3.5 must NOT be caught
     // by the gpt-5 family logic — they stay generic OpenAI-compat (no effort,
@@ -283,7 +283,7 @@ TEST_CASE("gpt5 codex caps") {
         const auto c = ModelCapabilities::from_id(legacy);
         CHECK(!c.is_gpt());
         CHECK(!c.supports_effort());
-        CHECK(agentty::max_output_tokens_for(legacy) == 16384);
+        CHECK(xibe::max_output_tokens_for(legacy) == 16384);
     }
 }
 
@@ -292,7 +292,7 @@ TEST_CASE("gpt5 codex caps") {
 // Sending adaptive to 4.5 400s ("adaptive thinking is not supported on this
 // model") — the exact bug this pins.
 TEST_CASE("anthropic thinking: which models need an explicit off") {
-    using MC = agentty::ModelCapabilities;
+    using MC = xibe::ModelCapabilities;
     CHECK(MC::from_id("claude-opus-5").needs_explicit_thinking_off());
     CHECK(!MC::from_id("claude-opus-5-5").needs_explicit_thinking_off());
     CHECK(MC::from_id("claude-opus-5-5").thinking_always_on());
@@ -329,7 +329,7 @@ TEST_CASE("anthropic thinking: which models need an explicit off") {
 // The fallback rules must match Anthropic's per-model table
 // (docs: thinking-troubleshooting, "Thinking support ... by model").
 TEST_CASE("anthropic thinking: id rules match the documented table") {
-    using MC = agentty::ModelCapabilities;
+    using MC = xibe::ModelCapabilities;
     enum Off { Omit, Disabled, Between, AlwaysOn };
     auto how = [](const char* id) {
         const auto c = MC::from_id(id);
@@ -352,7 +352,7 @@ TEST_CASE("anthropic thinking: id rules match the documented table") {
 
 // What /v1/models declares beats the id rules, both ways.
 TEST_CASE("anthropic thinking: declared types win over the id") {
-    using MC = agentty::ModelCapabilities;
+    using MC = xibe::ModelCapabilities;
     MC c = MC::from_id("claude-opus-5-5");          // id says: always on
     c.thinking_types = MC::kThinkDeclared | MC::kThinkAdaptive | MC::kThinkDisabled;
     CHECK(c.needs_explicit_thinking_off());
@@ -373,7 +373,7 @@ TEST_CASE("anthropic thinking: declared types win over the id") {
 // A declaration reaches resolved_caps on the anthropic scope only, and an
 // always-on model has no "off" in its ladder.
 TEST_CASE("anthropic thinking: declared + learned facts reach resolved_caps") {
-    using MC = agentty::ModelCapabilities;
+    using MC = xibe::ModelCapabilities;
     set_anthropic_decls({{"claude-sonnet-7",
         AnthropicDecl{static_cast<std::uint8_t>(MC::kThinkDeclared | MC::kThinkAdaptive),
                       static_cast<std::uint8_t>(effort_bit(Effort::Low) | effort_bit(Effort::High))}}});
@@ -431,7 +431,7 @@ TEST_CASE("anthropic thinking: budget-only models can turn thinking on") {
 }
 
 TEST_CASE("anthropic thinking mode: adaptive vs enabled by revision") {
-    using agentty::ModelCapabilities;
+    using xibe::ModelCapabilities;
     auto adaptive = [](const char* id) {
         return ModelCapabilities::from_id(id).uses_adaptive_thinking();
     };
@@ -469,10 +469,10 @@ TEST_CASE("anthropic thinking mode: adaptive vs enabled by revision") {
 }
 
 TEST_CASE("compat reasoning effort (chat wire)") {
-    using agentty::ModelCapabilities;
-    using agentty::Effort;
-    using agentty::effort_wire_for;
-    using agentty::cycle_effort;
+    using xibe::ModelCapabilities;
+    using xibe::Effort;
+    using xibe::effort_wire_for;
+    using xibe::cycle_effort;
 
     // OpenAI-Chat-wire reasoning models are NOT in the Claude/GPT family
     // ladder, but expose the top-level reasoning_effort enum (low|med|high).
@@ -491,7 +491,7 @@ TEST_CASE("compat reasoning effort (chat wire)") {
         CHECK(!c.supports_effort_xhigh());
         // `minimal` is a gpt-5-only tier — compat models must NOT expose it
         // (it would 400; their ladder is low|medium|high).
-        CHECK((agentty::effort_set_of(c) & agentty::effort_bit(Effort::Minimal)) == 0);
+        CHECK((xibe::effort_set_of(c) & xibe::effort_bit(Effort::Minimal)) == 0);
         CHECK(!c.is_known_family());   // stays orthogonal to the family ladder
         // A stale Max/Xhigh pick degrades to `high` instead of 400ing.
         CHECK(effort_wire_for(Effort::Max, c)    == "high");
@@ -522,17 +522,17 @@ TEST_CASE("compat reasoning effort (chat wire)") {
         CHECK(effort_wire_for(Effort::High, c)   == "high");
         CHECK(effort_wire_for(Effort::Max, c)    == "high");
         CHECK(effort_wire_for(Effort::None, c)   == "");
-        CHECK(agentty::clamp_effort(Effort::Medium, c) == Effort::High);
-        CHECK(agentty::clamp_effort(Effort::None, c)   == Effort::None);
+        CHECK(xibe::clamp_effort(Effort::Medium, c) == Effort::High);
+        CHECK(xibe::clamp_effort(Effort::None, c)   == Effort::None);
         // The ladder leads with `auto` (the default anchor) then off, then the
         // one ON rung this model accepts.
-        const auto ladder = agentty::available_efforts(c);
+        const auto ladder = xibe::available_efforts(c);
         REQUIRE(ladder.size() == 3);
         CHECK(ladder[0] == Effort::Auto);
         CHECK(ladder[1] == Effort::None);
         CHECK(ladder[2] == Effort::High);
         // On a one-rung ladder the midpoint IS that rung, so auto means high.
-        CHECK(agentty::auto_base_effort(c) == Effort::High);
+        CHECK(xibe::auto_base_effort(c) == Effort::High);
         CHECK(effort_wire_for(Effort::Auto, c) == "high");
     }
 
@@ -559,12 +559,12 @@ TEST_CASE("compat reasoning effort (chat wire)") {
 }
 
 TEST_CASE("per-model reasoning override registry") {
-    using agentty::ModelCapabilities;
-    using agentty::resolved_caps;
-    using agentty::set_reasoning_override;
-    using agentty::clear_reasoning_override;
-    using agentty::clear_reasoning_overrides;
-    using agentty::reasoning_override_for;
+    using xibe::ModelCapabilities;
+    using xibe::resolved_caps;
+    using xibe::set_reasoning_override;
+    using xibe::clear_reasoning_override;
+    using xibe::clear_reasoning_overrides;
+    using xibe::reasoning_override_for;
 
     clear_reasoning_overrides();
 
@@ -614,12 +614,12 @@ TEST_CASE("per-model reasoning override registry") {
 }
 
 TEST_CASE("live-catalog reasoning declaration") {
-    using agentty::resolved_caps;
-    using agentty::set_catalog_reasoning;
-    using agentty::catalog_reasoning_for;
-    using agentty::set_reasoning_override;
-    using agentty::clear_reasoning_overrides;
-    using agentty::Effort;
+    using xibe::resolved_caps;
+    using xibe::set_catalog_reasoning;
+    using xibe::catalog_reasoning_for;
+    using xibe::set_reasoning_override;
+    using xibe::clear_reasoning_overrides;
+    using xibe::Effort;
 
     clear_reasoning_overrides();
 
@@ -639,7 +639,7 @@ TEST_CASE("live-catalog reasoning declaration") {
         CHECK(c.supports_effort());
         // Still a Mistral-platform id → binary {none, high} ladder.
         CHECK(c.effort_high_only);
-        CHECK(agentty::effort_wire_for(Effort::Medium, c) == "high");
+        CHECK(xibe::effort_wire_for(Effort::Medium, c) == "high");
     }
 
     // The user's explicit per-model override outranks the catalog.
@@ -654,12 +654,12 @@ TEST_CASE("live-catalog reasoning declaration") {
 }
 
 TEST_CASE("models.dev bare-key collision poisons to no-info") {
-    using agentty::merge_catalog_reasoning;
-    using agentty::catalog_reasoning_for;
-    using agentty::resolved_caps;
+    using xibe::merge_catalog_reasoning;
+    using xibe::catalog_reasoning_for;
+    using xibe::resolved_caps;
 
     // The real bug: models.dev aggregates ~50 providers into one document and
-    // agentty records each model's reasoning fact under its BARE tail too
+    // xibe records each model's reasoning fact under its BARE tail too
     // (the cross-provider lookup namespace). Different aggregators disagree
     // about the SAME bare id — e.g. one lists an old dated Mistral Large as a
     // reasoning model, the canonical provider lists it as instruct-only. A
@@ -806,7 +806,7 @@ TEST_CASE("cheapest capable router") {
 // `wire_model_id(<cheapest-or-parent>)`; this locks that the marker is gone in
 // every branch (cheaper-found, kept-parent, write-role, single-model).
 TEST_CASE("subagent model never 1m") {
-    using agentty::wire_model_id;
+    using xibe::wire_model_id;
     auto has_1m = [](std::string_view s) {
         return s.find("[1m]") != std::string_view::npos
             || s.find("[2m]") != std::string_view::npos;
@@ -838,7 +838,7 @@ TEST_CASE("subagent model never 1m") {
 }
 
 TEST_CASE("context window detection") {
-    using agentty::ModelCapabilities;
+    using xibe::ModelCapabilities;
     auto win = [](std::string_view id) {
         return ModelCapabilities::from_id(id).context_window();
     };
@@ -879,7 +879,7 @@ TEST_CASE("context window detection") {
     // context_max_for_model composes these; assert the pure equivalent here:
     // the window of the STRIPPED id is always the 200K base, never 1M.
     {
-        using agentty::wire_model_id;
+        using xibe::wire_model_id;
         CHECK(win(wire_model_id("claude-opus-4-5[1m]")) == 200000
               && "compaction runs on the base window, not the parent's 1M");
         CHECK(win(wire_model_id("claude-sonnet-4-5[1m]")) == 200000);
@@ -889,7 +889,7 @@ TEST_CASE("context window detection") {
 }
 
 TEST_CASE("wire model id strip") {
-    using agentty::wire_model_id;
+    using xibe::wire_model_id;
     // The `[1m]`/`[2m]` picker marker must NEVER reach the wire (the API 404s
     // on `claude-sonnet-5[1m]`). wire_model_id strips it, mirroring Claude
     // Code's Yu().
@@ -906,9 +906,9 @@ TEST_CASE("wire model id strip") {
 }
 
 TEST_CASE("model picker ordering") {
-    using agentty::ModelInfo;
-    using agentty::ModelId;
-    using agentty::model_picker_less;
+    using xibe::ModelInfo;
+    using xibe::ModelId;
+    using xibe::model_picker_less;
 
     auto mi = [](std::string_view id) {
         return ModelInfo{ModelId{std::string{id}}, std::string{id}, "anthropic"};
@@ -960,8 +960,8 @@ TEST_CASE("model picker ordering") {
 // spellings of one model resolved through different keys to different facts.
 // capkey makes that class unrepresentable — these tests lock the three rules.
 TEST_CASE("capkey: one spelling (norm_model folds separators, never alnums)") {
-    using agentty::capkey::norm_model;
-    using agentty::capkey::norm_tail;
+    using xibe::capkey::norm_model;
+    using xibe::capkey::norm_tail;
     // Spelling variants of the SAME model → one key. (Cases straight from
     // the models.dev corpus: 269 real multi-spelling groups unify this way.)
     CHECK(norm_model("mistral-medium-3.5") == "mistral-medium-3-5");
@@ -979,13 +979,13 @@ TEST_CASE("capkey: one spelling (norm_model folds separators, never alnums)") {
 }
 
 TEST_CASE("capkey: one provider namespace (identity-anchored dev mapping)") {
-    using agentty::capkey::resolve_dev_provider;
-    using agentty::capkey::dev_scope;
+    using xibe::capkey::resolve_dev_provider;
+    using xibe::capkey::dev_scope;
     // Anchor 1: exact id.
     CHECK(resolve_dev_provider("mistral", "MISTRAL_API_KEY", "") == "mistral");
     CHECK(resolve_dev_provider("groq", "GROQ_API_KEY", "") == "groq");
     // Anchor 2: primary env var — models.dev "google" carries GOOGLE_API_KEY
-    // first, which is NOT agentty's gemini row's primary (GEMINI_API_KEY),
+    // first, which is NOT xibe's gemini row's primary (GEMINI_API_KEY),
     // so it does NOT match via env… but "togetherai" ↔ TOGETHER_API_KEY does.
     CHECK(resolve_dev_provider("togetherai", "TOGETHER_API_KEY", "")
           == "together");
@@ -998,10 +998,10 @@ TEST_CASE("capkey: one provider namespace (identity-anchored dev mapping)") {
 }
 
 TEST_CASE("capkey: registry keys normalise on write AND read") {
-    using agentty::set_catalog_effort_set;
-    using agentty::catalog_effort_set_for;
-    using agentty::Effort;
-    using agentty::effort_bit;
+    using xibe::set_catalog_effort_set;
+    using xibe::catalog_effort_set_for;
+    using xibe::Effort;
+    using xibe::effort_bit;
     // Write with one spelling, read with another — same fact. This is the
     // regression lock for the two-ladders screenshot bug.
     const std::uint8_t hi = effort_bit(Effort::High);
@@ -1013,7 +1013,7 @@ TEST_CASE("capkey: registry keys normalise on write AND read") {
 }
 
 TEST_CASE("capkey: [1m]/[2m] context markers fold out of capability keys") {
-    using agentty::capkey::norm_model;
+    using xibe::capkey::norm_model;
     // Capability facts belong to the MODEL, not the context-window variant:
     // a fact learned under the wire id must hit under the picker's marked id.
     CHECK(norm_model("claude-opus-4-8[1m]") == "claude-opus-4-8");
@@ -1024,9 +1024,9 @@ TEST_CASE("capkey: [1m]/[2m] context markers fold out of capability keys") {
 }
 
 TEST_CASE("clamp_effort: empty/unknown ids never wipe the user's tier") {
-    using agentty::clamp_effort;
-    using agentty::resolved_caps;
-    using agentty::Effort;
+    using xibe::clamp_effort;
+    using xibe::resolved_caps;
+    using xibe::Effort;
     // resolved_caps("") has no effort support — a blind clamp would collapse
     // the user's tier to None. The model-switch sites guard on empty id; this
     // locks the caps-side behaviour those guards rely on.
@@ -1082,20 +1082,20 @@ TEST_CASE("caps scope: provider::select publishes the SAME id lookups use") {
         provider::Selection s;
         s.kind = provider::Kind::ExternalAcp;
         s.acp_agent_id = "my-acp-agent";
-        provider::select(::agentty::IoAccess::grant(), s);
+        provider::select(::xibe::IoAccess::grant(), s);
         CHECK(caps_provider_scope() == "my-acp-agent");
     }
     {
         provider::Selection s;
         s.kind = provider::Kind::OpenAI;
         s.openai_endpoint.label = "groq";
-        provider::select(::agentty::IoAccess::grant(), s);
+        provider::select(::xibe::IoAccess::grant(), s);
         CHECK(caps_provider_scope() == "groq");
     }
     {
         provider::Selection s;
         s.kind = provider::Kind::Anthropic;
-        provider::select(::agentty::IoAccess::grant(), s);
+        provider::select(::xibe::IoAccess::grant(), s);
         CHECK(caps_provider_scope() == std::string{provider::default_provider_id()});
     }
 }
@@ -1107,7 +1107,7 @@ TEST_CASE("wire dialect reasoning-text transmissibility") {
     //   gpt-5-mini / mai-code-*  stream over the Responses API, which DOES
     //                            return reasoning summary text
     //   claude-* / gpt-4.x       are chat-only, which returns none
-    // agentty routes the first group over /responses precisely so the
+    // xibe routes the first group over /responses precisely so the
     // thinking is visible, so the picker may honestly say "✦ shown" there
     // while saying "n/a on this API" one row below.
     CHECK(wire_streams_reasoning_text("copilot", "gpt-5-mini"));
@@ -1117,7 +1117,7 @@ TEST_CASE("wire dialect reasoning-text transmissibility") {
     // No model named ⇒ the coarse provider-level question ("could ANY model
     // here show reasoning?"), which for Copilot is now yes.
     CHECK(wire_streams_reasoning_text("copilot"));
-    // agentty's `openai` row DEFAULTS to api.openai.com/v1/chat/completions,
+    // xibe's `openai` row DEFAULTS to api.openai.com/v1/chat/completions,
     // but the row now also advertises /v1/responses, so — exactly like
     // Copilot above — the answer became per MODEL rather than per row.
     //
@@ -1157,7 +1157,7 @@ TEST_CASE("wire dialect reasoning-text transmissibility") {
 // through DIFFERENT calls escapes both and only this one is left.
 //
 // It used to be enforced only when `is_weak_model(id)` said yes, which
-// inverted the polarity: the LESS agentty knew about a model, the LESS
+// inverted the polarity: the LESS xibe knew about a model, the LESS
 // protection it got. The heuristic is tuned for hosted and Ollama naming
 // (`:7b` tags, known family prefixes), so every llama.cpp GGUF filename
 // and every LM Studio `publisher/model` key reads as "not weak" and ran
@@ -1222,7 +1222,7 @@ TEST_CASE("provider rows know which backends are local") {
 //
 // Both spellings must decode identically.
 TEST_CASE("dotted and dashed version ids decode identically") {
-    using agentty::ModelCapabilities;
+    using xibe::ModelCapabilities;
     struct Pair { const char* dotted; const char* dashed; };
     for (auto p : {Pair{"claude-opus-4.7",   "claude-opus-4-7"},
                    Pair{"claude-opus-4.5",   "claude-opus-4-5"},
@@ -1244,7 +1244,7 @@ TEST_CASE("dotted and dashed version ids decode identically") {
 }
 
 TEST_CASE("copilot dotted claude ids reach the full effort ladder") {
-    using agentty::ModelCapabilities;
+    using xibe::ModelCapabilities;
     // The user-visible symptom: xhigh shipped with Opus 4.7, and a Copilot
     // session could never select it because the id decoded as generation 0.
     const auto o47 = ModelCapabilities::from_id("claude-opus-4.7");
@@ -1270,7 +1270,7 @@ TEST_CASE("copilot dotted claude ids reach the full effort ladder") {
 }
 
 TEST_CASE("version parse rejects dates and malformed versions") {
-    using agentty::ModelCapabilities;
+    using xibe::ModelCapabilities;
     // The guard the old <= 2 length check existed for. An 8-digit date must
     // never read as a generation — 20241022 would pass every `>= 4` gate.
     for (const char* id : {"claude-3-5-sonnet-20241022",
@@ -1296,7 +1296,7 @@ TEST_CASE("version parse rejects dates and malformed versions") {
 }
 
 TEST_CASE("the [1m] suffix survives a dotted version") {
-    using agentty::ModelCapabilities;
+    using xibe::ModelCapabilities;
     const auto c = ModelCapabilities::from_id("claude-opus-4.5[1m]");
     CHECK(c.is_opus());
     CHECK(c.generation == 4);
@@ -1306,7 +1306,7 @@ TEST_CASE("the [1m] suffix survives a dotted version") {
 }
 
 TEST_CASE("every live copilot claude id decodes a version") {
-    using agentty::ModelCapabilities;
+    using xibe::ModelCapabilities;
     // The real /models payload. Each of these is a Claude-family id whose
     // version is dotted; a generation of 0 on any of them means the picker
     // folds siblings into one row and the effort ladder is withheld.

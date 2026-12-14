@@ -1,4 +1,4 @@
-#include "agentty/tool/util/arg_reader.hpp"
+#include "xibe/tool/util/arg_reader.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -7,7 +7,7 @@
 #include <limits>
 #include <span>
 
-namespace agentty::tools::util {
+namespace xibe::tools::util {
 
 using nlohmann::json;
 
@@ -143,4 +143,4 @@ bool ArgReader::boolean(std::string_view key, bool def) const {
     return def;
 }
 
-} // namespace agentty::tools::util
+} // namespace xibe::tools::util

@@ -34,11 +34,11 @@
 
 #include "agtest.hpp"
 
-#include "agentty/provider/chatgpt/responses.hpp"
-#include "agentty/provider/wire/streamed.hpp"
+#include "xibe/provider/chatgpt/responses.hpp"
+#include "xibe/provider/wire/streamed.hpp"
 
-using namespace agentty;
-namespace cc = agentty::provider::chatgpt;
+using namespace xibe;
+namespace cc = xibe::provider::chatgpt;
 using json = nlohmann::json;
 
 template <class Leaf>
@@ -244,7 +244,7 @@ TEST_CASE("unseen: a shorter snapshot never retracts emitted bytes") {
 // the COMPLETE arguments in successive chunks. Blind concatenation turns that
 // into `{"a":1}{"a":1}` — unparseable, and it fails as "invalid args" exactly
 // like the Responses bug did.
-#include "agentty/provider/openai/transport.hpp"
+#include "xibe/provider/openai/transport.hpp"
 
 static std::string decode_chat_args(const std::vector<std::string>& chunks) {
     std::string bytes;

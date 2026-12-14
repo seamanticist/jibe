@@ -1,19 +1,19 @@
 // palette_render_probe — renders the command palette AND the diff-review pane
 // and asserts their layout + styling invariants. Lives in the fold suite so it
 // links the full runtime object tree and renders through the real maya path.
-#include "agentty/runtime/model.hpp"
-#include "agentty/runtime/view/panels.hpp"
-#include "agentty/runtime/view/diff_review.hpp"
-#include "agentty/runtime/panel/palette.hpp"
-#include "agentty/diff/diff.hpp"
-#include "agentty/runtime/panel/common.hpp"
+#include "xibe/runtime/model.hpp"
+#include "xibe/runtime/view/panels.hpp"
+#include "xibe/runtime/view/diff_review.hpp"
+#include "xibe/runtime/panel/palette.hpp"
+#include "xibe/diff/diff.hpp"
+#include "xibe/runtime/panel/common.hpp"
 #include <maya/print.hpp>
 #include <cstdio>
 #include <string>
 
-namespace pn = agentty::ui::panel;
+namespace pn = xibe::ui::panel;
 
-using namespace agentty;
+using namespace xibe;
 
 static int g_fail = 0;
 static void check(bool ok, const char* what) {
@@ -47,7 +47,7 @@ static void palette_checks() {
     check(has(out, "\xe2\x94\x80\xe2\x94\x80"), "palette: header rule");
     check(!has(out, "\xe2\x94\x8c\xe2\x94\x80 THREAD"), "palette: no bracket header");
     check(!has_mojibake(out), "palette: no mojibake");
-    auto* o = m.ui.panel.get<agentty::ui::panel::Palette>();
+    auto* o = m.ui.panel.get<xibe::ui::panel::Palette>();
     o->query = "rev";
     std::string ansi = maya::render_to_string_ansi(ui::palette_panel(m), 82);
     // Locate the Review row and confirm it carries a distinct highlight style.

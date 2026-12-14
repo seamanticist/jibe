@@ -1,6 +1,6 @@
 // scrollback_wire_fuzz — randomized WIRE-LEVEL anti-corruption fuzz.
 //
-// The strongest guarantee agentty can give that scrollback corruption
+// The strongest guarantee xibe can give that scrollback corruption
 // and ghosting are impossible: drive ARBITRARY interleavings of every
 // production mutation source — streaming deltas, settled tool cards,
 // the settle freeze, the trim, picker open/close, user submits — through
@@ -41,18 +41,18 @@
 #include <maya/style/theme.hpp>
 #include <maya/terminal/writer.hpp>
 
-#include "agentty/runtime/app/update/internal.hpp"
-#include "agentty/runtime/model.hpp"
-#include "agentty/runtime/view/view.hpp"
+#include "xibe/runtime/app/update/internal.hpp"
+#include "xibe/runtime/model.hpp"
+#include "xibe/runtime/view/view.hpp"
 
-namespace pn = agentty::ui::panel;
+namespace pn = xibe::ui::panel;
 
-using agentty::Model;
-using agentty::Message;
-using agentty::Role;
-using agentty::ToolCallId;
-using agentty::ToolName;
-using agentty::ToolUse;
+using xibe::Model;
+using xibe::Message;
+using xibe::Role;
+using xibe::ToolCallId;
+using xibe::ToolName;
+using xibe::ToolUse;
 using std::chrono::milliseconds;
 using std::chrono::steady_clock;
 
@@ -62,7 +62,7 @@ using std::chrono::steady_clock;
 // to a constant instant (12:00 UTC — with TZ=UTC set in run_walk) so the
 // rendered header bytes are identical on every machine and a committed row's
 // content stays a pure function of model state.
-namespace {  // fold: TU-local (bundled into agentty_standalone_tests)
+namespace {  // fold: TU-local (bundled into xibe_standalone_tests)
 static const std::chrono::system_clock::time_point kFixedTs =
     std::chrono::system_clock::time_point{std::chrono::hours{12}};
 
@@ -170,7 +170,7 @@ static Canvas paint_view(const Model& m, int width, int term_h,
     Canvas c(width, 4000, &pool);
     c.clear();
     std::vector<layout::LayoutNode> nodes;
-    maya::render_tree(agentty::ui::view(m), c, pool, maya::theme::native, nodes,
+    maya::render_tree(xibe::ui::view(m), c, pool, maya::theme::native, nodes,
                       /*auto_height=*/true);
     return c;
 }
@@ -455,12 +455,12 @@ static void run_walk(std::uint64_t seed, int width, int term_h) {
     // would deliver it.
     m.ui.term_cols = width;
     m.ui.term_rows = term_h;
-    m.d.current.id = agentty::ThreadId{"wirefuzz"};
+    m.d.current.id = xibe::ThreadId{"wirefuzz"};
     m.d.available_models.push_back({});
-    m.d.available_models.back().id = agentty::ModelId{"claude-opus-4-1"};
+    m.d.available_models.back().id = xibe::ModelId{"claude-opus-4-1"};
     m.d.available_models.push_back({});
-    m.d.available_models.back().id = agentty::ModelId{"claude-sonnet-4-5"};
-    agentty::app::detail::clear_frozen(m);
+    m.d.available_models.back().id = xibe::ModelId{"claude-sonnet-4-5"};
+    xibe::app::detail::clear_frozen(m);
 
     WireHarness h(width, term_h, make_pipe_writer());
     bool streaming = false;
@@ -482,7 +482,7 @@ static void run_walk(std::uint64_t seed, int width, int term_h) {
                 u.text = "request " + st + ": do a thing with detail";
                 u.timestamp = kFixedTs;
                 m.d.current.messages.push_back(std::move(u));
-                agentty::app::detail::freeze_through(
+                xibe::app::detail::freeze_through(
                     m, m.d.current.messages.size());
                 op("submit+freeze");
                 h.frame(m, "submit" + st);
@@ -495,7 +495,7 @@ static void run_walk(std::uint64_t seed, int width, int term_h) {
                 seed_md_no_reveal(m, a);
                 m.d.current.messages.push_back(std::move(a));
                 m.s.phase =
-                    agentty::phase::Streaming{agentty::phase::Active{}};
+                    xibe::phase::Streaming{xibe::phase::Active{}};
                 streaming = true;
                 op("start stream");
                 h.frame(m, "sstart" + st);
@@ -525,7 +525,7 @@ static void run_walk(std::uint64_t seed, int width, int term_h) {
                 a.timestamp = kFixedTs;
                 a.tool_calls.push_back(settled_tool(rng, "h" + st));
                 m.d.current.messages.push_back(std::move(a));
-                agentty::app::detail::freeze_through(
+                xibe::app::detail::freeze_through(
                     m, m.d.current.messages.size());
                 op("settled turn+freeze");
                 // Render BEFORE the trim: in production every frozen
@@ -537,13 +537,13 @@ static void run_walk(std::uint64_t seed, int width, int term_h) {
                 h.frame(m, "hturn" + st);
                 if (h.dead) break;
                 auto cmd =
-                    agentty::app::detail::trim_frozen_if_oversized(m);
+                    xibe::app::detail::trim_frozen_if_oversized(m);
                         // W5: the trim returns commit_scrollback(N) when it drops
                 // rows (a top-DELETION that maya's render-time reconciliation
                 // cannot fix — the host must commit in lockstep), or none()
                 // when it doesn't trim. Both are acceptable; the invariant
                 // is that no OTHER command type is returned.
-                INV(std::holds_alternative<agentty::Cmd::None>(cmd.inner) ||
+                INV(std::holds_alternative<xibe::Cmd::None>(cmd.inner) ||
                     std::holds_alternative<maya::CommitScrollback>(cmd.inner),
                     "W5", "trim returned unexpected command type (must be "
                     "none() or commit_scrollback(N))");
@@ -576,7 +576,7 @@ static void run_walk(std::uint64_t seed, int width, int term_h) {
                 if (!back.streaming_text.empty()) {
                     back.text += back.streaming_text;
                     back.streaming_text.clear();
-                    agentty::app::detail::settle_message_md(m, back);
+                    xibe::app::detail::settle_message_md(m, back);
                 }
                 m.d.current.messages.push_back(std::move(a));
                 // continuation placeholder — the next sub-turn
@@ -602,15 +602,15 @@ static void run_walk(std::uint64_t seed, int width, int term_h) {
                 auto& back = m.d.current.messages.back();
                 back.text += back.streaming_text;
                 back.streaming_text.clear();
-                agentty::app::detail::settle_message_md(m, back);
-                m.s.phase = agentty::phase::Idle{};
+                xibe::app::detail::settle_message_md(m, back);
+                m.s.phase = xibe::phase::Idle{};
                 streaming = false;
                 // the deferred-settle paint (pending_settle_freeze):
                 // one frame paints the post-finish tree BEFORE freezing
                 op("settle md + paint");
                 h.frame(m, "settlepaint" + st);
                 if (h.dead) break;
-                agentty::app::detail::freeze_through(
+                xibe::app::detail::freeze_through(
                     m, m.d.current.messages.size());
                 // Production runs the trim for its model mutation but
                 // issues NO host scrollback commit on the live-tail→frozen
@@ -619,7 +619,7 @@ static void run_walk(std::uint64_t seed, int width, int term_h) {
                 // discrimination. Mirror that here: drop the trim's Cmd,
                 // then just paint — the harness's frame() goes through
                 // maya's real compose, which does the reconciliation.
-                (void)agentty::app::detail::trim_frozen_if_oversized(m);
+                (void)xibe::app::detail::trim_frozen_if_oversized(m);
                 op("freeze + paint");
                 h.frame(m, "freeze" + st);
                 break;

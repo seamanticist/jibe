@@ -1,4 +1,4 @@
-Package: agentty
+Package: xibe
 Version: @VERSION@
 Section: devel
 Priority: optional
@@ -6,8 +6,11 @@ Architecture: @ARCH@
 Maintainer: Ayush Bhat <tfeayush@gmail.com>
 Homepage: https://github.com/agentty-org/agentty
 Recommends: bubblewrap, openssh-client
+Provides: agentty
+Replaces: agentty
+Conflicts: agentty
 Description: Blazing-fast Claude in your terminal
- agentty is a single-binary terminal client for Anthropic's Claude,
+ xibe is a single-binary terminal client for Anthropic's Claude,
  written in C++26. Sub-millisecond cold start, sandboxed shell calls
  by default (via bubblewrap), and one-command SSH airgap for running
  the agent on hosts without direct internet access.

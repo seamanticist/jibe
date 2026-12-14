@@ -5,11 +5,11 @@
 // start of the line. The C function pattern was the costly one; it is
 // decided here by a single left-to-right scan instead of a backtracking
 // search.
-#include "agentty/workspace/symbols.hpp"
+#include "xibe/workspace/symbols.hpp"
 
 #include <string_view>
 
-namespace agentty {
+namespace xibe {
 namespace {
 
 using sv = std::string_view;
@@ -246,4 +246,4 @@ std::string_view symbol_on_line(std::string_view line) noexcept {
     return {};
 }
 
-}  // namespace agentty
+}  // namespace xibe

@@ -12,9 +12,9 @@
 
 #include "agtest.hpp"
 
-#include "agentty/runtime/model.hpp"
-#include "agentty/runtime/view/composer.hpp"
-#include "agentty/runtime/app/update/internal.hpp"
+#include "xibe/runtime/model.hpp"
+#include "xibe/runtime/view/composer.hpp"
+#include "xibe/runtime/app/update/internal.hpp"
 
 #include <maya/render/canvas.hpp>
 #include <maya/render/renderer.hpp>
@@ -25,7 +25,7 @@
 #include <string>
 #include <vector>
 
-using namespace agentty;
+using namespace xibe;
 
 namespace {
 

@@ -1,4 +1,4 @@
-// scope.cpp — the impure edge of agentty::scope.
+// scope.cpp — the impure edge of xibe::scope.
 //
 // Everything that touches the filesystem or the environment lives HERE; the
 // header stays a pure, testable algebra (the two folds are inline templates
@@ -8,11 +8,11 @@
 //   • trust_of() + Approvals — the content-hash trust store (the MCPoison fix).
 
 #include <maya/core/target.hpp>
-#include "agentty/scope/scope.hpp"
-#include "agentty/util/home_dir.hpp"
-#include "agentty/util/user_root.hpp"
+#include "xibe/scope/scope.hpp"
+#include "xibe/util/home_dir.hpp"
+#include "xibe/util/user_root.hpp"
 
-#include "agentty/tool/util/fs_helpers.hpp"   // util::project_root()
+#include "xibe/tool/util/fs_helpers.hpp"   // util::project_root()
 
 #include <algorithm>
 #include <cstdlib>
@@ -23,7 +23,7 @@
 #  include <unistd.h>   // access(), W_OK
 #endif
 
-namespace agentty::scope {
+namespace xibe::scope {
 
 namespace {
 
@@ -36,7 +36,7 @@ namespace {
 [[nodiscard]] bool dir_writable(const fs::path& dir) noexcept {
     if (dir.empty()) return false;
     std::error_code ec;
-    // Walk up to the nearest existing ancestor — writing "<root>/.agentty/x"
+    // Walk up to the nearest existing ancestor — writing "<root>/.xibe/x"
     // only needs <root> (or its first existing parent) to be writable.
     fs::path probe = dir;
     while (!probe.empty() && !fs::exists(probe, ec)) {
@@ -57,8 +57,8 @@ namespace {
 }
 
 // A Project/Local root only exists if project_root() is a real, non-root dir.
-// "/" is agentty's "unrestricted access boundary" sentinel, never a place to
-// scatter .agentty state — matching memory's guard exactly.
+// "/" is xibe's "unrestricted access boundary" sentinel, never a place to
+// scatter .xibe state — matching memory's guard exactly.
 [[nodiscard]] bool usable_project_root(const fs::path& p) noexcept {
     if (p.empty()) return false;
     return p != p.root_path();   // reject "/" (and "C:\") as a project root
@@ -76,7 +76,7 @@ std::vector<Source> plan(const Layout& layout, const Env& env) {
                                 : layout.dialects;
 
     std::vector<Source> out;
-    out.reserve(1 + 2 * dialects.size());
+    out.reserve(2 + 2 * dialects.size());
 
     // Explicit — an env-pointed file the user aimed at us. Highest precedence,
     // dialect-agnostic (the user named the exact path). Its base is the file's
@@ -84,7 +84,7 @@ std::vector<Source> plan(const Layout& layout, const Env& env) {
     if (env.explicit_config && !env.explicit_config->empty()) {
         Source s;
         s.locus    = Locus::Explicit;
-        s.dialect  = Dialect::Agentty;         // convention; the leaf is explicit
+        s.dialect  = Dialect::Xibe;         // convention; the leaf is explicit
         s.base     = env.explicit_config->parent_path();
         s.writable = dir_writable(s.base);
         out.push_back(std::move(s));
@@ -99,20 +99,28 @@ std::vector<Source> plan(const Layout& layout, const Env& env) {
             s.locus    = Locus::Project;
             s.dialect  = d;
             s.base     = env.project_root / dir_name(d);
-            s.writable = env.project_writable && d == Dialect::Agentty;
+            s.writable = env.project_writable && d == Dialect::Xibe;
             out.push_back(std::move(s));
+            if (d == Dialect::Xibe) {          // the old name, read-only, shadowed by .xibe
+                Source old;
+                old.locus    = Locus::Project;
+                old.dialect  = Dialect::Legacy;
+                old.base     = env.project_root / dir_name(Dialect::Legacy);
+                old.writable = false;
+                out.push_back(std::move(old));
+            }
         }
     }
 
     // User — global, across every workspace. One Source per dialect dir.
     // The native dialect anchors at user_native_base (util::user_root():
-    // ~/.agentty or $AGENTTY_HOME); the interop dialects stay at ~.
+    // ~/.xibe or $XIBE_HOME); the interop dialects stay at ~.
     if (!env.home.empty() || !env.user_native_base.empty()) {
         for (Dialect d : dialects) {
             Source s;
             s.locus    = Locus::User;
             s.dialect  = d;
-            if (d == Dialect::Agentty) {
+            if (d == Dialect::Xibe) {
                 s.base = !env.user_native_base.empty()
                              ? env.user_native_base
                              : env.home / dir_name(d);
@@ -139,7 +147,7 @@ Env current_env(const Layout& layout) {
     e.project_root = tools::util::project_root();
     e.project_writable =
         usable_project_root(e.project_root) &&
-        dir_writable(e.project_root / dir_name(Dialect::Agentty));
+        dir_writable(e.project_root / dir_name(Dialect::Xibe));
 
     if (!layout.explicit_env.empty()) {
         if (const char* v = std::getenv(std::string{layout.explicit_env}.c_str());
@@ -185,4 +193,4 @@ Trust trust_of(const Source& src,
     return Pending{std::string{content_sha}};
 }
 
-}  // namespace agentty::scope
+}  // namespace xibe::scope

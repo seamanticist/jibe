@@ -1,4 +1,4 @@
-// fuzz_text.cpp — libFuzzer harness for agentty's pure text parsers: the
+// fuzz_text.cpp — libFuzzer harness for xibe's pure text parsers: the
 // ones that take untrusted bytes (tool output, streamed tool-call JSON,
 // pasted text, model ids from a provider). Checks invariants, not just
 // crashes. Build and run: tests/fuzz/run.sh
@@ -9,12 +9,12 @@
 #include <string_view>
 #include <vector>
 
-#include "agentty/domain/model_name.hpp"
-#include "agentty/tool/util/partial_json.hpp"
-#include "agentty/tool/util/utf8.hpp"
-#include "agentty/util/base64.hpp"
+#include "xibe/domain/model_name.hpp"
+#include "xibe/tool/util/partial_json.hpp"
+#include "xibe/tool/util/utf8.hpp"
+#include "xibe/util/base64.hpp"
 
-namespace u = agentty::tools::util;
+namespace u = xibe::tools::util;
 
 #define CHECK(c) do { if (!(c)) { __builtin_trap(); } } while (0)
 
@@ -64,14 +64,14 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
     }
 
     // base64 round trip.
-    const std::string enc = agentty::util::base64_encode(all);
-    CHECK(agentty::util::base64_decode(enc) == all);
-    (void)agentty::util::base64_decode(all);
+    const std::string enc = xibe::util::base64_encode(all);
+    CHECK(xibe::util::base64_decode(enc) == all);
+    (void)xibe::util::base64_decode(all);
 
     // model id decoding (ids and display names come from provider APIs).
     // A tag-only id (":latest") decodes to an empty name on purpose, so
     // check what must always hold: bounded output, no control bytes.
-    const auto mn = agentty::model_name::decode(a, b);
+    const auto mn = xibe::model_name::decode(a, b);
     CHECK(mn.name.size() <= 64 && mn.qualifier.size() <= 64 && mn.version.size() <= 64);
     for (char c : mn.full()) {
         const auto uc = static_cast<unsigned char>(c);

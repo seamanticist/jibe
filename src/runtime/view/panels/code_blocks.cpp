@@ -4,10 +4,10 @@
 // owns every chrome decision. Shared scaffolding: panels_prologue.hpp.
 
 #include "panels_prologue.hpp"
-#include "agentty/runtime/view/look.hpp"
-#include <maya/widget/agentty/rows.hpp>
+#include "xibe/runtime/view/look.hpp"
+#include <maya/widget/xibe/rows.hpp>
 
-namespace agentty::ui {
+namespace xibe::ui {
 
 
 // Ctrl+G — code blocks from the newest assistant reply. Row = ①-style
@@ -237,4 +237,4 @@ Element code_block_result_panel(const Model& m) {
 // would rewrite committed rows (HardReset corruption class). The overlay
 // paints strictly over the live viewport, same as every other picker.
 
-} // namespace agentty::ui
+} // namespace xibe::ui

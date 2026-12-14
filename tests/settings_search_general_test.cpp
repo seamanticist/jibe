@@ -4,16 +4,16 @@
 
 #include "agtest.hpp"
 
-#include "agentty/runtime/app/update.hpp"
-#include "agentty/runtime/app/update/internal.hpp"   // settings_search_index
-#include "agentty/runtime/panel/settings/categories.hpp"
-#include "agentty/runtime/panel/settings/items.hpp"
+#include "xibe/runtime/app/update.hpp"
+#include "xibe/runtime/app/update/internal.hpp"   // settings_search_index
+#include "xibe/runtime/panel/settings/categories.hpp"
+#include "xibe/runtime/panel/settings/items.hpp"
 
 #include <string>
 
-namespace pn = agentty::ui::panel;
-namespace se = agentty::settings;
-using namespace agentty;
+namespace pn = xibe::ui::panel;
+namespace se = xibe::settings;
+using namespace xibe;
 
 TEST_CASE("settings search: every General action row is indexed") {
     Model m;

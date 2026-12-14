@@ -3,13 +3,13 @@
 // The unit tests in thread_log_test.cpp use synthetic messages, which
 // means they only exercise the shapes I thought to write. This probe runs
 // the master property — write to a log, read it back, get the same thread
-// — over the actual threads in ~/.agentty/threads, which contain shapes
+// — over the actual threads in ~/.xibe/threads, which contain shapes
 // nobody would think to invent: tool calls that failed mid-stream, images
 // from three different providers, thinking blocks, compaction markers,
 // half-migrated blob references, and text in every encoding a shell can
 // produce.
 //
-//   ./build/agentty_standalone_tests thread_log_corpus_probe [dir] [--verbose]
+//   ./build/xibe_standalone_tests thread_log_corpus_probe [dir] [--verbose]
 //
 // Exit 0 = every thread round-tripped. Non-zero = the count that didn't,
 // with the first few named.
@@ -19,9 +19,9 @@
 // before trusting the migration with anyone's history.
 
 #include "agtest_cap.hpp"
-#include <agentty/domain/conversation.hpp>
-#include <agentty/io/persistence.hpp>
-#include <agentty/io/thread_log.hpp>
+#include <xibe/domain/conversation.hpp>
+#include <xibe/io/persistence.hpp>
+#include <xibe/io/thread_log.hpp>
 
 #include <chrono>
 #include <cstdio>
@@ -31,7 +31,7 @@
 #include <vector>
 
 namespace fs = std::filesystem;
-using namespace agentty;
+using namespace xibe;
 
 namespace {
 
@@ -103,7 +103,7 @@ int main(int argc, char** argv) {
             std::printf("thread_log_corpus_probe: no HOME, nothing to do.\n");
             return 0;
         }
-        dir = fs::path{home} / ".agentty" / "threads";
+        dir = fs::path{home} / ".xibe" / "threads";
     }
 
     std::error_code ec;
@@ -114,7 +114,7 @@ int main(int argc, char** argv) {
     }
 
     // Somewhere to write the logs that is NOT the user's thread directory.
-    const fs::path work = fs::temp_directory_path() / "agentty_log_corpus";
+    const fs::path work = fs::temp_directory_path() / "xibe_log_corpus";
     fs::remove_all(work, ec);
     fs::create_directories(work, ec);
 
@@ -130,7 +130,7 @@ int main(int argc, char** argv) {
         if (p.filename() == "index.json") continue;
         if (p.filename().string().find("acp_sessions") != std::string::npos) continue;
 
-        auto loaded = persistence::load_thread_file(::agentty::IoAccess::grant(), p);
+        auto loaded = persistence::load_thread_file(::xibe::IoAccess::grant(), p);
         if (!loaded) { ++skipped; continue; }
 
         const std::string id = p.stem().string();

@@ -25,15 +25,15 @@
 #undef NDEBUG
 #include "agtest.hpp"
 
-#include "agentty/domain/conversation.hpp"
+#include "xibe/domain/conversation.hpp"
 
 #include <cstdio>
 #include <functional>
 #include <string>
 #include <vector>
 
-using agentty::Message;
-using agentty::Role;
+using xibe::Message;
+using xibe::Role;
 
 namespace {
 
@@ -73,11 +73,11 @@ const std::vector<Axis>& render_axes() {
         {"pending_stream grows", [](Message& m) { m.pending_stream += " y"; }},
         {"error appears", [](Message& m) { m.error = "boom"; }},
         {"tool_calls appended", [](Message& m) {
-            agentty::ToolUse tc; tc.name = agentty::ToolName{"shell"};
+            xibe::ToolUse tc; tc.name = xibe::ToolName{"shell"};
             m.tool_calls.push_back(tc);
         }},
         {"attachment appended", [](Message& m) {
-            agentty::Attachment a; a.kind = agentty::Attachment::Kind::FileRef;
+            xibe::Attachment a; a.kind = xibe::Attachment::Kind::FileRef;
             // byte_count is what compute_render_key mixes (NOT the body,
             // which may be an unmaterialised blob ref), so it has to be set
             // for this axis to actually move the hash.

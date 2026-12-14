@@ -58,7 +58,7 @@ else
   printf '%s' "$reply" | head -c 200 | cat -v
   echo
   if printf '%s' "$reply" | grep -q "status=OK\|status=DATA"; then
-    echo "→ kitty is answering with clipboard data. agentty should paste it."
+    echo "→ kitty is answering with clipboard data. xibe should paste it."
   elif printf '%s' "$reply" | grep -q "status=EPERM"; then
     echo "→ kitty denied permission (EPERM). Set clipboard_control to include"
     echo "  'read-clipboard' (not read-clipboard-ask) and reload kitty."

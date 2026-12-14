@@ -36,32 +36,32 @@
 //       ./build/tool_gallery --list          # what is in the corpus
 //       COLS=120 ./build/tool_gallery        # at another width
 
-#include "agentty/runtime/model.hpp"
-#include "agentty/runtime/view/thread/conversation.hpp"
-#include "agentty/runtime/view/status_bar/status_bar.hpp"
-#include "agentty/runtime/view/composer.hpp"
-#include "agentty/runtime/view/thread/welcome_screen.hpp"
-#include "agentty/runtime/view/panels.hpp"
-#include "agentty/runtime/view/view.hpp"
-#include "agentty/runtime/login.hpp"
-#include "agentty/runtime/panel/settings/categories.hpp"
-#include "agentty/runtime/app/update.hpp"
-#include "agentty/runtime/app/update/internal.hpp"   // collect_viewer_entries
-#include "agentty/runtime/panel/tool_output.hpp"
-#include "agentty/runtime/view/diff_review.hpp"
-#include "agentty/diff/diff.hpp"
-#include "agentty/runtime/fused_models.hpp"
-#include "agentty/domain/ui_theme.hpp"
-#include "agentty/domain/question.hpp"   // --question
-#include "agentty/runtime/view/thread/turn/question.hpp"
+#include "xibe/runtime/model.hpp"
+#include "xibe/runtime/view/thread/conversation.hpp"
+#include "xibe/runtime/view/status_bar/status_bar.hpp"
+#include "xibe/runtime/view/composer.hpp"
+#include "xibe/runtime/view/thread/welcome_screen.hpp"
+#include "xibe/runtime/view/panels.hpp"
+#include "xibe/runtime/view/view.hpp"
+#include "xibe/runtime/login.hpp"
+#include "xibe/runtime/panel/settings/categories.hpp"
+#include "xibe/runtime/app/update.hpp"
+#include "xibe/runtime/app/update/internal.hpp"   // collect_viewer_entries
+#include "xibe/runtime/panel/tool_output.hpp"
+#include "xibe/runtime/view/diff_review.hpp"
+#include "xibe/diff/diff.hpp"
+#include "xibe/runtime/fused_models.hpp"
+#include "xibe/domain/ui_theme.hpp"
+#include "xibe/domain/question.hpp"   // --question
+#include "xibe/runtime/view/thread/turn/question.hpp"
 
-#include <maya/widget/agentty/look.hpp>
-#include <maya/widget/agentty/activity_indicator.hpp>
+#include <maya/widget/xibe/look.hpp>
+#include <maya/widget/xibe/activity_indicator.hpp>
 #include <format>
 #include <maya/runtime.hpp>
 #include <maya/core/target.hpp>
 #if MAYA_OS_LINUX
-#include "agentty/tool/util/sandbox_claybin.hpp"   // pin_host_for_preview
+#include "xibe/tool/util/sandbox_claybin.hpp"   // pin_host_for_preview
 #endif
 #include <maya/core/anim_clock.hpp>
 #include <maya/render/canvas.hpp>
@@ -80,7 +80,7 @@
 #include <string_view>
 #include <vector>
 
-using namespace agentty;
+using namespace xibe;
 using json = nlohmann::json;
 
 // --running: render every card as an in-flight tool (shimmer, spinner).
@@ -561,8 +561,8 @@ void render_agents(int cols) {
         ToolUse x = running(task("n3", "explorer", "List runtime headers"), 6,
             "\xe2\x97\x86 explorer \xc2\xb7 turn 2/32 \xc2\xb7 2 tools \xc2\xb7 6s\n");
         x.children = {
-            kid("x1", "glob", json{{"pattern", "include/agentty/runtime/**/*.hpp"}}, C::State::Done, "a\nb\n", 40),
-            kid("x2", "read", json{{"path", "include/agentty/runtime/cmd.hpp"}}, C::State::Running, "", 0),
+            kid("x1", "glob", json{{"pattern", "include/xibe/runtime/**/*.hpp"}}, C::State::Done, "a\nb\n", 40),
+            kid("x2", "read", json{{"path", "include/xibe/runtime/cmd.hpp"}}, C::State::Running, "", 0),
         };
         x.settle_cancelled(now);
         scene("agent \xc2\xb7 cancelled", "list the runtime headers", {std::move(x)});
@@ -696,7 +696,7 @@ void render_welcome(int cols) {
 
 // The overlays a user opens most: ^K palette, the model picker, ^J threads.
 void render_panels(int cols) {
-    namespace pn = agentty::ui::panel;
+    namespace pn = xibe::ui::panel;
     {
         Model m;
         m.ui.panel.descend(pn::Palette{{}});
@@ -792,13 +792,13 @@ void render_panels(int cols) {
 
 }  // namespace
 
-// --all-panels: EVERY overlay agentty can open, through ui::view's own
+// --all-panels: EVERY overlay xibe can open, through ui::view's own
 // pick, from fixed state, in colour. The visual baseline for moving all UI
 // into maya widgets: each screen must render byte-identically before and
 // after (tests/ui_snapshots.sh, case "all-panels").
 static void render_all_panels(int cols) {
-    namespace pn = agentty::ui::panel;
-    namespace lg = agentty::ui::login;
+    namespace pn = xibe::ui::panel;
+    namespace lg = xibe::ui::login;
     auto step = [](Model m, Msg msg) { return app::update(std::move(m), std::move(msg)).first; };
     auto show = [&](const char* tag, const Model& m) {
         maya::RenderContext ctx{cols, 40, maya::render_generation(), true};
@@ -826,7 +826,7 @@ static void render_all_panels(int cols) {
             u.checkpoint_id = CheckpointId{"cp-" + std::to_string(i)};
             m.d.current.messages.push_back(std::move(u));
             Message a; a.role = Role::Assistant;
-            a.text = "Here it is:\n\n```sh\nscripts/build.sh -- --target agentty\n```\n";
+            a.text = "Here it is:\n\n```sh\nscripts/build.sh -- --target xibe\n```\n";
             a.served_model = ModelId{"claude-opus-4-5"};
             Message::Telemetry t;
             t.input_tokens = 900 + 100 * static_cast<std::uint32_t>(i);
@@ -941,7 +941,7 @@ static void render_all_panels(int cols) {
             auto& f = o->pane.form;
             for (std::size_t k = 0; k < f.fields.size(); ++k)
                 if (f.fields[k].id == "shape") f.cursor = static_cast<int>(k);
-            f.focus = agentty::form::focus::Choosing{.highlighted = 1};   // fill
+            f.focus = xibe::form::focus::Choosing{.highlighted = 1};   // fill
         }
         show("appearance \xc2\xb7 dropdown", m);
     }
@@ -950,7 +950,7 @@ static void render_all_panels(int cols) {
 // VIEWER_ROWS sets the terminal height the pane lays out for (default 40).
 static void render_viewer(int cols, const std::vector<std::string>& want,
                           const std::string& kind_filter) {
-    namespace pn = agentty::ui::panel;
+    namespace pn = xibe::ui::panel;
     const auto cases = load_corpus("tests/fixtures/tool_corpus.json");
     Model m;
     Message user;
@@ -1018,7 +1018,7 @@ static void render_viewer(int cols, const std::vector<std::string>& want,
 
 // ^O on a subagent: the calls it made, then its report as prose.
 static void render_viewer_agent(int cols) {
-    namespace pn = agentty::ui::panel;
+    namespace pn = xibe::ui::panel;
     using namespace std::chrono;
     using C = ToolUse::Child;
     const auto now = steady_clock::now();
@@ -1069,7 +1069,7 @@ static void render_viewer_agent(int cols) {
 // --bench-thinking: open ^U on a big reasoning block and time what one
 // scroll frame costs (panel build + render), at several offsets.
 static void bench_thinking(int cols) {
-    namespace pn = agentty::ui::panel;
+    namespace pn = xibe::ui::panel;
     using clk = std::chrono::steady_clock;
     Model m;
     Message u; u.role = Role::User; u.text = "think";
@@ -1179,12 +1179,12 @@ int main(int argc, char** argv) {
         maya::testing::freeze_anim_clock(1000);
 
     // The Skills hub row and the skills-settings pane both name the EFFECTIVE
-    // cap and where it came from, and AGENTTY_MAX_SKILLS beats the setting. A
-    // developer with it exported pins "cap 500 · from AGENTTY_MAX_SKILLS"; CI
+    // cap and where it came from, and XIBE_MAX_SKILLS beats the setting. A
+    // developer with it exported pins "cap 500 · from XIBE_MAX_SKILLS"; CI
     // without it pins "cap 64 · default" -- the same fixture, two bytes streams.
     // Clear it so the snapshot is the default cap on every machine, which is
     // the same reason the sandbox posture below is pinned rather than probed.
-    ::unsetenv("AGENTTY_MAX_SKILLS");
+    ::unsetenv("XIBE_MAX_SKILLS");
 
     // Install the theme as the LIVE one, not just pass it to render_tree.
     // Style::to_sgr() resolves a slot through theme::live(); with none set
@@ -1215,7 +1215,7 @@ int main(int argc, char** argv) {
         h.cgroups = ::clay::cgroup::Availability::unusable;
         h.landlock_abi = 6;
         h.no_new_privs = h.kvm = true;
-        agentty::tools::util::sandbox::claybin_backend::pin_host_for_preview(h);
+        xibe::tools::util::sandbox::claybin_backend::pin_host_for_preview(h);
     }
 #endif
     // TERM_BG / TERM_FG=RRGGBB stand in for what a real terminal answers to

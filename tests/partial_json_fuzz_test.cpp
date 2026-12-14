@@ -17,10 +17,10 @@
 
 #include <nlohmann/json.hpp>
 
-#include "agentty/tool/util/partial_json.hpp"
+#include "xibe/tool/util/partial_json.hpp"
 
-using agentty::tools::util::close_partial_json;
-using agentty::tools::util::ended_inside_string;
+using xibe::tools::util::close_partial_json;
+using xibe::tools::util::ended_inside_string;
 using nlohmann::json;
 
 namespace {
@@ -123,9 +123,9 @@ TEST_CASE("partial json: ended_inside_string matches the shapes it should") {
 // with more bytes must not decode the NEXT member into the value. Found by
 // tests/fuzz: the preview showed `","path":"…` glued onto the content.
 TEST_CASE("partial json: incremental decode stays closed once the value ends") {
-    using agentty::tools::util::decode_string_append;
-    using agentty::tools::util::decode_string_from;
-    using agentty::tools::util::locate_string_value;
+    using xibe::tools::util::decode_string_append;
+    using xibe::tools::util::decode_string_from;
+    using xibe::tools::util::locate_string_value;
     const std::string raw = R"({"content":"hi \"there\"","path":"a.txt"})";
     const auto at = locate_string_value(raw, "content");
     REQUIRE(at.has_value());

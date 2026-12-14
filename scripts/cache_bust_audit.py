@@ -8,7 +8,7 @@ what gap. Read-only.
 See docs/design/prompt-cache.md."""
 import glob, json, os, time, collections
 
-D = os.environ.get("AGENTTY_THREADS_DIR", os.path.expanduser("~/.agentty/threads"))
+D = os.environ.get("XIBE_THREADS_DIR", os.path.expanduser("~/.xibe/threads"))
 since = time.time() - float(os.environ.get("DAYS", "7")) * 86400
 gap_bucket = collections.Counter()
 gap_tokens = collections.Counter()

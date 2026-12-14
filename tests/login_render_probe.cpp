@@ -1,11 +1,11 @@
 // login_render_probe — render each Panel-converted login state so a human
 // (and CI) can look at it:
-//   ./agentty_standalone_tests login_render_probe            account list
-//   ./agentty_standalone_tests login_render_probe --confirm  delete armed
-//   ./agentty_standalone_tests login_render_probe --key      API key input
-//   ./agentty_standalone_tests login_render_probe --key-full key partly typed
-//   ./agentty_standalone_tests login_render_probe --host     custom host input
-//   ./agentty_standalone_tests login_render_probe --oauth    OAuth code entry
+//   ./xibe_standalone_tests login_render_probe            account list
+//   ./xibe_standalone_tests login_render_probe --confirm  delete armed
+//   ./xibe_standalone_tests login_render_probe --key      API key input
+//   ./xibe_standalone_tests login_render_probe --key-full key partly typed
+//   ./xibe_standalone_tests login_render_probe --host     custom host input
+//   ./xibe_standalone_tests login_render_probe --oauth    OAuth code entry
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -13,12 +13,12 @@
 #include <maya/print.hpp>
 #include <maya/core/render_context.hpp>
 
-#include "agentty/runtime/login.hpp"
-#include "agentty/runtime/model.hpp"
-#include "agentty/runtime/view/login.hpp"
+#include "xibe/runtime/login.hpp"
+#include "xibe/runtime/model.hpp"
+#include "xibe/runtime/view/login.hpp"
 
-using namespace agentty;
-namespace lg = agentty::ui::login;
+using namespace xibe;
+namespace lg = xibe::ui::login;
 
 int main(int argc, char** argv) {
     const std::string arg = argc > 1 ? argv[1] : "";

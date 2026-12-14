@@ -5,27 +5,27 @@
 // "Gets laggy over time" is the signature of unbounded growth, not slow code:
 // if switch #500 costs what switch #1 did, there is no leak and the cost is
 // simply per-switch work. If it climbs, something is accumulating.
-#include "agentty/runtime/model.hpp"
-#include "agentty/runtime/msg.hpp"
-#include "agentty/runtime/app/deps.hpp"
-#include "agentty/runtime/app/update.hpp"
-#include "agentty/runtime/panel/appearance.hpp"
-#include "agentty/domain/ui_prefs.hpp"
+#include "xibe/runtime/model.hpp"
+#include "xibe/runtime/msg.hpp"
+#include "xibe/runtime/app/deps.hpp"
+#include "xibe/runtime/app/update.hpp"
+#include "xibe/runtime/panel/appearance.hpp"
+#include "xibe/domain/ui_prefs.hpp"
 
-#include "agentty/runtime/app/update/internal.hpp"   // rehydrate_frozen
+#include "xibe/runtime/app/update/internal.hpp"   // rehydrate_frozen
 
 #include <maya/style/schemes.hpp>
 #include <maya/core/render_context.hpp>
 #include <maya/print.hpp>
 
-#include "agentty/runtime/view/view.hpp"
+#include "xibe/runtime/view/view.hpp"
 
 #include <chrono>
 #include <cstdio>
 #include <string>
 #include <vector>
 
-using namespace agentty;
+using namespace xibe;
 
 static long rss_kb() {
     std::FILE* f = std::fopen("/proc/self/status", "r");

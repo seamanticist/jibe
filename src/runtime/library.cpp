@@ -1,11 +1,11 @@
-// read_library — the on-disk half of agentty::Library. Runs on a worker.
+// read_library — the on-disk half of xibe::Library. Runs on a worker.
 
-#include "agentty/runtime/library.hpp"
+#include "xibe/runtime/library.hpp"
 
-#include "agentty/tool/hooks.hpp"
-#include "agentty/tool/mcp_tools_backends.hpp"   // project_agent_names
+#include "xibe/tool/hooks.hpp"
+#include "xibe/tool/mcp_tools_backends.hpp"   // project_agent_names
 
-namespace agentty {
+namespace xibe {
 
 Library read_library(Io io) {
     Library l;
@@ -23,4 +23,4 @@ Library read_library(Io io) {
     return l;
 }
 
-}  // namespace agentty
+}  // namespace xibe

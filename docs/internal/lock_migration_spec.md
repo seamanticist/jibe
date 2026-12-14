@@ -1,6 +1,6 @@
-# Lock-order migration spec (agentty on jaal typed-locks)
+# Lock-order migration spec (xibe on jaal typed-locks)
 
-You are converting C++ code in C:\Develop\agentty to jaal's COMPILE-TIME lock
+You are converting C++ code in C:\Develop\xibe to jaal's COMPILE-TIME lock
 order. Read this whole file before editing anything.
 
 ## The API (already implemented; do NOT change jaal/maya)
@@ -10,8 +10,8 @@ jaal/kernel/guarded.hpp, jaal/kernel/snapshot.hpp; re-exported in
 third_party/maya/include/maya/runtime.hpp as maya::*.
 
 - `maya::guarded<T, Rank = maya::leaf>`. Ranks are types, defined ONLY in
-  include/agentty/util/lock_levels.hpp (namespace agentty::lock_levels,
-  alias `agentty::locks`): mcp_connecting(10) < copilot_auto(12) <
+  include/xibe/util/lock_levels.hpp (namespace xibe::lock_levels,
+  alias `xibe::locks`): mcp_connecting(10) < copilot_auto(12) <
   auth_refresh(15) < rag_index(20) < memory_store(25) < file_lane(30) <
   worker_slot(35) < writer_state(40) = settings_cache(40) < maya::leaf.
   Parameter aliases: locks::below_auth_refresh, locks::below_file_lane, etc.
@@ -101,32 +101,32 @@ third_party/maya/include/maya/runtime.hpp as maya::*.
 ## Settled boundary contracts (the coordinator decided these; implement them)
 
 Already changed in headers (do not change again):
-- include/agentty/provider/provider.hpp: `concept Provider` is
+- include/xibe/provider/provider.hpp: `concept Provider` is
   `p.stream(const maya::unlocked&, Request, EventSink) -> StreamResult`.
   Every provider class's `stream` gains `const maya::unlocked& cap` FIRST.
-- include/agentty/provider/dispatch.hpp: `StreamFn` =
+- include/xibe/provider/dispatch.hpp: `StreamFn` =
   `std::function<StreamResult(const maya::unlocked&, Request, EventSink)>`;
   `ProviderRouter::external_acp` gains `const maya::unlocked&` first;
   `dispatch_stream(const maya::unlocked&, routes, [sel,] req, sink)`.
-- include/agentty/provider/acp_backend.hpp: `AcpBackend::prompt(const
+- include/xibe/provider/acp_backend.hpp: `AcpBackend::prompt(const
   maya::unlocked&, const Request&, const TurnSink&, const CancelTokenPtr&)`.
-- include/agentty/runtime/app/deps.hpp: `Deps::stream` is
+- include/xibe/runtime/app/deps.hpp: `Deps::stream` is
   `std::function<void(const maya::unlocked&, Request, EventSink)>`. The turn
   worker in cmd_factory.cpp (an io_task body) takes
   `(Io io, const maya::unlocked& cap, maya::Sink<Msg> out, std::stop_token, ...)`
   and passes `cap`.
-- include/agentty/tool/registry.hpp: `ToolDef::execute` is
+- include/xibe/tool/registry.hpp: `ToolDef::execute` is
   `ToolDef::ExecuteFn = std::function<ExecResult(const maya::unlocked&,
   const nlohmann::json& args, const CallContext& ctx)>`. Every `def.execute =
   [..](const json& args, const CallContext& ctx)` lambda gains
   `const maya::unlocked& cap` FIRST.
-  include/agentty/tool/util/tool_args.hpp `adapt(parse, run)` accepts
+  include/xibe/tool/util/tool_args.hpp `adapt(parse, run)` accepts
   `run(const Args&)` (unchanged tools) OR `run(const maya::unlocked&, const
   Args&)` (tools that block/lock).
-- include/agentty/tool/tool.hpp: `DynamicDispatch::execute_with(cap, td,
+- include/xibe/tool/tool.hpp: `DynamicDispatch::execute_with(cap, td,
   name, args, ctx)`, `execute(cap, name, args, ctx)`,
   `execute_approved(cap, name, args, hash, ctx)`.
-- include/agentty/rpc/peer.hpp (+ src/rpc/peer.cpp, compiles): Channel
+- include/xibe/rpc/peer.hpp (+ src/rpc/peer.cpp, compiles): Channel
   read/write/interrupt take `const maya::unlocked&` first; Dispatch
   on_call/on_notification take `const maya::unlocked&` first (reader
   thread); `Peer::call<M>(const maya::unlocked&, params, opts)`, `call_raw(cap,
@@ -154,7 +154,7 @@ Already changed in headers (do not change again):
 
 FAST CHECK (use this, seconds per file, runs files in parallel):
   powershell -NoProfile -File scripts\check_tu.ps1 -Files "src/a.cpp,src/b.cpp" -Max 20
-run from C:\Develop\agentty. It syntax-checks each translation unit with the
+run from C:\Develop\xibe. It syntax-checks each translation unit with the
 real flags and prints only that file's errors (errors inside headers it
 includes show too). A header you change is checked through the .cpp files
 that include it. Iterate until every file in your scope prints OK.

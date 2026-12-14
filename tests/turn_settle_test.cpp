@@ -27,10 +27,10 @@
 
 #include "agtest.hpp"
 
-#include "agentty/runtime/app/update/internal.hpp"
-#include "agentty/runtime/app/update.hpp"
-#include "agentty/runtime/model.hpp"
-#include "agentty/runtime/app/deps.hpp"
+#include "xibe/runtime/app/update/internal.hpp"
+#include "xibe/runtime/app/update.hpp"
+#include "xibe/runtime/model.hpp"
+#include "xibe/runtime/app/deps.hpp"
 
 #include <maya/core/anim_clock.hpp>
 
@@ -40,8 +40,8 @@
 #include <string>
 #include <vector>
 
-using namespace agentty;
-namespace detail = agentty::app::detail;
+using namespace xibe;
+namespace detail = xibe::app::detail;
 
 namespace {
 
@@ -49,12 +49,12 @@ namespace {
 // finalize_turn touches deps() (store/provider seam) even though this test
 // never runs the returned Cmd. Install inert stubs once — no network, no IO.
 void install_stub_deps() {
-    agentty::app::install_deps(agentty::app::Deps{
+    xibe::app::install_deps(xibe::app::Deps{
         .stream        = [](const maya::unlocked&, provider::Request, provider::EventSink) {},
-        .save_thread   = [](const agentty::Thread&) {},
-        .delete_thread = [](const agentty::ThreadId&) {},
-        .load_threads  = [] { return std::vector<agentty::Thread>{}; },
-        .load_thread   = [](const ThreadId&) { return std::optional<agentty::Thread>{}; },
+        .save_thread   = [](const xibe::Thread&) {},
+        .delete_thread = [](const xibe::ThreadId&) {},
+        .load_threads  = [] { return std::vector<xibe::Thread>{}; },
+        .load_thread   = [](const ThreadId&) { return std::optional<xibe::Thread>{}; },
         .load_settings = [] { return store::Settings{}; },
         .save_settings = [](const store::Settings&) {},
         .new_thread_id = [] { return ThreadId{"stub"}; },
@@ -89,9 +89,9 @@ Model make_model_midstream(std::string settled, std::string streaming,
 // — but the CONSERVATION invariant must hold on BOTH, so we also run a
 // second pass with the glide disabled.
 void set_glide(bool on) {
-    if (on) { ::unsetenv("AGENTTY_NO_REVEAL_GLIDE"); ::unsetenv("SSH_TTY");
+    if (on) { ::unsetenv("XIBE_NO_REVEAL_GLIDE"); ::unsetenv("SSH_TTY");
               ::unsetenv("SSH_CONNECTION"); ::unsetenv("SSH_CLIENT"); }
-    else    { ::setenv("AGENTTY_NO_REVEAL_GLIDE", "1", 1); }
+    else    { ::setenv("XIBE_NO_REVEAL_GLIDE", "1", 1); }
 }
 
 // Drive the deferred settle to completion: finalize_turn arms the reveal

@@ -9,11 +9,11 @@
 
 #include <doctest/doctest.h>
 
-#include "agentty/provider/dialect.hpp"
-#include "agentty/provider/openai/responses_site.hpp"
-#include "agentty/provider/registry.hpp"
+#include "xibe/provider/dialect.hpp"
+#include "xibe/provider/openai/responses_site.hpp"
+#include "xibe/provider/registry.hpp"
 
-using namespace agentty::provider;
+using namespace xibe::provider;
 
 namespace {
 // Each case starts from the model-family prior, never from another case's
@@ -50,7 +50,7 @@ TEST_CASE("dialect: the GPT-5.4 tool-calling cutoff is a POINT release") {
     CleanSlate _;
     // Per OpenAI's reasoning guide: "Starting with GPT-5.4, Chat Completions
     // does not support tool calling with reasoning_effort values other than
-    // none." agentty always sends tools, so 5.4+ is a HARD requirement —
+    // none." xibe always sends tools, so 5.4+ is a HARD requirement —
     // while 5.0/5.1 remain legal on chat (they just can't show thinking).
     CHECK(!model_requires_responses("gpt-5"));
     CHECK(!model_requires_responses("gpt-5-mini"));
@@ -186,8 +186,8 @@ TEST_CASE("dialect: the Responses endpoint resolves from the row") {
                 if (k == n) return v;
             return {};
         };
-        CHECK(hdr("http-referer") == std::string{"https://agentty.org"});
-        CHECK(hdr("x-title")      == std::string{"agentty"});
+        CHECK(hdr("http-referer") == std::string{"https://xibe.ai"});
+        CHECK(hdr("x-title")      == std::string{"xibe"});
     }
 
     // A row that asks for no attribution gets none on this dialect either.

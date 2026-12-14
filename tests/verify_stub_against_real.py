@@ -67,7 +67,7 @@ CLAIMS = {
             # model's jinja template against probe inputs and diffing the
             # output (common/jinja/caps.cpp, caps_get), so the key names
             # are fixed by caps::to_map() in that file. If upstream renames
-            # one, agentty silently loses reasoning on every llama.cpp
+            # one, xibe silently loses reasoning on every llama.cpp
             # model and falls back to guessing from the GGUF filename —
             # exactly the bug this replaced. Check the spelling, loudly.
             ("chat_template_caps", dict),

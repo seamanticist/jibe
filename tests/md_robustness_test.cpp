@@ -20,7 +20,7 @@
 #include "agtest.hpp"
 
 #include <maya/print.hpp>
-#include <maya/widget/agentty/markdown.hpp>
+#include <maya/widget/xibe/markdown.hpp>
 
 #include <memory>
 #include <string>
@@ -129,7 +129,7 @@ TEST_CASE("markdown: a pseudo-tag does not swallow the markdown after it") {
 // tag emits no literal text, so "Set <var> to 3" rendered "Set  to 3".
 // Only names colliding with real HTML elements were affected, which is
 // exactly the set a model hits when it talks about markup or echoes
-// agentty's own prompt tags (<environment>, <output>, <summary>, <dir>).
+// xibe's own prompt tags (<environment>, <output>, <summary>, <dir>).
 // Contract: a tag is silent only when it is BALANCED.
 TEST_CASE("markdown: an unbalanced in-body tag is never swallowed") {
     // Names that collide with real HTML elements — the regression set.

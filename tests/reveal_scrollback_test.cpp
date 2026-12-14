@@ -68,19 +68,19 @@
 #include <maya/style/theme.hpp>
 #include <maya/terminal/writer.hpp>
 
-#include "agentty/runtime/app/update/internal.hpp"
-#include "agentty/runtime/model.hpp"
-#include "agentty/runtime/view/view.hpp"
-#include "agentty/tool/registry.hpp"
+#include "xibe/runtime/app/update/internal.hpp"
+#include "xibe/runtime/model.hpp"
+#include "xibe/runtime/view/view.hpp"
+#include "xibe/tool/registry.hpp"
 
-using agentty::Model;
-using agentty::Message;
-using agentty::Role;
-using agentty::ToolUse;
+using xibe::Model;
+using xibe::Message;
+using xibe::Role;
+using xibe::ToolUse;
 using namespace maya;
 using namespace maya::inline_frame;
 
-namespace {  // fold: TU-local (bundled into agentty_standalone_tests)
+namespace {  // fold: TU-local (bundled into xibe_standalone_tests)
 static int g_failures = 0;
 static int g_checks   = 0;
 
@@ -99,7 +99,7 @@ static Canvas paint_view(const Model& m, int width, int term_h,
     Canvas c(width, 8000, &pool);
     c.clear();
     std::vector<layout::LayoutNode> nodes;
-    maya::render_tree(agentty::ui::view(m), c, pool, maya::theme::native, nodes,
+    maya::render_tree(xibe::ui::view(m), c, pool, maya::theme::native, nodes,
                       /*auto_height=*/true);
     return c;
 }
@@ -128,7 +128,7 @@ static std::pair<Writer, int> make_pipe_writer() {
 }
 
 // Install a PTY pair as the process's STDOUT, sized to (cols x rows).
-// CRITICAL: agentty's frozen.cpp sizes the trim's commit_scrollback(N)
+// CRITICAL: xibe's frozen.cpp sizes the trim's commit_scrollback(N)
 // off term_dims(), which queries ioctl(TIOCGWINSZ) on STDOUT_FILENO. In
 // a plain piped test that ioctl fails and falls back to 80x40 — geometry
 // that disagrees with the harness's real (width x term_h) render, so the
@@ -461,7 +461,7 @@ struct Harness {
     // semantics). Without this the harness diverges from production and
     // the freeze frame re-emits the whole turn — but that divergence is
     // ALSO the real bug surface, so we keep both code paths exercised.
-    void apply_trim(agentty::Cmd& cmd) {
+    void apply_trim(xibe::Cmd& cmd) {
         if (dead || !synced) return;
         const auto* c = std::get_if<maya::CommitScrollback>(&cmd.inner);
         if (!c) return;
@@ -744,10 +744,10 @@ static void run_scenario(int width, int term_h) {
     // would deliver it.
     m.ui.term_cols = width;
     m.ui.term_rows = term_h;
-    m.d.current.id = agentty::ThreadId{"reveal"};
+    m.d.current.id = xibe::ThreadId{"reveal"};
     m.d.available_models.push_back({});
-    m.d.available_models.back().id = agentty::ModelId{"claude-opus-4-1"};
-    agentty::app::detail::clear_frozen(m);
+    m.d.available_models.back().id = xibe::ModelId{"claude-opus-4-1"};
+    xibe::app::detail::clear_frozen(m);
 
     Harness h(width, term_h);
     h.frame(m, "welcome");
@@ -758,7 +758,7 @@ static void run_scenario(int width, int term_h) {
         Message u; u.role = Role::User;
         u.text = "Please walk through the whole rendering pipeline in detail.";
         m.d.current.messages.push_back(std::move(u));
-        agentty::app::detail::freeze_through(m, m.d.current.messages.size());
+        xibe::app::detail::freeze_through(m, m.d.current.messages.size());
         h.frame(m, "submit");
     }
 
@@ -766,7 +766,7 @@ static void run_scenario(int width, int term_h) {
     Message a; a.role = Role::Assistant;
     a.streaming_text = "Let me check the diagram source:";
     m.d.current.messages.push_back(std::move(a));
-    m.s.phase = agentty::phase::Streaming{agentty::phase::Active{}};
+    m.s.phase = xibe::phase::Streaming{xibe::phase::Active{}};
 
     // Render the opening several times WITHOUT new bytes — this is the
     // critical window: the reveal overlay animates the live edge on its
@@ -806,21 +806,21 @@ static void run_scenario(int width, int term_h) {
         auto& b = m.d.current.messages.back();
         b.text += b.streaming_text;
         b.streaming_text.clear();
-        agentty::app::detail::settle_message_md(m, b);
-        m.s.phase = agentty::phase::Idle{};
+        xibe::app::detail::settle_message_md(m, b);
+        m.s.phase = xibe::phase::Idle{};
         // Deferred-settle paints: tick + render until the reveal has
         // fully drained (bounded so a hang can't wedge the test).
         int guard = 0;
         do {
             tick();
             h.frame(m, "settle" + std::to_string(guard));
-        } while (!agentty::app::detail::live_tail_reveal_settled(m)
+        } while (!xibe::app::detail::live_tail_reveal_settled(m)
                  && ++guard < 200 && !h.dead);
-        agentty::app::detail::freeze_through(m, m.d.current.messages.size());
+        xibe::app::detail::freeze_through(m, m.d.current.messages.size());
         // Trim runs on geometry-consistent dims now (PTY-backed stdout),
         // exactly as production: the commit_scrollback(N) it returns is
         // sized off the SAME term_dims() the renderer laid out at.
-        auto trim = agentty::app::detail::trim_frozen_if_oversized(m);
+        auto trim = xibe::app::detail::trim_frozen_if_oversized(m);
         h.apply_trim(trim);
         h.frame(m, "freeze");
     }
@@ -842,11 +842,11 @@ static void run_reasoning_scenario(int width, int term_h) {
     // would deliver it.
     m.ui.term_cols = width;
     m.ui.term_rows = term_h;
-    m.d.current.id = agentty::ThreadId{"reason"};
+    m.d.current.id = xibe::ThreadId{"reason"};
     m.d.available_models.push_back({});
-    m.d.available_models.back().id = agentty::ModelId{"claude-opus-4-1"};
+    m.d.available_models.back().id = xibe::ModelId{"claude-opus-4-1"};
     m.d.show_reasoning = true;
-    agentty::app::detail::clear_frozen(m);
+    xibe::app::detail::clear_frozen(m);
 
     Harness h(width, term_h);
     h.frame(m, "rwelcome");
@@ -855,14 +855,14 @@ static void run_reasoning_scenario(int width, int term_h) {
         Message u; u.role = Role::User;
         u.text = "Think hard, then answer: uniq-R-Q.";
         m.d.current.messages.push_back(std::move(u));
-        agentty::app::detail::freeze_through(m, m.d.current.messages.size());
+        xibe::app::detail::freeze_through(m, m.d.current.messages.size());
         h.frame(m, "rsubmit");
     }
 
     // Assistant enters the PURE-REASONING phase (no answer text yet).
     Message a; a.role = Role::Assistant;
     m.d.current.messages.push_back(std::move(a));
-    m.s.phase = agentty::phase::Streaming{agentty::phase::Active{}};
+    m.s.phase = xibe::phase::Streaming{xibe::phase::Active{}};
     for (int f = 0; f < 6; ++f) { tick(); h.frame(m, "ropen" + std::to_string(f)); }
 
     // Stream a long reasoning body that overflows the viewport so the header
@@ -907,17 +907,17 @@ static void run_reasoning_scenario(int width, int term_h) {
     {
         auto& b = m.d.current.messages.back();
         b.text = "Answer: uniq-R-A.";
-        agentty::app::detail::settle_message_md(m, b);
-        m.s.phase = agentty::phase::Idle{};
+        xibe::app::detail::settle_message_md(m, b);
+        m.s.phase = xibe::phase::Idle{};
         int guard = 0;
         do {
             tick();
             h.frame(m, "rsettle" + std::to_string(guard));
             scan_terminal();
-        } while (!agentty::app::detail::live_tail_reveal_settled(m)
+        } while (!xibe::app::detail::live_tail_reveal_settled(m)
                  && ++guard < 200 && !h.dead);
-        agentty::app::detail::freeze_through(m, m.d.current.messages.size());
-        auto trim = agentty::app::detail::trim_frozen_if_oversized(m);
+        xibe::app::detail::freeze_through(m, m.d.current.messages.size());
+        auto trim = xibe::app::detail::trim_frozen_if_oversized(m);
         h.apply_trim(trim);
         h.frame(m, "rfreeze");
         scan_terminal();
@@ -947,8 +947,8 @@ static void run_reasoning_scenario(int width, int term_h) {
 static ToolUse done_tool(const std::string& tag) {
     ToolUse t;
     auto now = maya::anim_now();
-    t.id = agentty::ToolCallId{"read_" + tag};
-    t.name = agentty::ToolName{"read"};
+    t.id = xibe::ToolCallId{"read_" + tag};
+    t.name = xibe::ToolName{"read"};
     std::string out;
     for (int i = 0; i < 8; ++i)
         out += std::to_string(i) + ": " + tag + " source line\n";
@@ -965,8 +965,8 @@ static ToolUse done_tool(const std::string& tag) {
 static ToolUse running_tool(const std::string& tag) {
     ToolUse t;
     auto now = maya::anim_now();
-    t.id   = agentty::ToolCallId{"bash_" + tag};
-    t.name = agentty::ToolName{"shell"};
+    t.id   = xibe::ToolCallId{"bash_" + tag};
+    t.name = xibe::ToolName{"shell"};
     t.args = nlohmann::json{{"command", "git commit -m " + tag}};
     t.status = ToolUse::Running{now - std::chrono::milliseconds{5}};
     return t;
@@ -986,8 +986,8 @@ static ToolUse running_tool(const std::string& tag) {
 static ToolUse settled_write_tool(const std::string& tag, int lines) {
     ToolUse t;
     auto now = maya::anim_now();
-    t.id   = agentty::ToolCallId{"write_" + tag};
-    t.name = agentty::ToolName{"write"};
+    t.id   = xibe::ToolCallId{"write_" + tag};
+    t.name = xibe::ToolName{"write"};
     std::string content;
     for (int i = 0; i < lines; ++i)
         content += "line " + std::to_string(i) + ": " + tag
@@ -1019,10 +1019,10 @@ static void run_prior_writecard_scenario(int width, int term_h) {
     // would deliver it.
     m.ui.term_cols = width;
     m.ui.term_rows = term_h;
-    m.d.current.id = agentty::ThreadId{"revealpw"};
+    m.d.current.id = xibe::ThreadId{"revealpw"};
     m.d.available_models.push_back({});
-    m.d.available_models.back().id = agentty::ModelId{"claude-opus-4-1"};
-    agentty::app::detail::clear_frozen(m);
+    m.d.available_models.back().id = xibe::ModelId{"claude-opus-4-1"};
+    xibe::app::detail::clear_frozen(m);
 
     Harness h(width, term_h);
 
@@ -1041,11 +1041,11 @@ static void run_prior_writecard_scenario(int width, int term_h) {
         a.tool_calls.push_back(settled_write_tool("r1", term_h + 20));
         m.d.current.messages.push_back(std::move(a));
 
-        agentty::app::detail::settle_message_md(
+        xibe::app::detail::settle_message_md(
             m, m.d.current.messages.back());
-        agentty::app::detail::rehydrate_frozen(m);
+        xibe::app::detail::rehydrate_frozen(m);
         h.frame(m, "pw-turn1-rehydrated");
-        auto trim = agentty::app::detail::trim_frozen_if_oversized(m);
+        auto trim = xibe::app::detail::trim_frozen_if_oversized(m);
         h.apply_trim(trim);
         h.frame(m, "pw-turn1-trim");
     }
@@ -1057,14 +1057,14 @@ static void run_prior_writecard_scenario(int width, int term_h) {
         Message u; u.role = Role::User;
         u.text = "now edit it";
         m.d.current.messages.push_back(std::move(u));
-        agentty::app::detail::freeze_through(m, m.d.current.messages.size());
+        xibe::app::detail::freeze_through(m, m.d.current.messages.size());
         h.frame(m, "pw-turn2-submit");
     }
 
     Message a2; a2.role = Role::Assistant;
     a2.streaming_text = "Sure, here are three trivia facts, unrelated:";
     m.d.current.messages.push_back(std::move(a2));
-    m.s.phase = agentty::phase::Streaming{agentty::phase::Active{}};
+    m.s.phase = xibe::phase::Streaming{xibe::phase::Active{}};
     for (int f = 0; f < 4; ++f) { tick(); h.frame(m, "pw-open" + std::to_string(f)); }
 
     auto& back = m.d.current.messages.back();
@@ -1084,16 +1084,16 @@ static void run_prior_writecard_scenario(int width, int term_h) {
         auto& b = m.d.current.messages.back();
         b.text += b.streaming_text;
         b.streaming_text.clear();
-        agentty::app::detail::settle_message_md(m, b);
-        m.s.phase = agentty::phase::Idle{};
+        xibe::app::detail::settle_message_md(m, b);
+        m.s.phase = xibe::phase::Idle{};
         int guard = 0;
         do {
             tick();
             h.frame(m, "pw-settle" + std::to_string(guard));
-        } while (!agentty::app::detail::live_tail_reveal_settled(m)
+        } while (!xibe::app::detail::live_tail_reveal_settled(m)
                  && ++guard < 200 && !h.dead);
-        agentty::app::detail::freeze_through(m, m.d.current.messages.size());
-        auto trim = agentty::app::detail::trim_frozen_if_oversized(m);
+        xibe::app::detail::freeze_through(m, m.d.current.messages.size());
+        auto trim = xibe::app::detail::trim_frozen_if_oversized(m);
         h.apply_trim(trim);
         h.frame(m, "pw-freeze");
         // A couple of idle animation frames after the freeze (the
@@ -1114,10 +1114,10 @@ static void run_multiturn_scenario(int width, int term_h) {
     // would deliver it.
     m.ui.term_cols = width;
     m.ui.term_rows = term_h;
-    m.d.current.id = agentty::ThreadId{"revealmt"};
+    m.d.current.id = xibe::ThreadId{"revealmt"};
     m.d.available_models.push_back({});
-    m.d.available_models.back().id = agentty::ModelId{"claude-opus-4-1"};
-    agentty::app::detail::clear_frozen(m);
+    m.d.available_models.back().id = xibe::ModelId{"claude-opus-4-1"};
+    xibe::app::detail::clear_frozen(m);
 
     Harness h(width, term_h);
     h.frame(m, "mt-welcome");
@@ -1127,11 +1127,11 @@ static void run_multiturn_scenario(int width, int term_h) {
         Message u; u.role = Role::User;
         u.text = "Investigate the rendering pipeline end to end.";
         m.d.current.messages.push_back(std::move(u));
-        agentty::app::detail::freeze_through(m, m.d.current.messages.size());
+        xibe::app::detail::freeze_through(m, m.d.current.messages.size());
         h.frame(m, "mt-submit");
     }
 
-    m.s.phase = agentty::phase::Streaming{agentty::phase::Active{}};
+    m.s.phase = xibe::phase::Streaming{xibe::phase::Active{}};
 
     // Several text→tool→continuation sub-turns inside ONE live run.
     for (int turn = 0; turn < 6 && !h.dead; ++turn) {
@@ -1161,7 +1161,7 @@ static void run_multiturn_scenario(int width, int term_h) {
             auto& b = m.d.current.messages.back();
             b.text += b.streaming_text;
             b.streaming_text.clear();
-            agentty::app::detail::settle_message_md(m, b);
+            xibe::app::detail::settle_message_md(m, b);
         }
         Message tmsg; tmsg.role = Role::Assistant;
         tmsg.tool_calls.push_back(done_tool("mt" + st));
@@ -1175,12 +1175,12 @@ static void run_multiturn_scenario(int width, int term_h) {
         if (!b.streaming_text.empty()) {
             b.text += b.streaming_text;
             b.streaming_text.clear();
-            agentty::app::detail::settle_message_md(m, b);
+            xibe::app::detail::settle_message_md(m, b);
         }
-        m.s.phase = agentty::phase::Idle{};
+        m.s.phase = xibe::phase::Idle{};
         for (int f = 0; f < 12; ++f) { tick(); h.frame(m, "mt-settle" + std::to_string(f)); }
-        agentty::app::detail::freeze_through(m, m.d.current.messages.size());
-        auto trim = agentty::app::detail::trim_frozen_if_oversized(m);
+        xibe::app::detail::freeze_through(m, m.d.current.messages.size());
+        auto trim = xibe::app::detail::trim_frozen_if_oversized(m);
         h.apply_trim(trim);
         h.frame(m, "mt-freeze");
     }
@@ -1205,10 +1205,10 @@ static void run_submit_mid_reveal_scenario(int width, int term_h) {
     // would deliver it.
     m.ui.term_cols = width;
     m.ui.term_rows = term_h;
-    m.d.current.id = agentty::ThreadId{"revealsub"};
+    m.d.current.id = xibe::ThreadId{"revealsub"};
     m.d.available_models.push_back({});
-    m.d.available_models.back().id = agentty::ModelId{"claude-opus-4-1"};
-    agentty::app::detail::clear_frozen(m);
+    m.d.available_models.back().id = xibe::ModelId{"claude-opus-4-1"};
+    xibe::app::detail::clear_frozen(m);
 
     Harness h(width, term_h);
     h.frame(m, "sub-welcome");
@@ -1227,9 +1227,9 @@ static void run_submit_mid_reveal_scenario(int width, int term_h) {
              i + 1 < m.d.current.messages.size(); ++i) {
             auto& mm = m.d.current.messages[i];
             if (mm.role != Role::Assistant || mm.text.empty()) continue;
-            agentty::app::detail::settle_message_md(m, mm);
+            xibe::app::detail::settle_message_md(m, mm);
         }
-        agentty::app::detail::freeze_through(m, m.d.current.messages.size());
+        xibe::app::detail::freeze_through(m, m.d.current.messages.size());
         m.ui.pending_settle_freeze = false;
         h.frame(m, "sub" + st + "-submit");
 
@@ -1239,7 +1239,7 @@ static void run_submit_mid_reveal_scenario(int width, int term_h) {
         Message a; a.role = Role::Assistant;
         a.streaming_text = "Diagram lookup " + st + " begins now:";
         m.d.current.messages.push_back(std::move(a));
-        m.s.phase = agentty::phase::Streaming{agentty::phase::Active{}};
+        m.s.phase = xibe::phase::Streaming{xibe::phase::Active{}};
         auto& back = m.d.current.messages.back();
         for (int d = 0; d < 30; ++d) {
             back.streaming_text +=
@@ -1259,7 +1259,7 @@ static void run_submit_mid_reveal_scenario(int width, int term_h) {
         back.streaming_text.clear();
         // Intentionally NOT calling settle_message_md here — reveal stays
         // live, exactly the pending_settle_freeze state modal.cpp guards.
-        m.s.phase = agentty::phase::Idle{};
+        m.s.phase = xibe::phase::Idle{};
         m.ui.pending_settle_freeze = true;
         h.frame(m, "sub" + st + "-idle");
     }
@@ -1284,10 +1284,10 @@ static void run_codeblock_fold_scenario(int width, int term_h) {
     // would deliver it.
     m.ui.term_cols = width;
     m.ui.term_rows = term_h;
-    m.d.current.id = agentty::ThreadId{"revealcb"};
+    m.d.current.id = xibe::ThreadId{"revealcb"};
     m.d.available_models.push_back({});
-    m.d.available_models.back().id = agentty::ModelId{"claude-opus-4-1"};
-    agentty::app::detail::clear_frozen(m);
+    m.d.available_models.back().id = xibe::ModelId{"claude-opus-4-1"};
+    xibe::app::detail::clear_frozen(m);
 
     Harness h(width, term_h);
     h.frame(m, "cb-welcome");
@@ -1296,14 +1296,14 @@ static void run_codeblock_fold_scenario(int width, int term_h) {
         Message u; u.role = Role::User;
         u.text = "Show me the rendering pipeline diagram.";
         m.d.current.messages.push_back(std::move(u));
-        agentty::app::detail::freeze_through(m, m.d.current.messages.size());
+        xibe::app::detail::freeze_through(m, m.d.current.messages.size());
         h.frame(m, "cb-submit");
     }
 
     Message a; a.role = Role::Assistant;
     a.streaming_text = "Let me check the diagram source:";
     m.d.current.messages.push_back(std::move(a));
-    m.s.phase = agentty::phase::Streaming{agentty::phase::Active{}};
+    m.s.phase = xibe::phase::Streaming{xibe::phase::Active{}};
     for (int f = 0; f < 4; ++f) { tick(); h.frame(m, "cb-open" + std::to_string(f)); }
 
     auto& back = m.d.current.messages.back();
@@ -1333,16 +1333,16 @@ static void run_codeblock_fold_scenario(int width, int term_h) {
         auto& b = m.d.current.messages.back();
         b.text += b.streaming_text;
         b.streaming_text.clear();
-        agentty::app::detail::settle_message_md(m, b);
-        m.s.phase = agentty::phase::Idle{};
+        xibe::app::detail::settle_message_md(m, b);
+        m.s.phase = xibe::phase::Idle{};
         int guard = 0;
         do {
             tick();
             h.frame(m, "cb-settle" + std::to_string(guard));
-        } while (!agentty::app::detail::live_tail_reveal_settled(m)
+        } while (!xibe::app::detail::live_tail_reveal_settled(m)
                  && ++guard < 200 && !h.dead);
-        agentty::app::detail::freeze_through(m, m.d.current.messages.size());
-        auto trim = agentty::app::detail::trim_frozen_if_oversized(m);
+        xibe::app::detail::freeze_through(m, m.d.current.messages.size());
+        auto trim = xibe::app::detail::trim_frozen_if_oversized(m);
         h.apply_trim(trim);
         h.frame(m, "cb-freeze");
     }
@@ -1372,10 +1372,10 @@ static void run_toolgrow_scenario(int width, int term_h) {
     // would deliver it.
     m.ui.term_cols = width;
     m.ui.term_rows = term_h;
-    m.d.current.id = agentty::ThreadId{"revealtg"};
+    m.d.current.id = xibe::ThreadId{"revealtg"};
     m.d.available_models.push_back({});
-    m.d.available_models.back().id = agentty::ModelId{"claude-opus-4-1"};
-    agentty::app::detail::clear_frozen(m);
+    m.d.available_models.back().id = xibe::ModelId{"claude-opus-4-1"};
+    xibe::app::detail::clear_frozen(m);
 
     Harness h(width, term_h);
     h.frame(m, "tg-welcome");
@@ -1385,11 +1385,11 @@ static void run_toolgrow_scenario(int width, int term_h) {
         Message u; u.role = Role::User;
         u.text = "push all and run the tests";
         m.d.current.messages.push_back(std::move(u));
-        agentty::app::detail::freeze_through(m, m.d.current.messages.size());
+        xibe::app::detail::freeze_through(m, m.d.current.messages.size());
         h.frame(m, "tg-submit");
     }
 
-    m.s.phase = agentty::phase::Streaming{agentty::phase::Active{}};
+    m.s.phase = xibe::phase::Streaming{xibe::phase::Active{}};
 
     // Assistant streams prose that overflows the viewport, then issues a
     // bash tool that is still RUNNING (short card).
@@ -1418,12 +1418,12 @@ static void run_toolgrow_scenario(int width, int term_h) {
         auto& b = m.d.current.messages.back();
         b.text += b.streaming_text;
         b.streaming_text.clear();
-        agentty::app::detail::settle_message_md(m, b);
+        xibe::app::detail::settle_message_md(m, b);
     }
     Message tmsg; tmsg.role = Role::Assistant;
     tmsg.tool_calls.push_back(running_tool("tg"));
     m.d.current.messages.push_back(std::move(tmsg));
-    m.s.phase = agentty::phase::ExecutingTool{agentty::phase::Active{}};
+    m.s.phase = xibe::phase::ExecutingTool{xibe::phase::Active{}};
     for (int f = 0; f < 5; ++f) { tick(); h.frame(m, "tg-running" + std::to_string(f)); }
     if (h.dead) { if (pty_master >= 0) close(pty_master); return; }
 
@@ -1434,9 +1434,9 @@ static void run_toolgrow_scenario(int width, int term_h) {
     // overflow prefix instead of composing once and stranding it.
     {
         const auto id = m.d.current.messages.back().tool_calls.front().id;
-        agentty::app::detail::apply_tool_output(
+        xibe::app::detail::apply_tool_output(
             m, id,
-            std::unexpected(agentty::tools::ToolError::subprocess(
+            std::unexpected(xibe::tools::ToolError::subprocess(
                 "[subprocess failed] git_commit (add) failed (exit 128): "
                 "fatal: pathspec did not match any files")));
 
@@ -1452,9 +1452,9 @@ static void run_toolgrow_scenario(int width, int term_h) {
         }
         // The turn then settles to Idle; a few idle frames confirm the
         // grown card and composer are stable, single-copy.
-        m.s.phase = agentty::phase::Idle{};
-        agentty::app::detail::freeze_through(m, m.d.current.messages.size());
-        auto trim = agentty::app::detail::trim_frozen_if_oversized(m);
+        m.s.phase = xibe::phase::Idle{};
+        xibe::app::detail::freeze_through(m, m.d.current.messages.size());
+        auto trim = xibe::app::detail::trim_frozen_if_oversized(m);
         h.apply_trim(trim);
         h.frame(m, "tg-freeze");
         for (int f = 0; f < 4 && !h.dead; ++f) {
@@ -1490,10 +1490,10 @@ static void run_trimstorm_scenario(int width, int term_h) {
     // would deliver it.
     m.ui.term_cols = width;
     m.ui.term_rows = term_h;
-    m.d.current.id = agentty::ThreadId{"revealts"};
+    m.d.current.id = xibe::ThreadId{"revealts"};
     m.d.available_models.push_back({});
-    m.d.available_models.back().id = agentty::ModelId{"claude-opus-4-1"};
-    agentty::app::detail::clear_frozen(m);
+    m.d.available_models.back().id = xibe::ModelId{"claude-opus-4-1"};
+    xibe::app::detail::clear_frozen(m);
 
     Harness h(width, term_h);
     h.frame(m, "ts-welcome");
@@ -1510,14 +1510,14 @@ static void run_trimstorm_scenario(int width, int term_h) {
             Message u; u.role = Role::User;
             u.text = "Turn " + st + ": walk the whole pipeline in detail please.";
             m.d.current.messages.push_back(std::move(u));
-            agentty::app::detail::freeze_through(m, m.d.current.messages.size());
+            xibe::app::detail::freeze_through(m, m.d.current.messages.size());
             h.frame(m, "ts" + st + "-submit");
         }
 
         Message a; a.role = Role::Assistant;
         a.streaming_text = "Beginning turn " + st + " investigation:";
         m.d.current.messages.push_back(std::move(a));
-        m.s.phase = agentty::phase::Streaming{agentty::phase::Active{}};
+        m.s.phase = xibe::phase::Streaming{xibe::phase::Active{}};
         for (int f = 0; f < 3; ++f) { tick(); h.frame(m, "ts" + st + "-open" + std::to_string(f)); }
 
         auto& back = m.d.current.messages.back();
@@ -1538,18 +1538,18 @@ static void run_trimstorm_scenario(int width, int term_h) {
         auto& b = m.d.current.messages.back();
         b.text += b.streaming_text;
         b.streaming_text.clear();
-        agentty::app::detail::settle_message_md(m, b);
-        m.s.phase = agentty::phase::Idle{};
+        xibe::app::detail::settle_message_md(m, b);
+        m.s.phase = xibe::phase::Idle{};
         int guard = 0;
         do {
             tick();
             h.frame(m, "ts" + st + "-settle" + std::to_string(guard));
-        } while (!agentty::app::detail::live_tail_reveal_settled(m)
+        } while (!xibe::app::detail::live_tail_reveal_settled(m)
                  && ++guard < 200 && !h.dead);
-        agentty::app::detail::freeze_through(m, m.d.current.messages.size());
+        xibe::app::detail::freeze_through(m, m.d.current.messages.size());
         // THE PATH UNDER TEST: this trim drops front entries once the
         // prefix exceeds the budget and returns commit_scrollback(N).
-        auto trim = agentty::app::detail::trim_frozen_if_oversized(m);
+        auto trim = xibe::app::detail::trim_frozen_if_oversized(m);
         h.apply_trim(trim);
         h.frame(m, "ts" + st + "-freeze");
         // A few idle frames so any stranded duplicate becomes visible to

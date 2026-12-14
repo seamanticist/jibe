@@ -10,7 +10,7 @@
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build",
       "cacheVariables": {
-        "AGENTTY_COMPILER_CACHE": "ON"
+        "XIBE_COMPILER_CACHE": "ON"
       }
     },
 
@@ -20,7 +20,7 @@
       "inherits": "base",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
-        "AGENTTY_BUILD_TESTS": "ON"
+        "XIBE_BUILD_TESTS": "ON"
       }
     },
 
@@ -28,7 +28,7 @@
       "name": "debug-full",
       "displayName": "Debug + full DWARF — when you need `print localvar` in gdb",
       "inherits": "debug",
-      "cacheVariables": { "AGENTTY_FAST_DEBUG": "OFF" }
+      "cacheVariables": { "XIBE_FAST_DEBUG": "OFF" }
     },
 
     {
@@ -43,7 +43,7 @@
       "inherits": "base",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
-        "AGENTTY_BUILD_TESTS": "ON"
+        "XIBE_BUILD_TESTS": "ON"
       }
     },
 
@@ -51,7 +51,7 @@
       "name": "pch",
       "displayName": "Release + shared PCH (opt-in; measured net-negative on 8-core Apple clang — for CI/low-core experiments)",
       "inherits": "release",
-      "cacheVariables": { "AGENTTY_PCH": "ON" }
+      "cacheVariables": { "XIBE_PCH": "ON" }
     },
 
     {
@@ -60,22 +60,22 @@
       "inherits": "base",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
-        "AGENTTY_AUTO_PULL_MAYA": "OFF",
-        "AGENTTY_USE_MIMALLOC": "OFF",
-        "AGENTTY_BUILD_TESTS": "ON"
+        "XIBE_AUTO_PULL_MAYA": "OFF",
+        "XIBE_USE_MIMALLOC": "OFF",
+        "XIBE_BUILD_TESTS": "ON"
       }
     },
 
     {
       "name": "sanitizer",
-      "displayName": "ASan+UBSan gate — instruments agentty's own-logic set (mirrors CI)",
+      "displayName": "ASan+UBSan gate — instruments xibe's own-logic set (mirrors CI)",
       "inherits": "base",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
-        "AGENTTY_AUTO_PULL_MAYA": "OFF",
-        "AGENTTY_USE_MIMALLOC": "OFF",
-        "AGENTTY_BUILD_TESTS": "ON",
-        "AGENTTY_SANITIZE_ALL": "address,undefined"
+        "XIBE_AUTO_PULL_MAYA": "OFF",
+        "XIBE_USE_MIMALLOC": "OFF",
+        "XIBE_BUILD_TESTS": "ON",
+        "XIBE_SANITIZE_ALL": "address,undefined"
       }
     },
 
@@ -83,7 +83,7 @@
       "name": "standalone",
       "displayName": "Standalone release — no third-party shared-lib deps (portable binary)",
       "inherits": "release",
-      "cacheVariables": { "AGENTTY_STANDALONE": "ON" }
+      "cacheVariables": { "XIBE_STANDALONE": "ON" }
     }
   ],
 
@@ -97,7 +97,7 @@
 
     {
       "name": "ci",
-      "displayName": "CI build — agentty + the gating test set (skips perf probes/benches)",
+      "displayName": "CI build — xibe + the gating test set (skips perf probes/benches)",
       "configurePreset": "ci",
       "targets": ["all", "tests_gating"]
     },

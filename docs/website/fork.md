@@ -37,7 +37,7 @@ One message: the **fork note**. It shows as the **⑃ Forked** card and tells th
 ```text
 This conversation is a fork of an earlier one. Its full transcript is
 saved at:
-  ~/.agentty/threads/<parentId>.transcript.md
+  ~/.xibe/threads/<parentId>.transcript.md
 Read it with the `read` tool (or grep it) ONLY if you need earlier
 context — don't read it pre-emptively.
 ```
@@ -46,7 +46,7 @@ The model always sees this note, so it knows the transcript exists. It only pays
 
 ## The transcript file
 
-When you fork, agentty writes a readable Markdown copy of the old thread to `~/.agentty/threads/<parentId>.transcript.md`, next to the thread files. It has `## user` / `## assistant` headers and the text, with each tool call shortened to one line. **Tool output is left out**, which keeps the file small and easy to grep.
+When you fork, xibe writes a readable Markdown copy of the old thread to `~/.xibe/threads/<parentId>.transcript.md`, next to the thread files. It has `## user` / `## assistant` headers and the text, with each tool call shortened to one line. **Tool output is left out**, which keeps the file small and easy to grep.
 
 The file has size limits, so even a huge thread gives a useful file:
 
@@ -55,7 +55,7 @@ The file has size limits, so even a huge thread gives a useful file:
 
 The file is written atomically (temp file → `fsync` → `rename`), so a crash mid-fork can't leave it cut short.
 
-The transcript is outside your workspace, so agentty lets the fork read **that one file** and nothing else in `~/.agentty/threads`. That permission is restored whenever the fork is opened again: in a new session, from the thread list, over ACP or with `agentty run --resume`.
+The transcript is outside your workspace, so xibe lets the fork read **that one file** and nothing else in `~/.xibe/threads`. That permission is restored whenever the fork is opened again: in a new session, from the thread list, over ACP or with `xibe run --resume`.
 
 :::note
 A large transcript is fine. It's on disk, not in the context window. The model greps out the 2 KB it needs from a 500 KB file.
@@ -75,4 +75,4 @@ Both deal with a full context window, and they work together: you can fork a com
 
 ## Provenance
 
-Forking doesn't change the original thread. The new thread records which thread it came from. Both are ordinary thread files under `~/.agentty/threads/` (see [Threads & Persistence](/docs/threads)), and you can back up or delete either one on its own.
+Forking doesn't change the original thread. The new thread records which thread it came from. Both are ordinary thread files under `~/.xibe/threads/` (see [Threads & Persistence](/docs/threads)), and you can back up or delete either one on its own.

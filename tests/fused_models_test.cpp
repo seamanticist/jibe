@@ -2,8 +2,8 @@
 // model picker. No Model / deps / network: we hand build_fused_rows() plain
 // catalogs and assert ordering, sections, de-dup, active pinning, auth split.
 
-#include "agentty/runtime/fused_models.hpp"
-#include "agentty/domain/capkey.hpp"
+#include "xibe/runtime/fused_models.hpp"
+#include "xibe/domain/capkey.hpp"
 
 #include <fstream>
 #include <set>
@@ -12,8 +12,8 @@
 
 #include <doctest/doctest.h>
 
-using namespace agentty;
-using namespace agentty::ui;
+using namespace xibe;
+using namespace xibe::ui;
 
 namespace {
 
@@ -864,7 +864,7 @@ TEST_CASE("pickers: primary labels are not dimmed, trailing yields first") {
     // concatenate them all so the convention guard covers every picker.
     namespace fs = std::filesystem;
     std::string src;
-    const fs::path dir{AGENTTY_PICKERS_SRC_DIR};
+    const fs::path dir{XIBE_PICKERS_SRC_DIR};
     REQUIRE_MESSAGE(fs::is_directory(dir), "no picker src dir: " << dir);
     for (const auto& ent : fs::directory_iterator(dir)) {
         if (ent.path().extension() != ".cpp") continue;
@@ -919,7 +919,7 @@ void build_caches(ProviderCatalog& c) {
     c.row_keys.clear();
     c.display_labels.clear();
     for (const auto& mi : c.models) {
-        c.row_keys.push_back(agentty::capkey::norm_row_id(mi.id.value));
+        c.row_keys.push_back(xibe::capkey::norm_row_id(mi.id.value));
         c.display_labels.push_back(
             mi.display_name.empty() ? mi.id.value : mi.display_name);
     }

@@ -1,13 +1,13 @@
-// agentty::prefill::gather - reads the world compose() needs. See gather.hpp.
+// xibe::prefill::gather - reads the world compose() needs. See gather.hpp.
 
-#include "agentty/prefill/gather.hpp"
+#include "xibe/prefill/gather.hpp"
 
-#include "agentty/prefill/user_files.hpp"
-#include "agentty/tool/memory_store.hpp"
-#include "agentty/tool/skills.hpp"
-#include "agentty/tool/util/fs_helpers.hpp"   // workspace_root / project_root: AGENTS.md anchor and walk start
-#include "agentty/tool/util/sandbox.hpp"      // is_active / config_snapshot / degraded_walls
-#include "agentty/util/dbglog.hpp"
+#include "xibe/prefill/user_files.hpp"
+#include "xibe/tool/memory_store.hpp"
+#include "xibe/tool/skills.hpp"
+#include "xibe/tool/util/fs_helpers.hpp"   // workspace_root / project_root: AGENTS.md anchor and walk start
+#include "xibe/tool/util/sandbox.hpp"      // is_active / config_snapshot / degraded_walls
+#include "xibe/util/dbglog.hpp"
 
 #include <maya/runtime.hpp>
 #include <algorithm>
@@ -17,7 +17,7 @@
 #include <unordered_map>
 #include <utility>
 
-namespace agentty::prefill {
+namespace xibe::prefill {
 
 namespace {
 
@@ -184,7 +184,7 @@ std::vector<std::string> learned_ids_in_prompt(SectionSet shown) {
 }
 
 std::string default_system_prompt(Io io, bool lean, const Reach& reach) {
-    Composition c = lean ? Composition{Identity::Agentty, kLeanSections, {}}
+    Composition c = lean ? Composition{Identity::Xibe, kLeanSections, {}}
                          : Composition{default_config().identity, default_config().sections, {}};
     c.reach = reach;
     return compose(c, gather(io, c.sections));
@@ -195,4 +195,4 @@ std::string system_prompt_with_overlay(Io io, std::string_view provider_id, bool
     return with_overlay(default_system_prompt(io, lean, reach), provider_id);
 }
 
-} // namespace agentty::prefill
+} // namespace xibe::prefill

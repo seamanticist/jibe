@@ -7,13 +7,13 @@
 
 #include "agtest.hpp"
 
-#include "agentty/runtime/app/update.hpp"
-#include "agentty/runtime/model.hpp"
-#include "agentty/runtime/msg.hpp"
-#include "agentty/tool/hooks.hpp"
+#include "xibe/runtime/app/update.hpp"
+#include "xibe/runtime/model.hpp"
+#include "xibe/runtime/msg.hpp"
+#include "xibe/tool/hooks.hpp"
 
-namespace A = agentty;
-using P = agentty::tools::hooks::PreToolDecision::Permission;
+namespace A = xibe;
+using P = xibe::tools::hooks::PreToolDecision::Permission;
 
 namespace {
 
@@ -42,7 +42,7 @@ A::Model waiting_model(A::Profile profile = A::Profile::Write) {
 }
 
 A::Model deliver(A::Model m, A::PreToolHooksDone e) {
-    auto [next, cmd] = agentty::app::update(std::move(m), A::Msg{std::move(e)});
+    auto [next, cmd] = xibe::app::update(std::move(m), A::Msg{std::move(e)});
     (void)cmd;
     return std::move(next);
 }

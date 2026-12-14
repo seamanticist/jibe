@@ -1,18 +1,18 @@
 // test_ghost_caret_runtime.cpp — REPRO at the FULL RUNTIME level for the
 // "ghost caret on line 2" report (test + diagnosis credit: davidwed,
-// agentty PR #24):
+// xibe PR #24):
 //
 //   fill the composer line to the wrap edge → type 1 char (composer
 //   wraps to a 2nd visual row) → backspace (composer shrinks back to 1
 //   visual row). User sees the painted caret still on the (erased)
 //   second row until the next repaint.
 //
-// Drives the REAL agentty view() + update() + REAL maya Screen::present
+// Drives the REAL xibe view() + update() + REAL maya Screen::present
 // through a PTY into a compact VT emulator, then inspects the SCREEN
 // rows: after the shrink, the caret block must be back on the line
 // above, and the previously-caret-holding row must be empty.
 //
-// Build: link against the agentty tests lib (see CMake agentty_test()).
+// Build: link against the xibe tests lib (see CMake xibe_test()).
 #include <maya/core/target.hpp>
 #include <atomic>
 #include <cerrno>
@@ -39,14 +39,14 @@
 #include <maya/core/anim_clock.hpp>
 #include <maya/terminal/tmux.hpp>   // reset_cache_for_test — the probe is one-shot
 
-#include "agentty/runtime/app/update.hpp"
-#include "agentty/runtime/msg.hpp"
-#include "agentty/runtime/model.hpp"
-#include "agentty/runtime/view/view.hpp"
-#include "agentty/runtime/view/composer.hpp"
+#include "xibe/runtime/app/update.hpp"
+#include "xibe/runtime/msg.hpp"
+#include "xibe/runtime/model.hpp"
+#include "xibe/runtime/view/view.hpp"
+#include "xibe/runtime/view/composer.hpp"
 
-using agentty::Model;
-using agentty::Msg;
+using xibe::Model;
+using xibe::Msg;
 
 // ── Compact VT emulator (screen + cursor only; scrollback not needed) ──
 struct VtEmu {
@@ -255,7 +255,7 @@ int main() {
     // to the painted caret (tmux copy-mode ghosts a live cursor), so
     // the hardware-caret assertions below require a tmux-free env.
     // The tmux fallback itself is covered by the painted-mode run
-    // (AGENTTY_PAINTED_CARET=1) which shares the composer's painted
+    // (XIBE_PAINTED_CARET=1) which shares the composer's painted
     // path.
     unsetenv("TMUX");
     setenv("TERM", "xterm-256color", 1);
@@ -295,20 +295,20 @@ int main() {
     // The composer only shows the hardware caret when it is safe. Each
     // gate below fixes a real ghost-cursor report; assert the decision
     // directly (cheaper + more precise than driving the whole app).
-    // Skipped under the AGENTTY_PAINTED_CARET wholesale opt-out (which
+    // Skipped under the XIBE_PAINTED_CARET wholesale opt-out (which
     // forces every gate off) — the painted-mode run covers that path.
-    if (std::getenv("AGENTTY_PAINTED_CARET") == nullptr) {
+    if (std::getenv("XIBE_PAINTED_CARET") == nullptr) {
         Model g;
         g.d.current.messages.push_back({});
-        g.d.current.messages.back().role = agentty::Role::User;
+        g.d.current.messages.back().role = xibe::Role::User;
         g.ui.composer.text = "hi";
         g.ui.composer.cursor = 2;
         g.ui.terminal_focused = true;
-        g.s.phase = agentty::phase::Idle{};
+        g.s.phase = xibe::phase::Idle{};
 
         // Base case (tmux-free, focused, idle): hardware caret ON.
         set_tmux(false);
-        if (!agentty::ui::composer_config(g).hardware_caret) {
+        if (!xibe::ui::composer_config(g).hardware_caret) {
             std::fprintf(stderr, "FAIL(gate): hardware caret off in the "
                          "safe base case (tmux-free, focused, idle)\n");
             return 1;
@@ -321,7 +321,7 @@ int main() {
         // the hardware caret.") The right-margin park handles the
         // streaming-scroll case; idle no longer pays for it.
         set_tmux(true);
-        if (!agentty::ui::composer_config(g).hardware_caret) {
+        if (!xibe::ui::composer_config(g).hardware_caret) {
             std::fprintf(stderr, "FAIL(gate): hardware caret OFF under tmux "
                          "while idle — idle is static, no copy-mode ghost\n");
             return 1;
@@ -329,7 +329,7 @@ int main() {
         set_tmux(false);
         // Unfocused terminal: off (no blinking bar in an inactive pane).
         g.ui.terminal_focused = false;
-        if (agentty::ui::composer_config(g).hardware_caret) {
+        if (xibe::ui::composer_config(g).hardware_caret) {
             std::fprintf(stderr, "FAIL(gate): hardware caret ON while the "
                          "terminal window is unfocused\n");
             return 1;
@@ -341,10 +341,10 @@ int main() {
         // doesn't fully remove while the screen is moving). Verify the
         // gate holds under tmux specifically, not just tmux-free.
         set_tmux(true);
-        g.s.phase = agentty::phase::Streaming{agentty::phase::Active{}};
+        g.s.phase = xibe::phase::Streaming{xibe::phase::Active{}};
         g.ui.composer.last_edit_ms = maya::anim::default_clock().now_ms();
         maya::testing::advance_anim_clock_ms(10'000);   // 10 s later
-        if (agentty::ui::composer_config(g).hardware_caret) {
+        if (xibe::ui::composer_config(g).hardware_caret) {
             std::fprintf(stderr, "FAIL(gate): hardware caret ON while "
                          "streaming with no recent edit (under tmux)\n");
             return 1;
@@ -362,7 +362,7 @@ int main() {
         // deliberately removed.)
         g.ui.composer.last_edit_ms = maya::anim::default_clock().now_ms();
         maya::testing::advance_anim_clock_ms(500);      // 0.5 s later
-        if (agentty::ui::composer_config(g).hardware_caret) {
+        if (xibe::ui::composer_config(g).hardware_caret) {
             std::fprintf(stderr, "FAIL(gate): hardware caret ON while "
                          "streaming (painted caret expected, even when "
                          "actively typing)\n");
@@ -410,21 +410,21 @@ int main() {
     // The host sends the size as a Msg at attach and on every SIGWINCH;
     // view() reads it from the Model, so the test has to do the same.
     auto resized = [&](int cols, int rows) {
-        auto [m2, cmd] = agentty::app::update(std::move(m),
-                                              Msg{agentty::TerminalResized{cols, rows}});
+        auto [m2, cmd] = xibe::app::update(std::move(m),
+                                              Msg{xibe::TerminalResized{cols, rows}});
         m = std::move(m2);
         (void)cmd;
     };
     resized(W, H);
     // Welcome screen off → plain composer-only frame.
     m.d.current.messages.push_back({});
-    m.d.current.messages.back().role = agentty::Role::User;
+    m.d.current.messages.back().role = xibe::Role::User;
 
     VtEmu emu(W, H2);   // sized for the LATER resize phase (H2=16)
 
     auto frame = [&](const char* tag) {
         tick(20);
-        maya::Element root = agentty::ui::view(m);
+        maya::Element root = xibe::ui::view(m);
         // Drain the master WHILE rendering. A macOS pty buffers only a few
         // KB; a full-frame write larger than that stalls (or is deferred by
         // a non-blocking writer) until someone reads, so draining after the
@@ -458,14 +458,14 @@ int main() {
         (void)tag;
     };
     auto type = [&](char32_t ch) {
-        auto [m2, cmd] = agentty::app::update(std::move(m),
-                                              Msg{agentty::ComposerCharInput{ch}});
+        auto [m2, cmd] = xibe::app::update(std::move(m),
+                                              Msg{xibe::ComposerCharInput{ch}});
         m = std::move(m2);
         (void)cmd;
     };
     auto backspace = [&]() {
-        auto [m2, cmd] = agentty::app::update(std::move(m),
-                                              Msg{agentty::ComposerBackspace{}});
+        auto [m2, cmd] = xibe::app::update(std::move(m),
+                                              Msg{xibe::ComposerBackspace{}});
         m = std::move(m2);
         (void)cmd;
     };
@@ -483,7 +483,7 @@ int main() {
         first_text_row = caret_row = caret_col = -1;
         // The caret is EITHER the visible hardware cursor (hardware-
         // caret mode — the default since the maya CursorHint work) OR a
-        // painted '#' block (painted mode / AGENTTY_PAINTED_CARET).
+        // painted '#' block (painted mode / XIBE_PAINTED_CARET).
         // Both map to "exactly one caret on screen"; the assertions
         // below are mode-agnostic.
         if (!emu.cursor_hidden) {
@@ -609,7 +609,7 @@ int main() {
     // through the cross-frame ComponentCache (keyed on cache_id, which
     // folds text+cursor+state, so a cached blit must never serve stale
     // wrap geometry).
-    m.s.phase = agentty::phase::Streaming{agentty::phase::Active{}};
+    m.s.phase = xibe::phase::Streaming{xibe::phase::Active{}};
 
     // Type until wrapped again.
     scan();
@@ -695,10 +695,10 @@ int main() {
         tick(50);
         frame("resize-tall");
 
-        m.s.phase = agentty::phase::Idle{};
+        m.s.phase = xibe::phase::Idle{};
         m.ui.composer.text.clear();
         m.ui.composer.cursor = 0;
-        m.ui.composer.browsing = agentty::ComposerState::Live{};
+        m.ui.composer.browsing = xibe::ComposerState::Live{};
         m.ui.composer.draft_save.reset();
         frame("cleared");
 
@@ -814,10 +814,10 @@ int main() {
         m.d.current.messages.clear();          // back to welcome screen
         m.d.threads.clear();                   // first_run starters path
         m.s.threads_loading = false;
-        m.s.phase = agentty::phase::Idle{};
+        m.s.phase = xibe::phase::Idle{};
         m.ui.composer.text.clear();
         m.ui.composer.cursor = 0;
-        m.ui.composer.browsing = agentty::ComposerState::Live{};
+        m.ui.composer.browsing = xibe::ComposerState::Live{};
         m.ui.composer.draft_save.reset();
         frame("welcome-fresh");
         dump(emu, "welcome (first start)");
@@ -926,7 +926,7 @@ int main() {
                      "wrap/shrink is clean.\n", Hw);
     }
 
-    // ── Exit path: the "agentty eats composer lines on close" repro ───
+    // ── Exit path: the "xibe eats composer lines on close" repro ───
     // In hardware-caret mode every frame ends with the physical cursor
     // AT THE CARET CELL — inside the composer box, rows above the frame
     // bottom. Runtime::cleanup() must emit the finalize bytes (CUD back
@@ -935,7 +935,7 @@ int main() {
     // remaining composer rows from scrollback.
     {
         // Ensure a normal focused idle composer with the caret shown.
-        m.s.phase = agentty::phase::Idle{};
+        m.s.phase = xibe::phase::Idle{};
         frame("pre-exit");
         scan_caret(br, bc);
         const bool caret_was_shown = !emu.cursor_hidden;

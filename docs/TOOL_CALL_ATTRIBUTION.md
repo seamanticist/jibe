@@ -65,7 +65,7 @@ was also walking JSON and emitting events. Two consequences:
 - **The two decoders drifted.** A fix to one was invisible to the other. Bug
   4 sat in `responses/` while bugs 1–3 were fixed in `openai/`.
 
-After: `wire::ToolCallTracker` (`include/agentty/provider/wire/tool_calls.hpp`)
+After: `wire::ToolCallTracker` (`include/xibe/provider/wire/tool_calls.hpp`)
 — no I/O, no JSON, no events. Hand it what the chunk said about identity, it
 tells you which call that is:
 

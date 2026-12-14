@@ -14,7 +14,7 @@
 // thread, and main() drains the registry from a scope guard so every early
 // return (~20 CLI subcommands) is covered too.
 
-#include "agentty/util/teardown.hpp"
+#include "xibe/util/teardown.hpp"
 #include "agtest.hpp"
 
 #include <doctest/doctest.h>
@@ -23,7 +23,7 @@
 #include <stdexcept>
 #include <vector>
 
-namespace teardown = agentty::util::teardown;
+namespace teardown = xibe::util::teardown;
 
 TEST_CASE("teardown: actions run LIFO and the registry drains") {
     teardown::run(agtest::cap());                       // start from a clean registry

@@ -8,21 +8,21 @@
 // renderer so their error is shown, while edit/write/bash/task retain their
 // specialized output whenever it is meaningful.
 
-#include "agentty/runtime/view/thread/turn/agent_timeline/tool_body_preview.hpp"
+#include "xibe/runtime/view/thread/turn/agent_timeline/tool_body_preview.hpp"
 
 #include <maya/runtime.hpp>
 
-#include "agentty/runtime/view/palette.hpp"
-#include "agentty/runtime/view/thread/turn/agent_timeline/tool_helpers.hpp"
+#include "xibe/runtime/view/palette.hpp"
+#include "xibe/runtime/view/thread/turn/agent_timeline/tool_helpers.hpp"
 #include "tool_body_common.hpp"
 
 #include <cctype>
 
-#include "agentty/tool/util/utf8.hpp"
-#include "agentty/domain/question.hpp"   // a settled question's record
-#include "agentty/runtime/view/look.hpp"
+#include "xibe/tool/util/utf8.hpp"
+#include "xibe/domain/question.hpp"   // a settled question's record
+#include "xibe/runtime/view/look.hpp"
 
-namespace agentty::ui {
+namespace xibe::ui {
 
 // ── Frozen-build scope ─────────────────────────────────────
 // Retained as a no-op-by-default phase flag for callers that still ask
@@ -295,4 +295,4 @@ maya::ToolBodyPreview::Config tool_body_preview_config(
     return out;
 }
 
-} // namespace agentty::ui
+} // namespace xibe::ui

@@ -1,20 +1,20 @@
-// agentty::app::update — the per-domain reducer entry points.
+// xibe::app::update — the per-domain reducer entry points.
 //
 // jaal walks the Msg tree and calls update(Model&, DomainMsg) for each of
-// the 24 domains (AGENTTY_DOMAIN_UPDATE below); each forwards to its
+// the 24 domains (XIBE_DOMAIN_UPDATE below); each forwards to its
 // reducer in update/<domain>.cpp, so a leaf edit rebuilds one TU.
 // update(Model, Msg) further down is the whole-Msg entry tests use.
 
-#include "agentty/runtime/app/update.hpp"
+#include "xibe/runtime/app/update.hpp"
 
 #include <utility>
 
 #include <maya/core/overload.hpp>
 
-#include "agentty/runtime/app/update/internal.hpp"
-#include "agentty/prefill/policy.hpp"   // local_prefill_notice
+#include "xibe/runtime/app/update/internal.hpp"
+#include "xibe/prefill/policy.hpp"   // local_prefill_notice
 
-namespace agentty::app {
+namespace xibe::app {
 
 using maya::overload;
 
@@ -27,7 +27,7 @@ using maya::overload;
 // The pair-returning whole-Msg entry point, for tests.
 //
 // jaal does NOT call this — it walks the Msg tree and calls the per-domain
-// overloads through AgenttyApp, which stamps m.now from jaal's argument.
+// overloads through XibeApp, which stamps m.now from jaal's argument.
 // This stays because ~40 tests drive the reducer as `update(model, msg)`
 // and reading the result as a value is what makes them legible.
 //
@@ -63,7 +63,7 @@ std::pair<Model, Cmd> update(Model m, Msg msg,
     const bool is_thread_load = std::visit([](const auto& x) {
         using T = std::decay_t<decltype(x)>;
         if constexpr (std::is_same_v<T, msg::ThreadListMsg>) {
-            return std::holds_alternative<::agentty::ThreadLoaded>(x);
+            return std::holds_alternative<::xibe::ThreadLoaded>(x);
         }
         return false;
     }, msg);
@@ -227,10 +227,10 @@ Cmd publish_derived(Model& m, Cmd c) {
         std::pair<std::string, std::string> now{provider, m.d.model_id.value};
         if (m.prefill_notice_for != now) {
             m.prefill_notice_for = std::move(now);
-            const auto text = ::agentty::prefill::local_prefill_notice(
+            const auto text = ::xibe::prefill::local_prefill_notice(
                 m.d.selection, m.d.model_id.value,
-                ::agentty::prefill::effective_prefill(m.d.persisted.prefill),
-                ::agentty::prefill::prefill_pin().pinned.has_value());
+                ::xibe::prefill::effective_prefill(m.d.persisted.prefill),
+                ::xibe::prefill::prefill_pin().pinned.has_value());
             if (!text.empty())
                 notice_effect = detail::set_status_toast(m, text, kLocalNoticeTtl);
         }
@@ -263,7 +263,7 @@ template <class Domain>
 void clear_warmup_unless_thread_load(Model& m, const Domain& d) {
     bool is_thread_load = false;
     if constexpr (std::is_same_v<Domain, msg::ThreadListMsg>)
-        is_thread_load = std::holds_alternative<::agentty::ThreadLoaded>(d);
+        is_thread_load = std::holds_alternative<::xibe::ThreadLoaded>(d);
     if (!is_thread_load) m.ui.needs_warmup_render = false;
 }
 
@@ -285,41 +285,41 @@ void clear_warmup_unless_thread_load(Model& m, const Domain& d) {
 // it before EVERY step, and dropping it would have left the warmup flag stuck
 // on after the first thread load, so maya re-warmed the render cache on every
 // frame. It fires here for the same reason it did there — see its comment.
-#define AGENTTY_DOMAIN_UPDATE(DomainMsg, reducer)                       \
+#define XIBE_DOMAIN_UPDATE(DomainMsg, reducer)                       \
     Cmd update(Model& m, msg::DomainMsg d) {                            \
         clear_warmup_unless_thread_load(m, d);                          \
         return detail::reducer(m, std::move(d));                        \
     }
 
-AGENTTY_DOMAIN_UPDATE(ComposerMsg,     composer_update)
-AGENTTY_DOMAIN_UPDATE(StreamMsg,       stream_update)
-AGENTTY_DOMAIN_UPDATE(ToolMsg,         tool_update)
-AGENTTY_DOMAIN_UPDATE(ToolOutputMsg,   tool_output_update)
-AGENTTY_DOMAIN_UPDATE(ProvidersMsg,    providers_update)
-AGENTTY_DOMAIN_UPDATE(ModelsMsg,       models_update)
-AGENTTY_DOMAIN_UPDATE(ThreadListMsg,   thread_list_update)
-AGENTTY_DOMAIN_UPDATE(PaletteMsg,      palette_update)
-AGENTTY_DOMAIN_UPDATE(MentionMsg,      mention_update)
-AGENTTY_DOMAIN_UPDATE(SymbolMsg,       symbol_update)
-AGENTTY_DOMAIN_UPDATE(CodeBlockMsg,    codeblock_update)
-AGENTTY_DOMAIN_UPDATE(CheckpointMsg,   checkpoint_update)
-AGENTTY_DOMAIN_UPDATE(RagMsg,          rag_settings_update)
-AGENTTY_DOMAIN_UPDATE(StatsMsg,        stats_update)
-AGENTTY_DOMAIN_UPDATE(SettingsListMsg, settings_list_update)
-AGENTTY_DOMAIN_UPDATE(ForkMsg,         fork_update)
-AGENTTY_DOMAIN_UPDATE(TodoMsg,         todo_update)
-AGENTTY_DOMAIN_UPDATE(LoginMsg,        login_update)
-AGENTTY_DOMAIN_UPDATE(DiffReviewMsg,   diff_review_update)
-AGENTTY_DOMAIN_UPDATE(SmartModeMsg,    smart_mode_update)
-AGENTTY_DOMAIN_UPDATE(WebSearchMsg,    web_search_update)
-AGENTTY_DOMAIN_UPDATE(PasteSettingsMsg, paste_settings_update)
-AGENTTY_DOMAIN_UPDATE(SkillsSettingsMsg, skills_settings_update)
-AGENTTY_DOMAIN_UPDATE(PrefillMsg, prefill_update)
-AGENTTY_DOMAIN_UPDATE(PluginEditMsg,   plugin_edit_update)
-AGENTTY_DOMAIN_UPDATE(AppearanceMsg,   appearance_update)
-AGENTTY_DOMAIN_UPDATE(SandboxMsg,      sandbox_update)
-AGENTTY_DOMAIN_UPDATE(MetaMsg,         meta_update)
+XIBE_DOMAIN_UPDATE(ComposerMsg,     composer_update)
+XIBE_DOMAIN_UPDATE(StreamMsg,       stream_update)
+XIBE_DOMAIN_UPDATE(ToolMsg,         tool_update)
+XIBE_DOMAIN_UPDATE(ToolOutputMsg,   tool_output_update)
+XIBE_DOMAIN_UPDATE(ProvidersMsg,    providers_update)
+XIBE_DOMAIN_UPDATE(ModelsMsg,       models_update)
+XIBE_DOMAIN_UPDATE(ThreadListMsg,   thread_list_update)
+XIBE_DOMAIN_UPDATE(PaletteMsg,      palette_update)
+XIBE_DOMAIN_UPDATE(MentionMsg,      mention_update)
+XIBE_DOMAIN_UPDATE(SymbolMsg,       symbol_update)
+XIBE_DOMAIN_UPDATE(CodeBlockMsg,    codeblock_update)
+XIBE_DOMAIN_UPDATE(CheckpointMsg,   checkpoint_update)
+XIBE_DOMAIN_UPDATE(RagMsg,          rag_settings_update)
+XIBE_DOMAIN_UPDATE(StatsMsg,        stats_update)
+XIBE_DOMAIN_UPDATE(SettingsListMsg, settings_list_update)
+XIBE_DOMAIN_UPDATE(ForkMsg,         fork_update)
+XIBE_DOMAIN_UPDATE(TodoMsg,         todo_update)
+XIBE_DOMAIN_UPDATE(LoginMsg,        login_update)
+XIBE_DOMAIN_UPDATE(DiffReviewMsg,   diff_review_update)
+XIBE_DOMAIN_UPDATE(SmartModeMsg,    smart_mode_update)
+XIBE_DOMAIN_UPDATE(WebSearchMsg,    web_search_update)
+XIBE_DOMAIN_UPDATE(PasteSettingsMsg, paste_settings_update)
+XIBE_DOMAIN_UPDATE(SkillsSettingsMsg, skills_settings_update)
+XIBE_DOMAIN_UPDATE(PrefillMsg, prefill_update)
+XIBE_DOMAIN_UPDATE(PluginEditMsg,   plugin_edit_update)
+XIBE_DOMAIN_UPDATE(AppearanceMsg,   appearance_update)
+XIBE_DOMAIN_UPDATE(SandboxMsg,      sandbox_update)
+XIBE_DOMAIN_UPDATE(MetaMsg,         meta_update)
 
-#undef AGENTTY_DOMAIN_UPDATE
+#undef XIBE_DOMAIN_UPDATE
 
-} // namespace agentty::app
+} // namespace xibe::app

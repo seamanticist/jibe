@@ -1,6 +1,6 @@
-#include "agentty/runtime/app/cmd_factory.hpp"
-#include "agentty/runtime/library.hpp"
-#include "agentty/runtime/app/wire_audit.hpp"
+#include "xibe/runtime/app/cmd_factory.hpp"
+#include "xibe/runtime/library.hpp"
+#include "xibe/runtime/app/wire_audit.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -14,51 +14,51 @@
 #include <unordered_set>
 #include <utility>
 
-#include "agentty/auth/auth.hpp"
-#include "agentty/domain/question.hpp"
-#include "agentty/tool/question_tool.hpp"
-#include "agentty/domain/catalog.hpp"
-#include "agentty/runtime/app/deps.hpp"
-#include "agentty/runtime/app/update/internal.hpp"
-#include "agentty/domain/retrieved_context.hpp"
-#include "agentty/io/http.hpp"
-#include "agentty/util/update.hpp"
-#include "agentty/provider/chatgpt/provider.hpp"
-#include "agentty/provider/chatgpt/codex_oauth.hpp"
-#include "agentty/provider/kimi/kimi_oauth.hpp"
-#include "agentty/prefill/compose.hpp"          // smart_mode_block
-#include "agentty/prefill/policy.hpp"
-#include "agentty/prefill/identity_file.hpp"
-#include "agentty/provider/selection.hpp"
-#include "agentty/provider/acp_agents.hpp"   // add_acp_agent
-#include "agentty/provider/dispatch.hpp"     // acp_agent_hooks
-#include "agentty/provider/credentials.hpp"
-#include "agentty/provider/openai/transport.hpp"
-#include "agentty/util/logx.hpp"
+#include "xibe/auth/auth.hpp"
+#include "xibe/domain/question.hpp"
+#include "xibe/tool/question_tool.hpp"
+#include "xibe/domain/catalog.hpp"
+#include "xibe/runtime/app/deps.hpp"
+#include "xibe/runtime/app/update/internal.hpp"
+#include "xibe/domain/retrieved_context.hpp"
+#include "xibe/io/http.hpp"
+#include "xibe/util/update.hpp"
+#include "xibe/provider/chatgpt/provider.hpp"
+#include "xibe/provider/chatgpt/codex_oauth.hpp"
+#include "xibe/provider/kimi/kimi_oauth.hpp"
+#include "xibe/prefill/compose.hpp"          // smart_mode_block
+#include "xibe/prefill/policy.hpp"
+#include "xibe/prefill/identity_file.hpp"
+#include "xibe/provider/selection.hpp"
+#include "xibe/provider/acp_agents.hpp"   // add_acp_agent
+#include "xibe/provider/dispatch.hpp"     // acp_agent_hooks
+#include "xibe/provider/credentials.hpp"
+#include "xibe/provider/openai/transport.hpp"
+#include "xibe/util/logx.hpp"
 
-#if AGENTTY_MCP
+#if XIBE_MCP
 #include <mcp/tools/util/shell_detour.hpp>
 #endif
-#include "agentty/util/dbglog.hpp"
-#include "agentty/tool/registry.hpp"
-#include "agentty/tool/util/sandbox.hpp"   // permission prompt: runs sandboxed
-#include "agentty/tool/util/handoff_gate.hpp"   // in_git_dir: the git review's Undo
-#include "agentty/tool/tool_loading.hpp"
-#include "agentty/tool/tool_plan.hpp"
-#include "agentty/tool/skills.hpp"   // active_in: derived "already active" set
-#include "agentty/tool/mcp_tools_backends.hpp"   // rag_apply_settings_now
-#include "agentty/runtime/panel/settings/items.hpp"   // add_plugin_from_line / create_starter
-#include "agentty/mcp/client.hpp"   // plugin_model(), reload_mcp_plugins via registry
-#include "agentty/tool/hooks.hpp"
-#include "agentty/tool/spec.hpp"
-#include "agentty/tool/tool.hpp"
-#include "agentty/tool/util/fs_helpers.hpp"
-#include "agentty/tool/util/utf8.hpp"   // safe_utf8_cut: trims the title prompt
-#include "agentty/io/persistence.hpp"
-#include "agentty/foreign/sessions.hpp"
-#include "agentty/runtime/view/helpers.hpp"
+#include "xibe/util/dbglog.hpp"
+#include "xibe/tool/registry.hpp"
+#include "xibe/tool/util/sandbox.hpp"   // permission prompt: runs sandboxed
+#include "xibe/tool/util/handoff_gate.hpp"   // in_git_dir: the git review's Undo
+#include "xibe/tool/tool_loading.hpp"
+#include "xibe/tool/tool_plan.hpp"
+#include "xibe/tool/skills.hpp"   // active_in: derived "already active" set
+#include "xibe/tool/mcp_tools_backends.hpp"   // rag_apply_settings_now
+#include "xibe/runtime/panel/settings/items.hpp"   // add_plugin_from_line / create_starter
+#include "xibe/mcp/client.hpp"   // plugin_model(), reload_mcp_plugins via registry
+#include "xibe/tool/hooks.hpp"
+#include "xibe/tool/spec.hpp"
+#include "xibe/tool/tool.hpp"
+#include "xibe/tool/util/fs_helpers.hpp"
+#include "xibe/tool/util/utf8.hpp"   // safe_utf8_cut: trims the title prompt
+#include "xibe/io/persistence.hpp"
+#include "xibe/foreign/sessions.hpp"
+#include "xibe/runtime/view/helpers.hpp"
 
-namespace agentty::app::cmd {
+namespace xibe::app::cmd {
 
 
 namespace {
@@ -1137,7 +1137,7 @@ Cmd launch_stream(Model& m) {
     // the wire happened to dump — i.e. the Strategic turn only, with no way
     // to tell it apart from an ordinary one. Every dispatch that Smart Mode
     // influences now names itself here (subagents log their own line in
-    // run_one_completion), so `AGENTTY_LOG=smart=debug` yields the complete
+    // run_one_completion), so `XIBE_LOG=smart=debug` yields the complete
     // delegation trace.
     AGT_LOG(Smart, Debug, "route.turn",
             "role={} model={} effort={} complexity={} orchestrate={} "
@@ -1268,7 +1268,7 @@ Cmd launch_stream(Model& m) {
         // so long agent conversations aren't truncated to Ollama's tiny default.
         req.context_window = model_context_window;
         // The TUI turn's text is the user's prefill config (Settings ->
-        // Prefill, or the AGENTTY_PREFILL_PROFILE pin), on every model.
+        // Prefill, or the XIBE_PREFILL_PROFILE pin), on every model.
         const auto sel_now = in.selection;
         req.selection = sel_now;   // route to the provider this was built for
         // Weak models (small local / coder ids) still hide a few footgun
@@ -1536,12 +1536,12 @@ Cmd launch_stream(Model& m) {
             // Compaction and a model without tools plan nothing, so the text
             // names no tool for them.
             // A custom identity that fails verification is replaced by the
-            // agentty line for this turn, never sent empty; the pane says why.
+            // xibe line for this turn, never sent empty; the pane says why.
             auto text_cfg = in.prefill;
             std::string identity;
             if (text_cfg.identity == prefill::Identity::Custom) {
                 if (auto got = prefill::load_identity(io)) identity = std::move(*got);
-                else text_cfg.identity = prefill::Identity::Agentty;
+                else text_cfg.identity = prefill::Identity::Xibe;
             }
             req.system_prompt = prefill::system_prompt_for(io, sel_now, text_cfg, identity, reach, prompt_pin);
             // Whole-thread, not per-block, so the cached prompt is the same on
@@ -1685,7 +1685,7 @@ Cmd run_tool(ToolCallId id, ToolName tool_name, nlohmann::json args,
             // Everything this call carries besides its arguments, handed to
             // the tool explicitly. The skills the model can already see were
             // derived by the reducer from the visible transcript.
-            agentty::tools::CallContext ctx;
+            xibe::tools::CallContext ctx;
             ctx.active_skills = std::move(active_skills);
             ctx.conversation  = std::move(conversation);
             ctx.commit_trailers = std::move(commit_trailers);
@@ -1739,12 +1739,12 @@ Cmd run_tool(ToolCallId id, ToolName tool_name, nlohmann::json args,
                 //
                 // Args ride behind logx::body() because they are user data
                 // and routinely carry paths, env values and command lines;
-                // they appear only with AGENTTY_LOG_BODIES, same contract as
+                // they appear only with XIBE_LOG_BODIES, same contract as
                 // the wire channel.
                 AGT_LOG(Tool, Debug, "tool.dispatch",
                         "name={} seq={} args={}",
                         name.value, exec_seq,
-                        ::agentty::logx::body(args_dump));
+                        ::xibe::logx::body(args_dump));
 
                 // PreToolUse hooks already ran before the permission check
                 // (run_pre_tool_hooks); `args` is what they left.
@@ -1766,7 +1766,7 @@ Cmd run_tool(ToolCallId id, ToolName tool_name, nlohmann::json args,
                 // classifier as the tip, so the log measures what the model
                 // was told.
                 std::string shell_cat = "-";
-#if AGENTTY_MCP
+#if XIBE_MCP
                 if (name.value == "shell" && args.is_object())
                     if (auto it = args.find("command"); it != args.end() && it->is_string()) {
                         namespace mu = ::mcp::tools::util;
@@ -1784,8 +1784,8 @@ Cmd run_tool(ToolCallId id, ToolName tool_name, nlohmann::json args,
                         if (d.substitutable()) shell_cat += "+detour";
                     }
 #endif
-                AGT_LOGL(Tool, result ? ::agentty::logx::Level::Debug
-                                      : ::agentty::logx::Level::Warn,
+                AGT_LOGL(Tool, result ? ::xibe::logx::Level::Debug
+                                      : ::xibe::logx::Level::Warn,
                          "tool.exec", "name={} seq={} ms={} ok={} err={} shell={} args={}",
                          name.value, exec_seq, t_ms, result ? 1 : 0,
                          result ? std::string{"-"}
@@ -2059,7 +2059,7 @@ namespace {
 // presence in a call's output is how the breaker knows a streak was already
 // nudged — the transcript is the only state, so the decision survives a
 // reload and needs no extra field on Model.
-constexpr std::string_view kLoopNudgeMarker = "[agentty loop guard] ";
+constexpr std::string_view kLoopNudgeMarker = "[xibe loop guard] ";
 
 // One (tool, args) key's consecutive run of identical outcomes.
 struct Streak {
@@ -2510,7 +2510,7 @@ Cmd kick_pending_tools(Model& m) {
                 // for deriving one (a scan of the visible transcript).
                 std::vector<std::string> active_skills;
                 if (tc.name.value == "skill")
-                    active_skills = tools::skills::active_in(::agentty::visible_text(m.d.current));
+                    active_skills = tools::skills::active_in(::xibe::visible_text(m.d.current));
                 cmds.push_back(run_tool(tc.id, tc.name, tc.args,
                                         std::move(cancel), seq,
                                         tc.approved_def_hash,
@@ -2846,8 +2846,8 @@ Cmd fetch_models(provider::Selection sel,
             // An empty list is how BOTH the custom-host Copilot bug and a
             // dead local server present, so log the count and the reason
             // together — they are indistinguishable in the UI.
-            AGT_LOGL(Wire, models.empty() ? ::agentty::logx::Level::Warn
-                                          : ::agentty::logx::Level::Info,
+            AGT_LOGL(Wire, models.empty() ? ::xibe::logx::Level::Warn
+                                          : ::xibe::logx::Level::Info,
                      "models.loaded", "provider={} count={} err={}",
                      for_provider, models.size(),
                      err.empty() ? std::string{"-"} : err);
@@ -3130,7 +3130,7 @@ Cmd render_slash_prompt(std::string typed) {
         [](maya::Sink<Msg> out, std::stop_token, std::string line) {
             std::string text;
             bool usage = false;
-#if AGENTTY_MCP
+#if XIBE_MCP
             if (auto r = mcp::mcp_expand_prompt(line, &usage)) text = std::move(*r);
 #endif
             out.send(Msg{SlashPromptRendered{std::move(line), std::move(text), usage}});
@@ -3277,7 +3277,7 @@ Cmd write_fork_transcript(Thread parent, fork_panel::Choice choice) {
             } catch (...) {
                 r.path.clear();
             }
-            // The transcript sits under ~/.agentty/threads, outside the
+            // The transcript sits under ~/.xibe/threads, outside the
             // workspace the read tool is sandboxed to. Open just that file
             // (the mcp-cpp tools see the same read roots) so the model can
             // read what the fork note points at, and nothing else there.
@@ -3372,7 +3372,7 @@ Cmd open_foreign_async(ThreadId id, Thread::Import im) {
                     return;
                 }
                 // Re-read after more was said in the other tool. Turns added
-                // in agentty since the import stay on the end.
+                // in xibe since the import stay on the end.
                 const std::size_t from = std::min<std::size_t>(keep->imported->messages,
                                                                keep->messages.size());
                 const std::size_t base = fresh->messages.size();
@@ -3751,11 +3751,11 @@ Cmd refresh_oauth(std::string refresh_token) {
         }, std::move(refresh_token));
 }
 
-} // namespace agentty::app::cmd
+} // namespace xibe::app::cmd
 
-namespace agentty {
+namespace xibe {
 void end_turn(Phase& p) noexcept {
     if (auto* a = active_ctx(p); a && a->cancel) a->cancel->cancel();
     p = phase::Idle{};
 }
-} // namespace agentty
+} // namespace xibe

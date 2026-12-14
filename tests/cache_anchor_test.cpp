@@ -19,16 +19,16 @@
 
 #include "agtest.hpp"
 
-#include "agentty/domain/conversation.hpp"
-#include "agentty/provider/anthropic/transport.hpp"
+#include "xibe/domain/conversation.hpp"
+#include "xibe/provider/anthropic/transport.hpp"
 
-using agentty::Message;
-using agentty::Role;
-using agentty::Thread;
-using agentty::ThreadId;
-using agentty::ToolCallId;
-using agentty::ToolName;
-using agentty::ToolUse;
+using xibe::Message;
+using xibe::Role;
+using xibe::Thread;
+using xibe::ThreadId;
+using xibe::ToolCallId;
+using xibe::ToolName;
+using xibe::ToolUse;
 
 namespace {
 
@@ -67,7 +67,7 @@ std::vector<Pin> collect_pins(const std::string& wire) {
 } // namespace
 
 TEST_CASE("cache_anchor") {
-    namespace ap = agentty::provider::anthropic;
+    namespace ap = xibe::provider::anthropic;
 
     // ── 1. Long thread: exactly one 1h anchor + the two rolling 5m pins ──
     {

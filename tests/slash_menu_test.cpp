@@ -7,12 +7,12 @@
 
 #include "agtest.hpp"
 
-#include "agentty/runtime/app/deps.hpp"
-#include "agentty/runtime/app/subscribe.hpp"
-#include "agentty/runtime/app/update.hpp"
-#include "agentty/runtime/panel/top.hpp"
-#include "agentty/runtime/slash.hpp"
-#include "agentty/runtime/view/slash_menu.hpp"
+#include "xibe/runtime/app/deps.hpp"
+#include "xibe/runtime/app/subscribe.hpp"
+#include "xibe/runtime/app/update.hpp"
+#include "xibe/runtime/panel/top.hpp"
+#include "xibe/runtime/slash.hpp"
+#include "xibe/runtime/view/slash_menu.hpp"
 #include "agtest_fx.hpp"
 
 #include <maya/terminal/input.hpp>
@@ -20,8 +20,8 @@
 #include <string>
 #include <vector>
 
-namespace pn = agentty::ui::panel;
-using namespace agentty;
+namespace pn = xibe::ui::panel;
+using namespace xibe;
 
 namespace {
 

@@ -4,9 +4,9 @@
 // owns every chrome decision. Shared scaffolding: panels_prologue.hpp.
 
 #include "panels_prologue.hpp"
-#include "agentty/runtime/view/form_panel.hpp"
+#include "xibe/runtime/view/form_panel.hpp"
 
-namespace agentty::ui {
+namespace xibe::ui {
 
 // Smart Mode config overlay: a master Enabled toggle + the three role slots,
 // each showing its RESOLVED model (pinned, or the auto-fill). See
@@ -23,4 +23,4 @@ Element smart_mode_panel(const Model& m) {
 }
 
 
-} // namespace agentty::ui
+} // namespace xibe::ui

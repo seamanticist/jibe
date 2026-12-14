@@ -3,18 +3,18 @@
 
 #include "agtest.hpp"
 
-#include "agentty/domain/prefill_config.hpp"
-#include "agentty/tool/registry.hpp"
-#include "agentty/tool/tool_plan.hpp"
+#include "xibe/domain/prefill_config.hpp"
+#include "xibe/tool/registry.hpp"
+#include "xibe/tool/tool_plan.hpp"
 
 #include <optional>
 #include <string>
 
-namespace pf = agentty::prefill;
-namespace tools = agentty::tools;
+namespace pf = xibe::prefill;
+namespace tools = xibe::tools;
 
 // A native tool missing from kToolTable falls into Other, which only `local`
-// and `agentty` carry. That is safe, but it means the table is stale.
+// and `xibe` carry. That is safe, but it means the table is stale.
 TEST_CASE("every native tool has a prefill group") {
     std::string missing;
     for (const auto& t : tools::native_registry())

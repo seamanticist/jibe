@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Which dangerous syscalls does agentty's real posture actually deny?
+# Which dangerous syscalls does xibe's real posture actually deny?
 #
 # Each of these is an escape primitive, or close to one:
 #   io_uring_*        submits file IO through a ring the seccomp filter never

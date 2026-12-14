@@ -2,11 +2,11 @@
 //
 // THE RULE
 // ========
-// Every scope::Layout and dirs::Spec in agentty is declared in
-// include/agentty/config/inventory.hpp, and every consumer reads it from
+// Every scope::Layout and dirs::Spec in xibe is declared in
+// include/xibe/config/inventory.hpp, and every consumer reads it from
 // there. No file builds its own.
 //
-// This matters because `agentty config` exists to tell a user where their
+// This matters because `xibe config` exists to tell a user where their
 // config comes from. A tool that describes the program is worthless if it
 // can drift from the program — a WRONG explanation is worse than none,
 // because now you believe it. The only way to make drift impossible is to
@@ -21,8 +21,8 @@
 #include <maya/core/target.hpp>
 #include "agtest.hpp"
 
-#include "agentty/config/inventory.hpp"
-#include "agentty/util/user_root.hpp"
+#include "xibe/config/inventory.hpp"
+#include "xibe/util/user_root.hpp"
 
 #include <filesystem>
 #include <fstream>
@@ -34,13 +34,13 @@
 #include <unistd.h>   // geteuid — root can read anything, so skip there
 
 namespace fs = std::filesystem;
-namespace cfg = agentty::config;
+namespace cfg = xibe::config;
 
 namespace {
 
 // The ONE file allowed to declare a Layout or a Spec.
 const std::vector<std::string> kAllowed = {
-    "include/agentty/config/inventory.hpp",
+    "include/xibe/config/inventory.hpp",
 };
 
 // Tests legitimately fabricate Layouts to exercise the pure algebra with a
@@ -61,7 +61,7 @@ const std::vector<std::string> kAllowed = {
     // Walk up from the cwd to the checkout, same marker rule dirs uses.
     std::error_code ec;
     for (fs::path p = fs::current_path(ec); !p.empty(); p = p.parent_path()) {
-        if (fs::exists(p / "cmake" / "AgenttySources.cmake", ec)) return p;
+        if (fs::exists(p / "cmake" / "XibeSources.cmake", ec)) return p;
         if (p == p.parent_path()) break;
     }
     return {};
@@ -106,15 +106,15 @@ TEST_CASE("every Layout and Spec is declared in the inventory") {
 }
 
 // The inventory must agree with the accessors that shipped first. If
-// kThreadsSpec resolved somewhere other than user_threads_dir(), `agentty
+// kThreadsSpec resolved somewhere other than user_threads_dir(), `xibe
 // config threads` would confidently print the wrong path — the exact
 // failure this whole design is built to prevent.
 TEST_CASE("write specs resolve where the real accessors do") {
     struct Pair { const char* name; fs::path actual; };
     const Pair pairs[] = {
-        {"threads", agentty::util::user_threads_dir()},
-        {"cache",   agentty::util::user_cache_dir()},
-        {"logs",    agentty::util::user_logs_dir()},
+        {"threads", xibe::util::user_threads_dir()},
+        {"cache",   xibe::util::user_cache_dir()},
+        {"logs",    xibe::util::user_logs_dir()},
     };
     for (const auto& p : pairs) {
         const cfg::Entry* e = cfg::find(p.name);
@@ -130,14 +130,16 @@ TEST_CASE("write specs resolve where the real accessors do") {
 
 TEST_CASE("the read ladder is exactly what plan emits") {
     // No filtering happens between plan() and the report — that invariant is
-    // what makes the printed ladder the real one. Native concerns get two
-    // sources, portable ones six (project×3 ▷ user×3).
+    // what makes the printed ladder the real one. Native concerns get three
+    // sources (project .xibe ▷ project .agentty ▷ user), portable ones seven
+    // (project×4 ▷ user×3).
     const cfg::Entry* mcp = cfg::find("mcp");
     REQUIRE(mcp != nullptr, "mcp is in the inventory");
     const cfg::Report rm = cfg::describe(*mcp);
     for (const auto& row : rm.reads)
-        CHECK(row.dialect == agentty::scope::Dialect::Agentty,
-              "mcp reads only the native dialect");
+        CHECK(row.dialect == xibe::scope::Dialect::Xibe
+                  || row.dialect == xibe::scope::Dialect::Legacy,
+              "mcp reads only the native dialect (and the project's old .agentty)");
     // And it reports the two it skips, derived from the same field.
     CHECK(rm.skipped.size() == 2, "mcp names .agents and .claude as not read");
 
@@ -150,8 +152,8 @@ TEST_CASE("the read ladder is exactly what plan emits") {
 TEST_CASE("anchors are derived, and honest") {
     // Two roots, one anchor each. The anchor is a function of the Root, so a
     // new category cannot accidentally advertise itself as one.
-    CHECK(cfg::anchor_env(agentty::dirs::Root::User) == "AGENTTY_HOME");
-    CHECK(cfg::anchor_env(agentty::dirs::Root::Project) == "AGENTTY_PROJECT_DIR");
+    CHECK(cfg::anchor_env(xibe::dirs::Root::User) == "XIBE_HOME");
+    CHECK(cfg::anchor_env(xibe::dirs::Root::Project) == "XIBE_PROJECT_DIR");
 
     for (const cfg::Entry& e : cfg::inventory()) {
         if (!e.write) continue;
@@ -200,14 +202,14 @@ TEST_CASE("only executable concerns report trust") {
 }
 
 TEST_CASE("user and explicit sources are trusted by placement") {
-    // scope::trust_of's rule, surfaced: a human put ~/.agentty/mcp.json
+    // scope::trust_of's rule, surfaced: a human put ~/.xibe/mcp.json
     // there, so it needs no vouching. Only Project/Local rode in on a clone.
     const cfg::Entry* mcp = cfg::find("mcp");
     REQUIRE(mcp != nullptr, "mcp is in the inventory");
     for (const auto& row : cfg::describe(*mcp).reads) {
         if (!row.exists) continue;
-        if (row.locus == agentty::scope::Locus::User
-            || row.locus == agentty::scope::Locus::Explicit)
+        if (row.locus == xibe::scope::Locus::User
+            || row.locus == xibe::scope::Locus::Explicit)
             CHECK(row.trust == "trusted",
                   "a human placed it, so it is trusted");
     }
@@ -221,7 +223,7 @@ TEST_CASE("sizes are measured once, never double-counted") {
     // `du`.
     //
     // The trap is specs that SHARE a resolved directory -- rag and feedback
-    // both land on <project>/.agentty. If each measured the tree, the column
+    // both land on <project>/.xibe. If each measured the tree, the column
     // would sum to double the real disk, and a total that overstates by 2x is
     // worse than no total at all.
     std::map<std::string, int> measured_per_path;
@@ -271,17 +273,17 @@ TEST_CASE("an unreadable subtree is flagged, not silently dropped") {
 #endif
 
     const fs::path base = fs::temp_directory_path()
-                        / "agentty_cfg_partial";
+                        / "xibe_cfg_partial";
     fs::remove_all(base);
     const fs::path home = base / "home";
     const fs::path locked = home / "threads" / "locked";
     fs::create_directories(locked);
     { std::ofstream f(locked / "big.bin"); f << std::string(200000, 'x'); }
 
-    const std::string prev = std::getenv("AGENTTY_HOME")
-                                 ? std::getenv("AGENTTY_HOME") : "";
-    const bool had = std::getenv("AGENTTY_HOME") != nullptr;
-    ::setenv("AGENTTY_HOME", home.string().c_str(), 1);
+    const std::string prev = std::getenv("XIBE_HOME")
+                                 ? std::getenv("XIBE_HOME") : "";
+    const bool had = std::getenv("XIBE_HOME") != nullptr;
+    ::setenv("XIBE_HOME", home.string().c_str(), 1);
 
     const cfg::Entry* threads = cfg::find("threads");
     REQUIRE(threads != nullptr, "threads is in the inventory");
@@ -304,15 +306,15 @@ TEST_CASE("an unreadable subtree is flagged, not silently dropped") {
     }
     fs::permissions(locked, fs::perms::owner_all);
 
-    if (had) ::setenv("AGENTTY_HOME", prev.c_str(), 1);
-    else     ::unsetenv("AGENTTY_HOME");
+    if (had) ::setenv("XIBE_HOME", prev.c_str(), 1);
+    else     ::unsetenv("XIBE_HOME");
     fs::remove_all(base);
 }
 
 TEST_CASE("a symlink loop in a measured tree terminates") {
     // Sizes must never follow symlinks: a link into someone else's tree
     // would report their disk as ours, and a cycle would hang the command.
-    const fs::path base = fs::temp_directory_path() / "agentty_cfg_loop";
+    const fs::path base = fs::temp_directory_path() / "xibe_cfg_loop";
     fs::remove_all(base);
     const fs::path home = base / "home";
     fs::create_directories(home / "threads");
@@ -320,10 +322,10 @@ TEST_CASE("a symlink loop in a measured tree terminates") {
     std::error_code ec;
     fs::create_directory_symlink("..", home / "threads" / "self", ec);
 
-    const std::string prev = std::getenv("AGENTTY_HOME")
-                                 ? std::getenv("AGENTTY_HOME") : "";
-    const bool had = std::getenv("AGENTTY_HOME") != nullptr;
-    ::setenv("AGENTTY_HOME", home.string().c_str(), 1);
+    const std::string prev = std::getenv("XIBE_HOME")
+                                 ? std::getenv("XIBE_HOME") : "";
+    const bool had = std::getenv("XIBE_HOME") != nullptr;
+    ::setenv("XIBE_HOME", home.string().c_str(), 1);
 
     const cfg::Entry* threads = cfg::find("threads");
     REQUIRE(threads != nullptr, "threads is in the inventory");
@@ -331,8 +333,8 @@ TEST_CASE("a symlink loop in a measured tree terminates") {
     REQUIRE(r.write.has_value(), "write row");
     CHECK(r.write->bytes == 5, "counts the file once, does not follow the loop");
 
-    if (had) ::setenv("AGENTTY_HOME", prev.c_str(), 1);
-    else     ::unsetenv("AGENTTY_HOME");
+    if (had) ::setenv("XIBE_HOME", prev.c_str(), 1);
+    else     ::unsetenv("XIBE_HOME");
     fs::remove_all(base);
 }
 

@@ -8,11 +8,11 @@
 
 #include "agtest.hpp"
 
-#include "agentty/domain/stats/facts.hpp"
-#include "agentty/domain/stats/tabs.hpp"
-#include "agentty/runtime/model.hpp"
-#include "agentty/runtime/panel/stats.hpp"
-#include "agentty/runtime/view/panels.hpp"
+#include "xibe/domain/stats/facts.hpp"
+#include "xibe/domain/stats/tabs.hpp"
+#include "xibe/runtime/model.hpp"
+#include "xibe/runtime/panel/stats.hpp"
+#include "xibe/runtime/view/panels.hpp"
 
 #include <maya/render/canvas.hpp>
 #include <maya/render/renderer.hpp>
@@ -22,8 +22,8 @@
 #include <string>
 #include <vector>
 
-using namespace agentty;
-namespace pn = agentty::ui::panel;
+using namespace xibe;
+namespace pn = xibe::ui::panel;
 
 namespace {
 

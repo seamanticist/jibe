@@ -1,7 +1,8 @@
-// agentty::util::user_root — impl. See the header for the single-root
-// rationale (why ~/.agentty and not $XDG_CONFIG_HOME/agentty).
-#include "agentty/util/user_root.hpp"
-#include "agentty/util/home_dir.hpp"
+// xibe::util::user_root — impl. See the header for the single-root
+// rationale (why ~/.xibe and not $XDG_CONFIG_HOME/xibe).
+#include "xibe/util/user_root.hpp"
+#include "xibe/util/home_dir.hpp"
+#include "xibe/util/legacy_names.hpp"
 
 #include <algorithm>
 #include <cstdlib>
@@ -18,7 +19,7 @@
 #  include <unistd.h>     // getuid
 #endif
 
-namespace agentty::util {
+namespace xibe::util {
 
 namespace fs = std::filesystem;
 
@@ -32,7 +33,7 @@ namespace {
 // guard rather than risking a false abort.
 fs::path passwd_home() {
 #ifndef _WIN32
-    if (const char* p = std::getenv("AGENTTY_TEST_FAKE_PASSWD_HOME"))
+    if (const char* p = std::getenv("XIBE_TEST_FAKE_PASSWD_HOME"))
         return fs::path{p};                 // escape hatch for the guard's own test
     if (const struct passwd* pw = ::getpwuid(::getuid());
         pw && pw->pw_dir && *pw->pw_dir)
@@ -41,13 +42,72 @@ fs::path passwd_home() {
     return {};
 }
 
-// Resolve the root WITHOUT side effects (shared by user_root and the
-// migration probe).
+// A ~/.xibe that holds nothing of the user's: only logs and lock files, left
+// by something that started before the move (the log sink, a lock probe).
+// Without this, whatever happened to touch ~/.xibe first would pre-empt the
+// move and leave the real data behind in ~/.agentty.
+bool is_husk(const fs::path& dir) {
+    std::error_code ec;
+    for (fs::recursive_directory_iterator it{dir, ec}, end; !ec && it != end; it.increment(ec)) {
+        if (it->is_directory(ec)) continue;
+        const fs::path rel = fs::relative(it->path(), dir, ec);
+        if (!rel.empty() && *rel.begin() == "logs") continue;
+        if (it->path().extension() == ".lock") continue;
+        return false;
+    }
+    return !ec;
+}
+
+// The product was called agentty before it was xibe, so a user's data may
+// still sit in ~/.agentty. The first run that finds it and no ~/.xibe MOVES
+// it (one rename: same filesystem, same inodes, so a still-running old
+// session keeps its open files and locks) and leaves ~/.agentty as a
+// symlink to the new place, so an older binary on the same machine keeps
+// working. If the move can't be done, the old directory is simply used as
+// the root: nothing is ever copied or lost.
+fs::path adopt_legacy_root(const fs::path& home) {
+    const fs::path fresh  = home / ".xibe";
+    const fs::path legacy = home / legacy::kDirName;
+    std::error_code ec;
+    const bool legacy_is_home = fs::is_directory(legacy, ec) && !fs::is_symlink(legacy, ec);
+    if (!legacy_is_home) return fresh;
+
+    fs::path husk;
+    if (fs::exists(fresh, ec)) {
+        if (!is_husk(fresh)) return fresh;
+        husk = fresh;
+        husk += ".husk";
+        fs::remove_all(husk, ec);
+        fs::rename(fresh, husk, ec);
+        if (ec) return fresh;
+    }
+    fs::rename(legacy, fresh, ec);
+    if (ec) {                                    // can't move it: keep using it
+        if (!husk.empty()) { std::error_code e2; fs::rename(husk, fresh, e2); }
+        return fs::exists(fresh, ec) ? fresh : legacy;
+    }
+    if (!husk.empty()) {                         // keep what the husk logged
+        fs::create_directories(fresh / "logs", ec);
+        for (fs::directory_iterator it{husk / "logs", ec}, end; !ec && it != end; it.increment(ec)) {
+            std::error_code e2;
+            if (!fs::exists(fresh / "logs" / it->path().filename(), e2))
+                fs::rename(it->path(), fresh / "logs" / it->path().filename(), e2);
+        }
+        fs::remove_all(husk, ec);
+    }
+#ifndef _WIN32
+    fs::create_directory_symlink(fresh, legacy, ec);   // best effort
+#endif
+    return fresh;
+}
+
+// Resolve the root (shared by user_root and the migration probe). The only
+// side effect is the one-time move of ~/.agentty, above.
 fs::path resolve_root() {
-    if (const char* h = std::getenv("AGENTTY_HOME"); h && *h) return fs::path{h};
+    if (const char* h = std::getenv("XIBE_HOME"); h && *h) return fs::path{h};
     fs::path home = home_dir();
     if (home.empty()) return {};
-    return home / ".agentty";
+    return adopt_legacy_root(home);
 }
 
 // The legacy split-root location: $XDG_CONFIG_HOME/agentty or
@@ -62,7 +122,7 @@ fs::path legacy_config_dir() {
         if (home.empty()) return {};
         base = home / ".config";
     }
-    return base / "agentty";
+    return base / legacy::kName;
 }
 
 // Copy+verify one file into `to_dir`, then best-effort remove the source.
@@ -79,7 +139,7 @@ void migrate_file(const fs::path& from, const fs::path& to_dir) {
     fs::copy_file(from, to, fs::copy_options::none, ec);
     if (ec) return;                           // leave the source; retry next run
     // Verify the copy landed with the same size before deleting the
-    // original — ~/.config → ~/.agentty can cross filesystems, so a
+    // original — ~/.config → ~/.xibe can cross filesystems, so a
     // plain rename() is not available and a truncated copy must not
     // destroy the only good bytes.
     std::error_code e1, e2;
@@ -97,7 +157,7 @@ void migrate_file(const fs::path& from, const fs::path& to_dir) {
 // One-time (per install; idempotent per process) migration from the
 // legacy ~/.config/agentty split root. Secrets land in credentials/,
 // caches in cache/. Anything unrecognized is left where it is — this
-// migrates the files agentty itself wrote, nothing else.
+// migrates the files xibe itself wrote, nothing else.
 fs::path subdir_under(const fs::path& root, const char* env, const char* leaf,
                       bool owner_only);
 
@@ -108,8 +168,8 @@ void migrate_legacy_config(const fs::path& root) {
 
     // The same dirs the accessors resolve, overrides included. Takes the
     // root as given: calling user_root() here would re-enter its call_once.
-    const fs::path creds = subdir_under(root, "AGENTTY_CREDENTIALS_DIR", "credentials", true);
-    const fs::path cache = subdir_under(root, "AGENTTY_CACHE_DIR", "cache", false);
+    const fs::path creds = subdir_under(root, "XIBE_CREDENTIALS_DIR", "credentials", true);
+    const fs::path cache = subdir_under(root, "XIBE_CACHE_DIR", "cache", false);
     if (creds.empty() || cache.empty()) return;
 
     // Secrets + per-provider state → credentials/. The .lock companions
@@ -131,10 +191,10 @@ void migrate_legacy_config(const fs::path& root) {
     // so move-if-absent is the right semantics here too). agentty.log is
     // the pre-consolidation root-level sink; stderr.log lived in the
     // legacy config dir.
-    const fs::path logs = subdir_under(root, "AGENTTY_LOGS_DIR", "logs", false);
+    const fs::path logs = subdir_under(root, "XIBE_LOGS_DIR", "logs", false);
     if (logs.empty()) return;
     migrate_file(legacy / "stderr.log", logs);
-    migrate_file(root / "agentty.log", logs);
+    migrate_file(root / (std::string{legacy::kName} + ".log"), logs);
 
     // Retire the legacy dir if the migration emptied it. Leave it alone
     // if the user (or another tool) put anything else there.
@@ -146,12 +206,12 @@ void migrate_legacy_config(const fs::path& root) {
 //
 // `$env` wins when set and non-empty; otherwise `leaf` under the root.
 // A RELATIVE override is resolved against the user root, never against
-// the process CWD: `AGENTTY_LOGS_DIR=logs2` has to mean one directory,
-// not a different one for every directory agentty is launched from.
+// the process CWD: `XIBE_LOGS_DIR=logs2` has to mean one directory,
+// not a different one for every directory xibe is launched from.
 //
 // Failure to create the override is NOT silently papered over with the
 // default. A user who points logs at an unmounted drive and gets them in
-// ~/.agentty anyway has been given the wrong answer twice: the setting
+// ~/.xibe anyway has been given the wrong answer twice: the setting
 // did not take, and nothing said so. Warn once, then fall back — losing
 // diagnostics entirely is worse than writing them to the default place,
 // but only if the user is told which happened.
@@ -198,7 +258,7 @@ fs::path subdir_under(const fs::path& root, const char* env, const char* leaf,
         std::error_code exists_ec;
         const bool in_the_way = fs::exists(p, exists_ec);
         std::fprintf(stderr,
-            "agentty: warning: $%s='%s' is not usable (%s) — falling back to %s\n",
+            "xibe: warning: $%s='%s' is not usable (%s) — falling back to %s\n",
             env, p.string().c_str(),
             in_the_way ? "exists but is not a directory"
                        : (ec ? ec.message().c_str() : "cannot create"),
@@ -220,35 +280,39 @@ fs::path user_root() {
     if (root.empty()) return root;
 
     // ── Test-isolation tripwire ──────────────────────────────────
-    // A test binary that touches the DEVELOPER'S REAL ~/.agentty writes
+    // A test binary that touches the DEVELOPER'S REAL ~/.xibe writes
     // into their live credential store, account registry and threads.
     // That is exactly what happened when the single-root consolidation
-    // repointed config_dir() at AGENTTY_HOME while five credential tests
+    // repointed config_dir() at XIBE_HOME while five credential tests
     // still isolated via XDG_CONFIG_HOME — their sandbox silently became
     // a no-op and the suite mutated real accounts.
     //
-    // Under AGENTTY_UNDER_TEST (set by both test mains), abort if the
+    // Under XIBE_UNDER_TEST (set by both test mains), abort if the
     // resolved root is the REAL one. "Real" is judged against the
     // process's actual home as recorded at first use — a test that
     // repoints $HOME at a temp dir (the common pattern for skills /
     // hooks / settings coverage) is properly isolated and must pass,
-    // even though it sets no $AGENTTY_HOME.
-    // Opt-IN (AGENTTY_STRICT_TEST_ROOT=1): abort if a test lands on the
+    // even though it sets no $XIBE_HOME.
+    // Opt-IN (XIBE_STRICT_TEST_ROOT=1): abort if a test lands on the
     // developer's real store. The primary protection is that both test
-    // mains sandbox $AGENTTY_HOME for the whole binary; this guard is a
+    // mains sandbox $XIBE_HOME for the whole binary; this guard is a
     // belt-and-braces check for CI / manual audits, kept off by default
     // so a test that legitimately repoints $HOME can't be mistaken for
     // an unisolated one.
-    if (const char* strict = std::getenv("AGENTTY_STRICT_TEST_ROOT");
+    if (const char* strict = std::getenv("XIBE_STRICT_TEST_ROOT");
         strict && *strict && *strict != '0') {
         static const fs::path real_root = [] {
             fs::path h = passwd_home();
-            return h.empty() ? fs::path{} : h / ".agentty";
+            return h.empty() ? fs::path{} : h / ".xibe";
         }();
-        if (!real_root.empty() && root == real_root) {
+        static const fs::path real_legacy = [] {
+            fs::path h = passwd_home();
+            return h.empty() ? fs::path{} : h / legacy::kDirName;
+        }();
+        if (!real_root.empty() && (root == real_root || root == real_legacy)) {
             std::fprintf(stderr,
-                "\n[agentty] FATAL: a test reached the real user root (%s).\n"
-                "Isolate it — setenv AGENTTY_HOME (or HOME) to a temp dir — "
+                "\n[xibe] FATAL: a test reached the real user root (%s).\n"
+                "Isolate it — setenv XIBE_HOME (or HOME) to a temp dir — "
                 "otherwise it mutates real credentials/threads.\n\n",
                 root.string().c_str());
             std::abort();
@@ -258,7 +322,7 @@ fs::path user_root() {
     // Create once per resolved root, not per call. user_root() sits on the
     // per-turn path (skills catalog, approvals, memory), and on Windows
     // create_directories is several metadata queries even when the tree
-    // exists. The root can change mid-process (tests repoint AGENTTY_HOME),
+    // exists. The root can change mid-process (tests repoint XIBE_HOME),
     // so remember WHICH path was ensured, not just that one was. A root
     // deleted underneath a live process is recreated by the writer that
     // next needs it (every writer creates its own parent dirs). A published
@@ -281,15 +345,15 @@ fs::path user_root() {
 }
 
 fs::path user_credentials_dir() {
-    return resolve_subdir("AGENTTY_CREDENTIALS_DIR", "credentials", /*owner_only=*/true);
+    return resolve_subdir("XIBE_CREDENTIALS_DIR", "credentials", /*owner_only=*/true);
 }
 
 fs::path user_state_dir() {
-    return resolve_subdir("AGENTTY_STATE_DIR", "state", /*owner_only=*/false);
+    return resolve_subdir("XIBE_STATE_DIR", "state", /*owner_only=*/false);
 }
 
 fs::path user_cache_dir() {
-    return resolve_subdir("AGENTTY_CACHE_DIR", "cache", /*owner_only=*/false);
+    return resolve_subdir("XIBE_CACHE_DIR", "cache", /*owner_only=*/false);
 }
 
 std::vector<fs::path> trust_roots() {
@@ -308,8 +372,8 @@ std::vector<fs::path> trust_roots() {
     add(root);
     // The stores an environment variable can move out from under the root.
     // Same resolution as subdir_under, minus the mkdir.
-    for (auto [env, leaf] : {std::pair{"AGENTTY_STATE_DIR", "state"},
-                             std::pair{"AGENTTY_CREDENTIALS_DIR", "credentials"}}) {
+    for (auto [env, leaf] : {std::pair{"XIBE_STATE_DIR", "state"},
+                             std::pair{"XIBE_CREDENTIALS_DIR", "credentials"}}) {
         if (const char* v = std::getenv(env); v && *v) {
             const fs::path given{v};
             add(given.is_absolute() ? given : root / given);
@@ -318,13 +382,13 @@ std::vector<fs::path> trust_roots() {
         }
     }
     // Config files trusted by being named, wherever they are.
-    for (const char* env : {"AGENTTY_MCP_CONFIG", "AGENTTY_ACP_AGENTS"})
+    for (const char* env : {"XIBE_MCP_CONFIG", "XIBE_ACP_AGENTS"})
         if (const char* v = std::getenv(env); v && *v) add(fs::path{v});
     return out;
 }
 
 fs::path user_logs_dir() {
-    return resolve_subdir("AGENTTY_LOGS_DIR", "logs", /*owner_only=*/false);
+    return resolve_subdir("XIBE_LOGS_DIR", "logs", /*owner_only=*/false);
 }
 
 fs::path user_threads_dir() {
@@ -333,7 +397,7 @@ fs::path user_threads_dir() {
     // can point anywhere — including a path the user created 0755 — so
     // this is the one place the bit has to be set explicitly rather than
     // assumed.
-    return resolve_subdir("AGENTTY_THREADS_DIR", "threads", /*owner_only=*/true);
+    return resolve_subdir("XIBE_THREADS_DIR", "threads", /*owner_only=*/true);
 }
 
-}  // namespace agentty::util
+}  // namespace xibe::util

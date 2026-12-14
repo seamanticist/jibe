@@ -1,10 +1,10 @@
-#include "agentty/util/base64.hpp"
+#include "xibe/util/base64.hpp"
 
 #include <array>
 #include <cctype>
 #include <cstdint>
 
-namespace agentty::util {
+namespace xibe::util {
 
 namespace {
 
@@ -76,4 +76,4 @@ std::string base64_decode(std::string_view encoded) {
     return out;
 }
 
-} // namespace agentty::util
+} // namespace xibe::util

@@ -2,9 +2,9 @@
 // + the async ThreadsLoaded). Split from panels.cpp; shares only
 // reset_to_fresh_thread (defined here, its sole user).
 
-#include "agentty/runtime/app/update/internal.hpp"
-#include "agentty/runtime/app/update.hpp"
-#include "agentty/util/logx.hpp"
+#include "xibe/runtime/app/update/internal.hpp"
+#include "xibe/runtime/app/update.hpp"
+#include "xibe/util/logx.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -16,24 +16,24 @@
 #include <maya/core/overload.hpp>
 #include <maya/platform/io.hpp>
 
-#include "agentty/runtime/app/cmd_factory.hpp"
-#include "agentty/runtime/app/deps.hpp"
-#include "agentty/foreign/names.hpp"
-#include "agentty/io/persistence.hpp"   // new_id: a pure function, called directly
-#include "agentty/provider/selection.hpp"
-#include "agentty/runtime/login.hpp"
-#include "agentty/runtime/mem.hpp"
-#include "agentty/runtime/panel/common.hpp"
-#include "agentty/runtime/panel/thread_filter.hpp"
-#include "agentty/runtime/view/cache.hpp"
-#include "agentty/runtime/view/helpers.hpp"
-#include "agentty/tool/skills.hpp"
-#include "agentty/tool/subagent.hpp"
-#include "agentty/tool/util/utf8.hpp"   // safe_utf8_cut: the rename draft cap
+#include "xibe/runtime/app/cmd_factory.hpp"
+#include "xibe/runtime/app/deps.hpp"
+#include "xibe/foreign/names.hpp"
+#include "xibe/io/persistence.hpp"   // new_id: a pure function, called directly
+#include "xibe/provider/selection.hpp"
+#include "xibe/runtime/login.hpp"
+#include "xibe/runtime/mem.hpp"
+#include "xibe/runtime/panel/common.hpp"
+#include "xibe/runtime/panel/thread_filter.hpp"
+#include "xibe/runtime/view/cache.hpp"
+#include "xibe/runtime/view/helpers.hpp"
+#include "xibe/tool/skills.hpp"
+#include "xibe/tool/subagent.hpp"
+#include "xibe/tool/util/utf8.hpp"   // safe_utf8_cut: the rename draft cap
 
-namespace pn = agentty::ui::panel;
+namespace pn = xibe::ui::panel;
 
-namespace agentty::app::detail {
+namespace xibe::app::detail {
 
 namespace {
 
@@ -85,11 +85,11 @@ void remember_leaving(Model& m) {
 
 }  // namespace
 
-}  // namespace agentty::app::detail
+}  // namespace xibe::app::detail
 
-namespace agentty::app::detail {
+namespace xibe::app::detail {
 
-namespace pick = agentty::ui::pick;
+namespace pick = xibe::ui::pick;
 using maya::overload;
 
 namespace {
@@ -265,7 +265,7 @@ constexpr auto kPeekSettle = std::chrono::milliseconds{40};
     //
     // Per maya's contract reset_inline is the ONE allowed wiring of
     // `\x1b[3J`: an explicit, user-initiated content swap. It wipes
-    // saved-lines (including pre-agentty shell history), acceptable precisely
+    // saved-lines (including pre-xibe shell history), acceptable precisely
     // because the user asked to switch threads. Do NOT extend it to per-turn
     // paths.
     return Cmd::batch(cmd::prewarm_provider(m), cmd::swap_content_inline(m.d.ui().scrollback));
@@ -274,7 +274,7 @@ constexpr auto kPeekSettle = std::chrono::milliseconds{40};
 // Rename thread `id`, or with `clear` drop the chosen name and go back to
 // the automatic one: the first line of its first message, auto-titled again
 // after the next reply. Both stamp renamed_at, so either beats a stale copy
-// another agentty may still write. Updates the list row and, if it's the
+// another xibe may still write. Updates the list row and, if it's the
 // open thread, m.d.current (which is re-saved every turn and would
 // otherwise write the old title back).
 [[nodiscard]] Cmd apply_rename(Model& m, const ThreadId& id, std::string title, bool clear) {
@@ -454,7 +454,7 @@ Cmd thread_list_update(Model& m, msg::ThreadListMsg tm) {
             if (!p || p->peek_id != e.id.value) return Cmd::none();
             if (m.ui.peek_loading == e.id.value) return Cmd::none();
             m.ui.peek_loading = e.id.value;
-            // A session not opened yet has no agentty file: read the source.
+            // A session not opened yet has no xibe file: read the source.
             for (const auto& t : m.d.threads)
                 if (t.id == e.id && t.foreign_only && t.imported)
                     return cmd::load_foreign_peek_async(std::move(e.id), *t.imported);
@@ -979,7 +979,7 @@ Cmd thread_list_update(Model& m, msg::ThreadListMsg tm) {
             m.s.smart_effort_bias      = 0;
             // Timing probe for the synchronous portion of the load
             // (rehydrate + release_to_kernel) that still lives on the UI
-            // thread. AGENTTY_LOG=perf=debug surfaces it.
+            // thread. XIBE_LOG=perf=debug surfaces it.
             //
             // A STOPWATCH: it reads a real clock twice to time work inside
             // this fold, which the fold's single instant (m.now) can't do.
@@ -993,7 +993,7 @@ Cmd thread_list_update(Model& m, msg::ThreadListMsg tm) {
             m.d.current = std::move(e.thread);
             m.d.saved_fps.clear();
             restore_todo_from_thread(m);
-            // An opened session is a saved agentty thread from here on: its
+            // An opened session is a saved xibe thread from here on: its
             // picker row stops being a foreign placeholder, and the scan's
             // copy follows its size so the next open doesn't re-import.
             if (m.d.current.imported) {
@@ -1091,7 +1091,7 @@ Cmd thread_list_update(Model& m, msg::ThreadListMsg tm) {
             //
             // Per maya/device.hpp reset_inline() docs: this is the
             // sanctioned recovery for thread switch / new thread. The
-            // `\x1b[3J` cost (wipes the user's pre-agentty shell
+            // `\x1b[3J` cost (wipes the user's pre-xibe shell
             // scrollback) is acceptable because the user explicitly
             // asked for the content swap (picker select).
             return cmd::swap_content_inline(m.d.ui().scrollback);
@@ -1099,4 +1099,4 @@ Cmd thread_list_update(Model& m, msg::ThreadListMsg tm) {
     }, tm);
 }
 
-} // namespace agentty::app::detail
+} // namespace xibe::app::detail

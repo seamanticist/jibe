@@ -16,13 +16,13 @@
 #include <string>
 #include <string_view>
 
-#include <maya/widget/agentty/tool_body_preview.hpp>
+#include <maya/widget/xibe/tool_body_preview.hpp>
 
-#include "agentty/domain/conversation.hpp"
-#include "agentty/runtime/view/thread/turn/agent_timeline/tool_body_preview.hpp"  // GrepHits
-#include "agentty/runtime/view/thread/turn/agent_timeline/tool_args.hpp"  // card_output
+#include "xibe/domain/conversation.hpp"
+#include "xibe/runtime/view/thread/turn/agent_timeline/tool_body_preview.hpp"  // GrepHits
+#include "xibe/runtime/view/thread/turn/agent_timeline/tool_args.hpp"  // card_output
 
-namespace agentty::ui::detail {
+namespace xibe::ui::detail {
 
 // ── Shared windowing / parsing helpers ────────────────────────────────
 
@@ -77,7 +77,7 @@ inline constexpr std::size_t kStreamTailLines = 64;
 [[nodiscard]] std::string read_path_arg(const nlohmann::json& args);
 
 // Parse `## Matches in <path>` + `### L<start>-<end>` markers out of
-// agentty's grep output and accumulate (path → {start lines}) into out.
+// xibe's grep output and accumulate (path → {start lines}) into out.
 void accumulate_grep_hits(std::string_view output, GrepHits& out);
 
 // The literal text a tool is pointing AT, for in-body highlighting:
@@ -139,4 +139,4 @@ bool task_body(const ToolUse& tc,
 [[nodiscard]] bool todo_body(const ToolUse& tc,
                              maya::ToolBodyPreview::Config& out);
 
-} // namespace agentty::ui::detail
+} // namespace xibe::ui::detail

@@ -1,18 +1,18 @@
-# agentty on jaal: the design
+# xibe on jaal: the design
 
 This branch is not a port. Swapping `maya::Cmd` for `jaal::Cmd` is a rename
 and a weekend; doing only that would carry every workaround the old runtime
 forced into a runtime that doesn't need them.
 
 The important discovery, on reading jaal properly: **jaal was designed
-against agentty's shape.** D36 in `jaal/docs/decisions.md` cites agentty's
+against xibe's shape.** D36 in `jaal/docs/decisions.md` cites xibe's
 232 message types and 20 hand-grouped domains by name, and measures the
-rebuild costs we hit. D29's `children<>` exists for "agentty's sessions".
-D7's deep `Sendable` "found a real race in agentty (`LazyBytes`, 19 TSan
+rebuild costs we hit. D29's `children<>` exists for "xibe's sessions".
+D7's deep `Sendable` "found a real race in xibe (`LazyBytes`, 19 TSan
 reports → 0) on its first run against real code".
 
 So most of this work is not writing adapters. It is **deleting the
-machinery agentty built because the old runtime had none**, and letting
+machinery xibe built because the old runtime had none**, and letting
 jaal's version do the job it was built from.
 
 ## The three properties we are buying
@@ -27,21 +27,21 @@ jaal's version do the job it was built from.
    type runs on the terminal host, on `jaal::headless` in a test, or on a
    future ACP host — and the compiler checks the host can serve every one.
 
-## What jaal already has that agentty hand-rolled
+## What jaal already has that xibe hand-rolled
 
 This is the heart of the redesign. Each row is code we delete, not port.
 
-| agentty today | jaal | why theirs is better |
+| xibe today | jaal | why theirs is better |
 |---|---|---|
 | `Deps` — a mutable global of 11 `std::function`s, installed at startup, reached from 84 places in reducers | effects as data | the reducer says *what*; the host does it. No global, no erasure, testable without a world |
 | by-hand staleness: `for_provider` stamped into a fetch, compared at delivery | `jaal::debounce<T>` + token | D23's exact bug. `ready(token)` is correct where comparing values is not ("ab" → "a" matches a stale timer) |
 | `auth_snapshot()` + a mutex, because workers read auth the UI thread swaps | `jaal::shared<T>` (`Sendable && Frozen`) | no writer exists, so no race to guard. D8 |
-| `Cmd::task_isolated` + agentty's own thread bookkeeping | `task` with `placement::isolated` | stop tokens, bounded shutdown (D20), abandonment that's safe under ASan/TSan |
+| `Cmd::task_isolated` + xibe's own thread bookkeeping | `task` with `placement::isolated` | stop tokens, bounded shutdown (D20), abandonment that's safe under ASan/TSan |
 | streaming turn as a task that posts back | `Sub::stream(key, body, args...)` | D21: runs while subscribed, cancelled when not, and **a cancelled stream cannot land a message in a model that no longer expects it** — which is the class of bug `m.s.active()` guards are working around |
 | 23 domain reducers dispatched by a hand-written 10-arm `std::visit` | D36 tree routing + `handled_as_group` | jaal descends the variant tree itself; a missing leaf is a compile error that names the domain file to open |
 | `sizeof(Msg)` pinned by the heaviest leaf; 19 s rebuilds | same tree, measured | 1.19 s per domain TU, 1.77 s for the loop TU |
 
-The `children<>` row is deliberately left out of step 1: agentty's threads
+The `children<>` row is deliberately left out of step 1: xibe's threads
 are a list of child conversations and `jaal::children<>` is the right shape
 for them, but that is a bigger change than this branch should start with.
 It is noted at the end.
@@ -148,7 +148,7 @@ static Sub subscribe(const Model& m) {
 
 ```cpp
 using Cmd = jaal::Cmd<Msg,
-    // agentty's own
+    // xibe's own
     save_settings, save_thread, delete_thread, write_file,
     fetch_models, run_tool, /* ... */
     // maya's terminal effects
@@ -157,7 +157,7 @@ using Cmd = jaal::Cmd<Msg,
     maya::suspend>;
 ```
 
-`jaal::require_host_for<Host, AgenttyApp>()` then proves at compile time
+`jaal::require_host_for<Host, XibeApp>()` then proves at compile time
 that the host serves every one. The ACP host becomes a host implementing
 the non-terminal subset, and the compiler lists what it still owes.
 
@@ -176,7 +176,7 @@ the non-terminal subset, and the compiler lists what it still owes.
 Each step builds and passes tests alone.
 
 1. **`Settings` into the Model; persistence becomes an effect.** Deletes
-   `Deps`. Pure agentty work against the CURRENT maya — worth doing even if
+   `Deps`. Pure xibe work against the CURRENT maya — worth doing even if
    the migration stalls.
 2. **Effect factories take their inputs.** Drops `auth_snapshot()`'s mutex
    and the by-hand staleness stamps (`jaal::debounce` replaces them in 5).
@@ -198,7 +198,7 @@ machine we currently test by hand.
 - `grep -rn 'deps()' src/runtime/app/update/` prints nothing.
 - A reducer test is: build a Model, send a Msg, assert on the new Model and
   `expect_effect<save_settings>(1)`.
-- `AgenttyApp` runs on `jaal::headless` with no terminal.
+- `XibeApp` runs on `jaal::headless` with no terminal.
 - The stale-turn guards are gone and the tests that covered them still pass.
 
 ## Where it actually landed
@@ -235,9 +235,9 @@ left a worker polling for the rest of its 900 s budget. That is the case
 **Two hooks failed silently before they were found**, both the same shape:
 jaal detects optional hooks with a `requires` test, so a signature it
 cannot call reads as "this doesn't exist" rather than as an error.
-`AgenttyApp::init` kept the old `pair<Model, Cmd> init()` — every saved
+`XibeApp::init` kept the old `pair<Model, Cmd> init()` — every saved
 setting and thread was loaded and thrown away. `terminal_host::attach` took
-an exact context type — a derived host never got attached, so agentty opened
+an exact context type — a derived host never got attached, so xibe opened
 and accepted no keys. `tests/program_hooks_test.cpp` static-asserts both
 layers now, because nothing else would notice.
 
@@ -268,12 +268,12 @@ per id. `m.d.threads` is not that. It is a vector of thread METADATA for
 the picker — `subscribe()` never reads it, nothing in it runs, and only
 `m.d.current` is live. There is exactly one session. Adopting `children<>`
 would add an id-wrapped Msg layer and a child-program boundary to model a
-list of rows. If agentty ever runs several sessions at once — split view,
+list of rows. If xibe ever runs several sessions at once — split view,
 background agents — this becomes the right answer immediately.
 
 **`resume_from` / `journal` — declined.** The contract is that `journal`
 sees every Msg before it is folded, and `replay<P>()` of what was written
-rebuilds the model exactly, because update is pure. agentty's Msg does not
+rebuilds the model exactly, because update is pure. xibe's Msg does not
 survive that round trip: `ClearStatus` carries a
 `std::chrono::steady_clock::time_point`, which is process-local — replaying
 it in a new process means nothing. More to the point, the thing worth

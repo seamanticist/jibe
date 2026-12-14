@@ -6,20 +6,20 @@
 // couple of widths, so a stack overflow or a dangling view in the render
 // walk reproduces here instead of only in the user's terminal.
 //
-//   ./build/real_thread_render_probe ~/.agentty/threads/<id>.json
+//   ./build/real_thread_render_probe ~/.xibe/threads/<id>.json
 //
 // Exit 0 = rendered clean. A signal = the bug, with a usable backtrace.
 
-#include <agentty/domain/session.hpp>
-#include <agentty/io/persistence.hpp>
+#include <xibe/domain/session.hpp>
+#include <xibe/io/persistence.hpp>
 #include "agtest_cap.hpp"
-#include <agentty/io/thread_log.hpp>
-#include <agentty/runtime/model.hpp>
-#include <agentty/runtime/view/thread/conversation.hpp>
-#include <agentty/runtime/app/update/internal.hpp>
+#include <xibe/io/thread_log.hpp>
+#include <xibe/runtime/model.hpp>
+#include <xibe/runtime/view/thread/conversation.hpp>
+#include <xibe/runtime/app/update/internal.hpp>
 
 #include <maya/render/renderer.hpp>
-#include <maya/widget/agentty/conversation.hpp>
+#include <maya/widget/xibe/conversation.hpp>
 
 #include <chrono>
 #include <cstdio>
@@ -28,7 +28,7 @@
 #include <string>
 #include <nlohmann/json.hpp>
 
-using namespace agentty;
+using namespace xibe;
 
 // Deepest nesting level in the Element tree. paint_element / layout /
 // build_layout_tree all recurse once per level, so this number times the
@@ -97,7 +97,7 @@ int main(int argc, char** argv) {
         std::printf("  io: %lld ms (%zu bytes)  json-dom: %lld ms\n",
                     (long long)io_ms, buf.size(), (long long)dom_ms);
         std::fflush(stdout);
-        if (auto r = persistence::load_thread_file(::agentty::IoAccess::grant(), p)) loaded = std::move(*r);
+        if (auto r = persistence::load_thread_file(::xibe::IoAccess::grant(), p)) loaded = std::move(*r);
     }
     std::printf("stage: load returned\n"); std::fflush(stdout);
     if (!loaded) {
@@ -121,8 +121,8 @@ int main(int argc, char** argv) {
     // shrinks once and loads fast forever after.
     if (std::getenv("MIGRATE")) {
         const auto before = std::filesystem::file_size(p);
-        persistence::save_thread(::agentty::IoAccess::grant(), agtest::cap(), m.d.current);
-        persistence::flush_pending_saves(::agentty::IoAccess::grant(), agtest::cap());
+        persistence::save_thread(::xibe::IoAccess::grant(), agtest::cap(), m.d.current);
+        persistence::flush_pending_saves(::xibe::IoAccess::grant(), agtest::cap());
         const auto after_path =
             persistence::threads_dir() / (m.d.current.id.value + ".json");
         std::error_code ec;

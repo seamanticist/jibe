@@ -1,0 +1,1035 @@
+#pragma once
+// xibe::session — per-turn state for a single in-flight LLM request.
+// See docs/design/streaming.md for the full design rationale.
+
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <concepts>
+#include <cstddef>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <type_traits>
+#include <utility>
+#include <variant>
+
+#include <maya/core/animation.hpp>
+#include <maya/core/motion.hpp>   // anim::Motion (self-ticking disp_rate)
+#include <maya/widget/xibe/spinner.hpp>
+
+#include "xibe/domain/compact_at.hpp"
+#include "xibe/domain/compaction_style.hpp"
+#include "xibe/domain/complexity.hpp"
+#include "xibe/domain/id.hpp"
+#include "xibe/domain/search_scope.hpp"
+#include "xibe/domain/smart_mode.hpp"
+
+namespace xibe::http { class CancelToken; }
+
+namespace xibe {
+
+// ── Retry / stall watchdog state machine ──────────────────────
+// Used to be two parallel bools (`stall_dispatched`, `retry_pending`)
+// that together encoded a 3-state machine; the invariants were comment-
+// only and hand-maintained across ~6 sites in the reducer. Now a proper
+// sum type:
+//
+//   Fresh        — stream alive, watchdog armed.
+//   StallFired   — watchdog tripped the cancel token, synthetic
+//                  StreamError is in flight. The worker thread's late
+//                  StreamError("cancelled") must be re-classified as
+//                  Transient, not user-cancel.
+//   Scheduled    — StreamError handler scheduled a RetryStream via
+//                  Cmd::after. A second StreamError arriving during the
+//                  wait must NOT schedule another retry.
+//
+// Transitions:
+//   Fresh       → StallFired  (Tick watchdog detects dead stream)
+//   Fresh       → Scheduled   (StreamError fires directly, non-stall)
+//   StallFired  → Scheduled   (the synthetic StreamError schedules retry)
+//   Scheduled   → Fresh       (RetryStream fires, fresh stream begins)
+//   any         → Fresh       (CancelStream, StreamStarted reset)
+namespace retry {
+struct Fresh      {};
+struct StallFired {};
+struct Scheduled  {};
+} // namespace retry
+using RetryState = std::variant<retry::Fresh, retry::StallFired, retry::Scheduled>;
+
+// True for a status line that says "this turn is failing and being retried":
+// "retrying (upstream cut off)…", "transient — retrying in 5s (attempt 2/6)…",
+// "rate limited — retrying in …", "compacting — retrying in …", "reasoning
+// used the whole budget · retrying with less…".
+//
+// ONE definition, because three readers must agree on it: the reducer that
+// retires the banner on the first sign of progress, the view that tints it
+// amber, and the view that hides it once the turn is over. They each had
+// their own prefix list and drifted — "rate_limit — …" missed the view's
+// "rate limit" prefix and painted calm blue, and "reasoning … · retrying
+// with less" matched neither, so nothing ever cleared it.
+//
+// Anchored on the joint, not the word: "keep retrying: on" is a settings
+// toast, not a retry.
+[[nodiscard]] constexpr bool status_is_retry(std::string_view s) noexcept {
+    using namespace std::string_view_literals;
+    return s.starts_with("retrying"sv)
+        || s.find("\xe2\x80\x94 retrying"sv) != std::string_view::npos   // "— retrying"
+        || s.find("\xc2\xb7 retrying"sv)     != std::string_view::npos   // "· retrying"
+        || s.find("- retrying"sv)            != std::string_view::npos;
+}
+
+namespace phase {
+
+// Per-turn streaming context: alive whenever the request lifecycle is
+// in flight (Streaming → AwaitingPermission → ExecutingTool → Streaming
+// → … → Idle). Embedded inside every non-Idle phase variant alternative
+// so the fields below DO NOT EXIST when the FSM is Idle. Reading them
+// from Idle is now a type error rather than a logic bug masked by
+// default-zero values.
+//
+// The context flows across legal transitions: Streaming → Awaiting-
+// Permission preserves the same `cancel` token, the same `started`
+// stamp, the same retry counters. The transition functions below take
+// the source by `&&` and re-wrap its `ctx` inside the destination
+// variant — there's no slot in C++ for "an optional Active that
+// follows whichever phase happens to be active right now," so the FSM
+// itself carries it.
+struct Active {
+    std::shared_ptr<xibe::http::CancelToken> cancel;
+
+    // Turn start (set on Idle → Streaming) and event-time-of-last-
+    // observed-activity (bumped on every SSE event). Together they
+    // drive the elapsed-time chip and the 120-s stall watchdog.
+    std::chrono::steady_clock::time_point started{};
+    std::chrono::steady_clock::time_point last_event_at{};
+
+    // Set when the socket/TLS layer is alive but no model/SSE frame has
+    // necessarily escaped an intermediary. This marks failures as mid-stream
+    // without treating proxy PING traffic as semantic model progress.
+    bool transport_activity = false;
+
+    // A live intermediary is holding back response DATA (StreamBufferedWait).
+    // Shown as the phase chip's verb, not a toast: the toast band takes the
+    // WHOLE status row, and the http layer re-reports every 15 s, so a toast
+    // hid the context gauge for the entire buffered stream. Cleared when the
+    // first content byte lands (the burst arrived) and on every relaunch.
+    bool gateway_buffered = false;
+
+    // Per-turn retry counters. truncation_retries: silent re-launches
+    // when the stream EOFs mid-tool-args. transient_retries: 5xx /
+    // network / overloaded / 429. Independent budgets.
+    //
+    // transient_retries is NOT purely monotonic per turn: it resets to
+    // 0 whenever the wire proves healthy — first content delta OR a
+    // heartbeat (SSE ping / thinking_delta). A stream that connects,
+    // pings, then stalls before any content used to climb the ladder
+    // every attempt and hit kMaxRetries with the session dead; the
+    // heartbeat reset gives each healthy-then-stalled attempt a fresh
+    // budget so long sessions recover instead of latching terminal.
+    int truncation_retries = 0;
+    int transient_retries  = 0;
+
+    // Set when a turn spent its whole output budget on reasoning and is
+    // being re-sent at the lowest effort. Any provider; once per turn.
+    bool reasoning_starved_retry = false;
+
+    // Mid-stream failure count — increments every time a retry is
+    // scheduled for a failure that happened AFTER the wire proved itself
+    // alive this turn (stall watchdog fired, or a content delta had
+    // already arrived). Unlike `transient_retries`, this is NEVER reset by
+    // a heartbeat or first-delta: a connection that keeps delivering one
+    // byte/ping and then dying is a real outage, and resetting the budget
+    // on that single byte would let it retry forever. The mid-stream retry
+    // cap (provider::max_retries_for(klass, mid_stream=true)) is checked
+    // against THIS counter so the "only N attempts once we've seen bytes"
+    // guarantee actually latches terminal instead of looping on a flapping
+    // wire. Connect-time (pre-delta, pre-stall) failures don't touch it —
+    // they're governed by the full transient_retries budget.
+    int mid_stream_failures = 0;
+
+    // Wall-clock stamp of the last transient/stall failure. The retry
+    // decision decays the budget: if the previous failure was more
+    // than kRetryDecayWindow ago the connection has been healthy in
+    // the interim, so transient_retries resets before counting this
+    // one. Stops a multi-hour session from accumulating unrelated
+    // brown-out failures into a permanent budget exhaustion.
+    std::chrono::steady_clock::time_point last_failure_at{};
+
+    // HARD upper bound on retries with ZERO model progress. The decay
+    // window above has a blind spot: the retry BACKOFF WAIT itself counts
+    // toward the 90 s window, so a server that accepts the connect but
+    // fails every request (local llama.cpp with a bad path/model) can
+    // alternate failure → long backoff → decay-reset → failure forever —
+    // the reported "dead loop". This counter increments on EVERY scheduled
+    // retry and is reset ONLY by real model output (a non-empty content
+    // delta or a structured tool call) — never by heartbeats, never by the
+    // decay window. When it crosses kMaxNoProgressFailures the failure is
+    // treated as terminal regardless of class: N straight attempts without
+    // a single content byte is a broken endpoint, not a brown-out.
+    int no_progress_failures = 0;
+
+    // Live tok/s speedometer — bytes of text/json delta, not the rare
+    // usage field. first_delta_at excludes TTFT from the rate divisor.
+    // Reset at every StreamStarted (sub-turn) but accumulated across
+    // a single sub-turn's deltas.
+    std::size_t live_delta_bytes = 0;
+    std::chrono::steady_clock::time_point first_delta_at{};
+    // When the model first showed it was REASONING this sub-turn: any
+    // thinking delta (text, signature, block start, redacted block, or the
+    // empty liveness delta a hidden-reasoning transport sends) or an opaque
+    // reasoning item. Kept apart from first_delta_at so the tok/s rate and
+    // the mid-stream retry class stay about answer bytes; the status bar
+    // reads either one as "the model has started" -- a reasoning model is
+    // not waiting for its first token while it thinks.
+    std::chrono::steady_clock::time_point first_reasoning_at{};
+    std::chrono::steady_clock::time_point rate_last_sample_at{};
+    std::size_t rate_last_sample_bytes = 0;
+
+    // Retry/stall machine state — see RetryState above.
+    RetryState retry = retry::Fresh{};
+    // When a Scheduled retry fires (now + backoff, stamped where it is
+    // scheduled). Lets the status bar count DOWN to it live — "retrying in
+    // 21s" frozen on screen for 21 seconds reads like a hang, a number that
+    // ticks reads like a plan. Meaningful only while `retry` is Scheduled;
+    // epoch = no deadline known (the view then keeps the text as written).
+    std::chrono::steady_clock::time_point retry_at{};
+    // What the stream note narrates about the CURRENT recovery: why it is
+    // retrying ("HTTP 503: service unavailable", "upstream cut off") and
+    // which attempt this is ("2/6", "3 · until Esc"). Written where a
+    // retry is scheduled, cleared by the first real progress. The backoff
+    // span is retry_at - last_failure_at (both stamped together).
+    std::string retry_why;
+    std::string retry_count;
+
+    // Nonzero while this turn's launch waits on a deferred retrieval; only a
+    // ProactiveContextReady with this id may launch it.
+    std::uint64_t awaiting_retrieval = 0;
+
+    // Identity of the request in flight: minted from StreamState::stream_seq
+    // by every launch_stream (submit, retry, post-tool continuation,
+    // compaction) and stamped by that launch's worker on every event it
+    // sends. The stream reducer drops a stamped event whose seq is not this
+    // one, so a late event from a cancelled or superseded request can never
+    // write into the turn that replaced it. The worker's own cancel check is
+    // only an early-out: it runs on another thread, so it cannot order
+    // itself against the reducer's cancel. This check runs in the reducer,
+    // where the decision and the state it protects are the same step.
+    std::uint64_t stream_seq = 0;
+
+    // What tool_search may return for the request in flight (StreamToolScope).
+    // launch_stream empties it, so a request that plans no tools (compaction,
+    // tools off) leaves nothing searchable rather than the last request's set.
+    SearchScope search_scope;
+};
+
+// ── Phase types ──────────────────────────────────────────────────────
+// Idle holds nothing — there's no in-flight request to carry context
+// for. Streaming / AwaitingPermission / ExecutingTool each carry one
+// Active block; the only difference between them is the tag.
+//
+// Why all three need the SAME context (rather than each peeling off
+// just the fields it cares about):
+//   • cancel       — Esc must work in every active phase. Even
+//                    AwaitingPermission needs the token live so a
+//                    user Esc cancels the underlying SSE stream
+//                    (the request is still open, waiting for the
+//                    next tool args).
+//   • last_event_at — the stall watchdog runs in every active phase;
+//                    a stream that goes silent during ExecutingTool
+//                    is still a stalled stream.
+//   • retry counters / retry_state — error retries can fire from any
+//                    active phase (StreamError can land while we're
+//                    in AwaitingPermission, e.g. server killed the
+//                    request while the user is reading a permission
+//                    prompt) and need to preserve attempt counts.
+struct Idle               {};
+struct Streaming          { Active ctx; };
+struct AwaitingPermission { Active ctx; };
+struct ExecutingTool      { Active ctx; };
+
+} // namespace phase
+
+using Phase = std::variant<phase::Idle, phase::Streaming,
+                           phase::AwaitingPermission, phase::ExecutingTool>;
+
+// ── Active-context accessors ─────────────────────────────────────────
+// The 60-odd reader sites that used to touch `m.s.cancel` /
+// `m.s.last_event_at` / etc. on a flat StreamState now go through
+// `active_ctx(m.s.phase)`. Returns nullptr when the phase is Idle —
+// readers that only run during active phases can dereference
+// unconditionally; readers that may run from Idle (the Tick watchdog,
+// status-bar widgets) check for null first. The single visit replaces
+// what would otherwise be ~60 hand-written `std::get_if` chains.
+[[nodiscard]] inline phase::Active* active_ctx(Phase& p) noexcept {
+    return std::visit([](auto& v) -> phase::Active* {
+        if constexpr (requires { v.ctx; }) return &v.ctx;
+        else                               return nullptr;
+    }, p);
+}
+[[nodiscard]] inline const phase::Active* active_ctx(const Phase& p) noexcept {
+    return std::visit([](const auto& v) -> const phase::Active* {
+        if constexpr (requires { v.ctx; }) return &v.ctx;
+        else                               return nullptr;
+    }, p);
+}
+
+// Consume the source phase's ctx; returns nullopt if Idle. Used by the
+// transition sites where ctx flows from old to new phase: instead of
+// hand-rolling a 4-arm visit at every site, callers do
+//
+//     auto ctx = take_active_ctx(std::move(m.s.phase));
+//     m.s.phase = phase::ExecutingTool{std::move(ctx).value()};
+//
+// The .value() asserts "we expected an active source here" — bugs
+// from Idle leaking into a Streaming-only transition site abort
+// rather than silently corrupt a default-constructed ctx.
+[[nodiscard]] inline std::optional<phase::Active> take_active_ctx(Phase&& p) noexcept {
+    return std::visit([](auto&& v) -> std::optional<phase::Active> {
+        using T = std::decay_t<decltype(v)>;
+        if constexpr (std::same_as<T, phase::Idle>) return std::nullopt;
+        else                                        return std::move(v.ctx);
+    }, std::move(p));
+}
+
+// Drop to Idle and cancel the turn's stream on the way. Just assigning Idle
+// leaves the worker running with a live token, and its late events reach
+// whatever turn starts next. Defined in cmd_factory.cpp (needs http.hpp).
+void end_turn(Phase& p) noexcept;
+
+// ── Reschedule combinator ───────────────────────────────────
+// The retry sites all perform the same dance: pull the ctx out of the
+// phase, bump its retry bookkeeping, and re-enter Streaming with the
+// Scheduled sentinel. Hand-rolled, that dance needs a `.value()` on the
+// take — a proof obligation ("phase IS active here") carried in a comment;
+// get it wrong (a late error after cancel dropped to Idle) and the reducer
+// throws bad_optional_access → std::terminate. This combinator makes the
+// operation TOTAL: the Idle case returns false (phase restored to Idle)
+// instead of aborting, and the caller branches on the bool. The mutator
+// runs exactly once, on a real ctx, before the phase is re-seated.
+template <class F>
+    requires std::invocable<F&, phase::Active&>
+[[nodiscard]] inline bool reschedule_streaming(Phase& p, F&& mutate) noexcept(
+    std::is_nothrow_invocable_v<F&, phase::Active&>) {
+    auto ctx = take_active_ctx(std::move(p));
+    if (!ctx) { p = phase::Idle{}; return false; }
+    mutate(*ctx);
+    p = phase::Streaming{std::move(*ctx)};
+    return true;
+}
+
+[[nodiscard]] constexpr std::string_view to_string(const Phase& p) noexcept {
+    return std::visit([](const auto& v) -> std::string_view {
+        using T = std::decay_t<decltype(v)>;
+        if      constexpr (std::same_as<T, phase::Idle>)               return "idle";
+        else if constexpr (std::same_as<T, phase::Streaming>)          return "streaming";
+        else if constexpr (std::same_as<T, phase::AwaitingPermission>) return "permission";
+        else                                                           return "working";
+    }, p);
+}
+
+// ── Typed phase transitions ───────────────────────────────────────
+// Each function below names a SPECIFIC legal transition between two
+// phases. The signature consumes the source by value-move and returns
+// the destination; illegal transitions (Idle → ExecutingTool, etc.)
+// simply don't have a function defined, so any reducer site that uses
+// the typed API can't call an illegal one — the function lookup fails
+// to compile.
+//
+// The legal transition graph (see phase::PhaseKind below for the
+// closed set):
+//
+//                  start()                land_perm()         exec_tool()
+//   Idle   ───────────▶ Streaming ─────────▶ AwaitingPermission ─────────▶ ExecutingTool
+//   ▲                       │                       │                              │
+//   │ finish()              │                       │ reject()                     │ done_tool()
+//   │                       │                       ▼                              ▼
+//   └──────────────────────────────────── Idle ←────────────────────────────────────
+//                                                                                  │
+//                  resume_stream() (after tool done)                                │
+//   Streaming  ◀────────────────────────────────────────────────────────────────────────┘
+//
+// abort() is special — collapses ANY active phase back to Idle. Used by
+// Esc / cancel / terminal error handlers.
+namespace phase {
+
+// Closed set of phase identities. Pairs 1:1 with the Phase variant
+// alternatives; the legality matrix below is indexed on this enum.
+enum class PhaseKind : std::uint8_t {
+    Idle,
+    Streaming,
+    AwaitingPermission,
+    ExecutingTool,
+};
+
+[[nodiscard]] constexpr PhaseKind kind_of(const Phase& p) noexcept {
+    return std::visit([](const auto& v) -> PhaseKind {
+        using T = std::decay_t<decltype(v)>;
+        if      constexpr (std::same_as<T, Idle>)               return PhaseKind::Idle;
+        else if constexpr (std::same_as<T, Streaming>)          return PhaseKind::Streaming;
+        else if constexpr (std::same_as<T, AwaitingPermission>) return PhaseKind::AwaitingPermission;
+        else                                                    return PhaseKind::ExecutingTool;
+    }, p);
+}
+
+// True iff a (from, to) transition is part of the legal graph above.
+// abort() is encoded as "any → Idle" (every from-phase can reach Idle).
+[[nodiscard]] constexpr bool is_legal_transition(PhaseKind from, PhaseKind to) noexcept {
+    using K = PhaseKind;
+    // Every phase can be aborted to Idle.
+    if (to == K::Idle) return true;
+    // Idle → Streaming: start a new turn.
+    if (from == K::Idle               && to == K::Streaming)          return true;
+    // Streaming → AwaitingPermission: model emitted tool_use, awaiting user.
+    if (from == K::Streaming          && to == K::AwaitingPermission) return true;
+    // AwaitingPermission → ExecutingTool: user approved.
+    if (from == K::AwaitingPermission && to == K::ExecutingTool)      return true;
+    // ExecutingTool → Streaming: tool done, resume the open stream.
+    if (from == K::ExecutingTool      && to == K::Streaming)          return true;
+    return false;
+}
+
+// ── Transition functions (one per legal edge) ───────────────────────
+// Each takes the source by value-move and returns the destination.
+// Adopting these incrementally at reducer sites means an illegal
+// transition (e.g. Idle → ExecutingTool) is a compile error — no
+// function with that signature exists.
+
+// Idle → Streaming: brand-new turn, fresh Active context.
+[[nodiscard]] inline Streaming start(Idle&&, Active a) noexcept {
+    return Streaming{std::move(a)};
+}
+
+// Streaming → AwaitingPermission: tool_use arrived, ask the user.
+// Ctx flows unchanged (cancel, retry, timestamps preserve).
+[[nodiscard]] inline AwaitingPermission land_perm(Streaming&& s) noexcept {
+    return AwaitingPermission{std::move(s.ctx)};
+}
+
+// AwaitingPermission → ExecutingTool: user approved.
+[[nodiscard]] inline ExecutingTool exec_tool(AwaitingPermission&& p) noexcept {
+    return ExecutingTool{std::move(p.ctx)};
+}
+
+// ExecutingTool → Streaming: tool finished, resume the open stream.
+[[nodiscard]] inline Streaming resume_stream(ExecutingTool&& e) noexcept {
+    return Streaming{std::move(e.ctx)};
+}
+
+// Streaming → Idle: natural finish (StreamFinished) or terminal error.
+[[nodiscard]] inline Idle finish(Streaming&&) noexcept { return Idle{}; }
+
+// AwaitingPermission → Idle: user rejected the tool prompt.
+[[nodiscard]] inline Idle reject(AwaitingPermission&&) noexcept { return Idle{}; }
+
+// ExecutingTool → Idle: tool failed terminally and no resumption is
+// possible (very rare — the reducer prefers reject → Streaming → Idle
+// so the model gets a tool_result with is_error=true). Provided for
+// completeness so the abort path has the right name.
+[[nodiscard]] inline Idle done_tool(ExecutingTool&&) noexcept { return Idle{}; }
+
+// abort — collapses any active phase back to Idle. Used by Esc /
+// CancelStream / terminal-error handlers that don't care which phase
+// they're aborting from.
+[[nodiscard]] inline Idle abort(Streaming&&)          noexcept { return Idle{}; }
+[[nodiscard]] inline Idle abort(AwaitingPermission&&) noexcept { return Idle{}; }
+[[nodiscard]] inline Idle abort(ExecutingTool&&)      noexcept { return Idle{}; }
+
+// ── Compile-time proofs of the transition graph ────────────────────
+namespace proofs {
+
+// Every transition function above has the right signature: source by
+// value-move (rvalue ref), destination by value. This is the contract
+// that makes the typestate enforcement work — without an rvalue source,
+// the old phase value sticks around and the typestate "erases" the
+// pre-transition state only by convention.
+static_assert(std::is_same_v<decltype(start(std::declval<Idle&&>(),
+                                            std::declval<Active>())),
+                             Streaming>);
+static_assert(std::is_same_v<decltype(land_perm(std::declval<Streaming&&>())),
+                             AwaitingPermission>);
+static_assert(std::is_same_v<decltype(exec_tool(std::declval<AwaitingPermission&&>())),
+                             ExecutingTool>);
+static_assert(std::is_same_v<decltype(resume_stream(std::declval<ExecutingTool&&>())),
+                             Streaming>);
+static_assert(std::is_same_v<decltype(finish(std::declval<Streaming&&>())),
+                             Idle>);
+static_assert(std::is_same_v<decltype(reject(std::declval<AwaitingPermission&&>())),
+                             Idle>);
+static_assert(std::is_same_v<decltype(done_tool(std::declval<ExecutingTool&&>())),
+                             Idle>);
+
+// Exhaustive sweep: for every (from, to) pair, the legality matrix
+// is_legal_transition() agrees with the existence of a transition
+// function. The matrix is the spec; the functions are the
+// implementation. Drift between them = bug.
+//
+// We can't directly ask "does a function exist from X to Y" via SFINAE
+// without naming each one, so the proof is a parallel re-statement of
+// the legal edges and a static_assert that it equals the matrix on
+// every cell. Adding a new phase requires updating BOTH this proof
+// and is_legal_transition, mirroring the spec::policy proof in
+// tool/policy.hpp.
+consteval bool transition_graph_matches_spec() {
+    using K = PhaseKind;
+    constexpr K kAll[] = {K::Idle, K::Streaming, K::AwaitingPermission, K::ExecutingTool};
+
+    // Hand-rolled spec: the same edges encoded in the transition
+    // functions above. Listed positively (legal) — every other cell
+    // is illegal except for the universal "X → Idle" abort edges.
+    auto spec = [](K f, K t) {
+        if (t == K::Idle) return true;
+        if (f == K::Idle               && t == K::Streaming)          return true;
+        if (f == K::Streaming          && t == K::AwaitingPermission) return true;
+        if (f == K::AwaitingPermission && t == K::ExecutingTool)      return true;
+        if (f == K::ExecutingTool      && t == K::Streaming)          return true;
+        return false;
+    };
+
+    for (auto f : kAll)
+        for (auto t : kAll)
+            if (is_legal_transition(f, t) != spec(f, t)) return false;
+    return true;
+}
+static_assert(transition_graph_matches_spec(),
+              "is_legal_transition disagrees with the transition-function "
+              "graph above — update both together when changing phases");
+
+// Pin the closed-set size so adding a phase requires updating every
+// cell-by-cell proof site below.
+static_assert(std::variant_size_v<Phase> == 4,
+              "Phase variant size changed — update PhaseKind, the "
+              "transition functions, and is_legal_transition together");
+
+// Named-edge spot checks: read better than the loop above and pin the
+// human-meaningful invariants in case the matrix ever loses its mind.
+static_assert( is_legal_transition(PhaseKind::Idle, PhaseKind::Streaming));
+static_assert(!is_legal_transition(PhaseKind::Idle, PhaseKind::ExecutingTool),
+              "Idle → ExecutingTool must skip through Streaming; the user "
+              "hasn't sent a turn yet");
+static_assert(!is_legal_transition(PhaseKind::Idle, PhaseKind::AwaitingPermission),
+              "Idle → AwaitingPermission is impossible — there's no tool "
+              "to authorise without a model turn first");
+static_assert( is_legal_transition(PhaseKind::Streaming, PhaseKind::AwaitingPermission));
+static_assert( is_legal_transition(PhaseKind::AwaitingPermission, PhaseKind::ExecutingTool));
+static_assert( is_legal_transition(PhaseKind::ExecutingTool, PhaseKind::Streaming));
+static_assert(!is_legal_transition(PhaseKind::ExecutingTool, PhaseKind::AwaitingPermission),
+              "ExecutingTool → AwaitingPermission is impossible — a tool "
+              "that needs a follow-up permission goes through Streaming first");
+static_assert( is_legal_transition(PhaseKind::Streaming,          PhaseKind::Idle));
+static_assert( is_legal_transition(PhaseKind::AwaitingPermission, PhaseKind::Idle));
+static_assert( is_legal_transition(PhaseKind::ExecutingTool,      PhaseKind::Idle));
+
+} // namespace proofs
+
+} // namespace phase
+
+struct StreamState {
+    Phase phase = phase::Idle{};
+    std::uint64_t retrieval_seq = 0;   // source of Active::awaiting_retrieval ids
+    std::uint64_t stream_seq    = 0;   // source of Active::stream_seq ids
+    std::chrono::steady_clock::time_point last_tick{};
+    // Wall-clock (steady) of the most recent request we sent to the model —
+    // stamped when a stream starts. Drives the idle cache-lapse compaction
+    // trigger (see should_compact_on_idle): the prompt cache that makes a
+    // deep prefix cheap only survives ~kCacheTtl of idle, so once we've been
+    // idle nearly that long AND the prefix is large, we compact NOW (while
+    // the summary is still a cheap cache hit) rather than let the next user
+    // message re-price the whole prefix at fresh input rate after the cache
+    // has lapsed. Zero until the first request of the session.
+    std::chrono::steady_clock::time_point last_wire_at{};
+    // When the composer last asked for a provider prewarm, and last probed
+    // whether the OAuth token needs a proactive refresh. Throttles, so
+    // key-repeat can't spam dials or the token endpoint. They lived in
+    // function-local statics inside update until the Elm cleanup: state the
+    // reducer reads and writes belongs to the Model, or replay and a second
+    // app instance in one process (tests) silently share it.
+    std::chrono::steady_clock::time_point last_prewarm_at{};
+    std::chrono::steady_clock::time_point last_refresh_probe_at{};
+    int tokens_in   = 0;
+    int tokens_out  = 0;
+    // Reasoning/thinking tokens the model spent on THIS turn's reply, as
+    // reported by the provider (OpenAI completion_tokens_details /
+    // output_tokens_details.reasoning_tokens). Already INCLUDED in
+    // tokens_out — kept separately only to surface the breakdown in the
+    // status bar. 0 when the wire doesn't report it (Anthropic, Ollama,
+    // non-reasoning models). Replaced (not accumulated) each turn like
+    // tokens_out; the wire value is the per-request total.
+    int reasoning_tokens = 0;
+    // Prompt-cache telemetry for the LAST completed pricing (per turn).
+    // cache_hit_ratio = cache_read / (input + cache_read + cache_creation)
+    // — 1.0 means the whole prefix was served from cache (cheap + fast
+    // TTFT), ~0 means the prefix was re-priced cold (10-20x TTFT for a
+    // large context). A LOW ratio on an interior turn of a session is a
+    // bug signal: something (tool-catalog reorder, MCP reload, prompt
+    // nondeterminism) mutated the cached prefix and torched the cache.
+    // Surfaced on the `perf` channel (XIBE_LOG=perf=debug); -1 = no data yet.
+    double cache_hit_ratio = -1.0;
+    int    cache_read_tokens     = 0;
+    int    cache_creation_tokens = 0;
+
+    // ── Cache verdict for the status bar ──
+    //
+    // A ratio alone lies both ways: a turn that adds a 60k tool output to a
+    // warm 20k prefix reads 25% and is perfectly healthy, and the first
+    // request of a thread reads ~0% and is EXPECTED to. So the verdict
+    // compares what was read against what the previous request left warm,
+    // and knows when cold is expected (new thread, compaction, model
+    // switch, an idle gap past the cache's lifetime).
+    enum class CacheVerdict : std::uint8_t {
+        None,        // nothing to say yet
+        Hit,         // read most of what the last request left warm
+        Warming,     // a cold start that was expected
+        Expired,     // cold because the idle gap outlived the cache
+        Miss,        // should have hit and did not: the prefix changed
+        Unreported,  // the provider never reports cache tokens
+    };
+    CacheVerdict cache_verdict = CacheVerdict::None;
+    // % of the warm prefix this request reused (of the whole prompt when
+    // nothing was warm yet). The status bar's one number for every verdict.
+    int  cache_reuse_pct     = 0;
+    int  cache_prev_prefix   = 0;      // prefix (input+read+write) last request
+    int  cache_priced        = 0;      // cacheable requests priced in this thread
+    bool cache_ever_reported = false;  // any read/write ever seen this thread
+    bool cache_cold_expected = true;   // next request may start cold, legitimately
+    // One verdict per REQUEST: Anthropic reports usage at message_start AND
+    // again at message_delta, and folding the second copy would compare the
+    // request with itself and call every cold start a hit. Armed by
+    // StreamStarted, spent by the first frame that carries a prefix.
+    bool cache_pending       = false;
+    std::string cache_model;           // model the warm prefix belongs to
+    // Idle before the request in flight, measured from the last usage frame
+    // of the previous one (its END) — not from when it was sent, or a long
+    // stream followed by an instant follow-up would read as idle.
+    std::chrono::seconds cache_gap{0};
+    std::chrono::steady_clock::time_point cache_last_at{};
+
+    // Below this a provider will not cache at all (Anthropic and OpenAI both
+    // start at 1024 tokens), so there is nothing to report.
+    static constexpr int kMinCacheablePrefix = 1024;
+    // The rolling message breakpoints keep the providers' default lifetime:
+    // Anthropic's 5 min, and OpenAI evicts in 5-10 min of quiet. (The system
+    // block's 1 h breakpoint survives longer, which is why an expired turn
+    // still reads a little.)
+    static constexpr std::chrono::seconds kPrefixCacheTtl{300};
+
+    // Fold one request's usage into the verdict. Pure state transition, so
+    // the whole decision table is unit-testable without a stream.
+    void note_cache_usage(int input, int read, int write,
+                          std::string_view model, bool reported = true) {
+        const int prefix = input + read + write;
+        if (prefix < kMinCacheablePrefix) {
+            // Too small to cache. Says nothing about the provider, and
+            // leaves no warm prefix behind for the next request to miss.
+            cache_verdict     = CacheVerdict::None;
+            cache_prev_prefix = 0;
+            cache_model       = std::string{model};
+            return;
+        }
+        // `reported`: the host sent a cache field at all (even 0). Without
+        // it, a provider that says "cached_tokens: 0" every turn — a real,
+        // persistent miss — would be indistinguishable from one that never
+        // reports, and read as n/a.
+        if (reported || read > 0 || write > 0) cache_ever_reported = true;
+        const bool model_changed = !cache_model.empty() && cache_model != model;
+        const bool expired = cache_gap >= kPrefixCacheTtl;
+        const bool cold_ok = cache_cold_expected || cache_prev_prefix == 0
+                          || model_changed;
+        // "Warm" is judged against what the LAST request left in the cache,
+        // not against this prompt: a turn that adds a 60k tool output to a
+        // warm 20k prefix reuses all of it and is perfectly healthy.
+        const bool reused_most =
+            cache_prev_prefix > 0 && read * 2 >= cache_prev_prefix;
+
+        if (!cache_ever_reported) {
+            // A provider may stay silent on the first request (OpenAI only
+            // reports reads, and there is nothing to read yet). Silence after
+            // a cacheable prefix that should have stayed warm means this host
+            // never says.
+            cache_verdict = (cold_ok || expired) ? CacheVerdict::None
+                                                 : CacheVerdict::Unreported;
+        } else if (reused_most || (read > 0 && read * 2 >= prefix)) {
+            cache_verdict = CacheVerdict::Hit;
+        } else if (cold_ok) {
+            cache_verdict = CacheVerdict::Warming;
+        } else if (expired) {
+            cache_verdict = CacheVerdict::Expired;
+        } else {
+            cache_verdict = CacheVerdict::Miss;
+        }
+        const int base = cache_prev_prefix > 0 ? cache_prev_prefix : prefix;
+        cache_reuse_pct = std::min(100, static_cast<int>(
+            static_cast<long long>(read) * 100 / base));
+        cache_prev_prefix   = prefix;
+        cache_model         = std::string{model};
+        cache_cold_expected = false;
+        ++cache_priced;
+    }
+
+    // Called whenever the current thread is swapped for another. Usage
+    // numbers belong to the thread that produced them; `prompt` is the new
+    // thread's last reported prompt (0 for a fresh one).
+    void reset_usage_for_thread(int prompt) noexcept {
+        tokens_in             = prompt;
+        tokens_out            = 0;
+        reasoning_tokens      = 0;
+        cache_hit_ratio       = -1.0;
+        cache_read_tokens     = 0;
+        cache_creation_tokens = 0;
+        // The warm prefix belongs to the thread that built it.
+        cache_verdict         = CacheVerdict::None;
+        cache_reuse_pct       = 0;
+        cache_prev_prefix     = 0;
+        cache_priced          = 0;
+        cache_ever_reported   = false;
+        cache_cold_expected   = true;
+        cache_pending         = false;
+        cache_model.clear();
+        cache_gap             = {};
+        cache_last_at         = {};
+    }
+    int context_max = 200000;
+    // Self-calibrating correction for the local byte-based token estimate.
+    //
+    // estimate_wire_tokens() is a crude bytes/3.5 guess used by the
+    // proactive auto-compaction trigger. On tool-heavy transcripts it
+    // OVERSHOOTS badly (JSON envelopes + tool output tokenize far denser
+    // than 3.5 bytes/token), which used to fire compaction with tens of
+    // thousands of tokens of headroom still free — the estimate said
+    // "183k" while the model reported the real prefix was only ~120k.
+    //
+    // After every real turn we know BOTH the ground-truth prefix size
+    // (`tokens_in` from StreamUsage) and what the estimator would have
+    // said for that same wire view. Their ratio (true / estimated) is a
+    // live correction factor: the trigger multiplies the raw estimate by
+    // it so the proactive check tracks the actual tokenizer instead of a
+    // fixed constant. Seeded at 1.0 (raw estimate) and EMA-smoothed each
+    // turn so a single anomalous turn can't swing it. Clamped to a sane
+    // band so a corrupt reading can't disable the safety trigger.
+    double est_calibration = 1.0;
+
+    // Where background auto-compaction fires on the current window, for the
+    // Settings value `at` (see domain/compact_at.hpp). 0 = never.
+    [[nodiscard]] int compaction_threshold(CompactAt at = CompactAt::Auto) const noexcept {
+        return compaction::threshold(context_max, at);
+    }
+
+    // ── Idle cache-lapse pre-compaction ──────────────────────────────────
+    // The one case where riding deep (95 %) WOULD spike the price: the
+    // prompt cache that makes a large live prefix cheap only survives a
+    // bounded idle window (Anthropic's extended TTL is 1 hour; OpenAI's
+    // prompt-cache reuse similarly decays). Ride to 950 k, walk away past
+    // the TTL, and your next message re-prices all 950 k at FULL input rate
+    // — exactly the "price went up" the user never wants.
+    //
+    // Fix: while idle, if the prefix is large enough that a cold re-price
+    // would hurt AND we're approaching the cache TTL, compact PRE-EMPTIVELY.
+    // The summary request runs now, while the prefix is STILL a warm cache
+    // hit (cheap), and the user returns to a small warm context instead of a
+    // huge cold one. Net: the expensive cold re-price never happens.
+    //
+    // Bounded so it never fires early during ACTIVE work (that path is the
+    // 95 % threshold): it needs both a genuinely large prefix
+    // (kIdleCompactMinTokens) and a near-TTL idle gap.
+    static constexpr int kIdleCompactMinTokens = 200000;
+    static constexpr std::chrono::seconds kCacheTtl{3600};       // 1 h
+    // Fire at 80 % of the TTL so the summary request completes and re-warms
+    // the (now small) prefix before the old cache would have lapsed.
+    static constexpr std::chrono::seconds kIdleCompactAfter{2880}; // 48 min
+
+    // Should we pre-emptively compact because we've gone idle long enough
+    // that the prefix cache is about to lapse and a cold re-price looms?
+    // `est_prefix_tokens` is the calibrated wire estimate of the current
+    // transcript. Returns false when idle-timing is unknown (no request yet)
+    // or the prefix is small (a cold re-price of < 200 k is not worth a
+    // summary round).
+    [[nodiscard]] bool should_compact_on_idle(
+        std::chrono::steady_clock::time_point now,
+        int est_prefix_tokens) const noexcept {
+        if (last_wire_at.time_since_epoch().count() == 0) return false;
+        if (est_prefix_tokens < kIdleCompactMinTokens) return false;
+        return (now - last_wire_at) >= kIdleCompactAfter;
+    }
+    // True while a compaction round is in flight: the request that
+    // includes the synthesised "summarise per spec" prompt has been
+    // dispatched and the assistant is streaming its summary into the
+    // off-transcript `compaction_buffer` below. StreamFinished's
+    // compaction branch reads this flag, lifts the summary out of the
+    // buffer, pushes a Thread::CompactionRecord describing the
+    // [0, compaction_target_index) prefix, and resets the flag.
+    // StreamError during compaction clears the flag and discards the
+    // buffer; `messages` is untouched in EITHER outcome. Invariant:
+    // only ever true when phase != Idle (the transition is paired
+    // with the launch of the compaction stream).
+    bool compacting = false;
+    // A hook answered continue:false. The agent run ends once the current
+    // tools settle, instead of sending their results for another turn.
+    // Cleared when the user sends the next message.
+    bool        hook_stop = false;
+    std::string hook_stop_reason;
+    // Smart Mode CASCADE feedback (session-scoped, not persisted). The
+    // complexity heuristic sets each turn's effort FLOOR upfront; this signed
+    // bias, in effort-steps, is the loop's correction on top of it — the
+    // cascade the routing research prefers over pure upfront routing. It's
+    // adjusted at finalize_turn from the orchestrator's ACTUAL behaviour:
+    // heavy delegation on a turn the heuristic under-rated bumps it up; a
+    // trivial no-delegation reply on an over-rated turn nudges it down. It
+    // DECAYS toward 0 each turn so a single anomaly never sticks. Clamped to
+    // [-2, +2] (symmetric: sustained clean turns can relax effort as far as
+    // sustained hard turns raise it). Read by build_smart_routing_card /
+    // launch_stream.
+    int smart_effort_bias = 0;
+    // The complexity the classifier assigned to the IN-FLIGHT turn, stashed at
+    // launch so finalize_turn can compare it against what the model actually
+    // did (delegation count) and update smart_effort_bias.
+    smart::Complexity smart_turn_complexity = smart::Complexity::Standard;
+    // The model + role the IN-FLIGHT turn was actually dispatched on. Written
+    // by launch_stream once the role is resolved, read when the assistant
+    // message settles so the turn header can name its true author (see
+    // Message::served_model).
+    //
+    // The MODEL is set for every live turn, routed or not: with Smart Mode
+    // off it is simply the selection, which is still the fact about THIS
+    // turn. (It used to be left empty, so a plain session stamped nothing
+    // and switching models retroactively relabelled the transcript — #120.)
+    // The ROLE stays empty unless Smart Mode actually routed the turn.
+    // Both are cleared when the turn settles, so the status badge falls back
+    // to the live selection while idle.
+    ModelId                         smart_turn_model;
+    std::optional<smart::ModelRole> smart_turn_role;
+    // The effort label ("off", "high"...) this turn is sent with.
+    std::string                     smart_turn_effort;
+    // Which summary shape the in-flight compaction is producing. Set at
+    // CompactContext / fork kickoff, read by the wire builder to choose the
+    // summarisation prompt. Defaults to Recoverable (the original behaviour).
+    CompactionStyle compaction_style = CompactionStyle::Recoverable;
+    // Snapshot of `messages.size()` taken at CompactContext kickoff.
+    // The compaction-finalize handler stamps this onto the new
+    // Thread::CompactionRecord as `up_to_index` so wire payloads for
+    // future requests know exactly which prefix the summary replaces.
+    // Reset to 0 on completion (success OR error).
+    //
+    // This used to be called `compact_pre_synth_count` back when the
+    // synthetic summarisation prompt + assistant placeholder were
+    // appended to `messages` and the finalizer needed to recover the
+    // pre-synth slice. Compaction no longer touches `messages`, so the
+    // field's only remaining role is to remember the boundary; the
+    // name now reflects that.
+    std::size_t compaction_target_index = 0;
+    // Off-transcript sink for the compaction stream's text deltas.
+    // Stream handlers redirect `StreamTextDelta` into this buffer
+    // instead of `messages.back().pending_stream` whenever
+    // `compacting` is true, so the summarisation reply never
+    // contaminates the user-visible transcript. Drained + cleared
+    // at StreamFinished (on success: parsed into the new
+    // CompactionRecord) or StreamError (on failure: discarded).
+    std::string compaction_buffer;
+    // Adaptive shrink ceiling for the compaction slice, in TOKENS. 0 = use
+    // the default (min(65% of context_max, kCompactionSliceCap)). When a
+    // compaction request comes back "prompt is too long: X > Y", the
+    // StreamError handler sets this BELOW Y and retries — so a fork or
+    // /compact of a transcript far larger than the window keeps trimming
+    // (247k → fits) instead of failing. Reset to 0 when compaction ends.
+    int compaction_ceiling = 0;
+    // Rapid-refill breaker. When auto-compaction fires within
+    // `kRapidRefillTurns` assistant turns of the previous one,
+    // `recent_compacts` increments; on a quieter cycle it resets.
+    // Crossing `kRapidRefillCount` flips `autocompact_disabled` so
+    // we stop thrashing — the user sees a status toast suggesting
+    // they reduce a too-large tool output. Mirrors Claude Code's
+    // `LC7=3 / qP8=3 / VC7=3` triple (binary near offset 112623088).
+    int recent_compacts = 0;
+    int turns_since_last_compact = 1000000;   // effectively ∞ at startup
+    bool autocompact_disabled = false;
+    // context_max before a cross-provider switch, until the new catalog
+    // lands (ModelsLoaded) and says what the window really is; then, if it
+    // shrank under the live thread, compaction runs at once. 0 = none pending.
+    int window_before_switch = 0;
+    // True between `init()` kicking off the background OAuth refresh
+    // and `TokenRefreshed` landing. While set, `submit_message` queues
+    // the user's text into `composer.queued` instead of dispatching a
+    // stream — Deps still holds the pre-refresh (expired) auth header,
+    // and a request fired now would 401. The TokenRefreshed handler
+    // clears the flag and drains the queue once new creds are live.
+    bool oauth_refresh_in_flight = false;
+    // True while the background thread-history load kicked off from
+    // `init()` is still running. The thread picker view consults this
+    // to render a "loading…" placeholder instead of an empty list.
+    // Cleared by the `ThreadsLoaded` handler.
+    bool threads_loading = false;
+    // The Codex / Claude Code session scan is running.
+    bool foreign_loading = false;
+    // A background batch filling old threads' picker summaries is running.
+    bool summaries_filling = false;
+    // A title request for this thread is out (see generate_thread_title).
+    ThreadId titling;
+    // True while a background single-thread JSON load is in flight
+    // (kicked off by `ThreadListSelect`). The status bar shows a
+    // "loading thread…" chip; the previous thread stays visible
+    // until `ThreadLoaded` lands and swaps `m.d.current`. Suppresses
+    // additional ThreadListSelect dispatches so a mashed Enter can't
+    // queue multiple loads behind each other.
+    bool thread_loading = false;
+    // Which thread the in-flight load is for. Cleared when something else
+    // replaces the transcript first (^N), so the late result is dropped.
+    ThreadId loading_thread;
+    // True while a background model-list fetch is in flight (kicked off
+    // by init(), OpenModels, a provider switch, or a login). The
+    // model picker view consults this to render "Loading models…" vs.
+    // "No models available" — without it, a fetch that throws or
+    // returns an empty list would leave the picker stuck on the
+    // spinner forever (the available_models list stays empty). ALWAYS
+    // cleared by the `ModelsLoaded` handler, which fetch_models()
+    // dispatches on BOTH success and failure.
+    bool models_loading = false;
+    // Why the active provider's last model fetch failed, or empty. Kept
+    // here because the fetch can land before the picker has built its
+    // per-provider catalogs.
+    std::string models_error;
+
+    // ── Self-update signal ──────────────────────────────────
+    // Filled by UpdateCheckDone (background release check). Non-empty
+    // update_latest ⇒ the status bar shows an unobtrusive "⬆ vX.Y.Z" chip
+    // and the palette surfaces "Update xibe". update_in_flight gates
+    // double-launch from the palette while a download runs.
+    std::string update_latest;    // "" = up to date / not checked
+    std::string update_url;       // release page for the toast
+    bool        update_in_flight = false;
+    // Set once a self-update has been WRITTEN TO DISK. The running process
+    // is still the old image — classic Unix: the new binary is at the same
+    // path, this process keeps the inode it started with — so the user must
+    // restart to get it.
+    //
+    // That used to be said once, in the status line, which a long-running
+    // session scrolls past in seconds. Then the "⬆ vX.Y.Z" chip cleared
+    // too, so the only evidence an update had happened at all was a message
+    // that had already gone. People kept running the old binary for days
+    // and reported bugs that were already fixed.
+    //
+    // Keeping the version here lets the status bar show a persistent
+    // "↺ restart for vX.Y.Z" chip instead: the signal survives until the
+    // thing it is asking for actually happens.
+    std::string update_pending_restart;   // "" = nothing staged
+    // When the last release check ran. Zero = the startup check owns the
+    // first interval. Drives the hourly re-poll in the Tick reducer, so a
+    // long-lived session notices a release without being restarted.
+    std::chrono::steady_clock::time_point last_update_poll{};
+
+    std::string status;
+    // Optional expiry for `status`. When set, the status bar hides the
+    // banner once now() passes this point and the reducer treats the
+    // field as empty. Used for toast-style transient messages
+    // (retrying, cancelled, checkpoint-restore-not-implemented, …) so
+    // they don't linger forever. A default-constructed time_point
+    // (epoch=0) means "no expiry" — the status stays until something
+    // else writes over it. Lives on StreamState (not phase::Active)
+    // because terminal-error and cancellation handlers set it WHILE
+    // transitioning to Idle, so the toast must outlive the ctx.
+    std::chrono::steady_clock::time_point status_until{};
+
+    // What a STICKY in-progress status ("compacting context…", "refreshing
+    // OAuth token…") is waiting on. Such a line has no expiry, so the only
+    // thing that ever cleared it was the one handler that finished the work —
+    // and any path that finished it differently (a refresh that turned out
+    // not to be due, a compaction torn down by an error) left it on screen
+    // for the rest of the session: the retry banner's bug in another shirt.
+    //
+    // Set with hold_status(); the line then stands exactly as long as its
+    // flag does. Bound to the TEXT it was set with, so any later write to
+    // `status` releases the hold without having to know it exists.
+    enum class StatusHold : std::uint8_t {
+        None, Compacting, AuthRefresh, Rewind, Retrieval, SelfUpdate,
+    };
+    StatusHold  status_hold = StatusHold::None;
+    std::string status_hold_text;
+
+    void hold_status(std::string text, StatusHold h) {
+        status           = std::move(text);
+        status_until     = {};
+        status_hold      = h;
+        status_hold_text = status;
+    }
+
+    // True once the work a held status describes is over.
+    [[nodiscard]] bool status_hold_released() const noexcept {
+        if (status_hold == StatusHold::None || status != status_hold_text)
+            return false;
+        switch (status_hold) {
+            case StatusHold::None:        return false;
+            case StatusHold::Compacting:  return !compacting;
+            case StatusHold::AuthRefresh: return !oauth_refresh_in_flight;
+            case StatusHold::Rewind:      return !thread_loading;
+            case StatusHold::SelfUpdate:  return !update_in_flight;
+            case StatusHold::Retrieval: {
+                const auto* a = active_ctx(phase);
+                return !a || a->awaiting_retrieval == 0;
+            }
+        }
+        return false;
+    }
+
+    // True iff `status` is set, inside its TTL (or has none), and — for a
+    // held status — the work it describes is still going.
+    [[nodiscard]] bool status_active(std::chrono::steady_clock::time_point now) const noexcept {
+        if (status.empty()) return false;
+        if (status_hold_released()) return false;
+        if (status_until.time_since_epoch().count() == 0) return true;
+        return now < status_until;
+    }
+    maya::Spinner<maya::SpinnerStyle::Dots> spinner{};
+
+    // Sparkline ring buffer for the status-bar trend glyphs. NOT
+    // reset between sub-turns or across the active→Idle boundary —
+    // a user-visible trace of generation rate over the whole session.
+    // 16 samples × 500 ms cadence ≈ 8 s of history: the small fixed-
+    // width status-bar sparkline (a compact trend glimpse, not a wide
+    // graph) shows the newest suffix it can fit.
+    static constexpr std::size_t kRateSamples = 16;
+    std::array<float, kRateSamples> rate_history{};
+    std::size_t rate_history_pos = 0;
+    bool rate_history_full = false;
+
+    // Spring-smoothed version of the BIG displayed tok/s readout. The raw
+    // instantaneous rate (live_delta_bytes/4 ÷ elapsed) is recomputed every
+    // frame and jitters hard — the number visibly flickers. The Tick reducer
+    // retargets this Motion at the raw value; the VIEW reads .get(), which
+    // self-ticks against the shared frame clock and re-requests frames while
+    // gliding — no hand-fed dt, and the glide advances at render cadence
+    // (where smoothing belongs), not at the coarser Tick cadence.
+    maya::anim::Motion<double> disp_rate =
+        maya::anim::Motion<double>::spring(0.0, maya::anim::spring_presets::gentle);
+
+    // ── Phase predicates ─────────────────────────────────────────────
+    [[nodiscard]] bool is_idle()                const noexcept { return std::holds_alternative<phase::Idle>(phase); }
+    [[nodiscard]] bool is_streaming()           const noexcept { return std::holds_alternative<phase::Streaming>(phase); }
+    [[nodiscard]] bool is_awaiting_permission() const noexcept { return std::holds_alternative<phase::AwaitingPermission>(phase); }
+    [[nodiscard]] bool is_executing_tool()      const noexcept { return std::holds_alternative<phase::ExecutingTool>(phase); }
+
+    // Derived: "is anything actively in flight?" — true whenever the
+    // session is in any non-Idle phase. Used to be a parallel `bool
+    // active` field that callers had to keep in lock-step with phase;
+    // deriving it eliminates the invariant ("active iff phase != Idle")
+    // that the type system couldn't enforce.
+    [[nodiscard]] bool active() const noexcept { return !is_idle(); }
+
+    // Retry-state predicates — read through active_ctx() so they're
+    // safe to call from Idle (return values are equivalent to "no
+    // retry pending," which is what callers expect from Idle anyway:
+    // the watchdog gate `if (in_fresh()) check_for_stall()` correctly
+    // skips when there's no stream to stall).
+    [[nodiscard]] bool in_fresh() const noexcept {
+        auto* c = active_ctx(phase);
+        return !c || std::holds_alternative<retry::Fresh>(c->retry);
+    }
+    [[nodiscard]] bool in_stall_fired() const noexcept {
+        auto* c = active_ctx(phase);
+        return c && std::holds_alternative<retry::StallFired>(c->retry);
+    }
+    [[nodiscard]] bool in_scheduled() const noexcept {
+        auto* c = active_ctx(phase);
+        return c && std::holds_alternative<retry::Scheduled>(c->retry);
+    }
+};
+
+} // namespace xibe

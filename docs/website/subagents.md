@@ -30,7 +30,7 @@ Fan out. Because each subagent is isolated, the model can launch several in para
 
 ## Custom agent types
 
-Drop a Markdown file in `.agentty/agents/` (project) or `~/.agentty/agents/` (all projects). The **body is the role's system prompt**; optional frontmatter configures its sandbox:
+Drop a Markdown file in `.xibe/agents/` (project) or `~/.xibe/agents/` (all projects). The **body is the role's system prompt**; optional frontmatter configures its sandbox:
 
 ```markdown
 ---
@@ -54,10 +54,10 @@ issue with the file and line and a safer rewrite.
 | `effort` | `off`, `low`, `medium`, `high`, `xhigh` or `max`; omitted means as hard as your turn |
 | *(body)* | the role prompt the subagent runs under |
 
-The file name (without `.md`) is the type name you pass as `agent_type`. Search roots, project first: `.agentty/agents`, `.agents/agents`, `.claude/agents`, then the same three under your home directory. **Built-ins always win** — a `general.md` can't silently replace the built-in `general`. Files are picked up live (no restart); up to 32 custom agents, 32 KiB each.
+The file name (without `.md`) is the type name you pass as `agent_type`. Search roots, project first: `.xibe/agents`, `.agents/agents`, `.claude/agents`, then the same three under your home directory. **Built-ins always win** — a `general.md` can't silently replace the built-in `general`. Files are picked up live (no restart); up to 32 custom agents, 32 KiB each.
 
 :::note
-A persona defined in a **project** `.agentty/agents/` can ride in on a cloned repo, and its role prompt steers a subagent that wields real (sandboxed) tools. That's a lower risk than a plugin — an agent names no command, its tools stay gated, and it runs only when invoked — so it isn't blocked, just **surfaced**: the task card tags a project-defined agent as `project agent` so an injected persona is never invisible. Built-in and your own `~/.agentty` agents show no tag. See [Plugin Trust](/docs/plugin-trust#a-related-case-project-defined-agents).
+A persona defined in a **project** `.xibe/agents/` can ride in on a cloned repo, and its role prompt steers a subagent that wields real (sandboxed) tools. That's a lower risk than a plugin — an agent names no command, its tools stay gated, and it runs only when invoked — so it isn't blocked, just **surfaced**: the task card tags a project-defined agent as `project agent` so an injected persona is never invisible. Built-in and your own `~/.xibe` agents show no tag. See [Plugin Trust](/docs/plugin-trust#a-related-case-project-defined-agents).
 :::
 
 A project agent's `model` and `effort` apply only once you have approved that file, so a cloned repo can't pick an expensive model for you.
@@ -78,7 +78,7 @@ A project agent's `model` and `effort` apply only once you have approved that fi
 
 - **Isolated & autonomous.** It never sees the parent conversation and can't ask it questions — it works from the task prompt alone, makes a reasonable assumption on ambiguity (and notes it), then stops and writes a tight, evidence-cited report. The report is the *only* thing the parent receives.
 - **Reports start with the outcome.** Every report opens with `outcome: complete` or `outcome: partial (turn limit | time limit | …)`, a `session_id`, and the model it ran on.
-- **Resumable.** Passing that `session_id` back to `task` continues the same subagent with everything it already read and did, so a partial run is finished with a short "what remains" message instead of starting over. Sessions last for the agentty process; a follow-up keeps the model the session started with.
+- **Resumable.** Passing that `session_id` back to `task` continues the same subagent with everything it already read and did, so a partial run is finished with a short "what remains" message instead of starting over. Sessions last for the xibe process; a follow-up keeps the model the session started with.
 - **Bounded, per role.** A turn budget sized to the work: **64 turns** for read-only roles (explorer, reviewer), **80** for write roles (coder, tester, general), and 30 minutes of wall-clock time. These are ceilings, not quotas — an agent that finishes in five turns costs five. Tool results are kept at the same size the main conversation gets; cost is held down by the prompt cache, not by hiding output from the agent.
 - **Thinks like your turn.** A subagent without a configured effort reasons as hard as the turn that started it.
 - **Prompt-cached.** The heavy shared prefix (system prompt + tool schemas + accumulated results) is cached across the subagent's turns, so a long investigation doesn't re-pay for its prefix every turn.
@@ -86,7 +86,7 @@ A project agent's `model` and `effort` apply only once you have approved that fi
 - **Same prompt rules as the main turn.** On a model you run yourself (a local or LAN server), a subagent gets the short local-model prompt the main turn uses, with its "do the work with tools, don't refuse a big task" rules. See [Providers › The prompt local models get](/docs/providers#the-prompt-local-models-get).
 - **Rate limits.** A short rate limit is retried up to 3 times, waiting what the provider asks for (at most 30 s). If the provider says to wait more than 15 minutes, that's a quota, and the subagent stops and reports it instead of waiting.
 
-`agentty run` is this same loop with your prompt as the task, so everything here applies to it too. See [agentty run](/docs/cli#agentty-run).
+`xibe run` is this same loop with your prompt as the task, so everything here applies to it too. See [xibe run](/docs/cli#xibe-run).
 
 ## Which model a subagent runs on
 
@@ -98,7 +98,7 @@ The first of these that applies wins (the same order Claude Code and Zed use):
 4. Settings → Subagents → **every subagent**;
 5. the automatic choice: read-only roles (`explorer`, `reviewer`) run **one tier below** your model, write roles keep your model. With [Smart Mode](/docs/smart-mode) subagent routing on, each role uses your pinned role slots instead (explorer → Utility, reviewer → Strategic, coder/tester/general → Implementation).
 
-A model that isn't available on your provider is an error that names the ones that are; agentty never quietly swaps in another.
+A model that isn't available on your provider is an error that names the ones that are; xibe never quietly swaps in another.
 
 ## Related
 

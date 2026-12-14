@@ -16,9 +16,9 @@
 #include <thread>
 #include <vector>
 
-#include "agentty/provider/error_class.hpp"
-#include "agentty/provider/openai/provider.hpp"
-#include "agentty/provider/openai/transport.hpp"
+#include "xibe/provider/error_class.hpp"
+#include "xibe/provider/openai/provider.hpp"
+#include "xibe/provider/openai/transport.hpp"
 
 #if MAYA_OS_WINDOWS
 #  include <winsock2.h>
@@ -31,8 +31,8 @@
 #  include <unistd.h>
 #endif
 
-using namespace agentty;
-namespace oai = agentty::provider::openai;
+using namespace xibe;
+namespace oai = xibe::provider::openai;
 
 namespace {
 
@@ -321,7 +321,7 @@ TEST_CASE("session header: a host still refusing the learned header is not resen
     forget_session_header(host);
 }
 
-TEST_CASE("session header: what a server can make agentty learn is narrow") {
+TEST_CASE("session header: what a server can make xibe learn is narrow") {
     using provider::parse_required_session_header;
     CHECK(parse_required_session_header(
               "Request is missing x-opencode-session and cannot be routed efficiently.", 400)
@@ -343,7 +343,7 @@ TEST_CASE("session header: what a server can make agentty learn is narrow") {
 }
 
 TEST_CASE("session header: a hosted vendor gets an opaque per-vendor id, your own host the thread id") {
-    namespace oai2 = agentty::provider::openai;
+    namespace oai2 = xibe::provider::openai;
     const auto a = oai2::session_header_value("thread-1", "opencode.ai", "opencode-go");
     const auto b = oai2::session_header_value("thread-1", "openrouter.ai", "openrouter");
     CHECK(a.size() == 32);
@@ -356,7 +356,7 @@ TEST_CASE("session header: a hosted vendor gets an opaque per-vendor id, your ow
 }
 
 TEST_CASE("session header: OpenCode Go's row sends x-opencode-session from the first request") {
-    namespace oai2 = agentty::provider::openai;
+    namespace oai2 = xibe::provider::openai;
     const auto ep = oai2::Endpoint::from_spec("opencode-go");
     CHECK(ep.host == "opencode.ai");
     CHECK(ep.path == "/inference/go/v1/chat/completions");

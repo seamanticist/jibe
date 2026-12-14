@@ -1,13 +1,13 @@
 #!/bin/sh
-# run_cli_test.sh: `agentty run` against the fake OpenAI server.
+# run_cli_test.sh: `xibe run` against the fake OpenAI server.
 # Checks what a script relies on: clean stdout, exit codes, --json, -o,
 # --max-turns, --timeout, and that Ctrl-C / SIGTERM stop the run and its
 # tool processes.
-#   usage: run_cli_test.sh <agentty>
+#   usage: run_cli_test.sh <xibe>
 set -u
 A="$1"
 HERE=$(cd "$(dirname "$0")" && pwd)
-S=$(mktemp -d "${TMPDIR:-/tmp}/agentty_run_XXXXXX")
+S=$(mktemp -d "${TMPDIR:-/tmp}/xibe_run_XXXXXX")
 FAKE_TOOL_RESULT="$S/tool_result" python3 "$HERE/acp/fake_openai_server.py" 0 > "$S/port" 2>/dev/null </dev/null &
 SRV=$!
 trap 'kill $SRV 2>/dev/null; rm -rf "$S"' EXIT INT TERM
@@ -17,10 +17,10 @@ trap 'kill $SRV 2>/dev/null; rm -rf "$S"' EXIT INT TERM
 for _ in $(seq 1 150); do [ -s "$S/port" ] && break; sleep 0.2; done
 if [ ! -s "$S/port" ]; then echo "FAIL fake server did not start"; exit 1; fi
 
-export AGENTTY_HOME="$S/home" AGENTTY_NO_PREWARM=1
-mkdir -p "$AGENTTY_HOME" "$S/ws/.git"
-printf '{"provider":"127.0.0.1:%s","model_id":"o4-mini"}\n' "$(cat "$S/port")" > "$AGENTTY_HOME/settings.json"
-unset ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN OPENAI_API_KEY AGENTTY_THREADS_DIR AGENTTY_EVENTS
+export XIBE_HOME="$S/home" XIBE_NO_PREWARM=1
+mkdir -p "$XIBE_HOME" "$S/ws/.git"
+printf '{"provider":"127.0.0.1:%s","model_id":"o4-mini"}\n' "$(cat "$S/port")" > "$XIBE_HOME/settings.json"
+unset ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN OPENAI_API_KEY XIBE_THREADS_DIR XIBE_EVENTS
 cd "$S/ws" || exit 1
 
 fails=0
@@ -66,15 +66,15 @@ grep -q "Activity:" "$S/err" && fail "provider error: no internal activity dump"
 # a small context window filling up says so (#85): exit 5, sizes on stderr
 SMALL="$S/home_small"; mkdir -p "$SMALL"
 printf '{"provider":"127.0.0.1:%s","model_id":"small-ctx"}\n' "$(cat "$S/port")" > "$SMALL/settings.json"
-AGENTTY_HOME="$SMALL" "$A" run "CTXLEN go" >/dev/null 2>"$S/err"; rc=$?
+XIBE_HOME="$SMALL" "$A" run "CTXLEN go" >/dev/null 2>"$S/err"; rc=$?
 check "context cut: exit 5" "$rc" 5
 grep -q "context_full: context window full (25000 tokens, last prompt 24500)" "$S/err" \
     && pass "context cut: says window and prompt size" || fail "context cut: says why ($(cat "$S/err"))"
-AGENTTY_HOME="$SMALL" "$A" run "CTX400 go" >/dev/null 2>"$S/err"; rc=$?
+XIBE_HOME="$SMALL" "$A" run "CTX400 go" >/dev/null 2>"$S/err"; rc=$?
 check "context 400: exit 5" "$rc" 5
 grep -q "context_full: .*exceeds the available context size" "$S/err" \
     && pass "context 400: says why" || fail "context 400: says why ($(cat "$S/err"))"
-out=$(AGENTTY_HOME="$SMALL" "$A" run --json "CTXLEN go" 2>/dev/null)
+out=$(XIBE_HOME="$SMALL" "$A" run --json "CTXLEN go" 2>/dev/null)
 check "context: json window" "$(j 'd["usage"]["context_window"]')" 25000
 
 # --max-turns stops a run that never finishes: exit 1, status turn_limit
@@ -150,7 +150,7 @@ fi
 # A command the sandbox blocks: the model gets the [sandbox] note, so it
 # doesn't blame the machine (#125). A host that can't sandbox exits 2.
 rm -f "$S/tool_result"
-"$A" run --sandbox on 'CALL shell {"command":"touch /usr/agentty_denied_probe"}' >/dev/null 2>&1; rc=$?
+"$A" run --sandbox on 'CALL shell {"command":"touch /usr/xibe_denied_probe"}' >/dev/null 2>&1; rc=$?
 if [ "$rc" -eq 2 ]; then
     pass "sandbox note: skipped (no sandbox on this host)"
 elif grep -q '\[sandbox\]' "$S/tool_result" 2>/dev/null \
@@ -162,7 +162,7 @@ fi
 
 # A fork reopened in a new process can still read its parent's transcript,
 # which lives outside the workspace (#83). Other files there stay closed.
-TD="$AGENTTY_HOME/threads"; mkdir -p "$TD"
+TD="$XIBE_HOME/threads"; mkdir -p "$TD"
 printf '# Transcript: parent\nPARENT_MARKER\n' > "$TD/bbbbbbbbbbbbbbbb.transcript.md"
 printf 'secret\n' > "$TD/cccccccccccccccc.transcript.md"
 python3 - "$TD" <<'EOF'
@@ -191,7 +191,7 @@ sig_case() {
     python3 - "$A" "$1" "$2" <<'EOF'
 import json, os, signal, subprocess, sys, time
 a, name, want = sys.argv[1], sys.argv[2], int(sys.argv[3])
-marker = "agentty_run_sig_%d" % os.getpid()
+marker = "xibe_run_sig_%d" % os.getpid()
 # The marker is an argument so pgrep -f finds it. Not `exec -a` (bash only)
 # and not a symlink to sleep (rust coreutils on ubuntu 26.04 picks the tool
 # from argv[0], so it exited at once and the run ended before the signal).
@@ -221,4 +221,4 @@ sig_case SIGTERM 143 || fails=$((fails+1))
 
 echo
 if [ "$fails" -ne 0 ]; then echo "$fails failure(s)"; exit 1; fi
-echo "agentty run: all checks passed"
+echo "xibe run: all checks passed"

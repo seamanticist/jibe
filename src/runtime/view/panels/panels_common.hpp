@@ -1,5 +1,5 @@
 #pragma once
-// agentty::ui::panel_detail — shared building blocks for the overlay pickers.
+// xibe::ui::panel_detail — shared building blocks for the overlay pickers.
 //
 // pickers.cpp was one 2000-line translation unit holding every picker view
 // AND their shared helpers in an anonymous namespace. Splitting the views
@@ -18,22 +18,22 @@
 #include <utility>
 #include <vector>
 
-#include <maya/widget/agentty/panel.hpp>
+#include <maya/widget/xibe/panel.hpp>
 #include <maya/platform/io.hpp>
 
-#include "agentty/runtime/model.hpp"
-#include "agentty/domain/ui_live.hpp"   // panel_rows(): density drives panel height
-#include "agentty/domain/catalog.hpp"   // resolved_caps, efforts, caps_provider_scope
-#include "agentty/runtime/view/helpers.hpp"
-#include "agentty/runtime/view/palette.hpp"
-#include "agentty/provider/registry.hpp"    // wire_streams_reasoning_text
-#include "agentty/provider/selection.hpp"
-#include "agentty/runtime/view/look.hpp"
-#include "agentty/util/parse_num.hpp"   // env_num: LINES / COLUMNS outside a view
+#include "xibe/runtime/model.hpp"
+#include "xibe/domain/ui_live.hpp"   // panel_rows(): density drives panel height
+#include "xibe/domain/catalog.hpp"   // resolved_caps, efforts, caps_provider_scope
+#include "xibe/runtime/view/helpers.hpp"
+#include "xibe/runtime/view/palette.hpp"
+#include "xibe/provider/registry.hpp"    // wire_streams_reasoning_text
+#include "xibe/provider/selection.hpp"
+#include "xibe/runtime/view/look.hpp"
+#include "xibe/util/parse_num.hpp"   // env_num: LINES / COLUMNS outside a view
 
-namespace agentty::ui {
+namespace xibe::ui {
 // maya's widget, style and data types, by name -- never `using namespace
-// maya`, which brings the drawing DSL with it (tests/lint/no_ui_in_agentty.py).
+// maya`, which brings the drawing DSL with it (tests/lint/no_ui_in_xibe.py).
 using maya::Panel;
 using maya::Element;
 using maya::Style;
@@ -45,9 +45,9 @@ using maya::ScrollState;
 using maya::Line;
 using maya::Span;
 using maya::string_width;
-}  // namespace agentty::ui
+}  // namespace xibe::ui
 
-namespace agentty::ui::panel_detail {
+namespace xibe::ui::panel_detail {
 
 using maya::Panel;
 using maya::Element;
@@ -138,7 +138,7 @@ inline constexpr int kPickerChromeRows = 7;
 [[nodiscard]] inline int panel_terminal_rows() {
     if (maya::have_render_context()) return maya::available_height();
     // launch-env: only outside a view (a test calling a panel builder)
-    if (const auto n = ::agentty::util::env_num<int>("LINES"); n && *n > 0) return *n;
+    if (const auto n = ::xibe::util::env_num<int>("LINES"); n && *n > 0) return *n;
     return 40;
 }
 
@@ -161,14 +161,14 @@ inline constexpr int kPickerChromeRows = 7;
     // setting on a 20-row terminal still yields what the terminal has, so
     // the pref can never push a panel off-screen. Floor of 4 list rows
     // keeps the picker usable on a tiny term (it scrolls).
-    return std::clamp(avail, 4, agentty::ui_prefs::panel_rows());
+    return std::clamp(avail, 4, xibe::ui_prefs::panel_rows());
 }
 
 // Terminal WIDTH, resolved the same way panel_terminal_rows() resolves height.
 [[nodiscard]] inline int panel_terminal_cols() {
     if (maya::have_render_context()) return maya::available_width();
     // launch-env: only outside a view (a test calling a panel builder)
-    if (const auto n = ::agentty::util::env_num<int>("COLUMNS"); n && *n > 0) return *n;
+    if (const auto n = ::xibe::util::env_num<int>("COLUMNS"); n && *n > 0) return *n;
     return 80;
 }
 
@@ -294,4 +294,4 @@ reasoning_effort_footer(const Model& m, std::string_view model_id,
     return out;
 }
 
-}  // namespace agentty::ui::panel_detail
+}  // namespace xibe::ui::panel_detail

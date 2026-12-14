@@ -2,7 +2,7 @@
 //
 // These are the dev-workflow guarantees from docs/website/logging.md
 // ("For developers: the always-on capture workflow"):
-//   • every process run writes a grep-able "=== agentty session:" banner
+//   • every process run writes a grep-able "=== xibe session:" banner
 //   • signal_mark() stamps a MARK + flight-recorder block, async-signal-safe
 //   • both write through the same O_APPEND fd as normal events (so they
 //     interleave correctly and count toward mid-run rotation)
@@ -11,9 +11,9 @@
 #include <string>
 
 #include "agtest.hpp"
-#include "agentty/util/logx.hpp"
+#include "xibe/util/logx.hpp"
 
-using namespace agentty;
+using namespace xibe;
 
 namespace {
 
@@ -27,8 +27,8 @@ std::string whole_log() {
 
 void require_logging() {
     REQUIRE_MESSAGE(!logx::log_file().empty(),
-                    "AGENTTY_LOG/_FILE must be set for this binary "
-                    "(ctest sets them; see cmake/AgenttyTests.cmake)");
+                    "XIBE_LOG/_FILE must be set for this binary "
+                    "(ctest sets them; see cmake/XibeTests.cmake)");
 }
 
 } // namespace
@@ -37,7 +37,7 @@ TEST_CASE("logx: session_banner writes a grep-able run separator") {
     require_logging();
     logx::session_banner("9.9.9-test debug pid=42 cwd=/tmp/x");
     const auto all = whole_log();
-    CHECK(all.find("=== agentty session: 9.9.9-test debug pid=42 cwd=/tmp/x ===")
+    CHECK(all.find("=== xibe session: 9.9.9-test debug pid=42 cwd=/tmp/x ===")
           != std::string::npos);
 }
 

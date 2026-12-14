@@ -1,15 +1,15 @@
-#include "agentty/runtime/view/status_bar/status_bar.hpp"
+#include "xibe/runtime/view/status_bar/status_bar.hpp"
 
-#include "agentty/runtime/view/status_bar/context_gauge.hpp"
-#include "agentty/runtime/view/status_bar/cache_gauge.hpp"
-#include "agentty/runtime/view/helpers.hpp"
-#include "agentty/runtime/view/status_bar/phase_chip.hpp"
-#include "agentty/runtime/view/status_bar/status_banner.hpp"
-#include "agentty/runtime/view/status_bar/stream_note.hpp"
-#include "agentty/runtime/view/status_bar/title_chip.hpp"
-#include "agentty/runtime/view/status_bar/token_stream_sparkline.hpp"
+#include "xibe/runtime/view/status_bar/context_gauge.hpp"
+#include "xibe/runtime/view/status_bar/cache_gauge.hpp"
+#include "xibe/runtime/view/helpers.hpp"
+#include "xibe/runtime/view/status_bar/phase_chip.hpp"
+#include "xibe/runtime/view/status_bar/status_banner.hpp"
+#include "xibe/runtime/view/status_bar/stream_note.hpp"
+#include "xibe/runtime/view/status_bar/title_chip.hpp"
+#include "xibe/runtime/view/status_bar/token_stream_sparkline.hpp"
 
-namespace agentty::ui {
+namespace xibe::ui {
 
 maya::StatusBar::Config status_bar_config(const Model& m) {
     maya::StatusBar::Config cfg;
@@ -55,7 +55,7 @@ maya::StatusBar::Config status_bar_config(const Model& m) {
     // host never sets it (see the note above), leaving it default-empty.
     {
         maya::CacheIdBuilder k;
-        k.add(std::string_view{"agentty.status_bar"});
+        k.add(std::string_view{"xibe.status_bar"});
         // phase_color + phase chip
         k.add(static_cast<std::uint64_t>(cfg.phase_color.kind()))
          .add(static_cast<std::uint64_t>(cfg.phase_color.raw_r()))
@@ -102,4 +102,4 @@ maya::StatusBar::Config status_bar_config(const Model& m) {
     return cfg;
 }
 
-} // namespace agentty::ui
+} // namespace xibe::ui

@@ -36,11 +36,11 @@
 #include <maya/render/canvas.hpp>
 #include <maya/render/renderer.hpp>
 #include <maya/style/theme.hpp>
-#include <maya/widget/agentty/markdown.hpp>
+#include <maya/widget/xibe/markdown.hpp>
 
 using namespace maya;
 
-namespace {  // fold: TU-local (bundled into agentty_standalone_tests)
+namespace {  // fold: TU-local (bundled into xibe_standalone_tests)
 
 // EXACT copy of the estimator in turn.cpp's headroom proof. Kept in sync by
 // this test's existence: if turn.cpp's formula changes without changing this

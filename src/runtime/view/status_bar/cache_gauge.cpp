@@ -1,6 +1,6 @@
-#include "agentty/runtime/view/status_bar/cache_gauge.hpp"
+#include "xibe/runtime/view/status_bar/cache_gauge.hpp"
 
-namespace agentty::ui {
+namespace xibe::ui {
 
 // One percentage for every verdict; the state only picks its colour.
 maya::CacheGauge::Config cache_gauge_config(const Model& m) {
@@ -19,4 +19,4 @@ maya::CacheGauge::Config cache_gauge_config(const Model& m) {
     return cfg;
 }
 
-} // namespace agentty::ui
+} // namespace xibe::ui

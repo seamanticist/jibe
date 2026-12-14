@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""The libraries agentty vendors hold no runtime (docs/PROTOCOL_LIBRARIES.md).
+"""The libraries xibe vendors hold no runtime (docs/PROTOCOL_LIBRARIES.md).
 
   submodule_purity  R1-R5 over each library's src/ and include/, no allowlist
   no_duplication    R7: mcp-cpp and acp-cpp don't copy jsonrpc-cpp or each other
   jsonrpc_leaf      jsonrpc-cpp includes only std, nlohmann and itself; in
-                    agentty only the rpc/mcp/acp integration modules include it
-  spawn_via_jaal    agentty starts no process by hand: no fork, exec*,
+                    xibe only the rpc/mcp/acp integration modules include it
+  spawn_via_jaal    xibe starts no process by hand: no fork, exec*,
                     posix_spawn, popen, system or waitpid outside _WIN32
                     branches (jaal has no Windows backend yet)
-  no_sleep_poll     agentty waits on events, never sleep_for/usleep, outside
+  no_sleep_poll     xibe waits on events, never sleep_for/usleep, outside
                     _WIN32 branches
 
 Comments and string literals are stripped before matching, so docs and error
@@ -209,10 +209,10 @@ def duplication(root):
     return hits
 
 
-# agentty modules that integrate a JSON-RPC library (docs/PROTOCOL_LIBRARIES.md §6).
-JSONRPC_USERS = ("src/rpc/", "include/agentty/rpc/", "src/mcp/", "include/agentty/mcp/",
-                 "src/acp/", "include/agentty/acp/", "src/provider/external_acp",
-                 "include/agentty/provider/external_acp", "src/tool/mcp_")
+# xibe modules that integrate a JSON-RPC library (docs/PROTOCOL_LIBRARIES.md §6).
+JSONRPC_USERS = ("src/rpc/", "include/xibe/rpc/", "src/mcp/", "include/xibe/mcp/",
+                 "src/acp/", "include/xibe/acp/", "src/provider/external_acp",
+                 "include/xibe/provider/external_acp", "src/tool/mcp_")
 
 
 # Standard headers jsonrpc-cpp may use: no threads, futures or io. <chrono> is
@@ -253,7 +253,7 @@ def jsonrpc_leaf(root):
                     m = inc.match(line)
                     if m and m.group(1).startswith("jsonrpc/"):
                         hits.append(f"{rel}:{no}: includes {m.group(1)} outside the rpc/mcp/acp modules")
-    print("jsonrpc_leaf: jsonrpc-cpp is a leaf; agentty uses it only in rpc/mcp/acp")
+    print("jsonrpc_leaf: jsonrpc-cpp is a leaf; xibe uses it only in rpc/mcp/acp")
     return hits
 
 
@@ -284,12 +284,12 @@ def spawn_via_jaal(root):
     # Windows branches are scanned too: that's where a bare CreateProcess hid.
     # ShellExecute is left out on purpose: it hands a URL to the user's
     # browser and returns, it doesn't give us a child to own.
-    return scan_agentty(root, re.compile(
+    return scan_xibe(root, re.compile(
         r"[^\w.>:]v?fork\s*\(|::v?fork\s*\(|\bexec[lv]p?e?\s*\(|\bposix_spawnp?\b"
         r"|[^\w.>]_?popen\s*\(|\bpclose\s*\(|\bwaitpid\s*\(|[^\w.>]system\s*\("
         r"|\bCreateProcess(A|W|AsUser[AW]?|WithLogonW|WithTokenW)?\s*\("
         r"|\b_w?spawn[lv]p?e?\s*\(|\bWinExec\s*\("),
-        "spawn_via_jaal: every agentty child starts through jaal's native_process",
+        "spawn_via_jaal: every xibe child starts through jaal's native_process",
         windows=True)
 
 
@@ -297,16 +297,20 @@ def no_sleep_poll(root):
     # A wait is on the event: maya::delay_for on a stop_token, a reactor, or
     # guarded::wait_with(_for). A sleep in a loop that rechecks a flag is a
     # poll, and it is how cancel ended up taking a second to land.
-    return scan_agentty(root, re.compile(r"\bsleep_for\b|\bsleep_until\b|[^\w.>:]usleep\s*\("),
-        "no_sleep_poll: agentty waits on events, not sleeps")
+    return scan_xibe(root, re.compile(r"\bsleep_for\b|\bsleep_until\b|[^\w.>:]usleep\s*\("),
+        "no_sleep_poll: xibe waits on events, not sleeps")
 
 
 def setenv_in_main(root):
     # setenv racing a getenv on another thread is undefined, so the process
     # environment is written only at the top of main(), before any thread.
-    hits = scan_agentty(root, re.compile(r"[^\w.>]_?(setenv|unsetenv|putenv|putenv_s)\s*\("),
+    hits = scan_xibe(root, re.compile(r"[^\w.>]_?(setenv|unsetenv|putenv|putenv_s)\s*\("),
         "setenv_in_main: only main() writes the environment, before threads start")
-    return [h for h in hits if "runtime/main.cpp" not in h.split(":", 1)[0]]
+    # util/legacy_env.cpp is main()'s own first line (it copies $AGENTTY_X to
+    # $XIBE_X); it is called once, before anything else runs.
+    return [h for h in hits
+            if "runtime/main.cpp" not in h.split(":", 1)[0]
+            and "util/legacy_env.cpp" not in h.split(":", 1)[0]]
 
 
 def tool_boundary(root):
@@ -317,20 +321,20 @@ def tool_boundary(root):
     # taking the write lanes anywhere else, or a module keeping a private copy
     # of them.
     rules = (
-        (r"(?<!class )\bDispatchKey\s*\{", ("include/agentty/tool/tool.hpp",)),
-        (r"\bwrite_lanes::Hold\b", ("include/agentty/tool/tool.hpp",)),
+        (r"(?<!class )\bDispatchKey\s*\{", ("include/xibe/tool/tool.hpp",)),
+        (r"\bwrite_lanes::Hold\b", ("include/xibe/tool/tool.hpp",)),
         (r"\b(WriteLaneHold|write_lane_paths)\b", ()),
     )
     hits = []
     for pat, allowed in rules:
-        for h in scan_agentty(root, re.compile(pat), ""):
+        for h in scan_xibe(root, re.compile(pat), ""):
             if h.split(":", 1)[0] not in allowed:
                 hits.append(h)
     print("tool_boundary: tool bodies run only through tool::DynamicDispatch")
     return hits
 
 
-def scan_agentty(root, rx, banner, windows=False):
+def scan_xibe(root, rx, banner, windows=False):
     hits = []
     for sub in ("src", "include"):
         for dp, _, fs in os.walk(os.path.join(root, sub)):

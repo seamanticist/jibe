@@ -18,7 +18,7 @@
 set -eu
 
 BUILD_DIR=build
-JOBS=${JOBS:-${AGENTTY_BUILD_JOBS:-12}}
+JOBS=${JOBS:-${XIBE_BUILD_JOBS:-12}}
 
 # Use the repo-tuned ccache config (content-hashed, path-relative) so a rebuild
 # after a submodule sync hits the cache instead of recompiling every

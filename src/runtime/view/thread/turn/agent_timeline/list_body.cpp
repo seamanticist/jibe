@@ -1,7 +1,7 @@
 // tool_body_preview — generic line-oriented tools:
 // grep / glob / list_dir / web_search / git_status / git_log / git_commit.
 //
-// grep gets a STRUCTURED body: agentty's grep emits markdown
+// grep gets a STRUCTURED body: xibe's grep emits markdown
 // (`## Matches in <path>` headers, `### [sym ›] L<s>-<e>` block tags,
 // fenced code rows). grep_body() re-derives per-row line numbers from the
 // block tags (rows inside a block are contiguous, so start+index is exact)
@@ -30,10 +30,10 @@
 #include <string>
 #include <string_view>
 
-#include "agentty/runtime/view/palette.hpp"
-#include "agentty/runtime/view/thread/turn/agent_timeline/tool_args.hpp"
+#include "xibe/runtime/view/palette.hpp"
+#include "xibe/runtime/view/thread/turn/agent_timeline/tool_args.hpp"
 
-namespace agentty::ui::detail {
+namespace xibe::ui::detail {
 
 namespace {
 
@@ -276,4 +276,4 @@ bool generic_list_body(const ToolUse& tc, maya::ToolBodyPreview::Config& out) {
     return true;
 }
 
-} // namespace agentty::ui::detail
+} // namespace xibe::ui::detail

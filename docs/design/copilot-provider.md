@@ -1,12 +1,12 @@
 # GitHub Copilot — native provider integration (research + design)
 
 Status: SHIPPED. The design below was implemented end-to-end — device-flow login
-(`agentty login` → 4), skew-safe mid-session token refresh, multi-tier endpoint
+(`xibe login` → 4), skew-safe mid-session token refresh, multi-tier endpoint
 routing from `endpoints.api`, and the `copilot` provider row + picker/model-list
 integration. Pure token logic is covered by `copilot_token_test`.
 
 This document remains the reference for the real, native, complete way to wire
-Copilot into agentty, cross-referenced against VS Code's own
+Copilot into xibe, cross-referenced against VS Code's own
 `vscode-copilot-chat` source, the `ai-provider-kit` Go provider, and the failure
 reports of ~a dozen third-party integrations (opencode, openclaw, hermes-agent,
 cherry-studio, avante.nvim, codecompanion, LiteLLM).
@@ -16,7 +16,7 @@ cherry-studio, avante.nvim, codecompanion, LiteLLM).
 ## 1. The shape of it
 
 Copilot's chat API is **OpenAI Chat Completions compatible** (`POST
-/chat/completions`, SSE stream, OpenAI tool-call schema). agentty already has
+/chat/completions`, SSE stream, OpenAI tool-call schema). xibe already has
 that dialect: `Wire::OpenAIChat` + the `openai/transport.cpp` transport. So the
 *inference* path is nearly free.
 
@@ -33,7 +33,7 @@ GitHub device-flow OAuth  ──►  a long-lived GitHub user token (ghu_…)
                               POST https://api.githubcopilot.com/chat/completions
 ```
 
-This maps EXACTLY onto agentty's existing `oauth_native` + `LongLived` machinery
+This maps EXACTLY onto xibe's existing `oauth_native` + `LongLived` machinery
 (the ChatGPT/Codex path). Copilot is "ChatGPT-shaped auth wrapping an
 OpenAI-Chat-shaped wire."
 
@@ -88,7 +88,7 @@ Identical structure to `chatgpt/codex_oauth.cpp`'s `request_device_authorization
    body `client_id=<CLIENT_ID>&scope=read:user`, `Accept: application/json`
    → `{ device_code, user_code, verification_uri, expires_in, interval }`
 2. Show the user: *"Go to https://github.com/login/device and enter CODE `XXXX-XXXX`"*
-   (agentty can also `open_browser(verification_uri)` like the Codex flow does).
+   (xibe can also `open_browser(verification_uri)` like the Codex flow does).
 3. Poll `POST github.com/login/oauth/access_token`
    body `client_id=<CLIENT_ID>&device_code=<dc>&grant_type=urn:ietf:params:oauth:grant-type:device_code`
    every `interval` seconds:
@@ -129,9 +129,9 @@ Refresh rules (VS Code `copilotTokenManager.ts`):
   `local_expires_at = now() + refresh_in + 60`.
 - Treat the token as stale when `now() >= local_expires_at - 300` (5-min buffer),
   and re-exchange BEFORE the next request. Dedupe concurrent refreshes (a
-  single-flight guard — agentty already has `CrossProcessFileLock` and can add an
+  single-flight guard — xibe already has `CrossProcessFileLock` and can add an
   in-process mutex; the subagent long-session 401 bugs in other tools all come
-  from *not* refreshing mid-session, which agentty must get right because a
+  from *not* refreshing mid-session, which xibe must get right because a
   Complex smart-mode turn can run >30 min).
 - Route inference to `body.endpoints.api` (falls back to `api.githubcopilot.com`).
   This is how Business/Enterprise users reach the right host WITHOUT hardcoding —
@@ -157,7 +157,7 @@ refresh itself 401s, the ghu_ token is dead ⇒ surface "re-run copilot login".
 3. **Editor-Version header is mandatory** on inference — 400 without it.
    (openclaw #58056.)
 4. **~30-min TTL, refresh mid-session** — long agent runs die at 401 otherwise;
-   agentty's smart-mode Complex turns + subagents make this non-optional.
+   xibe's smart-mode Complex turns + subagents make this non-optional.
    (openclaw #8805, #31132.)
 5. **Free tier**: `sku == "free_limited_copilot"` and `limited_user_quotas.chat`
    caps usage; surface a clean "Copilot chat quota exhausted" instead of a raw
@@ -165,7 +165,7 @@ refresh itself 401s, the ghu_ token is dead ⇒ surface "re-run copilot login".
 
 ---
 
-## 6. How it maps onto agentty (implementation plan)
+## 6. How it maps onto xibe (implementation plan)
 
 ### 6a. Transport — tiny addition to the OpenAI transport
 - Add `std::vector<std::pair<std::string,std::string>> extra_headers` to
@@ -245,7 +245,7 @@ Thin, like `chatgpt/provider.cpp`:
 Total ≈ 1 focused day for a complete, native, self-refreshing integration with
 device-flow login, correct multi-tier endpoint routing, and mid-session refresh.
 
-The result: `agentty login` → "Sign in with GitHub Copilot" → device code →
+The result: `xibe login` → "Sign in with GitHub Copilot" → device code →
 Copilot appears in the provider picker with its live model list, and every
 smart-mode/subagent turn refreshes the proxy token transparently.
 ```

@@ -25,15 +25,15 @@
 
 #include <nlohmann/json.hpp>
 
-#include "agentty/io/http.hpp"
-#include "agentty/provider/error_class.hpp"
-#include "agentty/provider/stream_epilogue.hpp"
-#include "agentty/provider/usage.hpp"
-#include "agentty/provider/wire.hpp"
+#include "xibe/io/http.hpp"
+#include "xibe/provider/error_class.hpp"
+#include "xibe/provider/stream_epilogue.hpp"
+#include "xibe/provider/usage.hpp"
+#include "xibe/provider/wire.hpp"
 
-using namespace agentty;
-using agentty::provider::parse_retry_after;
-namespace wire = agentty::provider::wire;
+using namespace xibe;
+using xibe::provider::parse_retry_after;
+namespace wire = xibe::provider::wire;
 
 static http::Headers hdrs(std::initializer_list<std::pair<const char*, const char*>> kv) {
     http::Headers h;
@@ -85,8 +85,8 @@ TEST_CASE("retry after") {
 }
 
 TEST_CASE("retry delay in the body: gemini sends no header (#102)") {
-    using agentty::provider::parse_retry_after_body;
-    using agentty::provider::parse_go_duration;
+    using xibe::provider::parse_retry_after_body;
+    using xibe::provider::parse_go_duration;
     using std::chrono::seconds;
 
     // The real body from #102 (google.rpc.RetryInfo + the message line).
@@ -94,7 +94,7 @@ TEST_CASE("retry delay in the body: gemini sends no header (#102)") {
     CHECK(parse_retry_after_body(gemini) == seconds{6043});
     // Past the quota line: terminal, not three 10-minute waits.
     CHECK(parse_retry_after_body(gemini)->count()
-          > agentty::provider::kRetryAfterTerminalSeconds);
+          > xibe::provider::kRetryAfterTerminalSeconds);
 
     // Message-only form (no RetryInfo detail).
     CHECK(parse_retry_after_body("Please retry in 1h40m43.390047655s.") == seconds{6044});
@@ -181,7 +181,7 @@ TEST_CASE("could be tool json") {
 
 TEST_CASE("usage extractors") {
     using nlohmann::json;
-    namespace usage = agentty::provider::usage;
+    namespace usage = xibe::provider::usage;
 
     // OpenAI /v1/chat/completions shape. cached_tokens is PART of
     // prompt_tokens, so it moves out of input: input + cache_read is still

@@ -1,7 +1,8 @@
 #include <maya/core/target.hpp>
-#include "agentty/auth/keystore.hpp"
+#include "xibe/util/legacy_names.hpp"
+#include "xibe/auth/keystore.hpp"
 
-#include "agentty/tool/util/subprocess.hpp"
+#include "xibe/tool/util/subprocess.hpp"
 
 #include <cstdlib>
 #include <cstring>
@@ -10,7 +11,7 @@
 #include <vector>
 
 #if !MAYA_OS_WINDOWS
-#  include "agentty/tool/util/exec.hpp"   // run_child
+#  include "xibe/tool/util/exec.hpp"   // run_child
 #else
 #  ifndef WIN32_LEAN_AND_MEAN
 #    define WIN32_LEAN_AND_MEAN
@@ -25,7 +26,7 @@
 #  endif
 #endif
 
-namespace agentty::auth::keystore {
+namespace xibe::auth::keystore {
 
 namespace {
 
@@ -36,11 +37,11 @@ using tools::util::SubprocessResult;
 // We use a single "service" attribute so lookups/deletes match exactly what
 // store wrote. Label is cosmetic (what the keyring UI shows).
 constexpr const char* kAttrKey   = "service";
-constexpr const char* kLabel     = "agentty credentials";
+constexpr const char* kLabel     = "xibe credentials";
 
 // ── Truthy env gate ────────────────────────────────────────────────────
 bool env_enabled() {
-    const char* v = std::getenv("AGENTTY_USE_KEYSTORE");
+    const char* v = std::getenv("XIBE_USE_KEYSTORE");
     return v && *v && std::strcmp(v, "0") != 0 && std::strcmp(v, "false") != 0;
 }
 
@@ -100,8 +101,8 @@ int spawn_feed_stdin(const std::vector<std::string>& argv, const std::string& in
 #if MAYA_OS_WINDOWS
 // The credential target name shown in Windows Credential Manager. One item
 // per logical key, namespaced so we never collide with other apps.
-std::wstring win_target(const std::string& key) {
-    std::string t = "agentty:" + key;
+std::wstring win_target(const std::string& key, std::string_view prefix = "xibe") {
+    std::string t = std::string{prefix} + ":" + key;
     int n = MultiByteToWideChar(CP_UTF8, 0, t.c_str(), -1, nullptr, 0);
     std::wstring w(n > 0 ? n - 1 : 0, L'\0');
     if (n > 0) MultiByteToWideChar(CP_UTF8, 0, t.c_str(), -1, w.data(), n);
@@ -146,10 +147,10 @@ Status store(const std::string& key, const std::string& secret) {
             // where it would be visible in `ps`/the process table. We feed the
             // secret twice (newline-separated) to satisfy the confirm prompt.
             (void)run_argv_s({"security", "delete-generic-password",
-                        "-s", key, "-a", "agentty"}, 4096, std::chrono::seconds{5});
+                        "-s", key, "-a", "xibe"}, 4096, std::chrono::seconds{5});
             int rc = spawn_feed_stdin(
                 {"security", "add-generic-password", "-U",
-                 "-s", key, "-a", "agentty", "-l", kLabel, "-w"},
+                 "-s", key, "-a", "xibe", "-l", kLabel, "-w"},
                 secret + "\n" + secret + "\n");
             return rc == 0 ? Status::Ok : Status::Error;
         }
@@ -165,7 +166,7 @@ Status store(const std::string& key, const std::string& secret) {
             cred.CredentialBlob     = reinterpret_cast<LPBYTE>(
                 const_cast<char*>(secret.data()));
             cred.Persist            = CRED_PERSIST_LOCAL_MACHINE;
-            std::wstring user = L"agentty";
+            std::wstring user = L"xibe";
             cred.UserName           = const_cast<LPWSTR>(user.c_str());
             return CredWriteW(&cred, 0) ? Status::Ok : Status::Error;
         }
@@ -192,9 +193,18 @@ Status retrieve(const std::string& key, std::string& out) {
         case Backend::MacKeychain: {
             auto r = run_argv_s(
                 {"security", "find-generic-password", "-s", key,
-                 "-a", "agentty", "-w"},
+                 "-a", "xibe", "-w"},
                 1u << 20, std::chrono::seconds{10});
             if (!r.started) return Status::Error;
+            if (r.exit_code != 0 || r.output.empty()) {
+                // Stored by a build that predates the rename: same item, the
+                // account it was filed under then.
+                r = run_argv_s(
+                    {"security", "find-generic-password", "-s", key,
+                     "-a", std::string{util::legacy::kName}, "-w"},
+                    1u << 20, std::chrono::seconds{10});
+                if (!r.started) return Status::Error;
+            }
             if (r.exit_code != 0 || r.output.empty()) return Status::NotFound;
             out = r.output;
             if (!out.empty() && out.back() == '\n') out.pop_back();
@@ -204,7 +214,9 @@ Status retrieve(const std::string& key, std::string& out) {
         case Backend::WinCred: {
             std::wstring target = win_target(key);
             PCREDENTIALW cred = nullptr;
-            if (!CredReadW(target.c_str(), CRED_TYPE_GENERIC, 0, &cred)) {
+            if (!CredReadW(target.c_str(), CRED_TYPE_GENERIC, 0, &cred)
+                && !CredReadW(win_target(key, util::legacy::kName).c_str(),
+                              CRED_TYPE_GENERIC, 0, &cred)) {
                 DWORD e = GetLastError();
                 return (e == ERROR_NOT_FOUND) ? Status::NotFound : Status::Error;
             }
@@ -228,8 +240,11 @@ Status remove(const std::string& key) {
             return r.started ? Status::Ok : Status::Error;
         }
         case Backend::MacKeychain: {
+            (void)run_argv_s({"security", "delete-generic-password",
+                              "-s", key, "-a", std::string{util::legacy::kName}},
+                             4096, std::chrono::seconds{5});
             auto r = run_argv_s({"security", "delete-generic-password",
-                                 "-s", key, "-a", "agentty"},
+                                 "-s", key, "-a", "xibe"},
                                 4096, std::chrono::seconds{5});
             // exit 44 == item not found; treat as NotFound, else Ok.
             if (r.started && r.exit_code == 44) return Status::NotFound;
@@ -238,6 +253,7 @@ Status remove(const std::string& key) {
 #else
         case Backend::WinCred: {
             std::wstring target = win_target(key);
+            (void)CredDeleteW(win_target(key, util::legacy::kName).c_str(), CRED_TYPE_GENERIC, 0);
             if (!CredDeleteW(target.c_str(), CRED_TYPE_GENERIC, 0)) {
                 DWORD e = GetLastError();
                 return (e == ERROR_NOT_FOUND) ? Status::NotFound : Status::Error;
@@ -249,4 +265,4 @@ Status remove(const std::string& key) {
     }
 }
 
-} // namespace agentty::auth::keystore
+} // namespace xibe::auth::keystore

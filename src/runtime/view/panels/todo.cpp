@@ -4,9 +4,9 @@
 // owns every chrome decision. Shared scaffolding: panels_prologue.hpp.
 
 #include "panels_prologue.hpp"
-#include <maya/widget/agentty/rows.hpp>
+#include <maya/widget/xibe/rows.hpp>
 
-namespace agentty::ui {
+namespace xibe::ui {
 
 Element todo_panel(const Model& m) {
     if (!pick::is_open(m.ui.todo.open)) return maya::Panel::empty();
@@ -59,4 +59,4 @@ Element todo_panel(const Model& m) {
 }
 
 
-} // namespace agentty::ui
+} // namespace xibe::ui

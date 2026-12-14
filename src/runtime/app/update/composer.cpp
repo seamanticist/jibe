@@ -4,7 +4,7 @@
 // streaming / tools. ComposerEnter / ComposerSubmit route through
 // detail::submit_message which handles the broader "kick a new turn" flow.
 
-#include "agentty/runtime/app/update.hpp"
+#include "xibe/runtime/app/update.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -17,27 +17,27 @@
 #include <maya/terminal/ansi.hpp>   // env_supports_osc5522 — kitty detection
 #include <maya/core/overload.hpp>
 
-#include "agentty/runtime/app/update/internal.hpp"
-#include "agentty/runtime/app/cmd_factory.hpp"   // cmd::refresh_oauth
-#include "agentty/runtime/app/cmd_composer_editor.hpp"
-#include "agentty/auth/auth.hpp"                  // oauth_proactive_refresh_token
-#include "agentty/io/clipboard.hpp"
-#include "agentty/util/logx.hpp"          // AGT_LOG — paste-path tracing
-#include "agentty/provider/selection.hpp"   // prewarm_active_provider
-#include "agentty/util/env.hpp"
-#include "agentty/util/image_dims.hpp"
-#include "agentty/runtime/panel/palette.hpp"
-#include "agentty/runtime/composer_attachment.hpp"
-#include "agentty/runtime/panel/mention.hpp"
-#include "agentty/runtime/panel/symbol.hpp"
-#include "agentty/runtime/slash.hpp"
-#include "agentty/workspace/files.hpp"
-#include "agentty/workspace/symbols.hpp"
-#include "agentty/runtime/view/helpers.hpp"
+#include "xibe/runtime/app/update/internal.hpp"
+#include "xibe/runtime/app/cmd_factory.hpp"   // cmd::refresh_oauth
+#include "xibe/runtime/app/cmd_composer_editor.hpp"
+#include "xibe/auth/auth.hpp"                  // oauth_proactive_refresh_token
+#include "xibe/io/clipboard.hpp"
+#include "xibe/util/logx.hpp"          // AGT_LOG — paste-path tracing
+#include "xibe/provider/selection.hpp"   // prewarm_active_provider
+#include "xibe/util/env.hpp"
+#include "xibe/util/image_dims.hpp"
+#include "xibe/runtime/panel/palette.hpp"
+#include "xibe/runtime/composer_attachment.hpp"
+#include "xibe/runtime/panel/mention.hpp"
+#include "xibe/runtime/panel/symbol.hpp"
+#include "xibe/runtime/slash.hpp"
+#include "xibe/workspace/files.hpp"
+#include "xibe/workspace/symbols.hpp"
+#include "xibe/runtime/view/helpers.hpp"
 
-namespace pn = agentty::ui::panel;
+namespace pn = xibe::ui::panel;
 
-namespace agentty::app::detail {
+namespace xibe::app::detail {
 
 // Image-paste detection. Terminal bracketed-paste delivers UTF-8 text
 // only — to attach an image the user drops the file's *path* (drag-
@@ -343,7 +343,7 @@ Cmd on_clipboard_read(Model& m, ClipboardRead& r) {
             return set_status_toast(
                 m,
                 m.env.ssh ? "clipboard: couldn't reach your laptop's clipboard \xe2\x80\x94 run "
-                            "`agentty paste setup` there once, or for an image use agentty.org/paste"
+                            "`xibe paste setup` there once, or for an image use xibe.ai/paste"
                           : "clipboard: " + first_line(),
                 std::chrono::seconds{10});
     }
@@ -393,7 +393,7 @@ Cmd composer_update(Model& m, msg::ComposerMsg cm) {
     // edit, cursor move, paste, history walk). The idle blink-stop in the
     // maya composer widget keys off this: 15 s after the last interaction
     // the painted cursor goes solid and stops requesting frames, so an
-    // idle agentty stops driving the terminal compositor. Stamping here
+    // idle xibe stops driving the terminal compositor. Stamping here
     // (the single entry point for all composer msgs) covers every path
     // without touching each arm.
     m.ui.composer.last_edit_ms = maya::anim::default_clock().now_ms();
@@ -401,7 +401,7 @@ Cmd composer_update(Model& m, msg::ComposerMsg cm) {
     // ── LOOP mode makes the composer READ-ONLY ───────────────────────
     // While ^B is armed the box DISPLAYS the prompt that is being re-sent
     // every turn. That display must stay identical to loop_text, or the
-    // user is reading one thing while agentty sends another — so every
+    // user is reading one thing while xibe sends another — so every
     // mutating message is dropped rather than allowed to diverge it.
     //
     // ComposerToggleLoop is the deliberate exception: the way out has to
@@ -574,7 +574,7 @@ Cmd composer_update(Model& m, msg::ComposerMsg cm) {
         },
         [&](ComposerOpenEditor) -> Cmd {
             if (m.env.editor.empty())
-                return set_status_toast(m, "neither AGENTTY_EDITOR nor EDITOR is set");
+                return set_status_toast(m, "neither XIBE_EDITOR nor EDITOR is set");
             // Chips are \x01ATT:N\x01 bytes an editor would mangle.
             if (m.ui.composer.text.find(attachment::kSentinel) != std::string::npos)
                 return set_status_toast(m, "remove attachments before editing in $EDITOR");
@@ -987,7 +987,7 @@ Cmd composer_update(Model& m, msg::ComposerMsg cm) {
             }
 
             // A `richpaste:1:` line: an image or file copied as text on
-            // the laptop (`agentty paste howto`) that crossed ssh as a
+            // the laptop (`xibe paste howto`) that crossed ssh as a
             // plain paste. Decoding is pure, so it runs here.
             // Only part of an armored block so far (the rest comes in more
             // pieces): it becomes a chip the pieces grow, decoded when complete.
@@ -1150,7 +1150,7 @@ Cmd composer_update(Model& m, msg::ComposerMsg cm) {
                 auto toast = set_status_toast(
                     m,
                     "pasted text \xe2\x80\x94 for images over ssh run "
-                    "`agentty paste setup` on your laptop once",
+                    "`xibe paste setup` on your laptop once",
                     std::chrono::seconds{9});
                 return toast;
             }
@@ -1172,7 +1172,7 @@ Cmd composer_update(Model& m, msg::ComposerMsg cm) {
             return set_status_toast(
                 m,
                 "image didn't arrive whole \xe2\x80\x94 delete the chip and copy it again "
-                "(big images: agentty.org/paste keeps them small)",
+                "(big images: xibe.ai/paste keeps them small)",
                 std::chrono::seconds{8});
         },
         [&](ClipboardQueryTimeout& e) -> Cmd {
@@ -1544,4 +1544,4 @@ Cmd composer_update(Model& m, msg::ComposerMsg cm) {
                       std::move(proactive_refresh));
 }
 
-} // namespace agentty::app::detail
+} // namespace xibe::app::detail

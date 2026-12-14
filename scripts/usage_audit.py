@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Where did your Claude usage go? Read-only over ~/.agentty/threads.
+"""Where did your Claude usage go? Read-only over ~/.xibe/threads.
 
     DAYS=14 scripts/usage_audit.py
 
@@ -12,7 +12,7 @@ whatever the absolute price is.
 """
 import glob, json, os, sys, time, collections
 
-D = os.environ.get("AGENTTY_THREADS_DIR", os.path.expanduser("~/.agentty/threads"))
+D = os.environ.get("XIBE_THREADS_DIR", os.path.expanduser("~/.xibe/threads"))
 since = time.time() - float(os.environ.get("DAYS", "7")) * 86400
 W = {"in": 1.0, "cache_r": 0.1, "cache_w": 2.0, "out": 5.0}
 

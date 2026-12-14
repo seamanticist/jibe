@@ -8,7 +8,7 @@
 
 #include "agtest.hpp"
 
-#include "agentty/tool/commands.hpp"
+#include "xibe/tool/commands.hpp"
 
 #include <cstdlib>
 #include <filesystem>
@@ -24,7 +24,7 @@
 #endif
 
 namespace fs = std::filesystem;
-namespace cmds = agentty::tools::commands;
+namespace cmds = xibe::tools::commands;
 
 namespace {
 
@@ -44,31 +44,31 @@ void rescan() { cmds::invalidate_cache(); }
 void discovery_and_shadowing(const fs::path& sandbox, const fs::path& home) {
     std::println("--- discovery_and_shadowing ---");
 
-    write_file(sandbox / ".agentty" / "commands" / "review.md",
+    write_file(sandbox / ".xibe" / "commands" / "review.md",
                "---\ndescription: project review\nargument-hint: <file>\n---\n"
                "Review $1 carefully.");
     write_file(sandbox / ".claude" / "commands" / "review.md",
                "CLAUDE ROOT SHADOWED BODY");
-    write_file(home / ".agentty" / "commands" / "review.md",
+    write_file(home / ".xibe" / "commands" / "review.md",
                "USER ROOT SHADOWED BODY");
     write_file(home / ".claude" / "commands" / "deploy.md",
                "Deploy the service: $ARGUMENTS");
     rescan();
 
-    const auto& all = cmds::all(::agentty::IoAccess::grant());
+    const auto& all = cmds::all(::xibe::IoAccess::grant());
     check(all.size() == 2, "two distinct names discovered (got "
                            + std::to_string(all.size()) + ")");
 
-    const auto review = cmds::find(::agentty::IoAccess::grant(), "review");
+    const auto review = cmds::find(::xibe::IoAccess::grant(), "review");
     check(review.has_value(), "review found");
     if (review) {
         check(review->source == "project", "project shadows user+claude roots");
         check(review->body == "Review $1 carefully.",
-              ".agentty root wins over .claude and ~/");
+              ".xibe root wins over .claude and ~/");
         check(review->description == "project review", "frontmatter description");
         check(review->argument_hint == "<file>", "frontmatter argument-hint");
     }
-    const auto deploy = cmds::find(::agentty::IoAccess::grant(), "deploy");
+    const auto deploy = cmds::find(::xibe::IoAccess::grant(), "deploy");
     check(deploy.has_value(), "user-root .claude command found (Claude compat)");
     if (deploy) check(deploy->source == "user", "deploy is user-sourced");
     std::println("PASS\n");
@@ -76,20 +76,20 @@ void discovery_and_shadowing(const fs::path& sandbox, const fs::path& home) {
 
 void namespaced_subdirs(const fs::path& sandbox) {
     std::println("--- namespaced_subdirs ---");
-    write_file(sandbox / ".agentty" / "commands" / "git" / "fixup.md",
+    write_file(sandbox / ".xibe" / "commands" / "git" / "fixup.md",
                "Create a fixup commit for $1.");
     rescan();
-    const auto c = cmds::find(::agentty::IoAccess::grant(), "git:fixup");
+    const auto c = cmds::find(::xibe::IoAccess::grant(), "git:fixup");
     check(c.has_value(), "git/fixup.md discovered as git:fixup");
     std::println("PASS\n");
 }
 
 void no_frontmatter_fallback(const fs::path& sandbox) {
     std::println("--- no_frontmatter_fallback ---");
-    write_file(sandbox / ".agentty" / "commands" / "bare.md",
+    write_file(sandbox / ".xibe" / "commands" / "bare.md",
                "Just a bare prompt line.\nSecond line.");
     rescan();
-    const auto c = cmds::find(::agentty::IoAccess::grant(), "bare");
+    const auto c = cmds::find(::xibe::IoAccess::grant(), "bare");
     check(c.has_value(), "frontmatter-less file loads");
     if (c) {
         check(c->body == "Just a bare prompt line.\nSecond line.",
@@ -117,23 +117,23 @@ void substitution() {
 
 void try_expand_shapes(const fs::path& sandbox) {
     std::println("--- try_expand_shapes ---");
-    write_file(sandbox / ".agentty" / "commands" / "echo.md", "Echo: $ARGUMENTS");
+    write_file(sandbox / ".xibe" / "commands" / "echo.md", "Echo: $ARGUMENTS");
     rescan();
 
-    auto r = cmds::try_expand(::agentty::IoAccess::grant(), "/echo hello world");
+    auto r = cmds::try_expand(::xibe::IoAccess::grant(), "/echo hello world");
     check(r.has_value() && *r == "Echo: hello world", "basic /name args");
 
-    r = cmds::try_expand(::agentty::IoAccess::grant(), "/echo");
+    r = cmds::try_expand(::xibe::IoAccess::grant(), "/echo");
     check(r.has_value() && *r == "Echo: ",
           "bare /name: empty $ARGUMENTS, template's own spacing is kept "
           "verbatim (got '" + r.value_or("<none>") + "')");
 
-    check(!cmds::try_expand(::agentty::IoAccess::grant(), "/etc/hosts is interesting").has_value(),
+    check(!cmds::try_expand(::xibe::IoAccess::grant(), "/etc/hosts is interesting").has_value(),
           "/unknown-name falls through as plain text");
-    check(!cmds::try_expand(::agentty::IoAccess::grant(), " /echo hi").has_value(),
+    check(!cmds::try_expand(::xibe::IoAccess::grant(), " /echo hi").has_value(),
           "leading whitespace means prose, not a command");
-    check(!cmds::try_expand(::agentty::IoAccess::grant(), "/").has_value(), "bare slash is prose");
-    check(!cmds::try_expand(::agentty::IoAccess::grant(), "no slash").has_value(), "plain text untouched");
+    check(!cmds::try_expand(::xibe::IoAccess::grant(), "/").has_value(), "bare slash is prose");
+    check(!cmds::try_expand(::xibe::IoAccess::grant(), "no slash").has_value(), "plain text untouched");
     std::println("PASS\n");
 }
 
@@ -143,18 +143,18 @@ TEST_CASE("slash commands") {
     agtest::ScopedEnvSandbox _env_guard;
     // Sandbox CWD + HOME.
     const fs::path sandbox =
-        fs::temp_directory_path() / ("agentty_cmds_test_" +
+        fs::temp_directory_path() / ("xibe_cmds_test_" +
                                      std::to_string(::getpid()));
     const fs::path home = sandbox / "home";
     fs::create_directories(home);
     fs::current_path(sandbox);
     // home_dir() reads $HOME first, then $USERPROFILE: set both so an
-    // inherited $HOME (MSYS2/Git Bash) can't win, and clear AGENTTY_HOME.
+    // inherited $HOME (MSYS2/Git Bash) can't win, and clear XIBE_HOME.
     ::setenv("HOME", home.string().c_str(), 1);
 #ifdef _WIN32
     _putenv_s("USERPROFILE", home.string().c_str());
 #endif
-    ::unsetenv("AGENTTY_HOME");
+    ::unsetenv("XIBE_HOME");
 
     std::println("=== slash_commands_test ===");
     discovery_and_shadowing(sandbox, home);

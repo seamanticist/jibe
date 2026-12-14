@@ -4,13 +4,13 @@
 // Prints the worst and median per pane so a slow keystroke has a name. Not a
 // test: microsecond assertions would test the machine, not the code.
 
-#include "agentty/runtime/app/deps.hpp"
-#include "agentty/runtime/app/subscribe.hpp"
-#include "agentty/runtime/app/update.hpp"
-#include "agentty/runtime/model.hpp"
-#include "agentty/runtime/msg.hpp"
-#include "agentty/runtime/panel/settings/categories.hpp"
-#include "agentty/runtime/view/view.hpp"
+#include "xibe/runtime/app/deps.hpp"
+#include "xibe/runtime/app/subscribe.hpp"
+#include "xibe/runtime/app/update.hpp"
+#include "xibe/runtime/model.hpp"
+#include "xibe/runtime/msg.hpp"
+#include "xibe/runtime/panel/settings/categories.hpp"
+#include "xibe/runtime/view/view.hpp"
 
 #include <maya/render/canvas.hpp>
 #include <maya/render/renderer.hpp>
@@ -23,7 +23,7 @@
 #include <string>
 #include <vector>
 
-using namespace agentty;
+using namespace xibe;
 using clk = std::chrono::steady_clock;
 
 namespace {

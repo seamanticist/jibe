@@ -1,6 +1,6 @@
-// src/rag/rag_host.cpp — rag-cpp's host services on agentty. See rag_host.hpp.
+// src/rag/rag_host.cpp — rag-cpp's host services on xibe. See rag_host.hpp.
 
-#include "agentty/rag/rag_host.hpp"
+#include "xibe/rag/rag_host.hpp"
 
 #include <chrono>
 #include <memory>
@@ -10,21 +10,21 @@
 #include <maya/runtime.hpp>
 #include <rag/bridge/process.hpp>
 
-#include "agentty/io/http.hpp"
-#include "agentty/tool/util/exec.hpp"
-#include "agentty/tool/util/sandbox.hpp"   // child_spawner: rag peers are sandboxed
-#include "agentty/util/child_process.hpp"
+#include "xibe/io/http.hpp"
+#include "xibe/tool/util/exec.hpp"
+#include "xibe/tool/util/sandbox.hpp"   // child_spawner: rag peers are sandboxed
+#include "xibe/util/child_process.hpp"
 
-namespace agentty::rag {
+namespace xibe::rag {
 
 namespace {
 
 namespace rd = ::rag::dense;
 
-// rag's POST seam over agentty's HTTP client. These are endpoints the user
+// rag's POST seam over xibe's HTTP client. These are endpoints the user
 // configured (a local Ollama, a hosted API), so plaintext is allowed for
 // non-TLS and the SSRF guard (meant for model-chosen URLs) is off.
-class AgenttyHttp final : public rd::HttpTransport {
+class XibeHttp final : public rd::HttpTransport {
 public:
     ::rag::Result<rd::HttpResponse> post(const rd::HttpRequest& r) const override {
         http::Request req;
@@ -39,7 +39,7 @@ public:
         http::Timeouts t;
         t.connect = std::min(r.timeout, std::chrono::milliseconds{10'000});
         t.total   = r.timeout;
-        auto res = http::default_client(::agentty::IoAccess::grant()).send(req, t);
+        auto res = http::default_client(::xibe::IoAccess::grant()).send(req, t);
         if (!res) {
             if (res.error().kind == http::HttpErrorKind::Status)
                 return rd::HttpResponse{res.error().http_status, res.error().detail};
@@ -95,7 +95,7 @@ public:
 
 ::rag::plugin::HostIo host_io() {
     ::rag::plugin::HostIo io;
-    io.http  = std::make_shared<AgenttyHttp>();
+    io.http  = std::make_shared<XibeHttp>();
     io.spawn = spawn_peer;
     return io;
 }
@@ -120,4 +120,4 @@ const ::rag::plugin::Registries& registries() {
     };
 }
 
-}  // namespace agentty::rag
+}  // namespace xibe::rag

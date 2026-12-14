@@ -1,36 +1,36 @@
-#include "agentty/runtime/app/program.hpp"
-#include "agentty/runtime/app/cmd_factory.hpp"
-#include "agentty/runtime/app/env.hpp"
-#include "agentty/util/startup_trace.hpp"
-#include "agentty/util/parse_num.hpp"
+#include "xibe/runtime/app/program.hpp"
+#include "xibe/runtime/app/cmd_factory.hpp"
+#include "xibe/runtime/app/env.hpp"
+#include "xibe/util/startup_trace.hpp"
+#include "xibe/util/parse_num.hpp"
 #include <maya/terminal/scrollback.hpp>
-#include "agentty/mcp/client.hpp"   // mcp_config_present()
-#include "agentty/runtime/login.hpp"
-#include "agentty/runtime/view/helpers.hpp"
-#include "agentty/auth/auth.hpp"
-#include "agentty/domain/catalog.hpp"
-#include "agentty/domain/bundled_catalog.hpp"
-#include "agentty/provider/selection.hpp"
-#include "agentty/provider/auth_state.hpp"
-#include "agentty/provider/chatgpt/responses.hpp"
-#include "agentty/provider/copilot/copilot_oauth.hpp"
-#include "agentty/provider/kimi/kimi_oauth.hpp"
-#include "agentty/provider/openai/transport.hpp"
-#include "agentty/workspace/files.hpp"
-#include "agentty/workspace/checkpoint.hpp"
-#include "agentty/tool/registry.hpp"   // tools::registry (warm at startup)
-#include "agentty/workspace/symbols.hpp"
-#include "agentty/io/blob_gc.hpp"
-#include "agentty/util/modelsdev.hpp"
-#include "agentty/util/dbglog.hpp"
-#include "agentty/util/logx.hpp"
-#include "agentty/tool/mcp_tools_backends.hpp"   // rag_embed_status: warm retriever off-thread
-#include "agentty/tool/subagent.hpp"   // set_smart: push pins to the task router
+#include "xibe/mcp/client.hpp"   // mcp_config_present()
+#include "xibe/runtime/login.hpp"
+#include "xibe/runtime/view/helpers.hpp"
+#include "xibe/auth/auth.hpp"
+#include "xibe/domain/catalog.hpp"
+#include "xibe/domain/bundled_catalog.hpp"
+#include "xibe/provider/selection.hpp"
+#include "xibe/provider/auth_state.hpp"
+#include "xibe/provider/chatgpt/responses.hpp"
+#include "xibe/provider/copilot/copilot_oauth.hpp"
+#include "xibe/provider/kimi/kimi_oauth.hpp"
+#include "xibe/provider/openai/transport.hpp"
+#include "xibe/workspace/files.hpp"
+#include "xibe/workspace/checkpoint.hpp"
+#include "xibe/tool/registry.hpp"   // tools::registry (warm at startup)
+#include "xibe/workspace/symbols.hpp"
+#include "xibe/io/blob_gc.hpp"
+#include "xibe/util/modelsdev.hpp"
+#include "xibe/util/dbglog.hpp"
+#include "xibe/util/logx.hpp"
+#include "xibe/tool/mcp_tools_backends.hpp"   // rag_embed_status: warm retriever off-thread
+#include "xibe/tool/subagent.hpp"   // set_smart: push pins to the task router
 
 #include <cstdlib>
 #include <vector>
 
-namespace agentty::app {
+namespace xibe::app {
 
 namespace {
 std::vector<ModelInfo> seed_models(const provider::Selection& sel) {
@@ -73,7 +73,7 @@ std::pair<Model, Cmd> init(const LaunchFlags& flags) {
     m.d.selection = provider::active();
     // Seed the composer idle-blink clock at launch so the 15 s
     // blink-stop countdown starts now, not on the first keystroke. A
-    // freshly-opened, never-touched agentty is exactly the idle-CPU case
+    // freshly-opened, never-touched xibe is exactly the idle-CPU case
     // (a forever-blinking painted cursor keeps a GPU terminal compositing),
     // so it must time out even if the user never types.
     m.ui.composer.last_edit_ms = maya::anim::default_clock().now_ms();
@@ -264,13 +264,13 @@ std::pair<Model, Cmd> init(const LaunchFlags& flags) {
     // fields, then the numeric policy, then a push to the subagent router) is
     // either already in the struct or done by apply_smart's fan-out.
     m.d.smart = settings.smart;
-    // Session pin: AGENTTY_SMART_MODE overrides the persisted master switch
+    // Session pin: XIBE_SMART_MODE overrides the persisted master switch
     // for THIS process (scripted runs, benchmarks, bisecting).
     // persist_settings skips the field while pinned, so the user's saved
     // preference survives the session untouched.
     if (m.env.settings.smart_enabled)
         m.d.smart.enabled = *m.env.settings.smart_enabled;
-    // `agentty --model X` binds every role interactively too: without this,
+    // `xibe --model X` binds every role interactively too: without this,
     // compaction routed away from the model the user named (#70).
     m.d.smart.pinned_model = smart::tuning::model_pinned();
     // Env overrides for the numeric policy, resolved once here so the
@@ -331,7 +331,7 @@ std::pair<Model, Cmd> init(const LaunchFlags& flags) {
             // part of a tool name that happens to contain '@'.
             if (hex.size() == 16
                 && hex.find_first_not_of("0123456789abcdefABCDEF") == std::string::npos) {
-                hash = ::agentty::util::parse_num<std::uint64_t>(hex, 16).value_or(0);
+                hash = ::xibe::util::parse_num<std::uint64_t>(hex, 16).value_or(0);
             } else {
                 name = g;   // not a hash suffix after all
             }
@@ -359,7 +359,7 @@ std::pair<Model, Cmd> init(const LaunchFlags& flags) {
     // No credentials installed yet → main() invoked install() with an
     // empty header. Open the login modal so the user can authenticate
     // without leaving the TUI; subscribe.cpp routes all input there
-    // until they finish (or Esc out, leaving agentty unauth'd — they'll
+    // until they finish (or Esc out, leaving xibe unauth'd — they'll
     // hit a stream error on first send and can /login from the palette).
     //
     // Gate on the active provider being Anthropic: the modal is
@@ -475,8 +475,8 @@ std::pair<Model, Cmd> init(const LaunchFlags& flags) {
     // Background release check — 24h-cached (the fast path is one small
     // file read on a worker), so this is effectively free on most
     // launches; when a newer release exists, the status bar grows an
-    // unobtrusive "⬆ vX.Y.Z" chip and the palette gains "Update agentty".
-    // AGENTTY_NO_UPDATE_CHECK=1 (or airgap mode) disables it entirely.
+    // unobtrusive "⬆ vX.Y.Z" chip and the palette gains "Update xibe".
+    // XIBE_NO_UPDATE_CHECK=1 (or airgap mode) disables it entirely.
     if (!m.env.no_update_check)
         cmds.push_back(cmd::check_for_update());
 
@@ -498,7 +498,7 @@ std::pair<Model, Cmd> init(const LaunchFlags& flags) {
     // out).
     const bool no_net = m.env.no_update_check;
     startup::mark("  cmds queued");
-    agentty::modelsdev::start_background_refresh(no_net);
+    xibe::modelsdev::start_background_refresh(no_net);
 
     // Prewarm the composer's `@` (files) and `#` (symbols) indices so that by
     // the time the user types either trigger the picker opens instantly
@@ -611,4 +611,4 @@ std::pair<Model, Cmd> init(const LaunchFlags& flags) {
     return {std::move(m), Cmd::batch(std::move(cmds))};
 }
 
-} // namespace agentty::app
+} // namespace xibe::app

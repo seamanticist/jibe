@@ -37,11 +37,11 @@
 
 #include "agtest.hpp"
 
-#include "agentty/provider/chatgpt/responses.hpp"
-#include "agentty/util/logx.hpp"
+#include "xibe/provider/chatgpt/responses.hpp"
+#include "xibe/util/logx.hpp"
 
-using namespace agentty;
-namespace cc = agentty::provider::chatgpt;
+using namespace xibe;
+namespace cc = xibe::provider::chatgpt;
 
 namespace {
 
@@ -50,7 +50,7 @@ namespace {
 // The ring records Warn+ always, and everything when the build/filter asks
 // (debug builds default to Trace — see logx::init). dump_flight_recorder_to
 // is the supported way to get the slots out, and it is what the crash
-// handler and `agentty diagnostics` both use, so testing through it means
+// handler and `xibe diagnostics` both use, so testing through it means
 // testing the path a real bug report travels.
 // logx::detail::init() runs exactly once, from a magic static on the first
 // log call anywhere in the process. So the environment has to be set before
@@ -61,7 +61,7 @@ namespace {
 // wire=debug is precisely what a user debugging this would run, so the test
 // exercises the same filter path a real bug report travels.
 const bool g_log_env = [] {
-    ::setenv("AGENTTY_LOG", "wire=debug", /*overwrite=*/1);
+    ::setenv("XIBE_LOG", "wire=debug", /*overwrite=*/1);
     return true;
 }();
 
@@ -69,7 +69,7 @@ std::string run_and_capture(const std::vector<std::string>& sse) {
     REQUIRE(g_log_env);
 
     const auto path = std::filesystem::temp_directory_path()
-                    / "agentty_responses_log_test.txt";
+                    / "xibe_responses_log_test.txt";
     std::filesystem::remove(path);
 
     // The flight ring is process-wide and cumulative — it has no reset, by

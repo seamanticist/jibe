@@ -21,12 +21,12 @@
 
 #include "agtest.hpp"
 
-#include "agentty/provider/chatgpt/provider.hpp"
-#include "agentty/provider/chatgpt/oauth.hpp"
-#include "agentty/provider/chatgpt/responses.hpp"
+#include "xibe/provider/chatgpt/provider.hpp"
+#include "xibe/provider/chatgpt/oauth.hpp"
+#include "xibe/provider/chatgpt/responses.hpp"
 
-using namespace agentty;
-namespace cc = agentty::provider::chatgpt;
+using namespace xibe;
+namespace cc = xibe::provider::chatgpt;
 
 TEST_CASE("chatgpt catalog parsing filters and orders models") {
     const auto models = cc::parse_models_payload_for_test(R"({"models":[
@@ -88,7 +88,7 @@ TEST_CASE("chatgpt codex version override validation") {
 TEST_CASE("chatgpt bundled model catalog") {
     const bool signed_in = cc::responses_available();
 
-    auto models = cc::list_models(::agentty::IoAccess::grant(), agtest::cap());
+    auto models = cc::list_models(::xibe::IoAccess::grant(), agtest::cap());
     CHECK(!models.empty());   // a model must ALWAYS be selectable
 
     // The retired, server-rejected slug must never surface — this is the exact
@@ -100,7 +100,7 @@ TEST_CASE("chatgpt bundled model catalog") {
     }
 
     // The default (catalog index 0) must be a live, selectable slug.
-    const std::string def = cc::default_model(::agentty::IoAccess::grant(), agtest::cap());
+    const std::string def = cc::default_model(::xibe::IoAccess::grant(), agtest::cap());
     CHECK(!def.empty());
     CHECK(def != "gpt-5.1-codex");
 

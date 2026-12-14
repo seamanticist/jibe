@@ -19,7 +19,7 @@ PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 0
 MODELS = {"object": "list", "data": [
     {"id": "fake-small", "object": "model", "owned_by": "fake", "context_length": 32768},
     {"id": "fake-large", "object": "model", "owned_by": "fake", "context_length": 131072},
-    # Named so agentty's catalog infers it can reason (effort ladder).
+    # Named so xibe's catalog infers it can reason (effort ladder).
     {"id": "o4-mini", "object": "model", "owned_by": "fake", "context_length": 200000},
     # A small local model, like a llama.cpp server started with -c 25000.
     {"id": "small-ctx", "object": "model", "owned_by": "fake", "context_length": 25000},
@@ -126,7 +126,7 @@ class H(BaseHTTPRequestHandler):
                                              "function": {"name": "mcp__elicit__ask_name", "arguments": "{}"}}]}),
                       chunk({}, "tool_calls")]
         elif "ask me questions" in (text or ""):
-            # The interactive question tool (agentty's TUI answers it).
+            # The interactive question tool (xibe's TUI answers it).
             args = json.dumps({"questions": [
                 {"question": "Which database should the cache use?", "header": "Database",
                  "options": [{"label": "SQLite", "description": "One file, nothing to run"},

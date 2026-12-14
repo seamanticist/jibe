@@ -1,15 +1,15 @@
-#include "agentty/prefill/policy.hpp"
+#include "xibe/prefill/policy.hpp"
 
 #include <cstdlib>
 
-#include "agentty/provider/openai/transport.hpp"
-#include "agentty/prefill/compose.hpp"
-#include "agentty/prefill/gather.hpp"
-#include "agentty/prefill/blocks/subagent.hpp"
-#include "agentty/prefill/tool_mentions.hpp"
-#include "agentty/provider/selection.hpp"
+#include "xibe/provider/openai/transport.hpp"
+#include "xibe/prefill/compose.hpp"
+#include "xibe/prefill/gather.hpp"
+#include "xibe/prefill/blocks/subagent.hpp"
+#include "xibe/prefill/tool_mentions.hpp"
+#include "xibe/provider/selection.hpp"
 
-namespace agentty::prefill {
+namespace xibe::prefill {
 
 std::string system_prompt_for(Io io, const provider::Selection& selection,
                               const prefill::Reach& reach, std::string_view pin_key) {
@@ -68,7 +68,7 @@ PrefillPin parse_prefill_pin(const char* env_value) {
 }
 
 const PrefillPin& prefill_pin() noexcept {
-    static const PrefillPin pin = parse_prefill_pin(std::getenv("AGENTTY_PREFILL_PROFILE"));
+    static const PrefillPin pin = parse_prefill_pin(std::getenv("XIBE_PREFILL_PROFILE"));
     return pin;
 }
 
@@ -93,7 +93,7 @@ std::string local_prefill_notice(const provider::Selection& selection, std::stri
     std::string name = model_id.empty() ? std::string{"this model"} : std::string{model_id};
     return name + " runs on a local server: the local prefill profile usually performs "
            "best there \xc2\xb7 "
-         + (pinned ? std::string{"pinned by AGENTTY_PREFILL_PROFILE"}
+         + (pinned ? std::string{"pinned by XIBE_PREFILL_PROFILE"}
                    : std::string{"Settings \xe2\x86\x92 Prefill \xe2\x86\x92 Profile"});
 }
 
@@ -112,7 +112,7 @@ std::string subagent_prompt(Io io, const provider::Selection& selection, std::st
                             const prefill::Reach& reach) {
     // A local model gets the same compact prompt (with its "do the work,
     // never refuse a big task" rules) the main turn gives it. The lean hosted
-    // prompt left `agentty run` and every subagent on a small local model
+    // prompt left `xibe run` and every subagent on a small local model
     // without them, which is the refusal in #91.
     std::string out = uses_local_prompt(selection) ? local_system_prompt(io, reach)
                                                    : default_system_prompt(io, /*lean=*/true, reach);
@@ -131,4 +131,4 @@ std::string subagent_prompt(Io io, const provider::Selection& selection, std::st
     return out;
 }
 
-} // namespace agentty::prefill
+} // namespace xibe::prefill

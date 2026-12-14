@@ -30,17 +30,17 @@
 
 #include "agtest.hpp"
 
-#include "agentty/runtime/app/update/internal.hpp"
-#include "agentty/runtime/model.hpp"
-#include "agentty/runtime/msg.hpp"
+#include "xibe/runtime/app/update/internal.hpp"
+#include "xibe/runtime/model.hpp"
+#include "xibe/runtime/msg.hpp"
 
-namespace A = agentty;
-namespace D = agentty::app::detail;
+namespace A = xibe;
+namespace D = xibe::app::detail;
 
 namespace {
 
 A::Model apply(A::Model m, A::msg::StreamMsg event) {
-    auto [next, cmd] = D::step(::agentty::app::detail::stream_update,
+    auto [next, cmd] = D::step(::xibe::app::detail::stream_update,
                                std::move(m), std::move(event));
     (void)cmd;
     return std::move(next);

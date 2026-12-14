@@ -22,11 +22,11 @@
 #include <string>
 #include <vector>
 
-#include "agentty/provider/wire_supersede.hpp"
+#include "xibe/provider/wire_supersede.hpp"
 #include "agtest.hpp"
 
-using namespace agentty;
-namespace wire = agentty::provider::wire;
+using namespace xibe;
+namespace wire = xibe::provider::wire;
 
 namespace {
 

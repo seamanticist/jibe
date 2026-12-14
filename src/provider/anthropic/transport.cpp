@@ -1,6 +1,6 @@
-#include "agentty/provider/anthropic/transport.hpp"
-#include "agentty/version.hpp"
-#include "agentty/provider/anthropic/sse.hpp"
+#include "xibe/provider/anthropic/transport.hpp"
+#include "xibe/version.hpp"
+#include "xibe/provider/anthropic/sse.hpp"
 
 
 #include <algorithm>
@@ -20,18 +20,18 @@
 
 #include <nlohmann/json.hpp>
 
-#include "agentty/domain/catalog.hpp"
-#include "agentty/domain/bundled_catalog.hpp"
-#include "agentty/io/http.hpp"
-#include "agentty/provider/stream_epilogue.hpp"
-#include "agentty/provider/stream_scaffold.hpp"
-#include "agentty/provider/wire.hpp"
-#include "agentty/provider/debug.hpp"
-#include "agentty/provider/wire_supersede.hpp"
-#include "agentty/tool/registry.hpp"
-#include "agentty/util/dbglog.hpp"
+#include "xibe/domain/catalog.hpp"
+#include "xibe/domain/bundled_catalog.hpp"
+#include "xibe/io/http.hpp"
+#include "xibe/provider/stream_epilogue.hpp"
+#include "xibe/provider/stream_scaffold.hpp"
+#include "xibe/provider/wire.hpp"
+#include "xibe/provider/debug.hpp"
+#include "xibe/provider/wire_supersede.hpp"
+#include "xibe/tool/registry.hpp"
+#include "xibe/util/dbglog.hpp"
 
-namespace agentty::provider::anthropic {
+namespace xibe::provider::anthropic {
 
 namespace {
 
@@ -51,16 +51,16 @@ using wire::scrub_utf8;
 
 // Back up an index to the start of the UTF-8 code point it lands in.
 // The UTF-8 boundary helpers + the tool-result byte-budget cap now live in
-// the shared wire header (include/agentty/provider/wire.hpp) so every
+// the shared wire header (include/xibe/provider/wire.hpp) so every
 // transport sizes tool output identically — see wire::cap_tool_result_aged.
 
 } // namespace
 
 using json = nlohmann::json;
 
-// Wire-format identity. agentty identifies itself HONESTLY — it does NOT
+// Wire-format identity. xibe identifies itself HONESTLY — it does NOT
 // impersonate the official Claude Code CLI. The user-agent and x-app announce
-// "agentty"; we send only the headers Anthropic's API actually requires to
+// "xibe"; we send only the headers Anthropic's API actually requires to
 // function (anthropic-version + the anthropic-beta flags that gate features we
 // use, including oauth-2025-04-20 for subscription tokens). We deliberately do
 // NOT spoof Claude Code's user-agent, the Anthropic JS SDK's x-stainless-*
@@ -70,11 +70,11 @@ using json = nlohmann::json;
 // key or another provider"), not one we quietly circumvent by masquerading.
 namespace headers {
     inline constexpr const char* anthropic_version = "2023-06-01";
-    // Honest identity — agentty says it is agentty (::agentty::user_agent()).
-    inline constexpr const char* x_app             = "agentty";
+    // Honest identity — xibe says it is xibe (::xibe::user_agent()).
+    inline constexpr const char* x_app             = "xibe";
 
     // Beta IDs are FEATURE flags, not identity spoofing — each unlocks a
-    // capability agentty genuinely uses (OAuth-token acceptance, 1M context,
+    // capability xibe genuinely uses (OAuth-token acceptance, 1M context,
     // context management, prompt-cache scope, fine-grained tool streaming).
     // Composed by select_betas() per model/auth.
     inline constexpr const char* beta_claude_code            = "claude-code-20250219";
@@ -141,7 +141,7 @@ json tool_spec_to_json(const ToolSpec& s) {
 // 20-30 s of dead-air between a tool_use's `display_description` and its
 // `content` field — the model was generating redacted thinking tokens we
 // never see, then dumping the whole `content` body in one burst. CC papers
-// over this with a "Thinking…" spinner; agentty's TUI doesn't, so it just looks
+// over this with a "Thinking…" spinner; xibe's TUI doesn't, so it just looks
 // frozen. Dropping both betas forces the model to start emitting `content`
 // immediately. If you ever want to render thinking blocks, drop only the
 // redact one and surface the visible thinking deltas in the UI.
@@ -161,7 +161,7 @@ std::string select_betas(std::string_view model, bool is_oauth,
     if (caps.extended_context_1m)      b.emplace_back(headers::beta_context_1m);           // AL(H)
     if (caps.generation_4_or_later)    b.emplace_back(headers::beta_context_management);   // eU(provider) && CR4(H)
     b.emplace_back(headers::beta_prompt_cache_scope);                                      // _ (fa() — always true firstParty)
-    // 1-hour extended cache TTL. Always on: agentty pins the stable prefix
+    // 1-hour extended cache TTL. Always on: xibe pins the stable prefix
     // (system / tools / conversation anchor) with ttl:"1h" so a long idle
     // window doesn't force a full-price re-cache. Harmless when no breakpoint
     // uses the long TTL (the edge just ignores an unused capability).
@@ -188,12 +188,12 @@ std::string select_betas(std::string_view model, bool is_oauth,
     return out;
 }
 
-// Build the lowercase HTTP/2 header set. agentty sends ONLY the headers the
+// Build the lowercase HTTP/2 header set. xibe sends ONLY the headers the
 // Anthropic API requires: the auth header, the API version, the beta feature
 // flags, and its own honest user-agent / x-app. It deliberately does NOT send
 // the Anthropic JS SDK's x-stainless-* platform fingerprint or the CLI's
 // x-stainless-helper=BetaToolRunner tag — those exist only to make traffic
-// look first-party, which agentty is not.
+// look first-party, which xibe is not.
 //
 // AuthHeader is the closed sum (ApiKeyHeader | BearerHeader); std::visit
 // dispatches to the right header NAME at the type level. There's no way
@@ -215,7 +215,7 @@ http::Headers build_request_headers(const AuthHeader& auth,
         // accumulates. These standard directives preserve incremental frames.
         http::append_sse_no_buffer(h);
     }
-    h.push_back({"user-agent",     ::agentty::user_agent()});
+    h.push_back({"user-agent",     ::xibe::user_agent()});
     h.push_back({"x-app",          headers::x_app});
     h.push_back({"anthropic-version", headers::anthropic_version});
     h.push_back({"anthropic-dangerous-direct-browser-access", "true"});
@@ -237,7 +237,7 @@ http::Headers build_request_headers(const AuthHeader& auth,
 
 // Stable per-machine hex id. Anthropic's `metadata.user_id` is a legitimate,
 // documented field used for abuse signals — keeping it STABLE per machine makes
-// agentty's traffic look like one consistent user rather than a herd of fresh
+// xibe's traffic look like one consistent user rather than a herd of fresh
 // sessions every turn, which is honest (it IS one user on one machine). We do
 // NOT shape it to look like Claude Code's `user_<hash>_account_<uuid>_...`
 // identifier; it's just a derived-from-machine-id opaque hex string.
@@ -254,7 +254,7 @@ std::string machine_id_hex(int nibbles) {
         if (seed.empty()) {
             if (const char* h = std::getenv("HOSTNAME")) seed = h;
         }
-        if (seed.empty()) seed = "agentty-anonymous";
+        if (seed.empty()) seed = "xibe-anonymous";
         // FNV-1a 64-bit, twice with different offsets to pad to 128 bits.
         auto fnv = [](std::string_view s, uint64_t off) {
             uint64_t h = off;
@@ -274,7 +274,7 @@ std::string machine_id_hex(int nibbles) {
 std::string make_user_id() {
     // metadata.user_id is a JSON object `{device_id, session_id}`: a stable
     // per-machine device_id plus a per-process session_id (minted once, so it
-    // stays constant across turns of one agentty run). This is agentty's own
+    // stays constant across turns of one xibe run). This is xibe's own
     // honest client identity for Anthropic's abuse-signal bucketing — NOT a
     // copy of Claude Code's `T7H()` shape and with no fake account_uuid.
     static const maya::lazy<std::string> id;
@@ -309,7 +309,7 @@ std::string make_user_id() {
 
 provider::StreamResult run_stream_sync(Request req, EventSink sink, http::CancelTokenPtr cancel) {
     if (is_empty(req.auth)) {
-        sink(StreamError{"not authenticated — run 'agentty login' or set ANTHROPIC_API_KEY"});
+        sink(StreamError{"not authenticated — run 'xibe login' or set ANTHROPIC_API_KEY"});
         return provider::StreamResult::failed("not authenticated");
     }
 
@@ -509,7 +509,7 @@ provider::StreamResult run_stream_sync(Request req, EventSink sink, http::Cancel
     // can't appear inside a legitimately-escaped JSON string so the
     // find() is unambiguous even on weird payloads.
     constexpr std::string_view kMessagesPlaceholder =
-        "\x01__agentty_messages_splice__\x01";
+        "\x01__xibe_messages_splice__\x01";
     body["messages"] = std::string{kMessagesPlaceholder};
 
     // Last-line-of-defence: if any string in the request tree still carries
@@ -528,11 +528,11 @@ provider::StreamResult run_stream_sync(Request req, EventSink sink, http::Cancel
     // Replace the dumped placeholder string with the raw messages JSON.
     // nlohmann emits std::string values as JSON strings (quoted +
     // escaped). The control bytes \x01 round-trip as ``, so the
-    // dumped form is `"__agentty_messages_splice__"` — find
+    // dumped form is `"__xibe_messages_splice__"` — find
     // and replace that.
     {
         constexpr std::string_view kDumpedPlaceholder =
-            "\"\\u0001__agentty_messages_splice__\\u0001\"";
+            "\"\\u0001__xibe_messages_splice__\\u0001\"";
         auto pos = body_str.find(kDumpedPlaceholder);
         if (pos == std::string::npos) {
             sink(StreamError{"request build failed: messages placeholder not found in dumped body"});
@@ -542,7 +542,7 @@ provider::StreamResult run_stream_sync(Request req, EventSink sink, http::Cancel
         body_str.replace(pos, kDumpedPlaceholder.size(), messages_str);
     }
 
-    AGT_LOG(Wire, Trace, "anthropic.request.body", "bytes={} raw={}", body_str.size(), ::agentty::logx::body(body_str));
+    AGT_LOG(Wire, Trace, "anthropic.request.body", "bytes={} raw={}", body_str.size(), ::xibe::logx::body(body_str));
 
     StreamCtx ctx;
     ctx.sink = std::move(sink);
@@ -551,7 +551,7 @@ provider::StreamResult run_stream_sync(Request req, EventSink sink, http::Cancel
     hreq.method  = http::HttpMethod::Post;
     hreq.host    = "api.anthropic.com";
     hreq.port    = 443;
-    if (const auto& ov = http::agentty_api_host_override(); ov.active()) {
+    if (const auto& ov = http::xibe_api_host_override(); ov.active()) {
         hreq.dial_host = ov.host;
         hreq.dial_port = ov.port;
     }
@@ -591,7 +591,7 @@ provider::StreamResult run_stream_sync(Request req, EventSink sink, http::Cancel
     // Standard streaming ladder — the rationale lives with stream_timeouts().
     const http::Timeouts tos = provider::stream_timeouts();
     http::CancelTokenPtr cancel_for_end = cancel;
-    auto& client = http::default_client(::agentty::IoAccess::grant());
+    auto& client = http::default_client(::xibe::IoAccess::grant());
     auto result  = client.stream(hreq, sc.handler(), tos, cancel);
 
     // A model we think takes "disabled" may still 400 on it. A 400 streams
@@ -672,7 +672,7 @@ provider::StreamResult run_stream_sync(Request req, EventSink sink, http::Cancel
                 if (!sc.error_body.empty()) msg += ": " + sc.error_body.substr(0, 300);
             }
             if (sc.http_status == 401 || sc.http_status == 403)
-                msg += "  (run 'agentty login' to re-authenticate)";
+                msg += "  (run 'xibe login' to re-authenticate)";
             return msg;
         },
         .retry_after = sc.retry_after(),
@@ -775,7 +775,7 @@ std::vector<ModelInfo> list_models(Io io, const AuthHeader& auth) {
     hreq.method  = http::HttpMethod::Get;
     hreq.host    = "api.anthropic.com";
     hreq.port    = 443;
-    if (const auto& ov = http::agentty_api_host_override(); ov.active()) {
+    if (const auto& ov = http::xibe_api_host_override(); ov.active()) {
         hreq.dial_host = ov.host;
         hreq.dial_port = ov.port;
     }
@@ -839,4 +839,4 @@ std::vector<ModelInfo> list_models(Io io, const AuthHeader& auth) {
     return result;
 }
 
-} // namespace agentty::provider::anthropic
+} // namespace xibe::provider::anthropic

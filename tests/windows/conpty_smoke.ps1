@@ -1,8 +1,8 @@
-# Run agentty under a real Windows pseudo console (ConPTY), wait for a frame,
+# Run xibe under a real Windows pseudo console (ConPTY), wait for a frame,
 # press Esc and type /quit, and expect a clean exit. Proves the TUI starts,
 # draws, reads keys and shuts down on a real console, not just that main()
 # gets far.
-#   pwsh tests/windows/conpty_smoke.ps1 <agentty.exe>
+#   pwsh tests/windows/conpty_smoke.ps1 <xibe.exe>
 param([Parameter(Mandatory)] [string] $Exe)
 $ErrorActionPreference = 'Stop'
 
@@ -121,10 +121,10 @@ Write-Host "--- screen (plain, last 1500 chars) ---"
 Write-Host ($plain.Substring([Math]::Max(0, $plain.Length - 1500)))
 
 $failed = $null
-if ($rc -ne 0) { $failed = ("agentty under ConPTY did not exit cleanly after /quit (exit 0x{0:X8})" -f $rc) }
-elseif ($screen.Length -lt 200) { $failed = "agentty exited 0 but never drew a frame" }
+if ($rc -ne 0) { $failed = ("xibe under ConPTY did not exit cleanly after /quit (exit 0x{0:X8})" -f $rc) }
+elseif ($screen.Length -lt 200) { $failed = "xibe exited 0 but never drew a frame" }
 if ($failed) {
-    $log = Join-Path $env:AGENTTY_HOME 'logs/stderr.log'
+    $log = Join-Path $env:XIBE_HOME 'logs/stderr.log'
     if (Test-Path $log) { Write-Host '--- stderr.log ---'; Get-Content $log -Tail 40 }
     throw $failed
 }

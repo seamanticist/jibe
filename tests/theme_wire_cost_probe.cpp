@@ -8,13 +8,13 @@
 //
 // Prints bytes written per keypress for a theme move vs a plain cursor
 // move, so the two are directly comparable.
-#include "agentty/runtime/model.hpp"
-#include "agentty/runtime/msg.hpp"
-#include "agentty/runtime/app/deps.hpp"
-#include "agentty/runtime/app/update.hpp"
-#include "agentty/runtime/app/update/internal.hpp"
-#include "agentty/runtime/panel/appearance.hpp"
-#include "agentty/runtime/view/view.hpp"
+#include "xibe/runtime/model.hpp"
+#include "xibe/runtime/msg.hpp"
+#include "xibe/runtime/app/deps.hpp"
+#include "xibe/runtime/app/update.hpp"
+#include "xibe/runtime/app/update/internal.hpp"
+#include "xibe/runtime/panel/appearance.hpp"
+#include "xibe/runtime/view/view.hpp"
 
 #include <maya/core/render_context.hpp>
 #include <maya/print.hpp>
@@ -25,8 +25,8 @@
 #include <string>
 #include <vector>
 
-using namespace agentty;
-namespace pn = agentty::ui::panel;
+using namespace xibe;
+namespace pn = xibe::ui::panel;
 using clk = std::chrono::steady_clock;
 
 namespace {

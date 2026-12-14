@@ -1,6 +1,6 @@
 # Code of Conduct
 
-agentty follows the [Contributor Covenant 2.1](https://www.contributor-covenant.org/version/2/1/code_of_conduct/).
+xibe follows the [Contributor Covenant 2.1](https://www.contributor-covenant.org/version/2/1/code_of_conduct/).
 Be kind and constructive.
 
 Report abusive or harassing behaviour to the maintainers privately through a
@@ -8,4 +8,4 @@ Report abusive or harassing behaviour to the maintainers privately through a
 or to tfeayush@gmail.com. Every report is looked at, and the reporter's
 privacy is respected.
 
-Full text: https://agentty.org/code-of-conduct
+Full text: https://xibe.ai/code-of-conduct

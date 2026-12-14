@@ -1,7 +1,7 @@
 #include <maya/core/target.hpp>
-#include "agentty/provider/chatgpt/codex_oauth.hpp"
-#include "agentty/version.hpp"
-#include "agentty/util/lock_levels.hpp"
+#include "xibe/provider/chatgpt/codex_oauth.hpp"
+#include "xibe/version.hpp"
+#include "xibe/util/lock_levels.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -32,17 +32,17 @@
 
 #include <nlohmann/json.hpp>
 
-#include "agentty/auth/cred_crypt.hpp"
-#include "agentty/auth/auth.hpp"
-#include "agentty/io/http.hpp"
-#include "agentty/io/shared_file.hpp"
-#include "agentty/util/base64.hpp"
-#include "agentty/util/dbglog.hpp"
-#include "agentty/util/parse_num.hpp"
+#include "xibe/auth/cred_crypt.hpp"
+#include "xibe/auth/auth.hpp"
+#include "xibe/io/http.hpp"
+#include "xibe/io/shared_file.hpp"
+#include "xibe/util/base64.hpp"
+#include "xibe/util/dbglog.hpp"
+#include "xibe/util/parse_num.hpp"
 
 #include <maya/runtime.hpp>
 
-namespace agentty::provider::chatgpt {
+namespace xibe::provider::chatgpt {
 namespace {
 using json = nlohmann::json;
 using auth::OAuthError;
@@ -105,9 +105,9 @@ PostResult post(std::string_view path, std::string body, bool json_body) {
         {"content-type", json_body ? "application/json"
                                    : "application/x-www-form-urlencoded"},
         {"accept",       "application/json"},
-        {"user-agent",   ::agentty::user_agent()},
+        {"user-agent",   ::xibe::user_agent()},
     };
-    if (const auto& ov = http::agentty_oauth_host_override(); ov.active()) {
+    if (const auto& ov = http::xibe_oauth_host_override(); ov.active()) {
         req.dial_host = ov.host;
         req.dial_port = ov.port;
     }
@@ -118,7 +118,7 @@ PostResult post(std::string_view path, std::string body, bool json_body) {
     tos.connect = std::chrono::milliseconds(10'000);
     tos.total   = std::chrono::milliseconds(30'000);
 
-    auto resp = http::default_client(::agentty::IoAccess::grant()).send(req, tos);
+    auto resp = http::default_client(::xibe::IoAccess::grant()).send(req, tos);
     if (!resp) { r.transport_error = resp.error().render(); return r; }
     r.status = resp->status;
     r.body   = std::move(resp->body);
@@ -573,13 +573,13 @@ CallbackResult wait_for_callback_impl(int timeout_s, const CodexCancelProbe& can
 
         const bool ok = !out.code.empty() && err.empty();
         const std::string page = ok
-            ? "<html><head><title>agentty</title></head><body "
+            ? "<html><head><title>xibe</title></head><body "
               "style='font-family:system-ui;background:#0b0d10;color:#e6e6e6;"
               "display:flex;align-items:center;justify-content:center;height:100vh'>"
               "<div style='text-align:center'><h2>&#10003; Signed in to ChatGPT</h2>"
-              "<p>You can close this tab and return to agentty.</p></div></body></html>"
+              "<p>You can close this tab and return to xibe.</p></div></body></html>"
             : "<html><body style='font-family:system-ui'><h2>Sign-in failed</h2>"
-              "<p>Return to agentty and try again.</p></body></html>";
+              "<p>Return to xibe and try again.</p></body></html>";
         std::string resp = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\n"
                            "Content-Length: " + std::to_string(page.size())
                          + "\r\nConnection: close\r\n\r\n" + page;
@@ -701,7 +701,7 @@ bool save_codex_credentials_unlocked(const CodexCredentials& c) {
     std::string to_write;
     if (auto sealed = auth::crypt::seal(payload)) to_write = std::move(*sealed);
     else return false;
-    return persistence::write_atomic(::agentty::IoAccess::grant(), path, to_write,
+    return persistence::write_atomic(::xibe::IoAccess::grant(), path, to_write,
                                      {.durability = persistence::Durability::Durable,
                                       .mode = 0600});
 }
@@ -816,7 +816,7 @@ codex_refresh(const CodexCredentials& current) {
 }
 
 bool codex_device_auth_preferred() noexcept {
-    if (const char* value = std::getenv("AGENTTY_CHATGPT_DEVICE_AUTH")) {
+    if (const char* value = std::getenv("XIBE_CHATGPT_DEVICE_AUTH")) {
         const std::string_view setting{value};
         if (setting == "0" || setting == "false" || setting == "no"
             || setting == "off") return false;
@@ -964,12 +964,12 @@ RefreshFailure classify_refresh_failure(int status, std::string_view body) noexc
 std::string_view refresh_failure_message(RefreshFailure f) noexcept {
     switch (f) {
         case RefreshFailure::Expired:
-            return "your ChatGPT sign-in expired \xe2\x80\x94 run `agentty login` and sign in again";
+            return "your ChatGPT sign-in expired \xe2\x80\x94 run `xibe login` and sign in again";
         case RefreshFailure::Reused:
             return "your ChatGPT sign-in was refreshed somewhere else and is no longer valid "
-                   "\xe2\x80\x94 run `agentty login` and sign in again";
+                   "\xe2\x80\x94 run `xibe login` and sign in again";
         case RefreshFailure::Revoked:
-            return "your ChatGPT sign-in was revoked \xe2\x80\x94 run `agentty login` and sign in again";
+            return "your ChatGPT sign-in was revoked \xe2\x80\x94 run `xibe login` and sign in again";
         case RefreshFailure::None:
         case RefreshFailure::Transient:
             return {};
@@ -978,7 +978,7 @@ std::string_view refresh_failure_message(RefreshFailure f) noexcept {
 }
 
 namespace {
-// Refresh with the credential file locked against other agentty processes.
+// Refresh with the credential file locked against other xibe processes.
 // `rejected` is the access token a server just refused, for a forced refresh.
 RefreshOutcome
 refresh_in_section(const maya::held<locks::cred_file>& cap, bool cross,
@@ -1057,4 +1057,4 @@ RefreshOutcome refresh_locked(const maya::held<locks::auth_refresh>& cap,
 }
 } // namespace
 
-} // namespace agentty::provider::chatgpt
+} // namespace xibe::provider::chatgpt

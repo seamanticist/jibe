@@ -34,12 +34,12 @@
 
 #include "agtest.hpp"
 
-#include "agentty/runtime/app/deps.hpp"
-#include "agentty/runtime/app/update.hpp"
-#include "agentty/runtime/model.hpp"
-#include "agentty/runtime/msg.hpp"
-#include "agentty/runtime/view/panels.hpp"
-#include "agentty/domain/stats/tabs.hpp"
+#include "xibe/runtime/app/deps.hpp"
+#include "xibe/runtime/app/update.hpp"
+#include "xibe/runtime/model.hpp"
+#include "xibe/runtime/msg.hpp"
+#include "xibe/runtime/view/panels.hpp"
+#include "xibe/domain/stats/tabs.hpp"
 
 #include <maya/render/canvas.hpp>
 #include <maya/render/renderer.hpp>
@@ -52,8 +52,8 @@
 #include <string>
 #include <vector>
 
-namespace pn = agentty::ui::panel;
-using namespace agentty;
+namespace pn = xibe::ui::panel;
+using namespace xibe;
 
 namespace {
 

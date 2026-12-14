@@ -1,26 +1,26 @@
 #!/bin/sh
 # search_code / search_docs must not get worse. Runs the judged evals in
-# tests/rag_eval keyword-only (no embedder, a scratch AGENTTY_HOME) and fails
+# tests/rag_eval keyword-only (no embedder, a scratch XIBE_HOME) and fails
 # if hit@8 or MRR drops below the floors. Floors sit a little under today's
 # numbers; raise them when a change makes search better.
-#   usage: rag_eval_guard.sh <agentty> <repo root>
+#   usage: rag_eval_guard.sh <xibe> <repo root>
 set -u
 A="$1"; ROOT="$2"
-S=$(mktemp -d "${TMPDIR:-/tmp}/agentty_rag_eval_XXXXXX")
+S=$(mktemp -d "${TMPDIR:-/tmp}/xibe_rag_eval_XXXXXX")
 trap 'rm -rf "$S"' EXIT
-export AGENTTY_HOME="$S/home" AGENTTY_EMBED_BACKEND=disabled AGENTTY_DOCS_DIR="$ROOT/docs"
+export XIBE_HOME="$S/home" XIBE_EMBED_BACKEND=disabled XIBE_DOCS_DIR="$ROOT/docs"
 # Indexes in the test's own directory. Without it they lived in the checkout's
-# .agentty/cache, shared with any agentty session running there: the guard read
+# .xibe/cache, shared with any xibe session running there: the guard read
 # whatever index that session last wrote, and wrote its own over it.
-export AGENTTY_RAG_DIR="$S/rag"
+export XIBE_RAG_DIR="$S/rag"
 # Docs only: memory facts and skills would make results depend on the box.
-export AGENTTY_RAG_MEMORY=0 AGENTTY_RAG_SKILLS=0 AGENTTY_RAG_MCP=0
-mkdir -p "$AGENTTY_HOME"
+export XIBE_RAG_MEMORY=0 XIBE_RAG_SKILLS=0 XIBE_RAG_MCP=0
+mkdir -p "$XIBE_HOME"
 cd "$ROOT" || exit 1
 
 fails=0
 # The corpus is the checkout itself, so a change that only ADDS lines moves
-# BM25 stats and nudges MRR. agentty_code_heldout drifted 0.666-0.680 across
+# BM25 stats and nudges MRR. xibe_code_heldout drifted 0.666-0.680 across
 # three trees with no retrieval change (PR #124), so its MRR floor sits under
 # that band; the others already had room. It moved again, to 0.638, when the
 # status-bar rework added status_banner_test.cpp and maya's StreamNote: the
@@ -43,9 +43,9 @@ while read -r set h8min mrrmin; do
         fails=$((fails+1))
     fi
 done <<'EOF'
-agentty_code          0.88  0.67
-agentty_code_heldout  0.90  0.62
-agentty_docs          0.90  0.67
-agentty_docs_heldout  0.95  0.82
+xibe_code          0.88  0.67
+xibe_code_heldout  0.90  0.62
+xibe_docs          0.90  0.67
+xibe_docs_heldout  0.95  0.82
 EOF
 exit $fails

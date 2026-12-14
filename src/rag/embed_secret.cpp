@@ -5,9 +5,9 @@
 // and this one is pasted by users who are explicitly working around a locked
 // -down environment — exactly the population that can least afford it.
 //
-// Two tiers, same shape as the rest of agentty's credential handling:
+// Two tiers, same shape as the rest of xibe's credential handling:
 //   1. the OS keystore (libsecret / macOS Keychain) when it is available and
-//      enabled, so the secret never touches agentty's own files;
+//      enabled, so the secret never touches xibe's own files;
 //   2. otherwise a sealed file under the config dir (auth::crypt::seal —
 //      machine-bound AEAD), which is what credentials.json already uses.
 //
@@ -15,18 +15,18 @@
 // projects at different gateways, and the key that authenticates one must not
 // leak into a request to another.
 
-#include "agentty/rag/embed_secret.hpp"
+#include "xibe/rag/embed_secret.hpp"
 
-#include "agentty/auth/auth.hpp"
-#include "agentty/auth/cred_crypt.hpp"
-#include "agentty/auth/keystore.hpp"
-#include "agentty/io/shared_file.hpp"
+#include "xibe/auth/auth.hpp"
+#include "xibe/auth/cred_crypt.hpp"
+#include "xibe/auth/keystore.hpp"
+#include "xibe/io/shared_file.hpp"
 
 #include <nlohmann/json.hpp>
 
 #include <filesystem>
 
-namespace agentty::rag::embed {
+namespace xibe::rag::embed {
 
 namespace {
 
@@ -38,7 +38,7 @@ namespace fs = std::filesystem;
 }
 
 [[nodiscard]] std::string keystore_key(const std::string& endpoint) {
-    return "agentty:embed:" + endpoint;
+    return "xibe:embed:" + endpoint;
 }
 
 [[nodiscard]] nlohmann::json parse_all(const std::optional<std::string>& file) {
@@ -59,7 +59,7 @@ namespace fs = std::filesystem;
 [[nodiscard]] nlohmann::json read_all() { return parse_all(persistence::peek_file(secrets_path())); }
 
 // Set (or with an empty key, drop) one endpoint's key: the whole file is read,
-// changed and rewritten in its shared-file section, so two agentty windows
+// changed and rewritten in its shared-file section, so two xibe windows
 // saving different endpoints both keep theirs. Sealed, 0600, atomic; an
 // unsealable secret is refused rather than written plain. True when the file
 // now holds what was asked (dropping an absent key is a no-op success).
@@ -134,4 +134,4 @@ std::string endpoint_key(const EmbedConfig& c) {
     return out;
 }
 
-} // namespace agentty::rag::embed
+} // namespace xibe::rag::embed

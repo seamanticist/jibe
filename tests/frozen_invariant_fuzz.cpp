@@ -48,27 +48,27 @@
 #include <maya/render/canvas.hpp>
 #include <maya/render/renderer.hpp>
 #include <maya/style/theme.hpp>
-#include <maya/widget/agentty/app_layout.hpp>
+#include <maya/widget/xibe/app_layout.hpp>
 
-#include "agentty/runtime/app/update/internal.hpp"
-#include "agentty/runtime/model.hpp"
-#include "agentty/runtime/msg.hpp"
-#include "agentty/runtime/view/changes_strip.hpp"
-#include "agentty/runtime/view/composer.hpp"
-#include "agentty/runtime/view/status_bar/status_bar.hpp"
-#include "agentty/runtime/view/thread/conversation.hpp"
-#include "agentty/runtime/view/thread/thread.hpp"
+#include "xibe/runtime/app/update/internal.hpp"
+#include "xibe/runtime/model.hpp"
+#include "xibe/runtime/msg.hpp"
+#include "xibe/runtime/view/changes_strip.hpp"
+#include "xibe/runtime/view/composer.hpp"
+#include "xibe/runtime/view/status_bar/status_bar.hpp"
+#include "xibe/runtime/view/thread/conversation.hpp"
+#include "xibe/runtime/view/thread/thread.hpp"
 
-using agentty::Model;
-using agentty::Message;
-using agentty::Role;
-using agentty::ToolCallId;
-using agentty::ToolName;
-using agentty::ToolUse;
+using xibe::Model;
+using xibe::Message;
+using xibe::Role;
+using xibe::ToolCallId;
+using xibe::ToolName;
+using xibe::ToolUse;
 using std::chrono::milliseconds;
 using std::chrono::steady_clock;
 
-namespace {  // fold: TU-local (bundled into agentty_standalone_tests)
+namespace {  // fold: TU-local (bundled into xibe_standalone_tests)
 static int g_failures = 0;
 static int g_checks   = 0;
 
@@ -153,7 +153,7 @@ static void fail(const char* inv, const char* detail) {
 
 // ── The invariant battery ────────────────────────────────────────────────
 static void check_invariants(const Model& m, bool stream_active,
-                             const agentty::Cmd* trim_cmd,
+                             const xibe::Cmd* trim_cmd,
                              std::size_t expected_dropped_rows) {
     const auto& f = m.ui;
 
@@ -201,7 +201,7 @@ static void check_invariants(const Model& m, bool stream_active,
     // whatever maya thinks overflowed, which over-commits).
     if (trim_cmd) {
         const bool is_none =
-            std::holds_alternative<agentty::Cmd::None>(trim_cmd->inner);
+            std::holds_alternative<xibe::Cmd::None>(trim_cmd->inner);
         const auto* commit =
             std::get_if<maya::CommitScrollback>(&trim_cmd->inner);
         INV(is_none || commit != nullptr, "I6",
@@ -240,10 +240,10 @@ static void check_invariants(const Model& m, bool stream_active,
 // smoke render O(thousands of rows).
 static void render_smoke(const Model& m, int width) {
     auto root = maya::AppLayout{{
-        .thread        = agentty::ui::thread_config(m),
-        .changes_strip = agentty::ui::changes_strip_config(m),
-        .composer      = agentty::ui::composer_config(m),
-        .status_bar    = agentty::ui::status_bar_config(m),
+        .thread        = xibe::ui::thread_config(m),
+        .changes_strip = xibe::ui::changes_strip_config(m),
+        .composer      = xibe::ui::composer_config(m),
+        .status_bar    = xibe::ui::status_bar_config(m),
         .overlay       = std::nullopt,
     }}.build();
     maya::StylePool pool;
@@ -259,8 +259,8 @@ static void run_walk(std::uint64_t seed, int width) {
     Rng rng(seed);
 
     Model m;
-    m.d.current.id = agentty::ThreadId{"fuzz"};
-    agentty::app::detail::clear_frozen(m);
+    m.d.current.id = xibe::ThreadId{"fuzz"};
+    xibe::app::detail::clear_frozen(m);
     bool stream_active = false;
 
     const int steps = 20 + rng.below(40);
@@ -280,7 +280,7 @@ static void run_walk(std::uint64_t seed, int width) {
                 }
             }
             stream_active = false;
-            m.s.phase = agentty::phase::Idle{};
+            m.s.phase = xibe::phase::Idle{};
             g_oplog.push_back("settle stream -> idle");
         }
 
@@ -323,13 +323,13 @@ static void run_walk(std::uint64_t seed, int width) {
             t.streaming_text = "continuing to work ...";
             m.d.current.messages.push_back(std::move(t));
             stream_active = true;
-            m.s.phase = agentty::phase::Streaming{agentty::phase::Active{}};
+            m.s.phase = xibe::phase::Streaming{xibe::phase::Active{}};
             g_oplog.push_back("push streaming-tail (active)");
         }
 
         // ── Pick a frozen-subsystem op ──
-        agentty::Cmd trim_cmd = agentty::Cmd::none();
-        const agentty::Cmd* trim_ptr = nullptr;
+        xibe::Cmd trim_cmd = xibe::Cmd::none();
+        const xibe::Cmd* trim_ptr = nullptr;
         std::size_t dropped_rows = 0;
 
         const int op = rng.below(7);
@@ -340,7 +340,7 @@ static void run_walk(std::uint64_t seed, int width) {
             std::size_t live_start = n == 0 ? 0 : rng.below(static_cast<int>(n) + 1);
             // Never freeze into the mutable back during an active stream.
             if (stream_active && live_start > n - 1) live_start = n - 1;
-            agentty::app::detail::freeze_through(m, live_start);
+            xibe::app::detail::freeze_through(m, live_start);
             g_oplog.push_back("freeze_through(" + std::to_string(live_start) + ")");
             break;
         }
@@ -364,7 +364,7 @@ static void run_walk(std::uint64_t seed, int width) {
                 m.ui.frozen.record_paint(
                     k, static_cast<int>(m.ui.frozen.block_rows(k)));
             std::size_t before = m.ui.frozen.row_total();
-            trim_cmd = agentty::app::detail::trim_frozen_if_oversized(m);
+            trim_cmd = xibe::app::detail::trim_frozen_if_oversized(m);
             dropped_rows = before - m.ui.frozen.row_total();
             trim_ptr = &trim_cmd;
             g_oplog.push_back("trim_frozen_if_oversized (dropped "
@@ -379,10 +379,10 @@ static void run_walk(std::uint64_t seed, int width) {
                 g_oplog.push_back("(rehydrate skipped — stream active)");
                 break;
             }
-            agentty::app::detail::rehydrate_frozen(m);
+            xibe::app::detail::rehydrate_frozen(m);
             // rehydrate reasons about the whole transcript; the active
             // flag must reflect the real phase afterward.
-            stream_active = std::holds_alternative<agentty::phase::Streaming>(m.s.phase);
+            stream_active = std::holds_alternative<xibe::phase::Streaming>(m.s.phase);
             g_oplog.push_back("rehydrate_frozen");
             break;
         default:

@@ -1,7 +1,7 @@
 # Test migration: hand-rolled harness → doctest single binary
 
 Goal: collapse the ~70 per-test executables (each statically re-linking the
-whole shared object set — the dominant CI cost) into ONE `agentty_tests`
+whole shared object set — the dominant CI cost) into ONE `xibe_tests`
 binary that links the object set once. Tests become doctest `TEST_CASE`s,
 auto-registered into that binary; `doctest_discover_tests()` still gives each
 case its own ctest entry (so `ctest -j` and per-case reporting are preserved).
@@ -16,7 +16,7 @@ zero-diff in the test body.
 1. Delete the local `#define CHECK(...)` / `#define REQUIRE(...)` and any
    `static int g_failures` / `g_fails` counter.
 2. Add `#include "agtest.hpp"` (after std/3rd-party headers, before
-   `agentty/...` headers). Drop `#include <cstdio>` **only if** the body no
+   `xibe/...` headers). Drop `#include <cstdio>` **only if** the body no
    longer uses `printf`/`fprintf` (the deleted counter-report tail doesn't
    count).
 3. Convert each `static void test_XXX()` that `main()` called into
@@ -33,9 +33,9 @@ zero-diff in the test body.
    `// ── N. xxx ──` sections into multiple TEST_CASEs.
 4. Delete `int main()`.
 
-Then in `CMakeLists.txt`, add the test name to `AGENTTY_MIGRATED_TESTS`. That
-single list is the switch: `agentty_add_full_test()` sees the name, appends the
-source to the `agentty_tests` binary (via the `AGENTTY_TEST_SOURCES` global
+Then in `CMakeLists.txt`, add the test name to `XIBE_MIGRATED_TESTS`. That
+single list is the switch: `xibe_add_full_test()` sees the name, appends the
+source to the `xibe_tests` binary (via the `XIBE_TEST_SOURCES` global
 property) and skips the standalone exe. Nothing else in CMake changes for a
 normal test.
 
@@ -50,13 +50,13 @@ normal test.
   macro) or RENAME it to something file-local (`expect_label`, `check_edit`).
 - **`set_tests_properties(<name> PROPERTIES TIMEOUT n)`** after the helper call
   fails for migrated names (their standalone ctest entry is gone). Replace with
-  `agentty_test_timeout(<name> n)` — it no-ops for migrated names.
+  `xibe_test_timeout(<name> n)` — it no-ops for migrated names.
 - **Aggregate lists**: remove the migrated name from the `tests` /
   `sanitizer_tests` `add_custom_target(... DEPENDS ...)` blocks and the
   sanitizer `LABELS` `set_tests_properties` list (those name standalone
   targets/ctest entries that no longer exist).
 - **Extra link deps**: if a test's standalone registration passed
-  `LIBS acp::acp` or linked `$<TARGET_OBJECTS:agentty_acp_obj>` /
+  `LIBS acp::acp` or linked `$<TARGET_OBJECTS:xibe_acp_obj>` /
   `ragcpp::ragcpp`, the consolidated binary needs the same (already wired for
   acp/rag/acp_obj; add more `if(TARGET ...)` blocks as needed).
 - **`<cstdio>` removal**: keep it if the test BODY still prints diagnostics.
@@ -81,21 +81,21 @@ Their process/ODR isolation is load-bearing:
   cwd/env). Symptom: cases pass with `--test-case=X` in isolation but fail when
   the whole binary runs. Such e2e/integration tests (toolset_e2e,
   subagent_report, plugin_disabled_tools) stay standalone. ALWAYS run the full
-  `agentty_tests` binary after a batch, not just the new cases, to catch this.
+  `xibe_tests` binary after a batch, not just the new cases, to catch this.
 - **fork/exec/posix_spawn** tests (cred_crypt, concurrency_primitives,
   cross_process_lock, external_acp_backend, fork_test).
 - **PTY / openpty** tests (scrollback_oracle, reveal_scrollback).
 - **Sanitizer-isolated** subset (needs ODR-clean single-purpose TUs).
 - **Fixture-arg ctest entries** that drive one binary with different args
   (reveal_stream_gate*), and e2e tests that set a per-test `ENVIRONMENT`
-  (mcp_bridge_test's AGENTTY_MCP_E2E_SERVER, mcp_http_test).
+  (mcp_bridge_test's XIBE_MCP_E2E_SERVER, mcp_http_test).
 - **Dev probes / benchmarks / fuzzers** (`*_probe`, `*_bench`, `*_fuzz`) —
   timing loops, not assertions; often `NO_TEST` already.
 
 ## Verify each file after converting
 
 `grep` it: has `#include "agtest.hpp"`, has ≥1 `TEST_CASE`, has NO `int main`.
-Then build `agentty_tests` and run it — cases must pass and ctest must list
+Then build `xibe_tests` and run it — cases must pass and ctest must list
 them. Migrate in small batches (3–5) with a build+run gate; consolidation
 surfaces cross-file collisions that only appear when linked together.
 
@@ -107,7 +107,7 @@ tests/test_main.cpp + single `<repo>_tests` binary + doctest_discover_tests):
 - **mcp-cpp**: 17 tests → mcp_tests (subprocess_tty + process_tools standalone
   — they fork / spawn sh -c children).
 - **maya**: 31 unit tests → maya_tests (470 cases). Multi-main files, the
-  reveal/lag streaming probes SHARED verbatim with agentty's suite, the
+  reveal/lag streaming probes SHARED verbatim with xibe's suite, the
   benchmark, and POSIX-only PTY tests stay standalone. Note the printf-style
   CHECK(cond, fmt, args...) in test_render_scaling needed a variadic shim, and
   a duplicated file-scope get_row() helper needed `static` to avoid an ODR

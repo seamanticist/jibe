@@ -1,10 +1,10 @@
 // The system clipboard. Reads go through richpaste; writes use the
-// platform tool. See include/agentty/io/clipboard.hpp.
+// platform tool. See include/xibe/io/clipboard.hpp.
 
 #include <maya/core/target.hpp>
-#include "agentty/io/clipboard.hpp"
-#include "agentty/util/logx.hpp"
-#include "agentty/util/snapshot.hpp"   // AtomicSnapshot
+#include "xibe/io/clipboard.hpp"
+#include "xibe/util/logx.hpp"
+#include "xibe/util/snapshot.hpp"   // AtomicSnapshot
 
 #include <algorithm>
 #include <chrono>
@@ -19,7 +19,7 @@
 #endif
 
 #include <maya/runtime.hpp>
-#include "agentty/tool/util/exec.hpp"   // run_child
+#include "xibe/tool/util/exec.hpp"   // run_child
 
 #include <rp/agent.hpp>
 #include <rp/armor.hpp>
@@ -28,7 +28,7 @@
 #include <rp/inband.hpp>     // leaked OSC 5522 replies
 #include <rp/store.hpp>      // rp::store
 
-namespace agentty {
+namespace xibe {
 
 // ── Reading ────────────────────────────────────────────────────────────────
 
@@ -272,7 +272,7 @@ void settle_clipboard_items(std::vector<ClipboardItem>& items) {
     }
 }
 
-// ── agentty paste ──────────────────────────────────────────────────────────
+// ── xibe paste ──────────────────────────────────────────────────────────
 
 int clipboard_cli(std::span<const std::string> args) { return rp::cli::run(args); }
 
@@ -421,7 +421,7 @@ bool write_clipboard_text(std::string_view text, std::string* error_out) {
     auto attempt = [&](const char* tool, const char* base) {
         if (!tool_in_path(tool)) return false;
         const bool ok = popen_write(disp.cmd(base).c_str(), text);
-        AGT_LOGL(Ui, ok ? ::agentty::logx::Level::Info : ::agentty::logx::Level::Debug,
+        AGT_LOGL(Ui, ok ? ::xibe::logx::Level::Info : ::xibe::logx::Level::Debug,
                  "clipboard.write", "tool={} ok={}", tool, ok);
         return ok;
     };
@@ -443,4 +443,4 @@ bool write_clipboard_text(std::string_view text, std::string* error_out) {
 #endif
 }
 
-} // namespace agentty
+} // namespace xibe

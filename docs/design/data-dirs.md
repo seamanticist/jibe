@@ -1,8 +1,8 @@
-# Storage roots — where agentty's bytes live — design
+# Storage roots — where xibe's bytes live — design
 
 ## The problem this fixes
 
-`agentty::scope` made config *lookup* total: one algebra, `Locus × Dialect`,
+`xibe::scope` made config *lookup* total: one algebra, `Locus × Dialect`,
 provenance on every hit. It answers **"where do I READ this from?"**
 
 Nothing answers **"where do I WRITE this to?"** — and that half grew the
@@ -11,10 +11,10 @@ same way config did before scope: one decision at a time, at each call site.
 Three open issues are the same missing abstraction seen from three angles:
 
 - **#58** — "store all non-configuration data on a different path". Partly
-  shipped: `$AGENTTY_THREADS_DIR`, `$AGENTTY_CACHE_DIR`, `$AGENTTY_LOGS_DIR`
+  shipped: `$XIBE_THREADS_DIR`, `$XIBE_CACHE_DIR`, `$XIBE_LOGS_DIR`
   move the bulk of the *user* root.
 - **#61** — RAG indexes aren't relocatable. 82 MB/project, pinned to
-  `<cwd>/.agentty`, reachable by no variable at all.
+  `<cwd>/.xibe`, reachable by no variable at all.
 - **#62** — stale `.ragdb` files are never reclaimed. A 47 MB orphan from a
   naming scheme no current build can read.
 
@@ -36,7 +36,7 @@ fs::path resolve_subdir(const char* env, const char* leaf, bool owner_only);
 - `$env` wins when set and non-empty; empty ⇒ unset (an exported-but-blank
   var relocates nothing).
 - A **relative** override resolves against the root, never the CWD — so
-  `AGENTTY_LOGS_DIR=logs2` means one directory, not a different one per
+  `XIBE_LOGS_DIR=logs2` means one directory, not a different one per
   launch directory.
 - A failed override **warns and falls back** rather than silently papering
   over itself: "the setting didn't take, and nothing said so" is being
@@ -51,8 +51,8 @@ fs::path resolve_subdir(const char* env, const char* leaf, bool owner_only);
 | credentials | user root, 0700 | no (deliberate) | n/a |
 | `memory.jsonl` (user) | user root | no | append-only |
 | `memory.jsonl` (project) | `project_root()` + writability clamp | no | append-only |
-| `rag_{docs,code}.ragdb` | `fs::current_path() / ".agentty"` | **no** | **never** |
-| `rag_feedback.tsv` | `fs::current_path() / ".agentty"` | **no** | never |
+| `rag_{docs,code}.ragdb` | `fs::current_path() / ".xibe"` | **no** | **never** |
+| `rag_feedback.tsv` | `fs::current_path() / ".xibe"` | **no** | never |
 | skills / agents / commands | `scope::plan`, `project_root = "."` | n/a (read) | n/a |
 
 Two defects fall straight out of that table.
@@ -63,13 +63,13 @@ passes `"."`. `src/tool/skills.cpp` carries the note:
 
 ```cpp
 // NOTE: project stays cwd-relative here (unlike memory's project_root()
-// clamp) — skills has always resolved ".agentty/skills" against cwd, so
+// clamp) — skills has always resolved ".xibe/skills" against cwd, so
 // env.project_root = "." preserves that exactly.
 ```
 
 A note explaining why one consumer disagrees with another is the shape of a
-missing primitive. The user-visible consequence: `cd src/ && agentty` gets a
-**second** 82 MB index under `src/.agentty`, because `current_path()` moved
+missing primitive. The user-visible consequence: `cd src/ && xibe` gets a
+**second** 82 MB index under `src/.xibe`, because `current_path()` moved
 and nothing anchored it.
 
 Worth being precise about why, because it bears on the fix.
@@ -83,7 +83,7 @@ fix the duplicate index.
 
 Stable per-project storage needs an anchor that doesn't move with the cwd:
 the nearest enclosing directory containing a project marker (`.git`,
-`.agentty`, `.hg`, `.svn`), falling back to `project_root()` when there is
+`.xibe`, `.hg`, `.svn`), falling back to `project_root()` when there is
 none. That's a separate function from `project_root()` — relative tool
 paths genuinely should resolve against the cwd, which is what
 `project_root()` is for. Storage wants a different question answered.
@@ -101,12 +101,12 @@ One primitive per root, and a lifecycle declared next to the path.
 ### Store: the project-side peer of `resolve_subdir`
 
 ```cpp
-namespace agentty::store {
+namespace xibe::store {
 
 // WHICH root a thing belongs under. Not "where" — that's the resolver's job.
 enum class Root {
-    User,     // ~/.agentty           — follows the human
-    Project,  // <project>/.agentty   — follows the code
+    User,     // ~/.xibe           — follows the human
+    Project,  // <project>/.xibe   — follows the code
 };
 
 // How long a thing is allowed to live. Declared WITH the path, so adding a
@@ -129,7 +129,7 @@ struct Spec {
 // that each caller re-interprets.
 [[nodiscard]] std::expected<fs::path, Error> dir(const Spec&);
 
-}  // namespace agentty::store
+}  // namespace xibe::store
 ```
 
 Three properties carried over from `scope`, because they're why `scope`
@@ -149,7 +149,7 @@ worked:
 
 `Root::Project` resolves through a **storage anchor**, not the raw cwd:
 
-1. the nearest enclosing dir holding a project marker (`.git`, `.agentty`,
+1. the nearest enclosing dir holding a project marker (`.git`, `.xibe`,
    `.hg`, `.svn`), searching upward from `project_root()`;
 2. else `project_root()` itself;
 3. in both cases subject to `scope`'s `usable_project_root()` guard —
@@ -173,20 +173,20 @@ header for the same reason.
 ### Overrides
 
 Reuse `resolve_subdir`'s rules verbatim, including for the project root.
-`$AGENTTY_RAG_DIR` is the #61 fix, with the one wrinkle a central location
+`$XIBE_RAG_DIR` is the #61 fix, with the one wrinkle a central location
 creates: if project indexes live under a shared root, the leaf needs a
 per-project discriminator, since today the path is disambiguated by *being*
 in the project.
 
 ```
-$AGENTTY_RAG_DIR/<basename>-<hash-of-project-path>/rag_code.<tag>.ragdb
+$XIBE_RAG_DIR/<basename>-<hash-of-project-path>/rag_code.<tag>.ragdb
 ```
 
 Hash of the absolute project path, basename retained for human
 readability — the same reasoning as the embedder tag: machine-identity for
 correctness, a readable prefix so a human can tell what they're looking at.
 
-**Rejected:** routing RAG under `$AGENTTY_CACHE_DIR`. It's one fewer
+**Rejected:** routing RAG under `$XIBE_CACHE_DIR`. It's one fewer
 variable and plausibly what a user expects, but it silently changes the
 meaning of a shipped var from "user-root cache" to "also per-project data",
 and someone who set it in 0.9.19 to move 5 MB of user cache would silently
@@ -199,7 +199,7 @@ isn't.
 retention decision**. That's the structural fix for #62: the leak wasn't an
 oversight in the RAG code, it's that nothing in the codebase ever asked.
 
-`agentty::blobs::gc` is the precedent and the shape to copy — mark-and-sweep,
+`xibe::blobs::gc` is the precedent and the shape to copy — mark-and-sweep,
 `dry_run`, `min_age` grace, once-per-day stamp, and the rule that if it
 can't read something it deletes nothing. The RAG case is strictly easier:
 reachability is just "is this the tag the live config produces".
@@ -218,7 +218,7 @@ full rebuild each time you switch back. The untagged legacy
 
 ## What this closes
 
-- **#61** — `$AGENTTY_RAG_DIR`, plus the discriminator that makes a shared
+- **#61** — `$XIBE_RAG_DIR`, plus the discriminator that makes a shared
   root safe.
 - **#62** — `Lifecycle` + a sweep on successful persist. `keep_last=1`,
   legacy untagged files dropped.
@@ -226,7 +226,7 @@ full rebuild each time you switch back. The untagged legacy
   enumerable rather than a list someone maintains by memory, and the
   Storage pane can show every root, its override, and its actual size.
 
-And the latent one nobody filed: `cd src/ && agentty` currently builds a
+And the latent one nobody filed: `cd src/ && xibe` currently builds a
 second 82 MB index. The storage anchor fixes that — note this needs the
 marker search, not just `Root::Project`, for the reason above.
 
@@ -242,8 +242,8 @@ Order:
 1. `store::dir()` wrapping today's `resolve_subdir` behaviour; user-root
    consumers keep working unchanged.
 2. The storage anchor + `Root::Project`. Fixes the `cd src/` duplicate and
-   lands `$AGENTTY_RAG_DIR`. Needs a migration read: an existing
-   `<cwd>/.agentty/*.ragdb` should be adopted rather than orphaned, or
+   lands `$XIBE_RAG_DIR`. Needs a migration read: an existing
+   `<cwd>/.xibe/*.ragdb` should be adopted rather than orphaned, or
    step 2 silently strands the very files step 3 then deletes.
 3. `Lifecycle` + sweep; RAG is the first consumer with a non-trivial one.
 4. Storage pane reads the Spec registry rather than a hand-kept list.
@@ -256,8 +256,8 @@ own.
 The table above said credentials were "not overridable (deliberate)", on the
 idea that a secret which moves is a secret nobody finds. In practice people
 want the opposite: tokens on an encrypted volume, threads on a big disk,
-logs in tmpfs. Every directory now has `AGENTTY_<NAME>_DIR`, and
-`agentty config` always prints where each one went, which answers "where is
+logs in tmpfs. Every directory now has `XIBE_<NAME>_DIR`, and
+`xibe config` always prints where each one went, which answers "where is
 my secret". Storage is set by environment only: the app never writes it, so
 the TUI can't move your data by accident. `owner_only` still forces
 0700 on credentials and threads wherever they land.
@@ -267,7 +267,7 @@ the TUI can't move your data by accident. `owner_only` still forces
 - [Storage](../website/storage.md): the user-facing map of every file.
 - [`scope-model.md`](./scope-model.md) — the config-*lookup* algebra this
   mirrors. Read it first; the `Layout`/`Spec` symmetry is intentional.
-- `include/agentty/util/user_root.hpp` — the long note on why ONE root and
+- `include/xibe/util/user_root.hpp` — the long note on why ONE root and
   not XDG's four. That argument is why `Root` has two values and not five.
-- `include/agentty/io/blob_gc.hpp` — the GC precedent, and the cautious end
+- `include/xibe/io/blob_gc.hpp` — the GC precedent, and the cautious end
   of the `rebuildable` axis.

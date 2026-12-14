@@ -4,9 +4,9 @@
 // owns every chrome decision. Shared scaffolding: panels_prologue.hpp.
 
 #include "panels_prologue.hpp"
-#include "agentty/runtime/view/form_panel.hpp"
+#include "xibe/runtime/view/form_panel.hpp"
 
-namespace agentty::ui {
+namespace xibe::ui {
 
 Element web_search_panel(const Model& m) {
     auto* o = m.ui.panel.get<pn::WebSearch>();
@@ -19,4 +19,4 @@ Element web_search_panel(const Model& m) {
                                   panel_terminal_cols())}.build();
 }
 
-} // namespace agentty::ui
+} // namespace xibe::ui

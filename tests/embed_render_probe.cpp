@@ -10,18 +10,18 @@
 #include <string>
 
 #include <maya/print.hpp>
-#include <maya/widget/agentty/panel.hpp>
+#include <maya/widget/xibe/panel.hpp>
 
-#include "agentty/runtime/panel/form_keys.hpp"
-#include "agentty/runtime/panel/rag.hpp"
-#include "agentty/runtime/panel/smart_form.hpp"
-#include "agentty/runtime/view/form_panel.hpp"
-#include "agentty/runtime/view/palette.hpp"
+#include "xibe/runtime/panel/form_keys.hpp"
+#include "xibe/runtime/panel/rag.hpp"
+#include "xibe/runtime/panel/smart_form.hpp"
+#include "xibe/runtime/view/form_panel.hpp"
+#include "xibe/runtime/view/palette.hpp"
 
 int main(int argc, char** argv) {
-    namespace eb = agentty::rag::embed;
-    namespace rs = agentty::rag_settings;
-    namespace sf = agentty::smart_form;
+    namespace eb = xibe::rag::embed;
+    namespace rs = xibe::rag_settings;
+    namespace sf = xibe::smart_form;
 
     const std::string arg = argc > 1 ? argv[1] : "";
 
@@ -36,7 +36,7 @@ int main(int argc, char** argv) {
         in.advanced       = (arg == "--smart-advanced");
         auto f = sf::build_form(in);
         const auto out = maya::render_to_string_ansi(
-            maya::Panel{agentty::ui::form_config(f, agentty::ui::success)}.build(), 84);
+            maya::Panel{xibe::ui::form_config(f, xibe::ui::success)}.build(), 84);
         std::printf("%s\n", out.c_str());
         return 0;
     }
@@ -58,8 +58,8 @@ int main(int argc, char** argv) {
 
     const bool advanced = (arg == "--advanced" || arg == "--scroll");
     const bool edit     = (arg == "--edit");
-    agentty::store::Settings settings;
-    auto form = rs::build_form(c, agentty::store::RagMode::On, settings, {}, advanced);
+    xibe::store::Settings settings;
+    auto form = rs::build_form(c, xibe::store::RagMode::On, settings, {}, advanced);
     form.subtitle = eb::describe(c);
     form.note     = "unsaved \xe2\x80\x94 ^T test, ^S save";
     form.cursor   = 0;
@@ -75,8 +75,8 @@ int main(int argc, char** argv) {
     }
 
     if (open_menu) {
-        auto a = agentty::form::keys::Action{agentty::form::keys::Intent::Activate};
-        (void)agentty::form::keys::apply(form, a);
+        auto a = xibe::form::keys::Action{xibe::form::keys::Intent::Activate};
+        (void)xibe::form::keys::apply(form, a);
     }
 
     // --edit: cursor on the Model row (a Text field), mid-edit — renders the
@@ -87,8 +87,8 @@ int main(int argc, char** argv) {
                 form.cursor = static_cast<int>(i);
                 break;
             }
-        auto a = agentty::form::keys::Action{agentty::form::keys::Intent::Activate};
-        (void)agentty::form::keys::apply(form, a);
+        auto a = xibe::form::keys::Action{xibe::form::keys::Intent::Activate};
+        (void)xibe::form::keys::apply(form, a);
     }
 
     // --width=N renders at that column count, so the flex layout can be
@@ -100,7 +100,7 @@ int main(int argc, char** argv) {
     }
 
     const auto out = maya::render_to_string_ansi(
-        maya::Panel{agentty::ui::form_config(form, agentty::ui::info,
+        maya::Panel{xibe::ui::form_config(form, xibe::ui::info,
                                             viewport > 0 ? &scroll : nullptr,
                                             viewport,
                                             width)}.build(), width);

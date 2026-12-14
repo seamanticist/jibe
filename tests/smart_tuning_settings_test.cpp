@@ -1,7 +1,7 @@
 // smart_tuning_settings_test — the numeric routing knobs as PERSISTED rows.
 //
 // These three (Complex threshold, deep-band margin, self-correction cap) were
-// reachable only through AGENTTY_SMART_* environment variables. That made them
+// reachable only through XIBE_SMART_* environment variables. That made them
 // undiscoverable (you had to read domain/smart_tuning.hpp to learn they
 // existed), session-only, and unvalidated. They are settings-registry rows
 // now, which means four things have to hold at once, and this file asserts
@@ -22,18 +22,18 @@
 #include "agtest.hpp"
 
 #include "agtest_fx.hpp"
-#include "agentty/domain/smart_mode.hpp"
-#include "agentty/domain/smart_tuning.hpp"
-#include "agentty/io/persistence.hpp"
-#include "agentty/runtime/app/deps.hpp"
-#include "agentty/runtime/app/update.hpp"            // publish_derived
-#include "agentty/runtime/app/update/internal.hpp"   // apply_smart
-#include "agentty/runtime/model.hpp"
-#include "agentty/runtime/panel/rag.hpp"
-#include "agentty/runtime/settings_registry.hpp"
-#include "agentty/runtime/panel/smart_form.hpp"
-#include "agentty/store/store.hpp"
-#include "agentty/tool/subagent.hpp"
+#include "xibe/domain/smart_mode.hpp"
+#include "xibe/domain/smart_tuning.hpp"
+#include "xibe/io/persistence.hpp"
+#include "xibe/runtime/app/deps.hpp"
+#include "xibe/runtime/app/update.hpp"            // publish_derived
+#include "xibe/runtime/app/update/internal.hpp"   // apply_smart
+#include "xibe/runtime/model.hpp"
+#include "xibe/runtime/panel/rag.hpp"
+#include "xibe/runtime/settings_registry.hpp"
+#include "xibe/runtime/panel/smart_form.hpp"
+#include "xibe/store/store.hpp"
+#include "xibe/tool/subagent.hpp"
 
 #include <atomic>
 #include <chrono>
@@ -51,9 +51,9 @@
 namespace {
 
 namespace fs  = std::filesystem;
-namespace reg = agentty::settings::registry;
-namespace tun = agentty::smart::tuning;
-using agentty::store::Settings;
+namespace reg = xibe::settings::registry;
+namespace tun = xibe::smart::tuning;
+using xibe::store::Settings;
 
 // The routing rows, named ONCE. Tests reach them through the registry ids —
 // the same strings the table declares and the panes look up — so a rename
@@ -68,10 +68,10 @@ long long now_ms() {
                std::chrono::system_clock::now().time_since_epoch()).count();
 }
 
-// A private data root per call. Settings live under $AGENTTY_HOME (see
-// util/user_root.hpp) — NOT AGENTTY_CONFIG_DIR, which this file used to set
+// A private data root per call. Settings live under $XIBE_HOME (see
+// util/user_root.hpp) — NOT XIBE_CONFIG_DIR, which this file used to set
 // and which persistence does not read, so every "isolated" test was quietly
-// sharing the developer's real ~/.agentty. Returns the root so a test can
+// sharing the developer's real ~/.xibe. Returns the root so a test can
 // write a fixture file into it.
 //
 // Same uniqueness discipline as the account tests: sibling ctest processes can
@@ -80,7 +80,7 @@ long long now_ms() {
 fs::path isolate_config_dir() {
     static std::atomic<int> seq{0};
     auto dir = fs::temp_directory_path()
-             / ("agentty_smarttune_" + std::to_string(now_ms())
+             / ("xibe_smarttune_" + std::to_string(now_ms())
                 + "_" + std::to_string(
 #if MAYA_OS_WINDOWS
                       static_cast<long>(::_getpid())
@@ -91,18 +91,18 @@ fs::path isolate_config_dir() {
                 + "_" + std::to_string(seq.fetch_add(1)));
     fs::create_directories(dir);
 #if MAYA_OS_WINDOWS
-    _putenv_s("AGENTTY_HOME", dir.string().c_str());
+    _putenv_s("XIBE_HOME", dir.string().c_str());
 #else
-    setenv("AGENTTY_HOME", dir.string().c_str(), 1);
+    setenv("XIBE_HOME", dir.string().c_str(), 1);
 #endif
     return dir;
 }
 
 void clear_env() {
 #if !MAYA_OS_WINDOWS
-    unsetenv("AGENTTY_SMART_COMPLEX_THRESHOLD");
-    unsetenv("AGENTTY_SMART_DEEP_MARGIN");
-    unsetenv("AGENTTY_SMART_BIAS_CLAMP");
+    unsetenv("XIBE_SMART_COMPLEX_THRESHOLD");
+    unsetenv("XIBE_SMART_DEEP_MARGIN");
+    unsetenv("XIBE_SMART_BIAS_CLAMP");
 #endif
 }
 
@@ -191,9 +191,9 @@ TEST_CASE("smart tuning: a configured value survives save and load") {
     Settings s;
     s.smart.complex_threshold = 6;
     s.smart.deep_margin       = 7;
-    agentty::persistence::save_settings(::agentty::IoAccess::grant(), agtest::cap(), s);
+    xibe::persistence::save_settings(::xibe::IoAccess::grant(), agtest::cap(), s);
 
-    const Settings back = agentty::persistence::load_settings(::agentty::IoAccess::grant());
+    const Settings back = xibe::persistence::load_settings(::xibe::IoAccess::grant());
     CHECK(back.smart.complex_threshold == 6);
     CHECK(back.smart.deep_margin == 7);
     // A row left alone is not written, and comes back as the shipped default.
@@ -204,12 +204,12 @@ TEST_CASE("smart tuning: the Retrieval pane does not carry the routing rows") {
     // They were briefly put here — the pane that happened to already walk the
     // registry — which made them reachable and unfindable at the same time.
     // A knob belongs beside the thing it governs; these govern Smart Mode.
-    namespace rs = agentty::rag_settings;
-    agentty::rag::embed::EmbedConfig cfg;
+    namespace rs = xibe::rag_settings;
+    xibe::rag::embed::EmbedConfig cfg;
     const Settings s;
 
     for (bool advanced : {false, true}) {
-        const auto f = rs::build_form(cfg, agentty::store::RagMode::On, s, {},
+        const auto f = rs::build_form(cfg, xibe::store::RagMode::On, s, {},
                                       advanced);
         for (const char* id : {kCut, kDeep, kBias})
             CHECK(f.find(id) == nullptr);
@@ -228,7 +228,7 @@ TEST_CASE("smart tuning: the rows live in the SMART MODE pane") {
     //
     // Advanced-gated: four rows that matter should not compete with three that
     // mostly should not be touched.
-    namespace sf = agentty::smart_form;
+    namespace sf = xibe::smart_form;
 
     sf::Inputs in;
     in.enabled = true;
@@ -252,7 +252,7 @@ TEST_CASE("smart tuning: the rows live in the SMART MODE pane") {
     REQUIRE(cut != nullptr);
     CHECK_FALSE(cut->locked);
     CHECK(cut->label == "Complexity cut");     // the registry's label
-    const auto* num = std::get_if<agentty::form::field::Number>(&cut->value);
+    const auto* num = std::get_if<xibe::form::field::Number>(&cut->value);
     REQUIRE(num != nullptr);
     CHECK(num->value == 5);
     CHECK(num->min == tun::kComplexMin);
@@ -266,21 +266,21 @@ TEST_CASE("smart tuning: an env override locks the row in the pane") {
     // strings in — a second implementation of a rule the table already
     // enforces for every other row. Walking the table means the Smart Mode
     // rows get the same treatment the Retrieval rows always had, for free.
-    namespace sf = agentty::smart_form;
+    namespace sf = xibe::smart_form;
 
     clear_env();
-    setenv("AGENTTY_SMART_COMPLEX_THRESHOLD", "5", 1);
+    setenv("XIBE_SMART_COMPLEX_THRESHOLD", "5", 1);
 
     sf::Inputs in;
     in.enabled  = true;
     in.advanced = true;
-    in.env      = agentty::settings::registry::read_env(::agentty::IoAccess::grant());
+    in.env      = xibe::settings::registry::read_env(::xibe::IoAccess::grant());
     const auto f = sf::build_form(in);
 
     const auto* row = f.find(kCut);
     REQUIRE(row != nullptr);
     CHECK(row->locked);
-    CHECK(row->origin == "env: AGENTTY_SMART_COMPLEX_THRESHOLD");
+    CHECK(row->origin == "env: XIBE_SMART_COMPLEX_THRESHOLD");
 
     // The rows NOT overridden stay editable — the lock is per row, not a mode.
     const auto* other = f.find(kDeep);
@@ -300,7 +300,7 @@ TEST_CASE("smart tuning: the pane advertises the key that reveals them") {
     // The key is a bare letter, not ^A: ^A is the form layer's caret-home and
     // the default tmux prefix, so a chord there never reaches the app. That is
     // why this pins the TEXT rather than just "a note exists".
-    namespace sf = agentty::smart_form;
+    namespace sf = xibe::smart_form;
 
     sf::Inputs in;
     in.enabled = true;
@@ -343,7 +343,7 @@ TEST_CASE("smart tuning: an existing settings.json still loads its pins") {
         })";
     }
 
-    const Settings s = agentty::persistence::load_settings(::agentty::IoAccess::grant());
+    const Settings s = xibe::persistence::load_settings(::xibe::IoAccess::grant());
 
     CHECK(s.smart.enabled);
     // A pin is model + effort + provider, and `set` is what makes resolve_role
@@ -368,17 +368,17 @@ TEST_CASE("smart tuning: a pinned slot survives a save/load round trip") {
 
     Settings s;
     s.smart.enabled = true;
-    s.smart.strategic = agentty::smart::SlotOverride{
-        .model = "gpt-5", .effort = agentty::Effort::High,
+    s.smart.strategic = xibe::smart::SlotOverride{
+        .model = "gpt-5", .effort = xibe::Effort::High,
         .set = true, .provider = "openai"};
     s.smart.deep_margin = 7;
-    agentty::persistence::save_settings(::agentty::IoAccess::grant(), agtest::cap(), s);
+    xibe::persistence::save_settings(::xibe::IoAccess::grant(), agtest::cap(), s);
 
-    const Settings back = agentty::persistence::load_settings(::agentty::IoAccess::grant());
+    const Settings back = xibe::persistence::load_settings(::xibe::IoAccess::grant());
     CHECK(back.smart.enabled);
     CHECK(back.smart.strategic.set);
     CHECK(back.smart.strategic.model == "gpt-5");
-    CHECK(back.smart.strategic.effort == agentty::Effort::High);
+    CHECK(back.smart.strategic.effort == xibe::Effort::High);
     CHECK(back.smart.strategic.provider == "openai");
     CHECK(back.smart.deep_margin == 7);
     // Untouched slots stay unpinned rather than becoming empty pins.
@@ -401,18 +401,18 @@ TEST_CASE("smart tuning: a config change reaches all three holders") {
     // apply_smart RETURNS the save as an effect; a test binary has no host to
     // run it, so run it here. That is the assertion working as intended — the
     // record only reaches the store if the call actually returned the save.
-    static agentty::store::Settings persisted;
-    persisted = agentty::store::Settings{};
-    agentty::app::install_deps(agentty::app::Deps{
+    static xibe::store::Settings persisted;
+    persisted = xibe::store::Settings{};
+    xibe::app::install_deps(xibe::app::Deps{
         .stream        = [](const maya::unlocked&, auto, auto) {},
-        .save_thread   = [](const agentty::Thread&) {},
+        .save_thread   = [](const xibe::Thread&) {},
         .delete_thread = [](const auto&) {},
-        .load_threads  = [] { return std::vector<agentty::Thread>{}; },
-        .load_thread   = [](const agentty::ThreadId&) {
-                             return std::optional<agentty::Thread>{}; },
+        .load_threads  = [] { return std::vector<xibe::Thread>{}; },
+        .load_thread   = [](const xibe::ThreadId&) {
+                             return std::optional<xibe::Thread>{}; },
         .load_settings = [] { return persisted; },
-        .save_settings = [](const agentty::store::Settings& s) { persisted = s; },
-        .new_thread_id = [] { return agentty::ThreadId{"t-smart"}; },
+        .save_settings = [](const xibe::store::Settings& s) { persisted = s; },
+        .new_thread_id = [] { return xibe::ThreadId{"t-smart"}; },
         .title_from    = [](std::string_view t) { return std::string{t}; },
         .auth          = {},
     });
@@ -421,24 +421,24 @@ TEST_CASE("smart tuning: a config change reaches all three holders") {
     // uninstalled (correct in production: `task` is unavailable, so there is
     // nothing to configure) — so without installing one here the third
     // assertion would pass vacuously against a config nobody kept.
-    agentty::tools::subagent::install(agentty::tools::subagent::Config{
+    xibe::tools::subagent::install(xibe::tools::subagent::Config{
         .model = "stub", .installed = true});
-    agentty::tools::subagent::set_smart(::agentty::IoAccess::grant(), agentty::smart::RoleConfig{});
-    REQUIRE_FALSE(agentty::tools::subagent::current().smart.enabled);
+    xibe::tools::subagent::set_smart(::xibe::IoAccess::grant(), xibe::smart::RoleConfig{});
+    REQUIRE_FALSE(xibe::tools::subagent::current().smart.enabled);
 
-    agentty::Model m;
-    agentty::smart::RoleConfig cfg;
+    xibe::Model m;
+    xibe::smart::RoleConfig cfg;
     cfg.enabled = true;
     cfg.complex_threshold = 6;
-    cfg.strategic = agentty::smart::SlotOverride{
-        .model = "gpt-5", .effort = agentty::Effort::High,
+    cfg.strategic = xibe::smart::SlotOverride{
+        .model = "gpt-5", .effort = xibe::Effort::High,
         .set = true, .provider = "openai"};
 
     {
         // Through the seam, like a real fold: apply_smart only changes the
         // Model, publish_derived is what tells the router.
-        auto save = agentty::app::publish_derived(
-            m, agentty::app::detail::apply_smart(m, cfg));
+        auto save = xibe::app::publish_derived(
+            m, xibe::app::detail::apply_smart(m, cfg));
         agtest::fx::Store store;
         store.settings = persisted;
         agtest::fx::run(save, store);
@@ -456,7 +456,7 @@ TEST_CASE("smart tuning: a config change reaches all three holders") {
     CHECK(m.d.smart.strategic.model == "gpt-5");
 
     // 3. Pushed to the subagent router — what `task` workers route on.
-    const auto router = agentty::tools::subagent::current().smart;
+    const auto router = xibe::tools::subagent::current().smart;
     CHECK(router.enabled);
     CHECK(router.complex_threshold == 6);
     CHECK(router.strategic.model == "gpt-5");
@@ -472,13 +472,13 @@ TEST_CASE("smart tuning: registry::apply_env is the one resolution rule") {
     // Without the save-side call the knobs were persisted but not LIVE: the
     // classifier reads m.d.smart, so a change appeared to do nothing until the
     // next launch.
-    namespace sm = agentty::smart;
+    namespace sm = xibe::smart;
 
     clear_env();
     {
         sm::RoleConfig c;
         c.deep_margin = 6; c.bias_clamp = 3; c.complex_threshold = 7;
-        agentty::settings::registry::apply_env(::agentty::IoAccess::grant(), c);
+        xibe::settings::registry::apply_env(::xibe::IoAccess::grant(), c);
         CHECK(c.deep_margin == 6);
         CHECK(c.bias_clamp == 3);
         CHECK(c.complex_threshold == 7);
@@ -487,10 +487,10 @@ TEST_CASE("smart tuning: registry::apply_env is the one resolution rule") {
     // An env override beats the stored value — the same layering the locked
     // row in the pane advertises.
     {
-        setenv("AGENTTY_SMART_COMPLEX_THRESHOLD", "2", 1);
+        setenv("XIBE_SMART_COMPLEX_THRESHOLD", "2", 1);
         sm::RoleConfig c;
         c.deep_margin = 6; c.bias_clamp = 3; c.complex_threshold = 7;
-        agentty::settings::registry::apply_env(::agentty::IoAccess::grant(), c);
+        xibe::settings::registry::apply_env(::xibe::IoAccess::grant(), c);
         CHECK(c.complex_threshold == 2);   // env wins
         CHECK(c.deep_margin == 6);         // others untouched
         clear_env();
@@ -506,27 +506,27 @@ TEST_CASE("smart tuning: an env var overrides the stored value") {
     Settings s;
     s.smart.complex_threshold = 6;
     s.smart.deep_margin       = 7;
-    agentty::persistence::save_settings(::agentty::IoAccess::grant(), agtest::cap(), s);
+    xibe::persistence::save_settings(::xibe::IoAccess::grant(), agtest::cap(), s);
 
     // The override the locked settings row advertises.
-    setenv("AGENTTY_SMART_COMPLEX_THRESHOLD", "2", 1);
-    const Settings with_env = agentty::persistence::load_settings(::agentty::IoAccess::grant());
+    setenv("XIBE_SMART_COMPLEX_THRESHOLD", "2", 1);
+    const Settings with_env = xibe::persistence::load_settings(::xibe::IoAccess::grant());
     CHECK(with_env.smart.complex_threshold == 2);
     CHECK(with_env.smart.deep_margin == 7);      // untouched rows unaffected
 
     // Clamped on the way in, exactly like a UI edit.
-    setenv("AGENTTY_SMART_COMPLEX_THRESHOLD", "999", 1);
-    CHECK(agentty::persistence::load_settings(::agentty::IoAccess::grant()).smart.complex_threshold
+    setenv("XIBE_SMART_COMPLEX_THRESHOLD", "999", 1);
+    CHECK(xibe::persistence::load_settings(::xibe::IoAccess::grant()).smart.complex_threshold
           == tun::kComplexMax);
 
     // A typo in a shell profile must not silently reset a configured value to
     // the shipped default — the least surprising response is that what the
     // user configured stands.
-    setenv("AGENTTY_SMART_COMPLEX_THRESHOLD", "garbage", 1);
-    CHECK(agentty::persistence::load_settings(::agentty::IoAccess::grant()).smart.complex_threshold == 6);
+    setenv("XIBE_SMART_COMPLEX_THRESHOLD", "garbage", 1);
+    CHECK(xibe::persistence::load_settings(::xibe::IoAccess::grant()).smart.complex_threshold == 6);
 
     clear_env();
-    CHECK(agentty::persistence::load_settings(::agentty::IoAccess::grant()).smart.complex_threshold == 6);
+    CHECK(xibe::persistence::load_settings(::xibe::IoAccess::grant()).smart.complex_threshold == 6);
 }
 
 TEST_CASE("smart tuning: an env var applies to a config with no smart block") {
@@ -536,10 +536,10 @@ TEST_CASE("smart tuning: an env var applies to a config with no smart block") {
     isolate_config_dir();
     clear_env();
 
-    agentty::persistence::save_settings(::agentty::IoAccess::grant(), agtest::cap(), Settings{});   // nothing to persist
+    xibe::persistence::save_settings(::xibe::IoAccess::grant(), agtest::cap(), Settings{});   // nothing to persist
 
-    setenv("AGENTTY_SMART_DEEP_MARGIN", "6", 1);
-    CHECK(agentty::persistence::load_settings(::agentty::IoAccess::grant()).smart.deep_margin == 6);
+    setenv("XIBE_SMART_DEEP_MARGIN", "6", 1);
+    CHECK(xibe::persistence::load_settings(::xibe::IoAccess::grant()).smart.deep_margin == 6);
     clear_env();
 }
 #endif

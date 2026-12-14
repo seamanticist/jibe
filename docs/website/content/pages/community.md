@@ -1,19 +1,19 @@
 ---
 title: Community
-description: Get involved with agentty — contribute, report bugs, and help others.
+description: Get involved with xibe — contribute, report bugs, and help others.
 slug: community
 ---
 
-agentty is built in the open. Whether you write C++, file good bug reports, or help others get unstuck — there's a way to pitch in.
+xibe is built in the open. Whether you write C++, file good bug reports, or help others get unstuck — there's a way to pitch in.
 
-**Join the Discord** to ask questions, share sessions, and get help — the server has an **AI helper bot** that answers agentty questions using the real agent. [discord.gg/agentty →](https://discord.gg/ZEM3CTAJH7)
+**Join the Discord** to ask questions, share sessions, and get help — the server has an **AI helper bot** that answers xibe questions using the real agent. [discord.gg/xibe →](https://discord.gg/ZEM3CTAJH7)
 
-Prefer IRC? Join **#agentty on Libera.Chat** (`irc.libera.chat`, port 6697, TLS) or use the [web client](https://web.libera.chat/#agentty). Matrix users can join `#agentty:libera.chat`.
+Prefer IRC? Join **#xibe on Libera.Chat** (`irc.libera.chat`, port 6697, TLS) or use the [web client](https://web.libera.chat/#xibe). Matrix users can join `#xibe:libera.chat`.
 
 ## Ways to get involved
 
 - **Join the [Discord](https://discord.gg/ZEM3CTAJH7)** — chat, get help, and ask the AI helper bot anything.
-- **Join [#agentty on Libera.Chat](https://web.libera.chat/#agentty)** — the IRC channel.
+- **Join [#xibe on Libera.Chat](https://web.libera.chat/#xibe)** — the IRC channel.
 - **Star & watch** the [repository](https://github.com/agentty-org/agentty) to follow releases.
 - **Report bugs** on the [issue tracker](https://github.com/agentty-org/agentty/issues) — include `$TERM`, emulator, version, and a screenshot.
 - **Open a PR** — read the [contributing guide](/contributing) first.
@@ -30,10 +30,10 @@ Prefer IRC? Join **#agentty on Libera.Chat** (`irc.libera.chat`, port 6697, TLS)
 ## Project links
 
 - [Discord](https://discord.gg/ZEM3CTAJH7) — the community chat, with an AI helper bot.
-- [#agentty on Libera.Chat](https://web.libera.chat/#agentty) — the IRC channel.
-- [Source code](https://github.com/agentty-org/agentty) — the agentty repository.
+- [#xibe on Libera.Chat](https://web.libera.chat/#xibe) — the IRC channel.
+- [Source code](https://github.com/agentty-org/agentty) — the xibe repository.
 - [Releases](https://github.com/agentty-org/agentty/releases/latest) — prebuilt binaries and packages.
-- [maya](https://github.com/agentty-org/maya) — the sister TUI engine agentty renders through.
+- [maya](https://github.com/agentty-org/maya) — the sister TUI engine xibe renders through.
 
 ## Be excellent to each other
 

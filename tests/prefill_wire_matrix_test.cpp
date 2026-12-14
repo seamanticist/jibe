@@ -29,24 +29,24 @@
 #include <string_view>
 #include <vector>
 
-#include "agentty/domain/prefill_config.hpp"
-#include "agentty/prefill/compose.hpp"
-#include "agentty/prefill/gather.hpp"
-#include "agentty/prefill/tool_mentions.hpp"
-#include "agentty/provider/provider.hpp"
-#include "agentty/tool/registry.hpp"
-#include "agentty/tool/tool_loading.hpp"
-#include "agentty/tool/tool_plan.hpp"
+#include "xibe/domain/prefill_config.hpp"
+#include "xibe/prefill/compose.hpp"
+#include "xibe/prefill/gather.hpp"
+#include "xibe/prefill/tool_mentions.hpp"
+#include "xibe/provider/provider.hpp"
+#include "xibe/tool/registry.hpp"
+#include "xibe/tool/tool_loading.hpp"
+#include "xibe/tool/tool_plan.hpp"
 
-namespace pf = agentty::prefill;
-namespace tl = agentty::tools::tool_loading;
-namespace tp = agentty::tools::plan;
-using agentty::tools::ToolDef;
-using agentty::tools::ToolOrigin;
+namespace pf = xibe::prefill;
+namespace tl = xibe::tools::tool_loading;
+namespace tp = xibe::tools::plan;
+using xibe::tools::ToolDef;
+using xibe::tools::ToolOrigin;
 
 namespace {
 
-auto io() { return ::agentty::IoAccess::grant(); }
+auto io() { return ::xibe::IoAccess::grant(); }
 
 // The tool names a composed prompt uses the way marks render them: `name`
 // followed by a backtick, '.' or '('. User-authored blocks (AGENTS.md,
@@ -98,7 +98,7 @@ struct Built {
     std::string prompt;
     tp::Plan plan;
     std::vector<std::string> pool;
-    std::vector<agentty::provider::ToolSpec> specs;
+    std::vector<xibe::provider::ToolSpec> specs;
 };
 
 // What the turn does (cmd_factory launch_stream), minus IO already gathered:
@@ -106,7 +106,7 @@ struct Built {
 Built build(const pf::Config& cfg, const Shape& shape, tp::Loading mode, const pf::Inputs& in,
             const tp::Loaded& loaded = {}) {
     Built b;
-    const auto& reg = agentty::tools::native_registry();
+    const auto& reg = xibe::tools::native_registry();
     // cmd_factory's prefill_allows: natives by their switch, the rest by MCP.
     auto pool = tl::pool_of(reg, [&](const ToolDef& t) {
         return t.origin == ToolOrigin::Native ? cfg.tools.enabled(t.name.value) : cfg.mcp;
@@ -175,7 +175,7 @@ TEST_CASE("wire matrix: the prompt names only tools the request can reach") {
                 // 4. tool_search, run with this plan's scope, loads every
                 //    on-demand tool by select: and loads no off tool
                 if (search && mode == tp::Loading::Auto) {
-                    const auto& reg = agentty::tools::native_registry();
+                    const auto& reg = xibe::tools::native_registry();
                     for (const auto& n : od) {
                         const auto r = tl::run_search(reg, b.plan.scope, {{"query", "select:" + n}});
                         check(r && r->text.find(std::string{tp::kLoadedMarker} + n) != std::string::npos,
@@ -191,7 +191,7 @@ TEST_CASE("wire matrix: the prompt names only tools the request can reach") {
                 }
                 // 5. every wire tool dispatches
                 for (const auto& n : wire)
-                    check(n == tp::kSearchToolName || static_cast<bool>(agentty::tools::find(n)),
+                    check(n == tp::kSearchToolName || static_cast<bool>(xibe::tools::find(n)),
                           at + ": wire tool " + n + " does not resolve");
                 // 6. no tools -> no names, no wire
                 if (!pf::advertises_tools(cfg)) {
@@ -226,7 +226,7 @@ TEST_CASE("wire matrix: any one tool off keeps the prompt and the wire in step")
 // miss; any other load must leave the prompt byte-identical.
 TEST_CASE("wire matrix: a mid-thread load changes the prompt only with tool_search") {
     const auto in = pf::gather(io(), pf::kAllSections);
-    for (pf::Profile p : {pf::Profile::Agentty, pf::Profile::Local}) {
+    for (pf::Profile p : {pf::Profile::Xibe, pf::Profile::Local}) {
         const auto cfg = pf::apply_profile({}, p);
         for (const auto& shape : shapes()) {
             const auto before = build(cfg, shape, tp::Loading::Auto, in);
@@ -278,8 +278,8 @@ TEST_CASE("wire matrix: a tool-less request names no tool and says so") {
         check(!pf::sends_smart_mode(cfg, true, pf::Reach{}),
               at + ": smart-mode is sent to a request with no tools");
     }
-    // With the plan reaching `task`, an orchestrating agentty turn sends it.
-    const auto agentty = pf::default_config();
-    check(pf::sends_smart_mode(agentty, true, pf::assumed_reach(agentty)),
+    // With the plan reaching `task`, an orchestrating xibe turn sends it.
+    const auto xibe = pf::default_config();
+    check(pf::sends_smart_mode(xibe, true, pf::assumed_reach(xibe)),
           "smart-mode is sent when the plan reaches `task`");
 }

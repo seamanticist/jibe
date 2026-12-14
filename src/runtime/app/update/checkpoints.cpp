@@ -10,8 +10,8 @@
 // existing RestoreCheckpoint flow (meta.cpp) — the destructive
 // worktree+transcript rewind, unchanged.
 
-#include "agentty/runtime/app/update/internal.hpp"
-#include "agentty/runtime/app/update.hpp"
+#include "xibe/runtime/app/update/internal.hpp"
+#include "xibe/runtime/app/update.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -19,15 +19,15 @@
 
 #include <maya/core/overload.hpp>
 
-#include "agentty/runtime/panel/checkpoints.hpp"
-#include "agentty/runtime/composer_attachment.hpp"
-#include "agentty/workspace/checkpoint.hpp"
+#include "xibe/runtime/panel/checkpoints.hpp"
+#include "xibe/runtime/composer_attachment.hpp"
+#include "xibe/workspace/checkpoint.hpp"
 
-namespace pn = agentty::ui::panel;
+namespace pn = xibe::ui::panel;
 
-namespace agentty::app::detail {
+namespace xibe::app::detail {
 
-namespace cp = agentty::checkpoints;
+namespace cp = xibe::checkpoints;
 using maya::overload;
 
 namespace {
@@ -208,4 +208,4 @@ Cmd checkpoint_update(Model& m, msg::CheckpointMsg cm) {
     }, cm);
 }
 
-} // namespace agentty::app::detail
+} // namespace xibe::app::detail

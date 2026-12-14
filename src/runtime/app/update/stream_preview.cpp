@@ -12,8 +12,8 @@
 // the reducer TU and isolates the preview logic from the finalize/error state
 // machine it has no dependency on.
 
-#include "agentty/runtime/app/update/internal.hpp"
-#include "agentty/runtime/app/update/stream_args.hpp"
+#include "xibe/runtime/app/update/internal.hpp"
+#include "xibe/runtime/app/update/stream_args.hpp"
 
 #include <algorithm>
 #include <optional>
@@ -22,9 +22,9 @@
 #include <utility>
 #include <vector>
 
-#include "agentty/tool/util/partial_json.hpp"
+#include "xibe/tool/util/partial_json.hpp"
 
-namespace agentty::app::detail {
+namespace xibe::app::detail {
 
 using json = nlohmann::json;
 
@@ -166,7 +166,7 @@ void update_stream_preview(ToolUse& tc) {
         // hits, then stop probing (stream_sniff_offset != 0).
         if (tc.stream_sniff_offset == 0) {
             for (auto k : kContentAliases) {
-                if (auto p = agentty::tools::util::locate_string_value(
+                if (auto p = xibe::tools::util::locate_string_value(
                         tc.args_streaming, k)) {
                     tc.stream_sniff_offset = *p;
                     tc.stream_decode_through = *p;
@@ -180,7 +180,7 @@ void update_stream_preview(ToolUse& tc) {
             // value back to ~2× the preview cap so memory stays bounded
             // on huge writes. Cumulative cost is O(args_streaming.size())
             // across the whole stream, not O(N²).
-            agentty::tools::util::decode_string_append(
+            xibe::tools::util::decode_string_append(
                 tc.args_streaming,
                 &tc.stream_decode_through,
                 tc.stream_decoded_value,
@@ -435,4 +435,4 @@ void restore_todo_from_thread(Model& m) {
             }
 }
 
-} // namespace agentty::app::detail
+} // namespace xibe::app::detail

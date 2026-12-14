@@ -26,10 +26,10 @@
 #include <maya/core/target.hpp>
 #include "agtest.hpp"
 
-#include "agentty/tool/util/exec.hpp"
-#include "agentty/tool/util/sandbox.hpp"
-#include "agentty/tool/tool.hpp"
-#include "agentty/tool/registry.hpp"
+#include "xibe/tool/util/exec.hpp"
+#include "xibe/tool/util/sandbox.hpp"
+#include "xibe/tool/tool.hpp"
+#include "xibe/tool/registry.hpp"
 
 #include <nlohmann/json.hpp>
 #include <csignal>
@@ -55,7 +55,7 @@ namespace {
 // in mcp-cpp's vocabulary and implemented over jaal behind the seam, so a
 // caller -- including this test -- never sees the platform layer.
 std::shared_ptr<mt::Exec> exec() {
-    static auto e = agentty::tools::util::make_exec();
+    static auto e = xibe::tools::util::make_exec();
     return e;
 }
 
@@ -213,7 +213,7 @@ TEST_CASE("exec: a clean command reports no timeout at all") {
 // Skips where no sandbox can be built, because a check that silently passes
 // on an unconfined host is worse than no check.
 TEST_CASE("exec: the sandboxed path spawns, is watched, and still obeys the clocks") {
-    namespace sb = agentty::tools::util::sandbox;
+    namespace sb = xibe::tools::util::sandbox;
     if (!sb::init(sb::Mode::On) || !sb::is_active()) return;
 
     // The shell is the platform's: the sandbox contract is not "linux only",
@@ -227,7 +227,7 @@ TEST_CASE("exec: the sandboxed path spawns, is watched, and still obeys the cloc
     const std::vector<std::string> spin_cmd = {"/bin/sh", "-c", "while :; do echo s; done"};
 #endif
 
-    auto e = agentty::tools::util::make_exec();
+    auto e = xibe::tools::util::make_exec();
 
     // 1. it runs at all -- the adopt() hand-off works.
     auto ran = e->run(mt::Call{}, {.program = {echo_cmd[0], {echo_cmd.begin() + 1, echo_cmd.end()}},
@@ -256,11 +256,11 @@ TEST_CASE("exec: the sandboxed path spawns, is watched, and still obeys the cloc
 
 TEST_CASE("exec: node runs sandboxed under the default policy") {
     // V8 needs RWX pages. Below Strict a JIT command gets W^X lifted.
-    namespace sb = agentty::tools::util::sandbox;
+    namespace sb = xibe::tools::util::sandbox;
 #if MAYA_OS_LINUX
     if (::access("/usr/bin/node", X_OK) != 0) return;
     if (!sb::init(sb::Mode::On) || !sb::is_active()) return;
-    auto e = agentty::tools::util::make_exec();
+    auto e = xibe::tools::util::make_exec();
     auto r = e->run(mt::Call{}, {.program = {"/bin/sh", {"-c", "node -e 'console.log(6*7)'"}},
                                  .budgets = {.idle = 20s, .wall = 30s}});
     CHECK_MESSAGE(r.output.find("42") != std::string::npos, "node said: " << r.output);
@@ -275,9 +275,9 @@ TEST_CASE("exec: node runs sandboxed under the default policy") {
 TEST_CASE("exec: the request's env reaches a sandboxed child") {
     // Tools set env to keep children non-interactive (GIT_EDITOR=true,
     // PAGER=cat, GIT_TERMINAL_PROMPT=0). The sandboxed spawn used to drop it.
-    namespace sb = agentty::tools::util::sandbox;
+    namespace sb = xibe::tools::util::sandbox;
     if (!sb::init(sb::Mode::On) || !sb::is_active()) return;
-    auto e = agentty::tools::util::make_exec();
+    auto e = xibe::tools::util::make_exec();
 #if MAYA_OS_WINDOWS
     auto r = e->run(mt::Call{}, {.program = {"cmd.exe", {"/d", "/s", "/c", "echo %AGT_PROBE%"}},
                                  .env = {{"AGT_PROBE", "from-request"}},
@@ -316,7 +316,7 @@ TEST_CASE("exec: the request's env reaches a sandboxed child") {
 // The kernel parks the guest until the supervisor answers, so a session
 // nobody services never gets past it.
 TEST_CASE("exec: a sandboxed background session gets its brokered syscalls answered") {
-    namespace sb = agentty::tools::util::sandbox;
+    namespace sb = xibe::tools::util::sandbox;
 #if !MAYA_OS_LINUX
     // the broker is seccomp-notify: a linux-only mechanism. on windows the
     // sandbox reports syscall.filter as `partial` (mitigation policies, no
@@ -325,10 +325,10 @@ TEST_CASE("exec: a sandboxed background session gets its brokered syscalls answe
     return;
 #else
     if (!sb::init(sb::Mode::On) || !sb::is_active()) return;
-    if (sb::config_snapshot()->syscall_mode == agentty::sandbox_cfg::SyscallMode::Off)
+    if (sb::config_snapshot()->syscall_mode == xibe::sandbox_cfg::SyscallMode::Off)
         return;   // no filter, so nothing is brokered
 
-    auto e = agentty::tools::util::make_exec();
+    auto e = xibe::tools::util::make_exec();
     // Signal 0 to itself and to its own child: the ordinary cases a build
     // or `timeout` makes. The broker decides both from the guest's own pid
     // namespace numbers, not the host pids.
@@ -377,7 +377,7 @@ TEST_CASE("process session: start, poll, stop through the registry") {
 #else
     constexpr const char* kTicks = "for i in 1 2 3; do echo tick$i; sleep 0.15; done; echo done";
 #endif
-    auto start = agentty::tool::DynamicDispatch::execute(
+    auto start = xibe::tool::DynamicDispatch::execute(
         agtest::cap(), "process_start",
         json{{"command", kTicks}});
     if (!start) MESSAGE("process_start failed: " << start.error().detail);
@@ -393,7 +393,7 @@ TEST_CASE("process session: start, poll, stop through the registry") {
     std::string seen = start->text;
     bool ended = false;
     for (int i = 0; i < 40 && !ended; ++i) {
-        auto p = agentty::tool::DynamicDispatch::execute(
+        auto p = xibe::tool::DynamicDispatch::execute(
             agtest::cap(), "process_poll", json{{"id", id}, {"wait_ms", 100}});
         REQUIRE(p.has_value());
         seen += p->text;
@@ -409,7 +409,7 @@ TEST_CASE("process session: start, poll, stop through the registry") {
                   "and the tail written just before exit is not lost");
 
     // Stopping an already-finished session is not an error.
-    auto stop = agentty::tool::DynamicDispatch::execute(
+    auto stop = xibe::tool::DynamicDispatch::execute(
         agtest::cap(), "process_stop", json{{"id", id}});
     CHECK(stop.has_value());
 }
@@ -419,9 +419,9 @@ TEST_CASE("process session: start, poll, stop through the registry") {
 // Access rights attach to the open file DESCRIPTION, not to the path, so a
 // descriptor the host holds open survives exec and voids the sandbox's file
 // policy: the child can read a file it was denied, even one that no longer
-// has a path. agentty holds credential stores and logs open while it runs
+// has a path. xibe holds credential stores and logs open while it runs
 // tools, so the exec has to close everything but the child's own three.
-// (Moved from mcp-cpp's fd_leak_test when spawning moved to agentty.)
+// (Moved from mcp-cpp's fd_leak_test when spawning moved to xibe.)
 #if MAYA_OS_LINUX
 TEST_CASE("exec: a child cannot read the host's open descriptors") {
     namespace fs = std::filesystem;
@@ -468,10 +468,10 @@ TEST_CASE("exec: a child cannot read the host's open descriptors") {
 // Oct 7 until this test existed it did neither: shell output arrived only
 // at the end, and Esc waited for the command to finish on its own.
 TEST_CASE("exec: a tool call streams progress and stops on cancel") {
-    using agentty::tool::DynamicDispatch;
+    using xibe::tool::DynamicDispatch;
     int calls = 0;
     {
-        agentty::tools::CallContext ctx;
+        xibe::tools::CallContext ctx;
         ctx.progress = [&](std::string_view) { ++calls; };
 #if MAYA_OS_WINDOWS
         // ~1s apart (ping -n 2) so each tick is a separate progress event.
@@ -490,7 +490,7 @@ TEST_CASE("exec: a tool call streams progress and stops on cancel") {
     std::jthread trip([&] { std::this_thread::sleep_for(300ms); src.request_stop(); });
     const auto t0 = std::chrono::steady_clock::now();
     {
-        agentty::tools::CallContext ctx;
+        xibe::tools::CallContext ctx;
         ctx.cancel.push_back(src.get_token());
 #if MAYA_OS_WINDOWS
         constexpr const char* kLong = "ping -n 21 127.0.0.1 >nul& echo done";

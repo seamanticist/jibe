@@ -13,10 +13,10 @@
 
 #include "agtest.hpp"
 
-#include "agentty/domain/ui_prefs.hpp"
-#include "agentty/io/persistence.hpp"
-#include "agentty/store/store.hpp"
-#include "agentty/util/io.hpp"
+#include "xibe/domain/ui_prefs.hpp"
+#include "xibe/io/persistence.hpp"
+#include "xibe/store/store.hpp"
+#include "xibe/util/io.hpp"
 
 #include <cstdlib>
 #include <filesystem>
@@ -26,23 +26,23 @@
 #include <unistd.h>
 
 namespace fs = std::filesystem;
-namespace up = agentty::ui_prefs;
-namespace persistence = agentty::persistence;
+namespace up = xibe::ui_prefs;
+namespace persistence = xibe::persistence;
 
 namespace {
 
-// A private AGENTTY_HOME per case, so a stale settings.json from another test
+// A private XIBE_HOME per case, so a stale settings.json from another test
 // or from the developer's own install can never satisfy an assertion.
 struct TmpHome {
     fs::path dir;
     explicit TmpHome(const char* tag) {
         dir = fs::temp_directory_path()
-            / (std::string{"agentty-settings-rt-"} + tag + "-"
+            / (std::string{"xibe-settings-rt-"} + tag + "-"
                + std::to_string(::getpid()));
         std::error_code ec;
         fs::remove_all(dir, ec);
         fs::create_directories(dir, ec);
-        ::setenv("AGENTTY_HOME", dir.c_str(), 1);
+        ::setenv("XIBE_HOME", dir.c_str(), 1);
     }
     ~TmpHome() {
         std::error_code ec;
@@ -50,8 +50,8 @@ struct TmpHome {
     }
 };
 
-agentty::store::Settings save_and_reload(const agentty::store::Settings& s) {
-    const auto io = ::agentty::IoAccess::grant();
+xibe::store::Settings save_and_reload(const xibe::store::Settings& s) {
+    const auto io = ::xibe::IoAccess::grant();
     maya::thread_root([&](const maya::unlocked& c) {
         persistence::save_settings(io, c, s);
     });
@@ -62,34 +62,34 @@ agentty::store::Settings save_and_reload(const agentty::store::Settings& s) {
 
 TEST_CASE("settings round-trip: subagent models and the compaction point survive a reload") {
     TmpHome home{"subagents"};
-    agentty::store::Settings s;
-    agentty::smart::SlotOverride ex;
-    ex.model = "claude-haiku-4-5"; ex.set = true; ex.effort = agentty::Effort::Low;
-    agentty::smart::SlotOverride all;
+    xibe::store::Settings s;
+    xibe::smart::SlotOverride ex;
+    ex.model = "claude-haiku-4-5"; ex.set = true; ex.effort = xibe::Effort::Low;
+    xibe::smart::SlotOverride all;
     all.model = "claude-sonnet-4-5"; all.set = true; all.provider = "anthropic";
-    all.effort = agentty::Effort::Auto;   // what the picker stores
-    agentty::smart::SlotOverride off;
-    off.model = "claude-opus-4-5"; off.set = true; off.effort = agentty::Effort::None;
+    all.effort = xibe::Effort::Auto;   // what the picker stores
+    xibe::smart::SlotOverride off;
+    off.model = "claude-opus-4-5"; off.set = true; off.effort = xibe::Effort::None;
     s.subagent_models = {{"explorer", ex}, {"*", all}, {"reviewer", off}};
-    s.compact_at = agentty::CompactAt::Pct65;
+    s.compact_at = xibe::CompactAt::Pct65;
     const auto back = save_and_reload(s);
     CHECK(back.subagent_models == s.subagent_models);
     // Unset effort reads back as Auto (= the parent turn's), explicit off as off.
-    CHECK(back.subagent_models.at("*").effort == agentty::Effort::Auto);
-    CHECK(back.subagent_models.at("reviewer").effort == agentty::Effort::None);
-    CHECK(back.compact_at == agentty::CompactAt::Pct65);
-    agentty::store::Settings never; never.compact_at = agentty::CompactAt::Off;
-    CHECK(save_and_reload(never).compact_at == agentty::CompactAt::Off);
+    CHECK(back.subagent_models.at("*").effort == xibe::Effort::Auto);
+    CHECK(back.subagent_models.at("reviewer").effort == xibe::Effort::None);
+    CHECK(back.compact_at == xibe::CompactAt::Pct65);
+    xibe::store::Settings never; never.compact_at = xibe::CompactAt::Off;
+    CHECK(save_and_reload(never).compact_at == xibe::CompactAt::Off);
 }
 
 TEST_CASE("settings migration: the two compaction keys become one Auto-compact value") {
     TmpHome home{"compact-at"};
-    const auto io = ::agentty::IoAccess::grant();
+    const auto io = ::xibe::IoAccess::grant();
     auto load = [&](const char* doc) {
         { std::ofstream(home.dir / "settings.json") << doc; }
         return persistence::load_settings(io).compact_at;
     };
-    using agentty::CompactAt;
+    using xibe::CompactAt;
     CHECK(load("{\"compact_at\": -1}") == CompactAt::Pct95);        // near the window
     CHECK(load("{\"compact_at\": 300000}") == CompactAt::Auto);     // no share of an unknown window
     CHECK(load("{\"auto_compact\": false}") == CompactAt::Off);
@@ -110,7 +110,7 @@ TEST_CASE("settings migration: the two compaction keys become one Auto-compact v
 TEST_CASE("settings round-trip: every appearance pref survives a reload") {
     TmpHome home{"ui"};
 
-    agentty::store::Settings s;
+    xibe::store::Settings s;
     // Every field moved OFF its default. A default is deliberately omitted
     // from settings.json, so a value equal to it round-trips trivially and
     // would prove nothing about the field it is supposed to cover.
@@ -156,7 +156,7 @@ TEST_CASE("settings round-trip: every appearance pref survives a reload") {
 
 TEST_CASE("settings round-trip: commit attribution survives a reload") {
     TmpHome home{"attrib"};
-    agentty::store::Settings s;
+    xibe::store::Settings s;
     REQUIRE_FALSE(s.commit_attribution);   // off unless asked for
     s.commit_attribution = true;
     CHECK(save_and_reload(s).commit_attribution);
@@ -173,7 +173,7 @@ TEST_CASE("settings round-trip: each scrollback level survives a reload") {
     for (auto lvl : {up::Scrollback::Tiny, up::Scrollback::Small,
                      up::Scrollback::Big, up::Scrollback::Full}) {
         TmpHome home{"sb"};
-        agentty::store::Settings s;
+        xibe::store::Settings s;
         s.ui.scrollback = lvl;
         const auto back = save_and_reload(s);
         INFO("scrollback level " << static_cast<int>(lvl));
@@ -182,7 +182,7 @@ TEST_CASE("settings round-trip: each scrollback level survives a reload") {
 }
 
 TEST_CASE("settings round-trip: one instance's save does not undo another's") {
-    // Ayush runs several agentty sessions in tmux at once. Each process holds
+    // Ayush runs several xibe sessions in tmux at once. Each process holds
     // its own in-memory Settings from startup and never re-reads the file,
     // and `ui` merges as ONE top-level key. So:
     //
@@ -195,16 +195,16 @@ TEST_CASE("settings round-trip: one instance's save does not undo another's") {
     // startup-era scrollback=Auto. A's change is silently reverted on disk.
     // That is "settings don't persist": they did, until a sibling saved.
     TmpHome home{"clobber"};
-    const auto io = ::agentty::IoAccess::grant();
+    const auto io = ::xibe::IoAccess::grant();
 
     // Both instances load the same starting file.
-    agentty::store::Settings start;
+    xibe::store::Settings start;
     start.ui.theme = "nord";
     maya::thread_root([&](const maya::unlocked& c) {
         persistence::save_settings(io, c, start);
     });
-    agentty::store::Settings a = persistence::load_settings(io);
-    agentty::store::Settings b = a;        // B loaded the same bytes
+    xibe::store::Settings a = persistence::load_settings(io);
+    xibe::store::Settings b = a;        // B loaded the same bytes
     // Each instance remembers the file AS IT LOADED IT. One test process
     // has one baseline, so capture B's now and hand it back before B saves.
     std::string b_baseline;
@@ -239,15 +239,15 @@ TEST_CASE("settings round-trip: resetting to defaults keeps a sibling's edit") {
     // every field -- "we changed it" -- and B's missing scrollback beat A's
     // Small. Absence means default, not "no opinion".
     TmpHome home{"reset"};
-    const auto io = ::agentty::IoAccess::grant();
+    const auto io = ::xibe::IoAccess::grant();
 
-    agentty::store::Settings start;
+    xibe::store::Settings start;
     start.ui.theme = "nord";
     maya::thread_root([&](const maya::unlocked& c) {
         persistence::save_settings(io, c, start);
     });
-    agentty::store::Settings a = persistence::load_settings(io);
-    agentty::store::Settings b = a;
+    xibe::store::Settings a = persistence::load_settings(io);
+    xibe::store::Settings b = a;
     std::string b_baseline;
     {
         std::ifstream f(home.dir / "settings.json");
@@ -302,13 +302,13 @@ TEST_CASE("settings round-trip: every ui field merges on its own") {
     // but its own, where it falls back to motion.
     for (const auto& c : cases) {
         TmpHome home{"field"};
-        const auto io = ::agentty::IoAccess::grant();
-        agentty::store::Settings start = persistence::load_settings(io);
+        const auto io = ::xibe::IoAccess::grant();
+        xibe::store::Settings start = persistence::load_settings(io);
         maya::thread_root([&](const maya::unlocked& cap) {
             persistence::save_settings(io, cap, start);
         });
-        agentty::store::Settings a = persistence::load_settings(io);
-        agentty::store::Settings b = a;
+        xibe::store::Settings a = persistence::load_settings(io);
+        xibe::store::Settings b = a;
         std::string b_baseline;
         {
             std::ifstream f(home.dir / "settings.json");
@@ -345,7 +345,7 @@ TEST_CASE("settings round-trip: an all-default ui writes nothing and reads back 
     // session changed. A pristine Prefs must round-trip to itself and must
     // not produce a `ui` block at all.
     TmpHome home{"defaults"};
-    agentty::store::Settings s;
+    xibe::store::Settings s;
     REQUIRE(s.ui == up::Prefs{});
     const auto back = save_and_reload(s);
     CHECK(back.ui == up::Prefs{});
@@ -365,11 +365,11 @@ TEST_CASE("settings round-trip: merge default table matches Prefs") {
     // field to its Prefs default while we hold a non-default for a DIFFERENT
     // field; the reset must land.
     TmpHome home{"table"};
-    const auto io = ::agentty::IoAccess::grant();
+    const auto io = ::xibe::IoAccess::grant();
 
     // Start with every field off its default, so each one has somewhere to
     // reset FROM.
-    agentty::store::Settings start;
+    xibe::store::Settings start;
     start.ui.theme = "nord";   start.ui.lang = "de";
     start.ui.tier = up::ColorTier::Ansi256;
     start.ui.polarity = up::Polarity::Light;
@@ -395,7 +395,7 @@ TEST_CASE("settings round-trip: merge default table matches Prefs") {
     }
 
     // A sibling resets EVERYTHING to the shipped defaults and saves.
-    agentty::store::Settings sib = loaded;
+    xibe::store::Settings sib = loaded;
     sib.ui = up::Prefs{};
     maya::thread_root([&](const maya::unlocked& c) {
         persistence::save_settings(io, c, sib);
@@ -416,9 +416,9 @@ TEST_CASE("settings round-trip: a SECOND change in one session persists") {
     // the interesting case is changing the SAME block again, and changing it
     // back to the default, without a restart in between.
     TmpHome home{"second"};
-    const auto io = ::agentty::IoAccess::grant();
+    const auto io = ::xibe::IoAccess::grant();
 
-    agentty::store::Settings s = persistence::load_settings(io);   // empty
+    xibe::store::Settings s = persistence::load_settings(io);   // empty
     s.ui.scrollback = up::Scrollback::Small;
     maya::thread_root([&](const maya::unlocked& c) {
         persistence::save_settings(io, c, s);
@@ -449,7 +449,7 @@ TEST_CASE("settings safety: an unreadable file is kept, not overwritten by defau
     // The report shape: one stray comma in a hand-edited settings.json and the
     // next model switch wrote defaults over the whole file.
     TmpHome home{"unreadable"};
-    const auto io = ::agentty::IoAccess::grant();
+    const auto io = ::xibe::IoAccess::grant();
     const std::string broken = "{\"model_id\": \"opus\", \"ui\": {\"theme\": \"nord\",}}";
     { std::ofstream(home.dir / "settings.json") << broken; }
 
@@ -476,8 +476,8 @@ TEST_CASE("settings safety: an unreadable file is kept, not overwritten by defau
 
 TEST_CASE("settings safety: a file broken by someone else after load is not overwritten") {
     TmpHome home{"broken-later"};
-    const auto io = ::agentty::IoAccess::grant();
-    agentty::store::Settings start;
+    const auto io = ::xibe::IoAccess::grant();
+    xibe::store::Settings start;
     start.ui.theme = "nord";
     auto s = save_and_reload(start);
     const std::string broken = "{ not json";
@@ -490,10 +490,10 @@ TEST_CASE("settings safety: a file broken by someone else after load is not over
 }
 
 TEST_CASE("settings safety: a newer version's keys survive an older build's save") {
-    // agentty 1.1 writes "future_setting"; this build doesn't know it. Saving
+    // xibe 1.1 writes "future_setting"; this build doesn't know it. Saving
     // here (any change at all) used to delete it.
     TmpHome home{"unknown"};
-    const auto io = ::agentty::IoAccess::grant();
+    const auto io = ::xibe::IoAccess::grant();
     { std::ofstream(home.dir / "settings.json")
           << R"({"model_id":"opus","future_setting":{"a":[1,2]},"ui":{"theme":"nord"}})"; }
     auto s = persistence::load_settings(io);
@@ -508,11 +508,11 @@ TEST_CASE("settings safety: a newer version's keys survive an older build's save
 TEST_CASE("settings safety: the writer's keys are all on the known-key list") {
     // A setting written but not listed would look like a newer version's
     // key and be carried forward even after this build resets it.
-    agentty::store::Settings s;
+    xibe::store::Settings s;
     s.ui.theme = "nord";
     s.effort = "high";
     s.provider_models["x"] = "y";
-    s.favorite_models.push_back(agentty::ModelId{"m"});
+    s.favorite_models.push_back(xibe::ModelId{"m"});
     s.max_skills = 500;
     CHECK(persistence::debug_unknown_written_settings_keys(s).empty());
 }
@@ -521,7 +521,7 @@ TEST_CASE("settings safety: two instances adding different provider keys both ke
     // The vault is one sealed file written from each process's whole key map,
     // so B's save (holding only its own key) used to delete A's.
     TmpHome home{"keys"};
-    const auto io = ::agentty::IoAccess::grant();
+    const auto io = ::xibe::IoAccess::grant();
     auto a = persistence::load_settings(io);
     auto b = a;                                  // both loaded an empty vault
     a.provider_keys["openai"] = "sk-a";
@@ -547,14 +547,14 @@ TEST_CASE("settings safety: two instances adding different provider keys both ke
 // Prefill: a preset is stored by name; a custom config by what is switched
 // off; the default is not stored at all.
 TEST_CASE("settings round-trip: prefill presets, custom configs and the default") {
-    namespace pf = agentty::prefill;
+    namespace pf = xibe::prefill;
     TmpHome home{"prefill"};
     const auto settings_json = [&] {
         std::ifstream f(home.dir / "settings.json");
         return std::string{std::istreambuf_iterator<char>{f}, {}};
     };
 
-    agentty::store::Settings s;
+    xibe::store::Settings s;
     s = save_and_reload(s);
     CHECK(s.prefill == pf::default_config());
     CHECK(settings_json().find("\"prefill\"") == std::string::npos);
@@ -582,20 +582,20 @@ TEST_CASE("settings round-trip: prefill presets, custom configs and the default"
 }
 
 TEST_CASE("settings load: a broken prefill block falls back to the default") {
-    namespace pf = agentty::prefill;
+    namespace pf = xibe::prefill;
     TmpHome home{"prefill-bad"};
     for (const char* bad : {R"({"prefill": "draft"})", R"({"prefill": {"profile": "custom"}})",
                             R"({"prefill": {"profile": 7}})", R"({"prefill": {}})"}) {
         INFO("settings.json: " << bad);
         std::ofstream(home.dir / "settings.json", std::ios::trunc) << bad;
-        CHECK(persistence::load_settings(::agentty::IoAccess::grant()).prefill
+        CHECK(persistence::load_settings(::xibe::IoAccess::grant()).prefill
               == pf::default_config());
     }
     // Unknown names in a custom block are ignored, known ones still apply.
     std::ofstream(home.dir / "settings.json", std::ios::trunc)
         << R"({"prefill": {"identity": "none", "sections_off": ["bogus", "skills"],
                            "tools_off": ["no_such_tool", "edit"], "mcp": false}})";
-    const auto c = persistence::load_settings(::agentty::IoAccess::grant()).prefill;
+    const auto c = persistence::load_settings(::xibe::IoAccess::grant()).prefill;
     CHECK(c.identity == pf::Identity::None);
     CHECK(!c.sections.has(pf::Section::Skills));
     CHECK(c.sections.has(pf::Section::Shell));
@@ -606,21 +606,21 @@ TEST_CASE("settings load: a broken prefill block falls back to the default") {
 
 TEST_CASE("settings round-trip: the skill catalog cap survives a reload") {
     TmpHome home{"skills-cap"};
-    agentty::store::Settings unset;
+    xibe::store::Settings unset;
     CHECK(save_and_reload(unset).max_skills == std::nullopt);
 
-    agentty::store::Settings unlimited;
+    xibe::store::Settings unlimited;
     unlimited.max_skills = 0;                      // 0 = unlimited, not "unset"
     CHECK(save_and_reload(unlimited).max_skills == 0);
 
-    agentty::store::Settings capped;
+    xibe::store::Settings capped;
     capped.max_skills = 500;
     CHECK(save_and_reload(capped).max_skills == 500);
 }
 
 TEST_CASE("settings: a malformed max_skills is ignored, not read as zero") {
     TmpHome home{"skills-cap-bad"};
-    const auto io = ::agentty::IoAccess::grant();
+    const auto io = ::xibe::IoAccess::grant();
     for (const char* body : {R"({"max_skills":"500"})",
                              R"({"max_skills":-1})",
                              R"({"max_skills":1.5})",

@@ -4,7 +4,7 @@
 
 A long agent session eventually fills the context window. The usual answers
 are *compaction* (summarize the old turns) or *start a new thread* (lose
-everything). agentty adds a third, better answer for the "the window is spent
+everything). xibe adds a third, better answer for the "the window is spent
 but I still want continuity" case:
 
 > **Fork** branches the current thread into a **fresh** one that carries
@@ -84,7 +84,7 @@ parent:
 ## user   (fork_note = true)
 This conversation is a fork of an earlier one. Its full transcript is
 saved at:
-  ~/.agentty/threads/<parentId>.transcript.md
+  ~/.xibe/threads/<parentId>.transcript.md
 Read it with the `read` tool (or grep it) ONLY if you need earlier
 context — don't read it pre-emptively. The fork starts fresh precisely
 to reclaim the context window; pull just the slice you need.
@@ -122,7 +122,7 @@ RAG, composer `↑`/`↓` history recall, the agent-loop breaker — skips it.
 `write_thread_transcript_md(parent)` (`src/io/persistence.cpp`) exports a
 clean, **bounded** Markdown snapshot of the parent at fork time.
 
-**Location:** `~/.agentty/threads/<parentId>.transcript.md` — next to the
+**Location:** `~/.xibe/threads/<parentId>.transcript.md` — next to the
 thread `.json` files, human-readable, greppable, and outside the workspace the
 `read` tool is normally sandboxed to (the fork allowlists it — see §5).
 
@@ -176,9 +176,9 @@ On `ForkThread`:
 
 1. **Persist the parent** untouched (`save_thread`), remember its id.
 2. **Export the transcript** → the `.md` path (§3).
-3. **Allowlist the reads root** — `~/.agentty/threads` is outside the tool
+3. **Allowlist the reads root** — `~/.xibe/threads` is outside the tool
    sandbox, so the fork calls `allow_read_root(threads_dir())` on **both** the
-   agentty and mcp-cpp fs layers (tools are served through mcp-cpp). Without
+   xibe and mcp-cpp fs layers (tools are served through mcp-cpp). Without
    this the model gets "path outside sandbox" when it follows the pointer.
 4. **Create the fresh thread** — new id, `forked_from` = parent id,
    `rag_mode_override` = the chosen RAG mode, **empty** `compactions`.
@@ -238,10 +238,10 @@ live main thread" workflow emerges, that's the natural place to add it.
 |---------|------|
 | Reducer (branch, export, allowlist, switch) | `src/runtime/app/update/fork.cpp` |
 | Transcript writer (bounded, recency-biased) | `src/io/persistence.cpp` → `write_thread_transcript_md` |
-| Marker fields + render key | `include/agentty/domain/conversation.hpp` → `Message::fork_note` / `fork_transcript` |
+| Marker fields + render key | `include/xibe/domain/conversation.hpp` → `Message::fork_note` / `fork_transcript` |
 | ⑃ Forked card render | `src/runtime/view/thread/turn/turn.cpp` (`turn_config`, `fork_note` branch) |
 | Picker view + labels | `src/runtime/view/fork_view.cpp` |
-| Picker state + RAG choices | `include/agentty/runtime/fork_picker.hpp` |
+| Picker state + RAG choices | `include/xibe/runtime/fork_picker.hpp` |
 | Key dispatch | `src/runtime/app/subscribe.cpp` → `on_fork_picker` |
 | Wire-scan skips (routing/RAG/history/loop) | `cmd_factory.cpp`, `composer.cpp`, `stream.cpp` |
 | ACP prompt prepends leading fork notes | `src/provider/external_acp_backend.cpp` |

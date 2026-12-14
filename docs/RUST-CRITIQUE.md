@@ -1,7 +1,7 @@
 # Where a Rust advocate has a real point
 
 Companion to `WHY-NOT-RUST.md`. That doc is the case *for* staying. This one
-is honest opposition research: the places in agentty's code where a Rust user
+is honest opposition research: the places in xibe's code where a Rust user
 can correctly say *"the borrow checker / `Send`+`Sync` / `Mutex<T>` would not
 have let you do that."* Written after a deep read of the actual source, not
 from theory. Findings are ranked by how much they'd actually bite.
@@ -221,7 +221,7 @@ the shape the code already relied on.
 
 The strongest single answer to "but Rust's borrow checker *proves* no
 use-after-free" is to prove it too — at runtime, on real executions. CI now has
-a `sanitizers (asan+ubsan)` job that builds agentty's own-logic test set with
+a `sanitizers (asan+ubsan)` job that builds xibe's own-logic test set with
 `-fsanitize=address,undefined` (leak detection on) and runs it:
 
 - **What it proves:** the crypto/credentials, FSM typestates, tool-arg repair,
@@ -234,12 +234,12 @@ a `sanitizers (asan+ubsan)` job that builds agentty's own-logic test set with
   takes two locks out of rank order and the test asserts it `abort()`s
   (tripwire caught the ABBA), and throwing worker bodies are asserted not to
   reach `std::terminate`. Proof the primitives work, not just typecheck.
-- **Scope & honesty:** the gate covers agentty's own TUs, not maya's prebuilt
+- **Scope & honesty:** the gate covers xibe's own TUs, not maya's prebuilt
   renderer (instrumenting a vendored, un-instrumented static lib would
   ODR-clash; the renderer has its own CI). Two GCC-specific wrinkles were
   handled cleanly: LTO is disabled for the sanitizer build (speed + readable
   traces), and the `constexpr` catalog proofs auto-skip under
-  `AGENTTY_SANITIZER_BUILD` because GCC's instrumentation of the global leaks
+  `XIBE_SANITIZER_BUILD` because GCC's instrumentation of the global leaks
   into their `consteval` evaluation — they still run green in the normal
   build, which is their real gate.
 

@@ -29,13 +29,13 @@
 #include <vector>
 
 #include "agtest.hpp"
-#include "agentty/util/logx.hpp"
+#include "xibe/util/logx.hpp"
 
-using namespace agentty;
+using namespace xibe;
 
 // The internal rotation threshold (src/util/logx.cpp). Not public API; this
 // test is the only thing that touches it.
-namespace agentty::logx::detail {
+namespace xibe::logx::detail {
 extern std::atomic<std::int64_t> g_rotate_bytes;
 }
 
@@ -70,8 +70,8 @@ std::string live_plus_rotated() {
 
 void require_logging() {
     REQUIRE_MESSAGE(!logx::log_file().empty(),
-                    "AGENTTY_LOG/_FILE must be set for this binary "
-                    "(ctest sets them; see cmake/AgenttyTests.cmake)");
+                    "XIBE_LOG/_FILE must be set for this binary "
+                    "(ctest sets them; see cmake/XibeTests.cmake)");
 }
 
 // A payload wide enough that a few hundred lines cross a KB-scale

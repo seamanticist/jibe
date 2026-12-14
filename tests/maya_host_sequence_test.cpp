@@ -1,6 +1,6 @@
 // maya_host_sequence_test — the emit_host_sequence host-escape primitive.
 //
-// Verifies the maya-level building blocks agentty uses to talk to a
+// Verifies the maya-level building blocks xibe uses to talk to a
 // cooperating host terminal (Emacs/vterm's OSC hooks, etc.):
 //   • emit_osc(code, payload) builds a well-formed, ST-terminated OSC,
 //   • emit_host_sequence(raw) carries an arbitrary sequence verbatim,

@@ -1,8 +1,8 @@
 // settings_add_render_probe — the settings-list add-prompt, mid-edit:
-//   ./agentty_standalone_tests settings_add_render_probe            short input
-//   ./agentty_standalone_tests settings_add_render_probe --long     pasted long line (must WINDOW, not overflow)
-//   ./agentty_standalone_tests settings_add_render_probe --mid      caret mid-string (←←←)
-//   ./agentty_standalone_tests settings_add_render_probe --armed    browsing, delete armed
+//   ./xibe_standalone_tests settings_add_render_probe            short input
+//   ./xibe_standalone_tests settings_add_render_probe --long     pasted long line (must WINDOW, not overflow)
+//   ./xibe_standalone_tests settings_add_render_probe --mid      caret mid-string (←←←)
+//   ./xibe_standalone_tests settings_add_render_probe --armed    browsing, delete armed
 #include <cstdio>
 #include <cstdlib>
 #include <string>
@@ -10,13 +10,13 @@
 #include <maya/print.hpp>
 #include <maya/core/render_context.hpp>
 
-#include "agentty/runtime/model.hpp"
-#include "agentty/runtime/panel/appearance.hpp"
-#include "agentty/runtime/panel/settings/list.hpp"
-#include "agentty/runtime/view/panels.hpp"
+#include "xibe/runtime/model.hpp"
+#include "xibe/runtime/panel/appearance.hpp"
+#include "xibe/runtime/panel/settings/list.hpp"
+#include "xibe/runtime/view/panels.hpp"
 
-using namespace agentty;
-namespace pn = agentty::ui::panel;
+using namespace xibe;
+namespace pn = xibe::ui::panel;
 
 int main(int argc, char** argv) {
     const std::string arg = argc > 1 ? argv[1] : "";
@@ -47,14 +47,14 @@ int main(int argc, char** argv) {
         pm.context_window = 128'000;
         auto add = [&](std::string name, int n, int on_demand_from, bool connected,
                        bool disabled, std::string error, std::string command) {
-            agentty::mcp::ServerState s;
+            xibe::mcp::ServerState s;
             s.name = std::move(name);
             s.connected = connected;
             s.disabled = disabled;
             s.error = std::move(error);
             s.command = std::move(command);
             for (int i = 0; i < n; ++i) {
-                agentty::mcp::ToolState t;
+                xibe::mcp::ToolState t;
                 t.name = s.name + "_tool_" + std::to_string(i);
                 t.description = "does thing number " + std::to_string(i);
                 t.on_demand = connected && !disabled && i >= on_demand_from;

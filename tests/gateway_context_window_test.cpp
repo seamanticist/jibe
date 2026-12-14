@@ -1,11 +1,11 @@
 // Context-window resolution for gateways — the "my 1M models show 200k" bug.
 //
-// Reported by a LiteLLM user: models behind the proxy support ~1M, agentty
+// Reported by a LiteLLM user: models behind the proxy support ~1M, xibe
 // showed 200k, and they asked for a setting to raise it. There already IS
 // one (^W in the model picker cycles to 1M/2M and persists), so the report
 // is really two failures:
 //
-//   1. agentty didn't KNOW the window — the gateway's /v1/models rows carry
+//   1. xibe didn't KNOW the window — the gateway's /v1/models rows carry
 //      no size, so every model fell to kDefaultContextWindow.
 //   2. the UI didn't SAY it didn't know — the ctx column was blank, which
 //      reads as "not applicable" rather than "guessing", so ^W was never
@@ -24,9 +24,9 @@
 #include <fstream>
 #include <string>
 
-#include "agentty/provider/openai/transport.hpp"
-#include "agentty/domain/session.hpp"
-#include "agentty/domain/catalog.hpp"
+#include "xibe/provider/openai/transport.hpp"
+#include "xibe/domain/session.hpp"
+#include "xibe/domain/catalog.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -42,7 +42,7 @@ namespace {
 // while LiteLLM's 16385.0 silently became "unknown" in the product. The test
 // has to call what ships.
 int advertised(const json& m) {
-    return agentty::provider::openai::advertised_context_window(m);
+    return xibe::provider::openai::advertised_context_window(m);
 }
 
 }  // namespace
@@ -51,7 +51,7 @@ TEST_CASE("context: llama.cpp router rows read the window from launch args") {
     // An UNLOADED router model has no `meta`; the size only lives in the
     // argv the router will launch it with (server-models.cpp,
     // get_router_models: status.args). Shape copied from that source.
-    using agentty::provider::openai::router_declared_window;
+    using xibe::provider::openai::router_declared_window;
     auto row = [](std::string args) {
         return json::parse(R"({"id":"m","status":{"value":"unloaded","args":)"
                            + args + "}}");
@@ -238,7 +238,7 @@ TEST_CASE("context: the deployment's own figure outranks the generic one") {
 // auto-compaction NEVER FIRES and a long thread grows until the server
 // rejects it.
 //
-// AGENTTY_MAX_CONTEXT_TOKENS is the escape hatch (docs/CONTEXT_WINDOW.md).
+// XIBE_MAX_CONTEXT_TOKENS is the escape hatch (docs/CONTEXT_WINDOW.md).
 // These pin both halves: the detection stays honest, and the override is
 // what arms compaction again.
 TEST_CASE("context: a bare private-gateway row declares nothing") {
@@ -255,12 +255,12 @@ TEST_CASE("context: an unknown window disarms compaction, a known one arms it") 
     // The consequence, stated directly. This is the part a user cannot see:
     // the gauge shows no maximum and nothing warns, so the first symptom is
     // a 400 from the server deep into a long session.
-    agentty::StreamState s;
+    xibe::StreamState s;
 
     s.context_max = 0;                       // nobody declared one
     CHECK(s.compaction_threshold() == 0);    // → auto-compaction never fires
 
-    s.context_max = 262'144;                 // AGENTTY_MAX_CONTEXT_TOKENS=262144
+    s.context_max = 262'144;                 // XIBE_MAX_CONTEXT_TOKENS=262144
     const int thr = s.compaction_threshold();
     CHECK(thr > 0);                          // → armed
     CHECK(thr < s.context_max);              // → leaves room for the reply
@@ -280,7 +280,7 @@ TEST_CASE("context: id inference only speaks for families it knows") {
     // context the model could still see, with nothing anywhere saying so.
     //
     // The rule: infer only where the id genuinely determines the window.
-    using MC = agentty::ModelCapabilities;
+    using MC = xibe::ModelCapabilities;
 
     // Claude: 200k is the published base for every generation, and `[1m]`
     // is the one documented widening. That is knowledge, so it speaks.
@@ -317,7 +317,7 @@ TEST_CASE("context: every path into available_models bakes the window") {
     // behavioural test would have to construct the full init path, and
     // would still only cover the two call sites that exist today rather
     // than the third somebody adds next year.
-    const std::filesystem::path root{AGENTTY_SRC_ROOT};
+    const std::filesystem::path root{XIBE_SRC_ROOT};
 
     struct Site { const char* file; const char* why; };
     static constexpr Site kSites[] = {

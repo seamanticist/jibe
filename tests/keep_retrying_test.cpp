@@ -8,12 +8,12 @@
 
 #include "agtest.hpp"
 
-#include "agentty/provider/error_class.hpp"
-#include "agentty/runtime/app/update.hpp"
-#include "agentty/runtime/model.hpp"
-#include "agentty/runtime/msg.hpp"
+#include "xibe/provider/error_class.hpp"
+#include "xibe/runtime/app/update.hpp"
+#include "xibe/runtime/model.hpp"
+#include "xibe/runtime/msg.hpp"
 
-namespace A = agentty;
+namespace A = xibe;
 
 namespace {
 
@@ -37,10 +37,10 @@ A::Model fail(A::Model m, std::string msg, int status) {
     A::StreamError e;
     e.message = std::move(msg);
     e.http_status = status;
-    auto [next, cmd] = agentty::app::update(std::move(m), A::Msg{std::move(e)});
+    auto [next, cmd] = xibe::app::update(std::move(m), A::Msg{std::move(e)});
     (void)cmd;
     if (next.s.is_streaming()) {
-        auto [again, c2] = agentty::app::update(std::move(next), A::Msg{A::RetryStream{}});
+        auto [again, c2] = xibe::app::update(std::move(next), A::Msg{A::RetryStream{}});
         (void)c2;
         return std::move(again);
     }
@@ -79,14 +79,14 @@ TEST_CASE("retry banner: gone once the stream works, even with no StreamStarted"
     REQUIRE(!A::active_ctx(m.s.phase)->retry_why.empty());
     CHECK(!A::status_is_retry(m.s.status));
     m.s.status = "retrying (stale)";   // and a leftover toast still clears
-    auto [next, cmd] = agentty::app::update(
+    auto [next, cmd] = xibe::app::update(
         std::move(m), A::Msg{A::StreamTextDelta{"hello"}});
     (void)cmd;
     CHECK(next.s.status.empty());
     CHECK(A::active_ctx(next.s.phase)->retry_why.empty());
     // An unrelated toast is left alone.
     next.s.status = "context compacted";
-    auto [after, c2] = agentty::app::update(
+    auto [after, c2] = xibe::app::update(
         std::move(next), A::Msg{A::StreamTextDelta{" there"}});
     (void)c2;
     CHECK(after.s.status == "context compacted");
@@ -100,7 +100,7 @@ TEST_CASE("keep retrying: on still stops on errors retrying can't fix") {
 
 TEST_CASE("keep retrying: the wait levels off, it doesn't grow forever") {
     using namespace std::chrono_literals;
-    namespace P = agentty::provider;
+    namespace P = xibe::provider;
     for (int attempt = 6; attempt < 200; attempt += 37) {
         const auto t = P::persistent_backoff(P::ErrorClass::Transient, attempt);
         CHECK(t >= 48s);

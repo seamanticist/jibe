@@ -6,13 +6,13 @@
 // binary must not survive the update it announced).
 
 #include <maya/core/target.hpp>
-#include "agentty/util/update.hpp"
+#include "xibe/util/update.hpp"
 
 #include <doctest/doctest.h>
 
-using agentty::update::version_less;
-using agentty::update::platform_asset;
-using agentty::update::current_version;
+using xibe::update::version_less;
+using xibe::update::platform_asset;
+using xibe::update::current_version;
 
 TEST_CASE("version_less: dotted semver ordering") {
     // Strictly newer.
@@ -49,7 +49,7 @@ TEST_CASE("platform_asset matches release naming") {
     // names the release workflow actually publishes.
     auto a = platform_asset();
     CHECK(!a.empty());
-    CHECK(a.starts_with("agentty-"));
+    CHECK(a.starts_with("xibe-"));
 }
 
 TEST_CASE("current_version is the compiled-in triple") {
@@ -61,8 +61,8 @@ TEST_CASE("current_version is the compiled-in triple") {
     CHECK(dots == 2);
 }
 
-#include "agentty/auth/auth.hpp"
-#include "agentty/util/user_root.hpp"
+#include "xibe/auth/auth.hpp"
+#include "xibe/util/user_root.hpp"
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -72,25 +72,25 @@ TEST_CASE("current_version is the compiled-in triple") {
 TEST_CASE("cached_check: fresh cache honoured, stale/foreign rejected") {
     namespace fs = std::filesystem;
     // Sandbox the user root FIRST: this case writes update_check.json, and
-    // without an $AGENTTY_HOME override that lands in the developer's real
-    // ~/.agentty/cache. (The user-root tripwire aborts the binary if a test
+    // without an $XIBE_HOME override that lands in the developer's real
+    // ~/.xibe/cache. (The user-root tripwire aborts the binary if a test
     // reaches the real root — see util/user_root.cpp.)
     const auto sandbox = fs::temp_directory_path() /
-        ("agentty_update_check_" + std::to_string(
+        ("xibe_update_check_" + std::to_string(
             std::chrono::duration_cast<std::chrono::nanoseconds>(
                 std::chrono::system_clock::now().time_since_epoch()).count()));
     std::error_code sec;
     fs::create_directories(sandbox, sec);
 #if MAYA_OS_WINDOWS
-    _putenv_s("AGENTTY_HOME", sandbox.string().c_str());
+    _putenv_s("XIBE_HOME", sandbox.string().c_str());
 #else
-    ::setenv("AGENTTY_HOME", sandbox.string().c_str(), 1);
+    ::setenv("XIBE_HOME", sandbox.string().c_str(), 1);
 #endif
 
     // update_check.json moved to the cache/ subdir in the single-root
     // consolidation (see util/user_root.hpp); write where cached_check()
     // now reads, not the old config_dir root.
-    const auto cache = agentty::util::user_cache_dir() / "update_check.json";
+    const auto cache = xibe::util::user_cache_dir() / "update_check.json";
     auto now_s = std::chrono::duration_cast<std::chrono::seconds>(
                      std::chrono::system_clock::now().time_since_epoch())
                      .count();
@@ -103,7 +103,7 @@ TEST_CASE("cached_check: fresh cache honoured, stale/foreign rejected") {
     write("{\"checked_at\":" + std::to_string(now_s) +
           ",\"current\":\"" + current_version() + "\"," +
           "\"latest\":\"99.0.0\",\"target\":\"99.0.0\",\"url\":\"u\",\"update_available\":true}");
-    auto c = agentty::update::cached_check();
+    auto c = xibe::update::cached_check();
     REQUIRE(c.has_value());
     CHECK(c->update_available);
     CHECK(c->latest == "99.0.0");
@@ -115,7 +115,7 @@ TEST_CASE("cached_check: fresh cache honoured, stale/foreign rejected") {
     write("{\"checked_at\":" + std::to_string(now_s) +
           ",\"current\":\"" + current_version() + "\"," +
           "\"latest\":\"99.0.0\",\"url\":\"u\",\"update_available\":true}");
-    CHECK(!agentty::update::cached_check().has_value());
+    CHECK(!xibe::update::cached_check().has_value());
 
     // 1c. "still building" goes stale in minutes, not a day: the release is
     //     about to become installable and must not stay hidden until tomorrow.
@@ -123,24 +123,24 @@ TEST_CASE("cached_check: fresh cache honoured, stale/foreign rejected") {
           ",\"current\":\"" + current_version() + "\"," +
           "\"latest\":\"99.0.0\",\"target\":\"\",\"pending\":true,\"url\":\"u\","
           "\"update_available\":false}");
-    CHECK(!agentty::update::cached_check().has_value());
+    CHECK(!xibe::update::cached_check().has_value());
 
     // 2. Cache written by a DIFFERENT (older) binary → rejected: after an
     //    update the new binary must not re-announce the delta it just closed.
     write("{\"checked_at\":" + std::to_string(now_s) +
           ",\"current\":\"0.0.1\"," +
           "\"latest\":\"99.0.0\",\"target\":\"99.0.0\",\"url\":\"u\",\"update_available\":true}");
-    CHECK(!agentty::update::cached_check().has_value());
+    CHECK(!xibe::update::cached_check().has_value());
 
     // 3. Expired cache (>24h) → rejected.
     write("{\"checked_at\":" + std::to_string(now_s - 90'000) +
           ",\"current\":\"" + current_version() + "\"," +
           "\"latest\":\"99.0.0\",\"target\":\"99.0.0\",\"url\":\"u\",\"update_available\":true}");
-    CHECK(!agentty::update::cached_check().has_value());
+    CHECK(!xibe::update::cached_check().has_value());
 
     // 4. Corrupt JSON → rejected, no throw.
     write("{not json");
-    CHECK(!agentty::update::cached_check().has_value());
+    CHECK(!xibe::update::cached_check().has_value());
 
     // Teardown: drop the sandbox. Nothing outside it was touched, so
     // there is no real cache to restore (the pre-isolation version of

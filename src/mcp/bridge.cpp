@@ -1,11 +1,11 @@
-// agentty::mcp — the bridge: config → mcp::cap providers → agentty ToolDefs.
+// xibe::mcp — the bridge: config → mcp::cap providers → xibe ToolDefs.
 //
 // This is a THIN adapter. All protocol + capability machinery lives in the
 // mcp-cpp submodule's capability layer (mcp::cap): spawning servers, driving
 // the handshake, listing/calling tools + resources + prompts, namespacing,
-// dispatch, and the *_list_changed notifications. agentty only: (1) reads its
+// dispatch, and the *_list_changed notifications. xibe only: (1) reads its
 // config, (2) builds a cap::Registry of providers, and (3) projects the
-// registry's tools / resources / prompts onto agentty's own surfaces so the
+// registry's tools / resources / prompts onto xibe's own surfaces so the
 // model sees MCP capabilities beside the local ones. The heavy mcp-cpp
 // templates stay confined to this one TU.
 //
@@ -20,32 +20,32 @@
 //
 // Flow:
 //   mcp_tools()
-//     → resolve config (.agentty/mcp.json / $AGENTTY_MCP_CONFIG / ~)
+//     → resolve config (.xibe/mcp.json / $XIBE_MCP_CONFIG / ~)
 //     → for each server: an mcp::Connection over its stdio (connects synchronously)
 //     → cap::Registry fans them in + namespaces collisions
-//     → project registry tools/resources/prompts onto agentty ToolDefs
+//     → project registry tools/resources/prompts onto xibe ToolDefs
 //   The Registry (and its live server connections) live in a process-wide
 //   ConnectionPool kept alive by a shared_ptr the execute() closures capture.
 
-#include "agentty/mcp/client.hpp"
-#include "agentty/version.hpp"
-#include "agentty/mcp/connection.hpp"
-#include "agentty/mcp/http_server.hpp"
-#include "agentty/scope/scope.hpp"
-#include "agentty/config/inventory.hpp"   // kMcpLayout — the one declaration
-#include "agentty/dirs/dirs.hpp"
-#include "agentty/io/http.hpp"
-#include "agentty/io/shared_file.hpp"
-#include "agentty/tool/plugin.hpp"
-#include "agentty/tool/schema.hpp"
-#include "agentty/tool/util/fs_helpers.hpp"
-#include "agentty/tool/util/sandbox.hpp"   // child_spawner: servers are sandboxed
-#include "agentty/tool/util/utf8.hpp"
-#include "agentty/util/dbglog.hpp"
-#include "agentty/util/parse_num.hpp"
-#include "agentty/util/home_dir.hpp"
-#include "agentty/util/user_root.hpp"
-#include "agentty/util/background.hpp"
+#include "xibe/mcp/client.hpp"
+#include "xibe/version.hpp"
+#include "xibe/mcp/connection.hpp"
+#include "xibe/mcp/http_server.hpp"
+#include "xibe/scope/scope.hpp"
+#include "xibe/config/inventory.hpp"   // kMcpLayout — the one declaration
+#include "xibe/dirs/dirs.hpp"
+#include "xibe/io/http.hpp"
+#include "xibe/io/shared_file.hpp"
+#include "xibe/tool/plugin.hpp"
+#include "xibe/tool/schema.hpp"
+#include "xibe/tool/util/fs_helpers.hpp"
+#include "xibe/tool/util/sandbox.hpp"   // child_spawner: servers are sandboxed
+#include "xibe/tool/util/utf8.hpp"
+#include "xibe/util/dbglog.hpp"
+#include "xibe/util/parse_num.hpp"
+#include "xibe/util/home_dir.hpp"
+#include "xibe/util/user_root.hpp"
+#include "xibe/util/background.hpp"
 
 #include <maya/runtime.hpp>
 #include <mcp/cap/cap.hpp>
@@ -67,17 +67,17 @@
 #include <vector>
 
 #include <nlohmann/json.hpp>
-#include "agentty/util/logx.hpp"
-#include "agentty/util/lock_levels.hpp"
+#include "xibe/util/logx.hpp"
+#include "xibe/util/lock_levels.hpp"
 
 // mcp::cap::Registry, read through const: every const member walks the
 // provider list (never written after the pool's build) and calls a provider.
-// The providers here are agentty::mcp::Connection (Sync: a guarded gate per
+// The providers here are xibe::mcp::Connection (Sync: a guarded gate per
 // server, published Live). So many threads may read one built Registry at
 // once. jaal can't see it: private fields of a library type.
 MAYA_FROZEN(::mcp::cap::Registry);
 
-namespace agentty::mcp {
+namespace xibe::mcp {
 
 namespace fs = std::filesystem;
 using json   = nlohmann::json;
@@ -98,7 +98,7 @@ struct ServerPolicy {
 struct ConnectionPool {
     // External capabilities are always namespaced. Conditional namespacing
     // makes a tool's wire identity change when another server is enabled and
-    // cannot detect collisions with agentty's native catalog.
+    // cannot detect collisions with xibe's native catalog.
     //
     // Threading: a pool is BUILT by one mcp_tools() call and only then
     // published, as `const` (current_pool): the type says nothing changes
@@ -157,7 +157,7 @@ PoolHandle current_pool() {
 }
 
 std::chrono::milliseconds call_timeout() {
-    constexpr const char* kVar = "AGENTTY_MCP_TIMEOUT_MS";
+    constexpr const char* kVar = "XIBE_MCP_TIMEOUT_MS";
     const auto v = util::env_num<long long>(kVar);
     if (!v && std::getenv(kVar) && *std::getenv(kVar))
         util::dbglog("mcp.call_timeout.env", std::getenv(kVar));   // set, but not a number
@@ -169,7 +169,7 @@ std::chrono::milliseconds call_timeout() {
 // It was a second ladder -- env ▷ project ▷ user, ONE winning file -- living
 // beside the scope::plan ladder read_config_servers() uses. Two answers to
 // one question, and they disagreed: plan() MERGES project+user, so the
-// Plugins pane, `agentty config mcp` and delegation all listed both, while
+// Plugins pane, `xibe config mcp` and delegation all listed both, while
 // the connect path resolved a single file and silently dropped every user
 // server whenever a project mcp.json existed. You saw your server; it never
 // ran.
@@ -178,22 +178,22 @@ std::chrono::milliseconds call_timeout() {
 // union monoid. The scope header's own prologue named this function as the
 // thing it replaced; this is that migration finished.
 
-// The approvals store leaf under ~/.agentty (scope::load/save_approvals).
+// The approvals store leaf under ~/.xibe (scope::load/save_approvals).
 inline constexpr std::string_view kMcpApprovalsLeaf =
-    ::agentty::config::kMcpApprovals;
+    ::xibe::config::kMcpApprovals;
 
 // May a WORKSPACE-LOCAL config spawn its (stdio) servers this session?
 // A project mcp.json rides in on a clone and can spawn arbitrary commands
 // with no per-tool prompt, so it stays untrusted until the human vouches for
 // it. Two ways to grant trust, both preserved here:
-//   1. AGENTTY_MCP_ALLOW_PROJECT=1 — the original coarse env opt-in (back-compat).
+//   1. XIBE_MCP_ALLOW_PROJECT=1 — the original coarse env opt-in (back-compat).
 //   2. The file's CONTENT HASH is in the user-root approvals store — the
 //      MCPoison-safe path: approve THIS exact file; edit its bytes (swap a
 //      command) and the hash changes, so the approval no longer matches and
-//      it re-gates. Approvals live under ~/.agentty, unreachable by the clone.
-// Non-project configs ($AGENTTY_MCP_CONFIG / ~/.agentty) are always trusted.
+//      it re-gates. Approvals live under ~/.xibe, unreachable by the clone.
+// Non-project configs ($XIBE_MCP_CONFIG / ~/.xibe) are always trusted.
 [[nodiscard]] bool env_allows_project() noexcept {
-    const char* e = std::getenv("AGENTTY_MCP_ALLOW_PROJECT");
+    const char* e = std::getenv("XIBE_MCP_ALLOW_PROJECT");
     return e && (e[0] == '1' || e[0] == 't' || e[0] == 'T'
               || e[0] == 'y' || e[0] == 'Y');
 }
@@ -239,7 +239,7 @@ inline constexpr std::string_view kMcpApprovalsLeaf =
 // One place that reads mcp.json, so every consumer (projection, model,
 // picker) agrees on the same bytes. Missing/invalid config → empty map.
 //
-// Now a UNION of project + user configs (via agentty::scope), not one
+// Now a UNION of project + user configs (via xibe::scope), not one
 // winning file: a project server and a user server are BOTH visible, each
 // tagged with the scope::Source it came from so an editor can write back to
 // the right file (Source::base) and the trust gate can see its locus.
@@ -269,7 +269,7 @@ struct ConfigServer {
     // scope::plan) merged project+user while mcp_tools() independently
     // resolved ONE file -- two ladders, and they disagreed: a project
     // mcp.json silently disabled every user server, while the Plugins pane
-    // and `agentty config mcp` both still listed them. Keeping the spec here
+    // and `xibe config mcp` both still listed them. Keeping the spec here
     // means there is one read of the config and one answer.
     json       spec;
     fs::path   file;     // the concrete mcp.json this entry was read from
@@ -281,10 +281,10 @@ struct ConfigServer {
 // done the type-checked parse once.
 
 // The scope Layout for MCP config. Declared ONCE in config/inventory.hpp and
-// consumed here, so `agentty config mcp` prints the same ladder this reads --
+// consumed here, so `xibe config mcp` prints the same ladder this reads --
 // there is no second definition to drift from it.
 [[nodiscard]] const scope::Layout& mcp_layout() noexcept {
-    return ::agentty::config::kMcpLayout;
+    return ::xibe::config::kMcpLayout;
 }
 
 // Parse one mcp.json file's server entries into `out`, tagging each with
@@ -300,9 +300,9 @@ void read_one_config(const fs::path& file, const scope::Source& src,
     // is_regular_file, not just a successful open. Opening a DIRECTORY
     // succeeds on Linux -- the failure arrives later, as an exception out of
     // the first read, and nlohmann's noexcept parse does not catch it. So
-    // `mkdir .agentty/mcp.json` aborted the whole agent with
+    // `mkdir .xibe/mcp.json` aborted the whole agent with
     // `basic_filebuf::underflow error reading the file: Is a directory`,
-    // which names neither agentty nor the path that did it.
+    // which names neither xibe nor the path that did it.
     //
     // Config lives where users (and other tools, and scripts) can put
     // anything, so "not the kind of thing I expected" has to be a no-op
@@ -410,7 +410,7 @@ read_config_servers() {
     // convention), so every source here is one we read. Higher precedence
     // first = first-writer-wins shadow in read_one_config.
     //
-    // This used to re-filter with `if (src.dialect != Agentty) continue;`
+    // This used to re-filter with `if (src.dialect != Xibe) continue;`
     // because plan() emitted all three dialects for everyone. That made the
     // ladder a lie: plan reported six sources where three were read. The
     // breadth now lives on the Layout, so the plan IS the behaviour.
@@ -485,7 +485,7 @@ make_provider(const std::string& name, const json& spec) {
     }
     ConnectionConfig cfg;
     cfg.name = name;
-    ::agentty::util::ChildProcess::Spawn spawn;
+    ::xibe::util::ChildProcess::Spawn spawn;
     spawn.command = command;
     // Sandboxed as Role::McpServer: an MCP server is third-party code with
     // the model's attention, so it gets the workspace and the proxied
@@ -507,7 +507,7 @@ make_provider(const std::string& name, const json& spec) {
             spawn.env_kv.push_back(it.key() + "=" + as_str(it.value()));
     if (auto c = spec.find("cwd"); c != spec.end() && c->is_string())
         spawn.cwd = c->get<std::string>();
-    cfg.client_info  = ::mcp::Implementation{"agentty", ::agentty::version()};
+    cfg.client_info  = ::mcp::Implementation{"xibe", ::xibe::version()};
     cfg.call_timeout = call_timeout();
     if (const auto ms = spec.value("timeoutMs", 0L); ms > 0)
         cfg.call_timeout = std::chrono::milliseconds{ms};
@@ -564,7 +564,7 @@ tools::EffectSet effects_for(const ::mcp::Tool& t, bool trust_annotations) {
     return full;
 }
 
-// ── render a cap::Result into agentty tool text ───────────────────────────
+// ── render a cap::Result into xibe tool text ───────────────────────────
 // The cap layer already flattened text blocks into r.text and preserved the
 // original content blocks in r.raw + structuredContent in r.structured. We
 // surface ALL of it: text verbatim, then a compact summary of any non-text
@@ -659,15 +659,15 @@ std::string short_prompt_name(std::string_view exposed) {
 std::string spill_if_large(std::string text, std::size_t limit, std::string_view route) {
     if (limit == 0 || text.size() <= limit) return text;
     std::error_code ec;
-    // Under the project's own .agentty/ (self-gitignored): inside the
+    // Under the project's own .xibe/ (self-gitignored): inside the
     // workspace, so read, grep and the sandboxed shell can all reach it.
     // Falls back to the user cache when there's no project dir.
     fs::path dir;
-    if (auto p = ::agentty::dirs::resolve(::agentty::dirs::Spec{
-            .root = ::agentty::dirs::Root::Project, .leaf = "tool-results"}))
+    if (auto p = ::xibe::dirs::resolve(::xibe::dirs::Spec{
+            .root = ::xibe::dirs::Root::Project, .leaf = "tool-results"}))
         dir = p->path;
     else
-        dir = ::agentty::util::user_cache_dir() / "tool-results";
+        dir = ::xibe::util::user_cache_dir() / "tool-results";
     fs::create_directories(dir, ec);
     char name[48];
     std::snprintf(name, sizeof(name), "mcp-%016llx.txt",
@@ -675,9 +675,9 @@ std::string spill_if_large(std::string text, std::size_t limit, std::string_view
     const fs::path file = dir / name;
     bool saved = false;
     if (!ec)
-        saved = persistence::write_atomic(::agentty::IoAccess::grant(), file, text,
+        saved = persistence::write_atomic(::xibe::IoAccess::grant(), file, text,
                                           {.durability = persistence::Durability::Atomic});
-    if (saved) tools::util::allow_read_root(::agentty::IoAccess::grant(), file);
+    if (saved) tools::util::allow_read_root(::xibe::IoAccess::grant(), file);
     constexpr std::size_t kHead = 6'000, kTail = 2'000;
     const std::size_t head = tools::util::safe_utf8_cut(text, kHead);
     std::string tail = text.substr(text.size() - std::min(kTail, text.size() - head));
@@ -1011,7 +1011,7 @@ live_exclude_map() {
 // ── Passthrough tools ────────────────────────────────────────────
 // A `type:"passthrough"` server declares tools some OTHER party advertises
 // to the model (canonical case: a LiteLLM+headroom proxy injecting
-// `headroom_retrieve` into our requests in its pre-call hook). agentty
+// `headroom_retrieve` into our requests in its pre-call hook). xibe
 // executes them by POSTing the args JSON to the entry's url; the response
 // body is the tool result. No process, no MCP handshake — synthesized
 // straight from config at projection time, so add/toggle/remove behave
@@ -1099,7 +1099,7 @@ std::vector<tools::ToolDef> passthrough_tools() {
                 req.body      = args.is_null() ? "{}" : args.dump();
                 req.headers.push_back({"content-type", "application/json"});
                 req.headers.push_back({"accept", "application/json"});
-                auto res = http::default_client(::agentty::IoAccess::grant()).send(req);
+                auto res = http::default_client(::xibe::IoAccess::grant()).send(req);
                 if (!res)
                     return std::unexpected(tools::ToolError::subprocess(
                         "passthrough '" + name + "' → " + url + " failed: "
@@ -1265,7 +1265,7 @@ void set_client_servers(const json& servers) {
     }, servers.dump());
     const bool changed = *after != before;
     // Through the registry, so the tool catalog the model sees is rebuilt too.
-    if (changed) (void)::agentty::tools::reload_mcp_plugins();
+    if (changed) (void)::xibe::tools::reload_mcp_plugins();
 }
 
 std::vector<std::string> configured_server_names_from_client() {
@@ -1316,7 +1316,7 @@ std::vector<tools::ToolDef> build_pool(const maya::unlocked& cap, PoolHandle& ou
     std::vector<tools::ToolDef> out;
 
     // ONE ladder. This used to resolve a single winning file while
-    // read_config_servers() (the Plugins pane, `agentty config mcp`,
+    // read_config_servers() (the Plugins pane, `xibe config mcp`,
     // delegation) merged project+user via scope::plan. The two disagreed,
     // and the disagreement was silent and bad: a project mcp.json DISABLED
     // every user server, while every surface that lists servers still showed
@@ -1325,7 +1325,7 @@ std::vector<tools::ToolDef> build_pool(const maya::unlocked& cap, PoolHandle& ou
     if (config.empty()) return out;       // no config → zero work, zero tools
 
     // ── Untrusted-workspace spawn gate (security) ────────────────────
-    // A project-local ./.agentty/mcp.json can ride in on a cloned repo, and
+    // A project-local ./.xibe/mcp.json can ride in on a cloned repo, and
     // its stdio servers spawn ARBITRARY commands at registry-build time with
     // no per-tool permission prompt — bypassing the Exec gate every other
     // code path honors. So a workspace-local config's stdio servers connect
@@ -1362,13 +1362,13 @@ std::vector<tools::ToolDef> build_pool(const maya::unlocked& cap, PoolHandle& ou
     // per-server timeout). Connecting serially made first registry() access
     // O(N × handshake) on the cold-start path, so one slow/hung server
     // stalled the entire tool surface. Fan the connects out across threads
-    // and bound the whole batch with AGENTTY_MCP_CONNECT_TIMEOUT_MS (default
+    // and bound the whole batch with XIBE_MCP_CONNECT_TIMEOUT_MS (default
     // 15 s); any server still handshaking past the deadline is skipped this
     // session (its eventual result is dropped when the future detaches).
     long long connect_deadline_ms = 15'000;
-    if (const auto v = util::env_num<long long>("AGENTTY_MCP_CONNECT_TIMEOUT_MS"); v && *v > 0)
+    if (const auto v = util::env_num<long long>("XIBE_MCP_CONNECT_TIMEOUT_MS"); v && *v > 0)
         connect_deadline_ms = *v;
-    else if (const char* e = std::getenv("AGENTTY_MCP_CONNECT_TIMEOUT_MS"); e && e[0])
+    else if (const char* e = std::getenv("XIBE_MCP_CONNECT_TIMEOUT_MS"); e && e[0])
         util::dbglog("mcp.connect_timeout.env", e);   // set, but not a positive number
 
     // A connect's outcome: the provider, or why there is none. The reason
@@ -1421,7 +1421,7 @@ std::vector<tools::ToolDef> build_pool(const maya::unlocked& cap, PoolHandle& ou
                 if (h.empty() || !approvals.approved(h)) {
                     std::fprintf(stderr,
                         "mcp: skipping untrusted project server '%s' — approve it\n"
-                        "     in the Plugins picker or set AGENTTY_MCP_ALLOW_PROJECT=1.\n",
+                        "     in the Plugins picker or set XIBE_MCP_ALLOW_PROJECT=1.\n",
                         sname.c_str());
                     continue;
                 }
@@ -1452,7 +1452,7 @@ std::vector<tools::ToolDef> build_pool(const maya::unlocked& cap, PoolHandle& ou
         // not, and the job stays owned (waited for at teardown) rather than
         // detached.
         pending.push_back(Pending{sname,
-            ::agentty::util::background_pool().submit_isolated(
+            ::xibe::util::background_pool().submit_isolated(
             [](std::stop_token, std::string sname, json spec) -> Started {
                 const std::string url  = spec.value("url", std::string{});
                 const std::string type = spec.value("type", std::string{});
@@ -2004,4 +2004,4 @@ void release_servers() noexcept {
     // `drained` drops here: Registry → providers → ChildProcess teardown.
 }
 
-} // namespace agentty::mcp
+} // namespace xibe::mcp

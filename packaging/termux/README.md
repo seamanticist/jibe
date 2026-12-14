@@ -1,9 +1,9 @@
 # Termux packaging
 
 `packaging/termux/build.sh` is a [termux-packages](https://github.com/termux/termux-packages)
-recipe that builds agentty from source on-device (or in the Termux build
-container) and installs it to `$PREFIX/bin/agentty`, so it can be installed
-with `pkg install agentty` once merged into the Termux repos.
+recipe that builds xibe from source on-device (or in the Termux build
+container) and installs it to `$PREFIX/bin/xibe`, so it can be installed
+with `pkg install xibe` once merged into the Termux repos.
 
 ## Why a source build (not the release binary)
 
@@ -15,7 +15,7 @@ clang + system OpenSSL / nghttp2.
 
 Two source-layout facts shape the recipe:
 
-- **Submodules.** agentty vendors `maya`, `acp-cpp`, `mcp-cpp` and `rag-cpp` as
+- **Submodules.** xibe vendors `maya`, `acp-cpp`, `mcp-cpp` and `rag-cpp` as
   git submodules under `third_party/` (and `maya` carries `jaal` under its own
   `third_party/`). All four are hard requirements — a missing checkout is a
   configure `FATAL_ERROR`, not a silent degrade. A GitHub source *tarball*
@@ -34,9 +34,9 @@ Two source-layout facts shape the recipe:
 
 | Flag | Why |
 |------|-----|
-| `-DAGENTTY_AUTO_PULL_SUBMODULES=OFF` | Already the default, passed explicitly so a future default flip can't put a network op (submodule fetch) inside a package build. |
-| `-DAGENTTY_STANDALONE=OFF`     | Produce a normal dynamically-linked Termux (PIE) binary that links Termux's shared OpenSSL/nghttp2 — the fully-static release layout doesn't apply here. |
-| `-DAGENTTY_BUILD_TESTS=OFF`    | Ship the binary only. |
+| `-DXIBE_AUTO_PULL_SUBMODULES=OFF` | Already the default, passed explicitly so a future default flip can't put a network op (submodule fetch) inside a package build. |
+| `-DXIBE_STANDALONE=OFF`     | Produce a normal dynamically-linked Termux (PIE) binary that links Termux's shared OpenSSL/nghttp2 — the fully-static release layout doesn't apply here. |
+| `-DXIBE_BUILD_TESTS=OFF`    | Ship the binary only. |
 
 ## Dependencies
 
@@ -49,17 +49,17 @@ from upstream, so it needs no Termux package.
 
 ## Submitting to the Termux repos
 
-The recipe lives here in-tree for reference; to make `pkg install agentty`
+The recipe lives here in-tree for reference; to make `pkg install xibe`
 actually work it must be merged into `termux/termux-packages`:
 
 ```sh
 git clone https://github.com/termux/termux-packages
 cd termux-packages
-mkdir packages/agentty
-cp /path/to/agentty/packaging/termux/build.sh packages/agentty/build.sh
+mkdir packages/xibe
+cp /path/to/xibe/packaging/termux/build.sh packages/xibe/build.sh
 
 # Build inside the official container (matches the CI toolchain):
-./scripts/run-docker.sh ./build-package.sh agentty
+./scripts/run-docker.sh ./build-package.sh xibe
 
 # When it builds clean, open a PR to termux/termux-packages.
 ```
@@ -69,10 +69,10 @@ Until that PR merges, install on-device straight from source:
 ```sh
 pkg install git cmake ninja clang openssl libnghttp2 nlohmann-json simdjson
 git clone --recursive https://github.com/agentty-org/agentty
-cd agentty
+cd xibe
 cmake -B build -DCMAKE_BUILD_TYPE=Release \
-      -DAGENTTY_AUTO_PULL_SUBMODULES=OFF \
-      -DAGENTTY_STANDALONE=OFF -DAGENTTY_BUILD_TESTS=OFF
+      -DXIBE_AUTO_PULL_SUBMODULES=OFF \
+      -DXIBE_STANDALONE=OFF -DXIBE_BUILD_TESTS=OFF
 cmake --build build -j4
-install -Dm755 build/agentty "$PREFIX/bin/agentty"
+install -Dm755 build/xibe "$PREFIX/bin/xibe"
 ```

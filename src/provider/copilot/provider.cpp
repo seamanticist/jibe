@@ -7,8 +7,8 @@
 //   4. delegate to openai::run_stream_sync.
 // On a 401 (proxy token revoked early) we invalidate + refresh once and retry.
 
-#include "agentty/provider/copilot/provider.hpp"
-#include "agentty/domain/bundled_catalog.hpp"
+#include "xibe/provider/copilot/provider.hpp"
+#include "xibe/domain/bundled_catalog.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -17,19 +17,19 @@
 
 #include <nlohmann/json.hpp>
 
-#include "agentty/provider/copilot/copilot_oauth.hpp"
-#include "agentty/provider/dialect.hpp"
-#include "agentty/provider/openai/transport.hpp"
-#include "agentty/provider/responses/responses.hpp"
-#include "agentty/io/http.hpp"
-#include "agentty/util/dbglog.hpp"
-#include "agentty/util/gen_cache.hpp"
-#include "agentty/util/url.hpp"
+#include "xibe/provider/copilot/copilot_oauth.hpp"
+#include "xibe/provider/dialect.hpp"
+#include "xibe/provider/openai/transport.hpp"
+#include "xibe/provider/responses/responses.hpp"
+#include "xibe/io/http.hpp"
+#include "xibe/util/dbglog.hpp"
+#include "xibe/util/gen_cache.hpp"
+#include "xibe/util/url.hpp"
 
 #include <maya/runtime.hpp>
 
 
-namespace agentty::provider::copilot {
+namespace xibe::provider::copilot {
 namespace {
 
 // Split "https://host[:port]" → (host, port, tls). Copilot always uses https.
@@ -82,7 +82,7 @@ provider::openai::Endpoint CopilotProvider::make_endpoint(const std::string& api
 }
 
 namespace {
-// The synthetic "Auto" model id agentty exposes in the picker. Selecting it
+// The synthetic "Auto" model id xibe exposes in the picker. Selecting it
 // lets GitHub's server route each turn to the best model the account may use.
 constexpr const char* kAutoId = "copilot-auto";
 
@@ -94,7 +94,7 @@ bool is_base_direct(const std::string& id) {
         || id.rfind("gpt-4o-mini", 0) == 0;
 }
 
-// Some Auto models only speak /responses (mai-code-*), which agentty's
+// Some Auto models only speak /responses (mai-code-*), which xibe's
 // OpenAI-Chat transport can't drive. Prefer a chat-completions model.
 //
 // NOTE this is now only used to pick a CHAT-dialect fallback. Since the
@@ -190,7 +190,7 @@ copilot_target(const ResponsesTurn& t) {
     if (t.token.empty() || t.session_token.empty())
         return std::unexpected(std::string{
             "copilot: no Auto session for the Responses API — sign in again "
-            "with `agentty login` and choose GitHub Copilot"});
+            "with `xibe login` and choose GitHub Copilot"});
     provider::responses::Target target;
     target.host = t.host.empty() ? std::string{"api.githubcopilot.com"} : t.host;
     target.port = 443;
@@ -217,7 +217,7 @@ std::expected<provider::responses::Target, std::string>
 copilot_authorize(const maya::unlocked&, provider::Request&) {
     return std::unexpected(std::string{
         "copilot: no Auto session for the Responses API — sign in again "
-        "with `agentty login` and choose GitHub Copilot"});
+        "with `xibe login` and choose GitHub Copilot"});
 }
 
 void copilot_decorate_body(nlohmann::json& body, const provider::Request&) {
@@ -245,7 +245,7 @@ std::string copilot_explain_http_error(int status, std::string_view body) {
     std::string msg = "copilot returned HTTP " + std::to_string(status);
     if (!detail.empty()) msg += ": " + detail;
     if (status == 401 || status == 403)
-        msg += " — sign in again with `agentty login` and choose GitHub Copilot";
+        msg += " — sign in again with `xibe login` and choose GitHub Copilot";
     return msg;
 }
 
@@ -281,7 +281,7 @@ provider::StreamResult CopilotProvider::stream(const maya::unlocked& cap,
     auto tok = fresh_token(cap);
     if (!tok) {
         sink(StreamError{"GitHub Copilot is not signed in (or the token could "
-                         "not be refreshed) — run `agentty login` and choose "
+                         "not be refreshed) — run `xibe login` and choose "
                          "GitHub Copilot."});
         return provider::StreamResult::failed("copilot: not authenticated");
     }
@@ -680,4 +680,4 @@ void invalidate_model_cache() {
     models_cache().clear();
 }
 
-} // namespace agentty::provider::copilot
+} // namespace xibe::provider::copilot

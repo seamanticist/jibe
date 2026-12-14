@@ -4,22 +4,22 @@
 // once. Emits status toasts via set_status_toast on the no-change paths
 // so empty-state Enter doesn't feel silent.
 
-#include "agentty/runtime/app/update/internal.hpp"
-#include "agentty/runtime/app/update.hpp"
+#include "xibe/runtime/app/update/internal.hpp"
+#include "xibe/runtime/app/update.hpp"
 
 #include <algorithm>
 #include <utility>
 
 #include <maya/core/overload.hpp>
 
-#include "agentty/runtime/panel/common.hpp"
-#include "agentty/runtime/app/deps.hpp"
+#include "xibe/runtime/panel/common.hpp"
+#include "xibe/runtime/app/deps.hpp"
 
-namespace pn = agentty::ui::panel;
+namespace pn = xibe::ui::panel;
 
-namespace agentty::app::detail {
+namespace xibe::app::detail {
 
-namespace pick = agentty::ui::pick;
+namespace pick = xibe::ui::pick;
 using maya::overload;
 
 Cmd diff_review_update(Model& m, msg::DiffReviewMsg dm) {
@@ -314,4 +314,4 @@ Cmd diff_review_update(Model& m, msg::DiffReviewMsg dm) {
     }, dm);
 }
 
-} // namespace agentty::app::detail
+} // namespace xibe::app::detail

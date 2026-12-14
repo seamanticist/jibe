@@ -1,4 +1,4 @@
-// agentty::provider — registry helpers that need a .cpp.
+// xibe::provider — registry helpers that need a .cpp.
 //
 // wire_streams_reasoning_text() is the one that matters: it decides whether
 // the UI may offer the ^R thinking affordance for a (provider, model) pair.
@@ -15,15 +15,15 @@
 // function is kept as the public spelling (callers and tests use this name)
 // but is now a thin forward, so the UI and the wire cannot disagree.
 
-#include "agentty/provider/registry.hpp"
+#include "xibe/provider/registry.hpp"
 
-#include "agentty/provider/dialect.hpp"
+#include "xibe/provider/dialect.hpp"
 
-namespace agentty::provider {
+namespace xibe::provider {
 
 bool wire_streams_reasoning_text(std::string_view provider_id,
                                  std::string_view model) noexcept {
     return streams_reasoning_text(provider_id, model);
 }
 
-} // namespace agentty::provider
+} // namespace xibe::provider

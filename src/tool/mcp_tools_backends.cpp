@@ -1,64 +1,64 @@
-// mcp_tools_backends.cpp — the agentty-side HostServices backends the
+// mcp_tools_backends.cpp — the xibe-side HostServices backends the
 // mcp-cpp toolset's host-coupled SHELLS dispatch into.
 //
 //   mcp-cpp owns the protocol surface for remember/forget/wipe, todo,
 //   skill, search_docs, and task — names, schemas, arg parsing, scope
 //   validation, dedup/dry-run messaging, formatting. But the DATA and the
-//   WORK for those tools live in agentty: the JSONL memory store, the
+//   WORK for those tools live in xibe: the JSONL memory store, the
 //   Agent-Skills engine, the RAG pipeline, the subagent loop. This file is
 //   the inversion-of-control seam: each backend is a small class deriving
-//   an `mcp::tools::*` interface and delegating to agentty's existing
+//   an `mcp::tools::*` interface and delegating to xibe's existing
 //   subsystem, with the EXACT arg→backend mapping, scope vocabulary, and
 //   output formatting the native tool bodies had.
 //
 //   Built + installed by build_mcp_tool_defs() (mcp_tools_bridge.cpp).
 
-#include "agentty/util/user_root.hpp"
-#include "agentty/tool/mcp_tools_backends.hpp"
-#include "agentty/runtime/app/wire_audit.hpp"
-#include "agentty/util/home_dir.hpp"
+#include "xibe/util/user_root.hpp"
+#include "xibe/tool/mcp_tools_backends.hpp"
+#include "xibe/runtime/app/wire_audit.hpp"
+#include "xibe/util/home_dir.hpp"
 
-#include "agentty/scope/scope.hpp"
-#include "agentty/config/inventory.hpp"   // kAgentsLayout — the one declaration
-#include "agentty/tool/memory_store.hpp"
-#include "agentty/tool/hooks.hpp"   // PreToolUse/PostToolUse in subagents and `agentty run`
-#include "agentty/tool/skills.hpp"
-#include "agentty/tool/subagent.hpp"
-#include "agentty/tool/registry.hpp"   // CallContext
-#include "agentty/tool/tool_loading.hpp"
-#include "agentty/tool/tool_plan.hpp"
-#include "agentty/tool/host_call.hpp"
-#include "agentty/tool/tool.hpp"       // tool::DynamicDispatch, ToolUse, Message …
-#include "agentty/tool/util/partial_json.hpp"   // args salvage for truncated tool JSON
-#include "agentty/tool/util/utf8.hpp"           // progress_tail
-#include "agentty/runtime/app/update/stream_args.hpp"  // canonify_tool_args (`cmd`→`command`)
+#include "xibe/scope/scope.hpp"
+#include "xibe/config/inventory.hpp"   // kAgentsLayout — the one declaration
+#include "xibe/tool/memory_store.hpp"
+#include "xibe/tool/hooks.hpp"   // PreToolUse/PostToolUse in subagents and `xibe run`
+#include "xibe/tool/skills.hpp"
+#include "xibe/tool/subagent.hpp"
+#include "xibe/tool/registry.hpp"   // CallContext
+#include "xibe/tool/tool_loading.hpp"
+#include "xibe/tool/tool_plan.hpp"
+#include "xibe/tool/host_call.hpp"
+#include "xibe/tool/tool.hpp"       // tool::DynamicDispatch, ToolUse, Message …
+#include "xibe/tool/util/partial_json.hpp"   // args salvage for truncated tool JSON
+#include "xibe/tool/util/utf8.hpp"           // progress_tail
+#include "xibe/runtime/app/update/stream_args.hpp"  // canonify_tool_args (`cmd`→`command`)
 
-#include "agentty/provider/anthropic/provider.hpp"
-#include "agentty/provider/anthropic/transport.hpp"
-#include "agentty/provider/error_class.hpp"
-#include "agentty/provider/openai/transport.hpp"
-#include "agentty/provider/parallel_fanout.hpp"
-#include "agentty/prefill/gather.hpp"   // default_system_prompt, learned_ids_in_prompt
-#include "agentty/prefill/policy.hpp"
-#include "agentty/domain/retrieved_context.hpp"
-#include "agentty/domain/static_assert_msg.hpp"
-#include "agentty/provider/provider.hpp"
-#include "agentty/provider/selection.hpp"
-#include "agentty/provider/credentials.hpp"
-#include "agentty/provider/wire.hpp"
+#include "xibe/provider/anthropic/provider.hpp"
+#include "xibe/provider/anthropic/transport.hpp"
+#include "xibe/provider/error_class.hpp"
+#include "xibe/provider/openai/transport.hpp"
+#include "xibe/provider/parallel_fanout.hpp"
+#include "xibe/prefill/gather.hpp"   // default_system_prompt, learned_ids_in_prompt
+#include "xibe/prefill/policy.hpp"
+#include "xibe/domain/retrieved_context.hpp"
+#include "xibe/domain/static_assert_msg.hpp"
+#include "xibe/provider/provider.hpp"
+#include "xibe/provider/selection.hpp"
+#include "xibe/provider/credentials.hpp"
+#include "xibe/provider/wire.hpp"
 
-#include "agentty/rag/rag_adapter.hpp"
-#include "agentty/rag/embed_secret.hpp"
+#include "xibe/rag/rag_adapter.hpp"
+#include "xibe/rag/embed_secret.hpp"
 #include <thread>
-#include "agentty/io/persistence.hpp"
-#include "agentty/tool/util/fs_helpers.hpp"
-#include "agentty/store/store.hpp"
+#include "xibe/io/persistence.hpp"
+#include "xibe/tool/util/fs_helpers.hpp"
+#include "xibe/store/store.hpp"
 
-#include "agentty/mcp/client.hpp"   // mcp_resources / mcp_read_resource seams
-#include "agentty/util/background.hpp"
-#include "agentty/util/dbglog.hpp"
-#include "agentty/util/logx.hpp"
-#include "agentty/util/parse_num.hpp"
+#include "xibe/mcp/client.hpp"   // mcp_resources / mcp_read_resource seams
+#include "xibe/util/background.hpp"
+#include "xibe/util/dbglog.hpp"
+#include "xibe/util/logx.hpp"
+#include "xibe/util/parse_num.hpp"
 
 #include <mcp/tools/host.hpp>
 
@@ -84,7 +84,7 @@
 
 #include <nlohmann/json.hpp>
 
-namespace agentty::tools {
+namespace xibe::tools {
 
 namespace {
 
@@ -93,10 +93,10 @@ namespace fs  = std::filesystem;
 using json    = nlohmann::json;
 
 // Machine-readable event stream for headless runs, enabled by
-// `agentty run --events jsonl` (and the older AGENTTY_TRACE_TOOLS=1,
+// `xibe run --events jsonl` (and the older XIBE_TRACE_TOOLS=1,
 // which now selects the same stream).
 //
-// WHY THIS EXISTS. A benchmark harness driving `agentty run` needs to
+// WHY THIS EXISTS. A benchmark harness driving `xibe run` needs to
 // know which tools were called and whether they worked. Until this, the
 // only machine-visible signal was a Unicode gear glyph in the rendered
 // Activity view — and that glyph is only emitted on the SUBAGENT path,
@@ -116,18 +116,18 @@ using json    = nlohmann::json;
 //
 // args_sha, not args: a repeat-detector needs to know two calls were
 // IDENTICAL, not what they contained. Tool arguments carry paths, env
-// values and command lines, and the harnesses that want this run agentty
+// values and command lines, and the harnesses that want this run xibe
 // sandboxed precisely to keep that data in. A hash answers the question
-// without being a leak, and needs no AGENTTY_LOG_BODIES-style gate.
+// without being a leak, and needs no XIBE_LOG_BODIES-style gate.
 enum class EventFormat { Off, Jsonl };
 
 [[nodiscard]] EventFormat event_format() {
     static const EventFormat fmt = [] {
-        // --events jsonl wins; AGENTTY_TRACE_TOOLS is the older spelling.
-        if (const char* e = std::getenv("AGENTTY_EVENTS");
+        // --events jsonl wins; XIBE_TRACE_TOOLS is the older spelling.
+        if (const char* e = std::getenv("XIBE_EVENTS");
             e && e[0] && std::string_view{e} == "jsonl")
             return EventFormat::Jsonl;
-        const char* v = std::getenv("AGENTTY_TRACE_TOOLS");
+        const char* v = std::getenv("XIBE_TRACE_TOOLS");
         const bool on = v && v[0] && v[0] != '0' && v[0] != 'f' && v[0] != 'F'
                           && v[0] != 'n' && v[0] != 'N';
         return on ? EventFormat::Jsonl : EventFormat::Off;
@@ -175,7 +175,7 @@ void emit_tool_event(std::string_view tool, long long ms, bool ok,
     } catch (...) {}
 }
 
-// Model output for `agentty run --events jsonl`: reasoning and answer text as
+// Model output for `xibe run --events jsonl`: reasoning and answer text as
 // it streams, batched per line so a harness isn't flooded with one-char
 // events. Only the top-level run emits these, not nested subagents.
 class TextEvents {
@@ -211,32 +211,32 @@ private:
 
 // ── MemoryStore ────────────────────────────────────────────────────────
 //   Backs remember / forget / wipe. The shell owns the schema + dedup/pin/
-//   tag/supersede surface; this maps its requests onto agentty::tools::
+//   tag/supersede surface; this maps its requests onto xibe::tools::
 //   memory free functions. Scope vocabulary is ["project","user"] so the
 //   shell defaults to project (the safer default, matching the native
 //   remember tool) and accepts "user" for cross-project facts.
 // Drift guard for the parallel result structs bridged in append() below.
-// agentty::tools::memory::AppendResult and mcp::tools::MemoryAppendResult carry
+// xibe::tools::memory::AppendResult and mcp::tools::MemoryAppendResult carry
 // identical fields in identical order; the bridge copies them one by one. If a
 // field is added/removed on either side their sizes diverge and this trips at
 // compile time — a reminder to update BOTH structs and the mapping. (The
 // designated-init mapping below separately guards renames/removals.)
 static_assert(sizeof(memory::AppendResult) == sizeof(mt::MemoryAppendResult),
               "AppendResult / MemoryAppendResult drifted — update both structs "
-              "and the field mapping in AgenttyMemoryStore::append()");
+              "and the field mapping in XibeMemoryStore::append()");
 
 // Lock order: mcp-cpp's MemoryStore interface hands these methods no Call, so
 // the tool worker's capability can't ride the context to them. Each method
 // re-states it at this one boundary (`mem_root`, tests/lint/allowlist.txt):
 // they are called only by mcp-cpp's memory tool from a tool body on a tool
-// worker, which holds no agentty lock, and they take only the memory store
+// worker, which holds no xibe lock, and they take only the memory store
 // lane (ranked below every leaf) and its file IO.
 template <class F>
 auto mem_root(F&& f) -> decltype(maya::thread_root(std::forward<F>(f))) {
     return maya::thread_root(std::forward<F>(f));
 }
 
-class AgenttyMemoryStore final : public mt::MemoryStore {
+class XibeMemoryStore final : public mt::MemoryStore {
 public:
     // scopes()[0] is the DEFAULT scope the shell uses when the model omits
     // `scope`. We only advertise "project" (and only make it the default)
@@ -289,7 +289,7 @@ public:
             return memory::append(cap, *scope, req.text, opts);
         });
 
-        // Bridge the agentty result onto the mcp result. Named designated
+        // Bridge the xibe result onto the mcp result. Named designated
         // initialisers so a renamed/removed field is a compile error rather
         // than a silent miscopy; the static_assert above catches size drift.
         std::string note = r.note;
@@ -352,7 +352,7 @@ public:
     }
 };
 
-// The agentty CallContext behind a call (see HostCall). A call that did not
+// The xibe CallContext behind a call (see HostCall). A call that did not
 // come through DynamicDispatch (an MCP client over mcp-serve) has none: an
 // empty one.
 const CallContext& context_of(const mt::Call& call) {
@@ -369,7 +369,7 @@ const CallContext& context_of(const mt::Call& call) {
 //   re-activation dedup (spec §5: don't re-inject a body already in
 //   context). On an unknown name it leaves the body empty and fills `err`
 //   with the available-skills recovery hint.
-class AgenttySkillResolver final : public mt::SkillResolver {
+class XibeSkillResolver final : public mt::SkillResolver {
 public:
     std::optional<std::string> load(const mt::Call& call, const std::string& name,
                                     std::string& err) override {
@@ -403,7 +403,7 @@ public:
 };
 
 // ── DocRetriever ───────────────────────────────────────────────
-//   Backs search_docs. Runs agentty's full RAG pipeline (rag-cpp) and returns
+//   Backs search_docs. Runs xibe's full RAG pipeline (rag-cpp) and returns
 //   flat passages. The funnel, as actually wired in src/rag/adapter.cpp:
 //
 //     sources:  docs folder + skills + memory, with MCP resources opt-in
@@ -419,8 +419,8 @@ public:
 // Map a persisted store::RagConfig onto a live rag::Config, preserving the
 // infra fields the picker never exposes (docs root) from the given base
 // (env-derived) config.
-static ::agentty::rag::Config rag_config_from_settings(
-        const store::RagConfig& s, ::agentty::rag::Config base) {
+static ::xibe::rag::Config rag_config_from_settings(
+        const store::RagConfig& s, ::xibe::rag::Config base) {
     base.skills          = s.skills;
     base.memory          = s.memory;
     base.mcp_resources   = s.mcp_resources;
@@ -451,7 +451,7 @@ static ::agentty::rag::Config rag_config_from_settings(
     // Embeddings. An empty backend id means the user never opened the pane,
     // so the env-derived embed config stands untouched.
     if (!s.embed_backend.empty()) {
-        namespace eb = ::agentty::rag::embed;
+        namespace eb = ::xibe::rag::embed;
         auto& e = base.embed;
         e.backend = eb::backend_from_id(s.embed_backend);
         if (!s.embed_model.empty())      e.model          = s.embed_model;
@@ -478,8 +478,8 @@ static ::agentty::rag::Config rag_config_from_settings(
 // we fold in any persisted RAG settings (the RAG picker) so the user's saved
 // config wins over the env-derived defaults; if the user has never touched the
 // picker (configured=false) the env config stands.
-static ::agentty::rag::Retriever& shared_retriever() {
-    static ::agentty::rag::Retriever r;
+static ::xibe::rag::Retriever& shared_retriever() {
+    static ::xibe::rag::Retriever r;
     // Fold in persisted RAG picker settings exactly once, on first use.
     static const bool configured_once = [] {
         try {
@@ -510,7 +510,7 @@ RagEmbedStatus rag_embed_status(Io) {
     RagEmbedStatus out;
     try {
         const auto s = shared_retriever().embed_status();
-        using S = ::agentty::rag::Retriever::EmbedStatus::State;
+        using S = ::xibe::rag::Retriever::EmbedStatus::State;
         out.state = s.state == S::Ready       ? RagEmbedStatus::State::Ready
                   : s.state == S::Unavailable ? RagEmbedStatus::State::Unavailable
                                               : RagEmbedStatus::State::Unprobed;
@@ -526,13 +526,13 @@ RagEmbedStatus rag_embed_status(Io) {
 }
 
 RagProbeOutcome rag_probe_embedder(const store::RagConfig& s, const std::string& api_key) {
-    namespace eb = ::agentty::rag::embed;
+    namespace eb = ::xibe::rag::embed;
     RagProbeOutcome out;
     try {
         // Build the candidate config WITHOUT touching the live retriever: the
         // user is testing a config they have not committed, and a failed probe
         // must not degrade the retrieval they currently have working.
-        ::agentty::rag::Config base;
+        ::xibe::rag::Config base;
         eb::apply_env(IoAccess::grant(), base.embed);
         auto cfg = rag_config_from_settings(s, base);
         if (!api_key.empty()) cfg.embed.api_key = api_key;
@@ -566,7 +566,7 @@ void rag_shutdown() {
 
 namespace {
 
-class AgenttyDocRetriever final : public mt::DocRetriever {
+class XibeDocRetriever final : public mt::DocRetriever {
 public:
     std::vector<mt::DocPassage>
     retrieve(const mt::DocQuery& q, std::string& mode, std::string& err) override {
@@ -598,7 +598,7 @@ private:
         // genuine failure already comes back via res.error above.
         if (res.passages.empty()) {
             mode = res.mode.empty()
-                 ? "no matches (no docs indexed — set AGENTTY_DOCS_DIR, or none "
+                 ? "no matches (no docs indexed — set XIBE_DOCS_DIR, or none "
                    "of your skills/memory matched)"
                  : ("no matches (" + res.mode + ")");
             return out;
@@ -623,7 +623,7 @@ private:
 //   definition-aware source chunks; BM25 is always available and a bounded
 //   Ollama probe enables dense retrieval. A pruned 4,000-file manifest detects
 //   drift, and small edit sets update only changed files.
-class AgenttyCodeRetriever final : public mt::DocRetriever {
+class XibeCodeRetriever final : public mt::DocRetriever {
 public:
     // Opportunistic queries (structural zero-hit leads, over-budget ordering)
     // must never trigger a cold code-index build — only explicit search_code
@@ -673,7 +673,7 @@ struct AgentType {
     std::vector<std::string_view> allow;   // empty ⇒ all (minus task)
     smart::ModelRole              model_role = smart::ModelRole::Utility;
     // Where this persona came from. Built-ins and the user's OWN
-    // ~/.agentty/agents are trusted-by-authorship; a PROJECT-scoped agent
+    // ~/.xibe/agents are trusted-by-authorship; a PROJECT-scoped agent
     // rode in on the workspace (a clone could inject its role prompt), so the
     // task card surfaces "project agent" — not a block, just so an injected
     // persona is never invisible. Mirrors the plugins picker's scope badge.
@@ -687,7 +687,7 @@ struct AgentType {
     std::string_view              effort;
 };
 
-// ── User-defined agents (.agentty/agents/*.md) ─────────────────────
+// ── User-defined agents (.xibe/agents/*.md) ─────────────────────
 // A user agent is a markdown file whose BODY becomes the role prompt and
 // whose frontmatter configures the sandbox:
 //
@@ -701,7 +701,7 @@ struct AgentType {
 //     Your role: MIGRATION REVIEWER. Check every migration for …
 //
 // Roots (project first, then user; first name wins — mirrors commands/
-// skills): .agentty/agents, .agents/agents, .claude/agents, then the same
+// skills): .xibe/agents, .agents/agents, .claude/agents, then the same
 // three under ~. Built-in types always win over a user agent of the same
 // name (a user file can't silently replace `general`).
 //
@@ -716,14 +716,14 @@ struct UserAgentStore {
     std::string                             sig = "\x01uninit";
 };
 
-} // namespace agentty::tools
+} // namespace xibe::tools
 // AgentType's string_views point at string literals (built-ins) or into its
 // UserAgentStore's `owned` deque, which nothing writes after publish and
 // which lives as long as the store. A run holds the store (ResolvedAgent),
 // so the views never outlive their bytes. That makes a const AgentType
 // Frozen; jaal can't see it because views are refused on principle.
-MAYA_FROZEN(agentty::tools::AgentType);
-namespace agentty::tools {
+MAYA_FROZEN(xibe::tools::AgentType);
+namespace xibe::tools {
 namespace {
 
 // Leaked so a run abandoned at the shutdown grace can still read it while
@@ -735,13 +735,13 @@ maya::published<const UserAgentStore>& user_agent_gen() {
 
 // A project agent file is trusted when a human approved its exact bytes
 // (user-state approvals store, so a clone can't vouch for itself), or via
-// the AGENTTY_AGENTS_ALLOW_PROJECT opt-in — same shape as MCP's gate.
+// the XIBE_AGENTS_ALLOW_PROJECT opt-in — same shape as MCP's gate.
 bool project_agent_trusted(const std::string& raw) {
-    if (const char* e = std::getenv("AGENTTY_AGENTS_ALLOW_PROJECT");
+    if (const char* e = std::getenv("XIBE_AGENTS_ALLOW_PROJECT");
         e && (e[0] == '1' || e[0] == 't' || e[0] == 'T'
            || e[0] == 'y' || e[0] == 'Y'))
         return true;
-    return scope::load_approvals(::agentty::config::kAgentsApprovals)
+    return scope::load_approvals(::xibe::config::kAgentsApprovals)
         .approved(scope::content_hash(raw));
 }
 
@@ -860,9 +860,9 @@ std::shared_ptr<const UserAgentStore> user_agents() {
             sig += "/" + (sec ? std::string{"?"} : std::to_string(sz)) + ";";
         }
     };
-    auto home = agentty::util::home_dir_or_empty();
+    auto home = xibe::util::home_dir_or_empty();
     // Root ladder from scope::plan (Locus-major, Dialect-minor): project
-    // .agentty ▷ .agents ▷ .claude ▷ the same three under ~. Same order the
+    // .xibe ▷ .agents ▷ .claude ▷ the same three under ~. Same order the
     // hand-written array had; project stays cwd-relative. Built-ins still win
     // over any user agent of the same name (enforced in the load loop below).
     // Each root carries its scope origin so the task card can surface a
@@ -871,10 +871,10 @@ std::shared_ptr<const UserAgentStore> user_agents() {
     {
         scope::Env env;
         env.home             = home;
-        env.user_native_base = ::agentty::util::user_root();
+        env.user_native_base = ::xibe::util::user_root();
         env.project_root     = fs::path{"."};
         env.project_writable = true;
-        const scope::Layout& layout = ::agentty::config::kAgentsLayout;
+        const scope::Layout& layout = ::xibe::config::kAgentsLayout;
         for (const scope::Source& src : scope::plan(layout, env)) {
             const AgentOrigin org = src.locus == scope::Locus::User
                 ? AgentOrigin::User : AgentOrigin::Project;
@@ -1007,7 +1007,7 @@ ResolvedAgent resolve_agent_type(std::string_view t) {
     };
     for (const auto& a : kTypes)
         if (a.name == t) return {nullptr, &a};
-    // User-defined agents (.agentty/agents/*.md): consulted after the
+    // User-defined agents (.xibe/agents/*.md): consulted after the
     // built-ins so a user file can never shadow `general` etc.
     auto gen = user_agents();
     for (const auto& ua : gen->types)
@@ -1152,7 +1152,7 @@ std::string feed_reason(std::string_view err) {
     return "\xe2\x80\x94 " + s;
 }
 
-// What one run did, for `agentty run`; the task tool passes one too, to carry
+// What one run did, for `xibe run`; the task tool passes one too, to carry
 // the model choice in and the finished conversation out (sessions).
 struct RunStats {
     std::string model;          // wire id of the last request
@@ -1216,14 +1216,14 @@ struct SessionStore {
 constexpr std::size_t kMaxSessions = 32;
 
 } // namespace
-} // namespace agentty::tools
+} // namespace xibe::tools
 // A SessionStore is replaced, never edited, and a SubagentSession is never
 // touched after save_session publishes it: a resume COPIES its messages out
 // (and works on the copy). Message's only mutable members are the lazy
 // args_dump cache, which nothing fills on a stored session, so concurrent
 // readers never race on it. jaal can't see that through the mutable member.
-MAYA_FROZEN(agentty::tools::SessionStore);
-namespace agentty::tools {
+MAYA_FROZEN(xibe::tools::SessionStore);
+namespace xibe::tools {
 namespace {
 
 // Copy-on-write in a published slot (like subagent::Config): the store holds
@@ -1289,11 +1289,11 @@ struct ModelChoice {
 };
 
 bool model_available(const subagent::Config& cfg, std::string_view model) {
-    const std::string want = agentty::wire_model_id(model);
-    if (want == agentty::wire_model_id(cfg.model)) return true;
+    const std::string want = xibe::wire_model_id(model);
+    if (want == xibe::wire_model_id(cfg.model)) return true;
     if (cfg.candidates.empty()) return true;   // catalogue not loaded: trust it
     for (const auto& c : cfg.candidates)
-        if (c.id.value == model || agentty::wire_model_id(c.id.value) == want) return true;
+        if (c.id.value == model || xibe::wire_model_id(c.id.value) == want) return true;
     return false;
 }
 
@@ -1493,8 +1493,8 @@ provider::StreamResult run_one_completion(Thread& thread,
         AGT_LOG(Smart, Debug, "route.cross_provider_unavailable",
                 "provider={} model={} falling back to active",
                 route_provider, req.model);
-        req.model = agentty::cheapest_capable_model(
-            agentty::wire_model_id(cfg.model), cfg.candidates,
+        req.model = xibe::cheapest_capable_model(
+            xibe::wire_model_id(cfg.model), cfg.candidates,
             ModelCapabilities::Tier::Mid);
         route_provider.clear();
     }
@@ -1510,8 +1510,8 @@ provider::StreamResult run_one_completion(Thread& thread,
     // pay for the window they actually use). cheapest_capable_model already
     // returns a clean id when it finds a cheaper model; this also covers the
     // "kept the parent" fallback and the write-role (cfg.model) path.
-    req.model         = agentty::wire_model_id(req.model);
-    // `agentty run --effort`: the user asked this run to think. Clamped to
+    req.model         = xibe::wire_model_id(req.model);
+    // `xibe run --effort`: the user asked this run to think. Clamped to
     // what the routed model takes; visible so --events can show it.
     if (stats && stats->effort) {
         const auto caps = resolved_caps(req.model);
@@ -1535,7 +1535,7 @@ provider::StreamResult run_one_completion(Thread& thread,
     // after means one id shape on both sides.
     //
     // This was never set here at all, so every subagent turn (and every
-    // `agentty run`, which is this same loop) dispatched with
+    // `xibe run`, which is this same loop) dispatched with
     // context_window=0: the Ollama transport then could not size
     // options.num_ctx and fell back to the daemon's ~2k/4k default,
     // truncating exactly the long runs headless exists for. The main reducer
@@ -1543,7 +1543,7 @@ provider::StreamResult run_one_completion(Thread& thread,
     // must both fill them in, which is the asymmetry the comment below has
     // been warning about.
     for (const auto& mi : cfg.candidates) {
-        if (agentty::wire_model_id(mi.id.value) == req.model) {
+        if (xibe::wire_model_id(mi.id.value) == req.model) {
             req.context_window = mi.context_window;
             break;
         }
@@ -1556,7 +1556,7 @@ provider::StreamResult run_one_completion(Thread& thread,
     // Ollama transport reads 0 as "use my tiny default"), so fall back to
     // the model's own known window instead of a hole.
     if (req.context_window <= 0)
-        req.context_window = agentty::catalog_context_window_for(req.model);
+        req.context_window = xibe::catalog_context_window_for(req.model);
     // Smart-channel telemetry, the delegation half of the trace. Without this
     // a debug log showed ONLY the Strategic turn: subagents dispatch on a
     // worker thread through the same transport, so their requests appeared
@@ -1616,7 +1616,7 @@ provider::StreamResult run_one_completion(Thread& thread,
     // room are billed for it.
     req.max_tokens    = type.read_only
         ? 16384
-        : std::clamp(agentty::max_output_tokens_for(req.model), 8192, 32768);
+        : std::clamp(xibe::max_output_tokens_for(req.model), 8192, 32768);
     // A small served window (vLLM 4096) 400s a request whose max_tokens
     // alone fills it; same cap as the main loop.
     if (req.context_window > 0)
@@ -1834,16 +1834,16 @@ provider::StreamResult run_one_completion(Thread& thread,
                                 try {
                                     tc->args = json::parse(
                                         util::close_partial_json(partial));
-                                    ::agentty::util::dbglog("subagent.tool_args.repaired",
+                                    ::xibe::util::dbglog("subagent.tool_args.repaired",
                                                  partial);
                                 } catch (...) {
-                                    ::agentty::util::dbglog("subagent.tool_args.parse",
+                                    ::xibe::util::dbglog("subagent.tool_args.parse",
                                                  partial);
                                     tc->args = nullptr;
                                     tc->args_streaming = partial;
                                 }
                             } else {
-                                ::agentty::util::dbglog("subagent.tool_args.mid_string",
+                                ::xibe::util::dbglog("subagent.tool_args.mid_string",
                                              partial);
                                 tc->args = nullptr;
                                 tc->args_streaming = partial;
@@ -1858,7 +1858,7 @@ provider::StreamResult run_one_completion(Thread& thread,
                         // too — it funnels through the same ArgReader, but the
                         // permission card and output panel read the canonical
                         // key. (Laguna S 2.1 `cmd` finding.)
-                        if (tc) (void)::agentty::app::detail::canonify_tool_args(
+                        if (tc) (void)::xibe::app::detail::canonify_tool_args(
                                    tc->name.value, tc->args);
                     }
                     tool_json.erase(e.id.value);
@@ -2004,10 +2004,10 @@ provider::StreamResult run_one_completion(Thread& thread,
     return result;
 }
 
-class AgenttySubagentRunner final : public mt::SubagentRunner {
+class XibeSubagentRunner final : public mt::SubagentRunner {
 public:
     std::vector<std::string> extra_agent_types() const override {
-        // User-authored .agentty/agents/*.md — discoverable in the task
+        // User-authored .xibe/agents/*.md — discoverable in the task
         // tool's agent_type enum. Names only; bodies load at resolve time.
         return user_agent_names();
     }
@@ -2016,7 +2016,7 @@ public:
         const auto& ctx = context_of(call);
         auto cfg = subagent::current();
         if (!cfg.installed)
-            return "subagent runtime was not installed; restart agentty with the current executable";
+            return "subagent runtime was not installed; restart xibe with the current executable";
         if (cfg.model.empty())
             return "no model is selected for the active provider";
         // Runtime dispatch is credential-aware itself: ChatGPT resolves its
@@ -2053,7 +2053,7 @@ public:
             if (!resumed) {
                 is_error = true;
                 return "task: unknown session_id \"" + sreq.session_id + "\". "
-                       "Sessions last for this agentty process; start a new task "
+                       "Sessions last for this xibe process; start a new task "
                        "with the full context instead.";
             }
             // A session continues as the agent it is, on the model it used.
@@ -2182,14 +2182,14 @@ public:
         // turn cap does — partial findings beat a hang, and the is_error
         // flag below keeps it from rendering as a green success.
         //
-        // Overridable by AGENTTY_SUBAGENT_MAX_SECONDS so the behaviour is
+        // Overridable by XIBE_SUBAGENT_MAX_SECONDS so the behaviour is
         // TESTABLE. A 15-minute constant cannot be exercised by a test
         // suite, and an untested stop path is one that quietly stops
         // working — which is how the read-context scope regressed. The env
         // var is read once per run; unset or unparseable means the default.
         const auto max_wall_clock = [stats] {
             if (stats && stats->wall) return *stats->wall;
-            if (const char* s = std::getenv("AGENTTY_SUBAGENT_MAX_SECONDS")) {
+            if (const char* s = std::getenv("XIBE_SUBAGENT_MAX_SECONDS")) {
                 char* end = nullptr;
                 const long v = std::strtol(s, &end, 10);
                 if (end != s && v > 0 && v < 86'400)
@@ -2576,7 +2576,7 @@ public:
                     idx.push_back(k);
                 }
                 if (idx.size() >= 2 && !child.cancelled() && no_pre_hooks()) {
-                    const auto skills_now = skills::active_in(::agentty::visible_text(thread));
+                    const auto skills_now = skills::active_in(::xibe::visible_text(thread));
                     constexpr std::size_t kMaxParallel = 8;
                     const auto owner = std::this_thread::get_id();
                     const maya::unlocked& owner_cap = child.capability();
@@ -2682,7 +2682,7 @@ public:
                     // The subagent's own context: deeper, its own reader and
                     // deadline, the parent's card for live output (as before).
                     CallContext tool_ctx = child;
-                    tool_ctx.active_skills = skills::active_in(::agentty::visible_text(thread));
+                    tool_ctx.active_skills = skills::active_in(::xibe::visible_text(thread));
                     if (tools::plan::reads_scope(tc.name.value))
                         tool_ctx.search_scope = round_scope;
                     // Attribution names the model that wrote this turn.
@@ -2695,7 +2695,7 @@ public:
                         ? std::move(*prefetched[call_index])
                         : tool::DynamicDispatch::execute(child.capability(), tc.name.value, tc.args, tool_ctx);
                     // Same tool.exec record the main loop emits, so a headless
-                    // `agentty run` and a subagent turn are as diagnosable as
+                    // `xibe run` and a subagent turn are as diagnosable as
                     // an interactive one. A failing tool is Warn (and therefore
                     // in the crash flight recorder) with the args that caused
                     // it — the evidence that was missing while Copilot's tool
@@ -2714,7 +2714,7 @@ public:
                             : std::string{tools::to_string(res.error().kind)}
                                   + ": " + res.error().detail;
                     // Args go through logx::body(), which bounds them to a
-                    // 4 KB head unless AGENTTY_LOG_BODIES is set — same
+                    // 4 KB head unless XIBE_LOG_BODIES is set — same
                     // treatment the wire channel and the reducer's
                     // tool.dispatch/tool.exec pair give user data. It is a SIZE
                     // bound, not a redaction: a short args blob still appears in
@@ -2722,11 +2722,11 @@ public:
                     // What it prevents is one edit tool call with a 2 MB payload
                     // becoming 2 MB of log. This line used to pass the dump
                     // straight through with no bound at all.
-                    AGT_LOGL(Tool, res ? ::agentty::logx::Level::Debug
-                                       : ::agentty::logx::Level::Warn,
+                    AGT_LOGL(Tool, res ? ::xibe::logx::Level::Debug
+                                       : ::xibe::logx::Level::Warn,
                              "tool.exec", "name={} ms={} ok={} err={} args={}",
                              tc.name.value, t_ms, res ? 1 : 0, err_text,
-                             ::agentty::logx::body(tc.args.dump()));
+                             ::xibe::logx::body(tc.args.dump()));
                     // The same facts as the log line above, but on stderr and
                     // machine-readable — a sandboxed harness never sees the
                     // log file. See emit_tool_event for why args are hashed.
@@ -2780,7 +2780,7 @@ public:
                         const int ok_n = ++repeated_ok_calls[ok_key];
                         if (ok_n == 3) {
                             tc.status = ToolUse::Done{now, now, std::string{tc.output()}
-                                + "\n\n[agentty loop guard] You have made this exact call "
+                                + "\n\n[xibe loop guard] You have made this exact call "
                                   "3 times and got the same result. If the task is done, "
                                   "stop calling tools and write your final answer now; "
                                   "otherwise do something different."};
@@ -2812,7 +2812,7 @@ public:
                             spawn_failures = 0;
                             const int n = ++failed_calls[key];
                             if (n == 3)
-                                why += "\n\n[agentty loop guard] This exact call has now failed 3 "
+                                why += "\n\n[xibe loop guard] This exact call has now failed 3 "
                                        "times in a row. Do not repeat it: change the arguments, "
                                        "try a different approach, or if the task is already "
                                        "done, stop and write your final answer.";
@@ -3063,13 +3063,13 @@ public:
 } // namespace
 
 void install_host_backends(::mcp::tools::HostServices& svc) {
-    svc.memory    = std::make_shared<AgenttyMemoryStore>();
-    svc.skills    = std::make_shared<AgenttySkillResolver>();
-    svc.retriever = std::make_shared<AgenttyDocRetriever>();
-    svc.code_retriever = std::make_shared<AgenttyCodeRetriever>();
-    svc.subagent  = std::make_shared<AgenttySubagentRunner>();
+    svc.memory    = std::make_shared<XibeMemoryStore>();
+    svc.skills    = std::make_shared<XibeSkillResolver>();
+    svc.retriever = std::make_shared<XibeDocRetriever>();
+    svc.code_retriever = std::make_shared<XibeCodeRetriever>();
+    svc.subagent  = std::make_shared<XibeSubagentRunner>();
     // svc.todo intentionally left null: the mcp todo shell renders identical
-    // text to the native tool with no host state needed, and agentty's TUI
+    // text to the native tool with no host state needed, and xibe's TUI
     // parses the rendered text — there is no structured sink to feed.
 }
 
@@ -3129,7 +3129,7 @@ OneShotResult run_one_shot(const maya::unlocked& cap, const OneShotOptions& opts
     out.agent = opts.agent_type.empty() ? "general" : opts.agent_type;
 
     CallContext ctx;
-    // `agentty run` drives the subagent loop straight from main(), not via
+    // `xibe run` drives the subagent loop straight from main(), not via
     // DynamicDispatch, so nothing else sets the capability. Without it every
     // provider/auth callback throws "tool callback outside a dispatched call"
     // and the process aborts before the first request. `ctx` lives on this
@@ -3140,7 +3140,7 @@ OneShotResult run_one_shot(const maya::unlocked& cap, const OneShotOptions& opts
     const HostCall host{&ctx, nullptr};
     top.host = &host;
 
-    AgenttySubagentRunner runner;
+    XibeSubagentRunner runner;
     if (auto why = runner.unavailable_reason(top); !why.empty()) {
         out.status = S::Unavailable;
         out.error  = std::move(why);
@@ -3180,7 +3180,7 @@ OneShotResult run_one_shot(const maya::unlocked& cap, const OneShotOptions& opts
             if (msg.fork_note && !msg.fork_transcript.empty())
                 transcripts.push_back(msg.fork_transcript);
         if (!transcripts.empty())
-            ::agentty::tools::util::allow_fork_transcripts(
+            ::xibe::tools::util::allow_fork_transcripts(
                 IoAccess::grant(), persistence::threads_dir(), transcripts);
     }
 
@@ -3349,12 +3349,12 @@ bool proactive_seen_(const std::unordered_set<std::string>& seen, const std::str
 
 } // namespace
 
-// Runs the SAME AgenttyDocRetriever the search_docs tool uses, but out of
+// Runs the SAME XibeDocRetriever the search_docs tool uses, but out of
 // band — before the model sees the turn — and only surfaces its result when
 // confidence clears a HIGH bar (higher than the tool's LOW floor: we're
 // spending the user's context-window tokens unprompted, so the hit must be
 // Read the confidence bar for UNPROMPTED injection. The tool's LOW floor is
-// 0.25; we inject only well above it. Tunable via AGENTTY_RAG_PROACTIVE_MIN.
+// 0.25; we inject only well above it. Tunable via XIBE_RAG_PROACTIVE_MIN.
 namespace {
 double proactive_min_conf_() {
     // The confidence is now CRAG's CALIBRATED relevance grade (a real
@@ -3364,15 +3364,15 @@ double proactive_min_conf_() {
     // that a solidly-relevant hit reaches the model.
     //
     // Source of truth is the retriever's LIVE config (which folds in the
-    // persisted RAG picker settings). An explicit AGENTTY_RAG_PROACTIVE_MIN
+    // persisted RAG picker settings). An explicit XIBE_RAG_PROACTIVE_MIN
     // still wins so a shell override is honoured for a one-off run.
     double min_conf = 0.35;
     try { min_conf = shared_retriever().snapshot_config().proactive_min_conf; }
     catch (...) { /* keep default */ }
-    if (const char* mc = std::getenv("AGENTTY_RAG_PROACTIVE_MIN"); mc && mc[0]) {
+    if (const char* mc = std::getenv("XIBE_RAG_PROACTIVE_MIN"); mc && mc[0]) {
         // Any non-negative value is honoured; a bar above 1.0 is a
         // legitimate "never inject" switch (confidence is clamped to [0,1]).
-        if (const auto v = ::agentty::util::parse_num<double>(mc); v && *v >= 0) min_conf = *v;
+        if (const auto v = ::xibe::util::parse_num<double>(mc); v && *v >= 0) min_conf = *v;
     }
     return min_conf;
 }
@@ -3382,12 +3382,12 @@ double proactive_min_conf_() {
 // real history: 157 of 160 past injections fall under it. Env overrides are
 // for a one-off run; 0 turns the bar off.
 double proactive_min_support_() {
-    const auto d = ::agentty::util::env_num<double>("AGENTTY_RAG_PROACTIVE_SUPPORT");
+    const auto d = ::xibe::util::env_num<double>("XIBE_RAG_PROACTIVE_SUPPORT");
     return (d && *d >= 0) ? *d : 0.35;
 }
 
 std::size_t proactive_min_terms_() {
-    return ::agentty::util::env_num<std::size_t>("AGENTTY_RAG_PROACTIVE_TERMS").value_or(3);
+    return ::xibe::util::env_num<std::size_t>("XIBE_RAG_PROACTIVE_TERMS").value_or(3);
 }
 
 // The proactive retrieval funnel body: run the retriever, gate on confidence,
@@ -3406,8 +3406,8 @@ run_proactive_funnel_(const std::string& query, prefill::SectionSet shown, int k
     // worker, so use the complete index once. The old cold-index shortcut could
     // silently search only skills/memory and miss the document that triggered
     // the knowledge-shaped query.
-    AgenttyDocRetriever::Coverage cov;
-    auto passages = AgenttyDocRetriever::retrieve_with_coverage(q, mode, err, cov);
+    XibeDocRetriever::Coverage cov;
+    auto passages = XibeDocRetriever::retrieve_with_coverage(q, mode, err, cov);
     if (!err.empty() || passages.empty()) return std::nullopt;
 
     // Does the corpus answer this question at all? The confidence below is
@@ -3427,12 +3427,12 @@ run_proactive_funnel_(const std::string& query, prefill::SectionSet shown, int k
     if (auto p = mode.find("confidence "); p != std::string::npos) {
         const std::string_view rest = std::string_view{mode}.substr(p + 11);
         const auto end = rest.find_first_not_of("0123456789.");
-        conf = ::agentty::util::parse_num<double>(rest.substr(0, end)).value_or(-1.0);
+        conf = ::xibe::util::parse_num<double>(rest.substr(0, end)).value_or(-1.0);
     }
     if (conf < min_conf) return std::nullopt;
 
     // Candidate passages in rank order, each with its cross-turn dedup key.
-    namespace rc = ::agentty::retrieved_context;
+    namespace rc = ::xibe::retrieved_context;
     std::vector<rc::Passage> candidates;
     std::vector<std::string> candidate_keys;
     // F7 measurement: what the cross-turn dedup holds back (key@rank).
@@ -3454,7 +3454,7 @@ run_proactive_funnel_(const std::string& query, prefill::SectionSet shown, int k
         const std::string tag = p.source.empty() ? std::string{"docs"} : p.source;
         const auto source = rc::equiv::string_to_source(tag);
         if (!source) {
-            ::agentty::util::dbglog("proactive.unknown_source", tag);
+            ::xibe::util::dbglog("proactive.unknown_source", tag);
             continue;
         }
 
@@ -3499,7 +3499,7 @@ run_proactive_funnel_(const std::string& query, prefill::SectionSet shown, int k
     // block, so it must stay cheap even when the retriever returns rich
     // passages. Cap the whole assembled block; default ~6KiB (~1.5k tok),
     // roughly half the on-demand tool budget. Tunable via
-    // AGENTTY_RAG_PROACTIVE_BYTES.
+    // XIBE_RAG_PROACTIVE_BYTES.
     std::size_t cap = 6 * 1024;
     try {
         int cfg_bytes = shared_retriever().snapshot_config().proactive_bytes;
@@ -3507,7 +3507,7 @@ run_proactive_funnel_(const std::string& query, prefill::SectionSet shown, int k
             cap = std::clamp<std::size_t>(static_cast<std::size_t>(cfg_bytes),
                                           1024, 32 * 1024);
     } catch (...) {}
-    cap = ::agentty::util::env_num<std::size_t>("AGENTTY_RAG_PROACTIVE_BYTES",
+    cap = ::xibe::util::env_num<std::size_t>("XIBE_RAG_PROACTIVE_BYTES",
                                                 cap, 1024, 32 * 1024);
 
     // Whole passages while they fit, then at most one fragment. Only whole
@@ -3566,4 +3566,4 @@ bool agent_tool_allowed(Io, std::string_view name, std::string_view tool) {
 }
 }  // namespace subagent
 
-} // namespace agentty::tools
+} // namespace xibe::tools

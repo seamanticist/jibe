@@ -1,17 +1,17 @@
-// What does agentty ACTUALLY enforce, capability by capability, on this host?
+// What does xibe ACTUALLY enforce, capability by capability, on this host?
 //
 // Not a scratch policy -- the real posture build_claybin_posture() produces,
-// so the answer is about agentty rather than about a hand-written example.
+// so the answer is about xibe rather than about a hand-written example.
 // Every `none` here is either a deliberate trade or a gap, and the point of
 // the tool is to stop guessing which.
 //
 // Run it when touching the sandbox:
 //   cmake --build build --target sandbox_audit && ./build/sandbox_audit
 #include <maya/core/target.hpp>
-#include "agentty/util/io.hpp"
-#include "agentty//tool/util/sandbox_claybin.hpp"
-#include "agentty/tool/util/sandbox.hpp"
-#include "agentty/domain/sandbox_config.hpp"
+#include "xibe/util/io.hpp"
+#include "xibe//tool/util/sandbox_claybin.hpp"
+#include "xibe/tool/util/sandbox.hpp"
+#include "xibe/domain/sandbox_config.hpp"
 
 #include <claybin/plan/compile.hpp>
 #include <claybin/policy/policy.hpp>
@@ -27,11 +27,11 @@
 #include <filesystem>
 #include <string>
 
-namespace cb = agentty::tools::util::sandbox::claybin_backend;
-namespace cfgn = agentty::sandbox_cfg;
-namespace sb = agentty::tools::util::sandbox;
+namespace cb = xibe::tools::util::sandbox::claybin_backend;
+namespace cfgn = xibe::sandbox_cfg;
+namespace sb = xibe::tools::util::sandbox;
 
-namespace agentty::tools::util { void set_workspace_root(Io, std::filesystem::path p); }
+namespace xibe::tools::util { void set_workspace_root(Io, std::filesystem::path p); }
 
 namespace {
 
@@ -75,9 +75,9 @@ void audit_cfg(const char* label, const cfgn::Config& cfg) {
 }  // namespace
 
 int main(int argc, char** argv) {
-    const char* ws = "/tmp/agentty-audit-ws";
+    const char* ws = "/tmp/xibe-audit-ws";
     std::filesystem::create_directories(ws);
-    agentty::tools::util::set_workspace_root(::agentty::IoAccess::grant(), ws);
+    xibe::tools::util::set_workspace_root(::xibe::IoAccess::grant(), ws);
 
     // The host facts, per platform. Printing the Linux probe unconditionally
     // was actively misleading on a mac: every field reads 0 (there are no
@@ -140,7 +140,7 @@ int main(int argc, char** argv) {
     }
 
     // 3. Everything the pane can ask for, turned up. The ceiling: if a
-    //    capability is `none` HERE, agentty cannot deliver it at all and it is
+    //    capability is `none` HERE, xibe cannot deliver it at all and it is
     //    a genuine gap rather than a default.
     {
         cfgn::Config cfg;
@@ -223,7 +223,7 @@ int main(int argc, char** argv) {
                     static_cast<int>(out.size()), out.c_str());
         std::printf("  exit-hex=0x%08lx\n", code);
         if (res.kill_tree) (void)res.kill_tree();
-        // NOTE: pidfd is a raw handle borrowed for the wait above; agentty's
+        // NOTE: pidfd is a raw handle borrowed for the wait above; xibe's
         // adapter owns it via the job/kill_tree closure in real runs. The
         // audit is a tool, not a leak-free harness.
     }

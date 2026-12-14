@@ -1,22 +1,22 @@
-#include "agentty/provider/chatgpt/provider.hpp"
-#include "agentty/domain/bundled_catalog.hpp"
-#include "agentty/provider/chatgpt/responses.hpp"
-#include "agentty/provider/stream_epilogue.hpp"
+#include "xibe/provider/chatgpt/provider.hpp"
+#include "xibe/domain/bundled_catalog.hpp"
+#include "xibe/provider/chatgpt/responses.hpp"
+#include "xibe/provider/stream_epilogue.hpp"
 
 #include <algorithm>
 #include <string>
 #include <utility>
 #include <vector>
 
-#include "agentty/provider/wire.hpp"
+#include "xibe/provider/wire.hpp"
 
 #include <maya/runtime.hpp>
 
-namespace agentty::provider::chatgpt {
+namespace xibe::provider::chatgpt {
 
 // The Codex provider is a thin, native ChatGPT path: it talks directly to the
 // OpenAI Responses backend using the reverse-engineered OAuth login (run
-// `agentty login` → ChatGPT). There is NO `codex` binary at runtime and no
+// `xibe login` → ChatGPT). There is NO `codex` binary at runtime and no
 // app-server subprocess — authentication, token refresh, and streaming all
 // happen in-process, exactly like the Anthropic OAuth path.
 
@@ -30,7 +30,7 @@ provider::StreamResult ChatGptProvider::stream(const maya::unlocked& cap, provid
     if (!responses_available()) {
         sink(StreamStarted{});
         sink(StreamError{
-            "Not signed in to ChatGPT. Run `agentty login` and choose "
+            "Not signed in to ChatGPT. Run `xibe login` and choose "
             "ChatGPT to authenticate, then retry."});
         return provider::StreamResult::failed("not signed in to ChatGPT");
     }
@@ -46,7 +46,7 @@ provider::StreamResult ChatGptProvider::stream(const maya::unlocked& cap, provid
 // those slugs and rejected the request. The catalog is cached for the process
 // so the picker stays instant after the first fetch; a small bundled fallback
 // covers the offline / not-signed-in case so a model is always selectable
-// (the first turn then surfaces the "run `agentty login`" hint above).
+// (the first turn then surfaces the "run `xibe login`" hint above).
 namespace {
 
 std::vector<ModelInfo> bundled_models() {
@@ -100,4 +100,4 @@ std::string default_model(Io io, const maya::unlocked& cap) {
     return ms.empty() ? std::string{"gpt-5"} : ms.front().id.value;
 }
 
-} // namespace agentty::provider::chatgpt
+} // namespace xibe::provider::chatgpt

@@ -16,11 +16,11 @@
 
 #include "agtest.hpp"
 
-#include "agentty/provider/dispatch.hpp"
-#include "agentty/prefill/policy.hpp"
-#include "agentty/provider/selection.hpp"
+#include "xibe/provider/dispatch.hpp"
+#include "xibe/prefill/policy.hpp"
+#include "xibe/provider/selection.hpp"
 
-using namespace agentty;
+using namespace xibe;
 
 // A router whose two long-lived arms just record which one fired. Each arm
 // returns a DISTINCT StreamResult so the test can prove dispatch propagates the
@@ -74,7 +74,7 @@ TEST_CASE("anthropic selection hits anthropic route") {
 // live selection: a provider switch while the turn runs used to send this
 // provider's model and key to the newly-picked one.
 TEST_CASE("a request routes to the provider it was built for") {
-    provider::select(::agentty::IoAccess::grant(), provider::parse_selection("anthropic"));
+    provider::select(::xibe::IoAccess::grant(), provider::parse_selection("anthropic"));
     Probe p;
     provider::Request built_for_chatgpt;
     built_for_chatgpt.selection = provider::parse_selection("chatgpt");
@@ -233,8 +233,8 @@ TEST_CASE("dispatch propagates stream result") {
 // "HTTP 500" error instead of a clean cancel. The fixed order is:
 //   already-terminated > user-cancel > http-error > transport-error > clean.
 TEST_CASE("classify stream end precedence") {
-    auto tok   = std::make_shared<agentty::http::CancelToken>();
-    auto fresh = std::make_shared<agentty::http::CancelToken>();
+    auto tok   = std::make_shared<xibe::http::CancelToken>();
+    auto fresh = std::make_shared<xibe::http::CancelToken>();
 
     // A body that already fired its terminal wins over EVERYTHING else — even a
     // set cancel token and a 500 — so a clean early-abort is never a false error.
@@ -269,20 +269,20 @@ TEST_CASE("hosted models share agent prompt policy") {
     const auto chatgpt   = provider::parse_selection("chatgpt");
     const auto local     = provider::parse_selection("llama.cpp");
 
-    const std::string full = prefill::system_prompt_for(::agentty::IoAccess::grant(), anthropic, ::agentty::prefill::kReachEverything);
+    const std::string full = prefill::system_prompt_for(::xibe::IoAccess::grant(), anthropic, ::xibe::prefill::kReachEverything);
     CHECK(!full.empty());
-    CHECK(prefill::system_prompt_for(::agentty::IoAccess::grant(), chatgpt, ::agentty::prefill::kReachEverything) == full);
-    CHECK(prefill::system_prompt_for(::agentty::IoAccess::grant(), local, ::agentty::prefill::kReachEverything) != full);
+    CHECK(prefill::system_prompt_for(::xibe::IoAccess::grant(), chatgpt, ::xibe::prefill::kReachEverything) == full);
+    CHECK(prefill::system_prompt_for(::xibe::IoAccess::grant(), local, ::xibe::prefill::kReachEverything) != full);
 
     // #91: a llama.cpp/vLLM on ANOTHER machine you run is still a local
     // model and must get the local prompt (with its action rules), not the
     // hosted one. It used to need host == localhost exactly.
     auto lan = local;
     lan.openai_endpoint.host = "192.168.1.40";
-    CHECK(prefill::system_prompt_for(::agentty::IoAccess::grant(), lan, ::agentty::prefill::kReachEverything)
-          == prefill::system_prompt_for(::agentty::IoAccess::grant(), local, ::agentty::prefill::kReachEverything));
+    CHECK(prefill::system_prompt_for(::xibe::IoAccess::grant(), lan, ::xibe::prefill::kReachEverything)
+          == prefill::system_prompt_for(::xibe::IoAccess::grant(), local, ::xibe::prefill::kReachEverything));
 
-    // #91 again: `agentty run` and subagents pick their prompt through
+    // #91 again: `xibe run` and subagents pick their prompt through
     // uses_local_prompt(). It must agree with the main turn, or a local model
     // there gets the hosted prompt without the "don't refuse" rules.
     CHECK(prefill::uses_local_prompt(local));
@@ -292,10 +292,10 @@ TEST_CASE("hosted models share agent prompt policy") {
     CHECK(!prefill::uses_local_prompt(provider::parse_selection("groq")));
     const auto ollama = provider::parse_selection("ollama");
     CHECK(prefill::uses_local_prompt(ollama));
-    CHECK(prefill::local_system_prompt(::agentty::IoAccess::grant(), ::agentty::prefill::kReachEverything)
-          == prefill::system_prompt_for(::agentty::IoAccess::grant(), ollama, ::agentty::prefill::kReachEverything));
-    CHECK(prefill::local_system_prompt(::agentty::IoAccess::grant(), ::agentty::prefill::kReachEverything)
-          == prefill::system_prompt_for(::agentty::IoAccess::grant(), local, ::agentty::prefill::kReachEverything));
+    CHECK(prefill::local_system_prompt(::xibe::IoAccess::grant(), ::xibe::prefill::kReachEverything)
+          == prefill::system_prompt_for(::xibe::IoAccess::grant(), ollama, ::xibe::prefill::kReachEverything));
+    CHECK(prefill::local_system_prompt(::xibe::IoAccess::grant(), ::xibe::prefill::kReachEverything)
+          == prefill::system_prompt_for(::xibe::IoAccess::grant(), local, ::xibe::prefill::kReachEverything));
 }
 
 
@@ -312,7 +312,7 @@ TEST_CASE("hosted models share agent prompt policy") {
 // are static_asserts in registry.hpp (auth_caps_consistent) — this covers the
 // semantic mapping those can't see.
 TEST_CASE("provider registry carries the auth capabilities login reads") {
-    using namespace agentty::provider;
+    using namespace xibe::provider;
 
     auto row = [](std::string_view id) -> const ProviderDescriptor& {
         const auto* p = preset_for(id);

@@ -16,20 +16,20 @@
 
 #include "agtest.hpp"
 
-#include "agentty/runtime/app/update.hpp"
-#include "agentty/runtime/app/deps.hpp"
-#include "agentty/runtime/app/subscribe.hpp"
-#include "agentty/runtime/panel/nav.hpp"
-#include "agentty/runtime/panel/top.hpp"        // pn::top: the inline prompts too
-#include "agentty/domain/question.hpp"
-#include "agentty/runtime/panel/smart_form.hpp"
-#include "agentty/runtime/panel/web_search_form.hpp"
+#include "xibe/runtime/app/update.hpp"
+#include "xibe/runtime/app/deps.hpp"
+#include "xibe/runtime/app/subscribe.hpp"
+#include "xibe/runtime/panel/nav.hpp"
+#include "xibe/runtime/panel/top.hpp"        // pn::top: the inline prompts too
+#include "xibe/domain/question.hpp"
+#include "xibe/runtime/panel/smart_form.hpp"
+#include "xibe/runtime/panel/web_search_form.hpp"
 
 #include <string>
 #include <vector>
 
-namespace pn = agentty::ui::panel;
-using namespace agentty;
+namespace pn = xibe::ui::panel;
+using namespace xibe;
 
 namespace {
 
@@ -58,7 +58,7 @@ const std::vector<Case>& cases() {
         {pn::Kind::Question, "question picker",
          [](Model& m) {
              m.d.pending_question = Model::Domain::PendingQuestion{
-                 ToolCallId{"q"}, agentty::question::start({agentty::question::Question{
+                 ToolCallId{"q"}, xibe::question::start({xibe::question::Question{
                      "Which?", {}, {{"a", {}}, {"b", {}}}, false}})};
          }},
         {pn::Kind::Palette, "command palette",

@@ -1,46 +1,46 @@
 ---
 title: Why modern C++ (not Rust)
-description: agentty stays modern C++ and gets the guarantees people move to Rust for, checked at compile time in the headers. Hundreds of static_assert proofs, a typed lock hierarchy, and isolated worker panics.
+description: xibe stays modern C++ and gets the guarantees people move to Rust for, checked at compile time in the headers. Hundreds of static_assert proofs, a typed lock hierarchy, and isolated worker panics.
 nav_section: Advanced
 nav_order: 80
 slug: why-not-rust
 ---
 
-This is not a flame war. It is a claim with evidence: **agentty already gets
+This is not a flame war. It is a claim with evidence: **xibe already gets
 the guarantees people move to Rust for, at compile time, in the header next to
 the code they constrain.**
 
 fish moved from C++ to Rust in 4.0. That was right for fish. This page goes
-through fish's reasons, shows why they don't apply here, and where agentty
+through fish's reasons, shows why they don't apply here, and where xibe
 goes further.
 
 ## The receipts, up front
 
 - **Hundreds of `static_assert` / `consteval` proofs** in
-  `include/agentty/`, evaluated on every build. A green `cmake --build` means
+  `include/xibe/`, evaluated on every build. A green `cmake --build` means
   every invariant below holds. No CI step to skip, no fixture to drift.
 - The proofs sit **next to the code they constrain**, so a reader sees the
   contract before the implementation.
 
-## fish's reasons, mapped onto agentty
+## fish's reasons, mapped onto xibe
 
 **"The C++ toolchain was painful on old / LTS systems."** True for a shell in
-every distro's base image. agentty is an application built with a pinned
+every distro's base image. xibe is an application built with a pinned
 toolchain and one `cmake --build`.
 
 **"Memory safety on untrusted input."** A shell parses arbitrary command
-lines, a large attack surface. agentty passes its untrusted input (prompt,
+lines, a large attack surface. xibe passes its untrusted input (prompt,
 model output, tool results) through **one thin dynamic boundary**. Past it,
 every value is typed: `std::expected<T,E>`, closed `variant` state machines,
-tagged identities. The bugs that hit agentty in practice were protocol and
-rendering logic bugs, which the borrow checker does *not* catch. agentty pins
+tagged identities. The bugs that hit xibe in practice were protocol and
+rendering logic bugs, which the borrow checker does *not* catch. xibe pins
 those invariants at compile time.
 
 **"Cargo dependency management."** A convenience, not a reason to rewrite a
 working codebase.
 
 **"Rust's `#[test]` discipline."** This is the crux. A Rust contributor
-proves a table correct with `#[test]` run in CI. agentty writes `consteval`
+proves a table correct with `#[test]` run in CI. xibe writes `consteval`
 predicates and `static_assert`s them. The proof runs **every build**, can't be
 skipped, and lives in the same header as the table.
 
@@ -59,7 +59,7 @@ skipped, and lives in the same header as the table.
 - **`util/env.hpp`** — the env-var enum and its string catalog are proven in
   bijection at build time.
 
-## Beyond parity: two places agentty does *more* than stock Rust
+## Beyond parity: two places xibe does *more* than stock Rust
 
 - **Lock ordering is a type, not a comment.** Every `maya::guarded<T, Rank>`
   names its rank (`util/lock_levels.hpp`). Taking a lock needs a capability

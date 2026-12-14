@@ -15,7 +15,7 @@
 // and quietly break every 2026-07-28 client.
 //
 // Worth a dedicated test because a missing required field is invisible
-// locally: our own client defaults it, so agentty-talking-to-agentty works
+// locally: our own client defaults it, so xibe-talking-to-xibe works
 // perfectly while a conformant third-party client rejects the response.
 
 #include <mcp/methods.hpp>

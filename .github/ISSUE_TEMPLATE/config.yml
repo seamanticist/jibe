@@ -5,7 +5,7 @@ contact_links:
     about: Ask in Discussions instead of opening an issue.
   - name: Discord
     url: https://discord.gg/ZEM3CTAJH7
-    about: Chat, and an AI helper bot that answers agentty questions.
+    about: Chat, and an AI helper bot that answers xibe questions.
   - name: Security issue
     url: https://github.com/agentty-org/agentty/security/advisories/new
     about: Report vulnerabilities privately, not in a public issue.

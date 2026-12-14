@@ -1,12 +1,12 @@
-// src/rag/vector_cache.cpp — see agentty/rag/vector_cache.hpp.
+// src/rag/vector_cache.cpp — see xibe/rag/vector_cache.hpp.
 
-#include "agentty/rag/vector_cache.hpp"
+#include "xibe/rag/vector_cache.hpp"
 
 #include <algorithm>
 #include <optional>
 #include <unordered_set>
 
-namespace agentty::rag {
+namespace xibe::rag {
 
 std::string VectorCache::key(std::string_view model, std::string_view text) {
     std::string k;
@@ -130,4 +130,4 @@ VectorCache::Stats VectorCache::stats() const noexcept {
     return out;
 }
 
-}  // namespace agentty::rag
+}  // namespace xibe::rag

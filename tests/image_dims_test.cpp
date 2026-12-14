@@ -5,15 +5,15 @@
 
 #include "agtest.hpp"
 
-#include "agentty/domain/conversation.hpp"
-#include "agentty/provider/msg_shared.hpp"
-#include "agentty/util/image_dims.hpp"
+#include "xibe/domain/conversation.hpp"
+#include "xibe/provider/msg_shared.hpp"
+#include "xibe/util/image_dims.hpp"
 
 #include <string>
 
-using agentty::ImageContent;
-using agentty::util::image_dimensions;
-namespace wire = agentty::provider::wire;
+using xibe::ImageContent;
+using xibe::util::image_dimensions;
+namespace wire = xibe::provider::wire;
 
 namespace {
 // A minimal PNG with a given width/height in the IHDR (all this test's readers
@@ -83,10 +83,10 @@ TEST_CASE("wire drops oversized images, keeps in-range ones") {
     // refused (the request would be rejected outright).
     {
         ImageContent at{"image/png",
-                        png_with_dims(agentty::util::kMaxWireImageSide,
-                                      agentty::util::kMaxWireImageSide)};
+                        png_with_dims(xibe::util::kMaxWireImageSide,
+                                      xibe::util::kMaxWireImageSide)};
         ImageContent over{"image/png",
-                          png_with_dims(agentty::util::kMaxWireImageSide + 1, 10)};
+                          png_with_dims(xibe::util::kMaxWireImageSide + 1, 10)};
         check(wire::wire_image_sendable(at),    "8000 px is allowed (== cap)");
         check(!wire::wire_image_sendable(over), "8001 px is rejected");
     }
@@ -115,10 +115,10 @@ TEST_CASE("wire drops oversized images, keeps in-range ones") {
 // rule to the two things that can silently drift: the threshold arithmetic,
 // and the fact that the count spans BOTH sources of image blocks.
 TEST_CASE("wire image cap tightens on a many-image request") {
-    using agentty::util::kManyImageMaxSide;
-    using agentty::util::kManyImageThreshold;
-    using agentty::util::kMaxWireImageSide;
-    using agentty::util::wire_max_side;
+    using xibe::util::kManyImageMaxSide;
+    using xibe::util::kManyImageThreshold;
+    using xibe::util::kMaxWireImageSide;
+    using xibe::util::wire_max_side;
 
     // The threshold boundary itself — off-by-one here silently disables the
     // rule for the exact request size it exists to protect.
@@ -145,19 +145,19 @@ TEST_CASE("wire image cap tightens on a many-image request") {
     // READS twenty screenshots hits the provider's limit exactly like one
     // that pastes twenty, so counting only user turns would miss it.
     {
-        std::vector<agentty::Message> msgs;
-        agentty::Message user;
-        user.role = agentty::Role::User;
+        std::vector<xibe::Message> msgs;
+        xibe::Message user;
+        user.role = xibe::Role::User;
         user.images.push_back({"image/png", png_with_dims(64, 64)});
         user.images.push_back({"image/png", ""});   // empty: never counted
         msgs.push_back(std::move(user));
         check(wire::wire_image_count(msgs) == 1,
               "empty bytes don't count toward the many-image threshold");
 
-        agentty::Message asst;
-        asst.role = agentty::Role::Assistant;
-        agentty::ToolUse tc;
-        tc.status = agentty::ToolUse::Done{
+        xibe::Message asst;
+        asst.role = xibe::Role::Assistant;
+        xibe::ToolUse tc;
+        tc.status = xibe::ToolUse::Done{
             .images = {{"image/png", png_with_dims(64, 64)},
                        {"image/png", png_with_dims(64, 64)}}};
         asst.tool_calls.push_back(std::move(tc));

@@ -25,11 +25,11 @@
 #include <maya/style/schemes.hpp>
 #include <maya/style/theme.hpp>
 
-#include "agentty/domain/conversation.hpp"
-#include "agentty/runtime/view/palette.hpp"
-#include "agentty/runtime/view/thread/turn/agent_timeline/agent_timeline.hpp"
+#include "xibe/domain/conversation.hpp"
+#include "xibe/runtime/view/palette.hpp"
+#include "xibe/runtime/view/thread/turn/agent_timeline/agent_timeline.hpp"
 
-using namespace agentty;
+using namespace xibe;
 
 namespace {
 

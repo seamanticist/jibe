@@ -4,16 +4,16 @@
 // shape at least one of them got wrong (see url.hpp's header comment).
 #include <string>
 
-#include "agentty/util/parse_num.hpp"
-#include "agentty/util/url.hpp"
+#include "xibe/util/parse_num.hpp"
+#include "xibe/util/url.hpp"
 #include "agtest.hpp"
 
-using agentty::util::parse_url;
-using agentty::util::parse_num;
-using agentty::util::parse_port;
-using agentty::util::env_num;
-using agentty::util::SchemePolicy;
-using agentty::util::UrlError;
+using xibe::util::parse_url;
+using xibe::util::parse_num;
+using xibe::util::parse_port;
+using xibe::util::env_num;
+using xibe::util::SchemePolicy;
+using xibe::util::UrlError;
 
 TEST_CASE("parse_url: the plain shapes") {
     auto u = parse_url("https://api.example.com/v1/chat?x=1#frag");
@@ -102,7 +102,7 @@ TEST_CASE("parse_num: whole-string, locale-free, never throws") {
 }
 
 TEST_CASE("env_num: default when unset or junk, clamp when out of range") {
-    const char* k = "AGENTTY_TEST_ENV_NUM";
+    const char* k = "XIBE_TEST_ENV_NUM";
 #if defined(_WIN32)
     _putenv_s(k, "");
 #else

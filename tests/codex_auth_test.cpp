@@ -6,13 +6,13 @@
 //   * the server's error code survives into the detail, but not into what
 //     the user reads
 
-#include "agentty/provider/chatgpt/codex_oauth.hpp"
+#include "xibe/provider/chatgpt/codex_oauth.hpp"
 
 #include "agtest.hpp"
 
 #include <chrono>
 
-using namespace agentty::provider::chatgpt;
+using namespace xibe::provider::chatgpt;
 
 namespace {
 std::int64_t now_ms() {
@@ -33,7 +33,7 @@ TEST_CASE("codex refresh: each server answer maps to the right reason") {
     CHECK(classify_refresh_failure(429, "slow down") == F::Transient);
 
     CHECK(!refresh_failure_message(F::Expired).empty());
-    CHECK(refresh_failure_message(F::Expired).find("agentty login") != std::string_view::npos);
+    CHECK(refresh_failure_message(F::Expired).find("xibe login") != std::string_view::npos);
     CHECK(refresh_failure_message(F::Transient).empty());
     CHECK(refresh_failure_message(F::None).empty());
 }
@@ -58,7 +58,7 @@ TEST_CASE("codex refresh: 5 minutes early, and after 8 days regardless") {
 }
 
 TEST_CASE("codex auth: the error code is kept, the user doesn't see the tag") {
-    agentty::auth::OAuthError e{agentty::auth::OAuthErrorKind::ApiError,
+    xibe::auth::OAuthError e{xibe::auth::OAuthErrorKind::ApiError,
                                 "status=401 refresh_token_expired: Your session expired"};
     const auto shown = e.render();
     CHECK(shown.find("status=") == std::string::npos);
@@ -66,8 +66,8 @@ TEST_CASE("codex auth: the error code is kept, the user doesn't see the tag") {
 }
 
 TEST_CASE("codex login: the redirect follows the port that was bound") {
-    agentty::auth::PkceVerifier v{"verifier"};
-    agentty::auth::OAuthState s{"state"};
+    xibe::auth::PkceVerifier v{"verifier"};
+    xibe::auth::OAuthState s{"state"};
     const auto def = codex_authorize_url(v, s);
     CHECK(def.find("localhost%3A1455") != std::string::npos);
     const auto alt = codex_authorize_url(v, s, "http://localhost:1457/auth/callback");
@@ -77,7 +77,7 @@ TEST_CASE("codex login: the redirect follows the port that was bound") {
 // Claude's pasted "<code>#<state>": the state is checked before any network
 // call, so these never leave the process.
 TEST_CASE("claude login: a pasted code must carry this login's state") {
-    using namespace agentty::auth;
+    using namespace xibe::auth;
     const PkceVerifier v{"verifier"};
     const OAuthState   s{"expected-state"};
     // Stripping "#state" used to skip the check entirely.

@@ -5,18 +5,18 @@
 // tests link only scope.cpp. This TU is pulled by the full binary and the
 // dedicated trust test.
 //
-// The store lives under the USER root (util::user_root(): ~/.agentty, or
-// $AGENTTY_HOME when overridden — see approvals_path below), keyed by a
+// The store lives under the USER root (util::user_root(): ~/.xibe, or
+// $XIBE_HOME when overridden — see approvals_path below), keyed by a
 // content hash, so a cloned repo can neither write an approval for itself
 // nor keep one valid after its command bytes change (the MCPoison /
 // CVE-2025-54136 re-gate).
 
-#include "agentty/scope/scope.hpp"
-#include "agentty/util/home_dir.hpp"
-#include "agentty/util/user_root.hpp"
+#include "xibe/scope/scope.hpp"
+#include "xibe/util/home_dir.hpp"
+#include "xibe/util/user_root.hpp"
 
-#include "agentty/auth/auth.hpp"        // auth::sha256_hex
-#include "agentty/io/shared_file.hpp"
+#include "xibe/auth/auth.hpp"        // auth::sha256_hex
+#include "xibe/io/shared_file.hpp"
 
 #include <algorithm>
 #include <cstdlib>
@@ -24,25 +24,25 @@
 
 #include <nlohmann/json.hpp>
 
-namespace agentty::scope {
+namespace xibe::scope {
 
 std::string content_hash(std::string_view bytes) noexcept {
     // Reuse the auth SHA-256 (the same primitive hooks' approval store uses),
     // so trust identity is consistent across the two content-hash gates.
-    return agentty::auth::sha256_hex(std::string{bytes});
+    return xibe::auth::sha256_hex(std::string{bytes});
 }
 
 namespace {
 // The approvals file lives under the USER root — util::user_root()
-// (~/.agentty, or $AGENTTY_HOME when overridden) — never the project's, so a
+// (~/.xibe, or $XIBE_HOME when overridden) — never the project's, so a
 // cloned repo can't write an approval for itself. Resolving through
-// user_root() rather than joining $HOME + dir_name(Dialect::Agentty) is what
-// makes trust FOLLOW the relocated store: with AGENTTY_HOME set, hooks, MCP
+// user_root() rather than joining $HOME + dir_name(Dialect::Xibe) is what
+// makes trust FOLLOW the relocated store: with XIBE_HOME set, hooks, MCP
 // and skills approvals land beside the credentials they gate instead of
-// staying behind in the real ~/.agentty, where they were lost on every
+// staying behind in the real ~/.xibe, where they were lost on every
 // relocated run (each scratch run re-prompted and re-approved into /tmp).
-// The default resolves identically: user_root() is $HOME/.agentty. Empty
-// (fail-closed) when there is neither a real home nor $AGENTTY_HOME.
+// The default resolves identically: user_root() is $HOME/.xibe. Empty
+// (fail-closed) when there is neither a real home nor $XIBE_HOME.
 namespace {
 std::vector<std::string> parse_list(const std::optional<std::string>& bytes) {
     std::vector<std::string> out;
@@ -67,17 +67,17 @@ void merge_into(std::vector<std::string>& into, std::vector<std::string> add) {
 struct ApprovalPaths { fs::path dest, legacy; };
 
 [[nodiscard]] ApprovalPaths approvals_paths(std::string_view leaf) {
-    const char* override = std::getenv("AGENTTY_HOME");
+    const char* override = std::getenv("XIBE_HOME");
     // Fail closed with no home and no override: util::user_root() would
-    // otherwise fall back to $PWD/.agentty and drop approvals into whatever
-    // directory agentty was launched from — which could be a project, the
+    // otherwise fall back to $PWD/.xibe and drop approvals into whatever
+    // directory xibe was launched from — which could be a project, the
     // exact repo-vouches-for-itself hazard this store exists to stop.
     if (util::home_dir_or_empty().empty() && !(override && *override))
         return {};
     const fs::path root = util::user_root();
     if (root.empty()) return {};
 
-    // state/ (or $AGENTTY_STATE_DIR): machine-written, never hand-edited.
+    // state/ (or $XIBE_STATE_DIR): machine-written, never hand-edited.
     const fs::path dir = util::user_state_dir();
     if (dir.empty()) return {};
     return {dir / leaf, root / leaf};
@@ -123,4 +123,4 @@ bool save_approvals(Io io, const lock_levels::below_file_lane& cap, std::string_
     } catch (...) { return false; }
 }
 
-}  // namespace agentty::scope
+}  // namespace xibe::scope

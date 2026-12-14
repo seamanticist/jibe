@@ -6,7 +6,7 @@
 
 #include <maya/core/anim_clock.hpp>
 #include <maya/element/text.hpp>
-#include <maya/widget/agentty/thinking.hpp>
+#include <maya/widget/xibe/thinking.hpp>
 
 #include <cstdint>
 #include <set>

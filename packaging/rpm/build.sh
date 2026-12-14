@@ -21,16 +21,16 @@ trap 'rm -rf "$top"' EXIT
 
 mkdir -p "$top/SOURCES" "$top/SPECS" "$top/BUILD" "$top/RPMS" "$top/SRPMS"
 
-cp "$BINARY" "$top/SOURCES/agentty-linux-$RPM_ARCH"
+cp "$BINARY" "$top/SOURCES/xibe-linux-$RPM_ARCH"
 
 sed -e "s/@VERSION@/$VERSION/g" \
     -e "s/@RPM_ARCH@/$RPM_ARCH/g" \
     -e "s/@DATE@/$(LC_ALL=C date '+%a %b %d %Y')/g" \
-    "$here/agentty.spec.in" > "$top/SPECS/agentty.spec"
+    "$here/xibe.spec.in" > "$top/SPECS/xibe.spec"
 
 rpmbuild --define "_topdir $top" \
          --target "$RPM_ARCH" \
-         -bb "$top/SPECS/agentty.spec" >/dev/null
+         -bb "$top/SPECS/xibe.spec" >/dev/null
 
 mkdir -p "$OUTDIR"
 out=$(find "$top/RPMS" -name '*.rpm' | head -1)

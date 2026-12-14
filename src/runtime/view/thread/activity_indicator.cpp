@@ -1,4 +1,4 @@
-#include "agentty/runtime/view/thread/activity_indicator.hpp"
+#include "xibe/runtime/view/thread/activity_indicator.hpp"
 #include <maya/core/anim_clock.hpp>   // anim_now: the frame clock
 
 #include <algorithm>
@@ -8,13 +8,13 @@
 #include <string_view>
 #include <vector>
 
-#include "agentty/domain/catalog.hpp"
-#include "agentty/domain/model_name.hpp"
-#include "agentty/runtime/view/helpers.hpp"
-#include "agentty/runtime/view/palette.hpp"
-#include "agentty/runtime/view/thread/activity_indicator_words.hpp"
+#include "xibe/domain/catalog.hpp"
+#include "xibe/domain/model_name.hpp"
+#include "xibe/runtime/view/helpers.hpp"
+#include "xibe/runtime/view/palette.hpp"
+#include "xibe/runtime/view/thread/activity_indicator_words.hpp"
 
-namespace agentty::ui {
+namespace xibe::ui {
 
 namespace {
 
@@ -104,4 +104,4 @@ activity_indicator_config(const Model& m) {
     return cfg;
 }
 
-} // namespace agentty::ui
+} // namespace xibe::ui

@@ -1,7 +1,7 @@
-// agentty::prefill - compile-time checks of the profile laws. Everything in the
+// xibe::prefill - compile-time checks of the profile laws. Everything in the
 // header is constexpr; this translation unit exists so the checks are paid once.
 
-#include "agentty/domain/prefill_config.hpp"
+#include "xibe/domain/prefill_config.hpp"
 
 #include <array>
 #include <string_view>
@@ -9,7 +9,7 @@
 
 #include <maya/runtime.hpp>   // maya::Sendable
 
-namespace agentty::prefill {
+namespace xibe::prefill {
 namespace {
 
 // Every preset, plus the empty config, as base values for the laws below.
@@ -53,7 +53,7 @@ static_assert(presets_distinct());
 // MCP. `none` and `local` are not rungs.
 constexpr bool ladder_is_cumulative() {
     constexpr std::array rungs{Profile::Chat, Profile::Draft, Profile::Refine,
-                               Profile::Build, Profile::Agentty};
+                               Profile::Build, Profile::Xibe};
     for (std::size_t i = 0; i + 1 < rungs.size(); ++i) {
         const Config lo = *detail::preset(rungs[i]);
         const Config hi = *detail::preset(rungs[i + 1]);
@@ -77,7 +77,7 @@ constexpr bool presets_are_plain() {
 }
 static_assert(presets_are_plain());
 
-static_assert(detect_profile(default_config()) == Profile::Agentty);
+static_assert(detect_profile(default_config()) == Profile::Xibe);
 
 // proof: exhaustive over the enumerators - names round-trip, which also makes
 // them injective; "custom" is not a preset name.
@@ -92,7 +92,7 @@ constexpr bool names_round_trip() {
 }
 static_assert(names_round_trip());
 static_assert(!parse_profile("custom").has_value());
-static_assert(!parse_profile("").has_value() && !parse_profile("Agentty").has_value());
+static_assert(!parse_profile("").has_value() && !parse_profile("Xibe").has_value());
 
 // proof: exhaustive - no section tag is a tag that chat templates emit
 // (Qwen3, Hermes, Qwen3-Coder), which a model could read as template structure.
@@ -187,7 +187,7 @@ constexpr bool edits_report_custom() {
     c.tools.set_tool("web_search", false);
     if (detect_profile(c) != Profile::Custom) return false;
     c.tools.set_tool("web_search", true);
-    if (detect_profile(c) != Profile::Agentty) return false;
+    if (detect_profile(c) != Profile::Xibe) return false;
 
     c = apply_profile(c, Profile::Draft);
     c.mcp = true;
@@ -198,7 +198,7 @@ constexpr bool edits_report_custom() {
 }
 static_assert(edits_report_custom());
 
-// proof: exhaustive - every tag agentty emits is escaped when closed, in any
+// proof: exhaustive - every tag xibe emits is escaped when closed, in any
 // case and with leading spaces; no wrapper tag collides with a section tag.
 constexpr bool every_emitted_tag_escapes() {
     auto closes = [](std::string_view name) {
@@ -267,4 +267,4 @@ constexpr bool identity_witnesses() {
 static_assert(identity_witnesses());
 
 } // namespace
-} // namespace agentty::prefill
+} // namespace xibe::prefill

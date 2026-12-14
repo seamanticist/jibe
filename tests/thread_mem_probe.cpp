@@ -5,16 +5,16 @@
 // process RSS after each step, so memory per transcript byte is a number
 // you can compare before and after a change.
 //
-//   ./build/agentty_standalone_tests thread_mem_probe ~/.agentty/threads/<id>.jsonl [width]
+//   ./build/xibe_standalone_tests thread_mem_probe ~/.xibe/threads/<id>.jsonl [width]
 //
 // No thread given: prints usage and succeeds (ctest runs it bare).
 
 #include "agtest_cap.hpp"
-#include "agentty/io/persistence.hpp"
-#include "agentty/io/thread_log.hpp"
-#include "agentty/runtime/app/update/internal.hpp"
-#include "agentty/runtime/mem.hpp"
-#include "agentty/runtime/model.hpp"
+#include "xibe/io/persistence.hpp"
+#include "xibe/io/thread_log.hpp"
+#include "xibe/runtime/app/update/internal.hpp"
+#include "xibe/runtime/mem.hpp"
+#include "xibe/runtime/model.hpp"
 
 #include <maya/core/executor.hpp>
 #include <maya/host/executor.hpp>
@@ -22,7 +22,7 @@
 #include <maya/render/scrollback_replay.hpp>
 #include <maya/style/theme.hpp>
 
-#if defined(AGENTTY_USE_MIMALLOC)
+#if defined(XIBE_USE_MIMALLOC)
 #include <mimalloc.h>
 #include <mimalloc-stats.h>
 #endif
@@ -37,7 +37,7 @@
 #include <string>
 #include <thread>
 
-using namespace agentty;
+using namespace xibe;
 
 namespace {
 
@@ -58,7 +58,7 @@ void collect_everywhere() {
 }
 
 void stage(const char* name) {
-#if defined(AGENTTY_USE_MIMALLOC)
+#if defined(XIBE_USE_MIMALLOC)
     mi_stats_t_decl(st);
     mi_stats_get(&st);
     std::printf("%-22s %5ld MB  (live %lld MB, page-committed %lld MB, committed %lld MB, pages %lld)\n",
@@ -84,14 +84,14 @@ int main(int argc, char** argv) {
     const int width = argc > 2 ? std::atoi(argv[2]) : 140;
 
     // The app renders replay blocks on a worker pool; do the same.
-    agentty::tune_allocator();
+    xibe::tune_allocator();
     maya::host_detail::executor_scope pool;
     stage("start");
 
     std::optional<Thread> loaded;
     if (p.extension() == ".jsonl") {
         if (auto log = ThreadLog::open_path(p)) loaded = log->load_thread(agtest::cap());
-    } else if (auto r = persistence::load_thread_file(::agentty::IoAccess::grant(), p)) {
+    } else if (auto r = persistence::load_thread_file(::xibe::IoAccess::grant(), p)) {
         loaded = std::move(*r);
     }
     if (!loaded) { std::fprintf(stderr, "load failed: %s\n", p.c_str()); return 2; }
@@ -157,7 +157,7 @@ int main(int argc, char** argv) {
         m.ui.view_cache.clear();
         collect_everywhere();
         stage("  - view_cache");
-#if defined(AGENTTY_USE_MIMALLOC)
+#if defined(XIBE_USE_MIMALLOC)
         {
             struct Acc { std::map<std::size_t, std::pair<std::size_t, std::size_t>> by; };
             Acc acc;

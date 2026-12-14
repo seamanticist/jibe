@@ -1,12 +1,12 @@
 ---
 title: Build a Plugin
-description: Write your own MCP server to give agentty new tools — a browser driver, a database client, an internal API. A complete walkthrough in Python (no build) and C++ (with mcp-cpp), plus the protocol under the hood.
+description: Write your own MCP server to give xibe new tools — a browser driver, a database client, an internal API. A complete walkthrough in Python (no build) and C++ (with mcp-cpp), plus the protocol under the hood.
 nav_section: Advanced
 nav_order: 36
 slug: build-a-plugin
 ---
 
-This page shows how to write your own [plugin](/docs/plugins): an [MCP](https://modelcontextprotocol.io) server, a small program that offers **tools** the model can call. agentty starts it, lists its tools, and calls them for the model. You'll see a quick Python version first, then a C++ one, then what goes over the wire. To add an existing server instead, see [Plugins](/docs/plugins).
+This page shows how to write your own [plugin](/docs/plugins): an [MCP](https://modelcontextprotocol.io) server, a small program that offers **tools** the model can call. xibe starts it, lists its tools, and calls them for the model. You'll see a quick Python version first, then a C++ one, then what goes over the wire. To add an existing server instead, see [Plugins](/docs/plugins).
 
 Two runnable examples in the mcp-cpp repo are used throughout:
 
@@ -29,8 +29,8 @@ An MCP server does exactly three things over its stdin/stdout:
    text result.
 
 It's newline-delimited JSON-RPC 2.0 on stdio: one JSON object per
-line in, one per line out. You can log to `stderr`. agentty sends it to
-`~/.agentty/stderr.log`, never the screen.
+line in, one per line out. You can log to `stderr`. xibe sends it to
+`~/.xibe/stderr.log`, never the screen.
 
 ## The fast path: Python, no dependencies
 
@@ -81,11 +81,11 @@ To add a tool: append it to `TOOLS` and handle it in `call_tool`.
 **Add it:**
 
 ```bash
-agentty plugin add wordcount --python "/abs/path/to/wordcount_server.py"
+xibe plugin add wordcount --python "/abs/path/to/wordcount_server.py"
 ```
 
 `--python` is a recipe — it writes `command: python3, args: [<abs-path>]` into
-`~/.agentty/mcp.json`. The server connects immediately; in `Ctrl+K → Plugins` it
+`~/.xibe/mcp.json`. The server connects immediately; in `Ctrl+K → Plugins` it
 shows **● wordcount · N tools active**, and the tools reach the model as
 `mcp__wordcount__word_count`.
 
@@ -95,7 +95,7 @@ use the official [Python SDK](https://github.com/modelcontextprotocol/python-sdk
 
 ## Native C++ with mcp-cpp
 
-agentty's own tools are built on [mcp-cpp](https://github.com/agentty-org/mcp-cpp), a
+xibe's own tools are built on [mcp-cpp](https://github.com/agentty-org/mcp-cpp), a
 header-only C++ MCP library — so a C++ server is a natural fit when you want
 speed or to reuse existing C++ code. The whole server is a few `register_tool`
 calls (see `date-mcp/date_server.cpp`):
@@ -142,12 +142,12 @@ target_link_libraries(my_server PRIVATE mcp::mcp)
 **Add the built binary** (it's a plain executable, so the no-recipe form):
 
 ```bash
-agentty plugin add date -- "/abs/path/to/date_server"
+xibe plugin add date -- "/abs/path/to/date_server"
 ```
 
 ## What the recipe writes
 
-Both flows land in `~/.agentty/mcp.json` — the standard [`mcpServers`](https://modelcontextprotocol.io) format every MCP client understands:
+Both flows land in `~/.xibe/mcp.json` — the standard [`mcpServers`](https://modelcontextprotocol.io) format every MCP client understands:
 
 ```json
 {
@@ -159,7 +159,7 @@ Both flows land in `~/.agentty/mcp.json` — the standard [`mcpServers`](https:/
 }
 ```
 
-You can hand-edit this file directly — agentty preserves every key it doesn't
+You can hand-edit this file directly — xibe preserves every key it doesn't
 own, writes atomically (a crash never truncates it), and refuses to touch a file
 it can't parse (so a typo won't destroy your config). See
 [Plugins](/docs/plugins) for per-server policy (`disabled`, `tools.include`/
@@ -187,9 +187,9 @@ The four exchanges, in order:
 | 2 | `tools/list` | the `tools` array (name + schema) |
 | 3 | `tools/call` {name, arguments} | `content: [{type:"text", text:"…"}]` |
 
-agentty does exactly this on connect (1 + 2), caches the tool list, and sends
+xibe does exactly this on connect (1 + 2), caches the tool list, and sends
 one `tools/call` (3) each time the model invokes your tool. A tool that fails
-should return `isError: true` in its result (not crash) — agentty surfaces that
+should return `isError: true` in its result (not crash) — xibe surfaces that
 to the model as a tool error it can react to.
 
 ## Design tips
@@ -206,11 +206,11 @@ to the model as a tool error it can react to.
   names, descriptions and argument names. Say what the tool does in plain
   words. See [how tools load](/docs/plugins#how-tools-load).
 - **Log to stderr, never stdout.** stdout is the JSON-RPC channel; a stray
-  `print` there corrupts the protocol. (agentty captures stderr to
-  `~/.agentty/stderr.log`.)
+  `print` there corrupts the protocol. (xibe captures stderr to
+  `~/.xibe/stderr.log`.)
 
 ## Related
 
 - [Plugins](/docs/plugins) — adding, toggling, and configuring servers.
-- [MCP Server](/docs/mcp) — agentty as an MCP server (the other direction), OAuth, resources.
+- [MCP Server](/docs/mcp) — xibe as an MCP server (the other direction), OAuth, resources.
 - [Tools](/docs/tools) — the native toolset your plugin sits alongside.

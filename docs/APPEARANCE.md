@@ -3,7 +3,7 @@
 **Status: SHIPPED** (`d8d66b22`, `26fa31dd`, `ac23790b`, `766e67ad`,
 `33f3d026`; maya `db8356e`, `b66e1f9`, `f07bd55`).
 
-The Appearance pane answers one question — *how should agentty look?* —
+The Appearance pane answers one question — *how should xibe look?* —
 across eleven knobs, live, with no apply step. This document is the
 design: what the invariants are, which file owns each one, why a live
 setting cannot touch already-rendered output, and which alternatives
@@ -48,12 +48,12 @@ This is the rule that shapes every other decision, so it is worth being
 precise about — including about the one setting that behaves
 differently.
 
-agentty's transcript is **inline scrollback** (see
+xibe's transcript is **inline scrollback** (see
 `docs/INLINE_SCROLLBACK.md`): settled turns are rendered once and sealed
 as immutable `maya::Element` values in a `ScrollbackLedger`. Those
 elements are then either (a) still on screen, repainted from the ledger
 every frame, or (b) committed to the terminal's own scrollback and gone
-from agentty's reach forever.
+from xibe's reach forever.
 
 ### 2.1 Structure is fixed at build time; color is not
 
@@ -101,7 +101,7 @@ identically and re-stamps the same height.
 ### 2.3 Rows already committed to the terminal
 
 Once `drop_front` + `harvest` commit a block to native scrollback,
-agentty cannot touch it at all — not its structure, not its colors. It
+xibe cannot touch it at all — not its structure, not its colors. It
 belongs to the terminal now.
 
 So a long session that switches themes shows the new palette for
@@ -166,12 +166,12 @@ first.
 
 Two structs, deliberately distinct.
 
-**`ui_prefs::Prefs`** (`include/agentty/domain/ui_prefs.hpp`) is the
+**`ui_prefs::Prefs`** (`include/xibe/domain/ui_prefs.hpp`) is the
 *wish*. It is what you selected, it persists to the user store, and it
 is never modified by detection. `theme = "Dracula"` means you asked for
 Dracula.
 
-**`ui_prefs::Resolved`** (`include/agentty/domain/ui_theme.hpp`) is what
+**`ui_prefs::Resolved`** (`include/xibe/domain/ui_theme.hpp`) is what
 the terminal actually gets, after detection and fallback. On a 16-colour
 terminal, `resolve()` returns `native` — because your own 16 colours
 beat a quantised Dracula, every time.
@@ -274,7 +274,7 @@ diff tints) is blended in OKLab too; `gen_themes.py --rederive` recomputes
 it in the shipped header offline, without refetching the palettes.
 
 Everything else the UI paints is **derived** from those, once per theme, by
-`maya::theme::complete_theme` (`style/theme.hpp`) when agentty publishes the
+`maya::theme::complete_theme` (`style/theme.hpp`) when xibe publishes the
 theme. Derived roles are ordinary theme slots, so widgets name them and
 never compute a colour at paint:
 
@@ -353,7 +353,7 @@ maya::anim::set_reduce_motion(m.d.ui.motion == ui_prefs::Motion::Off);
 ```
 
 and consumers read `ui_prefs::current()`
-(`include/agentty/domain/ui_live.hpp`). This is exactly how maya
+(`include/xibe/domain/ui_live.hpp`). This is exactly how maya
 publishes its theme slot (`app_set_theme`), and for exactly the same
 reason.
 
@@ -444,7 +444,7 @@ already runs, else the terminal's config file read on a startup worker
 (`TerminalScrollbackProbed`), else that terminal's documented default.
 Until the worker answers, an env-only guess is used. tiny / small / big are
 1k / 5k / 20k rows; full has no limit. Every level is capped at tmux's
-history-limit, and `AGENTTY_REPLAY_ROWS` overrides them all. Resolved in
+history-limit, and `XIBE_REPLAY_ROWS` overrides them all. Resolved in
 `scrollback_replay_limits()` (frozen.cpp), which maya asks before each
 replay, so a change applies to the next one.
 
@@ -557,7 +557,7 @@ why: a "▸ click to expand" affordance on a settled reasoning block or
 tool card would have to *grow* an element already sealed in the ledger
 with a recorded height. That is the exact drift §2.2 exists to prevent —
 and note that it is a STRUCTURAL change, so the theme's paint-time
-escape hatch does not apply to it. Everything that collapses in agentty
+escape hatch does not apply to it. Everything that collapses in xibe
 collapses at **build time**, as a property of how the element was
 constructed, and never changes afterward.
 
@@ -574,10 +574,10 @@ per-project — that one really is a property of the code you are in.)
 
 | Concern | File |
 |---|---|
-| Prefs struct, enums, labels, cycles | `include/agentty/domain/ui_prefs.hpp` |
-| Resolution + detection + fallback | `include/agentty/domain/ui_theme.hpp` |
-| The published seam | `include/agentty/domain/ui_live.hpp` |
-| Pane state + row ids | `include/agentty/runtime/panel/appearance.hpp` |
+| Prefs struct, enums, labels, cycles | `include/xibe/domain/ui_prefs.hpp` |
+| Resolution + detection + fallback | `include/xibe/domain/ui_theme.hpp` |
+| The published seam | `include/xibe/domain/ui_live.hpp` |
+| Pane state + row ids | `include/xibe/runtime/panel/appearance.hpp` |
 | Form rows + theme search | `src/runtime/panel/appearance_form.cpp` |
 | Reducer (live writes, browser) | `src/runtime/app/update/appearance.cpp` |
 | View (form + floating browser) | `src/runtime/view/panels/appearance.cpp` |
@@ -640,7 +640,7 @@ second.
 and both repos' `theme_discipline` tests grep the source for colour
 literals and unguarded channel reads.
 
-> **Run maya's own suite too.** agentty does not compile maya's tests or
+> **Run maya's own suite too.** xibe does not compile maya's tests or
 > examples, so a change to a maya header can be green here and red in
 > maya's CI. `cmake -B build -DMAYA_BUILD_TESTS=ON -DMAYA_BUILD_EXAMPLES=ON`
 > in `third_party/maya/` is what CI builds.

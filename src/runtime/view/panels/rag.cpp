@@ -4,26 +4,26 @@
 // behaves. The current mode is marked; Enter/Space selects. A deliberately
 // tiny pane: one decision, not a wall of toggles.
 
-#include "agentty/runtime/view/panels.hpp"
+#include "xibe/runtime/view/panels.hpp"
 
-#include "agentty/runtime/view/form_panel.hpp"
-#include "agentty/runtime/view/helpers.hpp"
-#include "agentty/runtime/view/palette.hpp"
-#include "agentty/runtime/panel/rag.hpp"
+#include "xibe/runtime/view/form_panel.hpp"
+#include "xibe/runtime/view/helpers.hpp"
+#include "xibe/runtime/view/palette.hpp"
+#include "xibe/runtime/panel/rag.hpp"
 #include "panels_common.hpp"
 
-#include <maya/widget/agentty/panel.hpp>
-#include <maya/widget/agentty/panel.hpp>
+#include <maya/widget/xibe/panel.hpp>
+#include <maya/widget/xibe/panel.hpp>
 #include <maya/platform/io.hpp>
 
 #include <algorithm>
 #include <string>
 
-namespace pn = agentty::ui::panel;
+namespace pn = xibe::ui::panel;
 
-namespace agentty::ui {
+namespace xibe::ui {
 
-namespace rs = agentty::rag_settings;
+namespace rs = xibe::rag_settings;
 
 Element rag_panel(const Model& m) {
     const auto* o = m.ui.panel.get<pn::Rag>();
@@ -41,4 +41,4 @@ Element rag_panel(const Model& m) {
                                   panel_detail::panel_terminal_cols())}.build();
 }
 
-} // namespace agentty::ui
+} // namespace xibe::ui

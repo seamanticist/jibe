@@ -8,17 +8,17 @@
 
 #include "agtest.hpp"
 
-#include "agentty/domain/prefill_config.hpp"
-#include "agentty/runtime/app/update/internal.hpp"
-#include "agentty/runtime/model.hpp"
+#include "xibe/domain/prefill_config.hpp"
+#include "xibe/runtime/app/update/internal.hpp"
+#include "xibe/runtime/model.hpp"
 
-using agentty::Message;
-using agentty::Model;
-using agentty::Role;
-using agentty::ToolCallId;
-using agentty::ToolName;
-using agentty::ToolUse;
-using agentty::app::detail::apply_tool_output;
+using xibe::Message;
+using xibe::Model;
+using xibe::Role;
+using xibe::ToolCallId;
+using xibe::ToolName;
+using xibe::ToolUse;
+using xibe::app::detail::apply_tool_output;
 
 namespace {
 
@@ -66,7 +66,7 @@ TEST_CASE("shell detour streak adds a reminder from the third in a row") {
 
 // The reminder never contradicts the prompt about issuing several calls.
 TEST_CASE("shell detour reminder agrees with the prompt's batching rule") {
-    namespace pf = agentty::prefill;
+    namespace pf = xibe::prefill;
     const auto third = [](pf::Profile p) {
         Model m;
         m.d.persisted.prefill = pf::apply_profile({}, p);
@@ -77,8 +77,8 @@ TEST_CASE("shell detour reminder agrees with the prompt's batching rule") {
     const auto local = third(pf::Profile::Local);     // <tool-rules>: one at a time
     check(local.find("one call at a time") != std::string::npos, "local: one at a time");
     check(local.find("parallel") == std::string::npos, "local: no batching advice");
-    const auto full = third(pf::Profile::Agentty);    // <tool-batching>
-    check(full.find("run in parallel") != std::string::npos, "agentty: batching advice");
+    const auto full = third(pf::Profile::Xibe);    // <tool-batching>
+    check(full.find("run in parallel") != std::string::npos, "xibe: batching advice");
     check(full.find("card") == std::string::npos, "no UI word in a model-facing line");
     const auto chat = third(pf::Profile::Chat);       // neither section
     check(chat.find("parallel") == std::string::npos

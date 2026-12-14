@@ -6,7 +6,7 @@ that snapshot *inside* the Elm/TEA Model.
 
 ## The bug class this makes impossible
 
-agentty is a strict Elm/TEA app: `view(Model)` and `visual_hash(Model)` are
+xibe is a strict Elm/TEA app: `view(Model)` and `visual_hash(Model)` are
 **pure functions of the Model**, and the render loop skips `view()+render()`
 whenever `visual_hash` is unchanged (that's how a 30 fps tick stays free).
 
@@ -28,7 +28,7 @@ in the Model.**
 ## The design
 
 Bring the snapshot into the Model; drive connection through the update loop —
-exactly the pattern agentty already uses for threads (`load_threads_async` →
+exactly the pattern xibe already uses for threads (`load_threads_async` →
 `ThreadsLoaded{data}` → stored in `m.d.threads`).
 
 ```
@@ -91,12 +91,12 @@ the light header; only TUs that actually connect include `client.hpp`.
 
 | Concern | File |
 |---|---|
-| Snapshot value type (cycle-free) | `include/agentty/mcp/plugin_model.hpp` |
-| Owned in the Model | `include/agentty/runtime/model.hpp` (`ui.plugins`, `ui.plugins_loading`) |
+| Snapshot value type (cycle-free) | `include/xibe/mcp/plugin_model.hpp` |
+| Owned in the Model | `include/xibe/runtime/model.hpp` (`ui.plugins`, `ui.plugins_loading`) |
 | Connect Cmd | `src/runtime/app/cmd_factory.cpp` (`load_plugins_async`) |
-| Message | `include/agentty/runtime/msg.hpp` (`PluginsUpdated`) |
+| Message | `include/xibe/runtime/msg.hpp` (`PluginsUpdated`) |
 | Reducer (open → Cmd, update → store) | `src/runtime/app/update/settings_list.cpp` |
 | Pure projection | `src/runtime/settings_items.cpp` (`plugins(model, loading)`) |
-| Render gate | `include/agentty/runtime/app/program.hpp` (`visual_hash` hashes `ui.plugins`) |
+| Render gate | `include/xibe/runtime/app/program.hpp` (`visual_hash` hashes `ui.plugins`) |
 | Startup trigger | `src/runtime/app/init.cpp` |
 | Tests | `tests/plugins_in_model_test.cpp`, `tests/visual_hash_coverage_test.cpp` |

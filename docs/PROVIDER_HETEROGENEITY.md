@@ -1,6 +1,6 @@
 # Provider heterogeneity: data, not branches
 
-> How agentty absorbs the fact that every provider is different — and why
+> How xibe absorbs the fact that every provider is different — and why
 > adding a provider is a table row, not a code review.
 >
 > Companion to [provider-registry-design.md](provider-registry-design.md)
@@ -25,7 +25,7 @@ dialects on different hosts (`gpt-*` over `/responses` on Copilot but
 visibility is account-tier-gated, and hosts occasionally ship a model with
 its tool grammar disabled ("they launched the backend with grammar set to
 none"). Every attempt at one "good" generalized abstraction hits this wall
-— which is why agentty accepts the
+— which is why xibe accepts the
 [worse-is-better](https://dreamsongs.com/RiseOfWorseIsBetter.html)
 conclusion: **every provider gets a thin, ugly adapter**.
 
@@ -46,7 +46,7 @@ turn = ROUTING (registry row) × MODEL FACTS (catalog) × WIRE MECHANICS (scaffo
 
 ---
 
-## Axis 1 — Routing: `ProviderDescriptor` (`include/agentty/provider/registry.hpp`)
+## Axis 1 — Routing: `ProviderDescriptor` (`include/xibe/provider/registry.hpp`)
 
 `kProviders` is a `constexpr` array; one row per backend. A row carries the
 provider's *entire* identity: wire dialect, lifetime, auth style + env vars,
@@ -122,7 +122,7 @@ unrepresentable" payoff working as intended — on the tests themselves.
 
 ---
 
-## Axis 2 — Model facts: the catalog (`include/agentty/domain/catalog.hpp`)
+## Axis 2 — Model facts: the catalog (`include/xibe/domain/catalog.hpp`)
 
 A **model fact** describes how a model was trained to behave — identically
 on every host that serves it. These live in the catalog, next to each
@@ -201,7 +201,7 @@ advertised reasoning the wire never sent.
 
 This is not a preference. Per OpenAI's reasoning guide, Chat Completions
 rejects tool calling for GPT-5.4+ at any `reasoning_effort` other than `none`,
-and GPT-6-class models drop chat function calling entirely — agentty always
+and GPT-6-class models drop chat function calling entirely — xibe always
 sends tools, so for those models the dialect decides whether a turn runs at
 all.
 
@@ -211,7 +211,7 @@ are a prior about names — and names move — `note_dialect_rejected()` lets a
 live 404 demote one (provider, model) for the rest of the process, so a stale
 guess self-corrects instead of stranding the user. There is deliberately **no
 user-facing surface**: no picker row, no flag, no config key. The user selects
-a model; the protocol is agentty's problem.
+a model; the protocol is xibe's problem.
 
 When the scaffold migration ran, it *found* drift, which is the argument
 for it: Ollama had never wired `on_buffered_wait` (buffered sends showed

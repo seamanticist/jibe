@@ -12,13 +12,13 @@
 
 #include "agtest.hpp"
 
-#include "agentty/runtime/panel/visual_parts.hpp"
-#include "agentty/runtime/model.hpp"   // TodoState
+#include "xibe/runtime/panel/visual_parts.hpp"
+#include "xibe/runtime/model.hpp"   // TodoState
 
 #include <string>
 
-using namespace agentty;
-namespace pn = agentty::ui::panel;
+using namespace xibe;
+namespace pn = xibe::ui::panel;
 
 namespace {
 

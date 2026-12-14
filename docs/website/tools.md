@@ -1,6 +1,6 @@
 ---
 title: Tool Overview
-description: The full set of tools agentty can call, and how they render.
+description: The full set of tools xibe can call, and how they render.
 nav_section: Tools
 nav_order: 10
 slug: tools
@@ -10,7 +10,7 @@ This page lists every tool the model can call. Each tool has its own display. Di
 
 | Tool | Effect class | What it does |
 |---|---|---|
-| `read` | Read | Read a file or a line range. Large files return a symbol outline first. `symbol="name"` reads one function or type, body included. Images (PNG, JPEG, GIF or WebP, up to 8 MiB, detected by content) are attached for a vision model; if the provider refuses, agentty drops the image and retries the turn. |
+| `read` | Read | Read a file or a line range. Large files return a symbol outline first. `symbol="name"` reads one function or type, body included. Images (PNG, JPEG, GIF or WebP, up to 8 MiB, detected by content) are attached for a vision model; if the provider refuses, xibe drops the image and retries the turn. |
 | `write` | Write | Create a new file with an atomic write. |
 | `edit` | Write | Replace text in an existing file and show the diff. Every edit reports how it matched (exact, indentation-relative, whitespace-normalised, or fuzzy with a similarity score) and where, with a ⚠ for anything inexact. A miss shows the closest real lines. `replace_all` only matches exactly. Fuzzy matches need a nearby `line` hint below 85% similarity, can't overlap another edit in the same call, and are refused outright if the file changed on disk since it was last read. CRLF, a UTF-8 BOM and the final newline are kept. |
 | `apply_patch` | Write | Apply a unified diff to one file, or many files in one call: a Codex-style `*** Begin Patch` envelope (Add / Update / Move / Delete File) or a multi-file `--- a/x` / `+++ b/x` diff. Everything is checked in memory first and written all-or-nothing; a failed write rolls back the files already written. Honours `\ No newline at end of file`. |
@@ -34,12 +34,12 @@ This page lists every tool the model can call. Each tool has its own display. Di
 | `web_fetch` | Network | Fetch a URL as readable text. Every redirect is checked against private and metadata addresses, and credentials are dropped on a cross-origin redirect. Legacy charsets are decoded. Long pages come in chunks (`max_chars`, `start_char`), and repeat fetches in the same session come from a cache. A page that needs JavaScript is flagged; rendering it through r.jina.ai is opt-in (`render:"jina"`) and refused for URLs carrying tokens or internal hosts. |
 | `web_search` | Network | Search the web and return snippets. `allowed_domains` / `blocked_domains` filter results (subdomains included). In `Ctrl+K → Settings → Web Search` you pick which services answer (free ones need no account; others take an API key, stored encrypted), the result count (auto, on or off), and sites to exclude. See [details](/docs/configuration#web-search). |
 | `todo` | Pure | Keep a session todo list, shown as a checklist. |
-| `question` | Pure | Ask you up to four multiple-choice questions when a request is ambiguous or a decision is yours, and wait for the answers. The card starts on the model's suggestion (★). ↑↓ and Enter or a digit to pick, Space to tick where several are allowed, or type your own answer in the message box under the card and press Enter. With several questions, Tab / Shift+Tab move between them and a Review page shows every answer before Enter sends them. Esc stops the turn, like it does mid-reply, so you can answer in your own message. Only in the interactive app (not `agentty run`, ACP or subagents). Turn it off in `Ctrl+K → Settings → Ask clarifying questions`; the model then decides on its own or asks in plain text. |
+| `question` | Pure | Ask you up to four multiple-choice questions when a request is ambiguous or a decision is yours, and wait for the answers. The card starts on the model's suggestion (★). ↑↓ and Enter or a digit to pick, Space to tick where several are allowed, or type your own answer in the message box under the card and press Enter. With several questions, Tab / Shift+Tab move between them and a Review page shows every answer before Enter sends them. Esc stops the turn, like it does mid-reply, so you can answer in your own message. Only in the interactive app (not `xibe run`, ACP or subagents). Turn it off in `Ctrl+K → Settings → Ask clarifying questions`; the model then decides on its own or asks in plain text. |
 | `diagnostics` | Shell | Run the project's build or lint and report errors and warnings. |
 | `test` | Shell | Run focused tests (CTest, Cargo, Go, npm or Make, auto-detected) with pass/fail results. |
-| `skill` | Read | Load a skill's full instructions from `.agentty/skills/`. |
+| `skill` | Read | Load a skill's full instructions from `.xibe/skills/`. |
 | `task` | Shell | Start a subagent (explorer, reviewer, tester, coder or general) with its own context. It returns one short report. Read-only roles (explorer, reviewer) use the cheapest capable model; the others use the parent's model. Settings → Subagents (or a `model:` line in the agent file) picks a model per type. Every report says whether the job is complete and carries a `session_id`, so a partial run can be continued. Agents defined inside a project are read-only until you trust the file, and even then get only the tools they list. |
-| `search_docs` | Read, Network | Search your docs folder (`./docs` or `AGENTTY_DOCS_DIR`), installed skills and remembered facts by keyword and meaning. Works with no docs set up. Its only network use is the local embedding model. See [Retrieval](/docs/retrieval). |
+| `search_docs` | Read, Network | Search your docs folder (`./docs` or `XIBE_DOCS_DIR`), installed skills and remembered facts by keyword and meaning. Works with no docs set up. Its only network use is the local embedding model. See [Retrieval](/docs/retrieval). |
 | `search_code` | Read, Network | Search source code by meaning ("where is retry backoff handled"). Keyword-only by default; `ollama pull qwen3-embedding:0.6b` turns on meaning search. See [Retrieval](/docs/retrieval). |
 | `git_status` | Read | Show the branch, staged and unstaged changes, and untracked files. |
 | `git_diff` | Read | Show a diff (unstaged, staged or a ref range). |
@@ -57,7 +57,7 @@ This page lists every tool the model can call. Each tool has its own display. Di
 
 ## Tool profiles: small and local models
 
-Every tool's description and schema is sent with every request. The full built-in set costs about 14,000 tokens before the model reads a word, and small models pick tools worse the more they are offered ([RAG-MCP](https://arxiv.org/abs/2505.03275), [Less-is-More](https://arxiv.org/abs/2411.15399)). So agentty has a **lean** profile, the set minimal harnesses like pi and Codex give a model:
+Every tool's description and schema is sent with every request. The full built-in set costs about 14,000 tokens before the model reads a word, and small models pick tools worse the more they are offered ([RAG-MCP](https://arxiv.org/abs/2505.03275), [Less-is-More](https://arxiv.org/abs/2411.15399)). So xibe has a **lean** profile, the set minimal harnesses like pi and Codex give a model:
 
 | Profile | On the wire |
 |---|---|
@@ -65,15 +65,15 @@ Every tool's description and schema is sent with every request. The full built-i
 | **lean** | eight core tools with short schemas, plus `tool_search` for everything else (about 2,000 tokens) |
 | **full** | every built-in tool, as listed above |
 
-**Auto** goes lean when the model runs on a server you run (llama.cpp, Ollama, vLLM, LM Studio on this machine or your LAN), when the model's id says it is 32B parameters or smaller, when agentty already knows it as weak at tool use, or when the context window is 64k or less.
+**Auto** goes lean when the model runs on a server you run (llama.cpp, Ollama, vLLM, LM Studio on this machine or your LAN), when the model's id says it is 32B parameters or smaller, when xibe already knows it as weak at tool use, or when the context window is 64k or less.
 
 Under lean nothing is taken away: every tool still works, and `tool_search` lists the built-ins it can load (`select:test`, `select:git_diff`). Once loaded, a tool stays on the wire for the rest of the conversation. The lean schemas use the argument names most models were trained on (`file_path`, `old_string` / `new_string` / `replace_all`, `command`, `offset` / `limit`).
 
-Change it in `Ctrl+K → Settings → Tool profile` (saved as `"tool_profile"` in `settings.json`), or for one run with `AGENTTY_TOOL_PROFILE=lean|full|auto`.
+Change it in `Ctrl+K → Settings → Tool profile` (saved as `"tool_profile"` in `settings.json`), or for one run with `XIBE_TOOL_PROFILE=lean|full|auto`.
 
 ### Names from other harnesses
 
-Models often call tools by the names other agents use (Claude Code, opencode, Cline, Codex, SWE-agent), with those agents' argument names. agentty maps the common ones onto its own tools, so such a call runs instead of failing as unknown.
+Models often call tools by the names other agents use (Claude Code, opencode, Cline, Codex, SWE-agent), with those agents' argument names. xibe maps the common ones onto its own tools, so such a call runs instead of failing as unknown.
 
 :::note
 The **effect class** decides which permission profile runs the tool without asking. *Pure* and *Read* tools run on their own in **Ask** and **Write**. *Write*, *Shell* and *Network* depend on [your profile](/docs/profiles). **Minimal** asks for every class, reads included.
@@ -87,7 +87,7 @@ Each tool declares its effects at compile time. A `static_assert` checks them ag
 
 The effect classes also drive a scheduler that overlaps tool work:
 
-- **Parallel batches.** When the model sends several tool calls in one turn, agentty runs the safe ones at the same time and waits only where calls conflict. Two reads, a grep and a web fetch all run at once. A `write` waits for anything touching the same path. A `shell` call waits for exclusive access. A wide batch is never unsafe, so the model is encouraged to send many calls at once.
+- **Parallel batches.** When the model sends several tool calls in one turn, xibe runs the safe ones at the same time and waits only where calls conflict. Two reads, a grep and a web fetch all run at once. A `write` waits for anything touching the same path. A `shell` call waits for exclusive access. A wide batch is never unsafe, so the model is encouraged to send many calls at once.
 - **Speculative reads.** A *Read* tool starts as soon as its arguments finish streaming, while the model is still writing the rest of the turn. Reads can't change what the model is saying, so this is always safe. Anything that writes, runs commands or uses the network waits for the end of the turn.
 
 Neither changes the result, only when the work happens. Tool-heavy turns finish sooner.

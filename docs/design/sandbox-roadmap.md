@@ -1,4 +1,4 @@
-# Sandbox roadmap — making claybin robust, and agentty's use of it simpler
+# Sandbox roadmap — making claybin robust, and xibe's use of it simpler
 
 Status: proposal. Companion to [`sandbox-boundary.md`](sandbox-boundary.md)
 (the design record) and [`../SANDBOX.md`](../SANDBOX.md) (the reference).
@@ -15,7 +15,7 @@ Every serious local coding agent has converged on the same shape: **an OS
 process sandbox around spawned commands, plus a network proxy that enforces a
 domain allowlist.** No containers, no VM, on the developer's machine.
 
-| | Claude Code (`sandbox-runtime`) | OpenAI Codex CLI | agentty + claybin |
+| | Claude Code (`sandbox-runtime`) | OpenAI Codex CLI | xibe + claybin |
 |---|---|---|---|
 | Linux mechanism | bubblewrap (needs userns) + optional seccomp | Landlock + seccomp (no userns needed) | mount-ns tree **or** Landlock, + seccomp-bpf allowlist, cgroup2, seccomp-notify broker |
 | macOS | Seatbelt (`sandbox-exec`) | Seatbelt | Seatbelt via `sandbox_init` |
@@ -47,7 +47,7 @@ an allowlist seccomp profile (not a denylist), cgroup2 caps, a syscall broker,
 an honest per-capability guarantee report, Landlock scoping at ABI ≥ 6,
 io_uring / userfaultfd / keyctl / bpf / clone3 / TIOCSTI all handled, and a
 real escape-attack corpus. The problems below are mostly about the **edges**:
-the hosts that lack user namespaces, and the processes agentty spawns that
+the hosts that lack user namespaces, and the processes xibe spawns that
 never reach claybin.
 
 ---
@@ -66,10 +66,10 @@ user namespace — the same position as an unconfined binary on Ubuntu 24.04):
 - **`sandbox_audit`**: every preset — shipped default, permissive, balanced,
   hardened, airgapped — reports
   `compile refused: creating a symlink would mutate the host filesystem`.
-  The merged-`/usr` symlinks agentty adds (`/bin -> usr/bin`, …,
+  The merged-`/usr` symlinks xibe adds (`/bin -> usr/bin`, …,
   `sandbox.cpp` `system_links`) are `Fidelity::impossible` without a mount
   namespace (`claybin/include/claybin/policy/mounts.hpp`, `MountKind::symlink`).
-  agentty fails closed (`run_shell_command`'s spawner returns `start_error`),
+  xibe fails closed (`run_shell_command`'s spawner returns `start_error`),
   so **every shell command errors** — the sandbox is not weak there, it is
   unusable. `sandbox_parity_test` claims the opposite and passes only because
   it builds its own policy without `system_links`.
@@ -93,7 +93,7 @@ prevent.
 
 ### F2 — Long-lived children are never sandboxed  *(high)*
 
-`util::ChildProcess` (`include/agentty/util/child_process.hpp:282`) spawns via
+`util::ChildProcess` (`include/xibe/util/child_process.hpp:282`) spawns via
 `maya::platform::spawn` with no sandbox, and it is used for:
 
 - **MCP stdio servers** — `src/mcp/bridge.cpp:488`, `src/mcp/connection.cpp:171`
@@ -104,8 +104,8 @@ An MCP server is third-party code (`npx some-mcp-server`) that runs with the
 user's full authority: `~/.ssh`, `~/.aws`, every repo, the network. This is
 the supply-chain path the Shai-Hulud variant used (rogue MCP servers injected
 into developer tools). `docs/SANDBOX.md` does not mention MCP at all, so users
-reasonably assume "every process agentty runs" means these too. Claude's
-`srt` explicitly targets "local MCP servers"; agentty does not.
+reasonably assume "every process xibe runs" means these too. Claude's
+`srt` explicitly targets "local MCP servers"; xibe does not.
 
 Also unsandboxed, deliberately: `cmd_code_block_run.cpp:209` (the user runs a
 code block on the real tty) and `airgap.cpp` (ssh). Those are the user's own
@@ -134,7 +134,7 @@ can be built (`sandbox_claybin.cpp:1041`), not that *this* posture compiles.
 - **Landlock audit logging (ABI 7, kernel 6.15+).**
   `landlock_restrict_self` is called with flags `0` (`apply.cpp:1539`), so
   denials are invisible to the kernel audit log. Logging same-exec denials
-  would give agentty a free, kernel-sourced "blocked" feed.
+  would give xibe a free, kernel-sourced "blocked" feed.
 - **macOS**: Seatbelt is deprecated and undocumented; the profile is our
   only wall there and has no syscall filter. Worth an explicit test matrix
   per macOS release, since Apple changes it silently.
@@ -169,10 +169,10 @@ Shipped. What it took, measured under `bwrap --unshare-user --disable-userns`:
   refuse.
 - The report names the per-entry form, and drops to `partial` for any
   narrowing it could not express.
-- agentty's `init()` compiles the shipped posture and the banner names any
+- xibe's `init()` compiles the shipped posture and the banner names any
   degraded wall; `--sandbox on` refuses with the reason.
 - Tests: claybin `mask_landlock_test` (12 live attacks + 4 controls) and
-  `net_landlock_test`; agentty `sandbox_parity_test` asks about the shipped
+  `net_landlock_test`; xibe `sandbox_parity_test` asks about the shipped
   posture; `sandbox_live_check` 0 failures in both modes (5 namespace-only
   checks print `n/a`). CI job **sandbox without user namespaces** runs the
   claybin suite both ways on every push.
@@ -203,7 +203,7 @@ The original plan for this step, kept for the record:
    `bwrap --unshare-user --disable-userns` in CI (one extra job; bwrap is
    already in the Arch container).
 
-**agentty:**
+**xibe:**
 
 5. `available()` compiles the *shipped* posture against the probed host, not
    just "is there a wall". If it refuses, Auto reports
@@ -246,7 +246,7 @@ handoff gate is the wall.
 Replace the five lambdas with one value type and one function:
 
 ```cpp
-namespace agentty::sandbox {
+namespace xibe::sandbox {
 
 // WHAT a child is, not how to wrap it. The role picks the policy.
 enum class Role : std::uint8_t {
@@ -298,21 +298,21 @@ not a sentence.
 
 ### Step 4 — The agent cannot loosen its own box (hardening against F2-style escapes)  *(done)*
 
-Done: agentty's own per-user config (`util::trust_roots()`: `$AGENTTY_HOME`,
-the state and credential stores wherever they were moved, `$AGENTTY_MCP_CONFIG`,
-`$AGENTTY_ACP_AGENTS`) is refused by every native write/remove/move under every
+Done: xibe's own per-user config (`util::trust_roots()`: `$XIBE_HOME`,
+the state and credential stores wherever they were moved, `$XIBE_MCP_CONFIG`,
+`$XIBE_ACP_AGENTS`) is refused by every native write/remove/move under every
 handoff policy (`handoff::is_own_config`), and bound read-only in the box
 wherever a writable bind reaches it (`Posture::own_config_ro`). Other agents'
 config (`.mcp.json`, `.claude.json`, `.codex/`, `.gemini/`, `.junie/`) is the
-new `TrustKind::AgentConfig`. The project `.agentty` stays an ordinary handoff
+new `TrustKind::AgentConfig`. The project `.xibe` stays an ordinary handoff
 path: what runs from it is approval-gated. Pinned by `handoff_gate_test`,
 `sandbox_parity_test`, `toolset_e2e_test` (no tool argument offers a way out)
-and `sandbox_live_check` (the Ona spellings, and `~/.agentty` with the workspace
+and `sandbox_live_check` (the Ona spellings, and `~/.xibe` with the workspace
 at `$HOME`). The original plan:
 
 Already mostly true (the seal, `HandoffPolicy`). Make it complete and tested:
 
-- `~/.agentty`, `<ws>/.agentty`, `.mcp.json`, `.claude/settings*.json`,
+- `~/.xibe`, `<ws>/.xibe`, `.mcp.json`, `.claude/settings*.json`,
   `.codex/config.toml` are read-only from inside the sandbox **and** refused
   by the native write/edit tools (they already share `kAlwaysMaskedNames` for
   reads — do the same for writes to config).

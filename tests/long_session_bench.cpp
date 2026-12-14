@@ -22,7 +22,7 @@
 //                       (cache-hit steady state)
 //   trim             — trim_frozen_if_oversized when oversized
 //
-// Build: linked from CMake via the AGENTTY_RUNTIME_NOMAIN_SOURCES
+// Build: linked from CMake via the XIBE_RUNTIME_NOMAIN_SOURCES
 // runtime bundle so we reuse the production reducer + view code
 // without a main() collision.
 //
@@ -65,24 +65,24 @@
 #include <maya/render/canvas.hpp>
 #include <maya/render/renderer.hpp>
 #include <maya/style/theme.hpp>
-#include <maya/widget/agentty/app_layout.hpp>
+#include <maya/widget/xibe/app_layout.hpp>
 
-#include "agentty/runtime/app/update/internal.hpp"
-#include "agentty/runtime/model.hpp"
-#include "agentty/runtime/view/changes_strip.hpp"
-#include "agentty/runtime/view/composer.hpp"
-#include "agentty/runtime/view/status_bar/status_bar.hpp"
-#include "agentty/runtime/view/thread/conversation.hpp"
-#include "agentty/runtime/view/thread/thread.hpp"
+#include "xibe/runtime/app/update/internal.hpp"
+#include "xibe/runtime/model.hpp"
+#include "xibe/runtime/view/changes_strip.hpp"
+#include "xibe/runtime/view/composer.hpp"
+#include "xibe/runtime/view/status_bar/status_bar.hpp"
+#include "xibe/runtime/view/thread/conversation.hpp"
+#include "xibe/runtime/view/thread/thread.hpp"
 
 using namespace std::chrono;
-using agentty::Model;
-using agentty::Message;
-using agentty::Role;
-using agentty::Thread;
-using agentty::ToolCallId;
-using agentty::ToolName;
-using agentty::ToolUse;
+using xibe::Model;
+using xibe::Message;
+using xibe::Role;
+using xibe::Thread;
+using xibe::ToolCallId;
+using xibe::ToolName;
+using xibe::ToolUse;
 
 // ─────────────────────────────────────────────────────────────────────────
 // Timing primitives
@@ -168,7 +168,7 @@ constexpr std::string_view kCodeLines[] = {
     "    Result<Element> el = builder.with_color(Color::rgb(0x4a, 0x9e, 0xff)).build();",
     "    std::shared_ptr<const AgentTimelineEvent> ev = std::make_shared<...>(...);",
     "}",
-    "namespace agentty::detail {",
+    "namespace xibe::detail {",
     "",
     "void freeze_range(Model& m, std::size_t from, std::size_t to) {",
     "    if (from >= to) return;",
@@ -189,7 +189,7 @@ constexpr std::size_t kCodeLinesN = sizeof(kCodeLines) / sizeof(kCodeLines[0]);
 [[nodiscard]] std::string bash_output(int n_lines) {
     static constexpr std::string_view sh[] = {
         "[  0.012s] linking target maya::maya",
-        "[  0.084s] linking target agentty",
+        "[  0.084s] linking target xibe",
         "warning: unused parameter 'ctx' [-Wunused-parameter]",
         "/usr/bin/ld: /tmp/foo.o: in function `bar': undefined reference to `baz'",
         "PASS test_render_scaling.cpp:118  cold_paint_under_budget",
@@ -299,7 +299,7 @@ int s_id_counter = 0;
 // Scenario shape — declarative parametrisation
 // ─────────────────────────────────────────────────────────────────────────
 
-// Anonymous namespace: bundled into agentty_standalone_tests, where
+// Anonymous namespace: bundled into xibe_standalone_tests, where
 // md_shape_sweep declares its own `Shape` — internal linkage keeps the two
 // TU-local types from colliding (ODR).
 namespace {
@@ -332,7 +332,7 @@ struct Shape {
 
 [[nodiscard]] Thread build_thread(const Shape& sh) {
     Thread t;
-    t.id    = agentty::ThreadId{"bench_thread"};
+    t.id    = xibe::ThreadId{"bench_thread"};
     t.title = "Long-session bench: " + sh.name;
     t.messages.reserve(static_cast<std::size_t>(sh.n_turns) * 2);
 
@@ -413,8 +413,8 @@ namespace phase {
     for (int i = 0; i < sh.iters; ++i) {
         auto m = build_model(sh);
         auto t0 = Clock::now();
-        agentty::app::detail::clear_frozen(m);
-        agentty::app::detail::freeze_through(m, m.d.current.messages.size());
+        xibe::app::detail::clear_frozen(m);
+        xibe::app::detail::freeze_through(m, m.d.current.messages.size());
         auto t1 = Clock::now();
         samples.push_back(ms(t1 - t0));
     }
@@ -427,7 +427,7 @@ namespace phase {
     for (int i = 0; i < sh.iters; ++i) {
         auto m = build_model(sh);   // Model is move-only — rebuild per iter
         auto t0 = Clock::now();
-        agentty::app::detail::rehydrate_frozen(m);
+        xibe::app::detail::rehydrate_frozen(m);
         auto t1 = Clock::now();
         samples.push_back(ms(t1 - t0));
     }
@@ -436,16 +436,16 @@ namespace phase {
 
 [[nodiscard]] Stats view_build(const Shape& sh) {
     auto m = build_model(sh);
-    agentty::app::detail::rehydrate_frozen(m);
+    xibe::app::detail::rehydrate_frozen(m);
     std::vector<double> samples;
     samples.reserve(static_cast<std::size_t>(sh.iters));
     for (int i = 0; i < sh.iters; ++i) {
         auto t0 = Clock::now();
         auto root = maya::AppLayout{{
-            .thread        = agentty::ui::thread_config(m),
-            .changes_strip = agentty::ui::changes_strip_config(m),
-            .composer      = agentty::ui::composer_config(m),
-            .status_bar    = agentty::ui::status_bar_config(m),
+            .thread        = xibe::ui::thread_config(m),
+            .changes_strip = xibe::ui::changes_strip_config(m),
+            .composer      = xibe::ui::composer_config(m),
+            .status_bar    = xibe::ui::status_bar_config(m),
             .overlay       = std::nullopt,
         }}.build();
         auto t1 = Clock::now();
@@ -470,13 +470,13 @@ struct RenderStats { Stats cold; Stats warm; };
 
     for (int i = 0; i < sh.iters; ++i) {
         auto m = build_model(sh);
-        agentty::app::detail::rehydrate_frozen(m);
+        xibe::app::detail::rehydrate_frozen(m);
 
         auto root = maya::AppLayout{{
-            .thread        = agentty::ui::thread_config(m),
-            .changes_strip = agentty::ui::changes_strip_config(m),
-            .composer      = agentty::ui::composer_config(m),
-            .status_bar    = agentty::ui::status_bar_config(m),
+            .thread        = xibe::ui::thread_config(m),
+            .changes_strip = xibe::ui::changes_strip_config(m),
+            .composer      = xibe::ui::composer_config(m),
+            .status_bar    = xibe::ui::status_bar_config(m),
             .overlay       = std::nullopt,
         }}.build();
 
@@ -520,7 +520,7 @@ struct RenderStats { Stats cold; Stats warm; };
     samples.reserve(static_cast<std::size_t>(sh.iters));
     for (int i = 0; i < sh.iters; ++i) {
         auto m = build_model(sh);   // Model is move-only — rebuild per iter
-        agentty::app::detail::rehydrate_frozen(m);
+        xibe::app::detail::rehydrate_frozen(m);
         // Force-pad m.ui.frozen past the soft cap so the trim actually
         // fires. The ledger keeps its element/meta stores in lockstep
         // internally (the old three-parallel-vector UB class is
@@ -540,7 +540,7 @@ struct RenderStats { Stats cold; Stats warm; };
                     k, static_cast<int>(m.ui.frozen.block_rows(k)));
         }
         auto t0 = Clock::now();
-        (void)agentty::app::detail::trim_frozen_if_oversized(m);
+        (void)xibe::app::detail::trim_frozen_if_oversized(m);
         auto t1 = Clock::now();
         samples.push_back(ms(t1 - t0));
     }
@@ -562,19 +562,19 @@ struct MidrunStats { Stats frame; std::size_t frozen_rows_after = 0;
 
 [[nodiscard]] MidrunStats midrun_frame(const Shape& sh) {
     auto m = build_model(sh);
-    agentty::app::detail::rehydrate_frozen(m);
+    xibe::app::detail::rehydrate_frozen(m);
     // Drive the trim to its fixed point so frozen is at the bounded
     // steady size production holds.
     for (int guard = 0; guard < 64; ++guard) {
-        auto c = agentty::app::detail::trim_frozen_if_oversized(m);
+        auto c = xibe::app::detail::trim_frozen_if_oversized(m);
         if (c.is_none()) break;
     }
 
     auto root = maya::AppLayout{{
-        .thread        = agentty::ui::thread_config(m),
-        .changes_strip = agentty::ui::changes_strip_config(m),
-        .composer      = agentty::ui::composer_config(m),
-        .status_bar    = agentty::ui::status_bar_config(m),
+        .thread        = xibe::ui::thread_config(m),
+        .changes_strip = xibe::ui::changes_strip_config(m),
+        .composer      = xibe::ui::composer_config(m),
+        .status_bar    = xibe::ui::status_bar_config(m),
         .overlay       = std::nullopt,
     }}.build();
 
@@ -698,7 +698,7 @@ struct StreamingStats { Stats frame; Stats build; Stats render;
         }
         msgs.push_back(std::move(a));
     }
-    agentty::app::detail::rehydrate_frozen(m);
+    xibe::app::detail::rehydrate_frozen(m);
 
     constexpr int kCanvasW = 120;
     constexpr int kCanvasH = 4000;
@@ -715,10 +715,10 @@ struct StreamingStats { Stats frame; Stats build; Stats render;
     // Prime once.
     {
         auto root = maya::AppLayout{{
-            .thread        = agentty::ui::thread_config(m),
-            .changes_strip = agentty::ui::changes_strip_config(m),
-            .composer      = agentty::ui::composer_config(m),
-            .status_bar    = agentty::ui::status_bar_config(m),
+            .thread        = xibe::ui::thread_config(m),
+            .changes_strip = xibe::ui::changes_strip_config(m),
+            .composer      = xibe::ui::composer_config(m),
+            .status_bar    = xibe::ui::status_bar_config(m),
             .overlay       = std::nullopt,
         }}.build();
         maya::render_tree(root, canvas, pool, maya::theme::native, true);
@@ -729,10 +729,10 @@ struct StreamingStats { Stats frame; Stats build; Stats render;
         // Production rebuilds the whole Element tree every frame; the
         // in-flight run is NOT cached so this is the real view cost.
         auto root = maya::AppLayout{{
-            .thread        = agentty::ui::thread_config(m),
-            .changes_strip = agentty::ui::changes_strip_config(m),
-            .composer      = agentty::ui::composer_config(m),
-            .status_bar    = agentty::ui::status_bar_config(m),
+            .thread        = xibe::ui::thread_config(m),
+            .changes_strip = xibe::ui::changes_strip_config(m),
+            .composer      = xibe::ui::composer_config(m),
+            .status_bar    = xibe::ui::status_bar_config(m),
             .overlay       = std::nullopt,
         }}.build();
         auto tb1 = Clock::now();
@@ -929,7 +929,7 @@ std::vector<Shape> all_scenarios(int iters_override) {
         // the small current result), so the canvas is ~3000 rows. The
         // rehydrate-time collapse (now OFF by default — it hid disk-loaded
         // bodies behind a misleading stub) would turn the off-screen giant
-        // into a 1-row stub. A/B by setting AGENTTY_FROZEN_COLLAPSE=1.
+        // into a 1-row stub. A/B by setting XIBE_FROZEN_COLLAPSE=1.
         apply_iters({.name = "I: off-screen 3000-line write + small tail",
                      .n_turns = 6, .write_lines = 8,
                      .penult_write_lines = 3000, .iters = 3}),
@@ -976,7 +976,7 @@ ScenarioResult run_one(const Shape& sh) {
 
     // Stats snapshot of the model shape for the footnote.
     auto m = build_model(sh);
-    agentty::app::detail::rehydrate_frozen(m);
+    xibe::app::detail::rehydrate_frozen(m);
     r.total_msgs     = m.d.current.messages.size();
     r.total_bytes    = total_bytes(m.d.current);
     r.frozen_entries = m.ui.frozen.size();
@@ -1021,7 +1021,7 @@ int main(int argc, char** argv) {
     }
 
     if (!emit_json_lines) {
-        std::printf("long_session_bench — agentty resume/render hot paths\n");
+        std::printf("long_session_bench — xibe resume/render hot paths\n");
         std::printf("  scenarios: %zu, filter: %s, iters override: %s\n",
                     shapes.size(),
                     *filter ? filter : "(none)",
@@ -1054,7 +1054,7 @@ int main(int argc, char** argv) {
     // per-frame cost of an IN-FLIGHT turn must not scale with the size of
     // the body being streamed. maya's agent_session has this structurally
     // (closed blocks are rolled up into built Elements; only the live edge
-    // is rebuilt); agentty achieves the same via tail windowing
+    // is rebuilt); xibe achieves the same via tail windowing
     // (tool_body_common's kStreamTailLines slice + tail-anchored
     // renderers). Measured: ~0.18ms/frame flat from 8 to 3000 body lines.
     //

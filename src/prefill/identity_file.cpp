@@ -1,20 +1,20 @@
-// agentty::prefill - the custom identity file. See identity_file.hpp.
+// xibe::prefill - the custom identity file. See identity_file.hpp.
 
-#include "agentty/prefill/identity_file.hpp"
+#include "xibe/prefill/identity_file.hpp"
 
 #include <maya/runtime.hpp>
 
-#include "agentty/config/inventory.hpp"   // kIdentityApprovals
-#include "agentty/scope/scope.hpp"        // Approvals, content_hash
-#include "agentty/util/capped_read.hpp"
-#include "agentty/util/user_root.hpp"
+#include "xibe/config/inventory.hpp"   // kIdentityApprovals
+#include "xibe/scope/scope.hpp"        // Approvals, content_hash
+#include "xibe/util/capped_read.hpp"
+#include "xibe/util/user_root.hpp"
 
 #include <cstdint>
 #include <memory>
 #include <system_error>
 #include <variant>
 
-namespace agentty::prefill {
+namespace xibe::prefill {
 
 namespace fs = std::filesystem;
 using prefill::IdentityError;
@@ -104,4 +104,4 @@ std::expected<void, IdentityError> approve_identity(Io io, const maya::unlocked&
     return {};
 }
 
-} // namespace agentty::prefill
+} // namespace xibe::prefill

@@ -18,9 +18,9 @@
 // of them are lost (the file ends with markers still in it).
 #include "agtest.hpp"
 
-#include "agentty/tool/registry.hpp"
-#include "agentty/tool/tool.hpp"
-#include "agentty/tool/util/fs_helpers.hpp"
+#include "xibe/tool/registry.hpp"
+#include "xibe/tool/tool.hpp"
+#include "xibe/tool/util/fs_helpers.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -37,7 +37,7 @@ namespace fs = std::filesystem;
 namespace {
 
 fs::path scratch(const char* tag) {
-    auto dir = agentty::tools::util::workspace_root() / "build" / "test-scratch";
+    auto dir = xibe::tools::util::workspace_root() / "build" / "test-scratch";
     std::error_code ec;
     fs::create_directories(dir, ec);
     return dir / ("edit_lane_" + std::string{tag} + ".txt");
@@ -76,7 +76,7 @@ TEST_CASE("edit lane: concurrent edits of one file each land, none is lost") {
         ws.emplace_back([&, i] {
             ready.fetch_add(1);
             while (!go.load()) std::this_thread::yield();
-            auto r = agentty::tool::DynamicDispatch::execute(
+            auto r = xibe::tool::DynamicDispatch::execute(
                 agtest::cap(), "edit",
                 json{{"path", p.string()},
                      {"edits", json::array({json{{"old_text", marker(i)},
@@ -111,7 +111,7 @@ TEST_CASE("edit lane: edits of DIFFERENT files are not serialised into failure")
     std::vector<std::thread> ws;
     for (int i = 0; i < kThreads; ++i)
         ws.emplace_back([&, i] {
-            auto r = agentty::tool::DynamicDispatch::execute(
+            auto r = xibe::tool::DynamicDispatch::execute(
                 agtest::cap(), "edit",
                 json{{"path", files[i].string()},
                      {"edits", json::array({json{{"old_text", marker(i)},
@@ -128,12 +128,12 @@ TEST_CASE("edit lane: edits of DIFFERENT files are not serialised into failure")
 }
 
 // ── The lane table itself (write_lanes.hpp) ─────────────────────────────────
-#include "agentty/tool/write_lanes.hpp"
+#include "xibe/tool/write_lanes.hpp"
 
-namespace wl = agentty::tools::write_lanes;
+namespace wl = xibe::tools::write_lanes;
 
 TEST_CASE("write lanes: a writer that names no file holds the whole workspace") {
-    agentty::tools::CallContext ctx;
+    xibe::tools::CallContext ctx;
     // git_commit / an MCP tool: writes, names nothing.
     const auto any = wl::lanes_for("git_commit", json::object(), ctx);
     REQUIRE(any.size() == 1);
@@ -154,10 +154,10 @@ TEST_CASE("write lanes: overlap is by path prefix, on a separator boundary") {
 }
 
 TEST_CASE("write lanes: a call cancelled while queued gives up, holds nothing") {
-    agentty::tools::CallContext ctx;
+    xibe::tools::CallContext ctx;
     const auto lanes = wl::lanes_for("edit", json{{"path", scratch("cancel").string()}}, ctx);
     std::stop_source cancel;
-    agentty::tools::CallContext queued_ctx;
+    xibe::tools::CallContext queued_ctx;
     queued_ctx.cancel.push_back(cancel.get_token());
 
     wl::Hold first{agtest::cap(), lanes, ctx};
@@ -175,7 +175,7 @@ TEST_CASE("write lanes: a call cancelled while queued gives up, holds nothing") 
 }
 
 TEST_CASE("write lanes: crossing claims (move A->B beside B->A) never deadlock") {
-    agentty::tools::CallContext ctx;
+    xibe::tools::CallContext ctx;
     const auto a = scratch("cross_a").string();
     const auto b = scratch("cross_b").string();
     const auto ab = wl::lanes_for("move", json{{"source", a}, {"destination", b}}, ctx);

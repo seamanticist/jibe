@@ -22,7 +22,7 @@ the freshest available fact wins:
 | # | Layer | Source | Example |
 |---|-------|--------|---------|
 | 1 | User override | `^E` in the picker, persisted | "I know better" |
-| 2 | Env override | `AGENTTY_FORCE_EFFORT` | CI / debugging |
+| 2 | Env override | `XIBE_FORCE_EFFORT` | CI / debugging |
 | 3 | **Learned from rejection** | the provider's own 4xx body | `"supported values: [high, none]"` |
 | 4 | Declared (metadata) | models.dev snapshot (24h cache) | `reasoning_options.values` |
 | 5 | Declared (live) | provider `/v1/models` flags | Mistral `capabilities.reasoning` |
@@ -79,14 +79,14 @@ bleeds to another.
    what changed and why; nothing interrupts the turn.
 5. **Zero configuration required, full override available.** Every layer
    below the user's explicit override is automatic; `^E` and
-   `AGENTTY_FORCE_EFFORT` remain for the 1% who need them.
+   `XIBE_FORCE_EFFORT` remain for the 1% who need them.
 
 ## Where things live
 
 | Concern | Location |
 |---------|----------|
-| Capability model + registries + resolution | `include/agentty/domain/catalog.hpp` |
-| Rejection parser | `include/agentty/provider/error_class.hpp` (`parse_effort_rejection`) |
+| Capability model + registries + resolution | `include/xibe/domain/catalog.hpp` |
+| Rejection parser | `include/xibe/provider/error_class.hpp` (`parse_effort_rejection`) |
 | Learn-clamp-retry arm | `src/runtime/app/update/stream.cpp` (StreamError, next to the 1M self-heal) |
 | models.dev snapshot | `src/util/modelsdev.cpp` (24h cache in `config_dir()/modelsdev.json`) |
 | Live catalog recording | `src/provider/openai/transport.cpp` (`list_models`) |

@@ -9,16 +9,16 @@
 
 #include <doctest/doctest.h>
 
-#include "agentty/runtime/panel/rag.hpp"
+#include "xibe/runtime/panel/rag.hpp"
 
-namespace rs = agentty::rag_settings;
-namespace eb = agentty::rag::embed;
-namespace ff = agentty::form::field;
+namespace rs = xibe::rag_settings;
+namespace eb = xibe::rag::embed;
+namespace ff = xibe::form::field;
 
 TEST_CASE("embed form: rows are derived from the backend") {
     eb::EmbedConfig c;
     c.backend = eb::Backend::Auto;
-    auto f = rs::build_form(c, agentty::store::RagMode::On);
+    auto f = rs::build_form(c, xibe::store::RagMode::On);
     // Auto needs no endpoint — but a pane holding ONE row reads as broken.
     // It states what Auto will actually do, with the rows locked rather than
     // hidden, and still offers the probe.
@@ -33,7 +33,7 @@ TEST_CASE("embed form: rows are derived from the backend") {
     CHECK(f.find(rs::kFieldHost)->locked);
 
     c.backend = eb::Backend::OpenAI;
-    f = rs::build_form(c, agentty::store::RagMode::On);
+    f = rs::build_form(c, xibe::store::RagMode::On);
     CHECK(f.find(rs::kFieldHost)      != nullptr);
     CHECK(f.find(rs::kFieldPort)      != nullptr);
     CHECK(f.find(rs::kFieldModel)     != nullptr);
@@ -46,7 +46,7 @@ TEST_CASE("embed form: rows are derived from the backend") {
     // In-process: a model FILE, and no endpoint or credential rows — showing
     // them would be a lie about what the backend uses.
     c.backend = eb::Backend::Gguf;
-    f = rs::build_form(c, agentty::store::RagMode::On);
+    f = rs::build_form(c, xibe::store::RagMode::On);
     CHECK(f.find(rs::kFieldModelPath) != nullptr);
     CHECK(f.find(rs::kFieldHost)      == nullptr);
     CHECK(f.find(rs::kFieldPort)      == nullptr);
@@ -62,7 +62,7 @@ TEST_CASE("embed form: display-only rows never write back into the config") {
     c.host    = "127.0.0.1";
     c.port    = 11434;
 
-    const auto back = rs::config_from_form(c, rs::build_form(c, agentty::store::RagMode::On));
+    const auto back = rs::config_from_form(c, rs::build_form(c, xibe::store::RagMode::On));
     CHECK(back.host == "127.0.0.1");
     CHECK(back.port == 11434);
     CHECK(eb::identity(back) == eb::identity(c));
@@ -72,7 +72,7 @@ TEST_CASE("embed form: the backend row is a dropdown with per-option hints") {
     // The affordance that answers "which of these can I actually run here?"
     // without leaving the pane.
     eb::EmbedConfig c;
-    const auto f = rs::build_form(c, agentty::store::RagMode::On);
+    const auto f = rs::build_form(c, xibe::store::RagMode::On);
     const auto* row = f.find(rs::kFieldBackend);
     REQUIRE(row != nullptr);
     REQUIRE(row->is_choice());
@@ -88,7 +88,7 @@ TEST_CASE("embed form: the API key row is a Secret") {
     eb::EmbedConfig c;
     c.backend = eb::Backend::OpenAI;
     c.api_key = "sk-live-key";
-    const auto f = rs::build_form(c, agentty::store::RagMode::On);
+    const auto f = rs::build_form(c, xibe::store::RagMode::On);
     const auto* row = f.find(rs::kFieldApiKey);
     REQUIRE(row != nullptr);
     CHECK(std::holds_alternative<ff::Secret>(row->value));
@@ -98,7 +98,7 @@ TEST_CASE("embed form: a model file is a Path, so a typo is visible") {
     eb::EmbedConfig c;
     c.backend    = eb::Backend::Gguf;
     c.model_path = "/models/nomic.gguf";
-    const auto f = rs::build_form(c, agentty::store::RagMode::On);
+    const auto f = rs::build_form(c, xibe::store::RagMode::On);
     const auto* row = f.find(rs::kFieldModelPath);
     REQUIRE(row != nullptr);
     CHECK(std::holds_alternative<ff::Path>(row->value));
@@ -114,7 +114,7 @@ TEST_CASE("embed form: build_form / config_from_form round-trips") {
     c.path    = "/v1/embeddings";
     c.api_key = "sk-round-trip";
 
-    const auto back = rs::config_from_form(c, rs::build_form(c, agentty::store::RagMode::On));
+    const auto back = rs::config_from_form(c, rs::build_form(c, xibe::store::RagMode::On));
     CHECK(back.backend == c.backend);
     CHECK(back.model   == c.model);
     CHECK(back.host    == c.host);
@@ -130,12 +130,12 @@ TEST_CASE("embed form: editing a row is reflected in the config") {
     eb::EmbedConfig c;
     c.backend = eb::Backend::OpenAI;
     c.host    = "old.internal";
-    auto f = rs::build_form(c, agentty::store::RagMode::On);
+    auto f = rs::build_form(c, xibe::store::RagMode::On);
 
     auto* row = f.find(rs::kFieldHost);
     REQUIRE(row != nullptr);
-    agentty::form::clear(row->value);
-    agentty::form::paste(row->value, "new.internal");
+    xibe::form::clear(row->value);
+    xibe::form::paste(row->value, "new.internal");
 
     const auto back = rs::config_from_form(c, f);
     CHECK(back.host == "new.internal");
@@ -148,14 +148,14 @@ TEST_CASE("embed form: selecting a backend by dropdown rebuilds the rows") {
     // The interaction that makes the pane feel coherent: pick "Custom
     // endpoint" and the endpoint rows appear.
     eb::EmbedConfig c;
-    auto f = rs::build_form(c, agentty::store::RagMode::On);
+    auto f = rs::build_form(c, xibe::store::RagMode::On);
     auto* row = f.find(rs::kFieldBackend);
     REQUIRE(row != nullptr);
     std::get<ff::Choice>(row->value).select_id("openai");
 
     const auto next = rs::config_from_form(c, f);
     CHECK(next.backend == eb::Backend::OpenAI);
-    const auto rebuilt = rs::build_form(next, agentty::store::RagMode::On);
+    const auto rebuilt = rs::build_form(next, xibe::store::RagMode::On);
     CHECK(rebuilt.find(rs::kFieldHost)   != nullptr);
     CHECK(rebuilt.find(rs::kFieldApiKey) != nullptr);
 }
@@ -168,7 +168,7 @@ TEST_CASE("embed form: the in-process backends need no daemon") {
         c.model_path = "/models/m.bin";
         CHECK(eb::is_in_process(c.backend));
         CHECK(eb::is_valid(c));
-        const auto f = rs::build_form(c, agentty::store::RagMode::On);
+        const auto f = rs::build_form(c, xibe::store::RagMode::On);
         CHECK(f.find(rs::kFieldHost) == nullptr);
     }
 }
@@ -179,7 +179,7 @@ TEST_CASE("embed form: the probe row is an Action, not a value") {
     // string-matching a row id.
     eb::EmbedConfig c;
     c.backend = eb::Backend::Ollama;
-    const auto f = rs::build_form(c, agentty::store::RagMode::On);
+    const auto f = rs::build_form(c, xibe::store::RagMode::On);
     const auto* row = f.find(rs::kFieldTest);
     REQUIRE(row != nullptr);
     CHECK(row->is_action());

@@ -1,14 +1,14 @@
-#include "agentty/runtime/composer_attachment.hpp"
+#include "xibe/runtime/composer_attachment.hpp"
 
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
 #include <sstream>
 
-#include "agentty/io/clipboard.hpp"   // armored_progress
-#include "agentty/tool/util/fs_helpers.hpp"
+#include "xibe/io/clipboard.hpp"   // armored_progress
+#include "xibe/tool/util/fs_helpers.hpp"
 
-namespace agentty::attachment {
+namespace xibe::attachment {
 
 std::string make_placeholder(std::size_t idx) {
     // \x01ATT:N\x01 — see header for layout rationale.
@@ -386,4 +386,4 @@ std::string chip_label(const Attachment& a) {
     return buf;
 }
 
-} // namespace agentty::attachment
+} // namespace xibe::attachment

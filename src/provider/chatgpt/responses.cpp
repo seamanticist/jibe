@@ -1,4 +1,4 @@
-// agentty::provider::chatgpt — the ChatGPT/Codex **host** for the shared
+// xibe::provider::chatgpt — the ChatGPT/Codex **host** for the shared
 // Responses-API codec.
 //
 // The dialect machinery (conversation → input[], tools[], the SSE state
@@ -11,13 +11,13 @@
 //   • ChatGPT OAuth creds     (auto-refreshing) + chatgpt-account-id
 //   • the prompt-cache session id derived from the thread id
 //   • `store:false` + include[reasoning.encrypted_content]
-//   • Codex-flavoured HTTP error prose ("run `agentty login`…")
+//   • Codex-flavoured HTTP error prose ("run `xibe login`…")
 //   • the live /models catalog for this account
 //
 // Everything else is shared. Adding a Responses backend is a Site row like
 // the one at the bottom of this file — not a second copy of the codec.
-#include "agentty/provider/chatgpt/responses.hpp"
-#include "agentty/provider/responses/responses.hpp"
+#include "xibe/provider/chatgpt/responses.hpp"
+#include "xibe/provider/responses/responses.hpp"
 
 #include <maya/runtime.hpp>
 #include <algorithm>
@@ -35,12 +35,12 @@
 
 #include <nlohmann/json.hpp>
 
-#include "agentty/provider/chatgpt/codex_oauth.hpp"
-#include "agentty/provider/chatgpt/oauth.hpp"
-#include "agentty/io/http.hpp"
-#include "agentty/util/dbglog.hpp"
+#include "xibe/provider/chatgpt/codex_oauth.hpp"
+#include "xibe/provider/chatgpt/oauth.hpp"
+#include "xibe/io/http.hpp"
+#include "xibe/util/dbglog.hpp"
 
-namespace agentty::provider::chatgpt {
+namespace xibe::provider::chatgpt {
 namespace {
 using json = nlohmann::json;
 
@@ -135,7 +135,7 @@ std::string format_http_error(int status, std::string_view body) {
         if (!raw.empty()) message = generic + ": " + raw;
     }
     if (status == 401)
-        message += " — session expired; run `agentty login` and sign in to ChatGPT again";
+        message += " — session expired; run `xibe login` and sign in to ChatGPT again";
     return message;
 }
 
@@ -198,7 +198,7 @@ chatgpt_authorize(const maya::unlocked& cap, provider::Request& req) {
     auto creds = codex_fresh_credentials(cap);   // auto-refreshes if stale
     if (!creds || creds->access_token.empty())
         return std::unexpected(
-            std::string{"not signed in to ChatGPT \xe2\x80\x94 run `agentty login` and "
+            std::string{"not signed in to ChatGPT \xe2\x80\x94 run `xibe login` and "
                         "choose ChatGPT, or use --provider with an API key"});
     // The refresh failed for good (expired / reused / revoked): sending the
     // dead token would only come back as a confusing 401.
@@ -261,7 +261,7 @@ chatgpt_reauthorize(const maya::unlocked& cap, provider::Request& req,
         return std::unexpected(std::string{"401 "} + std::string{why});
     if (!out.creds || out.creds->access_token == old_token)
         return std::unexpected(std::string{
-            "401 ChatGPT rejected the sign-in \xe2\x80\x94 run `agentty login` and sign in again"});
+            "401 ChatGPT rejected the sign-in \xe2\x80\x94 run `xibe login` and sign in again"});
     return chatgpt_authorize(cap, req);
 }
 
@@ -320,7 +320,7 @@ std::string codex_client_version_for_test(std::string_view override_version) {
 }
 
 static std::string codex_client_version() {
-    const char* value = std::getenv("AGENTTY_CODEX_CLIENT_VERSION");
+    const char* value = std::getenv("XIBE_CODEX_CLIENT_VERSION");
     return codex_client_version_for_test(value ? std::string_view(value) : std::string_view{});
 }
 
@@ -448,4 +448,4 @@ std::vector<Msg> parse_sse_for_test(const std::vector<std::string>& sse_data_lin
     return responses::parse_sse_for_test(sse_data_lines, show_reasoning);
 }
 
-} // namespace agentty::provider::chatgpt
+} // namespace xibe::provider::chatgpt

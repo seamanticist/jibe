@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-# Minimal ACP client harness to exercise agentty's `acp` subcommand:
+# Minimal ACP client harness to exercise xibe's `acp` subcommand:
 # drives initialize/new/prompt and auto-answers session/request_permission.
 import json, subprocess, sys, threading
 
 proc = subprocess.Popen(
-    ["./build/agentty", "acp"],
+    ["./build/xibe", "acp"],
     stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=sys.stderr, text=True, bufsize=1,
 )
 

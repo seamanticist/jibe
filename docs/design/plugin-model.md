@@ -19,7 +19,7 @@ place that knew "the truth" about a tool's state.
 ## The model
 
 One authoritative in-memory model, owned by the bridge
-(`agentty::mcp`), rebuilt only when the config changes or a server
+(`xibe::mcp`), rebuilt only when the config changes or a server
 re-lists. Everything else is a projection of it.
 
 ```
@@ -73,7 +73,7 @@ request carries is `tools::plan` (`tool_plan.hpp`, pure):
 - natives, pins and tools the thread already loaded always ride;
 - the rest load while plugin schemas fit `Limits::schema_share` (10%) of
   the window and `Limits::max_tools` (128 on OpenAI/Gemini, none on
-  Anthropic; `$AGENTTY_MCP_TOOL_BUDGET` overrides);
+  Anthropic; `$XIBE_MCP_TOOL_BUDGET` overrides);
 - everything else is on demand behind `tool_search`. Anthropic gets every
   tool with `defer_loading` and `tool_search` answers with `tool_reference`
   blocks; other wires leave on-demand tools out.
@@ -90,7 +90,7 @@ broker tools use the `mcp__server__tool` shape (`mcp__resources__read`).
 ## Layering
 
 ```
-agentty::mcp   PluginModel + operations + projection + budget   (truth)
+xibe::mcp   PluginModel + operations + projection + budget   (truth)
       │  value snapshots only
       ▼
 tools::registry   merges native + projected MCP into the wire catalog

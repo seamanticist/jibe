@@ -1,0 +1,94 @@
+#pragma once
+
+// ── xibe::provider — external ACP agent registry (config surface) ─────────
+//
+// Maps a provider spec id (any explicitly config-defined id) to the argv/env/
+// cwd needed to SPAWN that external ACP agent subprocess. This is the config
+// half of the ExternalAcpBackend feature: registry.hpp knows a spec EXISTS and
+// is Kind::ExternalAcp; this file knows HOW to launch it.
+//
+// This is xibe's equivalent of Zed's `agent_servers` config: the ACP
+// mechanism is GENERIC — it drives any external ACP agent subprocess you name.
+// There are no built-ins or per-agent hardcoded rows. You register agents by
+// name in acp-agents.json, exactly as you would in Zed.
+//
+// Resolution order (first hit wins), mirroring .xibe/mcp.json:
+//   1. $XIBE_ACP_AGENTS  — explicit path to a JSON file (trusted).
+//   2. ~/.xibe/acp-agents.json  — user-global (trusted).
+//   3. ./.xibe/acp-agents.json  — workspace-local (gated: can spawn
+//      arbitrary commands, so requires XIBE_ACP_ALLOW_PROJECT=1).
+//
+// JSON shape (object keyed by spec id):
+//   {
+//     "acpAgents": {
+//       "claude-agent-acp": {
+//         "command": "claude-agent-acp",
+//         "args": ["--stdio"],
+//         "env": { "FOO": "bar" },
+//         "cwd": "/optional/working/dir"
+//       }
+//     }
+//   }
+// ("agents" is accepted as an alias for "acpAgents".)
+// With no config file, the registry is empty and no external process is
+// selectable.
+
+#include <optional>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include "xibe/util/io.hpp"   // Io
+
+namespace xibe::provider {
+
+// A fully-resolved launch spec for one external ACP agent.
+struct AcpAgentSpec {
+    std::string              id;       // canonical spec id (matches the registry row)
+    std::string              command;  // argv[0] — binary name or absolute path
+    std::vector<std::string> args;     // argv[1..]
+    std::vector<std::pair<std::string, std::string>> env;  // extra environment
+    std::string              cwd;      // working dir ("" = inherit process cwd)
+
+    // The full argv (command + args) for spawn_acp_agent().
+    [[nodiscard]] std::vector<std::string> argv() const {
+        std::vector<std::string> v;
+        v.reserve(args.size() + 1);
+        v.push_back(command);
+        for (const auto& a : args) v.push_back(a);
+        return v;
+    }
+};
+
+// Resolve the launch spec for a configured provider spec id. Returns
+// std::nullopt when the id is not explicitly configured.
+[[nodiscard]] std::optional<AcpAgentSpec> resolve_acp_agent(std::string_view id);
+
+// True when a spec id names a configured external ACP agent. Used by
+// parse_selection to route the spec to Kind::ExternalAcp.
+[[nodiscard]] bool is_acp_agent_id(std::string_view id) noexcept;
+
+// Enumerate configured ACP agents for dynamic provider-picker rows. Empty
+// config means an empty result.
+[[nodiscard]] std::vector<AcpAgentSpec> enumerate_acp_agents();
+
+// Well-known ACP agents installed on this machine (found on PATH) that are
+// NOT configured yet: picker offers, never started on their own. Picking one
+// writes its entry to ~/.xibe/acp-agents.json (add_acp_agent) and only
+// then can it run -- the config stays the one place that grants a spawn.
+// The list is facts about public CLIs (`devin acp`, `gemini --experimental-
+// acp`, ...), not privileged built-ins. Cached by PATH, so it's cheap to
+// call from the view.
+struct DiscoveredAcpAgent {
+    AcpAgentSpec spec;      // what add_acp_agent would write
+    std::string  label;     // "Devin"
+    std::string  blurb;     // "Devin CLI over ACP (SWE-2 and more)"
+};
+[[nodiscard]] std::vector<DiscoveredAcpAgent> discover_acp_agents();
+
+// Add (or replace) one agent in the user-global acp-agents.json, creating
+// the file if needed (atomic write). Returns an error message, or empty.
+[[nodiscard]] std::string add_acp_agent(Io io, const AcpAgentSpec& spec);
+
+} // namespace xibe::provider

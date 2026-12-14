@@ -4,12 +4,12 @@
 // ExecutingTool. Kept out of update.cpp so the reducer orchestrator stays
 // easy to read.
 
-#include "agentty/runtime/app/update/internal.hpp"
-#include "agentty/runtime/app/update.hpp"   // stale_stream_event
-#include "agentty/runtime/app/update/param_tag_repair.hpp"
-#include "agentty/runtime/app/update/stream_args.hpp"
-#include "agentty/util/logx.hpp"
-#include "agentty/util/parse_num.hpp"
+#include "xibe/runtime/app/update/internal.hpp"
+#include "xibe/runtime/app/update.hpp"   // stale_stream_event
+#include "xibe/runtime/app/update/param_tag_repair.hpp"
+#include "xibe/runtime/app/update/stream_args.hpp"
+#include "xibe/util/logx.hpp"
+#include "xibe/util/parse_num.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -24,26 +24,26 @@
 #include <maya/core/overload.hpp>
 #include <maya/terminal/ansi.hpp>
 
-#include "agentty/auth/auth.hpp"
-#include "agentty/domain/catalog.hpp"
-#include "agentty/domain/smart_mode.hpp"   // utility_model: which model compacted
-#include "agentty/domain/smart_tuning.hpp"
-#include "agentty/provider/error_class.hpp"
-#include "agentty/provider/selection.hpp"
-#include "agentty/runtime/app/cmd_factory.hpp"
-#include "agentty/runtime/app/deps.hpp"
-#include "agentty/runtime/panel/code_blocks.hpp"
-#include "agentty/runtime/mem.hpp"
-#include "agentty/runtime/view/cache.hpp"
-#include "agentty/runtime/view/helpers.hpp"
-#include "agentty/tool/spec.hpp"
-#include "agentty/tool/hooks.hpp"   // has_pre_tool: no speculative start past a hook
-#include "agentty/tool/skills.hpp"   // active_in: derived "already active" set
-#include "agentty/tool/tool.hpp"   // DynamicDispatch::needs_permission (speculative dispatch)
-#include <maya/widget/agentty/markdown.hpp>
-#include "agentty/tool/util/partial_json.hpp"
+#include "xibe/auth/auth.hpp"
+#include "xibe/domain/catalog.hpp"
+#include "xibe/domain/smart_mode.hpp"   // utility_model: which model compacted
+#include "xibe/domain/smart_tuning.hpp"
+#include "xibe/provider/error_class.hpp"
+#include "xibe/provider/selection.hpp"
+#include "xibe/runtime/app/cmd_factory.hpp"
+#include "xibe/runtime/app/deps.hpp"
+#include "xibe/runtime/panel/code_blocks.hpp"
+#include "xibe/runtime/mem.hpp"
+#include "xibe/runtime/view/cache.hpp"
+#include "xibe/runtime/view/helpers.hpp"
+#include "xibe/tool/spec.hpp"
+#include "xibe/tool/hooks.hpp"   // has_pre_tool: no speculative start past a hook
+#include "xibe/tool/skills.hpp"   // active_in: derived "already active" set
+#include "xibe/tool/tool.hpp"   // DynamicDispatch::needs_permission (speculative dispatch)
+#include <maya/widget/xibe/markdown.hpp>
+#include "xibe/tool/util/partial_json.hpp"
 
-namespace agentty::app::detail {
+namespace xibe::app::detail {
 
 // Name the chat once it has a real first exchange, like chat apps do: the
 // first user message has a reply with text. Skipped when the user named it,
@@ -269,7 +269,7 @@ json salvage_args(const ToolUse& tc) {
     // their values are tiny and rarely truncated mid-string in practice;
     // applying the rule uniformly keeps the policy reviewable in one
     // place at the cost of a few false refusals on degenerate streams.
-    if (agentty::tools::util::ended_inside_string(tc.args_streaming)) {
+    if (xibe::tools::util::ended_inside_string(tc.args_streaming)) {
         return json::object();
     }
     if (auto parsed = try_parse_partial(tc.args_streaming)) {
@@ -582,7 +582,7 @@ Cmd finalize_turn(Model& m, StopReason stop_reason) {
         // converges, so a wire that goes quiet can never again be silent on
         // only some of them.
         //
-        // IT GOES IN `error`, NOT IN `text`. Writing agentty's own words
+        // IT GOES IN `error`, NOT IN `text`. Writing xibe's own words
         // into `text` puts them in the model's mouth: they render as
         // assistant prose, in the model's voice, behind the model's name --
         // and they PERSIST that way, so a later turn replays them to the
@@ -739,7 +739,7 @@ Cmd finalize_turn(Model& m, StopReason stop_reason) {
                         // tool surface as Failed (handled in the retry
                         // block's fall-through).
                         const bool mid_string =
-                            agentty::tools::util::ended_inside_string(
+                            xibe::tools::util::ended_inside_string(
                                 tc.args_streaming);
                         if (mid_string) {
                             tc.stream_mid_string_truncated = true;
@@ -982,7 +982,7 @@ Cmd finalize_turn(Model& m, StopReason stop_reason) {
         if (tool_failure && regret <= 0) regret = +1;
         m.s.smart_effort_bias += regret;
         // Symmetric clamp on the session cascade bias — a persisted setting
-        // ("smart.bias_clamp", or AGENTTY_SMART_BIAS_CLAMP), resolved into
+        // ("smart.bias_clamp", or XIBE_SMART_BIAS_CLAMP), resolved into
         // RoleConfig at startup. Caps how far this session's self-correction
         // can drift effort from baseline.
         const int kBiasCap = m.d.smart.bias_clamp;
@@ -1663,7 +1663,7 @@ Cmd stream_update(Model& m, msg::StreamMsg sm) {
                         // surface a clear truncated-mid-string failure
                         // instead of "invalid tool arguments".
                         const bool mid_string =
-                            agentty::tools::util::ended_inside_string(
+                            xibe::tools::util::ended_inside_string(
                                 tc.args_streaming);
                         auto salvaged = salvage_args(tc);
                         if (!salvaged.empty()) {
@@ -1687,7 +1687,7 @@ Cmd stream_update(Model& m, msg::StreamMsg sm) {
                                 tc.started_at(), now,
                                 std::string{"invalid tool arguments: "} + ex.what()
                                     + [&] {
-                                          auto h = agentty::tools::util::raw_call_wrapper_hint(
+                                          auto h = xibe::tools::util::raw_call_wrapper_hint(
                                               tc.args_streaming);
                                           return h.empty() ? h : "\n" + h;
                                       }()
@@ -1795,7 +1795,7 @@ Cmd stream_update(Model& m, msg::StreamMsg sm) {
                         std::vector<std::string> active_skills;
                         if (tc2.name.value == "skill")
                             active_skills = tools::skills::active_in(
-                                ::agentty::visible_text(m.d.current));
+                                ::xibe::visible_text(m.d.current));
                         return cmd::run_tool(tc2.id, tc2.name, tc2.args,
                                               std::move(cancel), seq,
                                               /*approved_def_hash=*/0,
@@ -1818,7 +1818,7 @@ Cmd stream_update(Model& m, msg::StreamMsg sm) {
                 if (output.empty())
                     output = e.failed ? "External agent tool failed."
                                       : "Executed by external agent.";
-                // An EXTERNAL agent ran this, so agentty never dispatched it
+                // An EXTERNAL agent ran this, so xibe never dispatched it
                 // and holds no execution window. settle_* records none rather
                 // than copying card birth in as one -- we genuinely do not
                 // know how long the remote side spent, and a guess dressed
@@ -1831,7 +1831,7 @@ Cmd stream_update(Model& m, msg::StreamMsg sm) {
         },
         [&](AcpPermissionAsk& e) -> Cmd {
             // A delegated agent wants to run one of its own tool calls and
-            // waits for the answer. Raise the SAME permission card agentty's
+            // waits for the answer. Raise the SAME permission card xibe's
             // own tools use, anchored to the agent's card (made here if the
             // agent asked before announcing it), so y / a / n and Esc read
             // the same. The answer goes back through answer_agent_ask.
@@ -2032,7 +2032,7 @@ Cmd stream_update(Model& m, msg::StreamMsg sm) {
                 // hidden TTFT cost on big sessions (a cold re-price of a
                 // 100k prefix is 10-20x slower than a cache read). Track
                 // it every turn so prefix-stability bugs are catchable:
-                // AGENTTY_LOG=perf=debug.
+                // XIBE_LOG=perf=debug.
                 m.s.cache_read_tokens     = e.cache_read_input_tokens;
                 m.s.cache_creation_tokens = e.cache_creation_input_tokens;
                 m.s.cache_hit_ratio =
@@ -2373,7 +2373,7 @@ Cmd stream_update(Model& m, msg::StreamMsg sm) {
                     long limit = 0;
                     // The digit run at [b, e): parsed whole, no exceptions.
                     const auto digits_at = [&](std::size_t b, std::size_t end) {
-                        return ::agentty::util::parse_num<long>(
+                        return ::xibe::util::parse_num<long>(
                             std::string_view{e.message}.substr(b, end - b)).value_or(0);
                     };
                     if (auto pos = e.message.find(" maximum");
@@ -2952,7 +2952,7 @@ Cmd stream_update(Model& m, msg::StreamMsg sm) {
             // stream ctx in retry::Scheduled. The TokenRefreshed handler
             // dispatches RetryStream on success (which re-launches with
             // the freshly-installed bearer) or drops to terminal on
-            // failure, surfacing the existing "run 'agentty login'"
+            // failure, surfacing the existing "run 'xibe login'"
             // hint exactly as before.
             //
             // Gated on err_ctx (can't retry from Idle), !has_committed
@@ -3436,4 +3436,4 @@ Cmd stream_update(Model& m, msg::StreamMsg sm) {
     }, sm);
 }
 
-} // namespace agentty::app::detail
+} // namespace xibe::app::detail

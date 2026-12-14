@@ -1,12 +1,12 @@
-# Website docs — source of truth for agentty.org/docs
+# Website docs — source of truth for xibe.ai/docs
 
-Every file in this directory is **one page** on <https://agentty.org/docs>. The
-site (repo `agentty-org/agentty.org`) fetches this directory at build time and renders
+Every file in this directory is **one page** on <https://xibe.ai/docs>. The
+site (repo `agentty-org/agentty.ai`) fetches this directory at build time and renders
 each `.md` through a dynamic route — there are no hand-written page components on
 the site anymore. Edit docs *here*, next to the code.
 
 Deploys are driven by a **GitHub webhook** on this repo pointed at
-`https://agentty.org/_deploy-hook`, handled by the `agentty-deploy-hook`
+`https://xibe.ai/_deploy-hook`, handled by the `xibe-deploy-hook`
 service on the web host: it pulls this directory, rebuilds, and reloads nginx.
 A systemd timer re-runs the same deploy every 30 minutes as a backstop, so the
 site also picks up anything it fetches live from GitHub (release version,
@@ -76,11 +76,11 @@ are the slugified heading text (lowercase, non-word → `-`).
 
 Files in `static/` are served as-is at the site root, not rendered:
 
-- `static/paste.html` → <https://agentty.org/paste>: the images-as-text page
+- `static/paste.html` → <https://xibe.ai/paste>: the images-as-text page
   from [Clipboard & Images](/docs/clipboard). It must be byte-identical to
-  `agentty paste page` (the page encodes, agentty decodes); the
+  `xibe paste page` (the page encodes, xibe decodes); the
   `paste_page_sync` test (`ctest -L static`) fails when they drift. Regenerate
-  with `agentty paste page > docs/website/static/paste.html`.
+  with `xibe paste page > docs/website/static/paste.html`.
 
 The site's deploy copies `static/*` into its `public/`, so a file here is live
 after the next deploy.

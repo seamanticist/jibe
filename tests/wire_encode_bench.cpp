@@ -10,11 +10,11 @@
 // one of them is attributable.
 
 #include "agtest_cap.hpp"
-#include <agentty/io/persistence.hpp>
-#include <agentty/io/thread_log.hpp>
-#include <agentty/provider/anthropic/transport.hpp>
-#include <agentty/provider/wire_supersede.hpp>
-#include <agentty/runtime/app/cmd_factory.hpp>
+#include <xibe/io/persistence.hpp>
+#include <xibe/io/thread_log.hpp>
+#include <xibe/provider/anthropic/transport.hpp>
+#include <xibe/provider/wire_supersede.hpp>
+#include <xibe/runtime/app/cmd_factory.hpp>
 
 #include <algorithm>
 #include <chrono>
@@ -26,7 +26,7 @@
 #include <vector>
 
 namespace fs = std::filesystem;
-using namespace agentty;
+using namespace xibe;
 using clk = std::chrono::steady_clock;
 
 namespace {
@@ -51,7 +51,7 @@ int main(int argc, char** argv) {
     std::optional<Thread> loaded;
     if (src.extension() == ".jsonl") {
         if (auto log = ThreadLog::open_path(src)) loaded = log->load_thread(agtest::cap());
-    } else if (auto t = persistence::load_thread_file(::agentty::IoAccess::grant(), src)) {
+    } else if (auto t = persistence::load_thread_file(::xibe::IoAccess::grant(), src)) {
         loaded = std::move(*t);
     }
     if (!loaded || loaded->messages.empty()) {

@@ -9,7 +9,7 @@
 // top, leaving the old copy stranded one screen up.
 //
 // This test drives maya's REAL inline compose (the same compose_inline_
-// frame the runtime calls) over agentty's real Element tree:
+// frame the runtime calls) over xibe's real Element tree:
 //
 //   frame A: live tail holds the settled write (full body), overflowing.
 //            Render it Synced. Some rows commit to native scrollback.
@@ -38,32 +38,32 @@
 #include <maya/render/serialize.hpp>
 #include <maya/style/theme.hpp>
 #include <maya/terminal/writer.hpp>
-#include <maya/widget/agentty/app_layout.hpp>
+#include <maya/widget/xibe/app_layout.hpp>
 
 #include "agtest.hpp"
 
-#include "agentty/runtime/app/deps.hpp"
-#include "agentty/runtime/app/update/internal.hpp"
-#include "agentty/runtime/app/update.hpp"
-#include "agentty/runtime/model.hpp"
-#include "agentty/runtime/msg.hpp"
-#include "agentty/runtime/panel/common.hpp"
-#include "agentty/runtime/view/changes_strip.hpp"
-#include "agentty/runtime/view/composer.hpp"
-#include "agentty/runtime/view/panels.hpp"
-#include "agentty/runtime/view/status_bar/status_bar.hpp"
-#include "agentty/runtime/view/thread/conversation.hpp"
-#include "agentty/runtime/view/thread/thread.hpp"
-#include "agentty/runtime/view/view.hpp"
+#include "xibe/runtime/app/deps.hpp"
+#include "xibe/runtime/app/update/internal.hpp"
+#include "xibe/runtime/app/update.hpp"
+#include "xibe/runtime/model.hpp"
+#include "xibe/runtime/msg.hpp"
+#include "xibe/runtime/panel/common.hpp"
+#include "xibe/runtime/view/changes_strip.hpp"
+#include "xibe/runtime/view/composer.hpp"
+#include "xibe/runtime/view/panels.hpp"
+#include "xibe/runtime/view/status_bar/status_bar.hpp"
+#include "xibe/runtime/view/thread/conversation.hpp"
+#include "xibe/runtime/view/thread/thread.hpp"
+#include "xibe/runtime/view/view.hpp"
 
-namespace pn = agentty::ui::panel;
+namespace pn = xibe::ui::panel;
 
-using agentty::Model;
-using agentty::Message;
-using agentty::Role;
-using agentty::ToolCallId;
-using agentty::ToolName;
-using agentty::ToolUse;
+using xibe::Model;
+using xibe::Message;
+using xibe::Role;
+using xibe::ToolCallId;
+using xibe::ToolName;
+using xibe::ToolUse;
 using std::chrono::steady_clock;
 using std::chrono::milliseconds;
 
@@ -81,10 +81,10 @@ static std::string drain(int rfd) { return wire_pipe::drain(rfd); }
 // Build the conversation Element tree for the current model state.
 static maya::Element build_root(const Model& m) {
     return maya::AppLayout{{
-        .thread        = agentty::ui::thread_config(m),
-        .changes_strip = agentty::ui::changes_strip_config(m),
-        .composer      = agentty::ui::composer_config(m),
-        .status_bar    = agentty::ui::status_bar_config(m),
+        .thread        = xibe::ui::thread_config(m),
+        .changes_strip = xibe::ui::changes_strip_config(m),
+        .composer      = xibe::ui::composer_config(m),
+        .status_bar    = xibe::ui::status_bar_config(m),
         .overlay       = std::nullopt,
     }}.build();
 }
@@ -154,14 +154,14 @@ TEST_CASE("growing live run no committed rewrite") {
     constexpr int kTermH = 30;
 
     Model m;
-    m.d.current.id = agentty::ThreadId{"wiregrow"};
+    m.d.current.id = xibe::ThreadId{"wiregrow"};
     Message u; u.role = Role::User; u.text = "investigate the renderer";
     m.d.current.messages.push_back(std::move(u));
     // The whole prior turn freezes at submit (SessionStart analog); the
     // live tail is ONLY the in-flight assistant run below.
-    agentty::app::detail::clear_frozen(m);
-    agentty::app::detail::freeze_through(m, 1);
-    m.s.phase = agentty::phase::Streaming{agentty::phase::Active{}};
+    xibe::app::detail::clear_frozen(m);
+    xibe::app::detail::freeze_through(m, 1);
+    m.s.phase = xibe::phase::Streaming{xibe::phase::Active{}};
 
     // The in-flight assistant run: one Message (sub-turn) per tool card,
     // appended one at a time. Each sub-turn settles its tool before the
@@ -288,7 +288,7 @@ TEST_CASE("growing live run no committed rewrite") {
 }
 
 // A grep card whose output references `path` at the given line numbers,
-// in agentty's grep markdown shape (collect_grep_hits parses
+// in xibe's grep markdown shape (collect_grep_hits parses
 // `## Matches in <path>` headers + `### L<n>` anchors).
 static ToolUse settled_grep(const std::string& tag, const std::string& path,
                             const std::vector<int>& lines) {
@@ -321,7 +321,7 @@ TEST_CASE("grep read highlight no stale blit") {
     const std::string path = "third_party/maya/src/render/serialize.cpp";
 
     Model m;
-    m.d.current.id = agentty::ThreadId{"wirehl"};
+    m.d.current.id = xibe::ThreadId{"wirehl"};
     Message u; u.role = Role::User; u.text = "find and read the diff path";
     m.d.current.messages.push_back(std::move(u));
     // Lead-in frozen turns push the live read card's top above the
@@ -335,9 +335,9 @@ TEST_CASE("grep read highlight no stale blit") {
         la.tool_calls.push_back(settled_write("lead" + std::to_string(e), 6));
         m.d.current.messages.push_back(std::move(la));
     }
-    agentty::app::detail::clear_frozen(m);
-    agentty::app::detail::freeze_through(m, m.d.current.messages.size());
-    m.s.phase = agentty::phase::Streaming{agentty::phase::Active{}};
+    xibe::app::detail::clear_frozen(m);
+    xibe::app::detail::freeze_through(m, m.d.current.messages.size());
+    m.s.phase = xibe::phase::Streaming{xibe::phase::Active{}};
 
     StylePool pool;
     auto [writer, rfd] = make_pipe_writer();
@@ -488,11 +488,11 @@ TEST_CASE("write freeze no rewrite") {
     constexpr int kTermH = 30;
 
     Model m;
-    m.d.current.id = agentty::ThreadId{"wire"};
+    m.d.current.id = xibe::ThreadId{"wire"};
     Message u; u.role = Role::User; u.text = "write a big file";
     m.d.current.messages.push_back(std::move(u));
-    agentty::app::detail::clear_frozen(m);
-    agentty::app::detail::freeze_through(m, 1);
+    xibe::app::detail::clear_frozen(m);
+    xibe::app::detail::freeze_through(m, 1);
 
     // The settled write as the active turn's only sub-turn. Stream is
     // idle (finalize_turn path): m.s NOT active, so it lingers live until
@@ -528,7 +528,7 @@ TEST_CASE("write freeze no rewrite") {
           "(else there's no committed scrollback to corrupt)");
 
     // ── freeze: the write graduates into the frozen prefix (idle path).
-    agentty::app::detail::freeze_through(m, m.d.current.messages.size());
+    xibe::app::detail::freeze_through(m, m.d.current.messages.size());
 
     // ── frame B: render the FROZEN tree against the SAME state. Verify
     //    the shadow first (mirrors the runtime's Synced arm), then render.
@@ -606,11 +606,11 @@ TEST_CASE("write midrun active freeze no rewrite") {
     constexpr int kTermH = 30;
 
     Model m;
-    m.d.current.id = agentty::ThreadId{"wiremid"};
+    m.d.current.id = xibe::ThreadId{"wiremid"};
     Message u; u.role = Role::User; u.text = "write a big file then continue";
     m.d.current.messages.push_back(std::move(u));
-    agentty::app::detail::clear_frozen(m);
-    agentty::app::detail::freeze_through(m, 1);
+    xibe::app::detail::clear_frozen(m);
+    xibe::app::detail::freeze_through(m, 1);
 
     // Settled write sub-turn + an ACTIVE streaming placeholder behind it
     // (the continuation the reducer pushes post-tool). Stream is active.
@@ -619,7 +619,7 @@ TEST_CASE("write midrun active freeze no rewrite") {
     m.d.current.messages.push_back(std::move(a));
     Message ph; ph.role = Role::Assistant; ph.streaming_text = "continuing";
     m.d.current.messages.push_back(std::move(ph));
-    m.s.phase = agentty::phase::Streaming{agentty::phase::Active{}};
+    m.s.phase = xibe::phase::Streaming{xibe::phase::Active{}};
 
     StylePool pool;
     auto [writer, rfd] = make_pipe_writer();
@@ -651,8 +651,8 @@ TEST_CASE("write midrun active freeze no rewrite") {
         back.text = std::move(back.streaming_text);
         back.streaming_text.clear();
     }
-    m.s.phase = agentty::phase::Idle{};
-    agentty::app::detail::freeze_through(m, m.d.current.messages.size());
+    m.s.phase = xibe::phase::Idle{};
+    xibe::app::detail::freeze_through(m, m.d.current.messages.size());
 
     // frame B: frozen prefix + live placeholder, against the same state.
     Canvas cb = paint(build_root(m), kWidth, pool);
@@ -721,11 +721,11 @@ TEST_CASE("write streaming settle freeze") {
     constexpr int kTermH = 30;
 
     Model m;
-    m.d.current.id = agentty::ThreadId{"wirelife"};
+    m.d.current.id = xibe::ThreadId{"wirelife"};
     Message u; u.role = Role::User; u.text = "write a big file";
     m.d.current.messages.push_back(std::move(u));
-    agentty::app::detail::clear_frozen(m);
-    agentty::app::detail::freeze_through(m, 1);
+    xibe::app::detail::clear_frozen(m);
+    xibe::app::detail::freeze_through(m, 1);
 
     // Lead-in frozen turns so the write card's top is pushed above the
     // viewport top BEFORE it settles (so it genuinely commits rows).
@@ -739,8 +739,8 @@ TEST_CASE("write streaming settle freeze") {
         la.tool_calls.push_back(settled_write("lead" + std::to_string(e), 4));
         m.d.current.messages.push_back(std::move(la));
     }
-    agentty::app::detail::freeze_through(m, m.d.current.messages.size());
-    m.s.phase = agentty::phase::Streaming{agentty::phase::Active{}};
+    xibe::app::detail::freeze_through(m, m.d.current.messages.size());
+    m.s.phase = xibe::phase::Streaming{xibe::phase::Active{}};
 
     std::string content;
     for (int i = 0; i < 120; ++i)
@@ -805,7 +805,7 @@ TEST_CASE("write streaming settle freeze") {
     // ── frame B: write SETTLES (Done) -> full body expansion in live tail.
     auto prev_a = rows_of(ca);
     const int rows_a = s.rows();
-    agentty::app::detail::with_live_tool(
+    xibe::app::detail::with_live_tool(
         m, ToolCallId{"wlife"}, [&](ToolUse& t) {
             auto now = steady_clock::now();
             t.status = ToolUse::Done{now - milliseconds{5}, now, "Created /tmp/life.md"};
@@ -840,8 +840,8 @@ TEST_CASE("write streaming settle freeze") {
         back.text = std::move(back.streaming_text);
         back.streaming_text.clear();
     }
-    m.s.phase = agentty::phase::Idle{};
-    agentty::app::detail::freeze_through(m, m.d.current.messages.size());
+    m.s.phase = xibe::phase::Idle{};
+    xibe::app::detail::freeze_through(m, m.d.current.messages.size());
     Canvas cc = paint(build_root(m), kWidth, pool);
     {
         auto wit = s.verify();
@@ -880,11 +880,11 @@ TEST_CASE("write idle finalize freeze") {
     constexpr int kTermH = 30;
 
     Model m;
-    m.d.current.id = agentty::ThreadId{"wireidle"};
+    m.d.current.id = xibe::ThreadId{"wireidle"};
     Message u; u.role = Role::User; u.text = "write a big file";
     m.d.current.messages.push_back(std::move(u));
-    agentty::app::detail::clear_frozen(m);
-    agentty::app::detail::freeze_through(m, 1);
+    xibe::app::detail::clear_frozen(m);
+    xibe::app::detail::freeze_through(m, 1);
 
     // The settled write as the active turn's only sub-turn, stream ACTIVE
     // (the moment right after the tool returns Done, before StreamFinished
@@ -892,7 +892,7 @@ TEST_CASE("write idle finalize freeze") {
     Message a; a.role = Role::Assistant;
     a.tool_calls.push_back(settled_write("idle", 120));
     m.d.current.messages.push_back(std::move(a));
-    m.s.phase = agentty::phase::Streaming{agentty::phase::Active{}};
+    m.s.phase = xibe::phase::Streaming{xibe::phase::Active{}};
 
     StylePool pool;
     auto [writer, rfd] = make_pipe_writer();
@@ -929,8 +929,8 @@ TEST_CASE("write idle finalize freeze") {
     auto prev_a = rows_of(ca);
 
     // StreamFinished: phase -> Idle, then freeze the whole run. Same step.
-    m.s.phase = agentty::phase::Idle{};
-    agentty::app::detail::freeze_through(m, m.d.current.messages.size());
+    m.s.phase = xibe::phase::Idle{};
+    xibe::app::detail::freeze_through(m, m.d.current.messages.size());
 
     // frame B: frozen prefix + empty live tail.
     Canvas cb = paint(build_root(m), kWidth, pool);
@@ -992,11 +992,11 @@ TEST_CASE("text turn finish shrink") {
     constexpr int kTermH = 24;
 
     Model m;
-    m.d.current.id = agentty::ThreadId{"wiretext"};
+    m.d.current.id = xibe::ThreadId{"wiretext"};
     Message u; u.role = Role::User; u.text = "explain at length";
     m.d.current.messages.push_back(std::move(u));
-    agentty::app::detail::clear_frozen(m);
-    agentty::app::detail::freeze_through(m, 1);
+    xibe::app::detail::clear_frozen(m);
+    xibe::app::detail::freeze_through(m, 1);
 
     // A long prose reply that ends with a trailing block whose live
     // (render_tail) vs settled (committed-block) layout can differ:
@@ -1020,7 +1020,7 @@ TEST_CASE("text turn finish shrink") {
         Message a; a.role = Role::Assistant;
         a.streaming_text = body;
         m.d.current.messages.push_back(std::move(a));
-        m.s.phase = agentty::phase::Streaming{agentty::phase::Active{}};
+        m.s.phase = xibe::phase::Streaming{xibe::phase::Active{}};
     }
     // The turn view's cached_markdown_for enables maya reveal_fx (a wall-
     // clock typewriter) on the live widget, so the FIRST build only reveals
@@ -1077,8 +1077,8 @@ TEST_CASE("text turn finish shrink") {
         cache.streaming->set_content(last.text);
         cache.streaming->finish();
     }
-    m.s.phase = agentty::phase::Idle{};
-    agentty::app::detail::freeze_through(m, m.d.current.messages.size());
+    m.s.phase = xibe::phase::Idle{};
+    xibe::app::detail::freeze_through(m, m.d.current.messages.size());
 
     // frame B: frozen prefix + empty live tail.
     Canvas cb = paint(build_root(m), kWidth, pool);
@@ -1151,11 +1151,11 @@ TEST_CASE("overflowed shrink stays synced") {
     constexpr int kTermH = 24;
 
     Model m;
-    m.d.current.id = agentty::ThreadId{"wireshrink"};
+    m.d.current.id = xibe::ThreadId{"wireshrink"};
     Message u; u.role = Role::User; u.text = "go";
     m.d.current.messages.push_back(std::move(u));
-    agentty::app::detail::clear_frozen(m);
-    agentty::app::detail::freeze_through(m, 1);
+    xibe::app::detail::clear_frozen(m);
+    xibe::app::detail::freeze_through(m, 1);
 
     StylePool pool;
     auto [writer, rfd] = make_pipe_writer();
@@ -1344,7 +1344,7 @@ TEST_CASE("midrun trim output heavy no rewrite") {
     constexpr int kTermH = 30;
 
     Model m;
-    m.d.current.id = agentty::ThreadId{"wiretrim"};
+    m.d.current.id = xibe::ThreadId{"wiretrim"};
     // Many COMPLETE turns (user + noisy bash), each frozen at its settle
     // boundary, then an active streaming tail. Each bash card has a HUGE
     // output that elides to ~4 rows. Pre-fix the row estimate over-counted
@@ -1359,11 +1359,11 @@ TEST_CASE("midrun trim output heavy no rewrite") {
             settled_bash("t" + std::to_string(e), 120));
         m.d.current.messages.push_back(std::move(a));
     }
-    agentty::app::detail::clear_frozen(m);
-    agentty::app::detail::freeze_through(m, m.d.current.messages.size());
+    xibe::app::detail::clear_frozen(m);
+    xibe::app::detail::freeze_through(m, m.d.current.messages.size());
     Message ph; ph.role = Role::Assistant; ph.streaming_text = "continuing";
     m.d.current.messages.push_back(std::move(ph));
-    m.s.phase = agentty::phase::Streaming{agentty::phase::Active{}};
+    m.s.phase = xibe::phase::Streaming{xibe::phase::Active{}};
 
     StylePool pool;
     auto [writer, rfd] = make_pipe_writer();
@@ -1395,7 +1395,7 @@ TEST_CASE("midrun trim output heavy no rewrite") {
     //    so maya would commit the NEW prefix over PHYSICAL old rows and
     //    strand a duplicate) — the host must commit the dropped rows
     //    against the still-valid old frame BEFORE the next render.
-    auto cmd = agentty::app::detail::trim_frozen_if_oversized(m);
+    auto cmd = xibe::app::detail::trim_frozen_if_oversized(m);
     const auto* commit = std::get_if<maya::CommitScrollback>(&cmd.inner);
     CHECK(commit != nullptr,
           "trim must return commit_scrollback(N) for the top-deletion; "
@@ -1488,7 +1488,7 @@ TEST_CASE("midrun trim full body writes no rewrite") {
     constexpr int kTermH = 30;
 
     Model m;
-    m.d.current.id = agentty::ThreadId{"wirefull"};
+    m.d.current.id = xibe::ThreadId{"wirefull"};
     // Separate turns (user + full-body write each), so the frozen prefix
     // is MANY entries the trim can actually drop — the real screenshot
     // shape (repeated "write a file" turns), not one merged mega-run.
@@ -1505,10 +1505,10 @@ TEST_CASE("midrun trim full body writes no rewrite") {
     }
     Message ph; ph.role = Role::Assistant; ph.streaming_text = "continuing";
     m.d.current.messages.push_back(std::move(ph));
-    m.s.phase = agentty::phase::Streaming{agentty::phase::Active{}};
+    m.s.phase = xibe::phase::Streaming{xibe::phase::Active{}};
 
-    agentty::app::detail::clear_frozen(m);
-    agentty::app::detail::freeze_through(m, m.d.current.messages.size() - 1);
+    xibe::app::detail::clear_frozen(m);
+    xibe::app::detail::freeze_through(m, m.d.current.messages.size() - 1);
 
     StylePool pool;
     auto [writer, rfd] = make_pipe_writer();
@@ -1531,7 +1531,7 @@ TEST_CASE("midrun trim full body writes no rewrite") {
     CHECK(committed_a > 0,
           "full-body trim setup: prefix must overflow the viewport");
 
-    auto cmd = agentty::app::detail::trim_frozen_if_oversized(m);
+    auto cmd = xibe::app::detail::trim_frozen_if_oversized(m);
     const auto* commit = std::get_if<maya::CommitScrollback>(&cmd.inner);
     CHECK(commit != nullptr,
           "full-body trim must return commit_scrollback(N) for the "
@@ -1609,11 +1609,11 @@ TEST_CASE("midrun trim full body writes no rewrite") {
 // an earlier frame is ever rewritten, AND the frame stays Synced (a
 // recovery demote would itself scroll).
 static maya::Element view_root(const Model& m) {
-    return agentty::ui::view(m);
+    return xibe::ui::view(m);
 }
 
 TEST_CASE("model picker open close no scrollback growth") {
-    using namespace agentty;
+    using namespace xibe;
     constexpr int kWidth = 100;
     // SHORT viewport so welcome+overlay overflows — the production trigger.
     constexpr int kTermH = 20;
@@ -1621,10 +1621,10 @@ TEST_CASE("model picker open close no scrollback growth") {
     // deps stub: ModelsSelect persists settings via deps().
     app::install_deps(app::Deps{
         .stream        = [](const maya::unlocked&, provider::Request, provider::EventSink) {},
-        .save_thread   = [](const agentty::Thread&) {},
-        .delete_thread = [](const agentty::ThreadId&) {},
-        .load_threads  = [] { return std::vector<agentty::Thread>{}; },
-        .load_thread   = [](const ThreadId&) { return std::optional<agentty::Thread>{}; },
+        .save_thread   = [](const xibe::Thread&) {},
+        .delete_thread = [](const xibe::ThreadId&) {},
+        .load_threads  = [] { return std::vector<xibe::Thread>{}; },
+        .load_thread   = [](const ThreadId&) { return std::optional<xibe::Thread>{}; },
         .load_settings = [] { return store::Settings{}; },
         .save_settings = [](const store::Settings&) {},
         .new_thread_id = [] { return ThreadId{"stub"}; },
@@ -1775,7 +1775,7 @@ TEST_CASE("model picker open close no scrollback growth") {
             render_state(m);
             std::this_thread::sleep_for(std::chrono::milliseconds{8});
         }
-        auto [m2, cmd] = ::agentty::app::detail::step(::agentty::app::detail::models_update, std::move(m), msg::ModelsMsg{ModelsSelect{}});  // close
+        auto [m2, cmd] = ::xibe::app::detail::step(::xibe::app::detail::models_update, std::move(m), msg::ModelsMsg{ModelsSelect{}});  // close
         m = std::move(m2);
         (void)cmd;
         for (int f = 0; f < 5; ++f) {

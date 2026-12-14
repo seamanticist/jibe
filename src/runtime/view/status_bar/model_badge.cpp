@@ -1,17 +1,17 @@
-#include "agentty/runtime/view/status_bar/model_badge.hpp"
+#include "xibe/runtime/view/status_bar/model_badge.hpp"
 
-#include <maya/widget/agentty/model_chip.hpp>
+#include <maya/widget/xibe/model_chip.hpp>
 
 #include <string>
 
-#include "agentty/provider/auth_state.hpp"
-#include "agentty/domain/model_name.hpp"
-#include "agentty/provider/registry.hpp"
-#include "agentty/provider/selection.hpp"
-#include "agentty/runtime/view/palette.hpp"   // fg_dim / muted palette
-#include "agentty/runtime/view/look.hpp"
+#include "xibe/provider/auth_state.hpp"
+#include "xibe/domain/model_name.hpp"
+#include "xibe/provider/registry.hpp"
+#include "xibe/provider/selection.hpp"
+#include "xibe/runtime/view/palette.hpp"   // fg_dim / muted palette
+#include "xibe/runtime/view/look.hpp"
 
-namespace agentty::ui {
+namespace xibe::ui {
 
 maya::Element model_badge_config(const Model& m, std::string trailing) {
     using Chip = maya::ModelChip;
@@ -80,7 +80,7 @@ maya::Element model_badge_config(const Model& m, std::string trailing) {
     //
     // inverse_text was the obvious slot and the wrong one — under native it
     // is Default, the same colour as ordinary text, so the chip painted
-    // normal foreground on a bright band (agentty #45).
+    // normal foreground on a bright band (xibe #45).
     const auto& active_sel = m.d.selection;
     std::string prov = provider::provider_display_name(active_sel);
     // Multi-account providers only: say WHICH identity is serving. With one
@@ -180,8 +180,8 @@ maya::Element model_badge_config(const Model& m, std::string trailing) {
 
     // Update chip: when a newer release is known (background check), a
     // compact "⬆ vX.Y.Z" rides beside the model badge — bright enough to
-    // notice, quiet enough to ignore. The palette's "Update agentty" (and
-    // `agentty update`) are the actions; this chip is only the signal.
+    // notice, quiet enough to ignore. The palette's "Update xibe" (and
+    // `xibe update`) are the actions; this chip is only the signal.
     //
     // After an update lands the chip does NOT vanish — it becomes
     // "↺ v<new>", and stays until the process actually restarts. The
@@ -204,4 +204,4 @@ maya::Element model_badge_config(const Model& m, std::string trailing) {
     return Chip{std::move(chip)}.build();
 }
 
-} // namespace agentty::ui
+} // namespace xibe::ui

@@ -9,8 +9,8 @@
 // the typed state machine is what guarantees we never read OAuthCode
 // fields from an ApiKeyInput modal, etc.
 
-#include "agentty/runtime/app/update/internal.hpp"
-#include "agentty/runtime/app/update.hpp"   // app::update (LoginBack re-entry)
+#include "xibe/runtime/app/update/internal.hpp"
+#include "xibe/runtime/app/update.hpp"   // app::update (LoginBack re-entry)
 
 #include <chrono>
 #include <utility>
@@ -18,26 +18,26 @@
 
 #include <maya/core/overload.hpp>
 
-#include "agentty/auth/auth.hpp"
-#include "agentty/auth/accounts.hpp"
-#include "agentty/io/clipboard.hpp"
-#include "agentty/provider/chatgpt/codex_oauth.hpp"
-#include "agentty/provider/registry.hpp"
-#include "agentty/provider/selection.hpp"
-#include "agentty/provider/credentials.hpp"
-#include "agentty/provider/auth_state.hpp"
-#include "agentty/provider/openai/transport.hpp"
-#include "agentty/auth/vault.hpp"
-#include "agentty/runtime/app/cmd_factory.hpp"
-#include "agentty/util/logx.hpp"
-#include "agentty/runtime/app/deps.hpp"
-#include "agentty/runtime/view/helpers.hpp"
-#include "agentty/tool/subagent.hpp"
+#include "xibe/auth/auth.hpp"
+#include "xibe/auth/accounts.hpp"
+#include "xibe/io/clipboard.hpp"
+#include "xibe/provider/chatgpt/codex_oauth.hpp"
+#include "xibe/provider/registry.hpp"
+#include "xibe/provider/selection.hpp"
+#include "xibe/provider/credentials.hpp"
+#include "xibe/provider/auth_state.hpp"
+#include "xibe/provider/openai/transport.hpp"
+#include "xibe/auth/vault.hpp"
+#include "xibe/runtime/app/cmd_factory.hpp"
+#include "xibe/util/logx.hpp"
+#include "xibe/runtime/app/deps.hpp"
+#include "xibe/runtime/view/helpers.hpp"
+#include "xibe/tool/subagent.hpp"
 
-namespace agentty::app::detail {
+namespace xibe::app::detail {
 
 using maya::overload;
-namespace login = agentty::ui::login;
+namespace login = xibe::ui::login;
 
 namespace {
 
@@ -283,7 +283,7 @@ Cmd host_probed(Model& m, HostProbed r) {
         // Name the place instead. The provider picker is where this host's
         // row lives, so it is where someone who wants to change something
         // about the host will already be.
-        ctx = " \xc2\xb7 ctx not checked \xe2\x80\x94 set AGENTTY_PROBE_HOSTS="
+        ctx = " \xc2\xb7 ctx not checked \xe2\x80\x94 set XIBE_PROBE_HOSTS="
             + provider::parse_selection(spec).openai_endpoint.host;
     } else {
         // Nothing advertised and nothing to probe: the catalog default is
@@ -1514,4 +1514,4 @@ Cmd login_update(Model& m, msg::LoginMsg lm) {
     }, lm);
 }
 
-} // namespace agentty::app::detail
+} // namespace xibe::app::detail

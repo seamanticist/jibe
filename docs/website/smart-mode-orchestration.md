@@ -31,12 +31,12 @@ Each orchestrated turn shows its routing decision as a card in the transcript, j
 The actual delegations appear below the card as ordinary `task` [tool cards](/docs/tools), so you can watch each worker run and read its report. The card is display-only: it is never sent to the model and never saved to the thread.
 
 :::tip
-Read the 🧠 card and the `task` cards together: *what* agentty decided, then *how* it ran. Each turn's header also names the model that actually served it.
+Read the 🧠 card and the `task` cards together: *what* xibe decided, then *how* it ran. Each turn's header also names the model that actually served it.
 :::
 
 ## How it works
 
-This is the **orchestrator-workers** pattern. It is *not* a planner that writes a fixed list of steps. The lead stays in agentty's normal agent loop and delegates with the `task` tool it already has, deciding as it goes what to keep and what to hand off.
+This is the **orchestrator-workers** pattern. It is *not* a planner that writes a fixed list of steps. The lead stays in xibe's normal agent loop and delegates with the `task` tool it already has, deciding as it goes what to keep and what to hand off.
 
 ```
         You ── prompt ──▶  Strategic (the lead: thinks, decides, delegates)
@@ -64,11 +64,11 @@ Each `task` worker's model comes from its role:
 | `tester` | Implementation | mid model |
 | `general` | Implementation | mid model |
 
-Search and reading stay cheap, edits match the lead's quality, and reviews get your best model. With subagent routing turned off (`AGENTTY_SMART_NO_SUBAGENTS=1`), agentty uses its normal tier auto-router instead (read-only roles go to the cheapest capable model).
+Search and reading stay cheap, edits match the lead's quality, and reviews get your best model. With subagent routing turned off (`XIBE_SMART_NO_SUBAGENTS=1`), xibe uses its normal tier auto-router instead (read-only roles go to the cheapest capable model).
 
 ## The delegation directive
 
-When orchestration is on, agentty adds a `<smart-mode>` instruction to the main turn's system prompt. It sets these rules for the lead:
+When orchestration is on, xibe adds a `<smart-mode>` instruction to the main turn's system prompt. It sets these rules for the lead:
 
 - **Context is the expensive resource.** Spend a cheaper worker's context on broad mechanical work; keep the lead's for decisions and combining results.
 - **Delegate only when it pays.** Don't start a worker for one quick tool call. Delegate breadth and depth.

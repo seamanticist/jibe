@@ -1,4 +1,4 @@
-// Compile-time laws over the prefill blocks (include/agentty/prefill/blocks).
+// Compile-time laws over the prefill blocks (include/xibe/prefill/blocks).
 // The blocks are hand-edited prose; these catch an edit that breaks the
 // frame compose() relies on, or names a tool wrongly, at build time.
 //
@@ -6,12 +6,12 @@
 // MSVC stop constant evaluation at 2^20 steps (GCC at 2^25), and the release
 // build is clang. A law over all blocks at once does not fit.
 
-#include "agentty/domain/prefill_config.hpp"
-#include "agentty/domain/static_assert_msg.hpp"
-#include "agentty/prefill/blocks/identity.hpp"
-#include "agentty/prefill/blocks/no_tools.hpp"
-#include "agentty/prefill/sections.hpp"
-#include "agentty/prefill/tool_mentions.hpp"
+#include "xibe/domain/prefill_config.hpp"
+#include "xibe/domain/static_assert_msg.hpp"
+#include "xibe/prefill/blocks/identity.hpp"
+#include "xibe/prefill/blocks/no_tools.hpp"
+#include "xibe/prefill/sections.hpp"
+#include "xibe/prefill/tool_mentions.hpp"
 
 #include <array>
 #include <cstddef>
@@ -21,7 +21,7 @@
 #include <string_view>
 #include <vector>
 
-namespace agentty::prefill {
+namespace xibe::prefill {
 namespace {
 
 namespace mn = mentions;
@@ -68,23 +68,23 @@ constexpr std::string fault_of(Section s) {
     if (auto f = mn::fault(*marked_block(s)); !f.empty()) return std::string{tag_name(s)} + ": " + f;
     return {};
 }
-#define AGENTTY_BLOCK_PARSES(S) AGENTTY_STATIC_ASSERT_MSG(fault_of(S).empty(), fault_of(S))
-AGENTTY_BLOCK_PARSES(Section::FileEditing);
-AGENTTY_BLOCK_PARSES(Section::Shell);
-AGENTTY_BLOCK_PARSES(Section::OutputFormatting);
-AGENTTY_BLOCK_PARSES(Section::ToolBatching);
-AGENTTY_BLOCK_PARSES(Section::SearchStrategy);
-AGENTTY_BLOCK_PARSES(Section::ContextEconomy);
-AGENTTY_BLOCK_PARSES(Section::BigCodebases);
-AGENTTY_BLOCK_PARSES(Section::InHouseLanguages);
-AGENTTY_BLOCK_PARSES(Section::ConversationMemory);
-AGENTTY_BLOCK_PARSES(Section::ToolRules);
-AGENTTY_BLOCK_PARSES(Section::DoingWork);
-AGENTTY_BLOCK_PARSES(Section::OutputRules);
-AGENTTY_BLOCK_PARSES(Section::MemoryTools);
-#undef AGENTTY_BLOCK_PARSES
-AGENTTY_STATIC_ASSERT_MSG(mn::fault(blocks::kAgenttyIdentity).empty(), mn::fault(blocks::kAgenttyIdentity));
-AGENTTY_STATIC_ASSERT_MSG(mn::fault(blocks::kCompactIdentity).empty(), mn::fault(blocks::kCompactIdentity));
+#define XIBE_BLOCK_PARSES(S) XIBE_STATIC_ASSERT_MSG(fault_of(S).empty(), fault_of(S))
+XIBE_BLOCK_PARSES(Section::FileEditing);
+XIBE_BLOCK_PARSES(Section::Shell);
+XIBE_BLOCK_PARSES(Section::OutputFormatting);
+XIBE_BLOCK_PARSES(Section::ToolBatching);
+XIBE_BLOCK_PARSES(Section::SearchStrategy);
+XIBE_BLOCK_PARSES(Section::ContextEconomy);
+XIBE_BLOCK_PARSES(Section::BigCodebases);
+XIBE_BLOCK_PARSES(Section::InHouseLanguages);
+XIBE_BLOCK_PARSES(Section::ConversationMemory);
+XIBE_BLOCK_PARSES(Section::ToolRules);
+XIBE_BLOCK_PARSES(Section::DoingWork);
+XIBE_BLOCK_PARSES(Section::OutputRules);
+XIBE_BLOCK_PARSES(Section::MemoryTools);
+#undef XIBE_BLOCK_PARSES
+XIBE_STATIC_ASSERT_MSG(mn::fault(blocks::kXibeIdentity).empty(), mn::fault(blocks::kXibeIdentity));
+XIBE_STATIC_ASSERT_MSG(mn::fault(blocks::kCompactIdentity).empty(), mn::fault(blocks::kCompactIdentity));
 
 // ── 2. Per-section laws ──
 
@@ -200,7 +200,7 @@ static_assert(source_law(Section::MemoryTools));
 constexpr std::size_t slices(Section s) {
     return ((std::size_t{1} << guarded(mn::parse_checked(*marked_block(s))).size()) + kSlice - 1) / kSlice;
 }
-#define AGENTTY_SECTION_LAW(S)                                              \
+#define XIBE_SECTION_LAW(S)                                              \
     static_assert(section_law(S, 0)); static_assert(section_law(S, 1));    \
     static_assert(section_law(S, 2)); static_assert(section_law(S, 3));    \
     static_assert(section_law(S, 4)); static_assert(section_law(S, 5));    \
@@ -210,20 +210,20 @@ constexpr std::size_t slices(Section s) {
     static_assert(section_law(S, 12)); static_assert(section_law(S, 13));  \
     static_assert(section_law(S, 14)); static_assert(section_law(S, 15));  \
     static_assert(slices(S) <= 16)
-AGENTTY_SECTION_LAW(Section::FileEditing);
-AGENTTY_SECTION_LAW(Section::Shell);
-AGENTTY_SECTION_LAW(Section::OutputFormatting);
-AGENTTY_SECTION_LAW(Section::ToolBatching);
-AGENTTY_SECTION_LAW(Section::SearchStrategy);
-AGENTTY_SECTION_LAW(Section::ContextEconomy);
-AGENTTY_SECTION_LAW(Section::BigCodebases);
-AGENTTY_SECTION_LAW(Section::InHouseLanguages);
-AGENTTY_SECTION_LAW(Section::ConversationMemory);
-AGENTTY_SECTION_LAW(Section::ToolRules);
-AGENTTY_SECTION_LAW(Section::DoingWork);
-AGENTTY_SECTION_LAW(Section::OutputRules);
-AGENTTY_SECTION_LAW(Section::MemoryTools);
-#undef AGENTTY_SECTION_LAW
+XIBE_SECTION_LAW(Section::FileEditing);
+XIBE_SECTION_LAW(Section::Shell);
+XIBE_SECTION_LAW(Section::OutputFormatting);
+XIBE_SECTION_LAW(Section::ToolBatching);
+XIBE_SECTION_LAW(Section::SearchStrategy);
+XIBE_SECTION_LAW(Section::ContextEconomy);
+XIBE_SECTION_LAW(Section::BigCodebases);
+XIBE_SECTION_LAW(Section::InHouseLanguages);
+XIBE_SECTION_LAW(Section::ConversationMemory);
+XIBE_SECTION_LAW(Section::ToolRules);
+XIBE_SECTION_LAW(Section::DoingWork);
+XIBE_SECTION_LAW(Section::OutputRules);
+XIBE_SECTION_LAW(Section::MemoryTools);
+#undef XIBE_SECTION_LAW
 
 // proof: exhaustive - the per-section lists in this file cover exactly the
 // sections with fixed text (checked here once; the lists are hand-written).
@@ -255,7 +255,7 @@ constexpr bool identity_law(std::string_view text) {
     }
     return true;
 }
-static_assert(identity_law(blocks::kAgenttyIdentity));
+static_assert(identity_law(blocks::kXibeIdentity));
 static_assert(identity_law(blocks::kCompactIdentity));
 static_assert(one_line(blocks::kNoTools));
 static_assert(mn::parse(blocks::kNoTools).parts.size() == 1);   // no marks: sent with no tools
@@ -277,7 +277,7 @@ constexpr bool unchanged(std::string_view marked, std::uint64_t hash) {
 static_assert(unchanged(blocks::kFileEditing, 0x73dcc5d9a712a75aull));
 static_assert(unchanged(blocks::kShell, 0xb31f3a338242e97full));
 static_assert(unchanged(blocks::kOutputFormatting, 0x8c3c9ccd9711e965ull));
-static_assert(unchanged(blocks::kToolBatching, 0xe93ae900ad16f61aull));
+static_assert(unchanged(blocks::kToolBatching, 0xc3ca9d256214bed4ull));
 static_assert(unchanged(blocks::kSearchStrategy, 0x692f2587c166f9f5ull));
 static_assert(unchanged(blocks::kContextEconomy, 0xfd35289ba0d2f59bull));
 static_assert(unchanged(blocks::kBigCodebases, 0x34df8a0ede5aecb8ull));
@@ -286,9 +286,9 @@ static_assert(unchanged(blocks::kConversationMemory, 0xd3596b4f345720fbull));
 static_assert(unchanged(blocks::kToolRules, 0x0864a00ba6fda30dull));
 static_assert(unchanged(blocks::kDoingWork, 0x3f5f30f20af1ae34ull));
 static_assert(unchanged(blocks::kOutputRules, 0x76fb7f5570131cd3ull));
-static_assert(unchanged(blocks::kMemoryTools, 0x7c7204ae068f34bcull));
-static_assert(unchanged(blocks::kAgenttyIdentity, 0xd0b17d7f2875e04dull));
-static_assert(unchanged(blocks::kCompactIdentity, 0xf40590ae828fdf9eull));
+static_assert(unchanged(blocks::kMemoryTools, 0xde6e47d27b2dec40ull));
+static_assert(unchanged(blocks::kXibeIdentity, 0xcbbe5572f7ba42adull));
+static_assert(unchanged(blocks::kCompactIdentity, 0x9cda0fb002cd183eull));
 
 // ── 4. M1b: what each preset reads ──
 
@@ -406,10 +406,10 @@ constexpr std::string note(Section s, const Reach& on) {
 }
 static_assert(note(Section::BigCodebases, assumed_reach(apply_profile({}, Profile::Build)))
               == "`task` off: shorter");
-static_assert(note(Section::BigCodebases, assumed_reach(apply_profile({}, Profile::Agentty))).empty());
+static_assert(note(Section::BigCodebases, assumed_reach(apply_profile({}, Profile::Xibe))).empty());
 static_assert(note(Section::ToolRules, Reach{apply_profile({}, Profile::Local).tools, false, true})
               == "`tool_search` off: shorter");
 static_assert(!sends_dynamic(Section::Skills, assumed_reach(apply_profile({}, Profile::Build))));
 
 } // namespace
-} // namespace agentty::prefill
+} // namespace xibe::prefill

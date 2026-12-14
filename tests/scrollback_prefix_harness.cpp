@@ -1,10 +1,10 @@
 // scrollback_prefix_harness — STANDALONE, on-demand append-only-prefix
-// oracle for the agentty↔maya scrollback seam.
+// oracle for the xibe↔maya scrollback seam.
 //
 // WHY THIS EXISTS (and why it is NOT a ctest entry):
 //   The full oracle (tests/scrollback_oracle_test.cpp) drives maya's real
-//   Runtime::render through a PTY with the whole agentty view + freeze/trim
-//   lifecycle — thorough, but heavy, and it lives behind AGENTTY_BUILD_TESTS
+//   Runtime::render through a PTY with the whole xibe view + freeze/trim
+//   lifecycle — thorough, but heavy, and it lives behind XIBE_BUILD_TESTS
 //   + ctest. This project's workflow skips ctest. So the invariant that
 //   actually matters — "a row committed to native scrollback is NEVER later
 //   rewritten, reordered, or duplicated" — had no cheap, reachable check.
@@ -260,11 +260,11 @@ seed_render(TermEmu& emu, int rfd, const Canvas& c, int term_h,
 //   NOTE ON SCOPE: this harness drives maya's RAW InlineFrame API, which
 //   diffs against its own prev_cells shadow but does NOT own the host-side
 //   front-trim (dropping the committed prefix from the next canvas) that
-//   agentty's view performs between streaming frames. Faithfully modeling
+//   xibe's view performs between streaming frames. Faithfully modeling
 //   incremental multi-frame GROWTH therefore requires replicating that
 //   front-trim, which is exactly what the full PTY oracle
 //   (tests/scrollback_oracle_test.cpp, driving the real Runtime::render +
-//   agentty view) already does. This standalone harness deliberately keeps
+//   xibe view) already does. This standalone harness deliberately keeps
 //   to the single-render / re-emit invariants it CAN model exactly — the
 //   load-bearing corruption class (a committed row re-emitted) — rather
 //   than ship scenarios whose "failures" are harness mismodeling, not maya

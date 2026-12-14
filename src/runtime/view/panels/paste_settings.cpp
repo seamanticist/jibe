@@ -1,9 +1,9 @@
 // paste_settings.cpp — the Settings → Paste panel, via the shared form.
 
 #include "panels_prologue.hpp"
-#include "agentty/runtime/view/form_panel.hpp"
+#include "xibe/runtime/view/form_panel.hpp"
 
-namespace agentty::ui {
+namespace xibe::ui {
 
 Element paste_settings_panel(const Model& m) {
     auto* o = m.ui.panel.get<pn::PasteSettings>();
@@ -14,4 +14,4 @@ Element paste_settings_panel(const Model& m) {
                                   panel_terminal_cols())}.build();
 }
 
-} // namespace agentty::ui
+} // namespace xibe::ui

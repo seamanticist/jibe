@@ -38,7 +38,7 @@ namespace {
 } // namespace
 
 TEST_CASE("view: no view TU reads through the Deps seam") {
-    const fs::path root = fs::path{AGENTTY_SRC_ROOT} / "src" / "runtime" / "view";
+    const fs::path root = fs::path{XIBE_SRC_ROOT} / "src" / "runtime" / "view";
     REQUIRE(fs::exists(root));
 
     std::vector<std::string> offenders;

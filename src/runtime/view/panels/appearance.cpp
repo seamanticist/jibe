@@ -15,12 +15,12 @@
 //      highlighted scheme, and the list is a caption on its own preview.
 
 #include "panels_prologue.hpp"
-#include "agentty/runtime/view/form_panel.hpp"
-#include "agentty/runtime/panel/appearance.hpp"
-#include "agentty/runtime/view/look.hpp"
-#include <maya/widget/agentty/rows.hpp>
+#include "xibe/runtime/view/form_panel.hpp"
+#include "xibe/runtime/panel/appearance.hpp"
+#include "xibe/runtime/view/look.hpp"
+#include <maya/widget/xibe/rows.hpp>
 
-namespace agentty::ui {
+namespace xibe::ui {
 
 namespace {
 
@@ -123,4 +123,4 @@ Element appearance_panel(const Model& m) {
                                    panel_terminal_cols())}.build();
 }
 
-}  // namespace agentty::ui
+}  // namespace xibe::ui

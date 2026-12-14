@@ -22,14 +22,14 @@
 #include <cstdio>
 #include <cstdlib>
 
-#include <maya/widget/agentty/stats_body.hpp>
-#include <maya/widget/agentty/tab_strip.hpp>
+#include <maya/widget/xibe/stats_body.hpp>
+#include <maya/widget/xibe/tab_strip.hpp>
 
-#include "agentty/domain/stats/tabs.hpp"
-#include "agentty/runtime/panel/stats.hpp"
-#include "agentty/runtime/view/look.hpp"
+#include "xibe/domain/stats/tabs.hpp"
+#include "xibe/runtime/panel/stats.hpp"
+#include "xibe/runtime/view/look.hpp"
 
-namespace agentty::ui {
+namespace xibe::ui {
 namespace {
 
 
@@ -191,4 +191,4 @@ Element stats_panel(const Model& m) {
     return maya::Panel{std::move(cfg)}.build();
 }
 
-}  // namespace agentty::ui
+}  // namespace xibe::ui

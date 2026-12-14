@@ -2,7 +2,7 @@
 // why that constraint is structural rather than a simplification.
 
 #include <maya/core/target.hpp>
-#include "agentty/tool/util/sandbox_broker.hpp"
+#include "xibe/tool/util/sandbox_broker.hpp"
 
 #include <maya/runtime.hpp>
 
@@ -24,7 +24,7 @@
 #include <vector>
 #endif
 
-namespace agentty::tools::util::sandbox::broker {
+namespace xibe::tools::util::sandbox::broker {
 
 namespace {
 
@@ -458,4 +458,4 @@ Verdict decide(std::uint32_t nr, const std::uint64_t args[6],
     return record("?", "unhandled brokered syscall", false);
 }
 
-}  // namespace agentty::tools::util::sandbox::broker
+}  // namespace xibe::tools::util::sandbox::broker

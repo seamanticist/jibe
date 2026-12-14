@@ -1,16 +1,16 @@
-// logx_test — the structured diagnostic log (agentty::logx).
+// logx_test — the structured diagnostic log (xibe::logx).
 //
 // Covers: filter parsing (bare level, chan=level, mixed, garbage), gate
 // semantics (enabled/recorded, ring-always-on-Warn+), file sink (atomic
 // appends land, format shape), the flight recorder (ring capture, dump
 // ordering, wraparound), spans, and the dbglog compat shim.
 //
-// Env-sensitive: sets AGENTTY_LOG/_FILE before first use. logx latches
+// Env-sensitive: sets XIBE_LOG/_FILE before first use. logx latches
 // its config on first call (magic static), so this test relies on being
 // its own process (standalone binary) and configures BEFORE any logging.
 
-#include "agentty/util/logx.hpp"
-#include "agentty/util/dbglog.hpp"
+#include "xibe/util/logx.hpp"
+#include "xibe/util/dbglog.hpp"
 
 #include <atomic>
 #include <cstdint>
@@ -30,10 +30,10 @@ static int g_fail = 0;
         else         { std::printf("  ok:   %s\n", msg); }                   \
     } while (0)
 
-using namespace agentty;
+using namespace xibe;
 
 // The internal rotation threshold (src/util/logx.cpp); rotate=off raises it.
-namespace agentty::logx::detail {
+namespace xibe::logx::detail {
 extern std::atomic<std::int64_t> g_rotate_bytes;
 }
 
@@ -52,10 +52,10 @@ static std::string tmp_file(const char* name) {
 int main() {
     // Configure BEFORE the first logx call: default warn, wire wide open,
     // rag silenced. File in a temp path.
-    const std::string log_path = tmp_file("agentty-logx-test.log");
+    const std::string log_path = tmp_file("xibe-logx-test.log");
     std::remove(log_path.c_str());
-    setenv("AGENTTY_LOG", "warn,wire=trace,rag=off,rotate=off", 1);
-    // AGENTTY_LOG_FILE is gone — the destination is set through the same
+    setenv("XIBE_LOG", "warn,wire=trace,rag=off,rotate=off", 1);
+    // XIBE_LOG_FILE is gone — the destination is set through the same
     // seam `--log-file` uses. Must happen before the first log call, which
     // is exactly the contract set_log_path() documents.
     logx::set_log_path(log_path);
@@ -105,7 +105,7 @@ int main() {
     AGT_LOG(General, Warn, "ring.a", "first");
     AGT_LOG(General, Warn, "ring.b", "second");
     {
-        const std::string dump_path = tmp_file("agentty-logx-ring.txt");
+        const std::string dump_path = tmp_file("xibe-logx-ring.txt");
         std::remove(dump_path.c_str());
         CHECK(logx::dump_flight_recorder_to(dump_path.c_str()),
               "ring: dump writes bytes");
@@ -130,7 +130,7 @@ int main() {
     {
         for (int i = 0; i < 300; ++i)
             AGT_LOG(General, Warn, "wrap", "event {}", i);
-        const std::string dump_path = tmp_file("agentty-logx-wrap.txt");
+        const std::string dump_path = tmp_file("xibe-logx-wrap.txt");
         std::remove(dump_path.c_str());
         (void)logx::dump_flight_recorder_to(dump_path.c_str());
         const std::string got = slurp(dump_path);
@@ -170,7 +170,7 @@ int main() {
     {
         std::string big(2000, 'x');
         AGT_LOG(General, Warn, "trunc", "{}", big);
-        const std::string dump_path = tmp_file("agentty-logx-trunc.txt");
+        const std::string dump_path = tmp_file("xibe-logx-trunc.txt");
         std::remove(dump_path.c_str());
         (void)logx::dump_flight_recorder_to(dump_path.c_str());
         CHECK(slurp(dump_path).find("trunc: xxx") != std::string::npos,

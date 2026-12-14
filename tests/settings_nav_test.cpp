@@ -17,21 +17,21 @@
 
 #include "agtest.hpp"
 
-#include "agentty/runtime/app/deps.hpp"
-#include "agentty/runtime/app/update.hpp"
-#include "agentty/runtime/panel/form_keys.hpp"
-#include "agentty/runtime/panel/settings/categories.hpp"
-#include "agentty/runtime/panel/settings/items.hpp"   // items_for, Action
-#include "agentty/runtime/panel/rag.hpp"
-#include "agentty/runtime/settings_registry.hpp"
-#include "agentty/runtime/view/palette.hpp"   // ui::palette_context
+#include "xibe/runtime/app/deps.hpp"
+#include "xibe/runtime/app/update.hpp"
+#include "xibe/runtime/panel/form_keys.hpp"
+#include "xibe/runtime/panel/settings/categories.hpp"
+#include "xibe/runtime/panel/settings/items.hpp"   // items_for, Action
+#include "xibe/runtime/panel/rag.hpp"
+#include "xibe/runtime/settings_registry.hpp"
+#include "xibe/runtime/view/palette.hpp"   // ui::palette_context
 
 #include <string>
 #include <vector>
 
-namespace pn = agentty::ui::panel;
+namespace pn = xibe::ui::panel;
 
-using namespace agentty;
+using namespace xibe;
 
 namespace {
 

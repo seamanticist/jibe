@@ -1,32 +1,32 @@
-#include <maya/widget/agentty/look.hpp>
-#include "agentty/runtime/view/view.hpp"
+#include <maya/widget/xibe/look.hpp>
+#include "xibe/runtime/view/view.hpp"
 
 #include <algorithm>
 #include <cstdlib>
 #include <optional>
 
 #include <maya/core/render_context.hpp>
-#include <maya/widget/agentty/line.hpp>
+#include <maya/widget/xibe/line.hpp>
 #include <maya/platform/io.hpp>
-#include <maya/widget/agentty/app_layout.hpp>
-#include <maya/widget/agentty/overlay.hpp>
+#include <maya/widget/xibe/app_layout.hpp>
+#include <maya/widget/xibe/overlay.hpp>
 
-#include "agentty/domain/ui_theme.hpp"
-#include "agentty/domain/ui_live.hpp"
-#include "agentty/runtime/login.hpp"
-#include "agentty/runtime/panel/top.hpp"
-#include "agentty/runtime/view/changes_strip.hpp"
-#include "agentty/runtime/view/composer.hpp"
-#include "agentty/runtime/view/slash_menu.hpp"
-#include "agentty/runtime/view/diff_review.hpp"
-#include "agentty/runtime/view/login.hpp"
-#include "agentty/runtime/view/panels.hpp"
-#include "agentty/runtime/view/status_bar/status_bar.hpp"
-#include "agentty/runtime/view/thread/thread.hpp"
+#include "xibe/domain/ui_theme.hpp"
+#include "xibe/domain/ui_live.hpp"
+#include "xibe/runtime/login.hpp"
+#include "xibe/runtime/panel/top.hpp"
+#include "xibe/runtime/view/changes_strip.hpp"
+#include "xibe/runtime/view/composer.hpp"
+#include "xibe/runtime/view/slash_menu.hpp"
+#include "xibe/runtime/view/diff_review.hpp"
+#include "xibe/runtime/view/login.hpp"
+#include "xibe/runtime/view/panels.hpp"
+#include "xibe/runtime/view/status_bar/status_bar.hpp"
+#include "xibe/runtime/view/thread/thread.hpp"
 
-namespace pn = agentty::ui::panel;
+namespace pn = xibe::ui::panel;
 
-namespace agentty::ui {
+namespace xibe::ui {
 
 // Render the active overlay, if any. WHICH overlay is active is decided by
 // panel::top() — the SAME function subscribe.cpp routes keys through, so
@@ -130,7 +130,7 @@ maya::Element view(const Model& m) {
         // bought one pointer compare per frame and cost correctness.
         //
         // The two sinks used to be two calls here as well — maya's renderer
-        // slot plus agentty's build-time palette — which is a pairing a
+        // slot plus xibe's build-time palette — which is a pairing a
         // caller has to remember. The appearance reducer did not, and re-
         // sealed the transcript against a palette maya had not been told
         // about. publish_theme owns both now, so there is nothing to forget.
@@ -230,4 +230,4 @@ maya::Element view(const Model& m) {
     return compose_panel(std::move(base), std::move(*overlay));
 }
 
-} // namespace agentty::ui
+} // namespace xibe::ui

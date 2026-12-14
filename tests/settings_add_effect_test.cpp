@@ -14,15 +14,15 @@
 #include <filesystem>
 #include <string>
 
-#include "agentty/runtime/app/update.hpp"
-#include "agentty/runtime/model.hpp"
-#include "agentty/runtime/panel/settings/list.hpp"
+#include "xibe/runtime/app/update.hpp"
+#include "xibe/runtime/model.hpp"
+#include "xibe/runtime/panel/settings/list.hpp"
 
 namespace fs = std::filesystem;
-using namespace agentty;
-namespace pn = agentty::ui::panel;
+using namespace xibe;
+namespace pn = xibe::ui::panel;
 
-namespace {  // fold: TU-local (bundled into agentty_standalone_tests)
+namespace {  // fold: TU-local (bundled into xibe_standalone_tests)
 int g_fail = 0;
 void check(bool ok, const char* what) {
     std::printf("  [%s] %s\n", ok ? "PASS" : "FAIL", what);
@@ -37,16 +37,16 @@ void type(Model& m, const std::string& s) {
 
 int main() {
     std::printf("=== settings_add_effect_test ===\n");
-    const fs::path home = fs::temp_directory_path() / "agentty_settings_add_effect";
+    const fs::path home = fs::temp_directory_path() / "xibe_settings_add_effect";
     fs::remove_all(home);
     fs::create_directories(home);
 #if MAYA_OS_WINDOWS
-    _putenv_s("AGENTTY_HOME", (home / ".agentty").string().c_str());
+    _putenv_s("XIBE_HOME", (home / ".xibe").string().c_str());
 #else
-    ::setenv("AGENTTY_HOME", (home / ".agentty").c_str(), 1);
+    ::setenv("XIBE_HOME", (home / ".xibe").c_str(), 1);
     ::setenv("HOME", home.c_str(), 1);
 #endif
-    const fs::path mcp = home / ".agentty" / "mcp.json";
+    const fs::path mcp = home / ".xibe" / "mcp.json";
 
     Model m;
     pn::SettingsList o;

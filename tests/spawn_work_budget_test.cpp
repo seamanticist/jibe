@@ -17,8 +17,8 @@
 #include <maya/core/target.hpp>
 #include <doctest/doctest.h>
 
-#include "agentty/domain/sandbox_config.hpp"
-#include "agentty/tool/util/handoff_gate.hpp"
+#include "xibe/domain/sandbox_config.hpp"
+#include "xibe/tool/util/handoff_gate.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -31,7 +31,7 @@
 #include <unistd.h>
 #endif
 
-using namespace agentty;
+using namespace xibe;
 namespace fs = std::filesystem;
 namespace hg = tools::util::handoff;
 
@@ -60,7 +60,7 @@ fs::path make_ws() {
 #else
     const auto id = std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
 #endif
-    const auto ws = fs::temp_directory_path() / ("agentty_spawn_budget_" + id);
+    const auto ws = fs::temp_directory_path() / ("xibe_spawn_budget_" + id);
     fs::remove_all(ws);
     write(ws / ".git" / "config", "[core]\n\tbare = false\n");
     write(ws / ".git" / "hooks" / "pre-commit.sample", "#!/bin/sh\n");

@@ -1,7 +1,7 @@
 // scheduler_path_test — path-aware parallel tool scheduling
 // (cmd::schedule_parallel_batch in cmd_factory.cpp).
 //
-//   agentty already gates parallel tool execution by EffectSet (read/net
+//   xibe already gates parallel tool execution by EffectSet (read/net
 //   compose; write/exec demand exclusive access). This test pins the PATH-
 //   AWARE refinement: two writers to disjoint files run in the same wave, a
 //   read alongside an unrelated write runs concurrently, and overlapping /
@@ -10,26 +10,26 @@
 
 #include "agtest.hpp"
 
-#include "agentty/runtime/app/cmd_factory.hpp"
-#include "agentty/domain/conversation.hpp"
-#include "agentty/tool/util/fs_helpers.hpp"
+#include "xibe/runtime/app/cmd_factory.hpp"
+#include "xibe/domain/conversation.hpp"
+#include "xibe/tool/util/fs_helpers.hpp"
 
 #include <chrono>
 #include <filesystem>
 #include <string>
 #include <vector>
 
-using agentty::ToolUse;
-using agentty::ToolName;
-using agentty::ToolCallId;
-using agentty::Model;
-using agentty::Message;
-using agentty::Role;
-using agentty::Profile;
-using agentty::phase::Streaming;
-using agentty::phase::Active;
-using agentty::app::cmd::kick_pending_tools;
-using agentty::app::cmd::schedule_parallel_batch;
+using xibe::ToolUse;
+using xibe::ToolName;
+using xibe::ToolCallId;
+using xibe::Model;
+using xibe::Message;
+using xibe::Role;
+using xibe::Profile;
+using xibe::phase::Streaming;
+using xibe::phase::Active;
+using xibe::app::cmd::kick_pending_tools;
+using xibe::app::cmd::schedule_parallel_batch;
 
 namespace {
 void expect(const char* name, bool cond, const std::string& detail = {}) {
@@ -70,8 +70,8 @@ TEST_CASE("scheduler path") {
     std::printf("scheduler_path_test — path-aware parallel scheduling\n\n");
 
     namespace fs = std::filesystem;
-    const fs::path workspace = fs::temp_directory_path() / "agentty_scheduler_workspace";
-    agentty::tools::util::set_workspace_root(::agentty::IoAccess::grant(), workspace);
+    const fs::path workspace = fs::temp_directory_path() / "xibe_scheduler_workspace";
+    xibe::tools::util::set_workspace_root(::xibe::IoAccess::grant(), workspace);
 
     // (a) Two writes to DISJOINT files → BOTH promoted (run concurrently).
     {

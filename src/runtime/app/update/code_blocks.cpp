@@ -15,7 +15,7 @@
 //     stderr flow through a tee pipe: every byte hits the user's screen
 //     live AND lands in the capture buffer. Ctrl+C uses classic
 //     system() semantics — the parent ignores SIGINT/SIGQUIT for the
-//     duration, the child takes the default action and dies; agentty
+//     duration, the child takes the default action and dies; xibe
 //     resumes cleanly.
 //   • The captured output only reaches the COMPOSER when the user
 //     presses `a` on the Result card — it lands as an Output attachment
@@ -30,7 +30,7 @@
 //     captured runner (same one the bash tool uses). sudo isn't a
 //     Windows concept anyway; the honest degradation.
 
-#include "agentty/runtime/app/update/internal.hpp"
+#include "xibe/runtime/app/update/internal.hpp"
 
 #include <algorithm>
 #include <utility>
@@ -39,16 +39,16 @@
 #include <maya/core/overload.hpp>
 #include <maya/style/theme.hpp>
 
-#include "agentty/runtime/panel/code_blocks.hpp"
-#include "agentty/io/clipboard.hpp"
-#include "agentty/runtime/app/cmd_code_block_run.hpp"
+#include "xibe/runtime/panel/code_blocks.hpp"
+#include "xibe/io/clipboard.hpp"
+#include "xibe/runtime/app/cmd_code_block_run.hpp"
 
-namespace pn = agentty::ui::panel;
+namespace pn = xibe::ui::panel;
 
-namespace agentty::app::detail {
+namespace xibe::app::detail {
 
 using maya::overload;
-namespace cbp = agentty::code_blocks;
+namespace cbp = xibe::code_blocks;
 
 namespace {
 
@@ -277,4 +277,4 @@ Cmd codeblock_update(Model& m, msg::CodeBlockMsg cm) {
     }, cm);
 }
 
-} // namespace agentty::app::detail
+} // namespace xibe::app::detail

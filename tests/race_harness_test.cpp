@@ -22,10 +22,10 @@
 // races, teardown-with-backlog, concurrent readers of a snapshot being
 // republished — rather than being generic smoke tests.
 
-#include "agentty/util/snapshot.hpp"
-#include "agentty/domain/catalog.hpp"   // the real catalog registries (header-only)
+#include "xibe/util/snapshot.hpp"
+#include "xibe/domain/catalog.hpp"   // the real catalog registries (header-only)
 #include "agtest_cap.hpp"
-#include "agentty/util/teardown.hpp"
+#include "xibe/util/teardown.hpp"
 
 #include <atomic>
 #include <barrier>
@@ -39,9 +39,9 @@
 #include <unordered_map>
 #include <vector>
 
-using agentty::util::Snapshot;
-using agentty::util::make_snapshot;
-namespace teardown = agentty::util::teardown;
+using xibe::util::Snapshot;
+using xibe::util::make_snapshot;
+namespace teardown = xibe::util::teardown;
 
 namespace {
 
@@ -68,7 +68,7 @@ constexpr int kIters   = 2000;
 // reports (that is how this distinction was found). AtomicSnapshot is the
 // type for a producer/consumer slot, and it is what the caches use.
 void snapshot_publish_race() {
-    agentty::util::AtomicSnapshot<std::vector<std::string>> shared;
+    xibe::util::AtomicSnapshot<std::vector<std::string>> shared;
     std::atomic<bool> stop{false};
     std::atomic<long> reads{0};
 
@@ -116,7 +116,7 @@ void snapshot_publish_race() {
 void snapshot_handle_outlives_producer() {
     auto held = make_snapshot(std::vector<std::string>{"alpha", "beta", "gamma"});
 
-    agentty::util::AtomicSnapshot<std::vector<std::string>> latest;
+    xibe::util::AtomicSnapshot<std::vector<std::string>> latest;
     latest.store(held);
     std::thread churn([&] {
         for (int i = 0; i < 500; ++i)
@@ -344,7 +344,7 @@ void connection_pool_race() {
 // batch must land all-or-nothing for a reader, and no write may be lost.
 namespace {
 void catalog_batch_race() {
-    using namespace agentty;
+    using namespace xibe;
     std::atomic<bool> stop{false};
     std::atomic<long> reads{0}, torn{0};
     std::barrier start(kThreads + 2);

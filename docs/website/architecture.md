@@ -6,7 +6,7 @@ nav_order: 70
 slug: architecture
 ---
 
-This page explains how agentty's code fits together. There are three core pieces: a pure update loop, one render function, and a fixed set of effects.
+This page explains how xibe's code fits together. There are three core pieces: a pure update loop, one render function, and a fixed set of effects.
 
 :::tip
 Wondering why it's C++26 and not Rust? See [Why modern C++ (not Rust)](/docs/why-not-rust) for the reasons, and [The Rust critique, answered](/docs/rust-critique) for the arguments against.
@@ -23,7 +23,7 @@ Cmd  →  runtime executes side effects  →  new Msg events
 
 ## The view
 
-Rendering is one function, `Model → Element`. agentty fills in widget Configs from the `Model`. [maya](https://github.com/agentty-org/maya), a sister TUI engine that is mostly headers, draws them: every glyph, layout choice and animation. agentty never builds Elements itself.
+Rendering is one function, `Model → Element`. xibe fills in widget Configs from the `Model`. [maya](https://github.com/agentty-org/maya), a sister TUI engine that is mostly headers, draws them: every glyph, layout choice and animation. xibe never builds Elements itself.
 
 ## The provider
 
@@ -44,7 +44,7 @@ Background summaries and read-only `task` roles (explorer, reviewer) run on the 
 
 ## The subprocess model
 
-On POSIX, subprocesses use `posix_spawn` + `poll(2)`, and agentty enforces deadlines itself (`SIGTERM → SIGKILL`). On Windows they use `CreateProcessW` + a reader thread. agentty doesn't need GNU `timeout` and doesn't use `popen`, so there are no quoting problems. File writes are atomic: `write` + `fsync`/`_commit` + `rename`/`MoveFileExW`.
+On POSIX, subprocesses use `posix_spawn` + `poll(2)`, and xibe enforces deadlines itself (`SIGTERM → SIGKILL`). On Windows they use `CreateProcessW` + a reader thread. xibe doesn't need GNU `timeout` and doesn't use `popen`, so there are no quoting problems. File writes are atomic: `write` + `fsync`/`_commit` + `rename`/`MoveFileExW`.
 
 ## The permission matrix
 

@@ -4,8 +4,8 @@
 // the composer's queued-message buffer, which is why it lives in a
 // shared internal header rather than an anonymous namespace.
 
-#include "agentty/runtime/app/update/internal.hpp"
-#include "agentty/runtime/app/update.hpp"
+#include "xibe/runtime/app/update/internal.hpp"
+#include "xibe/runtime/app/update.hpp"
 
 #include <cctype>
 #include <algorithm>
@@ -13,33 +13,33 @@
 #include <optional>
 #include <utility>
 
-#include "agentty/runtime/app/cmd_factory.hpp"
-#include "agentty/auth/accounts.hpp"   // entitlement scope: active account label
-#include "agentty/runtime/app/deps.hpp"
-#include "agentty/runtime/composer_attachment.hpp"
-#include "agentty/io/clipboard.hpp"   // armored_partial
-#include "agentty/util/image_dims.hpp"   // image_dimensions — lift-time trace
-#include "agentty/tool/commands.hpp"
-#include "agentty/runtime/view/helpers.hpp"
-#include "agentty/runtime/slash.hpp"
-#include "agentty/runtime/app/update.hpp"   // re-enter update() for /actions
-#include "agentty/io/persistence.hpp"   // title_from_first_message (pure)
-#include "agentty/domain/retrieved_context.hpp"   // seen_keys: the proactive dedup
-#include "agentty/prefill/policy.hpp"   // effective_prefill: the sections this turn's prompt shows
-#include "agentty/provider/chatgpt/provider.hpp"
-#include "agentty/provider/copilot/provider.hpp"
-#include "agentty/provider/registry.hpp"
-#include "agentty/provider/selection.hpp"
-#include "agentty/provider/auth_state.hpp"   // auth_source, AuthSource
-#include "agentty/store/store.hpp"
-#include "agentty/tool/mcp_tools_backends.hpp"
-#include "agentty/tool/skills.hpp"
-#include "agentty/tool/subagent.hpp"
-#include "agentty/workspace/checkpoint.hpp"
+#include "xibe/runtime/app/cmd_factory.hpp"
+#include "xibe/auth/accounts.hpp"   // entitlement scope: active account label
+#include "xibe/runtime/app/deps.hpp"
+#include "xibe/runtime/composer_attachment.hpp"
+#include "xibe/io/clipboard.hpp"   // armored_partial
+#include "xibe/util/image_dims.hpp"   // image_dimensions — lift-time trace
+#include "xibe/tool/commands.hpp"
+#include "xibe/runtime/view/helpers.hpp"
+#include "xibe/runtime/slash.hpp"
+#include "xibe/runtime/app/update.hpp"   // re-enter update() for /actions
+#include "xibe/io/persistence.hpp"   // title_from_first_message (pure)
+#include "xibe/domain/retrieved_context.hpp"   // seen_keys: the proactive dedup
+#include "xibe/prefill/policy.hpp"   // effective_prefill: the sections this turn's prompt shows
+#include "xibe/provider/chatgpt/provider.hpp"
+#include "xibe/provider/copilot/provider.hpp"
+#include "xibe/provider/registry.hpp"
+#include "xibe/provider/selection.hpp"
+#include "xibe/provider/auth_state.hpp"   // auth_source, AuthSource
+#include "xibe/store/store.hpp"
+#include "xibe/tool/mcp_tools_backends.hpp"
+#include "xibe/tool/skills.hpp"
+#include "xibe/tool/subagent.hpp"
+#include "xibe/workspace/checkpoint.hpp"
 
-namespace pn = agentty::ui::panel;
+namespace pn = xibe::ui::panel;
 
-namespace agentty::app::detail {
+namespace xibe::app::detail {
 
 bool wants_proactive_retrieval(std::string_view message) {
     // Words: ASCII alphanumeric runs, and runs of other letters (UTF-8 bytes
@@ -130,7 +130,7 @@ namespace {
 
 // Re-enter the top-level reducer with `msg`, the way the palette does.
 [[nodiscard]] Cmd emit_msg(Model& m, Msg msg) {
-    auto [next, cmd] = agentty::app::update(std::move(m), std::move(msg));
+    auto [next, cmd] = xibe::app::update(std::move(m), std::move(msg));
     m = std::move(next);
     return std::move(cmd);
 }
@@ -183,7 +183,7 @@ Cmd submit_message(Model& m) {
     if (m.s.thread_loading)
         return set_status_toast(m, "wait for the thread to finish loading");
 
-    // Perf stamps: `AGENTTY_LOG=perf=debug` reveals where the first-turn
+    // Perf stamps: `XIBE_LOG=perf=debug` reveals where the first-turn
     // keystroke-to-stream latency goes (git spawn, slash/skill disk scan,
     // credential resolve, wire-tool build). Each stage logs its delta.
     // A STOPWATCH, not the fold's time. It measures how long this reducer
@@ -207,7 +207,7 @@ Cmd submit_message(Model& m) {
 
     // ── Slash names ────────────────────────────────────────────────
     // One resolver (runtime/slash.hpp) decides what a leading `/name` is,
-    // the same one ACP and `agentty run` use. A built-in action runs here,
+    // the same one ACP and `xibe run` use. A built-in action runs here,
     // before the guards below: `/model` must work with no model set, and
     // `/review` must not clear the changes it opens. A user command expands
     // below; a skill or MCP prompt is handled further down; anything else
@@ -460,11 +460,11 @@ Cmd submit_message(Model& m) {
             // is told "there is an image here" and shown nothing. Logging
             // the size here, and the reason at the wire gate, makes the two
             // distinguishable from the log instead of by bisecting code.
-            const auto dims = ::agentty::util::image_dimensions(img.bytes());
+            const auto dims = ::xibe::util::image_dimensions(img.bytes());
             AGT_LOG(Ui, Info, "submit.image_lift",
                     "media_type={} bytes={} dims={}x{} within_limits={}",
                     img.media_type, img.bytes().size(), dims.w, dims.h,
-                    ::agentty::util::image_within_wire_limits(img.bytes()) ? 1 : 0);
+                    ::xibe::util::image_within_wire_limits(img.bytes()) ? 1 : 0);
             user.images.push_back(std::move(img));
         }
     }
@@ -494,7 +494,7 @@ Cmd submit_message(Model& m) {
             // away and the skill must be loaded again, which a stored set
             // got wrong (tools/skills.hpp, "derived from the transcript").
             if (!tools::skills::is_active_in(sk->name,
-                                             ::agentty::visible_text(m.d.current))) {
+                                             ::xibe::visible_text(m.d.current))) {
                 expanded  = tools::skills::activation_payload(*sk, m.ui.library.skill_approvals);
                 expanded += "\n\nFollow the skill instructions above";
                 expanded += rest.empty() ? "." : " for this task: " + rest;
@@ -564,7 +564,7 @@ Cmd submit_message(Model& m) {
         // picker) if present, else the global RAG mode. FirstTurnOnly injects
         // only when the thread has no prior assistant turn yet (this user
         // message is the first). Off never injects; On always. A shell
-        // AGENTTY_RAG_PROACTIVE override (Model::env) beats the global mode.
+        // XIBE_RAG_PROACTIVE override (Model::env) beats the global mode.
         bool proactive_on = false;
         {
             const bool first_turn = std::none_of(
@@ -918,7 +918,7 @@ void reset_composer_draft(ComposerState& c) {
         s.provider_models[active_provider_id(m)] = m.d.model_id.value;
     s.effort = std::string{effort_to_wire_setting(m.d.effort)};
     // Smart Mode: the whole config, one assignment. While the
-    // AGENTTY_SMART_MODE session pin is active the in-memory `enabled` flag is
+    // XIBE_SMART_MODE session pin is active the in-memory `enabled` flag is
     // the ENV's value, not the user's choice — so the persisted preference is
     // kept as it was, and the pin never leaks into config.
     const bool keep_enabled = m.env.settings.smart_enabled.has_value();
@@ -1094,7 +1094,7 @@ bool no_provider_configured(const Model& m) {
     //
     // Registry providers: a Saved or Env credential counts. Local/no-auth
     // backends report Local and do NOT -- Ollama being installed on the box
-    // is not evidence the user set agentty up.
+    // is not evidence the user set xibe up.
     //
     // EXCEPT the active one. If the user is working against a local preset
     // (Ollama) right now, that is a session to protect even though it has
@@ -1163,4 +1163,4 @@ Cmd set_status_toast(Model& m, std::string text,
         Msg{ClearStatus{stamp}});
 }
 
-} // namespace agentty::app::detail
+} // namespace xibe::app::detail

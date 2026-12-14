@@ -1,5 +1,5 @@
 #!/bin/sh
-# install.sh — agentty universal installer
+# install.sh — xibe universal installer
 #
 # Usage:
 #   curl -fsSL https://raw.githubusercontent.com/agentty-org/agentty/master/install.sh | sh
@@ -20,9 +20,9 @@
 #
 # Source builds default to -j2 (low RAM/CPU footprint — safe on Termux/phones
 # where each template-heavy TU peaks near ~1.5 GB). Override with
-# AGENTTY_BUILD_JOBS, e.g.
-#   AGENTTY_BUILD_JOBS=8 curl -fsSL .../install.sh | sh -s -- --build   # faster, more cores
-#   AGENTTY_BUILD_JOBS=1 curl -fsSL .../install.sh | sh -s -- --build   # RAM-starved
+# XIBE_BUILD_JOBS, e.g.
+#   XIBE_BUILD_JOBS=8 curl -fsSL .../install.sh | sh -s -- --build   # faster, more cores
+#   XIBE_BUILD_JOBS=1 curl -fsSL .../install.sh | sh -s -- --build   # RAM-starved
 
 set -eu
 
@@ -32,7 +32,7 @@ VERSION="latest"
 # own PREFIX var below — it's the correct, on-PATH install root on Android.
 TERMUX_PREFIX_ENV="${PREFIX:-}"
 PREFIX=""
-BIN_NAME="agentty"
+BIN_NAME="xibe"
 BUILD=0
 
 err()  { printf 'install.sh: %s\n' "$*" >&2; exit 1; }
@@ -78,20 +78,20 @@ build_from_source() {
 
     info "configuring (Release, standalone)"
     cmake -S "$_bfs_src" -B "$_bfs_src/build" \
-        -DCMAKE_BUILD_TYPE=Release -DAGENTTY_STANDALONE=ON \
+        -DCMAKE_BUILD_TYPE=Release -DXIBE_STANDALONE=ON \
         || err "cmake configure failed - install a C++26 toolchain + libssl-dev + libnghttp2-dev"
 
     info "compiling (this can take a few minutes)"
     # Default to 2 parallel jobs, not nproc: this tree is template-heavy and
     # each TU peaks at ~1-1.5 GB, so -j$(nproc) OOM-kills phones (Termux) and
     # small VMs. 2 is a safe low-footprint default; override with e.g.
-    #   AGENTTY_BUILD_JOBS=8 ...   (more cores)  or  AGENTTY_BUILD_JOBS=1 (RAM-starved)
-    _bfs_jobs="${AGENTTY_BUILD_JOBS:-2}"
+    #   XIBE_BUILD_JOBS=8 ...   (more cores)  or  XIBE_BUILD_JOBS=1 (RAM-starved)
+    _bfs_jobs="${XIBE_BUILD_JOBS:-2}"
     cmake --build "$_bfs_src/build" -j"$_bfs_jobs" || err "build failed"
 
-    _bfs_bin="$_bfs_src/build/agentty"
+    _bfs_bin="$_bfs_src/build/xibe"
     [ -x "$_bfs_bin" ] || _bfs_bin="$_bfs_src/build/$BIN_NAME"
-    [ -x "$_bfs_bin" ] || err "build produced no binary at $_bfs_src/build/agentty"
+    [ -x "$_bfs_bin" ] || err "build produced no binary at $_bfs_src/build/xibe"
 
     mkdir -p "$_bfs_bindir"
     chmod +x "$_bfs_bin"
@@ -151,13 +151,13 @@ case "$arch" in
 esac
 
 # --- build candidate asset suffixes -------------------------------------------
-# Release assets are named like "agentty-<version>-<os>-<arch>" (and historically
-# a few unversioned "agentty-<os>-<arch>"). OS/arch tokens have varied across
+# Release assets are named like "xibe-<version>-<os>-<arch>" (and historically
+# a few unversioned "xibe-<os>-<arch>"). OS/arch tokens have varied across
 # releases (darwin vs macos, aarch64 vs arm64), so we try a list of plausible
 # suffixes in priority order and take the first match.
 if [ "$os" = "windows" ]; then
     suffixes="windows-${arch}.exe windows-amd64.exe"
-    BIN_NAME="agentty.exe"
+    BIN_NAME="xibe.exe"
 elif [ "$os" = "darwin" ]; then
     case "$arch" in
         aarch64) suffixes="macos-arm64 darwin-arm64 macos-aarch64 darwin-aarch64" ;;
@@ -175,7 +175,7 @@ if [ -z "$PREFIX" ]; then
     if [ -n "${TERMUX_VERSION:-}" ] || [ -d /data/data/com.termux/files/usr ]; then
         # Termux/Android: $PREFIX (…/com.termux/files/usr) is the ONLY dir on
         # the default PATH. /usr/local and ~/.local don't exist / aren't on PATH,
-        # so installing there leaves `agentty` uncallable. Prefer the exported
+        # so installing there leaves `xibe` uncallable. Prefer the exported
         # $PREFIX we captured at startup; fall back to the canonical path.
         PREFIX="${TERMUX_PREFIX_ENV:-/data/data/com.termux/files/usr}"
     elif [ "$(id -u)" -eq 0 ]; then
@@ -185,6 +185,14 @@ if [ -z "$PREFIX" ]; then
     fi
 fi
 bindir="$PREFIX/bin"
+
+# The product used to be called agentty. Keep that command working: it is now
+# the same program under the old name. (A copy left by an older install is
+# replaced; a link already pointing here is left alone.)
+link_legacy_name() {
+    [ "$os" = "windows" ] && return 0
+    ln -sf "$BIN_NAME" "$bindir/agentty" 2>/dev/null || true
+}
 
 # --- explicit source build ----------------------------------------------------
 # --build skips the prebuilt artifact entirely. Also the right recovery when a
@@ -197,6 +205,7 @@ if [ "$BUILD" -eq 1 ]; then
         *) printf '\n\033[1;33m!\033[0m %s\n' "add $bindir to PATH:"
            printf '    export PATH=\"%s:\$PATH\"\n\n' "$bindir" ;;
     esac
+    link_legacy_name
     ok "run: $BIN_NAME"
     exit 0
 fi
@@ -231,8 +240,9 @@ if [ -n "$api_json" ]; then
     urls=$(printf '%s\n' "$api_json" \
         | grep -o '"browser_download_url": *"[^"]*"' \
         | sed 's/.*": *"//; s/"$//')
+    # "agentty" is what releases before the rename call their assets.
     for sfx in $suffixes; do
-        asset_url=$(printf '%s\n' "$urls" | grep -E "/agentty(-[0-9][^/]*)?-${sfx}$" | head -n1)
+        asset_url=$(printf '%s\n' "$urls" | grep -E "/(xibe|agentty)(-[0-9][^/]*)?-${sfx}$" | sort -r | head -n1)
         [ -n "$asset_url" ] && break
     done
     if [ -n "$asset_url" ]; then
@@ -259,7 +269,7 @@ if [ -z "$asset_url" ]; then
         base="https://github.com/$REPO/releases/download/$VERSION"
     fi
     set -- $suffixes
-    asset_url="$base/agentty-$1"
+    asset_url="$base/xibe-$1"
     sums_url="$base/SHA256SUMS"
     info "GitHub API unavailable — falling back to $asset_url"
 fi
@@ -307,13 +317,13 @@ fi
 # --- detect prior install (so updates announce themselves) -------------------
 prior_version=""
 if [ -x "$bindir/$BIN_NAME" ]; then
-    prior_version=$("$bindir/$BIN_NAME" --version 2>/dev/null | awk '/^agentty / {print $2}')
+    prior_version=$("$bindir/$BIN_NAME" --version 2>/dev/null | awk '/^(xibe|agentty) / {print $2}')
 fi
 
 chmod +x "$tmp/$asset"
 mv "$tmp/$asset" "$bindir/$BIN_NAME"
 
-new_version=$("$bindir/$BIN_NAME" --version 2>/dev/null | awk '/^agentty / {print $2}')
+new_version=$("$bindir/$BIN_NAME" --version 2>/dev/null | awk '/^(xibe|agentty) / {print $2}')
 
 # The downloaded binary may be incompatible with this system — a musl static
 # build with no PT_INTERP can segfault on glibc, or an arch/ABI mismatch slips
@@ -324,7 +334,7 @@ if [ -z "$new_version" ] && [ "$os" != "windows" ]; then
     info "prebuilt binary won't run on this system — falling back to a source build"
     rm -f "$bindir/$BIN_NAME"
     build_from_source "$PREFIX" "$VERSION"
-    new_version=$("$bindir/$BIN_NAME" --version 2>/dev/null | awk '/^agentty / {print $2}')
+    new_version=$("$bindir/$BIN_NAME" --version 2>/dev/null | awk '/^(xibe|agentty) / {print $2}')
 fi
 
 if [ -n "$prior_version" ] && [ -n "$new_version" ] && [ "$prior_version" != "$new_version" ]; then
@@ -342,4 +352,5 @@ case ":$PATH:" in
        printf '    export PATH=\"%s:\$PATH\"\n\n' "$bindir" ;;
 esac
 
+link_legacy_name
 ok "run: $BIN_NAME"

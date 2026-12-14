@@ -2,11 +2,11 @@
 // Pure heuristic, no I/O. Locks the conservative calibration: Standard is the
 // fallback, only strong signals move a turn to Complex or Trivial.
 
-#include "agentty/domain/complexity.hpp"
+#include "xibe/domain/complexity.hpp"
 
 #include "agtest.hpp"
 
-using namespace agentty::smart;
+using namespace xibe::smart;
 
 TEST_CASE("classify_complexity buckets prompts") {
     // Trivial: short acknowledgements / one-word imperatives, no question.
@@ -125,7 +125,7 @@ TEST_CASE("classify_complexity buckets prompts") {
     // TRUE = a dissatisfaction follow-up that should bias the turn-class's
     // effort up. The false-positive cases are the whole point of the fix.
     {
-        using agentty::smart::is_routing_correction;
+        using xibe::smart::is_routing_correction;
         // Genuine regrets.
         CHECK(is_routing_correction("no, that doesn't work"), "'no, doesn't work' is a regret");
         CHECK(is_routing_correction("that's wrong"), "'that's wrong' is a regret");

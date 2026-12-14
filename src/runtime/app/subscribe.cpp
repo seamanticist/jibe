@@ -1,4 +1,4 @@
-#include "agentty/runtime/app/subscribe.hpp"
+#include "xibe/runtime/app/subscribe.hpp"
 
 #include <chrono>
 #include <cstdlib>
@@ -7,29 +7,29 @@
 
 #include <maya/terminal/ansi.hpp>
 
-#include "agentty/runtime/login.hpp"
-#include "agentty/domain/ui_live.hpp"   // thinking pref: gates the reasoning reveal
-#include "agentty/runtime/view/helpers.hpp"  // ui::reasoning_shown
-#include "agentty/runtime/panel/common.hpp"
-#include "agentty/runtime/panel/top.hpp"
-#include "agentty/runtime/panel/nav.hpp"
-#include "agentty/runtime/app/update/internal.hpp"
-#include "agentty/runtime/app/cmd_factory.hpp"   // device_login_sub / codex_login_sub
-#include "agentty/runtime/slash.hpp"            // the composer's `/` menu
+#include "xibe/runtime/login.hpp"
+#include "xibe/domain/ui_live.hpp"   // thinking pref: gates the reasoning reveal
+#include "xibe/runtime/view/helpers.hpp"  // ui::reasoning_shown
+#include "xibe/runtime/panel/common.hpp"
+#include "xibe/runtime/panel/top.hpp"
+#include "xibe/runtime/panel/nav.hpp"
+#include "xibe/runtime/app/update/internal.hpp"
+#include "xibe/runtime/app/cmd_factory.hpp"   // device_login_sub / codex_login_sub
+#include "xibe/runtime/slash.hpp"            // the composer's `/` menu
 
-namespace pn = agentty::ui::panel;
+namespace pn = xibe::ui::panel;
 
-namespace agentty::app {
+namespace xibe::app {
 
 using maya::KeyEvent;
 using maya::CharKey;
 using maya::SpecialKey;
-namespace pick = agentty::ui::pick;
-namespace nav  = agentty::ui::nav;
+namespace pick = xibe::ui::pick;
+namespace nav  = xibe::ui::nav;
 
 namespace {
 
-// True when agentty is driven over an SSH session. Detected once from
+// True when xibe is driven over an SSH session. Detected once from
 // the env the SSH daemon exports into the remote shell. Over SSH the
 // wire (not local CPU) is the render bottleneck: each streaming frame
 // emits several KB of ANSI diff, and at 30 fps that saturates a
@@ -92,7 +92,7 @@ bool reveal_needs_frames(const Model& m) noexcept {
         // the activity indicator defers to. Whatever decides to SHOW
         // reasoning has to be what decides to animate it, or one of the two
         // is always wrong.
-        || ::agentty::ui::reasoning_shown(back);
+        || ::xibe::ui::reasoning_shown(back);
 }
 
 bool reveal_draining(const Model& m) noexcept {
@@ -395,7 +395,7 @@ std::optional<Msg> on_stats_viewer(const KeyEvent& ev) {
 // Anthropic measured 93% approval on Claude Code permission prompts; an
 // approval one keystroke from a list you are already scrolling is the
 // fastest habituated yes there is. Approval lives in
-// `agentty skill approve NAME`, where the consent screen can show both the
+// `xibe skill approve NAME`, where the consent screen can show both the
 // findings and the body. The panel tells you WHAT and WHY; the decision
 // happens somewhere you had to go on purpose.
 std::optional<Msg> on_skills_viewer(const KeyEvent& ev) {
@@ -592,11 +592,11 @@ std::optional<Msg> on_fused_picker(const KeyEvent& ev) {
                 // manual rung: what the gateway advertises in /v1/models,
                 // what it answers to a probe (/v1/model/info, /props,
                 // /api/show), and models.dev's declaration — which together
-                // cover ~95% of the providers agentty ships (openrouter
+                // cover ~95% of the providers xibe ships (openrouter
                 // 368/368, google 39/39, anthropic 14/14, openai 43/48).
                 // What remains is the genuinely unknowable case: a private
                 // gateway serving an id no catalog has heard of. That gets
-                // AGENTTY_MAX_CONTEXT_TOKENS, which is discoverable from the
+                // XIBE_MAX_CONTEXT_TOKENS, which is discoverable from the
                 // docs and does not cost every user a keybinding.
                 // ^R (toggle reasoning display) is deliberately NOT here.
                 // Whether reasoning is SHOWN is an Appearance setting — the
@@ -985,7 +985,7 @@ std::optional<Msg> on_tool_viewer(const Model& m, const KeyEvent& ev) {
 // OAuthExchanging consumes only Esc (cancel back to Picking is fine);
 // Failed accepts any key to return to Picking.
 std::optional<Msg> on_login(const ui::login::State& state, const KeyEvent& ev) {
-    using namespace agentty::ui::login;
+    using namespace xibe::ui::login;
 
     // Esc pops ONE level of the flow (key prompt → host input → provider
     // picker → closed) — stepwise back-out, not a full collapse. The
@@ -1117,7 +1117,7 @@ std::optional<Msg> on_global(const KeyEvent& ev) {
     // (Terminals without a real Alt key — iPhone terminals — emulate Alt
     // as an Esc prefix. That only works because Esc is INERT on the main
     // screen: a stray Escape keystroke must never quit the app, or the
-    // Esc-then-arrow sequence would kill agentty mid-chord. Quit is
+    // Esc-then-arrow sequence would kill xibe mid-chord. Quit is
     // Ctrl+C, deliberately the only app-exit key.)
     if (ev.mods.alt && !ev.mods.ctrl
         && std::holds_alternative<SpecialKey>(ev.key)) {
@@ -1345,7 +1345,7 @@ std::optional<Msg> on_composer(ComposerKeyState s, const KeyEvent& ev) {
                     // emulator forwards Ctrl-letter codes. On Windows
                     // Terminal Ctrl+V is bound to the terminal's own
                     // "paste" action by default, so this keystroke is
-                    // swallowed before it ever hits agentty — that's
+                    // swallowed before it ever hits xibe — that's
                     // why we also accept Alt+V below and detect empty
                     // bracketed-paste in update/composer.cpp.
                     return ComposerImagePasteFromClipboard{};
@@ -1503,7 +1503,7 @@ std::optional<Msg> on_key(const Model& m, const KeyEvent& ev) {
             }
             // Login modal owns the whole keyboard — auth is the gating
             // step, no other UI is reachable until the user finishes
-            // (or Escs out, which is allowed but leaves agentty unauth'd).
+            // (or Escs out, which is allowed but leaves xibe unauth'd).
             // Route to the active overlay's handler. Exhaustive on Kind
             // (-Wswitch): adding an overlay without a routing arm is a
             // compile warning, not a silent dead key. Kind::Todo is the one
@@ -1812,4 +1812,4 @@ SubsKey subs_key(const Model& m) noexcept {
     return k;
 }
 
-} // namespace agentty::app
+} // namespace xibe::app

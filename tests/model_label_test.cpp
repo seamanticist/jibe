@@ -14,8 +14,8 @@
 // pins the cleanup across every real-world id shape we ship against so a
 // regression that re-leaks a raw id into the header is caught at CI.
 
-#include "agentty/domain/model_name.hpp"
-#include "agentty/runtime/view/helpers.hpp"
+#include "xibe/domain/model_name.hpp"
+#include "xibe/runtime/view/helpers.hpp"
 
 #include <algorithm>
 #include <cstddef>
@@ -28,7 +28,7 @@
 namespace {
 
 void expect_label(std::string_view id, std::string_view want) {
-    std::string got = agentty::ui::pretty_model_label(id);
+    std::string got = xibe::ui::pretty_model_label(id);
     CHECK_MESSAGE(got == want, "pretty_model_label(\"" << std::string(id)
                                   << "\") got \"" << got << "\" want \""
                                   << std::string(want) << "\"");
@@ -39,7 +39,7 @@ void expect_label(std::string_view id, std::string_view want) {
 std::string ordered(std::vector<std::string> in) {
     std::stable_sort(in.begin(), in.end(),
         [](const std::string& a, const std::string& b){
-            return agentty::ui::model_order_less(a, b);
+            return xibe::ui::model_order_less(a, b);
         });
     std::string out;
     for (std::size_t i = 0; i < in.size(); ++i) {
@@ -92,7 +92,7 @@ TEST_CASE("pretty_model_label normalizes real-world ids") {
     expect_label("claude-3-5-haiku-20241022", "Haiku 3.5");
     expect_label("claude-sonnet-4-20250514",  "Sonnet 4");
 
-    // ── agentty `[1m]`/`[2m]` extended-context markers are stripped ───
+    // ── xibe `[1m]`/`[2m]` extended-context markers are stripped ───
     expect_label("claude-sonnet-4-5[1m]",   "Sonnet 4.5 \xc2\xb7 1M");
     expect_label("claude-opus-4-5[2m]",     "Opus 4.5 \xc2\xb7 2M");
     expect_label("gpt-4o[1m]",              "GPT 4o \xc2\xb7 1M");
@@ -150,7 +150,7 @@ TEST_CASE("model_order_less: family group + natural version-desc") {
 }
 
 TEST_CASE("model_display_label: one canonical label across providers") {
-    using agentty::ui::model_display_label;
+    using xibe::ui::model_display_label;
     auto L = [](std::string_view id, std::string_view name) {
         return model_display_label(id, name);
     };
@@ -187,7 +187,7 @@ TEST_CASE("model_display_label: one canonical label across providers") {
 
 // Extended-context variants must be DISTINGUISHABLE in the list.
 //
-// `[1m]` is a picker-only marker: agentty appends it to offer the 1M context
+// `[1m]` is a picker-only marker: xibe appends it to offer the 1M context
 // window as a separate, selectable row, and wire_model_id strips it before the
 // id reaches the wire. pretty_model_label strips it too — correctly, since a
 // wire marker must never leak as literal "[1m]" — but the consequence was that
@@ -199,7 +199,7 @@ TEST_CASE("model_display_label: one canonical label across providers") {
 // they are distinct to the READER, which is the half that matters.
 TEST_CASE("model label: extended-context variants stay distinguishable") {
     auto L = [](std::string_view id, std::string_view name = "") {
-        return agentty::ui::model_display_label(id, name);
+        return xibe::ui::model_display_label(id, name);
     };
 
     // The base model is untouched.
@@ -238,7 +238,7 @@ TEST_CASE("model label: extended-context variants stay distinguishable") {
 // parsers, each partially covered. They are the reason the SSOT exists.
 
 TEST_CASE("model_name: the shed ladder is strictly nested") {
-    using agentty::model_name::decode;
+    using xibe::model_name::decode;
 
     // tiny() ⊑ medium() ⊑ full(). A narrow surface can never state something
     // a wide one contradicts, because it is literally a prefix of it. This is
@@ -265,9 +265,9 @@ TEST_CASE("model_name: the shed ladder is strictly nested") {
 }
 
 TEST_CASE("model_name: totality — never blank, never a raw id leak") {
-    using agentty::model_name::decode;
+    using xibe::model_name::decode;
 
-    // Total function: any id yields a non-empty name, and no agentty-internal
+    // Total function: any id yields a non-empty name, and no xibe-internal
     // marker ever reaches the screen.
     for (std::string_view id : {"claude-opus-4-8[1m]", "gpt-5", "o4-mini",
                                 "openrouter/anthropic/claude-opus-4",
@@ -287,7 +287,7 @@ TEST_CASE("model_name: totality — never blank, never a raw id leak") {
 }
 
 TEST_CASE("model_name: one model has ONE identity across surfaces") {
-    using agentty::model_name::decode;
+    using xibe::model_name::decode;
 
     // The bug class this file exists to prevent: the composer chip said
     // "Opus", the turn header said "Opus 4.8", the picker said "Claude Opus
@@ -315,7 +315,7 @@ TEST_CASE("model_name: one model has ONE identity across surfaces") {
 }
 
 TEST_CASE("model_name: positional facts from_id cannot express") {
-    using agentty::model_name::decode;
+    using xibe::model_name::decode;
 
     // LEGACY SCHEMA: version BEFORE the family word. from_id reads the token
     // AFTER the family, so caps.generation is 0 here (catalog.hpp documents
@@ -349,7 +349,7 @@ TEST_CASE("model_name: no family borrows a status hue") {
     // palette.hpp's rule is "one hue = one axis": green means status-ok, so
     // Haiku-as-green (the old widget's mapping) made a model look like a
     // completion checkmark.
-    using agentty::model_name::decode;
+    using xibe::model_name::decode;
     for (std::string_view id : {"claude-haiku-4-5", "claude-sonnet-4-5",
                                 "claude-opus-4-8", "claude-fable-5", "gpt-5"}) {
         const auto c = decode(id).color;
@@ -371,7 +371,7 @@ TEST_CASE("model_name: no family borrows a status hue") {
 // the status-ok hue. A grep found it; this test means the next one is found
 // by CI instead.
 TEST_CASE("model_name: every surface agrees on a model's colour") {
-    using agentty::model_name::decode;
+    using xibe::model_name::decode;
 
     // The colour a model gets is a function of the model ALONE — not of
     // which widget is asking. Any surface re-deriving a hue locally will
@@ -421,7 +421,7 @@ TEST_CASE("model_name: every surface agrees on a model's colour") {
 // flagship is the worst possible moment for the UI to start rendering raw
 // wire ids or inconsistent typography.
 TEST_CASE("model_name: an unknown family renders like a known one") {
-    using agentty::model_name::decode;
+    using xibe::model_name::decode;
 
     // A FUTURE Anthropic family, months before anyone adds it to the enum.
     // It must be indistinguishable in shape from a family we do know:
@@ -454,7 +454,7 @@ TEST_CASE("model_name: an unknown family renders like a known one") {
 }
 
 TEST_CASE("model_name: no vendor prefix ever reaches the screen") {
-    using agentty::model_name::decode;
+    using xibe::model_name::decode;
 
     // Vendor and PROVIDER are independent axes (Copilot serves Claude, GPT
     // and Gemini alike), and the provider is already rendered from the
@@ -480,7 +480,7 @@ TEST_CASE("model_name: no vendor prefix ever reaches the screen") {
 }
 
 TEST_CASE("model_name: adversarial ids never crash or blank") {
-    using agentty::model_name::decode;
+    using xibe::model_name::decode;
 
     // Ids arrive from provider APIs and user config — neither is trusted to
     // be well-formed. Every one of these must produce SOMETHING renderable.
@@ -496,7 +496,7 @@ TEST_CASE("model_name: adversarial ids never crash or blank") {
                       "nesting broke on \"" << std::string(id) << "\"");
         CHECK_MESSAGE(s.starts_with(n.medium()),
                       "nesting broke on \"" << std::string(id) << "\"");
-        // No agentty-internal marker escapes to the screen.
+        // No xibe-internal marker escapes to the screen.
         CHECK(s.find("[1m]") == std::string::npos);
         CHECK(s.find("[2m]") == std::string::npos);
     }
@@ -515,7 +515,7 @@ TEST_CASE("model_name: adversarial ids never crash or blank") {
 // (a custom host, a compromised aggregator, a typo-squatted proxy), and it
 // flows straight to a terminal that INTERPRETS what it is handed.
 TEST_CASE("model_name: no terminal escape ever reaches the screen") {
-    using agentty::model_name::decode;
+    using xibe::model_name::decode;
 
     // An ESC byte in a label is a terminal-injection bug, not a cosmetic
     // one: "\x1b[31m" would recolour the UI, "\x1b[2J" would clear it, and
@@ -541,7 +541,7 @@ TEST_CASE("model_name: no terminal escape ever reaches the screen") {
 }
 
 TEST_CASE("model_name: output length is bounded") {
-    using agentty::model_name::decode;
+    using xibe::model_name::decode;
 
     // An unbounded label is a denial of service against every width-shed
     // ladder downstream (composer footer, status bar, picker rows all
@@ -571,7 +571,7 @@ TEST_CASE("model_name: output length is bounded") {
 }
 
 TEST_CASE("model_name: UTF-8 survives intact") {
-    using agentty::model_name::decode;
+    using xibe::model_name::decode;
 
     // Sanitising drops C0 controls by BYTE, and every UTF-8 continuation
     // byte is >= 0x80, so multi-byte text passes through untouched. A
@@ -622,7 +622,7 @@ TEST_CASE("model_name: UTF-8 survives intact") {
 // documents working around this at the gateway with an alias table, which a
 // client display quirk should not be costing anyone.
 TEST_CASE("model label: a routing namespace is kept as a fact") {
-    using agentty::model_name::decode;
+    using xibe::model_name::decode;
 
     // The plain label is unchanged — the common case stays clean.
     CHECK(decode("igpu/laguna-xs-2.1", "").full() == "Laguna Xs 2.1");
@@ -645,7 +645,7 @@ TEST_CASE("model label: a routing namespace is kept as a fact") {
 }
 
 TEST_CASE("model label: same weights on two lanes are distinguishable") {
-    using agentty::model_name::decode;
+    using xibe::model_name::decode;
 
     // THE BUG. Same model, two lanes: an 8GB discrete GPU and CPU. Before
     // this, both rendered "Granite 4.0 H Tiny" and the picker showed two

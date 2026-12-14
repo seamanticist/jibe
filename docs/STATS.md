@@ -427,7 +427,7 @@ into one view.
 ## 9. File layout
 
 ```
-include/agentty/domain/stats/
+include/xibe/domain/stats/
   unit.hpp        Unit + format()            — the number vocabulary
   metric.hpp      Metric, Viz, Section       — the row vocabulary
   facts.hpp       Facts + Tally + Hist       — the counters
@@ -436,7 +436,7 @@ src/domain/stats/
   fold.cpp        one message → Facts        — the only place that counts
   extract.cpp     Facts → Metrics            — one function per section
   format.cpp      Unit + double → string
-include/agentty/runtime/panel/stats.hpp
+include/xibe/runtime/panel/stats.hpp
                   Open{tab} + the Facts cache and its epoch guard
 src/runtime/view/panels/stats/
   stats.cpp       the panel: table-driven, no per-tab branches

@@ -1,18 +1,18 @@
-// The one TU compiled with -DAGENTTY_VERSION. See agentty/version.hpp.
+// The one TU compiled with -DXIBE_VERSION. See xibe/version.hpp.
 
-#include "agentty/version.hpp"
+#include "xibe/version.hpp"
 
-#ifndef AGENTTY_VERSION
-#define AGENTTY_VERSION "0.0.0-dev"
+#ifndef XIBE_VERSION
+#define XIBE_VERSION "0.0.0-dev"
 #endif
 
-namespace agentty {
+namespace xibe {
 
-const char* version() noexcept { return AGENTTY_VERSION; }
+const char* version() noexcept { return XIBE_VERSION; }
 
 const std::string& user_agent() {
-    static const std::string ua = "agentty/" AGENTTY_VERSION;
+    static const std::string ua = "xibe/" XIBE_VERSION;
     return ua;
 }
 
-}  // namespace agentty
+}  // namespace xibe

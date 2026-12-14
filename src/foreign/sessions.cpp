@@ -3,15 +3,15 @@
 // Both tools write one JSON object per line. Unknown lines and fields are
 // skipped, never fatal: neither format is documented, and both change.
 
-#include "agentty/foreign/sessions.hpp"
-#include <maya/widget/agentty/report.hpp>
-#include <maya/widget/agentty/look.hpp>
+#include "xibe/foreign/sessions.hpp"
+#include <maya/widget/xibe/report.hpp>
+#include <maya/widget/xibe/look.hpp>
 
-#include "agentty/io/persistence.hpp"
-#include "agentty/util/base64.hpp"
-#include "agentty/util/home_dir.hpp"
-#include "agentty/util/logx.hpp"
-#include "agentty/util/parse_num.hpp"
+#include "xibe/io/persistence.hpp"
+#include "xibe/util/base64.hpp"
+#include "xibe/util/home_dir.hpp"
+#include "xibe/util/logx.hpp"
+#include "xibe/util/parse_num.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -25,7 +25,7 @@
 #include <map>
 #include <unordered_map>
 
-namespace agentty::foreign {
+namespace xibe::foreign {
 
 namespace fs = std::filesystem;
 using json = nlohmann::json;
@@ -349,8 +349,8 @@ std::string patch_first_path(std::string_view patch) {
     return {};
 }
 
-// Codex tool → agentty tool name + args, so the timeline renders it with
-// agentty's own cards. Unknown tools keep their name and arguments.
+// Codex tool → xibe tool name + args, so the timeline renders it with
+// xibe's own cards. Unknown tools keep their name and arguments.
 void map_codex_tool(std::string& name, json& args) {
     if (name == "exec_command" || name == "shell" || name == "local_shell") {
         json a = json::object();
@@ -530,7 +530,7 @@ Parsed parse_codex(std::string_view text, ParseOptions opt) {
             const std::string et = str(*p, "type");
             if (et == "patch_apply_end") {
                 // The diff Codex actually applied. It follows the patch call;
-                // render it the way agentty's own edit output looks.
+                // render it the way xibe's own edit output looks.
                 std::string diff;
                 if (const json* ch = obj(*p, "changes"))
                     for (auto f = ch->begin(); f != ch->end(); ++f) {
@@ -748,7 +748,7 @@ Parsed parse_codex(std::string_view text, ParseOptions opt) {
 
 namespace {
 
-// Claude Code tool → agentty tool name + args.
+// Claude Code tool → xibe tool name + args.
 void map_claude_tool(std::string& name, json& args) {
     if (!args.is_object()) return;
     if (name == "Bash") {
@@ -880,7 +880,7 @@ Parsed parse_claude(std::string_view text, ParseOptions opt) {
         if (d.value("isSidechain", false)) continue;
         if (out.session_id.empty()) out.session_id = str(d, "sessionId");
         if (out.cwd.empty()) out.cwd = str(d, "cwd");
-        // SDK and ACP runs (agentty itself spawns these) are not the
+        // SDK and ACP runs (xibe itself spawns these) are not the
         // user's own Claude Code sessions.
         const std::string ep = str(d, "entrypoint");
         if (ep.starts_with("sdk") || ep == "claude-agent-acp" || ep == "acp") out.skip = true;
@@ -1195,11 +1195,11 @@ int cli(Io io, const std::vector<std::string>& argv) {
     int dump = -1;
     for (std::size_t i = 0; i < argv.size(); ++i) {
         if (argv[i] == "--dump" && i + 1 < argv.size())
-            dump = ::agentty::util::parse_num<int>(argv[i + 1]).value_or(-1);
+            dump = ::xibe::util::parse_num<int>(argv[i + 1]).value_or(-1);
         else if (argv[i] == "-h" || argv[i] == "--help") {
-            std::printf("usage: agentty sessions [--dump N]\n\n"
+            std::printf("usage: xibe sessions [--dump N]\n\n"
                         "Codex and Claude Code sessions on this machine, newest first.\n"
-                        "Open them from ^J in agentty to continue them there.\n");
+                        "Open them from ^J in xibe to continue them there.\n");
             return 0;
         }
     }
@@ -1268,4 +1268,4 @@ int cli(Io io, const std::vector<std::string>& argv) {
     return 0;
 }
 
-}  // namespace agentty::foreign
+}  // namespace xibe::foreign

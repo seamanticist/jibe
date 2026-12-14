@@ -6,11 +6,11 @@
 > mechanics) with compile-time coherence proofs. This doc predates that work
 > and covers the original registry seams in more depth.
 
-agentty speaks to Anthropic, OpenAI (chat + Responses), the ChatGPT/Codex
+xibe speaks to Anthropic, OpenAI (chat + Responses), the ChatGPT/Codex
 native line, and any Ollama / raw `host:port` endpoint. Every one of those is a
 **native C++ transport** — HTTP/2 + SSE / NDJSON straight through the in-house
 `nghttp2` + OpenSSL stack, no Node shim, no per-provider slow path. The design
-rule for the whole layer is the one agentty applies everywhere: **one fact, one
+rule for the whole layer is the one xibe applies everywhere: **one fact, one
 place.** A provider difference lives in exactly one declaration; the transports
 read it, they never re-derive it.
 
@@ -18,7 +18,7 @@ Three seams enforce that. They are the whole "registry".
 
 ---
 
-## 1. Model capabilities — `include/agentty/domain/catalog.hpp`
+## 1. Model capabilities — `include/xibe/domain/catalog.hpp`
 
 `ModelCapabilities::from_id(model_id)` is the *only* code that looks at a model
 string and decides what the model can do. Family, generation, context window,
@@ -47,7 +47,7 @@ Adding a model means adding one row to `from_id`, not touching four transports.
 
 ---
 
-## 2. Turn termination — `include/agentty/provider/stream_epilogue.hpp`
+## 2. Turn termination — `include/xibe/provider/stream_epilogue.hpp`
 
 Every streaming transport hits the same two problems once its body has been fed
 to the HTTP client, and historically each open-coded both and drifted (the
@@ -160,7 +160,7 @@ Lives in `src/runtime/view/thread/turn/turn.cpp`.
 
 ---
 
-## 4. The seams a new native provider touches — `include/agentty/provider/registry.hpp`
+## 4. The seams a new native provider touches — `include/xibe/provider/registry.hpp`
 
 Everything above exists so that a *whole new backend* is mostly a data change.
 The registry (`kProviders`) is the single ordered table of every backend: id,
@@ -170,7 +170,7 @@ badge names it, and `resolve_auth_for` knows how to authenticate it — no
 if/else chain to hunt down.
 
 A new native provider is built by satisfying the `Provider` concept
-(`include/agentty/provider/provider.hpp`) — a single method
+(`include/xibe/provider/provider.hpp`) — a single method
 `stream(Request, EventSink) -> StreamResult` — and nothing else in the codebase
 gets to know its concrete type. The uniform, fast behaviour then comes for free
 from the shared layers:

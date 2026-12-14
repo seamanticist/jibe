@@ -4,7 +4,7 @@
 // The bug: under Smart Mode the turn is dispatched on the resolved role model
 // (`strategic_profile.model` in launch_stream), which is routinely NOT the
 // model in the picker. Both the status-bar badge and the turn header read
-// `Model::d.model_id` — the SELECTION — so agentty displayed "Mistral Large"
+// `Model::d.model_id` — the SELECTION — so xibe displayed "Mistral Large"
 // while every byte of the reply came from GLM. The debug log (which reports
 // the wire) and the UI (which reported the selection) disagreed, and the UI
 // was wrong.
@@ -19,16 +19,16 @@
 
 #include "agtest.hpp"
 
-#include "agentty/domain/conversation.hpp"
-#include "agentty/runtime/model.hpp"
-#include "agentty/runtime/app/deps.hpp"
-#include "agentty/runtime/app/update.hpp"
-#include "agentty/runtime/app/cmd_factory.hpp"   // launch_stream
-#include "agentty/provider/selection.hpp"
-#include "agentty/store/store.hpp"
+#include "xibe/domain/conversation.hpp"
+#include "xibe/runtime/model.hpp"
+#include "xibe/runtime/app/deps.hpp"
+#include "xibe/runtime/app/update.hpp"
+#include "xibe/runtime/app/cmd_factory.hpp"   // launch_stream
+#include "xibe/provider/selection.hpp"
+#include "xibe/store/store.hpp"
 
-using namespace agentty;
-namespace store = agentty::store;
+using namespace xibe;
+namespace store = xibe::store;
 
 namespace {
 
@@ -109,7 +109,7 @@ TEST_CASE("turn provenance: the header names the model that served the turn") {
     {
         provider::Selection sel;
         sel.kind = provider::Kind::Anthropic;
-        provider::select(::agentty::IoAccess::grant(), sel);
+        provider::select(::xibe::IoAccess::grant(), sel);
     }
 
     // ── StreamStarted stamps the routed model onto the assistant turn ──
@@ -177,7 +177,7 @@ TEST_CASE("turn provenance: a plain session stamps every turn (#120)") {
     {
         provider::Selection sel;
         sel.kind = provider::Kind::Anthropic;
-        provider::select(::agentty::IoAccess::grant(), sel);
+        provider::select(::xibe::IoAccess::grant(), sel);
     }
 
     Model m;
@@ -193,7 +193,7 @@ TEST_CASE("turn provenance: a plain session stamps every turn (#120)") {
     asst.role = Role::Assistant;
     m.d.current.messages.push_back(std::move(asst));
 
-    (void)agentty::app::cmd::launch_stream(m);
+    (void)xibe::app::cmd::launch_stream(m);
     CHECK(m.s.smart_turn_model == ModelId{"granite-4.2-3b"},
           "an unrouted turn records the model serving it");
     INFO("an unrouted turn gets no role");

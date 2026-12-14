@@ -15,31 +15,31 @@
 //
 // What this does NOT check is whether the kernel then enforces it -- that
 // needs real namespaces and lives in sandbox_live_check (a hand-run target,
-// see cmake/AgenttyTests.cmake). Between the two there is no gap: this proves
+// see cmake/XibeTests.cmake). Between the two there is no gap: this proves
 // the pane reaches the config, that proves the config reaches the child.
 
 #include <maya/core/target.hpp>
 #include <doctest/doctest.h>
 
-#include "agentty/runtime/app/update.hpp"
-#include "agentty/io/persistence.hpp"
+#include "xibe/runtime/app/update.hpp"
+#include "xibe/io/persistence.hpp"
 #include "agtest_cap.hpp"   // agtest::cap() for save_settings
-#include "agentty/runtime/model.hpp"
-#include "agentty/runtime/msg.hpp"
-#include "agentty/runtime/panel/sandbox.hpp"
-#include "agentty/runtime/panel/settings/items.hpp"
-#include "agentty/runtime/view/form_panel.hpp"   // form_config — the render checks
-#include "agentty/i18n/i18n.hpp"                   // the translated-pane check
-#include "agentty/i18n/startup.hpp"                // the shipped-catalog check
-#include "agentty/tool/util/sandbox.hpp"
+#include "xibe/runtime/model.hpp"
+#include "xibe/runtime/msg.hpp"
+#include "xibe/runtime/panel/sandbox.hpp"
+#include "xibe/runtime/panel/settings/items.hpp"
+#include "xibe/runtime/view/form_panel.hpp"   // form_config — the render checks
+#include "xibe/i18n/i18n.hpp"                   // the translated-pane check
+#include "xibe/i18n/startup.hpp"                // the shipped-catalog check
+#include "xibe/tool/util/sandbox.hpp"
 
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
 
-using namespace agentty;
-namespace pn = agentty::ui::panel;
-namespace sb = agentty::tools::util::sandbox;
+using namespace xibe;
+namespace pn = xibe::ui::panel;
+namespace sb = xibe::tools::util::sandbox;
 
 namespace {
 
@@ -115,9 +115,9 @@ void install(const sandbox_cfg::Config& cfg) {
 // Windows previews through claybin too, but these cases pin POSIX paths, so
 // it has its own case below.
 #if MAYA_OS_LINUX || MAYA_OS_APPLE
-#define AGENTTY_TEST_SANDBOX_BACKEND 1
+#define XIBE_TEST_SANDBOX_BACKEND 1
 #else
-#define AGENTTY_TEST_SANDBOX_BACKEND 0
+#define XIBE_TEST_SANDBOX_BACKEND 0
 #endif
 
 #if MAYA_OS_WINDOWS
@@ -403,11 +403,11 @@ TEST_CASE("sandbox pane: every row round-trips into the config") {
 
     // And the sweep actually ran. A loop that skipped everything would report
     // zero failures, which is the failure mode this whole file is about.
-#if AGENTTY_TEST_SANDBOX_BACKEND
+#if XIBE_TEST_SANDBOX_BACKEND
     CHECK(checked >= 10);
 #else
     // No backend: every claybin row is locked, leaving only the handful of
-    // agentty-side rows -- still require the sweep ran over them.
+    // xibe-side rows -- still require the sweep ran over them.
     CHECK(checked >= 1);
 #endif
 }
@@ -894,14 +894,14 @@ TEST_CASE("sandbox pane: a preset picked in the pane is still picked after a res
     // Portable: mkdtemp("/tmp/...") returned nullptr on Windows (no /tmp),
     // and fs::path(nullptr) crashed the whole suite with an access violation.
     const fs::path dir = fs::temp_directory_path()
-        / ("agentty_pane_preset_" + std::to_string(
+        / ("xibe_pane_preset_" + std::to_string(
                std::chrono::steady_clock::now().time_since_epoch().count()));
     fs::create_directories(dir);
     const char* oh = ::getenv("HOME");
-    const char* oa = ::getenv("AGENTTY_HOME");
+    const char* oa = ::getenv("XIBE_HOME");
     const std::string old_home = oh ? oh : "", old_ah = oa ? oa : "";
     ::setenv("HOME", dir.string().c_str(), 1);
-    ::setenv("AGENTTY_HOME", dir.string().c_str(), 1);
+    ::setenv("XIBE_HOME", dir.string().c_str(), 1);
 
     for (auto want_p : {sandbox_cfg::Posture::Permissive, sandbox_cfg::Posture::Balanced,
                         sandbox_cfg::Posture::Hardened, sandbox_cfg::Posture::Airgapped}) {
@@ -939,10 +939,10 @@ TEST_CASE("sandbox pane: a preset picked in the pane is still picked after a res
         }
 
         // "restart": through the file, and back.
-        auto s = persistence::load_settings(::agentty::IoAccess::grant());
+        auto s = persistence::load_settings(::xibe::IoAccess::grant());
         s.sandbox = m.d.persisted.sandbox;
-        persistence::save_settings(::agentty::IoAccess::grant(), agtest::cap(), s);
-        const auto loaded = persistence::load_settings(::agentty::IoAccess::grant()).sandbox;
+        persistence::save_settings(::xibe::IoAccess::grant(), agtest::cap(), s);
+        const auto loaded = persistence::load_settings(::xibe::IoAccess::grant()).sandbox;
         CHECK(loaded == m.d.persisted.sandbox);
 
         // and the pane, opened on what loaded, shows the preset by name.
@@ -954,7 +954,7 @@ TEST_CASE("sandbox pane: a preset picked in the pane is still picked after a res
     }
 
     if (oh) ::setenv("HOME", old_home.c_str(), 1); else ::unsetenv("HOME");
-    if (oa) ::setenv("AGENTTY_HOME", old_ah.c_str(), 1); else ::unsetenv("AGENTTY_HOME");
+    if (oa) ::setenv("XIBE_HOME", old_ah.c_str(), 1); else ::unsetenv("XIBE_HOME");
     std::error_code ec;
     fs::remove_all(dir, ec);
 }
@@ -1010,7 +1010,7 @@ TEST_CASE("sandbox pane: the posture row scores the walls") {
     const int p = row_of(form, pn::kSbPosture);
     REQUIRE(p >= 0);
     const auto& origin = form.fields[static_cast<std::size_t>(p)].origin;
-#if AGENTTY_TEST_SANDBOX_BACKEND
+#if XIBE_TEST_SANDBOX_BACKEND
     CHECK(!origin.empty());
 #else
     (void)origin;   // no backend: annotate_sandbox_form scores nothing
@@ -1924,7 +1924,7 @@ TEST_CASE("sandbox pane: a path in two lists is flagged, not silently resolved")
     const int d = row_of(form, pn::kSbDenyPaths);
     REQUIRE(d >= 0);
     const auto& err = form.fields[static_cast<std::size_t>(d)].error;
-#if AGENTTY_TEST_SANDBOX_BACKEND
+#if XIBE_TEST_SANDBOX_BACKEND
     CHECK(!err.empty());
     CHECK(err.find("/opt/shared") != std::string::npos);
     CHECK(err.find("writable") != std::string::npos);
@@ -1949,7 +1949,7 @@ TEST_CASE("sandbox pane: a relative path is flagged") {
 
     const int r = row_of(form, pn::kSbReadPaths);
     REQUIRE(r >= 0);
-#if !AGENTTY_TEST_SANDBOX_BACKEND
+#if !XIBE_TEST_SANDBOX_BACKEND
     // No backend: annotate_sandbox_form is a no-op, nothing to flag.
     CHECK(form.fields[static_cast<std::size_t>(r)].error.empty());
     return;
@@ -2151,7 +2151,7 @@ TEST_CASE("sandbox render: the pane paints its rows, values and footer") {
     pn::annotate_sandbox_form(form, pn::preview_sandbox(cfg), cfg,
                               pn::EngineStatus::InForce);
     const auto out = maya::render_to_string(
-        maya::Panel{agentty::ui::form_config(form, maya::Color::blue())}.build(), 120);
+        maya::Panel{xibe::ui::form_config(form, maya::Color::blue())}.build(), 120);
 
     // Framed like every other picker. A frameless overlay paints
     // transparently over the thread and reads as "the key did nothing".
@@ -2184,10 +2184,10 @@ TEST_CASE("sandbox render: Allowed hosts row and editor read correctly") {
     install(cfg);
     // the real labels, as a user sees them (without this the rows paint
     // their i18n KEYS, which is what an uninitialised catalog falls back to).
-    REQUIRE(agentty::i18n::init("en", ""));
+    REQUIRE(xibe::i18n::init("en", ""));
     auto paint = [](const form::Form& f, int w) {
         return maya::render_to_string(
-            maya::Panel{agentty::ui::form_config(f, maya::Color::blue(), nullptr, 0, w)}.build(), w);
+            maya::Panel{xibe::ui::form_config(f, maya::Color::blue(), nullptr, 0, w)}.build(), w);
     };
     auto widest = [](const std::string& out) {
         std::size_t worst = 0, cols = 0;
@@ -2238,7 +2238,7 @@ TEST_CASE("sandbox render: Allowed hosts row and editor read correctly") {
 }
 
 TEST_CASE("sandbox render: nothing paints past the frame at any width") {
-    // The pane is the widest form in agentty -- long help lines, an origin
+    // The pane is the widest form in xibe -- long help lines, an origin
     // column, and inline errors. A row that overflows does not wrap, it
     // collides with the border and corrupts the frame.
     //
@@ -2259,7 +2259,7 @@ TEST_CASE("sandbox render: nothing paints past the frame at any width") {
 
     for (int width : {60, 80, 100, 120, 200}) {
         const auto out = maya::render_to_string(
-            maya::Panel{agentty::ui::form_config(form, maya::Color::blue(),
+            maya::Panel{xibe::ui::form_config(form, maya::Color::blue(),
                                                  nullptr, 0, width)}.build(),
             width);
         // Every painted line must fit. render_to_string emits one line per
@@ -2293,7 +2293,7 @@ TEST_CASE("sandbox render: nothing paints past the frame at any width") {
 //   1. a CJK label is DOUBLE-WIDTH -- `系统调用过滤` is 6 codepoints and 12
 //      columns -- so anything that counts characters will under-measure it by
 //      half and declare an overflowing row fine.
-//   2. German runs long. Measured on real agentty labels: `Applies on
+//   2. German runs long. Measured on real xibe labels: `Applies on
 //      restart` (18 cols) becomes `Wird beim Neustart angewendet` (29), which
 //      is 1.61x -- well past the +30-40% rule of thumb.
 //
@@ -2348,7 +2348,7 @@ TEST_CASE("sandbox render: the frame survives translation") {
 
         for (int width : {60, 80, 120, 200}) {
             const auto out = maya::render_to_string(
-                maya::Panel{agentty::ui::form_config(form, maya::Color::blue(),
+                maya::Panel{xibe::ui::form_config(form, maya::Color::blue(),
                                                      nullptr, 0, width)}.build(),
                 width);
             const auto worst = widest_cols(out);
@@ -2402,7 +2402,7 @@ TEST_CASE("sandbox render: the subtitle names the RUNNING engine") {
 
     const auto form = pn::build_sandbox_form(cfg, facts);
     const auto out = maya::render_to_string(
-        maya::Panel{agentty::ui::form_config(form, maya::Color::blue())}.build(), 120);
+        maya::Panel{xibe::ui::form_config(form, maya::Color::blue())}.build(), 120);
 
     CHECK(out.find("claybin") != std::string::npos);
 }
@@ -2412,7 +2412,7 @@ TEST_CASE("sandbox render: the list editor paints its entries and hint") {
                                      "extra paths a command may read",
                                      {"/opt/sdk", "/var/cache/x"}, false);
     const auto out = maya::render_to_string(
-        maya::Panel{agentty::ui::form_config(ed.form, maya::Color::blue())}.build(), 100);
+        maya::Panel{xibe::ui::form_config(ed.form, maya::Color::blue())}.build(), 100);
 
     // Both entries, numbered, plus the trailing add row.
     CHECK(out.find("/opt/sdk") != std::string::npos);
@@ -2723,7 +2723,7 @@ TEST_CASE("sandbox pane: per-port network with no ports says it denies all") {
 
     const int ports = row_of(form, pn::kSbPorts);
     REQUIRE(ports >= 0);
-#if AGENTTY_TEST_SANDBOX_BACKEND
+#if XIBE_TEST_SANDBOX_BACKEND
     CHECK(!form.fields[static_cast<std::size_t>(ports)].error.empty());
 #endif
 
@@ -2753,7 +2753,7 @@ TEST_CASE("sandbox pane: turning the syscall filter off says brokering goes too"
     const int sys = row_of(form, pn::kSbSyscalls);
     REQUIRE(sys >= 0);
     const auto& err = form.fields[static_cast<std::size_t>(sys)].error;
-#if AGENTTY_TEST_SANDBOX_BACKEND
+#if XIBE_TEST_SANDBOX_BACKEND
     CHECK(!err.empty());
     CHECK(err.find("brokering") != std::string::npos);
 #else
@@ -2776,7 +2776,7 @@ TEST_CASE("sandbox pane: loosening the handoff policy warns on the row") {
 
     const int h = row_of(form, pn::kSbHandoff);
     REQUIRE(h >= 0);
-#if AGENTTY_TEST_SANDBOX_BACKEND
+#if XIBE_TEST_SANDBOX_BACKEND
     CHECK(!form.fields[static_cast<std::size_t>(h)].error.empty());
 #endif
 
@@ -2812,7 +2812,7 @@ TEST_CASE("sandbox pane: host risks the audit found are said on the row") {
         REQUIRE(i >= 0);
         return form.fields[static_cast<std::size_t>(i)].error;
     };
-#if AGENTTY_TEST_SANDBOX_BACKEND
+#if XIBE_TEST_SANDBOX_BACKEND
     CHECK(err_of(pn::kSbFsScope).find("home") != std::string::npos);
     CHECK(err_of(pn::kSbHandoff).find("cap") != std::string::npos);
 #else
@@ -2880,7 +2880,7 @@ TEST_CASE("sandbox render: the pane paints the ACTIVE language") {
         "sandbox.help.deny_paths":  {"text": "carved out even inside the scope above"},
         "sandbox.help.ports":       {"text": "443 https, 80 http, 22 git-ssh, 53 dns"}
     })";
-    REQUIRE(agentty::i18n::install_catalog(agentty::i18n::Lang::en, en));
+    REQUIRE(xibe::i18n::install_catalog(xibe::i18n::Lang::en, en));
 
     // Only the ids the pane uses. A partial catalog on purpose: it proves the
     // untranslated rows fall back to English rather than to raw ids, which is
@@ -2891,7 +2891,7 @@ TEST_CASE("sandbox render: the pane paints the ACTIVE language") {
         "sandbox.deny_paths":  {"text": "Maskiert"},
         "sandbox.help.read_paths": {"text": "zusätzliche Pfade zum Lesen"}
     })";
-    REQUIRE(agentty::i18n::install_catalog(agentty::i18n::Lang::de, de));
+    REQUIRE(xibe::i18n::install_catalog(xibe::i18n::Lang::de, de));
 
     sandbox_cfg::Config cfg;
     cfg.configured = true;
@@ -2905,18 +2905,18 @@ TEST_CASE("sandbox render: the pane paints the ACTIVE language") {
         pn::annotate_sandbox_form(form, pn::preview_sandbox(cfg), cfg,
                                   pn::EngineStatus::InForce);
         return maya::render_to_string(
-            maya::Panel{agentty::ui::form_config(form, maya::Color::blue(),
+            maya::Panel{xibe::ui::form_config(form, maya::Color::blue(),
                                                  nullptr, 0, 120)}.build(),
             120);
     };
 
-    REQUIRE(agentty::i18n::set_active(agentty::i18n::Lang::en));
+    REQUIRE(xibe::i18n::set_active(xibe::i18n::Lang::en));
     const auto en_out = paint();
     CHECK(en_out.find("Also readable") != std::string::npos);
 
     // THE LIVE SWAP, through the real pane. One store, rebuild, translated --
     // no restart, which is the behaviour docs/design/i18n.md promises.
-    REQUIRE(agentty::i18n::set_active(agentty::i18n::Lang::de));
+    REQUIRE(xibe::i18n::set_active(xibe::i18n::Lang::de));
     const auto de_out = paint();
     CHECK(de_out.find("Auch lesbar") != std::string::npos);
     CHECK(de_out.find("Auch beschreibbar") != std::string::npos);
@@ -2931,7 +2931,7 @@ TEST_CASE("sandbox render: the pane paints the ACTIVE language") {
     CHECK(de_out.find("Allowed ports") != std::string::npos);
     CHECK(de_out.find("sandbox.ports") == std::string::npos);
 
-    REQUIRE(agentty::i18n::set_active(agentty::i18n::Lang::en));
+    REQUIRE(xibe::i18n::set_active(xibe::i18n::Lang::en));
 }
 
 // ── The SHIPPED German catalog, in the real panes ────────────────────────
@@ -2940,7 +2940,7 @@ TEST_CASE("sandbox render: the pane paints the ACTIVE language") {
 // the pane calls t() but says nothing about whether a real translation
 // FITS. This loads the shipped German catalog -- 100% complete, worst string
 // +32 columns over its English source -- and paints both panes at every
-// width agentty supports.
+// width xibe supports.
 //
 // This is the gate docs/design/i18n.md promised before any translation
 // landed: "it must fail on a deliberately over-long string, or it is
@@ -2992,30 +2992,30 @@ TEST_CASE("sandbox render: the shipped catalogs fit every width") {
     // Each marker is a string from that catalog that MUST appear, which is
     // what separates "the pane fit" from "the pane fell back to English and
     // of course it fit".
-    struct Cat { agentty::i18n::Lang lang; const char* tag; const char* marker; };
+    struct Cat { xibe::i18n::Lang lang; const char* tag; const char* marker; };
     const Cat cats[] = {
-        {agentty::i18n::Lang::de,    "de",    "Auch lesbar"},
-        {agentty::i18n::Lang::es,    "es",    "Tambi\xc3\xa9n legible"},
-        {agentty::i18n::Lang::fr,    "fr",    "Aussi lisible"},
-        {agentty::i18n::Lang::pt_BR, "pt-BR", "Tamb\xc3\xa9m leg\xc3\xadvel"},
+        {xibe::i18n::Lang::de,    "de",    "Auch lesbar"},
+        {xibe::i18n::Lang::es,    "es",    "Tambi\xc3\xa9n legible"},
+        {xibe::i18n::Lang::fr,    "fr",    "Aussi lisible"},
+        {xibe::i18n::Lang::pt_BR, "pt-BR", "Tamb\xc3\xa9m leg\xc3\xadvel"},
         // Cyrillic: 2 bytes per char, ONE column. The opposite trap from
         // CJK -- a byte count over-measures it by 2x where a codepoint
         // count is exactly right.
-        {agentty::i18n::Lang::ru,    "ru",
+        {xibe::i18n::Lang::ru,    "ru",
          "\xd0\xa1\xd0\xba\xd1\x80\xd1\x8b\xd1\x82\xd0\xbe"},
         // 额外可读 -- "also readable". Spelled as bytes so the file stays
         // greppable whatever an editor does to it.
-        {agentty::i18n::Lang::zh_CN, "zh-CN",
+        {xibe::i18n::Lang::zh_CN, "zh-CN",
          "\xe9\xa2\x9d\xe5\xa4\x96\xe5\x8f\xaf\xe8\xaf\xbb"},
         // マスク済み -- katakana + kanji, proving the CJK path is not
         // zh-specific.
-        {agentty::i18n::Lang::ja,    "ja",
+        {xibe::i18n::Lang::ja,    "ja",
          "\xe3\x83\x9e\xe3\x82\xb9\xe3\x82\xaf\xe6\xb8\x88\xe3\x81\xbf"},
     };
 
     for (const auto& c : cats) {
-        REQUIRE(agentty::i18n::init(c.tag, ""));
-        REQUIRE(agentty::i18n::completeness(c.lang) > 0.999);
+        REQUIRE(xibe::i18n::init(c.tag, ""));
+        REQUIRE(xibe::i18n::completeness(c.lang) > 0.999);
 
         sandbox_cfg::Config cfg;
         cfg.configured = true;
@@ -3037,7 +3037,7 @@ TEST_CASE("sandbox render: the shipped catalogs fit every width") {
 
         for (int width : {60, 80, 100, 120, 200}) {
             const auto out = maya::render_to_string(
-                maya::Panel{agentty::ui::form_config(form, maya::Color::blue(),
+                maya::Panel{xibe::ui::form_config(form, maya::Color::blue(),
                                                      nullptr, 0, width)}.build(),
                 width);
             INFO(std::string{c.tag} << " at width " << width
@@ -3049,7 +3049,7 @@ TEST_CASE("sandbox render: the shipped catalogs fit every width") {
         // to English would pass every width check above without translating
         // anything, which is the failure these checks cannot see.
         const auto out = maya::render_to_string(
-            maya::Panel{agentty::ui::form_config(form, maya::Color::blue(),
+            maya::Panel{xibe::ui::form_config(form, maya::Color::blue(),
                                                  nullptr, 0, 120)}.build(), 120);
         // Searched with the SPACES STRIPPED, and that is not a convenience.
         //
@@ -3072,5 +3072,5 @@ TEST_CASE("sandbox render: the shipped catalogs fit every width") {
         CHECK(despaced(out).find(despaced(c.marker)) != std::string::npos);
     }
 
-    REQUIRE(agentty::i18n::set_active(agentty::i18n::Lang::en));
+    REQUIRE(xibe::i18n::set_active(xibe::i18n::Lang::en));
 }

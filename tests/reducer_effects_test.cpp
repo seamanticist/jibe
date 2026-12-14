@@ -14,11 +14,11 @@
 #include "agtest.hpp"
 #include "agtest_fx.hpp"
 
-#include "agentty/runtime/app/update.hpp"
-#include "agentty/runtime/app/update/internal.hpp"
-#include "agentty/runtime/model.hpp"
+#include "xibe/runtime/app/update.hpp"
+#include "xibe/runtime/app/update/internal.hpp"
+#include "xibe/runtime/model.hpp"
 
-using namespace agentty;
+using namespace xibe;
 
 TEST_CASE("effects: toggling a pref returns exactly one settings save") {
     Model m;

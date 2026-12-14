@@ -2,7 +2,7 @@
 //
 // The other tests prove a key routes to the right message, and that each
 // reducer returns the right effect. This one closes the gap between them: a
-// real file tree, real key events through the real router (AgenttyApp::on),
+// real file tree, real key events through the real router (XibeApp::on),
 // the real reducers, and the effects run by the SAME executor the host uses
 // (apply_file_effect). Then it reads the files back.
 //
@@ -24,15 +24,15 @@
 #include <vector>
 
 #include "agtest_fx.hpp"
-#include "agentty/diff/diff.hpp"
-#include "agentty/runtime/app/file_fx.hpp"
-#include "agentty/runtime/app/program.hpp"
-#include "agentty/runtime/app/update.hpp"
-#include "agentty/runtime/model.hpp"
-#include "agentty/runtime/msg.hpp"
-#include "agentty/runtime/panel/top.hpp"
+#include "xibe/diff/diff.hpp"
+#include "xibe/runtime/app/file_fx.hpp"
+#include "xibe/runtime/app/program.hpp"
+#include "xibe/runtime/app/update.hpp"
+#include "xibe/runtime/model.hpp"
+#include "xibe/runtime/msg.hpp"
+#include "xibe/runtime/panel/top.hpp"
 
-using namespace agentty;
+using namespace xibe;
 namespace fs = std::filesystem;
 
 namespace {
@@ -59,7 +59,7 @@ struct Tree {
 
     Tree() {
         root = fs::temp_directory_path()
-             / ("agentty_strip_e2e_" + std::to_string(
+             / ("xibe_strip_e2e_" + std::to_string(
                     std::chrono::steady_clock::now().time_since_epoch().count()));
         edited_a = root / "server" / "items.go";
         edited_b = root / "config" / "app.toml";
@@ -91,13 +91,13 @@ maya::KeyEvent ctrl(char32_t c) {
 // Press a key the way the app does: route it against the live model, fold
 // the message, run every file effect against the real disk.
 bool press(Model& m, const maya::KeyEvent& ev) {
-    auto msg = app::AgenttyApp::on(m, ev);
+    auto msg = app::XibeApp::on(m, ev);
     if (!msg) return false;
     auto [next, cmd] = app::update(std::move(m), std::move(*msg));
     m = std::move(next);
     agtest::fx::for_each(cmd, [](const auto& e) {
         // Qualified: on Windows the bare name also finds Win32's ::WriteFile.
-        if constexpr (std::same_as<std::remove_cvref_t<decltype(e)>, ::agentty::WriteFile>)
+        if constexpr (std::same_as<std::remove_cvref_t<decltype(e)>, ::xibe::WriteFile>)
             app::apply_file_effect(e);
     });
     return true;
@@ -107,7 +107,7 @@ bool apply(Model& m, Msg msg) {
     auto [next, cmd] = app::update(std::move(m), std::move(msg));
     m = std::move(next);
     agtest::fx::for_each(cmd, [](const auto& e) {
-        if constexpr (std::same_as<std::remove_cvref_t<decltype(e)>, ::agentty::WriteFile>)
+        if constexpr (std::same_as<std::remove_cvref_t<decltype(e)>, ::xibe::WriteFile>)
             app::apply_file_effect(e);
     });
     return true;

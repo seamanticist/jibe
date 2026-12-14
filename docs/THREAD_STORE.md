@@ -16,7 +16,7 @@ the one this project was originally supposed to end with.
 ## 1. What a thread looks like on disk
 
 ```
-~/.agentty/threads/
+~/.xibe/threads/
   <id>.jsonl        one message per line, appended, never rewritten
   <id>.ofs          one 8-byte LE offset per message  (20 KB for 2519)
   <id>.meta.json    title, timestamps, fork provenance, import provenance,
@@ -366,10 +366,10 @@ of unbounded size.
 ## 8. Code layout
 
 ```
-include/agentty/domain/
+include/xibe/domain/
   lazy_bytes.hpp        LazyBytes — a payload that fetches itself   (121)
 
-include/agentty/io/            src/io/
+include/xibe/io/            src/io/
   thread_log.hpp  (196)          thread_log.cpp   (518)   the log + index
   blob_store.hpp   (53)          blob_store.cpp    (72)   content-addressed store
   blob_gc.hpp      (73)          blob_gc.cpp      (172)   mark and sweep

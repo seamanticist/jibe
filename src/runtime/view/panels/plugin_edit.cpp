@@ -5,9 +5,9 @@
 // the widget; this file only says which scroll slot and accent it uses.
 
 #include "panels_prologue.hpp"
-#include "agentty/runtime/view/form_panel.hpp"
+#include "xibe/runtime/view/form_panel.hpp"
 
-namespace agentty::ui {
+namespace xibe::ui {
 
 Element plugin_edit_panel(const Model& m) {
     auto* o = m.ui.panel.get<pn::PluginEdit>();
@@ -18,4 +18,4 @@ Element plugin_edit_panel(const Model& m) {
                                   panel_terminal_cols())}.build();
 }
 
-} // namespace agentty::ui
+} // namespace xibe::ui

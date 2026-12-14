@@ -4,9 +4,9 @@
 // persistence::load_thread_by_id returns the log when one exists, the
 // legacy document when it doesn't, and the SAME thread either way.
 //
-// Run against a real thread, in an isolated AGENTTY_HOME:
+// Run against a real thread, in an isolated XIBE_HOME:
 //
-//   AGENTTY_HOME=/tmp/x ./build/agentty_standalone_tests \
+//   XIBE_HOME=/tmp/x ./build/xibe_standalone_tests \
 //       thread_log_seam_probe <id>
 //
 // It converts the legacy <id>.json into the log format, reads back
@@ -14,10 +14,10 @@
 // materialised image bytes, which is where a broken blob reference would
 // hide. No arguments = no-op pass, so ctest costs nothing.
 
-#include <agentty/domain/conversation.hpp>
+#include <xibe/domain/conversation.hpp>
 #include "agtest_cap.hpp"
-#include <agentty/io/persistence.hpp>
-#include <agentty/io/thread_log.hpp>
+#include <xibe/io/persistence.hpp>
+#include <xibe/io/thread_log.hpp>
 
 #include <chrono>
 #include <cstdio>
@@ -25,7 +25,7 @@
 #include <string>
 
 namespace fs = std::filesystem;
-using namespace agentty;
+using namespace xibe;
 
 namespace {
 
@@ -77,7 +77,7 @@ int main(int argc, char** argv) {
         return 0;
     }
 
-    // The standalone harness points AGENTTY_HOME at a fresh sandbox so a
+    // The standalone harness points XIBE_HOME at a fresh sandbox so a
     // test can never touch real history — which is right, and means the
     // probe must COPY the thread it was given into that sandbox rather
     // than read it in place. Everything below then runs entirely inside
@@ -102,7 +102,7 @@ int main(int argc, char** argv) {
 
     // 1. Read via the seam BEFORE any log exists — must take the legacy path.
     auto t0 = std::chrono::steady_clock::now();
-    auto legacy = persistence::load_thread_by_id(::agentty::IoAccess::grant(), agtest::cap(), id);
+    auto legacy = persistence::load_thread_by_id(::xibe::IoAccess::grant(), agtest::cap(), id);
     const auto legacy_ms = ms_since(t0);
     if (!legacy) {
         std::printf("FAIL: could not load %s at all\n", id.value.c_str());
@@ -125,7 +125,7 @@ int main(int argc, char** argv) {
     // 3. Read via the seam AGAIN — must now take the log path, and must
     //    produce the same thread. This is the whole commit in one check.
     t0 = std::chrono::steady_clock::now();
-    auto viaLog = persistence::load_thread_by_id(::agentty::IoAccess::grant(), agtest::cap(), id);
+    auto viaLog = persistence::load_thread_by_id(::xibe::IoAccess::grant(), agtest::cap(), id);
     const auto log_ms = ms_since(t0);
     if (!viaLog) { std::printf("FAIL: log load returned nothing\n"); return 1; }
     std::printf("log load:    %lld ms, %zu messages\n",
@@ -137,7 +137,7 @@ int main(int argc, char** argv) {
 
     // 4. The picker walk must show exactly one row for this thread, not
     //    two (legacy + log) and not zero.
-    const auto all = persistence::load_all_threads(::agentty::IoAccess::grant(), agtest::cap());
+    const auto all = persistence::load_all_threads(::xibe::IoAccess::grant(), agtest::cap());
     std::size_t seen = 0;
     for (const auto& t : all) if (t.id.value == id.value) ++seen;
     check(seen == 1, "the thread list must show the thread exactly once");
@@ -145,9 +145,9 @@ int main(int argc, char** argv) {
         std::printf("  (saw it %zu times among %zu threads)\n", seen, all.size());
 
     // 5. Deleting must take the log with it.
-    persistence::delete_thread(::agentty::IoAccess::grant(), agtest::cap(), id);
+    persistence::delete_thread(::xibe::IoAccess::grant(), agtest::cap(), id);
     check(!fs::exists(log_path), "delete_thread must remove the log");
-    check(!persistence::load_thread_by_id(::agentty::IoAccess::grant(), agtest::cap(), id).has_value(),
+    check(!persistence::load_thread_by_id(::xibe::IoAccess::grant(), agtest::cap(), id).has_value(),
           "a deleted thread must not load");
 
     if (failures == 0) {

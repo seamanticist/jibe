@@ -16,8 +16,8 @@
 // fields, so a user who flips a toggle and never saves still gets what the
 // pane showed them. The form's `dirty` flag tracks only save-owned rows.
 
-#include "agentty/runtime/app/update/internal.hpp"
-#include "agentty/runtime/app/update.hpp"
+#include "xibe/runtime/app/update/internal.hpp"
+#include "xibe/runtime/app/update.hpp"
 
 #include <algorithm>
 #include <filesystem>
@@ -28,18 +28,18 @@
 
 #include <maya/core/overload.hpp>
 
-#include "agentty/mcp/client.hpp"                    // plugin_model
-#include "agentty/runtime/app/cmd_factory.hpp"       // load_plugins_async
-#include "agentty/runtime/panel/plugin_form.hpp"
-#include "agentty/tool/plugin.hpp"
-#include "agentty/tool/registry.hpp"                 // invalidate_mcp_catalog
+#include "xibe/mcp/client.hpp"                    // plugin_model
+#include "xibe/runtime/app/cmd_factory.hpp"       // load_plugins_async
+#include "xibe/runtime/panel/plugin_form.hpp"
+#include "xibe/tool/plugin.hpp"
+#include "xibe/tool/registry.hpp"                 // invalidate_mcp_catalog
 
-namespace pn = agentty::ui::panel;
-namespace pf = agentty::plugin_form;
+namespace pn = xibe::ui::panel;
+namespace pf = xibe::plugin_form;
 namespace fs = std::filesystem;
-namespace cmdf = agentty::app::cmd;   // cmd_factory (locals named `cmd` shadow)
+namespace cmdf = xibe::app::cmd;   // cmd_factory (locals named `cmd` shadow)
 
-namespace agentty::app::detail {
+namespace xibe::app::detail {
 
 using maya::overload;
 
@@ -426,4 +426,4 @@ Cmd plugin_edit_result(Model& m, PluginEdited e) {
     return Cmd::none();
 }
 
-} // namespace agentty::app::detail
+} // namespace xibe::app::detail

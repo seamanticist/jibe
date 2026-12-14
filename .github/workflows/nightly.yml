@@ -14,7 +14,7 @@ name: nightly
 #      stops at the build; no MSI, no signing, no upload. It exists
 #      because MSVC-only breakage (POSIX-only headers like <unistd.h> /
 #      <ext/stdio_filebuf.h> compiled into mcp-cpp's tests/examples, which
-#      agentty's standalone build pulls in) is invisible to the Linux gate
+#      xibe's standalone build pulls in) is invisible to the Linux gate
 #      and used to surface only at release time (C1083). Catch it per-push.
 #
 # NOTE: if GitHub still shows phantom failing checks named linux-clang19,
@@ -208,7 +208,7 @@ jobs:
           #
           # 3G is not tight for the sanitizer lane any more even though it
           # measured 3.0/3.0 (100.3%, self-evicting): that reading was from
-          # when sanitizer_tests still pulled agentty_tests and compiled 467
+          # when sanitizer_tests still pulled xibe_tests and compiled 467
           # TUs. It compiles 109 now, so the working set is roughly a quarter
           # of what filled that cache. If the hit rate does not climb well
           # past the old 54%, check the TU count before raising the ceiling.
@@ -236,15 +236,15 @@ jobs:
           cmake -S . -B build -GNinja -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache \
             -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
-            -DAGENTTY_AUTO_PULL_MAYA=OFF \
-            -DAGENTTY_USE_MIMALLOC=OFF \
+            -DXIBE_AUTO_PULL_MAYA=OFF \
+            -DXIBE_USE_MIMALLOC=OFF \
             -DMAYA_NATIVE_TUNING=OFF \
-            -DAGENTTY_BUILD_TESTS=ON
+            -DXIBE_BUILD_TESTS=ON
 
       - name: Build
-        # tests_gating = the correctness set (agentty_tests + every standalone
+        # tests_gating = the correctness set (xibe_tests + every standalone
         # test) MINUS the perf probes/benches, which never gate — see the
-        # derived aggregate in cmake/AgenttyTestRegistry.cmake.
+        # derived aggregate in cmake/XibeTestRegistry.cmake.
         run: cmake --build build -j"$(nproc)" --target all tests_gating
 
       - name: Test
@@ -256,7 +256,7 @@ jobs:
       - name: Toolchain gate
         # The wire tools as one named gate: the prompt-vs-wire matrix, the
         # planner, tool_search, encoders, schemas and every built-in tool end
-        # to end (`ctest -L toolchain`, cmake/AgenttyTests.cmake). The suite
+        # to end (`ctest -L toolchain`, cmake/XibeTests.cmake). The suite
         # above ran their cases one by one; this step reports them on their
         # own so a tool-chain break reads as one.
         run: ctest --test-dir build --output-on-failure -j"$(nproc)" -L toolchain
@@ -270,18 +270,18 @@ jobs:
         # reintroduced into the per-frame path, or a lost render cache — while
         # tolerating the runner's timing jitter. Not a hard microbenchmark.
         run: |
-          cmake --build build -j"$(nproc)" --target agentty_standalone_tests
-          BENCH_ASSERT=1 ./build/agentty_standalone_tests long_session_bench
+          cmake --build build -j"$(nproc)" --target xibe_standalone_tests
+          BENCH_ASSERT=1 ./build/xibe_standalone_tests long_session_bench
 
       - name: Tool latency gate
-        # The agent's own tools, timed through `agentty mcp-serve` (dispatcher,
+        # The agent's own tools, timed through `xibe mcp-serve` (dispatcher,
         # sandbox, handoff gate: the real path). Ceilings are ~5-10x today's
         # medians, so this trips on a lost cache or an algorithm going
         # quadratic -- the kind of regression that took edit from 0.4 ms to
         # 38 ms without any test noticing -- and not on runner jitter. The
         # per-spawn WORK (walks, re-reads, probes) is pinned exactly by
         # spawn_work_budget_test in the gating suite above.
-        run: python3 scripts/tool_latency.py ./build/agentty 30 --assert
+        run: python3 scripts/tool_latency.py ./build/xibe 30 --assert
 
   # macOS. Not a courtesy leg: a Mac is a first-class sandbox platform
   # (seatbelt via claybin), and with no mac job every one of these shipped
@@ -379,9 +379,9 @@ jobs:
             ${SDK:+-DCMAKE_OSX_SYSROOT="$SDK"} \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache \
             -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
-            -DAGENTTY_AUTO_PULL_MAYA=OFF \
+            -DXIBE_AUTO_PULL_MAYA=OFF \
             -DMAYA_NATIVE_TUNING=OFF \
-            -DAGENTTY_BUILD_TESTS=ON
+            -DXIBE_BUILD_TESTS=ON
 
       - name: Build
         run: cmake --build build -j"$(sysctl -n hw.ncpu)" --target all tests_gating
@@ -389,7 +389,7 @@ jobs:
       - name: Test
         run: ctest --test-dir build --output-on-failure -j"$(sysctl -n hw.ncpu)" -LE "perf|rerun"
 
-  # Rust-grade memory-safety gate. Builds agentty's OWN-logic test set under
+  # Rust-grade memory-safety gate. Builds xibe's OWN-logic test set under
   # -fsanitize=address,undefined and runs it: proves those paths are free of
   # use-after-free / buffer overflow / leaks / UB at RUNTIME, complementing the
   # compile-time static_assert proofs. Scoped to the `sanitizer`-labelled
@@ -397,7 +397,7 @@ jobs:
   # concurrency primitives) because they don't link maya's prebuilt,
   # un-instrumented renderer (which would ODR-clash). LTO is off for speed +
   # readable traces; the constexpr catalog proofs auto-skip under
-  # AGENTTY_SANITIZER_BUILD (they already ran green in the build-test job).
+  # XIBE_SANITIZER_BUILD (they already ran green in the build-test job).
   sanitizers:
     name: sanitizers (asan+ubsan, tsan)
     runs-on: ubuntu-latest
@@ -458,11 +458,11 @@ jobs:
           cmake -S . -B build-san -GNinja -DCMAKE_BUILD_TYPE=Debug \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache \
             -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
-            -DAGENTTY_AUTO_PULL_MAYA=OFF \
-            -DAGENTTY_USE_MIMALLOC=OFF \
+            -DXIBE_AUTO_PULL_MAYA=OFF \
+            -DXIBE_USE_MIMALLOC=OFF \
             -DMAYA_NATIVE_TUNING=OFF \
-            -DAGENTTY_BUILD_TESTS=ON \
-            -DAGENTTY_SANITIZE_ALL=address,undefined
+            -DXIBE_BUILD_TESTS=ON \
+            -DXIBE_SANITIZE_ALL=address,undefined
       - name: Build sanitizer test set
         run: cmake --build build-san -j"$(nproc)" --target sanitizer_tests
       - name: Run under ASan + UBSan
@@ -498,14 +498,14 @@ jobs:
           cmake -S . -B build-tsan -GNinja -DCMAKE_BUILD_TYPE=Debug \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache \
             -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
-            -DAGENTTY_AUTO_PULL_MAYA=OFF \
-            -DAGENTTY_USE_MIMALLOC=OFF \
+            -DXIBE_AUTO_PULL_MAYA=OFF \
+            -DXIBE_USE_MIMALLOC=OFF \
             -DMAYA_NATIVE_TUNING=OFF \
-            -DAGENTTY_BUILD_TESTS=ON \
-            -DAGENTTY_SANITIZE_ALL=thread
+            -DXIBE_BUILD_TESTS=ON \
+            -DXIBE_SANITIZE_ALL=thread
       - name: Build race test set
         # Narrow targets, ~4-11 TUs each. This lane used to also build
-        # agentty_standalone_tests (375 TUs, every provider + the ACP server
+        # xibe_standalone_tests (375 TUs, every provider + the ACP server
         # + the RAG adapter + all of maya) because persistence_race_test
         # lived inside it and carried the `race` label. TSan roughly doubles
         # compile time, so that one test was the most expensive thing in CI.
@@ -518,7 +518,7 @@ jobs:
         # and this lane went red the moment it landed. Grep the label when
         # adding one:
         #
-        #   grep -n 'LABELS race' cmake/AgenttyTests.cmake
+        #   grep -n 'LABELS race' cmake/XibeTests.cmake
         run: |
           cmake --build build-tsan -j"$(nproc)" --target race_harness_test
           cmake --build build-tsan -j"$(nproc)" --target real_subsystem_race_test
@@ -538,7 +538,7 @@ jobs:
   # no MSI, no signing, no upload. Purpose is narrow but important — prove
   # the tree still COMPILES under MSVC so a POSIX-only header or API sneaking
   # into a TU that Windows builds (notably mcp-cpp's tests/examples, which
-  # agentty's standalone build pulls in) is caught here on every push instead
+  # xibe's standalone build pulls in) is caught here on every push instead
   # of blowing up the Windows release leg with C1083 ~19 min into a release.
   windows-compile:
     name: windows compile (msvc)
@@ -582,7 +582,7 @@ jobs:
           & "$env:VCPKG_INSTALLATION_ROOT\bootstrap-vcpkg.bat"
           & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" install openssl nghttp2 --triplet x64-windows-static
       # Compiler cache. The vcpkg archives above cache the DEPENDENCIES; this
-      # caches agentty's own ~200 TUs, which is where the 39 minutes went —
+      # caches xibe's own ~200 TUs, which is where the 39 minutes went —
       # every one of them recompiled from scratch on every run, while the
       # linux and mingw lanes had had ccache all along.
       #
@@ -623,7 +623,7 @@ jobs:
           #      silent no-op: the build still works, still takes 39
           #      minutes, and nothing warns you.
           #   2. `cmake --build -j` with MSBuild parallelises across
-          #      PROJECTS, not translation units. agentty is a handful of
+          #      PROJECTS, not translation units. xibe is a handful of
           #      object libraries, so most of the build is one project at a
           #      time — a runner mostly idle. Ninja schedules every
           #      independent TU.
@@ -632,7 +632,7 @@ jobs:
           #      --config on build. It was passed both ways here, which
           #      happened to work but only because the two agreed.
           cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release `
-            -DAGENTTY_STANDALONE=ON -DAGENTTY_AUTO_PULL_MAYA=OFF `
+            -DXIBE_STANDALONE=ON -DXIBE_AUTO_PULL_MAYA=OFF `
             -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" `
             -DVCPKG_TARGET_TRIPLET=x64-windows-static `
             -DCMAKE_C_COMPILER_LAUNCHER=sccache `
@@ -665,11 +665,11 @@ jobs:
         # NTSTATUS exit (0xC...) or a fast-fail. A normal exit, or still
         # running after 20s, means startup got past the stderr redirect.
         run: |
-          $exe = Get-ChildItem -Recurse build -Filter agentty.exe | Select-Object -First 1
-          $env:AGENTTY_HOME = Join-Path $env:RUNNER_TEMP "agentty-home"
-          New-Item -ItemType Directory -Force $env:AGENTTY_HOME | Out-Null
+          $exe = Get-ChildItem -Recurse build -Filter xibe.exe | Select-Object -First 1
+          $env:XIBE_HOME = Join-Path $env:RUNNER_TEMP "xibe-home"
+          New-Item -ItemType Directory -Force $env:XIBE_HOME | Out-Null
           & $exe.FullName --version
-          if ($LASTEXITCODE -ne 0) { throw "agentty --version failed ($LASTEXITCODE)" }
+          if ($LASTEXITCODE -ne 0) { throw "xibe --version failed ($LASTEXITCODE)" }
           $in = Join-Path $env:RUNNER_TEMP "empty.txt"; Set-Content $in "" -NoNewline
           $p = Start-Process -FilePath $exe.FullName -PassThru -NoNewWindow `
                  -RedirectStandardInput $in `
@@ -679,18 +679,18 @@ jobs:
           $rc = $p.ExitCode
           Write-Host ("TUI path exited {0} (0x{0:X8})" -f $rc)
           if ($rc -lt 0 -or ($rc -band 0xC0000000) -eq 0xC0000000) {
-            Get-Content (Join-Path $env:AGENTTY_HOME "logs/stderr.log") -ErrorAction SilentlyContinue | Select-Object -Last 20
-            throw ("agentty crashed at startup (0x{0:X8})" -f $rc)
+            Get-Content (Join-Path $env:XIBE_HOME "logs/stderr.log") -ErrorAction SilentlyContinue | Select-Object -Last 20
+            throw ("xibe crashed at startup (0x{0:X8})" -f $rc)
           }
       - name: Smoke test a real console session (ConPTY)
         shell: pwsh
         # A real pseudo console this time: the TUI must draw a frame, take
         # /quit from the keyboard and exit 0.
         run: |
-          $exe = Get-ChildItem -Recurse build -Filter agentty.exe | Select-Object -First 1
-          $env:AGENTTY_HOME = Join-Path $env:RUNNER_TEMP "agentty-home-conpty"
-          New-Item -ItemType Directory -Force $env:AGENTTY_HOME | Out-Null
-          $env:AGENTTY_NO_PREWARM = "1"
+          $exe = Get-ChildItem -Recurse build -Filter xibe.exe | Select-Object -First 1
+          $env:XIBE_HOME = Join-Path $env:RUNNER_TEMP "xibe-home-conpty"
+          New-Item -ItemType Directory -Force $env:XIBE_HOME | Out-Null
+          $env:XIBE_NO_PREWARM = "1"
           ./tests/windows/conpty_smoke.ps1 $exe.FullName
 
   # MinGW / MSYS2 ucrt64 gate. This is the toolchain real Windows users build
@@ -770,7 +770,7 @@ jobs:
           cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache \
             -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
-            -DAGENTTY_STANDALONE=ON -DAGENTTY_AUTO_PULL_MAYA=OFF
+            -DXIBE_STANDALONE=ON -DXIBE_AUTO_PULL_MAYA=OFF
           cmake --build build -j
           ccache -s
 
@@ -791,7 +791,7 @@ jobs:
       # Runtime smoke test. Compile-only cannot catch MSYS2/mintty's runtime
       # path: mintty gives a native executable PIPE-backed stdio handles, not
       # Win32 console handles. Exercise that exact HANDLE type with cmd.exe's
-      # `type NUL | agentty.exe`: unlike MSYS bash's /dev/null (a NUL character
+      # `type NUL | xibe.exe`: unlike MSYS bash's /dev/null (a NUL character
       # device, NOT a pipe) and its unreliable PE exit-status bookkeeping, cmd
       # creates an anonymous pipe and reports the native process exit code.
       - name: Runtime smoke test (native pipe, mintty-like)
@@ -806,14 +806,14 @@ jobs:
           $env:Path = "$env:UCRT64_BIN;$env:Path"
           $env:COLUMNS = '80'
           $env:LINES = '24'
-          $bin = (Resolve-Path 'build/agentty.exe').Path
+          $bin = (Resolve-Path 'build/xibe.exe').Path
           Write-Host "binary: $bin"
           & $bin --version
           if ($LASTEXITCODE -ne 0) {
             throw "--version failed with exit $LASTEXITCODE"
           }
 
-          # `type NUL` writes zero bytes then closes its pipe end. agentty must
+          # `type NUL` writes zero bytes then closes its pipe end. xibe must
           # select its pipe-terminal implementation, observe EOF/hangup, and
           # exit normally — no hidden console, MSYS shell shim, or NUL device.
           #
@@ -850,7 +850,7 @@ jobs:
             }
           }
           if ($failures.Count -gt 0) {
-            Write-Error ("agentty failed $($failures.Count)/$attempts pipe-stdin launches:`n" +
+            Write-Error ("xibe failed $($failures.Count)/$attempts pipe-stdin launches:`n" +
                          ($failures -join "`n"))
             exit 1
           }
@@ -910,14 +910,14 @@ jobs:
           # the job non-zero.
           ./fuzzbuild/fuzz/fuzz_fuzzy_match 5000
           ./fuzzbuild/fuzz/fuzz_apply_patch 20000
-      - name: agentty + richpaste parsers (libFuzzer, 60s each)
+      - name: xibe + richpaste parsers (libFuzzer, 60s each)
         env:
           ASAN_OPTIONS: detect_leaks=1:abort_on_error=1
           UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
         run: |
           # Model ids, streamed tool-call JSON, terminal output, and every
           # richpaste parser (clipboard images, agent wire, OSC 5522, armor).
-          # agentty is C++26: a recent clang, on gcc-16's libstdc++ (above).
+          # xibe is C++26: a recent clang, on gcc-16's libstdc++ (above).
           wget -qO- https://apt.llvm.org/llvm.sh | sudo bash -s 21
           sudo apt-get -o Acquire::Retries=5 install -y --no-install-recommends nlohmann-json3-dev
           mkdir -p "$HOME/bin"
@@ -932,11 +932,11 @@ jobs:
           name: fuzz-crashes
           path: build-fuzz/crashes
           if-no-files-found: ignore
-  # ── AUR source package: does agentty-git still CONFIGURE? ────────────────
+  # ── AUR source package: does xibe-git still CONFIGURE? ────────────────
   #
-  # packaging/arch/agentty-git/PKGBUILD wires each submodule to a local clone
+  # packaging/arch/xibe-git/PKGBUILD wires each submodule to a local clone
   # by hand, so it does not track .gitmodules. When claybin became a REQUIRED
-  # submodule, nothing added it there -- and AgenttySubmodules.cmake raises
+  # submodule, nothing added it there -- and XibeSubmodules.cmake raises
   # FATAL_ERROR on an empty third_party/claybin, so the package stopped
   # configuring entirely. Nobody could install it, and no workflow referenced
   # the file, so it stayed broken silently until someone tried by hand.
@@ -946,7 +946,7 @@ jobs:
   # submodule lands, and it costs ~1 minute instead of the ~25 a full compile
   # would. The real compile is already covered by build-test on the same code.
   aur-source-package:
-    name: AUR agentty-git configures
+    name: AUR xibe-git configures
     runs-on: ubuntu-latest
     container: archlinux:base-devel
     steps:
@@ -957,17 +957,17 @@ jobs:
         run: |
           # makepkg refuses to run as root.
           useradd -m build
-          cp packaging/arch/agentty-git/PKGBUILD /home/build/
+          cp packaging/arch/xibe-git/PKGBUILD /home/build/
           chown -R build /home/build
           # --nobuild stops after prepare(); --nodeps because the container
           # already has what we need and we are not producing a package.
           su build -c 'cd ~ && makepkg --nobuild --nodeps --noconfirm' 2>&1 | tail -40
           # Prove every submodule the build system REQUIRES actually landed,
           # rather than trusting that prepare() exited 0.
-          src=/home/build/src/agentty
+          src=/home/build/src/xibe
           for m in maya acp-cpp mcp-cpp rag-cpp claybin; do
             if [ ! -f "$src/third_party/$m/CMakeLists.txt" ]; then
-              echo "::error::third_party/$m is empty in the agentty-git build -- wire it in packaging/arch/agentty-git/PKGBUILD"
+              echo "::error::third_party/$m is empty in the xibe-git build -- wire it in packaging/arch/xibe-git/PKGBUILD"
               exit 1
             fi
             echo "ok: third_party/$m"

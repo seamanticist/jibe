@@ -1,4 +1,4 @@
-// agentty::mcp — HttpServerProvider: an MCP CapabilityProvider over the
+// xibe::mcp — HttpServerProvider: an MCP CapabilityProvider over the
 // Streamable HTTP transport (MCP spec 2025-03-26+ / 2025-11-25).
 //
 //   The Streamable HTTP transport collapses the old HTTP+SSE pair into ONE
@@ -14,31 +14,31 @@
 //     • Protocol version: after initialize we send MCP-Protocol-Version on
 //       every request, per the spec.
 //
-//   To the rest of agentty this is a byte channel, like a child's stdio: the
+//   To the rest of xibe this is a byte channel, like a child's stdio: the
 //   peer's writes become POSTs (on a worker, so the writer never blocks on the
 //   network), and every frame in a reply (plain JSON or SSE events) is pushed
 //   into an in-memory pipe the peer reads. The same mcp::Connection then runs
 //   the handshake, lists and calls over it.
 //
-//   This file lives in agentty (not mcp-cpp) because it builds on agentty's
+//   This file lives in xibe (not mcp-cpp) because it builds on xibe's
 //   own HTTP/2 client (TLS, pooling, cancellation) rather than pulling a new
 //   HTTP dependency into the SDK.
 
-#include "agentty/mcp/http_server.hpp"
-#include "agentty/version.hpp"
-#include "agentty/mcp/oauth.hpp"
+#include "xibe/mcp/http_server.hpp"
+#include "xibe/version.hpp"
+#include "xibe/mcp/oauth.hpp"
 
-#include "agentty/io/http.hpp"
-#include "agentty/util/dbglog.hpp"
-#include "agentty/util/url.hpp"
+#include "xibe/io/http.hpp"
+#include "xibe/util/dbglog.hpp"
+#include "xibe/util/url.hpp"
 
 #include <maya/runtime.hpp>
 #include <optional>
 #include <mcp/auth.hpp>
 #include <mcp/protocol.hpp>
 
-#include "agentty/mcp/connection.hpp"
-#include "agentty/rpc/peer.hpp"
+#include "xibe/mcp/connection.hpp"
+#include "xibe/rpc/peer.hpp"
 
 #include <atomic>
 #include <chrono>
@@ -48,11 +48,11 @@
 #include <string_view>
 #include <vector>
 
-#include "agentty/util/background.hpp"
+#include "xibe/util/background.hpp"
 
 #include <nlohmann/json.hpp>
 
-namespace agentty::mcp {
+namespace xibe::mcp {
 
 namespace {
 
@@ -80,7 +80,7 @@ ParsedUrl parse_url(const std::string& url) {
     return u;
 }
 
-// case-insensitive header lookup over agentty's http::Headers.
+// case-insensitive header lookup over xibe's http::Headers.
 std::string header_value(const http::Headers& hh, std::string_view name) {
     auto eq_ci = [](std::string_view a, std::string_view b) {
         if (a.size() != b.size()) return false;
@@ -158,7 +158,7 @@ struct Conn {
             if (!sess.protocol_version.empty()) req.headers.push_back({"mcp-protocol-version", sess.protocol_version});
         }
         for (const auto& h : extra_headers_) req.headers.push_back(h);
-        // MCP 2026-07-28 authorization: if the user ran `agentty mcp-login` for
+        // MCP 2026-07-28 authorization: if the user ran `xibe mcp-login` for
         // this server, attach a fresh bearer token (auto-refreshed on expiry).
         // A statically-configured Authorization header in extra_headers_ wins
         // (we only add ours if none is present).
@@ -258,7 +258,7 @@ struct Conn {
             return true;
         };
 
-        auto result = http::default_client(::agentty::IoAccess::grant()).stream(req, std::move(handler), tos, cancel);
+        auto result = http::default_client(::xibe::IoAccess::grant()).stream(req, std::move(handler), tos, cancel);
 
         if (!result) {
             // Transport failure. If a response was expected, synthesise a
@@ -417,9 +417,9 @@ struct Conn {
 };
 
 } // namespace
-} // namespace agentty::mcp
+} // namespace xibe::mcp
 
-namespace agentty::mcp {
+namespace xibe::mcp {
 namespace {
 
 using ConnRef = maya::co_owned<Conn>;
@@ -513,7 +513,7 @@ make_http_provider(const std::string& name, const HttpConfig& cfg, std::string& 
 
     ConnectionConfig cc;
     cc.name              = name;
-    cc.client_info       = ::mcp::Implementation{"agentty", ::agentty::version()};
+    cc.client_info       = ::mcp::Implementation{"xibe", ::xibe::version()};
     cc.handshake_timeout = cfg.handshake_timeout;
     cc.call_timeout      = cfg.call_timeout;
     if (!cfg.workspace_root.empty()) {
@@ -545,4 +545,4 @@ make_http_provider(const std::string& name, const HttpConfig& cfg, std::string& 
     return nullptr;
 }
 
-} // namespace agentty::mcp
+} // namespace xibe::mcp

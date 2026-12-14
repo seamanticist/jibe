@@ -3,7 +3,7 @@
 // The report was "horrible look and feel in non-black terminals, almost
 // unusable", from a user with a light-grey background and black text, plus
 // three quieter complaints in the same breath: TERM is not respected, there
-// is no black-and-white option, and agentty assumes a gnome-terminal-ish
+// is no black-and-white option, and xibe assumes a gnome-terminal-ish
 // emulator.
 //
 // The colour half is answered by theme::native being the DEFAULT — it states
@@ -12,14 +12,14 @@
 // are indices into the palette the USER configured. Nothing maya picked.
 //
 // The TERM half needed a real fix: `TERM=dumb` was honoured by the colour
-// tier and nowhere else, so agentty went monochrome and then wrapped every
+// tier and nowhere else, so xibe went monochrome and then wrapped every
 // frame in DEC private mode 2026 anyway. "Unknown private modes are no-ops"
 // is true of a terminal with a DEC parser; a dumb terminal has none, so the
 // bytes land as literal garbage.
 
 #include "agtest.hpp"
 
-#include "agentty/domain/ui_theme.hpp"
+#include "xibe/domain/ui_theme.hpp"
 
 #include <maya/style/schemes.hpp>
 #include <maya/style/schemes.hpp>
@@ -201,10 +201,10 @@ TEST_CASE("issue 37: a low colour tier falls back to native, not a bad approxima
     // 16 colours that becomes mud — and mud with a background is exactly the
     // unreadable screenshot. Below 256 colours the honest answer is the
     // user's own palette.
-    agentty::ui_prefs::Prefs p;
+    xibe::ui_prefs::Prefs p;
     p.theme = "Dracula";
-    p.tier  = agentty::ui_prefs::ColorTier::Ansi16;
-    const auto r = agentty::ui_prefs::resolve(p, agentty::ui_prefs::detect(true));
+    p.tier  = xibe::ui_prefs::ColorTier::Ansi16;
+    const auto r = xibe::ui_prefs::resolve(p, xibe::ui_prefs::detect(true));
     CHECK(r.theme == &maya::theme::native);
 }
 
@@ -219,7 +219,7 @@ TEST_CASE("theming: every scheme in the picker is findable by name") {
     // lookup the picker uses.
     int checked = 0;
     for (const auto& s : maya::theme::schemes) {
-        const maya::Theme* found = agentty::ui_prefs::find_scheme(s.name);
+        const maya::Theme* found = xibe::ui_prefs::find_scheme(s.name);
         if (found != s.theme) {
             CHECK(std::string_view{s.name} == "<round-tripped>");  // names it
             break;
@@ -232,10 +232,10 @@ TEST_CASE("theming: every scheme in the picker is findable by name") {
     // A name that is not there is a miss, not a neighbour. A sloppy binary
     // search returns the insertion point's entry, which would silently hand
     // back the alphabetically-adjacent theme.
-    CHECK(agentty::ui_prefs::find_scheme("Dracul")  == nullptr);
-    CHECK(agentty::ui_prefs::find_scheme("Draculaa") == nullptr);
-    CHECK(agentty::ui_prefs::find_scheme("")         == nullptr);
-    CHECK(agentty::ui_prefs::find_scheme("zzzzzzz")  == nullptr);
+    CHECK(xibe::ui_prefs::find_scheme("Dracul")  == nullptr);
+    CHECK(xibe::ui_prefs::find_scheme("Draculaa") == nullptr);
+    CHECK(xibe::ui_prefs::find_scheme("")         == nullptr);
+    CHECK(xibe::ui_prefs::find_scheme("zzzzzzz")  == nullptr);
 }
 
 TEST_CASE("theming: the Background preference actually does something") {
@@ -245,15 +245,15 @@ TEST_CASE("theming: the Background preference actually does something") {
     // schemes that have both", which no scheme is. A setting that changes
     // nothing is worse than a missing one: the user concludes the thing
     // they wanted is impossible.
-    agentty::ui_prefs::Prefs p;
+    xibe::ui_prefs::Prefs p;
     p.theme    = "Dracula";                        // a dark scheme
-    p.tier     = agentty::ui_prefs::ColorTier::TrueColor;
-    p.polarity = agentty::ui_prefs::Polarity::Light;
+    p.tier     = xibe::ui_prefs::ColorTier::TrueColor;
+    p.polarity = xibe::ui_prefs::Polarity::Light;
 
-    const auto r = agentty::ui_prefs::resolve(p, agentty::ui_prefs::detect(true));
+    const auto r = xibe::ui_prefs::resolve(p, xibe::ui_prefs::detect(true));
     REQUIRE(r.theme != nullptr);
-    CHECK(agentty::ui_prefs::scheme_is_light(*r.theme) == std::optional{false});
-    CHECK(!agentty::ui_prefs::theme_override_reason(p, r).empty());
+    CHECK(xibe::ui_prefs::scheme_is_light(*r.theme) == std::optional{false});
+    CHECK(!xibe::ui_prefs::theme_override_reason(p, r).empty());
 
     // A NOTE, not an override: the user picked this scheme on this terminal
     // and is allowed to mean it. Swapping their theme because a heuristic
@@ -261,21 +261,21 @@ TEST_CASE("theming: the Background preference actually does something") {
     CHECK(r.theme != &maya::theme::native);
 
     // Matching polarity is unremarkable and says nothing.
-    agentty::ui_prefs::Prefs q = p;
-    q.polarity = agentty::ui_prefs::Polarity::Dark;
-    const auto rq = agentty::ui_prefs::resolve(q, agentty::ui_prefs::detect(true));
-    CHECK(agentty::ui_prefs::theme_override_reason(q, rq).empty());
+    xibe::ui_prefs::Prefs q = p;
+    q.polarity = xibe::ui_prefs::Polarity::Dark;
+    const auto rq = xibe::ui_prefs::resolve(q, xibe::ui_prefs::detect(true));
+    CHECK(xibe::ui_prefs::theme_override_reason(q, rq).empty());
 
     // And a light scheme on a light terminal is equally quiet — the check
     // is symmetric, not "dark is suspicious".
-    agentty::ui_prefs::Prefs l;
+    xibe::ui_prefs::Prefs l;
     l.theme    = "Catppuccin Latte";               // a light scheme
-    l.tier     = agentty::ui_prefs::ColorTier::TrueColor;
-    l.polarity = agentty::ui_prefs::Polarity::Light;
-    const auto rl = agentty::ui_prefs::resolve(l, agentty::ui_prefs::detect(true));
+    l.tier     = xibe::ui_prefs::ColorTier::TrueColor;
+    l.polarity = xibe::ui_prefs::Polarity::Light;
+    const auto rl = xibe::ui_prefs::resolve(l, xibe::ui_prefs::detect(true));
     REQUIRE(rl.theme != nullptr);
-    CHECK(agentty::ui_prefs::scheme_is_light(*rl.theme) == std::optional{true});
-    CHECK(agentty::ui_prefs::theme_override_reason(l, rl).empty());
+    CHECK(xibe::ui_prefs::scheme_is_light(*rl.theme) == std::optional{true});
+    CHECK(xibe::ui_prefs::theme_override_reason(l, rl).empty());
 }
 
 // native states a Default background — SGR 49, the terminal's own canvas.
@@ -284,16 +284,16 @@ TEST_CASE("theming: the Background preference actually does something") {
 // light scheme with luminance 1.0. Any caller comparing that against a
 // detected polarity got a confident wrong answer on every dark terminal.
 TEST_CASE("issue 37: native claims no polarity, because it paints no canvas") {
-    CHECK(!agentty::ui_prefs::scheme_is_light(maya::theme::native).has_value());
+    CHECK(!xibe::ui_prefs::scheme_is_light(maya::theme::native).has_value());
 
     // And so it never triggers the mismatch note, on either polarity.
-    for (auto pol : {agentty::ui_prefs::Polarity::Light,
-                     agentty::ui_prefs::Polarity::Dark}) {
-        agentty::ui_prefs::Prefs p;
+    for (auto pol : {xibe::ui_prefs::Polarity::Light,
+                     xibe::ui_prefs::Polarity::Dark}) {
+        xibe::ui_prefs::Prefs p;
         p.theme    = "";            // no scheme named => native
-        p.tier     = agentty::ui_prefs::ColorTier::TrueColor;
+        p.tier     = xibe::ui_prefs::ColorTier::TrueColor;
         p.polarity = pol;
-        const auto r = agentty::ui_prefs::resolve(p, agentty::ui_prefs::detect(true));
-        CHECK(agentty::ui_prefs::theme_override_reason(p, r).empty());
+        const auto r = xibe::ui_prefs::resolve(p, xibe::ui_prefs::detect(true));
+        CHECK(xibe::ui_prefs::theme_override_reason(p, r).empty());
     }
 }

@@ -1,11 +1,11 @@
 # Context windows
 
 The context window is the denominator for the `ctx %` gauge and for
-auto-compaction, so a wrong number is not cosmetic: understate it and agentty
+auto-compaction, so a wrong number is not cosmetic: understate it and xibe
 compacts far sooner than it needs to, overstate it and the turn fails on the
 wire.
 
-agentty resolves it automatically. **You should never have to set this.**
+xibe resolves it automatically. **You should never have to set this.**
 
 ## The ladder
 
@@ -17,7 +17,7 @@ Five rungs, strongest evidence first:
 | 2 | **live advertised** | the gateway's `/v1/models` row, or a probe |
 | 3 | **models.dev** | a public catalog, 7,824 models deep |
 | 4 | id inference | Claude/GPT families, the `[1m]` suffix |
-| 5 | env / default | `AGENTTY_MAX_CONTEXT_TOKENS`, else 200k |
+| 5 | env / default | `XIBE_MAX_CONTEXT_TOKENS`, else 200k |
 
 Rungs 2–4 are automatic and need no configuration.
 
@@ -29,7 +29,7 @@ figure), `max_model_len` (vLLM), `max_input_tokens` (LiteLLM), `n_ctx` /
 `n_ctx_train` (llama.cpp), or nested under `model_info`. Stringified numbers
 and floats are accepted — LiteLLM emits `16385.0`.
 
-When a row carries **nothing**, agentty asks the gateway directly, once per
+When a row carries **nothing**, xibe asks the gateway directly, once per
 catalog load:
 
 - `GET /v1/model/info` — LiteLLM's management route, per-model
@@ -57,7 +57,7 @@ declaration* rather than letting one host's figure bleed onto another's.
 
 ### Measured coverage
 
-Across the providers agentty ships, how many models come with a declared
+Across the providers xibe ships, how many models come with a declared
 window:
 
 ```
@@ -77,10 +77,10 @@ Every serious client keeps an escape hatch for it. Zed *requires* `max_tokens`
 in `settings.json` for OpenAI-compatible endpoints; Claude Code has
 `CLAUDE_CODE_MAX_CONTEXT_TOKENS`.
 
-agentty's is:
+xibe's is:
 
 ```sh
-AGENTTY_MAX_CONTEXT_TOKENS=1000000 agentty
+XIBE_MAX_CONTEXT_TOKENS=1000000 xibe
 ```
 
 It is the **last** rung deliberately: it is global, so a session that reaches

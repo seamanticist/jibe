@@ -1,28 +1,28 @@
 ---
 title: Plugins (MCP servers)
-description: Extend agentty with external tools by adding MCP servers — a browser driver, a database client, a hosted API — from a single mcp.json or the agentty plugin CLI.
+description: Extend xibe with external tools by adding MCP servers — a browser driver, a database client, a hosted API — from a single mcp.json or the xibe plugin CLI.
 nav_section: Advanced
 nav_order: 35
 slug: plugins
 ---
 
-This page shows how to add a plugin: an [MCP](https://modelcontextprotocol.io) server that gives agentty new tools. Add a Playwright server and the model can drive a browser. Add a Postgres server and it can query your database. No rebuild needed.
+This page shows how to add a plugin: an [MCP](https://modelcontextprotocol.io) server that gives xibe new tools. Add a Playwright server and the model can drive a browser. Add a Postgres server and it can query your database. No rebuild needed.
 
-The quickest way is [[Ctrl+K]] → **Plugins** → [[a]], or `agentty plugin add` from a shell. For the protocol, OAuth and serving agentty's own tools, see [MCP Server](/docs/mcp). To write your own server, see [Build a Plugin](/docs/build-a-plugin).
+The quickest way is [[Ctrl+K]] → **Plugins** → [[a]], or `xibe plugin add` from a shell. For the protocol, OAuth and serving xibe's own tools, see [MCP Server](/docs/mcp). To write your own server, see [Build a Plugin](/docs/build-a-plugin).
 
 The TUI and the `mcp.json` file edit the same config. Use the **TUI** for common jobs (add, enable, disable, remove, approve). **Edit `mcp.json`** when you need env vars, headers, per-tool filters or timeouts.
 
 ## Where plugins live
 
-agentty reads **both** files and uses the servers from each. If both have a server with the same name, the project one wins.
+xibe reads **both** files and uses the servers from each. If both have a server with the same name, the project one wins.
 
-- `~/.agentty/mcp.json` — **user** scope: your servers, on every project.
-- `<project>/.agentty/mcp.json` — **project** scope: committed with the repo, shared with your team.
+- `~/.xibe/mcp.json` — **user** scope: your servers, on every project.
+- `<project>/.xibe/mcp.json` — **project** scope: committed with the repo, shared with your team.
 
-Set `$AGENTTY_MCP_CONFIG` to a file path to use that file instead of both. A project `mcp.json` can come with a cloned repo, so its servers that run commands need your approval first. See [Trust](#config-scope).
+Set `$XIBE_MCP_CONFIG` to a file path to use that file instead of both. A project `mcp.json` can come with a cloned repo, so its servers that run commands need your approval first. See [Trust](#config-scope).
 
 :::note
-If you have no `mcp.json`, plugins cost nothing at startup. agentty checks for the file and moves on.
+If you have no `mcp.json`, plugins cost nothing at startup. xibe checks for the file and moves on.
 :::
 
 ## Configure from the TUI
@@ -64,18 +64,18 @@ Append `--project` to write the repo config. The server connects immediately.
 The same actions work from a shell, for scripts, CI or SSH sessions:
 
 ```bash
-agentty plugin add weather --uvx mcp-weather
-agentty plugin add docs --http https://mcp.acme.dev
-agentty plugin list [--project]          # ✓ trusted · — pending approval
-agentty plugin approve <name> --project  # per-server trust
-agentty plugin remove <name>
+xibe plugin add weather --uvx mcp-weather
+xibe plugin add docs --http https://mcp.acme.dev
+xibe plugin list [--project]          # ✓ trusted · — pending approval
+xibe plugin approve <name> --project  # per-server trust
+xibe plugin remove <name>
 ```
 
 The inline add covers the common shapes. For a server that needs **environment variables, HTTP headers, per-tool filters, or custom timeouts**, edit the file directly, as described next.
 
 ## Configure by editing `mcp.json`
 
-Everything the TUI writes is plain JSON you can edit by hand. agentty picks up changes on the next connect: start a new session, or toggle the server in the picker. When agentty writes the file, it keeps everything else exactly as it was: keys it doesn't use, other servers, and your choice of `servers` or `mcpServers`.
+Everything the TUI writes is plain JSON you can edit by hand. xibe picks up changes on the next connect: start a new session, or toggle the server in the picker. When xibe writes the file, it keeps everything else exactly as it was: keys it doesn't use, other servers, and your choice of `servers` or `mcpServers`.
 
 The top-level key is `mcpServers` (the `servers` spelling is also read). Each entry is one server, keyed by the name you'll see in tool names (`mcp__<name>__<tool>`).
 
@@ -119,7 +119,7 @@ The top-level key is `mcpServers` (the `servers` spelling is also read). Each en
 }
 ```
 
-Use `"type": "sse"` for a Server-Sent-Events endpoint. HTTP/SSE servers spawn no local command, so they're never trust-gated. If the server needs OAuth rather than a static header, omit `headers` and authorize once with `agentty mcp-login acme` (see [Authorizing an OAuth-gated server](/docs/mcp#authorizing-an-oauth-gated-server)).
+Use `"type": "sse"` for a Server-Sent-Events endpoint. HTTP/SSE servers spawn no local command, so they're never trust-gated. If the server needs OAuth rather than a static header, omit `headers` and authorize once with `xibe mcp-login acme` (see [Authorizing an OAuth-gated server](/docs/mcp#authorizing-an-oauth-gated-server)).
 
 ### Every field
 
@@ -136,30 +136,30 @@ Use `"type": "sse"` for a Server-Sent-Events endpoint. HTTP/SSE servers spawn no
 | `tools.include` | all | allow-list: advertise only these tools (omit to advertise all). |
 | `tools.exclude` | all | deny-list: hide these tools (applied after `include`). The picker's per-tool toggle edits this set. |
 | `tools.pin` | all | always load these tools, never on demand (see [how tools load](#how-tools-load)). [[p]] in the picker edits this set. |
-| `timeoutMs` | all | per-call deadline (default 30 s; override globally with `AGENTTY_MCP_TIMEOUT_MS`). |
+| `timeoutMs` | all | per-call deadline (default 30 s; override globally with `XIBE_MCP_TIMEOUT_MS`). |
 | `connectTimeoutMs` | all | handshake / connect deadline. |
 | `maxOutputChars` | all | cap a tool's output before it enters context. |
 
 Unknown keys are ignored and kept, so a config shared with Claude Desktop, Cursor or VS Code works as it is. They all read the same `mcpServers` shape. Tools get namespaced names (`mcp__playwright__browser_click`) that can't clash with native tools, and `tools/list_changed` updates apply without a restart.
 
-Already have servers set up in another tool? Copy them with `agentty mcp import`. See [Importing from other tools](/docs/mcp#importing-from-other-tools).
+Already have servers set up in another tool? Copy them with `xibe mcp import`. See [Importing from other tools](/docs/mcp#importing-from-other-tools).
 
 ## Trust
 
-A **project** `mcp.json` can come inside a repo you cloned, and a stdio server is a command agentty would run. So project stdio servers don't connect until you approve them. Approval is per server and tied to a hash of its config. If the command changes later, you're asked again.
+A **project** `mcp.json` can come inside a repo you cloned, and a stdio server is a command xibe would run. So project stdio servers don't connect until you approve them. Approval is per server and tied to a hash of its config. If the command changes later, you're asked again.
 
 - In the picker: [[Enter]] on the *trust & enable* row.
-- From a shell: `agentty plugin approve <name> --project`.
+- From a shell: `xibe plugin approve <name> --project`.
 
-Your own `~/.agentty` servers and remote HTTP/SSE servers never need approval. Why: [Plugin Trust](/docs/plugin-trust).
+Your own `~/.xibe` servers and remote HTTP/SSE servers never need approval. Why: [Plugin Trust](/docs/plugin-trust).
 
-`AGENTTY_MCP_ALLOW_PROJECT=1` trusts every server in a project config at once. That's fine for a repo you fully control, not for a fresh clone.
+`XIBE_MCP_ALLOW_PROJECT=1` trusts every server in a project config at once. That's fine for a repo you fully control, not for a fresh clone.
 
 ## How tools load
 
 Every enabled plugin tool is always **callable**. What changes is whether its schema is sent with every request (**loaded**) or found by the model when it needs it (**on demand**).
 
-- **Always loaded:** agentty's own tools (only the core eight under the [lean tool profile](/docs/tools#tool-profiles-small-and-local-models), which small and local models get by default), pinned tools (`tools.pin`), and any tool the conversation has already used or found.
+- **Always loaded:** xibe's own tools (only the core eight under the [lean tool profile](/docs/tools#tool-profiles-small-and-local-models), which small and local models get by default), pinned tools (`tools.pin`), and any tool the conversation has already used or found.
 - **Loaded if it fits:** the other plugin tools, while their schemas take up to 10% of the model's context and the provider's limit allows (OpenAI-style providers take at most 128 tools per request).
 - **On demand:** the rest, and under lean also the built-ins outside the core eight. The model gets a `tool_search` tool, finds what it needs by describing the task (any language, typos are fine, or `select:<name>`), and a found tool stays loaded for the rest of the conversation.
 
@@ -175,18 +175,18 @@ Choose how this works in **Settings → General → MCP tool loading**:
 | `all` | every plugin tool, up to the provider's limit |
 | `on demand` | only pinned and used tools; the model searches for the rest |
 
-The Plugins picker (also `/tools`) shows how many tools are loaded and on demand and what they cost, and each server row says how many of its tools are on demand. `AGENTTY_MCP_TOOL_BUDGET` caps how many tools load per request (`0` = no cap); it never hides a tool.
+The Plugins picker (also `/tools`) shows how many tools are loaded and on demand and what they cost, and each server row says how many of its tools are on demand. `XIBE_MCP_TOOL_BUDGET` caps how many tools load per request (`0` = no cap); it never hides a tool.
 
 ## Safety
 
 - Plugin tools follow the same [permission profile](/docs/sandboxing) as native tools. A plugin tool that writes still asks for approval on `Ask`/`Minimal`.
-- When agentty runs as an MCP server itself (`agentty mcp-serve`), it **never passes on** your plugins. This avoids leaking credentials and proxy loops.
+- When xibe runs as an MCP server itself (`xibe mcp-serve`), it **never passes on** your plugins. This avoids leaking credentials and proxy loops.
 - Different servers run at the same time. A crashed server reconnects on its next call, so the session keeps going.
 
 ## Related
 
 - [Plugin Trust](/docs/plugin-trust) — why project servers need approval, and how content-hash trust works.
 - [Build a Plugin](/docs/build-a-plugin) — write your own MCP server (Python & C++ walkthroughs + the protocol).
-- [MCP Server](/docs/mcp) — the full protocol: serving agentty's tools, resources, OAuth, ACP pass-through.
-- [Retrieval](/docs/retrieval) — fold a plugin's MCP **resources** into `search_docs` with `AGENTTY_RAG_MCP=1`.
+- [MCP Server](/docs/mcp) — the full protocol: serving xibe's tools, resources, OAuth, ACP pass-through.
+- [Retrieval](/docs/retrieval) — fold a plugin's MCP **resources** into `search_docs` with `XIBE_RAG_MCP=1`.
 - [Sandboxing & permissions](/docs/sandboxing) — how tool calls are gated.

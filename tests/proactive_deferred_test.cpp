@@ -25,21 +25,21 @@
 
 #include "agtest.hpp"
 
-#include "agentty/domain/retrieved_context.hpp"
-#include "agentty/runtime/app/deps.hpp"
-#include "agentty/runtime/app/update/internal.hpp"
-#include "agentty/runtime/model.hpp"
-#include "agentty/runtime/msg.hpp"
+#include "xibe/domain/retrieved_context.hpp"
+#include "xibe/runtime/app/deps.hpp"
+#include "xibe/runtime/app/update/internal.hpp"
+#include "xibe/runtime/model.hpp"
+#include "xibe/runtime/msg.hpp"
 
-using agentty::Model;
-using agentty::Message;
-using agentty::Role;
-using agentty::ThreadId;
-using agentty::ModelId;
-namespace phase = agentty::phase;
-namespace msg   = agentty::msg;
-namespace store = agentty::store;
-namespace provider = agentty::provider;
+using xibe::Model;
+using xibe::Message;
+using xibe::Role;
+using xibe::ThreadId;
+using xibe::ModelId;
+namespace phase = xibe::phase;
+namespace msg   = xibe::msg;
+namespace store = xibe::store;
+namespace provider = xibe::provider;
 
 static int g_checks = 0;
 
@@ -72,12 +72,12 @@ TEST_CASE("proactive deferred") {
     // Stub deps — launch_stream (built inside the handler) reads deps() and
     // walks the tool registry; it must not touch the network. The returned
     // Cmd is inspected, never run.
-    agentty::app::install_deps(agentty::app::Deps{
+    xibe::app::install_deps(xibe::app::Deps{
         .stream        = [](const maya::unlocked&, provider::Request, provider::EventSink) {},
-        .save_thread   = [](const agentty::Thread&) {},
-        .delete_thread = [](const agentty::ThreadId&) {},
-        .load_threads  = [] { return std::vector<agentty::Thread>{}; },
-        .load_thread   = [](const ThreadId&) { return std::optional<agentty::Thread>{}; },
+        .save_thread   = [](const xibe::Thread&) {},
+        .delete_thread = [](const xibe::ThreadId&) {},
+        .load_threads  = [] { return std::vector<xibe::Thread>{}; },
+        .load_thread   = [](const ThreadId&) { return std::optional<xibe::Thread>{}; },
         .load_settings = [] { return store::Settings{}; },
         .save_settings = [](const store::Settings&) {},
         .new_thread_id = [] { return ThreadId{"stub"}; },
@@ -94,7 +94,7 @@ TEST_CASE("proactive deferred") {
         Model m = make_deferred_model();
         const std::size_t before = m.d.current.messages.size();
 
-        auto [m2, cmd] = ::agentty::app::detail::step(agentty::app::detail::stream_update, std::move(m), msg::StreamMsg{agentty::ProactiveContextReady{block, 0.82, 7}});
+        auto [m2, cmd] = ::xibe::app::detail::step(xibe::app::detail::stream_update, std::move(m), msg::StreamMsg{xibe::ProactiveContextReady{block, 0.82, 7}});
 
         auto& msgs = m2.d.current.messages;
         check(msgs.size() == before + 1,
@@ -138,7 +138,7 @@ TEST_CASE("proactive deferred") {
         Model m = make_deferred_model();
         const std::size_t before = m.d.current.messages.size();
 
-        auto [m2, cmd] = ::agentty::app::detail::step(agentty::app::detail::stream_update, std::move(m), msg::StreamMsg{agentty::ProactiveContextReady{std::string{}, -1.0, 7}});
+        auto [m2, cmd] = ::xibe::app::detail::step(xibe::app::detail::stream_update, std::move(m), msg::StreamMsg{xibe::ProactiveContextReady{std::string{}, -1.0, 7}});
 
         check(m2.d.current.messages.size() == before,
               "deferred(empty): no message injected");
@@ -155,7 +155,7 @@ TEST_CASE("proactive deferred") {
         m.s.phase = phase::Idle{};   // user cancelled
         const std::size_t before = m.d.current.messages.size();
 
-        auto [m2, cmd] = ::agentty::app::detail::step(agentty::app::detail::stream_update, std::move(m), msg::StreamMsg{agentty::ProactiveContextReady{block, 0.5, 7}});
+        auto [m2, cmd] = ::xibe::app::detail::step(xibe::app::detail::stream_update, std::move(m), msg::StreamMsg{xibe::ProactiveContextReady{block, 0.5, 7}});
 
         check(m2.d.current.messages.size() == before,
               "deferred(stale): no injection after cancel-to-Idle");
@@ -169,26 +169,26 @@ TEST_CASE("proactive deferred") {
     //    first retrieval lands. It must not ground or launch the new turn.
     {
         Model m = make_deferred_model();
-        auto* c = agentty::active_ctx(m.s.phase);
+        auto* c = xibe::active_ctx(m.s.phase);
         c->awaiting_retrieval = m.s.retrieval_seq = 8;   // the newer turn
         const std::size_t before = m.d.current.messages.size();
 
-        auto [m2, cmd] = ::agentty::app::detail::step(agentty::app::detail::stream_update, std::move(m), msg::StreamMsg{agentty::ProactiveContextReady{block, 0.9, 7}});
+        auto [m2, cmd] = ::xibe::app::detail::step(xibe::app::detail::stream_update, std::move(m), msg::StreamMsg{xibe::ProactiveContextReady{block, 0.9, 7}});
 
         check(m2.d.current.messages.size() == before,
               "deferred(old id): no injection into the newer turn");
         check(cmd.is_none(),
               "deferred(old id): no second launch");
-        check(agentty::active_ctx(m2.s.phase)->awaiting_retrieval == 8,
+        check(xibe::active_ctx(m2.s.phase)->awaiting_retrieval == 8,
               "deferred(old id): newer turn still waits for its own result");
     }
 
     // ── 5. A duplicate delivery launches once.
     {
         Model m = make_deferred_model();
-        auto [m2, cmd] = ::agentty::app::detail::step(agentty::app::detail::stream_update, std::move(m), msg::StreamMsg{agentty::ProactiveContextReady{std::string{}, -1.0, 7}});
+        auto [m2, cmd] = ::xibe::app::detail::step(xibe::app::detail::stream_update, std::move(m), msg::StreamMsg{xibe::ProactiveContextReady{std::string{}, -1.0, 7}});
         check(!cmd.is_none(), "deferred(dup): first delivery launches");
-        auto [m3, cmd2] = ::agentty::app::detail::step(agentty::app::detail::stream_update, std::move(m2), msg::StreamMsg{agentty::ProactiveContextReady{std::string{}, -1.0, 7}});
+        auto [m3, cmd2] = ::xibe::app::detail::step(xibe::app::detail::stream_update, std::move(m2), msg::StreamMsg{xibe::ProactiveContextReady{std::string{}, -1.0, 7}});
         check(cmd2.is_none(), "deferred(dup): second delivery is dropped");
     }
 }
@@ -196,10 +196,10 @@ TEST_CASE("proactive deferred") {
 // The wording half of the proactive gate: questions pass, tasks for the tools
 // and short messages do not (their words often occur in the docs anyway).
 TEST_CASE("proactive gate: wording") {
-    using agentty::app::detail::wants_proactive_retrieval;
+    using xibe::app::detail::wants_proactive_retrieval;
     for (const char* q : {"how do I pick a prefill profile",
                           "where are embeddings cached outside the index lock",
-                          "what does AGENTTY_RAG_PROACTIVE_BYTES do",
+                          "what does XIBE_RAG_PROACTIVE_BYTES do",
                           "why does the sandbox block my proxy"})
         check(wants_proactive_retrieval(q), std::string{"asks: "} + q);
     for (const char* q : {"list the files inside ./", "show me the git log",
@@ -219,21 +219,21 @@ TEST_CASE("proactive gate: wording") {
 // The proactive dedup reads the thread: only blocks still on its wire count,
 // so a compaction lets a summarised passage come back and a new thread is clean.
 TEST_CASE("proactive dedup: seen keys come from the thread's wire") {
-    namespace rc = agentty::retrieved_context;
-    using agentty::app::detail::proactive_seen_keys;
+    namespace rc = xibe::retrieved_context;
+    using xibe::app::detail::proactive_seen_keys;
     const std::vector<rc::Passage> ps{{rc::Source::docs, "a.md", 3, "alpha\n"},
                                       {rc::Source::skill, "b", 0, "beta\n"}};
-    agentty::Thread t;
-    agentty::Message q; q.role = agentty::Role::User; q.text = "why alpha";
-    agentty::Message ctx; ctx.role = agentty::Role::User;
-    ctx.proactive = agentty::Message::ProactiveContext{.confidence = 0.9, .expanded = false};
+    xibe::Thread t;
+    xibe::Message q; q.role = xibe::Role::User; q.text = "why alpha";
+    xibe::Message ctx; ctx.role = xibe::Role::User;
+    ctx.proactive = xibe::Message::ProactiveContext{.confidence = 0.9, .expanded = false};
     ctx.text = rc::render(ps);
     t.messages = {q, ctx};
     const auto seen = proactive_seen_keys(t);
     check(seen.size() == 2 && seen.contains("docs:a.md:3") && seen.contains("skill:b:0"),
           "dedup: both passages of the block on the wire are seen");
-    check(proactive_seen_keys(agentty::Thread{}).empty(), "dedup: a new thread starts clean");
-    agentty::Thread::CompactionRecord rec;
+    check(proactive_seen_keys(xibe::Thread{}).empty(), "dedup: a new thread starts clean");
+    xibe::Thread::CompactionRecord rec;
     rec.up_to_index = 2;
     rec.summary = "summary";
     t.compactions.push_back(rec);

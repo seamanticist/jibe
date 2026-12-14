@@ -7,12 +7,12 @@ The settings.json writer, its loader and the save-time merge used to spell
 out every Prefs field by hand. Nothing made those three lists agree, and each
 omission failed differently and silently: missing from the writer meant the
 setting never reached disk; missing from the loader meant it was written and
-then ignored on restart; missing from the merge meant a second agentty
+then ignored on restart; missing from the merge meant a second xibe
 session clobbered it on its next save. That last one is what "settings don't
 persist" looked like.
 
 All three now walk ONE table -- `ui_prefs::for_each_field` in
-include/agentty/domain/ui_prefs.hpp -- so none of them names a field and they
+include/xibe/domain/ui_prefs.hpp -- so none of them names a field and they
 cannot disagree. Defaults come from `Prefs{}` through the member pointer, so
 there is no second copy of a default either.
 
@@ -86,7 +86,7 @@ def main() -> None:
                   + ", ".join(dupes), file=sys.stderr)
         print("\nThe settings writer, loader and save-time merge all walk\n"
               "for_each_field. A field missing from it is never written,\n"
-              "never loaded, and clobbered when a second agentty session\n"
+              "never loaded, and clobbered when a second xibe session\n"
               "saves. Add one line to the table.", file=sys.stderr)
         sys.exit(1)
 

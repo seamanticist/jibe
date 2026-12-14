@@ -9,22 +9,22 @@
 //
 // MAYA_FORCE_PUBLISHED_MUTEX changes AtomicSnapshot's LAYOUT: one variant
 // holds a std::atomic<shared_ptr>, the other a mutex plus a plain shared_ptr.
-// Defining it in a TU that also links agentty's objects — which were compiled
+// Defining it in a TU that also links xibe's objects — which were compiled
 // with the atomic layout — is a one-definition-rule violation: the same class
 // with two different definitions in one program. The linker doesn't complain;
 // it just picks one, and the result hangs at static-init time.
 //
 // That is exactly what happened when this was first written as a folded test,
-// and it cost a release to find. So: no agentty objects, no shared object set,
+// and it cost a release to find. So: no xibe objects, no shared object set,
 // nothing but this header. If you are tempted to add a link dependency here,
 // the ODR problem comes back.
 //
-// The define comes from the BUILD (AgenttyTests.cmake), not from a #define in
+// The define comes from the BUILD (XibeTests.cmake), not from a #define in
 // this file, for a second reason: the fold compiles each test with
 // -Dmain=<name>_main, and a macro written here would land on the wrong side of
 // that rename.
 
-#include "agentty/util/snapshot.hpp"
+#include "xibe/util/snapshot.hpp"
 
 #include <atomic>
 #include <cstdio>
@@ -46,9 +46,9 @@ int main() {
     static_assert(MAYA_ATOMIC_SHARED_PTR == 0,
                   "this test must compile the mutex fallback, not the atomic "
                   "path — check MAYA_FORCE_PUBLISHED_MUTEX reached the "
-                  "compile (it is set in AgenttyTests.cmake, not in this file)");
+                  "compile (it is set in XibeTests.cmake, not in this file)");
 
-    using Snap = agentty::util::AtomicSnapshot<std::vector<std::string>>;
+    using Snap = xibe::util::AtomicSnapshot<std::vector<std::string>>;
 
     // Empty is distinguishable from published-but-empty. The pickers render
     // "indexing…" vs "workspace is empty" off exactly this.

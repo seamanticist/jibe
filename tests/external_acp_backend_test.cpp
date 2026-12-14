@@ -11,20 +11,20 @@
 //      reached the TurnSink in order, and the round settled EndTurn (exactly one
 //      terminal event — the return value, never a spurious "cancelled").
 //   2. tool_use mapping: agent returns MaxTurnRequests → round EndTurn (the
-//      agent's turn cap isn't agentty's round reason).
+//      agent's turn cap isn't xibe's round reason).
 //   3. Refusal → TurnError (round failed, not cancelled).
 //   4. Cancelled stop reason → TurnResult::cancelled().
 //   5. User Esc (cancel token) → we send session/cancel and settle cancelled.
 //   6. map_acp_stop_reason pure-function table.
 
 #include <maya/core/target.hpp>
-#include "agentty/provider/external_acp_backend.hpp"
+#include "xibe/provider/external_acp_backend.hpp"
 
 #include <acp/acp.hpp>
 #include <acp/protocol.hpp>
 
-#include "agentty/rpc/peer.hpp"
-#include "agentty/tool/util/fs_helpers.hpp"   // set_workspace_root
+#include "xibe/rpc/peer.hpp"
+#include "xibe/tool/util/fs_helpers.hpp"   // set_workspace_root
 #include "agtest_cap.hpp"
 
 #include <atomic>
@@ -44,8 +44,8 @@
 #endif
 
 using namespace acp;
-namespace P   = agentty::provider;
-namespace rpc = agentty::rpc;
+namespace P   = xibe::provider;
+namespace rpc = xibe::rpc;
 
 namespace {
 
@@ -251,7 +251,7 @@ struct FakeAgent {
 // A running fake-agent + backend pair. Destroy to tear down.
 struct Harness {
     std::unique_ptr<P::ExternalAcpBackend> backend;
-    std::unique_ptr<rpc::Peer>             client;   // agentty's side
+    std::unique_ptr<rpc::Peer>             client;   // xibe's side
     std::unique_ptr<FakeAgent>             agent;
 
     const acp::List<acp::ContentBlock>& last_prompt() const { return agent->last_prompt; }
@@ -293,8 +293,8 @@ std::unique_ptr<Harness> make_harness(AgentScript script,
 
 P::Request make_req(const char* text) {
     P::Request r;
-    agentty::Message m;
-    m.role = agentty::Role::User;
+    xibe::Message m;
+    m.role = xibe::Role::User;
     m.text = text;
     r.messages.push_back(std::move(m));
     return r;
@@ -320,7 +320,7 @@ void test_clean_turn_streams_and_settles() {
     auto res = h->backend->prompt(agtest::cap(), make_req("Hi!"), sink, /*cancel*/nullptr);
 
     CHECK(res.ok());
-    CHECK(res.stop == agentty::StopReason::EndTurn);
+    CHECK(res.stop == xibe::StopReason::EndTurn);
     CHECK(h->backend->session_id() == "sess_fake");
     // All four update kinds arrived, in order.
     CHECK(kinds.size() == 4);
@@ -336,7 +336,7 @@ void test_prompt_forwards_text_and_image_content() {
     auto h = make_harness(AgentScript{StopReason::EndTurn, false, false});
     auto req = make_req("look at this");
     req.messages.back().images.push_back(
-        agentty::ImageContent{"image/jpeg", std::string{"\x01\x02\x03", 3}});
+        xibe::ImageContent{"image/jpeg", std::string{"\x01\x02\x03", 3}});
     P::TurnSink sink; sink.update = [](acp::SessionUpdate){};
 
     auto res = h->backend->prompt(agtest::cap(), req, sink, nullptr);
@@ -356,7 +356,7 @@ void test_prompt_forwards_image_only_turn() {
     auto h = make_harness(AgentScript{StopReason::EndTurn, false, false});
     auto req = make_req("");
     req.messages.back().images.push_back(
-        agentty::ImageContent{"image/png", std::string{"PNG", 3}});
+        xibe::ImageContent{"image/png", std::string{"PNG", 3}});
     P::TurnSink sink; sink.update = [](acp::SessionUpdate){};
 
     auto res = h->backend->prompt(agtest::cap(), req, sink, nullptr);
@@ -375,7 +375,7 @@ void test_max_turn_requests_maps_to_endturn() {
     P::TurnSink sink; sink.update = [](acp::SessionUpdate){};
     auto res = h->backend->prompt(agtest::cap(), make_req("go"), sink, nullptr);
     CHECK(res.ok());
-    CHECK(res.stop == agentty::StopReason::EndTurn);
+    CHECK(res.stop == xibe::StopReason::EndTurn);
 }
 
 void test_refusal_is_error() {
@@ -399,7 +399,7 @@ void test_user_cancel_via_token() {
     auto h = make_harness(AgentScript{StopReason::EndTurn, false, /*block*/true});
     P::TurnSink sink; sink.update = [](acp::SessionUpdate){};
 
-    auto cancel = std::make_shared<agentty::http::CancelToken>();
+    auto cancel = std::make_shared<xibe::http::CancelToken>();
     // Trip the token from another thread shortly after prompt() starts blocking.
     std::thread tripper([&]{
         std::this_thread::sleep_for(std::chrono::milliseconds(60));
@@ -497,7 +497,7 @@ void test_cancel_answers_an_open_question_cancelled() {
     P::TurnSink sink; sink.update = [](acp::SessionUpdate){};
     sink.ask = [](const maya::unlocked&, const acp::RequestPermissionParams&,
                   P::TurnSink::PermissionReply) { return true; };   // the user never answers
-    auto cancel = std::make_shared<agentty::http::CancelToken>();
+    auto cancel = std::make_shared<xibe::http::CancelToken>();
     std::thread tripper([&]{
         std::this_thread::sleep_for(std::chrono::milliseconds(80));
         cancel->cancel();
@@ -539,7 +539,7 @@ void test_cancel_against_non_settling_agent_is_bounded() {
     auto h = make_harness(script);
     P::TurnSink sink; sink.update = [](acp::SessionUpdate){};
 
-    auto cancel = std::make_shared<agentty::http::CancelToken>();
+    auto cancel = std::make_shared<xibe::http::CancelToken>();
     std::thread tripper([&]{
         std::this_thread::sleep_for(std::chrono::milliseconds(60));
         cancel->cancel();
@@ -560,9 +560,9 @@ void test_cancel_against_non_settling_agent_is_bounded() {
 }
 
 void test_map_stop_reason_pure() {
-    CHECK(P::map_acp_stop_reason(StopReason::EndTurn)         == agentty::StopReason::EndTurn);
-    CHECK(P::map_acp_stop_reason(StopReason::MaxTokens)       == agentty::StopReason::MaxTokens);
-    CHECK(P::map_acp_stop_reason(StopReason::MaxTurnRequests) == agentty::StopReason::EndTurn);
+    CHECK(P::map_acp_stop_reason(StopReason::EndTurn)         == xibe::StopReason::EndTurn);
+    CHECK(P::map_acp_stop_reason(StopReason::MaxTokens)       == xibe::StopReason::MaxTokens);
+    CHECK(P::map_acp_stop_reason(StopReason::MaxTurnRequests) == xibe::StopReason::EndTurn);
 }
 
 // The agent, mid-prompt, calls fs/write → fs/read → terminal/* back into the
@@ -611,7 +611,7 @@ void test_default_sandbox_delegate_roundtrip() {
                 ("acp_ws_" + std::to_string(::getpid()) + "_" +
                  std::to_string(counter.fetch_add(1)));
     fs::create_directories(root);
-    agentty::tools::util::set_workspace_root(::agentty::IoAccess::grant(), root);
+    xibe::tools::util::set_workspace_root(::xibe::IoAccess::grant(), root);
 
     auto del = P::default_sandbox_delegate();
     CHECK(static_cast<bool>(del.read_text_file));
@@ -726,7 +726,7 @@ void test_spawn_real_subprocess(const std::string& self_path) {
     InitializeParams init;
     std::string err;
     auto agent = P::spawn_acp_agent(agtest::cap(),
-        // Bundled into agentty_standalone_tests (argv-dispatched), so the child
+        // Bundled into xibe_standalone_tests (argv-dispatched), so the child
         // must carry the dispatch name before its own child-mode flag:
         //   <exe> external_acp_backend_test --acp-agent
         {self_path, "external_acp_backend_test", "--acp-agent"}, init,
@@ -740,7 +740,7 @@ void test_spawn_real_subprocess(const std::string& self_path) {
 
     auto res = backend->prompt(agtest::cap(), make_req("ping"), sink, nullptr);
     CHECK(res.ok());
-    CHECK(res.stop == agentty::StopReason::EndTurn);
+    CHECK(res.stop == xibe::StopReason::EndTurn);
     CHECK(backend->session_id() == "e2e");
     CHECK(captured.size() == 1);
     if (captured.size() == 1) CHECK(captured[0] == "pong");

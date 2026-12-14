@@ -11,18 +11,18 @@
 
 #include <nlohmann/json.hpp>
 
-#include "agentty/domain/question.hpp"
-#include "agentty/runtime/app/cmd_factory.hpp"
-#include "agentty/runtime/app/update.hpp"
-#include "agentty/runtime/model.hpp"
-#include "agentty/runtime/msg.hpp"
-#include "agentty/runtime/panel/top.hpp"
-#include "agentty/tool/question_tool.hpp"
-#include "agentty/tool/registry.hpp"
-#include "agentty/tool/tool.hpp"   // DynamicDispatch
+#include "xibe/domain/question.hpp"
+#include "xibe/runtime/app/cmd_factory.hpp"
+#include "xibe/runtime/app/update.hpp"
+#include "xibe/runtime/model.hpp"
+#include "xibe/runtime/msg.hpp"
+#include "xibe/runtime/panel/top.hpp"
+#include "xibe/tool/question_tool.hpp"
+#include "xibe/tool/registry.hpp"
+#include "xibe/tool/tool.hpp"   // DynamicDispatch
 
-namespace A = agentty;
-namespace q = agentty::question;
+namespace A = xibe;
+namespace q = xibe::question;
 using nlohmann::json;
 
 namespace {
@@ -120,7 +120,7 @@ TEST_CASE("question: esc stops; only the review page takes it as back") {
 TEST_CASE("question: a question with no options waits for typed text") {
     auto s = started(json{{"question", "Name?"}, {"options", json::array()}});
     CHECK(q::choose(s) == q::Step::Stay);              // enter alone does nothing
-    CHECK(q::answer_text(s, "agentty") == q::Step::Done);   // one question: no review
+    CHECK(q::answer_text(s, "xibe") == q::Step::Done);   // one question: no review
 }
 
 TEST_CASE("question: the cursor starts on the model's suggestion") {
@@ -186,7 +186,7 @@ TEST_CASE("question: the tool exists only where someone can answer and wants to"
     CHECK(A::tools::withheld_by_policy(ws, false, true));
     CHECK_FALSE(A::tools::withheld_by_policy(ws, true, false));
     // Run directly (no TUI), it says so instead of pretending.
-    auto r = agentty::tool::DynamicDispatch::execute(agtest::cap(), "question", two_questions());
+    auto r = xibe::tool::DynamicDispatch::execute(agtest::cap(), "question", two_questions());
     REQUIRE(r);
     CHECK(r->text.find("No one can answer") != std::string::npos);
 }
@@ -227,7 +227,7 @@ const A::ToolUse& call(const A::Model& m) {
 }
 
 A::Model send(A::Model m, A::Msg msg) {
-    auto [next, cmd] = agentty::app::update(std::move(m), std::move(msg));
+    auto [next, cmd] = xibe::app::update(std::move(m), std::move(msg));
     (void)cmd;
     return std::move(next);
 }
@@ -236,7 +236,7 @@ A::Model send(A::Model m, A::Msg msg) {
 
 TEST_CASE("question: a call opens the picker, owns the keys, and settles with the answer") {
     auto m = asking();
-    (void)agentty::app::cmd::kick_pending_tools(m);
+    (void)xibe::app::cmd::kick_pending_tools(m);
     REQUIRE(m.d.pending_question);
     CHECK(call(m).is_pending());                       // never dispatched
     CHECK(m.s.is_awaiting_permission());               // the turn waits on the user
@@ -252,7 +252,7 @@ TEST_CASE("question: a call opens the picker, owns the keys, and settles with th
 
 TEST_CASE("question: esc settles the call and stops the turn") {
     auto m = asking();
-    (void)agentty::app::cmd::kick_pending_tools(m);
+    (void)xibe::app::cmd::kick_pending_tools(m);
     REQUIRE(m.d.pending_question);
     m = send(std::move(m), A::Msg{A::QuestionEscape{}});
     CHECK_FALSE(m.d.pending_question);
@@ -263,7 +263,7 @@ TEST_CASE("question: esc settles the call and stops the turn") {
 
 TEST_CASE("question: enter with text in the composer answers with it") {
     auto m = asking();
-    (void)agentty::app::cmd::kick_pending_tools(m);
+    (void)xibe::app::cmd::kick_pending_tools(m);
     REQUIRE(m.d.pending_question);
     m.ui.composer.text = "memcached, we already run it";
     m.ui.composer.cursor = static_cast<int>(m.ui.composer.text.size());
@@ -276,7 +276,7 @@ TEST_CASE("question: enter with text in the composer answers with it") {
 
 TEST_CASE("question: switched off, a stray call is answered at once and nothing opens") {
     auto m = asking(/*questions_on=*/false);
-    (void)agentty::app::cmd::kick_pending_tools(m);
+    (void)xibe::app::cmd::kick_pending_tools(m);
     CHECK_FALSE(m.d.pending_question);
     REQUIRE(call(m).is_done());
     CHECK(call(m).output().find("switched clarifying questions off") != std::string::npos);

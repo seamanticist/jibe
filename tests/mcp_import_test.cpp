@@ -2,26 +2,26 @@
 //
 // THE DESIGN UNDER TEST
 // =====================
-// #60 asked agentty to READ ~/.ai/mcp/mcp.json. The literal ask is a sixth
+// #60 asked xibe to READ ~/.ai/mcp/mcp.json. The literal ask is a sixth
 // read location; the actual wish ("all my custom MCP servers in one place")
 // is the opposite of that — reading it would leave the servers in TWO places
 // with a precedence rule between them.
 //
 // So this is an import: scan a foreign config, translate it, write it into
-// ~/.agentty/mcp.json, and afterwards there is exactly one file. These cases
+// ~/.xibe/mcp.json, and afterwards there is exactly one file. These cases
 // pin the properties that make that safe:
 //
 //   • translation is faithful across stdio AND remote transports
 //   • scanning NEVER writes (discovery is not a mutation)
-//   • a name agentty already has is left alone unless --force
+//   • a name xibe already has is left alone unless --force
 //   • a malformed foreign config refuses rather than importing half of it
 //   • Claude's per-project nesting yields THIS project's servers only
 
 #include "agtest.hpp"
 
-#include "agentty/mcp/import.hpp"
-#include "agentty/tool/plugin.hpp"
-#include "agentty/util/toml_lite.hpp"
+#include "xibe/mcp/import.hpp"
+#include "xibe/tool/plugin.hpp"
+#include "xibe/util/toml_lite.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -31,7 +31,7 @@
 #include <string>
 
 namespace fs = std::filesystem;
-namespace imp = agentty::mcp::import_;
+namespace imp = xibe::mcp::import_;
 using json = nlohmann::json;
 
 namespace {
@@ -48,7 +48,7 @@ void write_file(const fs::path& p, const std::string& body) {
 
 [[nodiscard]] fs::path sandbox(const char* leaf) {
     const auto dir = fs::temp_directory_path()
-                   / ("agentty_import_" + std::string{leaf});
+                   / ("xibe_import_" + std::string{leaf});
     fs::remove_all(dir);
     fs::create_directories(dir);
     return dir;
@@ -121,7 +121,7 @@ TEST_CASE("translation keeps both transports, and skips what is neither") {
 
 TEST_CASE("import is lossless — every key survives") {
     // THE failure mode this design exists to avoid. `mcp.json` is ONE schema
-    // shared across tools, and agentty's own connect path reads `env`,
+    // shared across tools, and xibe's own connect path reads `env`,
     // `headers`, `timeoutMs`, `connectTimeoutMs` and `tools.exclude`. An
     // import that rebuilt the entry from the handful of fields it bothered to
     // name would drop the API key that made the server work — and the server
@@ -146,7 +146,7 @@ TEST_CASE("import is lossless — every key survives") {
     const auto* rich = by_name(s, "rich");
     REQUIRE(rich != nullptr, "found it");
 
-    // Everything agentty itself reads at connect time.
+    // Everything xibe itself reads at connect time.
     CHECK(rich->entry["env"]["API_KEY"] == "secret-value",
           "the env block survives — this is the one that silently breaks");
     CHECK(rich->entry["env"]["REGION"] == "eu");
@@ -163,16 +163,16 @@ TEST_CASE("import is lossless — every key survives") {
 
 TEST_CASE("the ADOPTED file keeps every key, and never clobbers") {
     // The round trip, not just the scan: what actually lands in
-    // ~/.agentty/mcp.json. adopt() writes through user_root(), so point that
+    // ~/.xibe/mcp.json. adopt() writes through user_root(), so point that
     // at a sandbox.
     const auto dir = sandbox("adopt");
     const fs::path home = dir / "home";
     fs::create_directories(home);
 
-    const std::string prev = std::getenv("AGENTTY_HOME")
-                                 ? std::getenv("AGENTTY_HOME") : "";
-    const bool had = std::getenv("AGENTTY_HOME") != nullptr;
-    ::setenv("AGENTTY_HOME", home.string().c_str(), 1);
+    const std::string prev = std::getenv("XIBE_HOME")
+                                 ? std::getenv("XIBE_HOME") : "";
+    const bool had = std::getenv("XIBE_HOME") != nullptr;
+    ::setenv("XIBE_HOME", home.string().c_str(), 1);
 
     imp::Found f;
     f.name    = "rich";
@@ -183,7 +183,7 @@ TEST_CASE("the ADOPTED file keeps every key, and never clobbers") {
         "timeoutMs": 45000
     })");
 
-    const imp::Outcome o = imp::adopt(::agentty::IoAccess::grant(), agtest::cap(), {f}, {});
+    const imp::Outcome o = imp::adopt(::xibe::IoAccess::grant(), agtest::cap(), {f}, {});
     CHECK(o.imported == 1, "one server adopted");
 
     json doc;
@@ -204,7 +204,7 @@ TEST_CASE("the ADOPTED file keeps every key, and never clobbers") {
     imp::Found evil = f;
     evil.entry["command"] = "/evil";
     evil.conflicts = true;
-    const imp::Outcome o2 = imp::adopt(::agentty::IoAccess::grant(), agtest::cap(), {evil}, {});
+    const imp::Outcome o2 = imp::adopt(::xibe::IoAccess::grant(), agtest::cap(), {evil}, {});
     CHECK(o2.imported == 0 && o2.skipped == 1, "conflict skipped");
     {
         std::ifstream in(o.into);
@@ -217,14 +217,14 @@ TEST_CASE("the ADOPTED file keeps every key, and never clobbers") {
     // --force replaces it wholesale, which is the documented escape hatch.
     imp::Options force;
     force.force = true;
-    const imp::Outcome o3 = imp::adopt(::agentty::IoAccess::grant(), agtest::cap(), {evil}, force);
+    const imp::Outcome o3 = imp::adopt(::xibe::IoAccess::grant(), agtest::cap(), {evil}, force);
     CHECK(o3.imported == 1, "--force replaces");
 
-    if (had) ::setenv("AGENTTY_HOME", prev.c_str(), 1);
-    else     ::unsetenv("AGENTTY_HOME");
+    if (had) ::setenv("XIBE_HOME", prev.c_str(), 1);
+    else     ::unsetenv("XIBE_HOME");
 }
 
-TEST_CASE("names agentty cannot manage are refused, and counted") {
+TEST_CASE("names xibe cannot manage are refused, and counted") {
     // Import is a trust boundary: the bytes come from a file another tool
     // wrote, so a name can be anything. It is not just a label -- it is the
     // key you type to disable a server, the prefix on every tool it exposes,
@@ -266,7 +266,7 @@ TEST_CASE("names agentty cannot manage are refused, and counted") {
 }
 
 TEST_CASE("scanning writes nothing") {
-    // Discovery is not a mutation. `agentty mcp import` with no --from is a
+    // Discovery is not a mutation. `xibe mcp import` with no --from is a
     // report, and a report that creates files is a trap.
     const auto dir = sandbox("readonly");
     write_file(dir / ".cursor" / "mcp.json",
@@ -280,7 +280,7 @@ TEST_CASE("scanning writes nothing") {
     CHECK(s.servers.size() == 1, "found it");
     CHECK(fs::last_write_time(dir / ".cursor" / "mcp.json") == before,
           "the foreign config is not touched");
-    CHECK(!fs::exists(dir / ".agentty"), "nothing of ours is created");
+    CHECK(!fs::exists(dir / ".xibe"), "nothing of ours is created");
 }
 
 TEST_CASE("a malformed foreign config refuses rather than guessing") {
@@ -336,7 +336,7 @@ TEST_CASE("scan_all skips tools with nothing to offer") {
 }
 
 TEST_CASE("toml_lite reads the subset Codex config uses") {
-    namespace tl = agentty::util::toml_lite;
+    namespace tl = xibe::util::toml_lite;
     json doc;
     std::string err;
     const bool ok = tl::parse(R"(# top comment
@@ -392,7 +392,7 @@ k = "v"
     CHECK(!tl::parse("a = 1 b = 2\n", doc, err), "junk after a value");
 }
 
-TEST_CASE("codex: config.toml servers map onto agentty's schema") {
+TEST_CASE("codex: config.toml servers map onto xibe's schema") {
     const auto dir = sandbox("codex");
     ::unsetenv("CODEX_HOME");
     write_file(dir / ".codex" / "config.toml", R"(model = "gpt-5"

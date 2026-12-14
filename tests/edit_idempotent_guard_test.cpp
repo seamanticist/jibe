@@ -17,9 +17,9 @@
 // a wrong edit, a believed one.
 #include "agtest.hpp"
 
-#include "agentty/tool/registry.hpp"
-#include "agentty/tool/tool.hpp"
-#include "agentty/tool/util/fs_helpers.hpp"
+#include "xibe/tool/registry.hpp"
+#include "xibe/tool/tool.hpp"
+#include "xibe/tool/util/fs_helpers.hpp"
 
 #include <nlohmann/json.hpp>
 #include <filesystem>
@@ -32,10 +32,10 @@ namespace fs = std::filesystem;
 namespace {
 
 // A file inside the workspace root, since the fs tools refuse anything else.
-// NOT under .agentty/ -- the handoff gate treats that as host-trusted (hooks
+// NOT under .xibe/ -- the handoff gate treats that as host-trusted (hooks
 // run from there) and denies the write, which is correct of it.
 fs::path scratch(const char* tag) {
-    auto dir = agentty::tools::util::workspace_root() / "build" / "test-scratch";
+    auto dir = xibe::tools::util::workspace_root() / "build" / "test-scratch";
     std::error_code ec;
     fs::create_directories(dir, ec);
     return dir / ("edit_guard_" + std::string{tag} + ".txt");
@@ -52,9 +52,9 @@ std::string get(const fs::path& p) {
                        std::istreambuf_iterator<char>());
 }
 
-agentty::tools::ExecResult do_edit(const fs::path& p,
+xibe::tools::ExecResult do_edit(const fs::path& p,
                                    std::string old_text, std::string new_text) {
-    return agentty::tool::DynamicDispatch::execute(
+    return xibe::tool::DynamicDispatch::execute(
         agtest::cap(), "edit", json{{"path", p.string()},
                      {"edits", json::array({json{{"old_text", std::move(old_text)},
                                                  {"new_text", std::move(new_text)}}})}});
@@ -151,7 +151,7 @@ TEST_CASE("edit guard: the no-op message does not tell the model to move on") {
 // files (compile_commands.json) hit this on the first edit.
 
 TEST_CASE("edit through a symlink writes the target and keeps the link") {
-    const auto dir = agentty::tools::util::workspace_root() / "build" / "test-scratch";
+    const auto dir = xibe::tools::util::workspace_root() / "build" / "test-scratch";
     std::error_code ec;
     fs::create_directories(dir, ec);
     const auto target = dir / "symlink_target.txt";
@@ -164,7 +164,7 @@ TEST_CASE("edit through a symlink writes the target and keeps the link") {
     if (ec) return;   // no symlink support on this host (Windows w/o privilege)
     REQUIRE(fs::is_symlink(link, ec));
 
-    auto r = agentty::tool::DynamicDispatch::execute(
+    auto r = xibe::tool::DynamicDispatch::execute(
         agtest::cap(), "edit", json{{"path", link.string()},
                      {"edits", json::array({json{{"old_text", "beta"},
                                                  {"new_text", "BETA"}}})}});
@@ -212,11 +212,11 @@ std::string spread_file(const char* needle_line, int at_line) {
     return s;
 }
 
-agentty::tools::ExecResult edit_at(const fs::path& p, std::string old_text,
+xibe::tools::ExecResult edit_at(const fs::path& p, std::string old_text,
                                    std::string new_text, int line) {
     json one{{"old_text", std::move(old_text)}, {"new_text", std::move(new_text)}};
     if (line > 0) one["line"] = line;
-    return agentty::tool::DynamicDispatch::execute(
+    return xibe::tool::DynamicDispatch::execute(
         agtest::cap(), "edit", json{{"path", p.string()}, {"edits", json::array({one})}});
 }
 

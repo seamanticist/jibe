@@ -1,11 +1,11 @@
 #requires -Version 5.1
 <#
 .SYNOPSIS
-  Build (and optionally code-sign) the agentty Windows MSI installer.
+  Build (and optionally code-sign) the xibe Windows MSI installer.
 
 .DESCRIPTION
-  1. Optionally signs agentty.exe.
-  2. Builds agentty-windows-<arch>.msi from packaging\windows\agentty.wxs
+  1. Optionally signs xibe.exe.
+  2. Builds xibe-windows-<arch>.msi from packaging\windows\xibe.wxs
      using WiX v4 (the `wix` dotnet tool).
   3. Optionally signs the MSI.
 
@@ -23,7 +23,7 @@
   Product version, e.g. 0.1.0 (from the CMake project version).
 
 .PARAMETER Exe
-  Path to the agentty.exe to package.
+  Path to the xibe.exe to package.
 
 .PARAMETER Arch
   x64 (default) or arm64.
@@ -57,8 +57,8 @@ function Warn($m) { Write-Host "!!  $m"  -ForegroundColor Yellow }
 
 # arch → asset suffix used in the release (x64 -> x86_64, arm64 -> aarch64)
 $assetArch = if ($Arch -eq "arm64") { "aarch64" } else { "x86_64" }
-$msi  = "agentty-windows-$assetArch.msi"
-$ico  = Join-Path $here "agentty.ico"
+$msi  = "xibe-windows-$assetArch.msi"
+$ico  = Join-Path $here "xibe.ico"
 $lic  = Join-Path $repo "LICENSE"
 $licRtf = Join-Path $here "license.rtf"
 
@@ -145,7 +145,7 @@ Invoke-Sign $Exe
 
 # ---- build the MSI -----------------------------------------------------------
 Info "building $msi (WiX v4, $Arch)"
-wix build (Join-Path $here "agentty.wxs") `
+wix build (Join-Path $here "xibe.wxs") `
     -arch $Arch `
     -d Version=$Version `
     -d ExePath=$Exe `

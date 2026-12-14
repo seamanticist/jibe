@@ -42,15 +42,15 @@
 #include <maya/render/canvas.hpp>
 #include <maya/render/renderer.hpp>
 #include <maya/style/theme.hpp>
-#include <maya/widget/agentty/thread.hpp>
+#include <maya/widget/xibe/thread.hpp>
 
-#include "agentty/runtime/app/update/internal.hpp"
-#include "agentty/runtime/model.hpp"
-#include "agentty/runtime/view/thread/thread.hpp"
+#include "xibe/runtime/app/update/internal.hpp"
+#include "xibe/runtime/model.hpp"
+#include "xibe/runtime/view/thread/thread.hpp"
 
-using agentty::Model;
-using agentty::Message;
-using agentty::Role;
+using xibe::Model;
+using xibe::Message;
+using xibe::Role;
 
 // Render the CONVERSATION region only (frozen + live tail) and report
 // whether any widget in it requested an animation frame during build.
@@ -64,7 +64,7 @@ static bool frame_requests_animation(const Model& m,
                                      int width = 100, int height = 40) {
     maya::detail::animation_requested_ = false;
 
-    auto root = maya::Thread{agentty::ui::thread_config(m)}.build();
+    auto root = maya::Thread{xibe::ui::thread_config(m)}.build();
 
     maya::StylePool pool;
     maya::Canvas canvas(width, height, &pool);
@@ -100,11 +100,11 @@ TEST_CASE("caret armed across delta gap") {
     std::printf("test_caret_armed_across_delta_gap\n");
 
     Model m;
-    m.d.current.id = agentty::ThreadId{"liveness"};
+    m.d.current.id = xibe::ThreadId{"liveness"};
     Message u; u.role = Role::User; u.text = "explain something";
     m.d.current.messages.push_back(std::move(u));
-    agentty::app::detail::clear_frozen(m);
-    agentty::app::detail::freeze_through(m, 1);
+    xibe::app::detail::clear_frozen(m);
+    xibe::app::detail::freeze_through(m, 1);
 
     // In-flight assistant message: first delta arrived, wire still open.
     // Body kept SHORT so the reveal cursor catches up to the live edge
@@ -114,7 +114,7 @@ TEST_CASE("caret armed across delta gap") {
     Message a; a.role = Role::Assistant;
     a.streaming_text = "Hi";
     m.d.current.messages.push_back(std::move(a));
-    m.s.phase = agentty::phase::Streaming{agentty::phase::Active{}};
+    m.s.phase = xibe::phase::Streaming{xibe::phase::Active{}};
 
     // Frame right after the delta: must be armed (bytes just grew).
     CHECK(frame_requests_animation(m),
@@ -142,12 +142,12 @@ TEST_CASE("caret armed across delta gap") {
     //   • the widget's internal recency window (maya reveal_fx,
     //     age_at_tail_ms ≤ 250 ms keeps it self-arming every build) —
     //     defeated by advancing the anim clock (maya reads anim_now_ms);
-    //   • agentty's cache recency window (kRevealActiveMs = 3 s) —
-    //     agentty reads REAL steady_clock there, so backdate the stamp
+    //   • xibe's cache recency window (kRevealActiveMs = 3 s) —
+    //     xibe reads REAL steady_clock there, so backdate the stamp
     //     directly, exactly what a slow model's gap does to it.
     // Past both windows, maya's quiescent regime arms only once per
     // 33/100 ms phase bucket — NOT every frame — so consecutive
-    // same-bucket builds return false unless agentty's phase gate
+    // same-bucket builds return false unless xibe's phase gate
     // (wire_streaming_here) holds the caret armed. That's the gate
     // under test.
     maya::testing::advance_anim_clock_ms(400);
@@ -180,16 +180,16 @@ TEST_CASE("caret disarms after settle") {
     std::printf("test_caret_disarms_after_settle\n");
 
     Model m;
-    m.d.current.id = agentty::ThreadId{"liveness2"};
+    m.d.current.id = xibe::ThreadId{"liveness2"};
     Message u; u.role = Role::User; u.text = "explain something";
     m.d.current.messages.push_back(std::move(u));
-    agentty::app::detail::clear_frozen(m);
-    agentty::app::detail::freeze_through(m, 1);
+    xibe::app::detail::clear_frozen(m);
+    xibe::app::detail::freeze_through(m, 1);
 
     Message a; a.role = Role::Assistant;
     a.streaming_text = "Short reply body.";
     m.d.current.messages.push_back(std::move(a));
-    m.s.phase = agentty::phase::Streaming{agentty::phase::Active{}};
+    m.s.phase = xibe::phase::Streaming{xibe::phase::Active{}};
     CHECK(frame_requests_animation(m), "armed while streaming");
 
     // Stream finishes: reducer moves streaming_text → text, phase → Idle.
@@ -199,7 +199,7 @@ TEST_CASE("caret disarms after settle") {
         back.streaming_text.clear();
         back.pending_stream.clear();
     }
-    m.s.phase = agentty::phase::Idle{};
+    m.s.phase = xibe::phase::Idle{};
 
     // The widget runs a ~200 ms finalize ramp (request_finalize(200))
     // gliding the reveal cursor to the live edge; frames during the
@@ -240,11 +240,11 @@ TEST_CASE("freeze gated on reveal drain") {
     std::printf("test_freeze_gated_on_reveal_drain\n");
 
     Model m;
-    m.d.current.id = agentty::ThreadId{"freezegate"};
+    m.d.current.id = xibe::ThreadId{"freezegate"};
     Message u; u.role = Role::User; u.text = "write a longish reply";
     m.d.current.messages.push_back(std::move(u));
-    agentty::app::detail::clear_frozen(m);
-    agentty::app::detail::freeze_through(m, 1);
+    xibe::app::detail::clear_frozen(m);
+    xibe::app::detail::freeze_through(m, 1);
 
     // Assistant turn whose reveal is mid-glide with a finalize ramp armed
     // — the exact widget state the freeze gate must refuse to snapshot.
@@ -258,7 +258,7 @@ TEST_CASE("freeze gated on reveal drain") {
         body += "word" + std::to_string(i) + " ";
     Message a; a.role = Role::Assistant; a.text = body;
     m.d.current.messages.push_back(std::move(a));
-    m.s.phase = agentty::phase::Idle{};
+    m.s.phase = xibe::phase::Idle{};
 
     // Build the widget by hand so we drive its reveal DIRECTLY below.
     auto& cache = m.ui.view_cache.message_md(
@@ -286,7 +286,7 @@ TEST_CASE("freeze gated on reveal drain") {
     CHECK(cache.streaming->reveal_in_progress()
               || cache.streaming->is_finalizing(),
           "reveal is animating (test precondition)");
-    CHECK(!agentty::app::detail::live_tail_reveal_settled(m),
+    CHECK(!xibe::app::detail::live_tail_reveal_settled(m),
           "freeze BLOCKED while the reveal is still animating — freezing "
           "a mid-glide turn is the post-stream duplication root cause");
 
@@ -304,14 +304,14 @@ TEST_CASE("freeze gated on reveal drain") {
     // Now the widget has flipped live_ off on its own and the live tail
     // has painted the settled shape — the gate must OPEN so the freeze
     // can take a byte-identical snapshot.
-    CHECK(agentty::app::detail::live_tail_reveal_settled(m),
+    CHECK(xibe::app::detail::live_tail_reveal_settled(m),
           "freeze ALLOWED once the reveal fully drained (settled shape "
           "is on screen — snapshot is a maya cache HIT)");
 
     // And a turn that still has UNCOMMITTED wire bytes is never
     // freezable regardless of reveal state — it isn't done arriving.
     m.d.current.messages.back().streaming_text = "trailing";
-    CHECK(!agentty::app::detail::live_tail_reveal_settled(m),
+    CHECK(!xibe::app::detail::live_tail_reveal_settled(m),
           "freeze BLOCKED while streaming_text still has unsettled bytes");
     m.d.current.messages.back().streaming_text.clear();
 }
@@ -330,18 +330,18 @@ TEST_CASE("caret armed when live but phase not streaming") {
     std::printf("test_caret_armed_when_live_but_phase_not_streaming\n");
 
     Model m;
-    m.d.current.id = agentty::ThreadId{"liveness4"};
+    m.d.current.id = xibe::ThreadId{"liveness4"};
     Message u; u.role = Role::User; u.text = "do some work";
     m.d.current.messages.push_back(std::move(u));
-    agentty::app::detail::clear_frozen(m);
-    agentty::app::detail::freeze_through(m, 1);
+    xibe::app::detail::clear_frozen(m);
+    xibe::app::detail::freeze_through(m, 1);
 
     // In-flight assistant message, short body so the cursor reaches the
     // edge fast. Mark it live via a streaming render first.
     Message a; a.role = Role::Assistant;
     a.streaming_text = "Ok";
     m.d.current.messages.push_back(std::move(a));
-    m.s.phase = agentty::phase::Streaming{agentty::phase::Active{}};
+    m.s.phase = xibe::phase::Streaming{xibe::phase::Active{}};
     CHECK(frame_requests_animation(m),
           "armed on the first streaming frame (sets the widget live_)");
 
@@ -368,7 +368,7 @@ TEST_CASE("caret armed when live but phase not streaming") {
     // unsettled bytes) so the widget stays live_. Backdate the recency
     // clock past kRevealActiveMs (3 s) so the since_grow window can't be
     // what arms it either. Now ONLY the is_live() term remains.
-    m.s.phase = agentty::phase::ExecutingTool{agentty::phase::Active{}};
+    m.s.phase = xibe::phase::ExecutingTool{xibe::phase::Active{}};
     m.ui.view_cache
         .message_md_live(m.d.current.id, m.d.current.messages.back().id)
         .last_grow_tick_ms =
@@ -377,7 +377,7 @@ TEST_CASE("caret armed when live but phase not streaming") {
     // Advance the anim clock past maya's own recency window so its
     // quiescent regime only self-arms once per phase bucket —
     // consecutive same-bucket builds would return false without
-    // agentty's is_live() gate.
+    // xibe's is_live() gate.
     maya::testing::advance_anim_clock_ms(400);
 
     for (int f = 0; f < 6; ++f) {
@@ -405,11 +405,11 @@ TEST_CASE("freeze gate blocks while widget live") {
     std::printf("test_freeze_gate_blocks_while_widget_live\n");
 
     Model m;
-    m.d.current.id = agentty::ThreadId{"freezegate_live"};
+    m.d.current.id = xibe::ThreadId{"freezegate_live"};
     Message u; u.role = Role::User; u.text = "q";
     m.d.current.messages.push_back(std::move(u));
-    agentty::app::detail::clear_frozen(m);
-    agentty::app::detail::freeze_through(m, 1);
+    xibe::app::detail::clear_frozen(m);
+    xibe::app::detail::freeze_through(m, 1);
 
     // Settled assistant turn: text FINAL, no streaming bytes in flight
     // (so the `!streaming_text.empty()` guard can't be what blocks the
@@ -417,7 +417,7 @@ TEST_CASE("freeze gate blocks while widget live") {
     const std::string body = "Short settled reply body.";
     Message a; a.role = Role::Assistant; a.text = body;
     m.d.current.messages.push_back(std::move(a));
-    m.s.phase = agentty::phase::Idle{};
+    m.s.phase = xibe::phase::Idle{};
 
     auto& cache = m.ui.view_cache.message_md(
         m.d.current.id, m.d.current.messages.back().id);
@@ -440,7 +440,7 @@ TEST_CASE("freeze gate blocks while widget live") {
     CHECK(!cache.streaming->is_parsing(), "no async parse (precondition)");
 
     // THE CONTRACT: the freeze gate blocks while the widget is live_.
-    CHECK(!agentty::app::detail::live_tail_reveal_settled(m),
+    CHECK(!xibe::app::detail::live_tail_reveal_settled(m),
           "freeze BLOCKED while the md widget is still live_ — the gate "
           "must mirror build_live_tail's hash-stamp condition (is_live "
           "term) or freeze_range stamps an unkeyed run and strands a "
@@ -452,7 +452,7 @@ TEST_CASE("freeze gate blocks while widget live") {
     cache.streaming->finish();
     CHECK(!cache.streaming->is_live(),
           "finish() dropped live_ (precondition)");
-    CHECK(agentty::app::detail::live_tail_reveal_settled(m),
+    CHECK(xibe::app::detail::live_tail_reveal_settled(m),
           "freeze ALLOWED once finish() settles the widget (live tail has "
           "stamped the cacheable key — freeze is a byte-identical cache HIT)");
 }
@@ -473,22 +473,22 @@ TEST_CASE("deep run live edge stays armed") {
     std::printf("test_deep_run_live_edge_stays_armed\n");
 
     Model m;
-    m.d.current.id = agentty::ThreadId{"liveness6"};
+    m.d.current.id = xibe::ThreadId{"liveness6"};
     Message u; u.role = Role::User; u.text = "do a long series of edits";
     m.d.current.messages.push_back(std::move(u));
-    agentty::app::detail::clear_frozen(m);
-    agentty::app::detail::freeze_through(m, 1);
+    xibe::app::detail::clear_frozen(m);
+    xibe::app::detail::freeze_through(m, 1);
 
     // Many SETTLED tool-only sub-turns (each its own Assistant message) —
     // the deep run's quiescent prefix. Tool terminal, no prose.
     for (int e = 0; e < 40; ++e) {
         Message a; a.role = Role::Assistant;
-        agentty::ToolUse tc;
-        tc.id   = agentty::ToolCallId{"e" + std::to_string(e)};
-        tc.name = agentty::ToolName{"edit"};
+        xibe::ToolUse tc;
+        tc.id   = xibe::ToolCallId{"e" + std::to_string(e)};
+        tc.name = xibe::ToolName{"edit"};
         tc.args = {{"path", "src/f" + std::to_string(e) + ".cpp"}};
         auto now = std::chrono::steady_clock::now();
-        tc.status = agentty::ToolUse::Done{
+        tc.status = xibe::ToolUse::Done{
             now - std::chrono::milliseconds{5}, now, "edited"};
         a.tool_calls.push_back(std::move(tc));
         m.d.current.messages.push_back(std::move(a));
@@ -500,7 +500,7 @@ TEST_CASE("deep run live edge stays armed") {
     Message edge; edge.role = Role::Assistant;
     edge.streaming_text = "Now I will summarize the edits I performed";
     m.d.current.messages.push_back(std::move(edge));
-    m.s.phase = agentty::phase::Streaming{agentty::phase::Active{}};
+    m.s.phase = xibe::phase::Streaming{xibe::phase::Active{}};
     CHECK(frame_requests_animation(m, 100, 4000),
           "armed on the first streaming frame of the deep-run edge");
 
@@ -511,7 +511,7 @@ TEST_CASE("deep run live edge stays armed") {
     // EVERY time. If the deep-run keying swallowed the edge into a cached
     // bare Turn, cached_markdown_for would stop running and the arm would
     // drop (the low-CPU freeze).
-    m.s.phase = agentty::phase::ExecutingTool{agentty::phase::Active{}};
+    m.s.phase = xibe::phase::ExecutingTool{xibe::phase::Active{}};
     for (int f = 0; f < 6; ++f) {
         // Feed a byte so the edge is unambiguously still streaming, and
         // backdate the per-message recency clock so the since_grow window

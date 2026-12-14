@@ -1,4 +1,4 @@
-// cross_process_lock_test — a shared-file section excludes a second agentty
+// cross_process_lock_test — a shared-file section excludes a second xibe
 // PROCESS, waits for it with a bound, and is legal inside a lock body.
 //
 // Three properties, each one a bug that shipped:
@@ -11,8 +11,8 @@
 //
 // Fork, not threads: a second thread is the lane's job, not the file lock's.
 #include <maya/core/target.hpp>
-#include "agentty/io/shared_file.hpp"
-#include "agentty/util/lock_levels.hpp"
+#include "xibe/io/shared_file.hpp"
+#include "xibe/util/lock_levels.hpp"
 #include "agtest_cap.hpp"
 
 #include <chrono>
@@ -30,11 +30,11 @@
 #endif
 
 namespace fs  = std::filesystem;
-namespace sf  = agentty::persistence;
-namespace lv  = agentty::lock_levels;
+namespace sf  = xibe::persistence;
+namespace lv  = xibe::lock_levels;
 using clock_t_ = std::chrono::steady_clock;
 
-namespace {  // fold: TU-local (bundled into agentty_standalone_tests)
+namespace {  // fold: TU-local (bundled into xibe_standalone_tests)
 int g_fail = 0;
 #define CHECK(cond, msg)                                                       \
     do {                                                                       \
@@ -76,7 +76,7 @@ pid_t hold_in_child(const fs::path& target, std::chrono::milliseconds hold) {
 int main() {
     std::printf("[cross_process_lock]\n");
     const fs::path target = fs::temp_directory_path() /
-        ("agentty_xplock_" + std::to_string(::getpid()) + ".json");
+        ("xibe_xplock_" + std::to_string(::getpid()) + ".json");
 
 #if HAVE_FORK
     // 1 + 3: a child holds the credential file's section for 300 ms. We wait

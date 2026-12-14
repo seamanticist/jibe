@@ -5,26 +5,26 @@
 // (settings::items_for), never a stale enum — the same correctness rule
 // the command palette uses.
 
-#include "agentty/runtime/app/update/internal.hpp"
-#include "agentty/runtime/app/update.hpp"
-#include "agentty/runtime/app/deps.hpp"
-#include "agentty/domain/ui_theme.hpp"
-#include "agentty/runtime/app/cmd_factory.hpp"   // load_plugins_async
+#include "xibe/runtime/app/update/internal.hpp"
+#include "xibe/runtime/app/update.hpp"
+#include "xibe/runtime/app/deps.hpp"
+#include "xibe/domain/ui_theme.hpp"
+#include "xibe/runtime/app/cmd_factory.hpp"   // load_plugins_async
 
 #include <algorithm>
 #include <utility>
 
 #include <maya/core/overload.hpp>
 
-#include "agentty/runtime/panel/settings/items.hpp"
-#include "agentty/runtime/panel/step.hpp"
-#include "agentty/runtime/view/helpers.hpp"   // utf8_encode / utf8_prev
-#include "agentty/tool/plugin.hpp"
-#include "agentty/tool/registry.hpp"   // reload_mcp_plugins
+#include "xibe/runtime/panel/settings/items.hpp"
+#include "xibe/runtime/panel/step.hpp"
+#include "xibe/runtime/view/helpers.hpp"   // utf8_encode / utf8_prev
+#include "xibe/tool/plugin.hpp"
+#include "xibe/tool/registry.hpp"   // reload_mcp_plugins
 
-namespace pn = agentty::ui::panel;
+namespace pn = xibe::ui::panel;
 
-namespace agentty::app::detail {
+namespace xibe::app::detail {
 
 namespace {
 // Re-enter the whole-Msg reducer, in place.
@@ -35,7 +35,7 @@ namespace {
 // dispatch table. update() still returns a pair, so unpack it here — one
 // place rather than at every row.
 [[nodiscard]] Cmd reenter(Model& m, Msg msg) {
-    auto [next, cmd] = agentty::app::update(std::move(m), std::move(msg));
+    auto [next, cmd] = xibe::app::update(std::move(m), std::move(msg));
     m = std::move(next);
     return std::move(cmd);
 }
@@ -43,12 +43,12 @@ namespace {
 
 
 using maya::overload;
-namespace se = agentty::settings;
-namespace cmdf = agentty::app::cmd;   // cmd_factory (local vars named `cmd` shadow the ns)
+namespace se = xibe::settings;
+namespace cmdf = xibe::app::cmd;   // cmd_factory (local vars named `cmd` shadow the ns)
 
 namespace {
 // The mcp.json an edit on THIS row should write. A server row carries the
-// .agentty dir it was read from (scope provenance from PluginModel), so a
+// .xibe dir it was read from (scope provenance from PluginModel), so a
 // remove/toggle lands in the RIGHT file — a project server edits the project
 // config, a user server the user config. Empty config_dir (add-mode, or a
 // pre-provenance row) falls back to the user config, the historical default.
@@ -433,7 +433,7 @@ Cmd settings_list_update(Model& m, msg::SettingsListMsg sm) {
                     // picker can't safely own the y/N prompt while it holds
                     // the screen. Point at the CLI.
                     return set_status_toast(m,
-                        "run `agentty hooks approve` in a shell to review "
+                        "run `xibe hooks approve` in a shell to review "
                         "+ approve (consent is deliberate by design)");
                 case se::Action::PickSubagentModel: {
                     if (row.arg.empty()) return Cmd::none();
@@ -787,4 +787,4 @@ Cmd settings_list_update(Model& m, msg::SettingsListMsg sm) {
     }, sm);
 }
 
-} // namespace agentty::app::detail
+} // namespace xibe::app::detail

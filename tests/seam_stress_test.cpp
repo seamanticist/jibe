@@ -3,7 +3,7 @@
 // seam_stress_test.cpp — hammer the REAL process-wide seams from many
 // threads at once, under ThreadSanitizer.
 //
-// WHY THESE FOUR. agentty has 44 files holding a raw std::mutex, every one
+// WHY THESE FOUR. xibe has 44 files holding a raw std::mutex, every one
 // of them hand-audited onto the concurrency allowlist. That audit is Level
 // B in jaal's taxonomy (docs/concurrency.md §6): a human checked it, which
 // is weaker than jaal's Level A, where the bug is unrepresentable. The
@@ -27,12 +27,12 @@
 // contention turned up: many readers, a writer republishing underneath,
 // and no sleeps to paper over the interleaving.
 //
-// Run under: -DAGENTTY_SANITIZE_ALL=thread
+// Run under: -DXIBE_SANITIZE_ALL=thread
 
-#include "agentty/provider/selection.hpp"
-#include "agentty/tool/registry.hpp"
-#include "agentty/domain/catalog.hpp"
-#include "agentty/domain/capkey.hpp"
+#include "xibe/provider/selection.hpp"
+#include "xibe/tool/registry.hpp"
+#include "xibe/domain/catalog.hpp"
+#include "xibe/domain/capkey.hpp"
 
 #include <atomic>
 #include <barrier>
@@ -57,7 +57,7 @@ void expect(bool ok, const char* what) {
 // whose fields come from two different select() calls.
 void selection_race() {
     std::printf("--- provider::select / active under contention ---\n");
-    using namespace agentty::provider;
+    using namespace xibe::provider;
 
     constexpr int kReaders = 6;
     std::atomic<bool> stop{false};
@@ -90,7 +90,7 @@ void selection_race() {
     }
 
     sync.arrive_and_wait();
-    for (int i = 0; i < 4000; ++i) select(::agentty::IoAccess::grant(), (i & 1) ? a : b);
+    for (int i = 0; i < 4000; ++i) select(::xibe::IoAccess::grant(), (i & 1) ? a : b);
     stop.store(true, std::memory_order_relaxed);
     for (auto& t : readers) t.join();
 
@@ -105,7 +105,7 @@ void selection_race() {
 // seam exists to prevent.
 void registry_race() {
     std::printf("--- tools::wire_tools during catalog invalidation ---\n");
-    using namespace agentty::tools;
+    using namespace xibe::tools;
 
     constexpr int kReaders = 6;
     std::atomic<bool> stop{false};
@@ -128,7 +128,7 @@ void registry_race() {
     }
 
     sync.arrive_and_wait();
-    for (int i = 0; i < 2000; ++i) invalidate_mcp_catalog(::agentty::IoAccess::grant());
+    for (int i = 0; i < 2000; ++i) invalidate_mcp_catalog(::xibe::IoAccess::grant());
     stop.store(true, std::memory_order_relaxed);
     for (auto& t : readers) t.join();
 
@@ -143,7 +143,7 @@ void registry_race() {
 // normalisation is stateless.
 void capability_race() {
     std::printf("--- catalog capability registry, writer + readers ---\n");
-    using namespace agentty;
+    using namespace xibe;
 
     constexpr int kReaders = 4;
     std::atomic<bool> stop{false};

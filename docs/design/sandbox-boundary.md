@@ -1,6 +1,6 @@
 # The sandbox boundary — design
 
-How agentty decides what a tool may do, why that decision is **frozen for the
+How xibe decides what a tool may do, why that decision is **frozen for the
 life of the process**, and what it takes to implement the remaining pieces
 without lying to the user.
 
@@ -31,13 +31,13 @@ disagree, the property wins and the rule is wrong.
 ## 2. Why the policy cannot be live
 
 This is the part that is easy to get backwards, because every *other* setting
-in agentty is live. Change the theme, the next frame is painted with it. That
+in xibe is live. Change the theme, the next frame is painted with it. That
 is correct for a theme and wrong for a boundary, for three separate reasons.
 
 **A live boundary only moves usefully in the weakening direction.**
 Tightening mid-session is harmless and pointless: whatever already ran, ran
 under the old walls. Loosening is the operation with value — and it is the
-operation an attacker wants. agentty runs a language model that reads
+operation an attacker wants. xibe runs a language model that reads
 untrusted text (web pages, issue bodies, dependency READMEs) and drives a
 reducer. A prompt-injected agent that can reach the settings reducer, in a
 world where the reducer can lower walls, has a supported path to lowering
@@ -52,7 +52,7 @@ policy:
 | claybin | zero bytes (masked) |
 | bwrap | `SECRET=leaked` |
 
-The credential mask list — `~/.ssh`, `~/.aws`, `~/.agentty/credentials.json`,
+The credential mask list — `~/.ssh`, `~/.aws`, `~/.xibe/credentials.json`,
 `.env`, `id_rsa`, `*.pem` — is applied only by the claybin path (§7). So a
 backend switch silently un-masks secrets. And re-tightening afterwards does
 not un-read a key that already left the machine.
@@ -96,7 +96,7 @@ Config        the policy struct        what the walls SAY        (saved)
 - **`Backend`** is never a claim, always a measurement. `available()` forks
   and attempts the uid_map write. The binary existing proves nothing —
   bubblewrap is routinely installed on hosts with unprivileged user
-  namespaces disabled, and agentty shipped `sandbox: active` on exactly those
+  namespaces disabled, and xibe shipped `sandbox: active` on exactly those
   (issue #21).
 - **`Config`** is the user's saved policy. Sealed at startup.
 
@@ -166,7 +166,7 @@ with `user_namespaces = false`:
 
 > **Correction (2026-11, see [sandbox-roadmap.md](sandbox-roadmap.md)).** The
 > first version of this table said `filesystem.read: strong (landlock)` and
-> was measured on a SMALL policy. On agentty's real posture two things were
+> was measured on a SMALL policy. On xibe's real posture two things were
 > wrong. Every preset was refused outright (the merged-`/usr` symlinks were
 > `Fidelity::impossible` without a mount namespace), so every command failed.
 > And at claybin's level, a mask under a granted directory became a landlock
@@ -201,7 +201,7 @@ which is the honest way to ship a partial boundary.
    meant no backend, even with claybin sitting right there. It now tries
    claybin as a last resort *after* bwrap has actually been tried — order
    matters: when both work the default is now claybin, because the measured
-   comparison retired the old argument. agentty's bwrap path emits no
+   comparison retired the old argument. xibe's bwrap path emits no
    `--seccomp`, no cgroup limits and no landlock, so bwrap is strictly weaker
    on syscall.filter, all three resource caps, filesystem.exec and brokering,
    and wins nothing. See §20.
@@ -239,7 +239,7 @@ comes back is HANDLEs, not descriptors, and the two `int` handle fields of
 shared with the other platforms and the unsandboxed path. A sandbox backend that also owned the supervise loop
 would be two implementations of the hard part.
 
-**ACL stamping is opt-in at the API level, and agentty opts in.** Without ACE
+**ACL stamping is opt-in at the API level, and xibe opts in.** Without ACE
 stamps the AppContainer can reach nothing the user asked the command to reach,
 which is a sandbox that is useless rather than safe. So the call site sets
 `allow_host_acl_mutation = true`, deliberately and once — and the guarantee
@@ -330,7 +330,7 @@ to look at.
 saved · applies on restart (the running sandbox is unchanged)
 ```
 
-Everywhere else in agentty, saving means "in force now". This is the one
+Everywhere else in xibe, saving means "in force now". This is the one
 exception, so it has to be stated rather than assumed. A user who tightens the
 syscall filter and keeps working would otherwise trust a wall that is not up.
 That is the same class of lie as `sandbox: active` on a host that cannot
@@ -730,7 +730,7 @@ The three `none`s are each a decision, not an oversight:
 
 - **`resource.memory` / `resource.cpu` default off.** The right ceiling is a
   property of the machine and the build, and a wrong one turns a working
-  `cargo build` into an OOM kill that looks like agentty's fault. There is no
+  `cargo build` into an OOM kill that looks like xibe's fault. There is no
   number that fits an 8-core laptop and a 64-core workstation, so a guess is
   worse than nothing. One row each, off until set.
 - **`network.isolation` is partial by default** because the default is
@@ -793,8 +793,8 @@ lowering the walls of the session it is running in.
 
 **Does not stop:**
 
-- **agentty's own API traffic.** In-process, never crosses the boundary.
-- **Arbitrary in-process code.** Anything that can call agentty's own
+- **xibe's own API traffic.** In-process, never crosses the boundary.
+- **Arbitrary in-process code.** Anything that can call xibe's own
   functions has already won — it could spawn unsandboxed. This is why
   `reset_config_for_test()` costs nothing against the threat the seal
   addresses: the seal defends against a *reducer bug*, not against an
@@ -829,7 +829,7 @@ mold, one-file change, reconfigure excluded:
 | `-g1 -gsplit-dwarf` | 22 ms | ~4 s | 428 MB |
 
 ccache already makes the compile free. Everything left was mold walking DWARF
-the executable does not need at link time, so `AGENTTY_FAST_DEBUG` now adds
+the executable does not need at link time, so `XIBE_FAST_DEBUG` now adds
 `-gsplit-dwarf`. gdb still resolves source lines — the `.dwo` files live beside
 the objects and nobody ships a debug build.
 
@@ -911,11 +911,11 @@ shell tool invoked dozens of times a turn, that is a different product.
 
 ### So where does it belong?
 
-If agentty ever wants kernel isolation, it is a **third backend beside bwrap and
+If xibe ever wants kernel isolation, it is a **third backend beside bwrap and
 claybin** — not inside claybin — for a different job: running genuinely
 untrusted code you do not intend to integrate, where a disk image is the right
 model and 125 ms is fine. That is what Fly and Modal sell. It would be
-`Backend::Microvm` in agentty's own enum, orchestrating external processes, and
+`Backend::Microvm` in xibe's own enum, orchestrating external processes, and
 claybin would stay what it is.
 
 It is also not strictly stronger. A separate kernel does not give you landlock's
@@ -1505,7 +1505,7 @@ security regression, so it did not happen.
 `build_bwrap_argv` actually emits — and the flag list is short: `--unshare-*`,
 `--ro-bind`, `--bind`, `--tmpfs`, `--proc`, `--dev`, `--die-with-parent`:
 
-| capability | claybin | agentty's bwrap path |
+| capability | claybin | xibe's bwrap path |
 |---|---|---|
 | filesystem.read / write | strong (mount-ns) | strong (mount-ns) |
 | filesystem.exec | strong (landlock) | partial (binds only) |
@@ -1515,7 +1515,7 @@ security regression, so it did not happen.
 | privilege.drop | strong | strong |
 | ptrace + kill brokering | yes (seccomp-notify) | **none** |
 
-bwrap *can* take a seccomp BPF program on an fd, and agentty does not give it
+bwrap *can* take a seccomp BPF program on an fd, and xibe does not give it
 one — writing a BPF compiler to feed it would be rebuilding claybin inside the
 bwrap path. So "as secure as" understates it: **there is no capability where
 bwrap wins.** Defaulting to it was costing every user walls they could have had.

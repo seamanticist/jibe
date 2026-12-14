@@ -1,14 +1,14 @@
 // web_search_plan.cpp — see the header.
 
-#include "agentty/tool/web_search_plan.hpp"
+#include "xibe/tool/web_search_plan.hpp"
 
-#include "agentty/tool/web_search_policy.hpp"
-#include "agentty/tool/web_search_secret.hpp"
+#include "xibe/tool/web_search_policy.hpp"
+#include "xibe/tool/web_search_secret.hpp"
 
 #include <algorithm>
 #include <chrono>
 
-namespace agentty::tools::web_search_plan {
+namespace xibe::tools::web_search_plan {
 
 mcp::tools::WebSearchPlan build_plan(const web_search_cfg::Config& c,
                                   const KeyLookup& key_of) {
@@ -62,4 +62,4 @@ std::shared_ptr<::mcp::tools::WebSearchPlanSource> make_plan_source() {
     return std::make_shared<LiveSource>();
 }
 
-} // namespace agentty::tools::web_search_plan
+} // namespace xibe::tools::web_search_plan

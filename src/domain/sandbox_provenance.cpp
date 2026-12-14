@@ -6,14 +6,14 @@
 // shape rather than exact name, or `git --git-dir=.foo` walks past it, which
 // is the bug Cursor shipped and fixed in 3.0.0.
 //
-// What stays here is the only part that is agentty's opinion: the TABLE. Every
+// What stays here is the only part that is xibe's opinion: the TABLE. Every
 // entry is a place a documented escape landed, or the obvious sibling of one.
 // claybin has no view on whether ".vscode/tasks.json" matters -- that is a
 // statement about how developer tooling behaves, not about the kernel.
 
 #include <maya/core/target.hpp>
-#include "agentty/domain/sandbox_provenance.hpp"
-#include "agentty/domain/sandbox_config.hpp"   // Config, kAlwaysMasked*, mask_paths
+#include "xibe/domain/sandbox_provenance.hpp"
+#include "xibe/domain/sandbox_config.hpp"   // Config, kAlwaysMasked*, mask_paths
 
 #include <algorithm>
 #include <array>
@@ -35,7 +35,7 @@
 // plain include, not a guarded one.
 //
 // This used to carry a second, local copy of the same shape logic for builds
-// without claybin, on the reasoning that the trust-handoff TABLE is agentty's
+// without claybin, on the reasoning that the trust-handoff TABLE is xibe's
 // opinion and should compile either way. That reasoning was sound and the
 // conclusion was wrong: it meant sixty lines of duplicated matching, two
 // configurations where a classification could differ, and a comment admitting
@@ -43,7 +43,7 @@
 // matcher, which is what the boundary audit wanted in the first place.
 #include "claybin/policy/path_shape.hpp"
 
-namespace agentty::sandbox_cfg {
+namespace xibe::sandbox_cfg {
 
 namespace {
 
@@ -61,7 +61,8 @@ constexpr std::array kRules{
     // Each agent's hooks.json lives under its own dir, which these cover; a
     // bare basename rule refused every data file of that name.
     ShapeRule{".claude", tag(TrustKind::HookConfig), ShapeMatch::Component},
-    ShapeRule{".agentty", tag(TrustKind::HookConfig), ShapeMatch::Component},
+    ShapeRule{".xibe", tag(TrustKind::HookConfig), ShapeMatch::Component},
+    ShapeRule{".agentty", tag(TrustKind::HookConfig), ShapeMatch::Component},   // the name before xibe
     ShapeRule{".cursor", tag(TrustKind::HookConfig), ShapeMatch::Component},
 
     // ── editor automation: Antigravity's ".vscode time bomb" ────────────
@@ -601,7 +602,7 @@ std::vector<std::string> mask_paths(const Config& cfg, std::string_view workspac
         // The header already warned that an unbounded walk here "would put a
         // full directory scan in the latency path of every shell command" and
         // bounded the depth in response. Bounding was not enough: measured on
-        // the agentty tree at the shipped depth=3, the sweep costs 3.7 ms and
+        // the xibe tree at the shipped depth=3, the sweep costs 3.7 ms and
         // runs again for every single spawn -- re-deriving a byte-identical
         // answer each time. Against a ~10 ms sandboxed `true`, that is most
         // of the floor, and it grows with the repo rather than with the work.
@@ -723,7 +724,7 @@ std::string resolve_user_path(std::string_view path, std::string_view workspace,
 namespace {
 
 // Names every scope but Host passes. Names only, never values: PATH reaches
-// the command exactly as agentty has it, because a rebuilt PATH is a second
+// the command exactly as xibe has it, because a rebuilt PATH is a second
 // copy of the toolchain table that drifts from the user's real one.
 constexpr std::string_view kEnvEssential[] = {
     "PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "LANGUAGE", "TZ",
@@ -957,7 +958,7 @@ constexpr std::string_view kGitGuardHardened[] = {
             // memory/cpu/nofile/time all go to 0 here for the reason the field
             // comments give: the right ceiling is a property of the machine and
             // the build, so a wrong guess turns a working `cargo build` into an
-            // OOM kill that looks like agentty's fault. Dropping them is what
+            // OOM kill that looks like xibe's fault. Dropping them is what
             // makes Permissive a real answer to "my toolchain breaks".
             //
             // max_procs is different, and the field's own comment says why:
@@ -1027,7 +1028,7 @@ constexpr std::string_view kGitGuardHardened[] = {
             // The numbers are the interesting part. They are chosen to be
             // survivable rather than impressive: 8 GB and 400% (four cores)
             // because a linker peaks high and an OOM kill mid-build reads as
-            // an agentty bug, and no wall-clock cap at all because a long
+            // an xibe bug, and no wall-clock cap at all because a long
             // build is not an attack and a timeout that fires on one teaches
             // the user to turn the sandbox off.
             c.fs_scope = FsScope::Minimal;
@@ -1142,4 +1143,4 @@ Posture detect_posture(const Config& cfg) {
     return Posture::Custom;
 }
 
-}  // namespace agentty::sandbox_cfg
+}  // namespace xibe::sandbox_cfg

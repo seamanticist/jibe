@@ -2,7 +2,7 @@
 #
 # THE CONTRACT
 #
-# agentty is an Elm program on jaal. A reducer — anything under
+# xibe is an Elm program on jaal. A reducer — anything under
 # src/runtime/app/update/ plus update.cpp — reads and writes the Model and
 # RETURNS a Cmd. It does not reach the world itself. Every effect is something
 # the reducer describes and the runtime performs:
@@ -43,7 +43,7 @@ endif()
 # name → regex. Each one is a way a reducer reaches outside the Model.
 set(ban_clock       "(steady_clock|system_clock|high_resolution_clock)::now[ \t]*\\(")
 # The theme detectors read TERM/COLORTERM/COLORFGBG themselves, and the
-# settings helpers read AGENTTY_* vars, so they are env reads too: use
+# settings helpers read XIBE_* vars, so they are env reads too: use
 # Model::env.terminal / Model::env.settings.
 set(ban_env         "(std::)?(getenv|setenv|unsetenv|secure_getenv)[ \t]*\\(|detect_(tier|polarity)[ \t]*\\(|ui_prefs::detect[ \t]*\\(|terminal_is_dumb[ \t]*\\(")
 # fileio: an operation that touches the disk. NOT the bare `std::filesystem::`
@@ -54,7 +54,7 @@ set(ban_fileio      "std::(if|of|f)stream|(fs|std::filesystem)::(remove|rename|c
 set(ban_subprocess  "run_command|::system[ \t]*\\(|popen[ \t]*\\(")
 # Not listed: the network, credentials, accounts, persistence, provider and
 # subagent setters, plugin edits, the skills/commands/hooks lookups, git
-# probing and the env helpers. Those take an agentty::Io, which a reducer
+# probing and the env helpers. Those take an xibe::Io, which a reducer
 # never has, so the compiler rejects the call (util/io.hpp). What stays here
 # is the raw std/OS calls a token can't be attached to.
 set(ban_static      "^[ \t]+static[ \t]+(std::|auto[ \t]|bool[ \t]|int[ \t]|long[ \t]|unsigned[ \t]|double[ \t]|float[ \t]|size_t[ \t])[^(]*[=;{][ \t]*$")

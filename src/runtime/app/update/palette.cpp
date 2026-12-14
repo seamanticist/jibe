@@ -4,26 +4,26 @@
 // re-enters the top-level update() to fan a Command::* into the matching
 // domain Msg.
 
-#include "agentty/runtime/app/update/internal.hpp"
-#include "agentty/runtime/app/update.hpp"
-#include "agentty/runtime/app/cmd_factory.hpp"
-#include "agentty/runtime/view/palette.hpp"   // ui::palette_context
+#include "xibe/runtime/app/update/internal.hpp"
+#include "xibe/runtime/app/update.hpp"
+#include "xibe/runtime/app/cmd_factory.hpp"
+#include "xibe/runtime/view/palette.hpp"   // ui::palette_context
 
 #include <algorithm>
 #include <utility>
 
 #include <maya/core/overload.hpp>
 
-#include "agentty/runtime/panel/common.hpp"
-#include "agentty/runtime/app/deps.hpp"
-#include "agentty/runtime/panel/code_blocks.hpp"
-#include "agentty/runtime/view/helpers.hpp"
+#include "xibe/runtime/panel/common.hpp"
+#include "xibe/runtime/app/deps.hpp"
+#include "xibe/runtime/panel/code_blocks.hpp"
+#include "xibe/runtime/view/helpers.hpp"
 
-namespace pn = agentty::ui::panel;
+namespace pn = xibe::ui::panel;
 
-namespace agentty::app::detail {
+namespace xibe::app::detail {
 
-namespace pick = agentty::ui::pick;
+namespace pick = xibe::ui::pick;
 using maya::overload;
 
 // Build the live visibility context for the palette from the current Model,
@@ -56,7 +56,7 @@ namespace {
 template <class T>
 [[nodiscard]] CommandHandler emit() {
     return [](Model& m) {
-        auto [next, cmd] = agentty::app::update(std::move(m), Msg{T{}});
+        auto [next, cmd] = xibe::app::update(std::move(m), Msg{T{}});
         m = std::move(next);
         return std::move(cmd);
     };
@@ -65,7 +65,7 @@ template <class T>
 template <class T, class V>
 [[nodiscard]] CommandHandler emit_val(V v) {
     return [v](Model& m) {
-        auto [next, cmd] = agentty::app::update(std::move(m), Msg{T{v}});
+        auto [next, cmd] = xibe::app::update(std::move(m), Msg{T{v}});
         m = std::move(next);
         return std::move(cmd);
     };
@@ -118,12 +118,12 @@ template <class T, class V>
         // ── Account ──
         add(Command::OpenLogin,        emit<OpenLogin>());
         // ── General ──
-        add(Command::UpdateAgentty, [](Model& m) -> Cmd {
+        add(Command::UpdateXibe, [](Model& m) -> Cmd {
             if (m.s.update_latest.empty() || m.s.update_in_flight)
                 return Cmd::none();
             m.s.update_in_flight = true;
             std::string v = m.s.update_latest;
-            m.s.hold_status("\xe2\xac\x86 downloading agentty v" + v + "\xe2\x80\xa6",
+            m.s.hold_status("\xe2\xac\x86 downloading xibe v" + v + "\xe2\x80\xa6",
                             StreamState::StatusHold::SelfUpdate);
             return cmd::perform_self_update(std::move(v));
         });
@@ -176,7 +176,7 @@ Cmd palette_update(Model& m, msg::PaletteMsg pm) {
                   : m.ui.panel.is<pn::ThreadList>() ? Msg{ThreadListFilterInput{ch}}
                   : m.ui.panel.is<pn::SettingsList>() ? Msg{SettingsSearchInput{ch}}
                                                    : Msg{NoOp{}};
-                auto [next, cmd] = agentty::app::update(std::move(m),
+                auto [next, cmd] = xibe::app::update(std::move(m),
                                                         std::move(per_char));
                 m = std::move(next);
                 // Last writer wins, as before: the typed path's Cmds are
@@ -267,4 +267,4 @@ Cmd todo_update(Model& m, msg::TodoMsg tm) {
     }, tm);
 }
 
-} // namespace agentty::app::detail
+} // namespace xibe::app::detail

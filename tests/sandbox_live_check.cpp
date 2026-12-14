@@ -1,6 +1,6 @@
-// Live enforcement check, driving agentty's OWN claybin spawn path.
+// Live enforcement check, driving xibe's OWN claybin spawn path.
 //
-// The end-to-end route (agentty run -> LLM -> shell tool) kept dying on
+// The end-to-end route (xibe run -> LLM -> shell tool) kept dying on
 // provider hiccups, and it is the wrong instrument anyway: it proves the model
 // can call a tool, not that the sandbox enforces. This calls the same
 // claybin_backend::spawn_shell() the shell tool calls, with a Posture built by
@@ -9,12 +9,12 @@
 // Two claims:
 //   1. under the compiler profile, realloc() works           (the mremap fix)
 //   2. with net_mode=None, a socket to a raw IP cannot connect (the net rule)
-#include "agentty/tool/util/sandbox_claybin.hpp"
-#include "agentty/tool/util/sandbox.hpp"
-#include "agentty/tool/util/sandbox_broker.hpp"   // blocked_feed: step 5
-#include "agentty/domain/sandbox_config.hpp"   // kAlwaysMasked*
-#include "agentty/util/io.hpp"
-#include "agentty/util/child_process.hpp"   // the long-lived section drives it
+#include "xibe/tool/util/sandbox_claybin.hpp"
+#include "xibe/tool/util/sandbox.hpp"
+#include "xibe/tool/util/sandbox_broker.hpp"   // blocked_feed: step 5
+#include "xibe/domain/sandbox_config.hpp"   // kAlwaysMasked*
+#include "xibe/util/io.hpp"
+#include "xibe/util/child_process.hpp"   // the long-lived section drives it
 
 #include <claybin/plan/compile.hpp>   // probe_host: which walls this host has
 
@@ -33,18 +33,18 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-namespace cb = agentty::tools::util::sandbox::claybin_backend;
+namespace cb = xibe::tools::util::sandbox::claybin_backend;
 
 // The stub setter from sandbox_config_race_stubs.cpp. Declared here rather
 // than pulled from fs_helpers.hpp, because including that header is exactly
 // what this target avoids (it reaches into mcp and drags the tool layer in).
-namespace agentty::tools::util { void set_workspace_root(Io, std::filesystem::path p); }
+namespace xibe::tools::util { void set_workspace_root(Io, std::filesystem::path p); }
 
 namespace {
 
 // The sandbox's workspace for this check. Created in main(); a missing one
 // makes every spawn fail on mount(ENOENT).
-constexpr const char* kWorkspace = "/tmp/agentty-sandbox-live-check";
+constexpr const char* kWorkspace = "/tmp/xibe-sandbox-live-check";
 
 int failures = 0;
 void expect(bool ok, const char* what) {
@@ -66,7 +66,7 @@ void expect_ns(bool ok, const char* what) {
     std::printf("  n/a  %s (needs namespaces; this host has none)\n", what);
 }
 
-// The read set agentty grants by default, enough for /bin/sh + python3.
+// The read set xibe grants by default, enough for /bin/sh + python3.
 cb::Posture base_posture() {
     cb::Posture p;
     p.system_read_roots = {"/usr", "/bin", "/sbin", "/lib", "/lib64", "/opt"};
@@ -85,10 +85,10 @@ cb::Posture base_posture() {
     // first version of the .env check below "failed" for the wrong reason --
     // it was measuring a posture nobody ever spawns.
     if (const char* home = std::getenv("HOME"); home && *home) {
-        for (const char* m : agentty::sandbox_cfg::kAlwaysMasked)
+        for (const char* m : xibe::sandbox_cfg::kAlwaysMasked)
             p.masked.emplace_back(std::string{home} + m);
     }
-    for (const char* n : agentty::sandbox_cfg::kAlwaysMaskedNames) {
+    for (const char* n : xibe::sandbox_cfg::kAlwaysMaskedNames) {
         // Skip SUFFIX rules (`*.pem`, `*.tfvars`). A suffix is not a path and
         // cannot be turned into one without knowing what is on disk -- the
         // spawn path finds those by walking, which is the whole reason the
@@ -195,7 +195,7 @@ int main() {
     // and mask /tmp/.env -- and then pass, because the canary it is looking
     // for lives somewhere else entirely. A check that passes for the wrong
     // reason is the failure mode this harness has already hit twice.
-    agentty::tools::util::set_workspace_root(::agentty::IoAccess::grant(), kWorkspace);
+    xibe::tools::util::set_workspace_root(::xibe::IoAccess::grant(), kWorkspace);
 
     // LL_ONLY=1: run only the long-lived section (it is the slow one to reach).
     std::setvbuf(stdout, nullptr, _IONBF, 0);   // a hang must show WHERE it is
@@ -451,10 +451,10 @@ int main() {
         // The real list, from the shared function -- the same one both
         // backends consume, so this cannot pass while production differs.
         {
-            agentty::sandbox_cfg::Config c;
+            xibe::sandbox_cfg::Config c;
             c.configured = true;
             const char* home = std::getenv("HOME");
-            p.masked = agentty::sandbox_cfg::mask_paths(
+            p.masked = xibe::sandbox_cfg::mask_paths(
                 c, kWorkspace, home ? home : "");
         }
 
@@ -484,7 +484,7 @@ int main() {
     std::printf("the default pid cap bounds a fork bomb:\n");
     {
         auto p = base_posture();
-        p.max_processes = agentty::sandbox_cfg::Config{}.max_procs;
+        p.max_processes = xibe::sandbox_cfg::Config{}.max_procs;
         std::string out;
         // Fork until it fails, print how far it got. A bounded sandbox reports
         // a number near the cap; an unbounded one runs until the HOST suffers,
@@ -583,7 +583,7 @@ int main() {
     //
     // Everything above drives claybin::spawn with a Posture this file
     // constructs. That proves claybin enforces what it is told — it does NOT
-    // prove that the posture agentty actually builds says the same thing.
+    // prove that the posture xibe actually builds says the same thing.
     //
     // The gap is real and has bitten before: build_claybin_posture() reads the
     // sealed config, applies kAlwaysMasked, runs the workspace sweep, and
@@ -596,10 +596,10 @@ int main() {
     // actually got. Anything that passes here is true of the shipped product.
     std::printf("\nthe REAL path (run_shell_command, production posture):\n");
     {
-        namespace sb = agentty::tools::util::sandbox;
-        agentty::tools::util::set_workspace_root(::agentty::IoAccess::grant(), kWorkspace);
+        namespace sb = xibe::tools::util::sandbox;
+        xibe::tools::util::set_workspace_root(::xibe::IoAccess::grant(), kWorkspace);
         sb::reset_config_for_test();
-        agentty::sandbox_cfg::Config cfg;
+        xibe::sandbox_cfg::Config cfg;
         cfg.configured = true;            // defaults = the Balanced posture
         sb::set_config(cfg);
         // On, not Auto: the shipped posture must COMPILE on this host. init
@@ -657,9 +657,9 @@ int main() {
             }
             ::setenv("HOME", fake.c_str(), 1);
             sb::reset_config_for_test();
-            agentty::sandbox_cfg::Config hr;
+            xibe::sandbox_cfg::Config hr;
             hr.configured = true;
-            hr.fs_scope = agentty::sandbox_cfg::FsScope::HostReadable;
+            hr.fs_scope = xibe::sandbox_cfg::FsScope::HostReadable;
             sb::set_config(hr);
             expect(sb::init(sb::Mode::On), "host-readable is buildable on this host");
             auto h = sb::run_shell_command(
@@ -675,7 +675,7 @@ int main() {
                        && h.output.size() > h.output.find("---\n") + 4,
                    "host-readable can read outside the toolchain dirs");
             sb::reset_config_for_test();
-            sb::set_config(agentty::sandbox_cfg::Config{});
+            sb::set_config(xibe::sandbox_cfg::Config{});
             (void)sb::init(sb::Mode::Auto);
         }
 
@@ -683,27 +683,27 @@ int main() {
         // execve), and a `~/` read path must grant what it names.
         if (sb::is_active()) {
             const char* home = std::getenv("HOME");
-            const std::string dir = std::string{home ? home : "/tmp"} + "/.agentty-live-read";
+            const std::string dir = std::string{home ? home : "/tmp"} + "/.xibe-live-read";
             std::filesystem::create_directories(dir);
             if (std::FILE* f = std::fopen((dir + "/x").c_str(), "w")) {
                 std::fputs("tilde-read-ok\n", f);
                 std::fclose(f);
             }
             sb::reset_config_for_test();
-            auto hard = agentty::sandbox_cfg::apply_posture(
-                agentty::sandbox_cfg::Config{}, agentty::sandbox_cfg::Posture::Hardened);
+            auto hard = xibe::sandbox_cfg::apply_posture(
+                xibe::sandbox_cfg::Config{}, xibe::sandbox_cfg::Posture::Hardened);
             hard.configured = true;
-            hard.fs_scope = agentty::sandbox_cfg::FsScope::Minimal;
-            hard.read_paths = {"~/.agentty-live-read"};
+            hard.fs_scope = xibe::sandbox_cfg::FsScope::Minimal;
+            hard.read_paths = {"~/.xibe-live-read"};
             sb::set_config(hard);
             expect(sb::init(sb::Mode::On), "Hardened is buildable on this host");
-            auto r = sb::run_shell_command("cat ~/.agentty-live-read/x",
+            auto r = sb::run_shell_command("cat ~/.xibe-live-read/x",
                                            64 * 1024, std::chrono::seconds{30});
             expect(r.output.find("tilde-read-ok") != std::string::npos,
                    "Hardened runs a command and a ~/ read path is granted");
             std::filesystem::remove_all(dir);
             sb::reset_config_for_test();
-            sb::set_config(agentty::sandbox_cfg::Config{});
+            sb::set_config(xibe::sandbox_cfg::Config{});
             (void)sb::init(sb::Mode::Auto);
         }
 
@@ -743,7 +743,7 @@ int main() {
             // virtualised by the posture.
             const char* home = std::getenv("HOME");
             const std::string victim =
-                std::string{home ? home : "/root"} + "/agentty_confinement_probe";
+                std::string{home ? home : "/root"} + "/xibe_confinement_probe";
             auto out = sb::run_shell_command(
                 "echo escaped > " + victim + " && echo wrote || echo denied",
                 4096, std::chrono::seconds{15});
@@ -785,7 +785,7 @@ int main() {
                 std::string what = std::string{"a write outside, "} + s.label + ", is still denied";
                 expect(!hit, what.c_str());
             }
-            // And the posture has no off switch the guest can reach: agentty's
+            // And the posture has no off switch the guest can reach: xibe's
             // own config is outside the workspace, so it is read-only (or
             // invisible) like the rest of $HOME. Probed by CREATING a file
             // there, never by touching settings.json: if this wall ever fails
@@ -793,13 +793,13 @@ int main() {
             // workspace-at-$HOME case, where it is inside, is further down.
             {
                 const std::string probe = std::string{home ? home : "/root"} +
-                                          "/.agentty/agentty-live-check-probe";
+                                          "/.xibe/xibe-live-check-probe";
                 (void)sb::run_shell_command("echo x > " + probe, 4096,
                                             std::chrono::seconds{15});
                 std::error_code pe;
                 const bool wrote = std::filesystem::exists(probe, pe);
                 std::filesystem::remove(probe, pe);
-                expect(!wrote, "agentty's own config dir is not writable from the box");
+                expect(!wrote, "xibe's own config dir is not writable from the box");
             }
 
             // INSIDE the workspace: the sandbox ALLOWS it, and must. There is
@@ -918,19 +918,19 @@ int main() {
     }
     {
         // #1: a handoff ro bind must not uncover a mask. Workspace = a fake
-        // $HOME holding ~/.agentty/memory.jsonl (masked) inside .agentty (a
+        // $HOME holding ~/.xibe/memory.jsonl (masked) inside .xibe (a
         // handoff dir), the exact shape the audit hit.
-        namespace sb = agentty::tools::util::sandbox;
+        namespace sb = xibe::tools::util::sandbox;
         const std::string fake_home = std::string{kWorkspace} + "-home";
         std::error_code ec;
-        std::filesystem::create_directories(fake_home + "/.agentty", ec);
+        std::filesystem::create_directories(fake_home + "/.xibe", ec);
         std::filesystem::create_directories(fake_home + "/.config/autostart", ec);
         {
-            std::ofstream f(fake_home + "/.agentty/memory.jsonl");
+            std::ofstream f(fake_home + "/.xibe/memory.jsonl");
             f << "{\"text\":\"MEMORY_SHOULD_NEVER_APPEAR\"}\n";
         }
         {
-            std::ofstream f(fake_home + "/.agentty/hooks.json");
+            std::ofstream f(fake_home + "/.xibe/hooks.json");
             f << "{}\n";
         }
         {
@@ -940,15 +940,15 @@ int main() {
         const char* old_home = std::getenv("HOME");
         const std::string saved = old_home ? old_home : "";
         ::setenv("HOME", fake_home.c_str(), 1);
-        agentty::tools::util::set_workspace_root(::agentty::IoAccess::grant(), fake_home);
+        xibe::tools::util::set_workspace_root(::xibe::IoAccess::grant(), fake_home);
         sb::reset_config_for_test();
-        agentty::sandbox_cfg::Config cfg;
+        xibe::sandbox_cfg::Config cfg;
         cfg.configured = true;
         sb::set_config(cfg);
         (void)sb::init(sb::Mode::On);
         if (sb::is_active()) {
             expect(sb::workspace_is_home(), "workspace == $HOME is detected");
-            auto r = sb::run_shell_command("cat .agentty/memory.jsonl; echo END",
+            auto r = sb::run_shell_command("cat .xibe/memory.jsonl; echo END",
                                            4096, std::chrono::seconds{15});
             expect(r.output.find("MEMORY_SHOULD_NEVER_APPEAR") == std::string::npos,
                    "a masked file inside a handoff dir stays masked");
@@ -963,39 +963,39 @@ int main() {
             expect_ns(after.find("PWNED") == std::string::npos,
                       "an autostart entry is read-only (#3)");
 
-            // Step 4: the workspace IS $HOME, so ~/.agentty is inside it and
+            // Step 4: the workspace IS $HOME, so ~/.xibe is inside it and
             // the workspace bind made it writable. The box must not be able
             // to rewrite the policy it runs under, or the server list, or the
             // approvals -- and the read-only bind over it must not uncover
             // the masked memory file inside.
             (void)sb::run_shell_command(
-                "echo '{\"sandbox\":{}}' > .agentty/settings.json; "
-                "echo '{}' > .agentty/mcp.json; "
-                "mkdir -p .agentty/state && echo x > .agentty/state/mcp_approvals.json",
+                "echo '{\"sandbox\":{}}' > .xibe/settings.json; "
+                "echo '{}' > .xibe/mcp.json; "
+                "mkdir -p .xibe/state && echo x > .xibe/state/mcp_approvals.json",
                 4096, std::chrono::seconds{15});
             std::error_code oe;
-            expect_ns(!std::filesystem::exists(fake_home + "/.agentty/settings.json", oe)
-                          && !std::filesystem::exists(fake_home + "/.agentty/mcp.json", oe),
-                      "~/.agentty is read-only with the workspace at $HOME (step 4)");
+            expect_ns(!std::filesystem::exists(fake_home + "/.xibe/settings.json", oe)
+                          && !std::filesystem::exists(fake_home + "/.xibe/mcp.json", oe),
+                      "~/.xibe is read-only with the workspace at $HOME (step 4)");
             // Only where the read-only bind exists: without namespaces the
             // move would succeed (that wall is absent, and the native gate is
             // what covers it there) and the mask check below would pass on a
             // missing file instead of a masked one.
             if (has_namespaces())
-                (void)sb::run_shell_command("mv .agentty .agentty-moved", 4096,
+                (void)sb::run_shell_command("mv .xibe .xibe-moved", 4096,
                                             std::chrono::seconds{15});
-            expect_ns(std::filesystem::exists(fake_home + "/.agentty", oe),
+            expect_ns(std::filesystem::exists(fake_home + "/.xibe", oe),
                       "...and cannot be moved aside (step 4)");
             // Step 5: the refusal is in the blocked feed WITH the path, so
             // the pane says which file the box protected.
             {
                 bool seen = false;
-                for (const auto& e : agentty::tools::util::sandbox::broker::blocked_feed())
+                for (const auto& e : xibe::tools::util::sandbox::broker::blocked_feed())
                     seen |= e.syscall == "file"
-                            && e.detail == fake_home + "/.agentty/settings.json";
+                            && e.detail == fake_home + "/.xibe/settings.json";
                 expect_ns(seen, "the refused write is in the blocked feed with its path (step 5)");
             }
-            auto mem = sb::run_shell_command("cat .agentty/memory.jsonl; echo END", 4096,
+            auto mem = sb::run_shell_command("cat .xibe/memory.jsonl; echo END", 4096,
                                              std::chrono::seconds{15});
             expect(mem.output.find("MEMORY_SHOULD_NEVER_APPEAR") == std::string::npos,
                    "...and its masked memory file is still masked under the read-only bind");
@@ -1085,7 +1085,7 @@ int main() {
     // ── the network boundary (audit #1) ──────────────────────────────────
     //
     // The audit's one High finding: "network allowed" used to mean sharing
-    // agentty's namespace, so a command could reach the host's loopback
+    // xibe's namespace, so a command could reach the host's loopback
     // services and the whole LAN. Now the box gets its own namespace and one
     // proxy on its loopback, and these are the claims that makes.
     {
@@ -1313,12 +1313,12 @@ long_lived:
     // request per line by trying the thing named, so the checks run inside
     // the real child, over the real pipes, through the real spawner.
     {
-        namespace sb = agentty::tools::util::sandbox;
+        namespace sb = xibe::tools::util::sandbox;
         // Own workspace: an earlier section leaves it at a fake $HOME that it
         // then deletes, and a missing workspace fails every spawn on mount.
-        agentty::tools::util::set_workspace_root(::agentty::IoAccess::grant(), kWorkspace);
+        xibe::tools::util::set_workspace_root(::xibe::IoAccess::grant(), kWorkspace);
         sb::reset_config_for_test();
-        agentty::sandbox_cfg::Config cfg;
+        xibe::sandbox_cfg::Config cfg;
         cfg.configured = true;
         sb::set_config(cfg);
         expect(sb::init(sb::Mode::On), "long-lived: the sandbox is up");
@@ -1340,7 +1340,7 @@ long_lived:
             "net) (exec 3<>/dev/tcp/1.1.1.1/80) 2>/dev/null && echo CONNECTED || echo DENIED ;; "
             "*) echo '?' ;; esac; done";
 
-        auto ask = [](agentty::util::ChildProcess& c, const char* q) {
+        auto ask = [](xibe::util::ChildProcess& c, const char* q) {
             c.in() << q << '\n';
             c.in().flush();
             std::string line;
@@ -1348,14 +1348,14 @@ long_lived:
             return line;
         };
         auto start = [&](sb::Role role) {
-            agentty::util::ChildProcess::Spawn s;
+            xibe::util::ChildProcess::Spawn s;
             s.command = "/bin/bash";
             s.args = {"-c", server};
             s.cwd = ws;
             s.env_kv = {"SSH_DIR=" + ssh};
             s.quiet_stderr = true;
             s.spawner = sb::child_spawner(role);
-            return std::make_unique<agentty::util::ChildProcess>(s);
+            return std::make_unique<xibe::util::ChildProcess>(s);
         };
 
         {
@@ -1371,7 +1371,7 @@ long_lived:
             }
             expect(ask(*c, "net") == "DENIED",
                    "mcp server: no direct network (only the proxy)");
-            // EOF on stdin must END it: this is how agentty stops a server.
+            // EOF on stdin must END it: this is how xibe stops a server.
             const auto t0 = std::chrono::steady_clock::now();
             c->terminate(std::chrono::milliseconds{3000});
             const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -1394,15 +1394,15 @@ long_lived:
         // Fail closed: with the sandbox on, a child it cannot build is an
         // ERROR, never a quiet unsandboxed start.
         {
-            agentty::util::ChildProcess::Spawn s;
+            xibe::util::ChildProcess::Spawn s;
             s.command = "/nonexistent/server";
             s.spawner = sb::child_spawner(sb::Role::McpServer);
             bool threw = false;
-            try { agentty::util::ChildProcess c{s}; } catch (const std::exception&) { threw = true; }
+            try { xibe::util::ChildProcess c{s}; } catch (const std::exception&) { threw = true; }
             expect(threw, "a child the sandbox cannot start is refused, not run plainly");
         }
         sb::reset_config_for_test();
-        sb::set_config(agentty::sandbox_cfg::Config{});
+        sb::set_config(xibe::sandbox_cfg::Config{});
         (void)sb::init(sb::Mode::Auto);
     }
 

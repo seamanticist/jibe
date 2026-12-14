@@ -1,4 +1,4 @@
-// agentty::provider::openai — the Responses-dialect Site for api.openai.com
+// xibe::provider::openai — the Responses-dialect Site for api.openai.com
 // (and any OpenAI-compatible host that advertises a `responses_path`).
 //
 // ─────────────────────────────────────────────────────────────────────────
@@ -19,29 +19,29 @@
 // ─────────────────────────────────────────────────────────────────────────
 // Per OpenAI's reasoning guide, on Chat Completions: from GPT-5.4 tool
 // calling is unsupported at any reasoning_effort other than `none`, and
-// GPT-6-class models drop chat function calling entirely. agentty always
+// GPT-6-class models drop chat function calling entirely. xibe always
 // sends tools, so on the chat dialect those models cannot run an agent turn
 // at all. Routing is decided by provider::dialect_for() — see dialect.hpp;
 // this file is only the destination.
 
-#include "agentty/provider/openai/responses_site.hpp"
-#include "agentty/version.hpp"
+#include "xibe/provider/openai/responses_site.hpp"
+#include "xibe/version.hpp"
 
 #include <string>
 #include <utility>
 
 #include <nlohmann/json.hpp>
 
-#include "agentty/auth/auth.hpp"
-#include "agentty/io/http.hpp"
-#include "agentty/provider/dialect.hpp"
-#include "agentty/provider/error_class.hpp"
-#include "agentty/provider/openai/transport.hpp"
-#include "agentty/provider/registry.hpp"
-#include "agentty/provider/responses/responses.hpp"
-#include "agentty/util/logx.hpp"
+#include "xibe/auth/auth.hpp"
+#include "xibe/io/http.hpp"
+#include "xibe/provider/dialect.hpp"
+#include "xibe/provider/error_class.hpp"
+#include "xibe/provider/openai/transport.hpp"
+#include "xibe/provider/registry.hpp"
+#include "xibe/provider/responses/responses.hpp"
+#include "xibe/util/logx.hpp"
 
-namespace agentty::provider::openai {
+namespace xibe::provider::openai {
 namespace {
 
 using json = nlohmann::json;
@@ -67,7 +67,7 @@ openai_target(const PendingTarget& p, const provider::Request& req) {
     if (p.use_tls && key.empty())
         return std::unexpected(
             std::string{"not authenticated — set the provider's API key "
-                        "(e.g. OPENAI_API_KEY) or run `agentty login`"});
+                        "(e.g. OPENAI_API_KEY) or run `xibe login`"});
 
     responses::Target t;
     t.host = p.host;
@@ -77,9 +77,9 @@ openai_target(const PendingTarget& p, const provider::Request& req) {
     t.headers = {
         {"content-type", "application/json"},
         {"accept",       "text/event-stream"},
-        {"user-agent",   ::agentty::user_agent()},
+        {"user-agent",   ::xibe::user_agent()},
         // The chat path learned this the hard way (issue #30): gateways gzip
-        // responses even with no Accept-Encoding sent, and agentty's HTTP
+        // responses even with no Accept-Encoding sent, and xibe's HTTP
         // client has no inflater on the streaming path. Ask for identity.
         {"accept-encoding", "identity"},
     };
@@ -103,7 +103,7 @@ openai_authorize(const maya::unlocked&, provider::Request&) {
 }
 
 void openai_decorate_body(json& body, const provider::Request&) {
-    // agentty replays the entire conversation every turn, so there is nothing
+    // xibe replays the entire conversation every turn, so there is nothing
     // for the server to remember. store:false also keeps transcripts off
     // OpenAI's side, which is the behaviour a terminal agent should default
     // to — the user never asked us to persist their code upstream.
@@ -133,7 +133,7 @@ std::string openai_explain_http_error(int status, std::string_view body) {
         case 401:
         case 403:
             return "OpenAI rejected the API key (HTTP " + std::to_string(status)
-                 + ") — check OPENAI_API_KEY or run `agentty login`";
+                 + ") — check OPENAI_API_KEY or run `xibe login`";
         case 404:
             // The dialect router will demote this (provider, model) to chat
             // for the rest of the process; say so, so the user understands why
@@ -246,4 +246,4 @@ provider::StreamResult stream_responses(const ResponsesEndpoint& ep,
     return result;
 }
 
-} // namespace agentty::provider::openai
+} // namespace xibe::provider::openai

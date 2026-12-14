@@ -5,9 +5,9 @@
 // the same shape as Paste — it holds no config of its own and is rebuilt from
 // the Model, and publish_derived tells the discovery pass when the cap moved.
 
-#include "agentty/runtime/app/update/internal.hpp"
-#include "agentty/runtime/app/cmd_factory.hpp"
-#include "agentty/runtime/app/update.hpp"
+#include "xibe/runtime/app/update/internal.hpp"
+#include "xibe/runtime/app/cmd_factory.hpp"
+#include "xibe/runtime/app/update.hpp"
 
 #include <algorithm>
 #include <optional>
@@ -17,12 +17,12 @@
 
 #include <maya/core/overload.hpp>
 
-#include "agentty/runtime/panel/form_keys.hpp"
-#include "agentty/tool/skills.hpp"
+#include "xibe/runtime/panel/form_keys.hpp"
+#include "xibe/tool/skills.hpp"
 
-namespace pn  = agentty::ui::panel;
+namespace pn  = xibe::ui::panel;
 
-namespace agentty::app::detail {
+namespace xibe::app::detail {
 
 using maya::overload;
 
@@ -52,7 +52,7 @@ namespace {
     switch (eff.source) {
         // The env var wins over the setting, so a pending edit changes nothing.
         case CapSource::Env:
-            return std::to_string(eff.cap) + kDot + "from AGENTTY_MAX_SKILLS";
+            return std::to_string(eff.cap) + kDot + "from XIBE_MAX_SKILLS";
         case CapSource::Settings:
         case CapSource::Default:
             break;   // the setting-derived answer below covers both
@@ -145,4 +145,4 @@ Cmd skills_settings_update(Model& m, msg::SkillsSettingsMsg sm) {
     }, sm);
 }
 
-} // namespace agentty::app::detail
+} // namespace xibe::app::detail

@@ -1,4 +1,4 @@
-// agentty::i18n — Spanish.
+// xibe::i18n — Spanish.
 //
 // The first of the "ordinary" Latin catalogs: two plural forms, single-width
 // script, ~1.2x English. Nothing structurally new, which is the point --
@@ -10,7 +10,7 @@
 //   * "Sandbox" stays. Spanish technical writing borrows it; "caja de arena"
 //     is a literal translation nobody uses for this.
 //
-//   * tú, not usted. agentty is a developer tool and the register in
+//   * tú, not usted. xibe is a developer tool and the register in
 //     Spanish-language dev documentation is informal -- "usted" would read
 //     as a bank.
 //
@@ -20,13 +20,13 @@
 
 #include <string_view>
 
-namespace agentty::i18n::catalogs {
+namespace xibe::i18n::catalogs {
 
 inline constexpr std::string_view kSpanish = R"JSON({
   "_meta": { "lang": "es", "plurals": ["one", "other"] },
 
   "lang.picker.title":   { "text": "Idioma" },
-  "lang.picker.help":    { "text": "las etiquetas propias de agentty · el modelo responde en el idioma en que le escribas" },
+  "lang.picker.help":    { "text": "las etiquetas propias de xibe · el modelo responde en el idioma en que le escribas" },
   "lang.auto":           { "text": "Automático (del sistema)" },
   "lang.incomplete":     { "text": "{pct}% traducido" },
 
@@ -72,4 +72,4 @@ inline constexpr std::string_view kSpanish = R"JSON({
   "common.custom": { "text": "Personalizado" }
 })JSON";
 
-}  // namespace agentty::i18n::catalogs
+}  // namespace xibe::i18n::catalogs

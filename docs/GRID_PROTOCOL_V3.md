@@ -6,7 +6,7 @@ render it **correctly by construction** — without independently reimplementing
 maya's wcwidth tables, palette resolution, or scrollback semantics.
 
 This is a strict superset negotiated by version: hosts that only speak v2 keep
-working; a host advertises `AGENTTY_GRID_PROTO=3` (or similar) and maya emits v3.
+working; a host advertises `XIBE_GRID_PROTO=3` (or similar) and maya emits v3.
 
 ---
 
@@ -126,6 +126,6 @@ No wcwidth. No palette. No implicit resize rules. Correct by construction.
 ## Migration
 
 1. Add the v3 emitter behind a capability check; keep v2 as the default.
-2. agentty-vscode advertises v3, drops its ported width tables + palette guessing.
-3. agentty-mode (Emacs) can stay on v2 (its C module already has wcwidth), or
+2. xibe-vscode advertises v3, drops its ported width tables + palette guessing.
+3. xibe-mode (Emacs) can stay on v2 (its C module already has wcwidth), or
    adopt v3 to shed its own width code too.

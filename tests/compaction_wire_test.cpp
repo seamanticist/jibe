@@ -21,12 +21,12 @@
 
 #include "agtest.hpp"
 
-#include "agentty/runtime/app/cmd_factory.hpp"
-#include "agentty/domain/conversation.hpp"
+#include "xibe/runtime/app/cmd_factory.hpp"
+#include "xibe/domain/conversation.hpp"
 
 #include <string>
 
-using namespace agentty;
+using namespace xibe;
 
 
 static Message umsg(std::string t) {

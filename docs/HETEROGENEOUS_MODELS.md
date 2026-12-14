@@ -1,7 +1,7 @@
 # Heterogeneous models, one pipeline
 
 What GitHub's Copilot runtime does to make many vendors behave like one,
-what agentty does today, and the gap between them.
+what xibe does today, and the gap between them.
 
 > **The thesis, stated once:**
 > Robustness across vendors is not per-vendor correctness. It is a
@@ -25,7 +25,7 @@ it serves OpenAI, Anthropic, Google and xAI models behind one endpoint, in
 three different wire dialects, and its client makes them all look like one
 thing to everything above it.
 
-That is the same job agentty has. So the right question was never "how do
+That is the same job xibe has. So the right question was never "how do
 we fix Copilot", it is:
 
 > How does a client absorb vendor differences so that the agent loop above
@@ -149,7 +149,7 @@ are either per-transport or absent. §4.
 
 ---
 
-## 3. What agentty does today
+## 3. What xibe does today
 
 Credit where due: we already had the right ideas. We had them in the
 wrong number of places.
@@ -318,7 +318,7 @@ snapshot-vs-fragment reconciliation are identical **by construction**.
 The framing matrix went 5 → 7.
 
 Also: `responses.unhandled_event` logged via `util::dbglog`, not
-`AGT_LOG(Wire, …)`. Under `AGENTTY_LOG=wire=debug` — the filter you
+`AGT_LOG(Wire, …)`. Under `XIBE_LOG=wire=debug` — the filter you
 actually run — an unknown event did not appear at all. It is on
 `Wire/Warn` now.
 
@@ -394,9 +394,9 @@ reports its own rate.
 
 | Where | What |
 |---|---|
-| `include/agentty/provider/wire/tool_calls.hpp` | the attribution seam — the core, today |
-| `include/agentty/provider/wire/streamed.hpp` | snapshot/fragment reconciliation |
-| `include/agentty/provider/provider.hpp` | `Request` — the prepared call, such as it is |
+| `include/xibe/provider/wire/tool_calls.hpp` | the attribution seam — the core, today |
+| `include/xibe/provider/wire/streamed.hpp` | snapshot/fragment reconciliation |
+| `include/xibe/provider/provider.hpp` | `Request` — the prepared call, such as it is |
 | `src/provider/{openai,responses,anthropic,ollama}/` | the four leaves |
 | `tests/provider_conformance_test.cpp` | promises asserted per dialect |
 | `tests/attribution_discipline_test.cpp` | the source scan for arbitrary picks |

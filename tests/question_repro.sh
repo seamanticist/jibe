@@ -1,14 +1,14 @@
 #!/bin/sh
-# question_repro.sh — agentty in a tmux pane against the fake server
+# question_repro.sh — xibe in a tmux pane against the fake server
 # (tests/acp/fake_openai_server.py, "ask me questions"), a few turns of
 # history, then the question card: captures the real screen after opening,
 # ↓, Enter and a typed key. For layout bugs that only show in a terminal.
 # Not a ctest.
-#   usage: question_repro.sh <agentty> [cols] [rows]
+#   usage: question_repro.sh <xibe> [cols] [rows]
 set -u
 A="$1"; W="${2:-140}"; H="${3:-27}"
 HERE=$(cd "$(dirname "$0")" && pwd)
-S=$(mktemp -d /tmp/agentty_qrepro_XXXXXX)
+S=$(mktemp -d /tmp/xibe_qrepro_XXXXXX)
 python3 "$HERE/acp/fake_openai_server.py" 0 > "$S/port" 2>/dev/null </dev/null &
 SRV=$!
 i=0; while [ $i -lt 100 ] && [ ! -s "$S/port" ]; do i=$((i+1)); timeout 0.1 tail -f /dev/null; done
@@ -17,7 +17,7 @@ mkdir -p "$S/home" "$S/ws"
 printf '{"provider":"127.0.0.1:%s","model_id":"o4-mini"}\n' "$PORT" > "$S/home/settings.json"
 SOCK="$S/tmux.sock"
 tmux -S "$SOCK" new-session -d -x "$W" -y "$H" \
-  "cd $S/ws && env -u ANTHROPIC_API_KEY -u OPENAI_API_KEY AGENTTY_HOME=$S/home AGENTTY_NO_PREWARM=1 AGENTTY_NO_UPDATE_CHECK=1 $A"
+  "cd $S/ws && env -u ANTHROPIC_API_KEY -u OPENAI_API_KEY XIBE_HOME=$S/home XIBE_NO_PREWARM=1 XIBE_NO_UPDATE_CHECK=1 $A"
 cap() { tmux -S "$SOCK" capture-pane -p -t 0 > "$S/$1.txt"; }
 wait_for() { # pattern, tries
   n=0; while [ $n -lt "$2" ]; do

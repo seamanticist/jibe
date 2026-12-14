@@ -1,18 +1,18 @@
-// agentty's sandbox: backend selection, what the model is told, denial
+// xibe's sandbox: backend selection, what the model is told, denial
 // annotations, credential masks, and claybin's guarantees.
 //
 // There used to be a second implementation in mcp-cpp that had to agree with
 // this one. mcp-cpp runs nothing itself any more (every command goes through
-// agentty's exec), so there is one sandbox and nothing to keep in step.
+// xibe's exec), so there is one sandbox and nothing to keep in step.
 
 #include <maya/core/target.hpp>
 #include "agtest.hpp"
 
-#include "agentty/tool/util/sandbox.hpp"
-#include "agentty/tool/util/fs_helpers.hpp"   // set_workspace_root: a posture over a fixture repo
-#include "agentty/tool/util/sandbox_broker.hpp"   // blocked_feed: file denials
-#include "agentty/domain/sandbox_config.hpp"   // Config's default backend
-#include "agentty/prefill/gather.hpp"           // default_system_prompt — the sandbox stanza
+#include "xibe/tool/util/sandbox.hpp"
+#include "xibe/tool/util/fs_helpers.hpp"   // set_workspace_root: a posture over a fixture repo
+#include "xibe/tool/util/sandbox_broker.hpp"   // blocked_feed: file denials
+#include "xibe/domain/sandbox_config.hpp"   // Config's default backend
+#include "xibe/prefill/gather.hpp"           // default_system_prompt — the sandbox stanza
 
 // Linux-only, like claybin's apply step. The userns case below compiles a
 // plan for a DESCRIBED host, which is portable, but the policy types it needs
@@ -32,14 +32,14 @@
 #include <string>
 #include <string_view>
 
-namespace ag = agentty::tools::util::sandbox;
-namespace sandbox_cfg = agentty::sandbox_cfg;
+namespace ag = xibe::tools::util::sandbox;
+namespace sandbox_cfg = xibe::sandbox_cfg;
 
 #if MAYA_OS_LINUX
 TEST_CASE("sandbox: claybin does not need a user namespace to be useful") {
     // The Ubuntu 24.04 case (KhazAkar's issue). That host ships an AppArmor
     // profile denying the uid_map write to unconfined binaries, so bwrap dies
-    // with "setting up uid map: permission denied" and agentty reported no
+    // with "setting up uid map: permission denied" and xibe reported no
     // backend at all -- the default is bwrap, bwrap failed, nothing looked
     // further.
     //
@@ -100,27 +100,27 @@ TEST_CASE("sandbox: claybin does not need a user namespace to be useful") {
 }
 
 #if MAYA_OS_LINUX
-TEST_CASE("sandbox: agentty's own config is read-only in the box (roadmap step 4)") {
-    // The workspace at $HOME exposes ~/.agentty through the workspace bind:
+TEST_CASE("sandbox: xibe's own config is read-only in the box (roadmap step 4)") {
+    // The workspace at $HOME exposes ~/.xibe through the workspace bind:
     // settings.json (the policy itself), mcp.json and the approval store. The
     // posture has to carry them as read-only binds, and the result has to
     // compile on both host shapes -- a wall that makes the posture refuse on
     // Ubuntu would turn "read-only config" into "no sandbox".
     namespace fs = std::filesystem;
-    namespace cb = agentty::tools::util::sandbox::claybin_backend;
-    const char* prev = std::getenv("AGENTTY_HOME");
+    namespace cb = xibe::tools::util::sandbox::claybin_backend;
+    const char* prev = std::getenv("XIBE_HOME");
     const std::string saved = prev ? prev : "";
     const fs::path home = fs::temp_directory_path() /
-        ("agentty_own_posture_" + std::to_string(static_cast<long long>(::getpid())));
+        ("xibe_own_posture_" + std::to_string(static_cast<long long>(::getpid())));
     std::error_code ec;
-    fs::create_directories(home / ".agentty" / "state", ec);
-    { std::ofstream(home / ".agentty" / "settings.json") << "{}\n"; }
-    ::setenv("AGENTTY_HOME", (home / ".agentty").c_str(), 1);
+    fs::create_directories(home / ".xibe" / "state", ec);
+    { std::ofstream(home / ".xibe" / "settings.json") << "{}\n"; }
+    ::setenv("XIBE_HOME", (home / ".xibe").c_str(), 1);
 
     ag::reset_config_for_test();
     ag::set_config(sandbox_cfg::Config{});
     auto p = ag::claybin_posture_for_test();
-    const std::string own = fs::canonical(home / ".agentty", ec).string();
+    const std::string own = fs::canonical(home / ".xibe", ec).string();
     CHECK(std::ranges::find(p.own_config_ro, own) != p.own_config_ro.end());
     CHECK(std::ranges::find(p.own_config_ro, own + "/state") != p.own_config_ro.end());
 
@@ -139,23 +139,23 @@ TEST_CASE("sandbox: agentty's own config is read-only in the box (roadmap step 4
         CHECK(no_ns.ok);
     }
 
-    if (prev) ::setenv("AGENTTY_HOME", saved.c_str(), 1); else ::unsetenv("AGENTTY_HOME");
+    if (prev) ::setenv("XIBE_HOME", saved.c_str(), 1); else ::unsetenv("XIBE_HOME");
     ag::reset_config_for_test();
     fs::remove_all(home, ec);
 }
 
-TEST_CASE("sandbox: agentty's own git does not run a repo's fsmonitor or hooks on the host") {
+TEST_CASE("sandbox: xibe's own git does not run a repo's fsmonitor or hooks on the host") {
     // GitSpawn (Manifold, 2026): an agent's background `git status` ran
     // core.fsmonitor from an untrusted .git/config, outside any sandbox.
     // Checked on the unconfined path, the one that runs on the host; the
     // confined path runs it inside the sandbox, which the live checks cover.
     namespace fs = std::filesystem;
     if (ag::is_active()) {
-        MESSAGE("skipped: a sandbox is active, so agentty's git runs confined");
+        MESSAGE("skipped: a sandbox is active, so xibe's git runs confined");
         return;
     }
     const fs::path repo = fs::temp_directory_path() /
-        ("agentty_gitspawn_" + std::to_string(static_cast<long long>(::getpid())));
+        ("xibe_gitspawn_" + std::to_string(static_cast<long long>(::getpid())));
     std::error_code ec;
     fs::remove_all(repo, ec);
     fs::create_directories(repo, ec);
@@ -199,9 +199,9 @@ TEST_CASE("sandbox: only refuse makes trusted files read-only; git binds follow 
     // Git is not a trusted file: its binds stay under every policy and go
     // only with their own switch.
     namespace fs = std::filesystem;
-    namespace tu = agentty::tools::util;
+    namespace tu = xibe::tools::util;
     const fs::path ws = fs::temp_directory_path() /
-        ("agentty_warn_posture_" + std::to_string(static_cast<long long>(::getpid())));
+        ("xibe_warn_posture_" + std::to_string(static_cast<long long>(::getpid())));
     std::error_code ec;
     fs::create_directories(ws / ".git" / "hooks", ec);
     fs::create_directories(ws / ".vscode", ec);
@@ -210,7 +210,7 @@ TEST_CASE("sandbox: only refuse makes trusted files read-only; git binds follow 
     { std::ofstream(ws / ".git" / "hooks" / "pre-commit") << "#!/bin/sh\n"; }
     { std::ofstream(ws / ".vscode" / "tasks.json") << "{}\n"; }
     const fs::path old_ws = tu::workspace_root();
-    tu::set_workspace_root(::agentty::IoAccess::grant(), fs::canonical(ws, ec));
+    tu::set_workspace_root(::xibe::IoAccess::grant(), fs::canonical(ws, ec));
 
     struct Ro { std::size_t files = 0, hooks = 0, config = 0, anchors = 0; };
     auto ro_for = [](const sandbox_cfg::Config& base) {
@@ -253,7 +253,7 @@ TEST_CASE("sandbox: only refuse makes trusted files read-only; git binds follow 
     { std::ofstream(ws / ".git" / "hooks" / "pre-commit.sample") << "#!/bin/sh\n"; }
     CHECK(ro_for(sandbox_cfg::Config{}).hooks > 0);
 
-    tu::set_workspace_root(::agentty::IoAccess::grant(), old_ws);
+    tu::set_workspace_root(::xibe::IoAccess::grant(), old_ws);
     ag::reset_config_for_test();
     fs::remove_all(ws, ec);
 }
@@ -261,13 +261,13 @@ TEST_CASE("sandbox: only refuse makes trusted files read-only; git binds follow 
 
 TEST_CASE("sandbox: the SHIPPED posture compiles and masks on a no-userns host") {
     // The test above builds its own small policy, and that is how it missed
-    // the real failure: agentty's posture adds merged-/usr symlinks (/bin ->
+    // the real failure: xibe's posture adds merged-/usr symlinks (/bin ->
     // usr/bin) and masks under granted directories, and on a host with no
     // mount namespace every preset was refused ("creating a symlink would
     // mutate the host filesystem") while claybin, given a mask it could not
     // express, dropped it and still reported filesystem.read strong.
     //
-    // So this asks the question about the posture agentty actually ships.
+    // So this asks the question about the posture xibe actually ships.
     using namespace ::clay;
     auto host = probe_host();
     if (host.landlock_abi == 0) return;
@@ -275,7 +275,7 @@ TEST_CASE("sandbox: the SHIPPED posture compiles and masks on a no-userns host")
         host.net_namespaces = host.uts_namespaces = host.ipc_namespaces =
         host.cgroup_namespaces = false;
 
-    namespace cb = agentty::tools::util::sandbox::claybin_backend;
+    namespace cb = xibe::tools::util::sandbox::claybin_backend;
     const auto shipped = ag::claybin_posture_for_test();
     const auto rep = cb::describe_for_host(shipped, host);
     INFO(rep.detail);
@@ -310,7 +310,7 @@ TEST_CASE("sandbox: a microvm request is REFUSED, never downgraded") {
     // reality said "shared". That is the worst failure this subsystem could
     // have, and it is worse than not having the feature at all.
     //
-    // Pinned from agentty rather than trusted, because it is a one-line check
+    // Pinned from xibe rather than trusted, because it is a one-line check
     // in a submodule that a well-meaning "make the sandbox more forgiving"
     // change could delete, and nothing on this side would notice.
     using namespace ::clay;
@@ -365,7 +365,7 @@ TEST_CASE("sandbox: the kernel-isolation gap says whose fault it is") {
 
 TEST_CASE("sandbox: claybin is the default, and bwrap is still the fallback") {
     // The default flipped to claybin because the difference is MEASURED, not
-    // argued: agentty's bwrap path emits no --seccomp, no cgroup limits and no
+    // argued: xibe's bwrap path emits no --seccomp, no cgroup limits and no
     // landlock, so claybin is strictly stronger on syscall.filter, all three
     // resource caps, filesystem.exec and brokering. There is no capability
     // where bwrap wins (tests/sandbox_audit.cpp prints the report).
@@ -427,14 +427,14 @@ TEST_CASE("sandbox: the model is TOLD it is sandboxed") {
     ag::reset_config_for_test();
     (void)ag::init(ag::Mode::Off);
     {
-        const auto p = agentty::prefill::default_system_prompt(::agentty::IoAccess::grant(), false, ::agentty::prefill::kReachEverything);
+        const auto p = xibe::prefill::default_system_prompt(::xibe::IoAccess::grant(), false, ::xibe::prefill::kReachEverything);
         CHECK(p.find("sandbox: ON") == std::string::npos);
     }
 
     ag::reset_config_for_test();
     (void)ag::init(ag::Mode::Auto);
     if (ag::is_active()) {
-        const auto p = agentty::prefill::default_system_prompt(::agentty::IoAccess::grant(), false, ::agentty::prefill::kReachEverything);
+        const auto p = xibe::prefill::default_system_prompt(::xibe::IoAccess::grant(), false, ::xibe::prefill::kReachEverything);
         CHECK(p.find("sandbox: ON") != std::string::npos);
         // The three things that stop the misdiagnosis: where it can write,
         // that a denial is the sandbox, and that retrying is wrong.
@@ -516,9 +516,9 @@ TEST_CASE("sandbox: only a denial the host user would not have hit is recorded")
     // anyway (/etc/shadow) is the file's own mode, not the box, and stays
     // out; a file they own and can write is the box.
     namespace fs = std::filesystem;
-    namespace br = agentty::tools::util::sandbox::broker;
+    namespace br = xibe::tools::util::sandbox::broker;
     const fs::path own = fs::temp_directory_path() /
-        ("agentty_denial_" + std::to_string(static_cast<long long>(::getpid())));
+        ("xibe_denial_" + std::to_string(static_cast<long long>(::getpid())));
     { std::ofstream(own) << "x"; }
     br::clear_blocked_feed();
     ag::record_denials("cat: /etc/shadow: Permission denied\nsh: " + own.string() +
@@ -690,7 +690,7 @@ TEST_CASE("sandbox: a claybin guest runs inside its own cgroup") {
     if (guest.find("0::") != 0) return;   // not a cgroup2 answer
 
     CHECK_MESSAGE(guest != mine,
-                  "the guest must not share agentty's own cgroup -- if it "
+                  "the guest must not share xibe's own cgroup -- if it "
                   "does, spawn never attached it and both the limits and "
                   "cgroup.kill are fiction");
 }

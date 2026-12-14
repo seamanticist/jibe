@@ -4,12 +4,12 @@
 // step behind it that could rescue a wrong match.
 #include "agtest.hpp"
 
-#include "agentty/tool/util/sandbox_netproxy.hpp"
+#include "xibe/tool/util/sandbox_netproxy.hpp"
 
 #include <string>
 #include <vector>
 
-namespace np = agentty::tools::util::sandbox::netproxy;
+namespace np = xibe::tools::util::sandbox::netproxy;
 
 TEST_CASE("netproxy: an empty allowlist narrows nothing") {
     const std::vector<std::string> none;
@@ -80,7 +80,7 @@ bool rejected(std::string_view s) {
 TEST_CASE("netproxy: pasted URLs and common spellings are trimmed to the host") {
     CHECK(norm("github.com") == "github.com");
     CHECK(norm("  GitHub.COM  ") == "github.com");
-    CHECK(norm("https://github.com/1ay1/agentty?tab=readme#x") == "github.com");
+    CHECK(norm("https://github.com/1ay1/xibe?tab=readme#x") == "github.com");
     CHECK(norm("http://user:pw@registry.npmjs.org:8080/pkg") == "registry.npmjs.org");
     CHECK(norm("github.com:443") == "github.com");
     CHECK(norm("github.com.") == "github.com");

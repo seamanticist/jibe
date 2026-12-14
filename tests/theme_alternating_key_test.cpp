@@ -33,16 +33,16 @@
 #include <maya/render/renderer.hpp>
 #include <maya/style/theme.hpp>
 
-#include "agentty/runtime/app/deps.hpp"
-#include "agentty/runtime/app/update.hpp"
-#include "agentty/runtime/app/update/internal.hpp"
-#include "agentty/runtime/model.hpp"
-#include "agentty/runtime/msg.hpp"
-#include "agentty/runtime/app/program.hpp"
-#include "agentty/runtime/view/view.hpp"
-#include "agentty/io/persistence.hpp"
+#include "xibe/runtime/app/deps.hpp"
+#include "xibe/runtime/app/update.hpp"
+#include "xibe/runtime/app/update/internal.hpp"
+#include "xibe/runtime/model.hpp"
+#include "xibe/runtime/msg.hpp"
+#include "xibe/runtime/app/program.hpp"
+#include "xibe/runtime/view/view.hpp"
+#include "xibe/io/persistence.hpp"
 
-using namespace agentty;
+using namespace xibe;
 
 namespace {
 
@@ -170,7 +170,7 @@ int main() {
         std::printf("alternating  \u2193 \u2191 \u2193 \u2191 \u2193 \u2191\n");
         int dead = 0;
         int gated = 0;
-        std::uint64_t prev_hash = app::AgenttyApp::visual_hash(m);
+        std::uint64_t prev_hash = app::XibeApp::visual_hash(m);
         for (int i = 0; i < 6; ++i) {
             const int dir = (i % 2 == 0) ? +1 : -1;
             m = app::update(std::move(m), Msg{AppearanceThemeMove{dir}}).first;
@@ -179,7 +179,7 @@ int main() {
             // directly. maya renders only when this moves; a hash that
             // repeats means the frame is dropped no matter how different
             // view() would have been.
-            const std::uint64_t h = app::AgenttyApp::visual_hash(m);
+            const std::uint64_t h = app::XibeApp::visual_hash(m);
             const bool hash_moved = (h != prev_hash);
             prev_hash = h;
 

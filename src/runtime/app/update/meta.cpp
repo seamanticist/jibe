@@ -3,12 +3,12 @@
 // watchdog + token-rate sampler, profile cycling, conversation
 // compaction kickoff, scroll/toggle, status-toast cleanup, and Quit.
 
-#include "agentty/runtime/app/update/internal.hpp"
-#include "agentty/runtime/app/update.hpp"
-#include "agentty/util/parse_num.hpp"
+#include "xibe/runtime/app/update/internal.hpp"
+#include "xibe/runtime/app/update.hpp"
+#include "xibe/util/parse_num.hpp"
 
 #include <cmath>
-#include "agentty/domain/smart_mode.hpp"   // kSmartModeRows
+#include "xibe/domain/smart_mode.hpp"   // kSmartModeRows
 
 #include <algorithm>
 #include <chrono>
@@ -17,31 +17,31 @@
 #include <maya/core/overload.hpp>
 #include <maya/core/motion.hpp>   // anim::keep_animating — frame requests
 
-#include "agentty/runtime/app/cmd_factory.hpp"
-#include "agentty/util/update.hpp"   // self_update_possible
-#include "agentty/runtime/app/deps.hpp"
-#include "agentty/provider/selection.hpp"   // provider::active (stall watchdog)
-#include "agentty/provider/ollama/transport.hpp"  // effective_num_ctx
-#include "agentty/provider/openai/transport.hpp"  // endpoint_speaks_native_cached
-#include "agentty/runtime/composer_attachment.hpp"
-#include "agentty/runtime/compact_label.hpp"   // Compact at toast
-#include "agentty/runtime/mem.hpp"
-#include "agentty/runtime/panel/settings/items.hpp"      // ascend(): revalidate a restored list
-#include "agentty/runtime/settings_registry.hpp"   // tuning row write-back
-#include "agentty/runtime/view/helpers.hpp"   // ui::profile_label
-#include "agentty/runtime/view/palette.hpp"   // ui::palette_context
-#include "agentty/store/store.hpp"
-#include "agentty/tool/subagent.hpp"   // set_smart: the task router's own copy
-#include "agentty/tool/tool_plan.hpp"  // CycleToolLoading (#98)
-#include "agentty/tool/util/sandbox.hpp"  // profile toast: sandbox still applies
-#include "agentty/workspace/checkpoint.hpp"
-#include "agentty/runtime/panel/smart_form.hpp"
-#include "agentty/runtime/app/settings_cache.hpp"
-#include "agentty/runtime/view/helpers.hpp"
+#include "xibe/runtime/app/cmd_factory.hpp"
+#include "xibe/util/update.hpp"   // self_update_possible
+#include "xibe/runtime/app/deps.hpp"
+#include "xibe/provider/selection.hpp"   // provider::active (stall watchdog)
+#include "xibe/provider/ollama/transport.hpp"  // effective_num_ctx
+#include "xibe/provider/openai/transport.hpp"  // endpoint_speaks_native_cached
+#include "xibe/runtime/composer_attachment.hpp"
+#include "xibe/runtime/compact_label.hpp"   // Compact at toast
+#include "xibe/runtime/mem.hpp"
+#include "xibe/runtime/panel/settings/items.hpp"      // ascend(): revalidate a restored list
+#include "xibe/runtime/settings_registry.hpp"   // tuning row write-back
+#include "xibe/runtime/view/helpers.hpp"   // ui::profile_label
+#include "xibe/runtime/view/palette.hpp"   // ui::palette_context
+#include "xibe/store/store.hpp"
+#include "xibe/tool/subagent.hpp"   // set_smart: the task router's own copy
+#include "xibe/tool/tool_plan.hpp"  // CycleToolLoading (#98)
+#include "xibe/tool/util/sandbox.hpp"  // profile toast: sandbox still applies
+#include "xibe/workspace/checkpoint.hpp"
+#include "xibe/runtime/panel/smart_form.hpp"
+#include "xibe/runtime/app/settings_cache.hpp"
+#include "xibe/runtime/view/helpers.hpp"
 
-namespace pn = agentty::ui::panel;
+namespace pn = xibe::ui::panel;
 
-namespace agentty::app::detail {
+namespace xibe::app::detail {
 
 using maya::overload;
 
@@ -74,7 +74,7 @@ form::Form build_smart_form(const Model& m, bool advanced) {
     // An env pin is a LOCK, not a late refusal: the row renders read-only and
     // names the variable, instead of looking live and toasting on Enter.
     if (m.env.settings.smart_enabled)
-        in.enabled_lock = "env: AGENTTY_SMART_MODE";
+        in.enabled_lock = "env: XIBE_SMART_MODE";
     in.strategic      = slot(smart::ModelRole::Strategic);
     in.implementation = slot(smart::ModelRole::Implementation);
     in.utility        = slot(smart::ModelRole::Utility);
@@ -102,14 +102,14 @@ int resolved_context_max(const Model& m, std::string_view provider_id) {
                                    m.env.max_context_tokens);
 
     // Ollama does not serve what the weights claim. It allocates a KV cache
-    // to match, so agentty clamps num_ctx to a ceiling that will actually
+    // to match, so xibe clamps num_ctx to a ceiling that will actually
     // load on a laptop instead of OOMing the server mid-request.
     //
     // The GAUGE has to agree with that clamp. It did not: the wire sent
     // num_ctx=32768 while this returned the model's unclamped 131072, so
     // the context bar read a quarter of true usage and auto-compaction
     // waited for four times the thread it should have. The model silently
-    // truncated its own prompt long before agentty thought to compact —
+    // truncated its own prompt long before xibe thought to compact —
     // "local models forget everything", invisible from inside because
     // every layer was individually correct.
     //
@@ -232,7 +232,7 @@ Cmd meta_update(Model& m, msg::MetaMsg mm) {
                                               : "MCP tools: auto, load what fits");
             // The Plugins pane counts depend on the mode.
             return Cmd::batch(std::move(save), std::move(toast),
-                              agentty::app::cmd::load_plugins_async(/*reconnect=*/false));
+                              xibe::app::cmd::load_plugins_async(/*reconnect=*/false));
         },
 
         [&](CycleToolProfile) -> Cmd {
@@ -500,10 +500,10 @@ Cmd meta_update(Model& m, msg::MetaMsg mm) {
             // The check used to run ONCE, at startup. A session that stays
             // open for a day — the normal case here — therefore never
             // learned about a release cut while it was running, and there
-            // was no in-app way to ask: the "Update agentty" palette entry
+            // was no in-app way to ask: the "Update xibe" palette entry
             // is gated on a check having already succeeded, so a launch
             // with no network left you with no path at all short of
-            // quitting and running `agentty update`.
+            // quitting and running `xibe update`.
             //
             // Hourly, like Zed. The check itself is 24h-cached on disk, so
             // the overwhelming majority of these are one small file read on
@@ -715,7 +715,7 @@ Cmd meta_update(Model& m, msg::MetaMsg mm) {
 
             // ── pending_stream → streaming_text ──────────────────────
             // Move buffered wire bytes into streaming_text every tick.
-            // No host-side pacing: agentty does NOT animate the stream.
+            // No host-side pacing: xibe does NOT animate the stream.
             // The view feeds text + streaming_text + pending_stream in
             // full to the StreamingMarkdown widget, and maya's reveal_fx
             // owns the live-edge animation. It is a plain append; the
@@ -855,7 +855,7 @@ Cmd meta_update(Model& m, msg::MetaMsg mm) {
                                 : 0;
                         }
                         if (it->is_string())
-                            return ::agentty::util::parse_num<std::int64_t>(
+                            return ::xibe::util::parse_num<std::int64_t>(
                                        it->get_ref<const std::string&>()).value_or(0);
                         return 0;
                     };
@@ -1079,13 +1079,13 @@ Cmd meta_update(Model& m, msg::MetaMsg mm) {
             // rows that have already overflowed the terminal viewport
             // are owned by the terminal emulator and cannot be
             // repainted by an inline-mode application without also
-            // overwriting any non-agentty content above the frame.
+            // overwriting any non-xibe content above the frame.
             // The hard contract lives at
             // third_party/maya/src/render/serialize.cpp’s case-(B) emit — see
             // the SCOPE CONTRACT comment there for the full rationale.
             //
             // If the user's scrollback is mangled (a stray subprocess
-            // wrote past agentty, a tmux pane swap got confused,
+            // wrote past xibe, a tmux pane swap got confused,
             // bytes were dropped during a resize), Ctrl-L will not
             // help. The right recoveries in that situation are:
             //   • The terminal emulator's own redraw hotkey — most
@@ -1124,7 +1124,7 @@ Cmd meta_update(Model& m, msg::MetaMsg mm) {
                 // START THE DOWNLOAD — don't wait to be asked.
                 //
                 // This used to stop at the chip: the user had to notice it,
-                // open the palette and run "Update agentty". Most never did,
+                // open the palette and run "Update xibe". Most never did,
                 // so people ran old binaries for weeks and reported bugs
                 // that were already fixed. Zed's model is better and it is
                 // the one users already expect — an update is something that
@@ -1138,10 +1138,10 @@ Cmd meta_update(Model& m, msg::MetaMsg mm) {
                 // exactly as before — a signal to go run pacman/apt/brew —
                 // and nothing is touched.
                 //
-                // AGENTTY_NO_AUTO_UPDATE=1 keeps the old behaviour (notify
+                // XIBE_NO_AUTO_UPDATE=1 keeps the old behaviour (notify
                 // only, install on request). Replacing someone's binary
                 // without asking needs an off switch that does not also
-                // turn off the notice — AGENTTY_NO_UPDATE_CHECK is the
+                // turn off the notice — XIBE_NO_UPDATE_CHECK is the
                 // bigger hammer that disables checking entirely.
                 if (!m.s.update_in_flight
                     && m.s.update_pending_restart.empty()
@@ -1171,13 +1171,13 @@ Cmd meta_update(Model& m, msg::MetaMsg mm) {
             std::string line;
             if (e.total > 0) {
                 const int pct = int((e.got * 100) / e.total);
-                line = "\xe2\xac\x86 downloading agentty "
+                line = "\xe2\xac\x86 downloading xibe "
                      + mib(e.got) + " / " + mib(e.total) + " MiB ("
                      + std::to_string(pct) + "%)";
             } else {
                 // No Content-Length: show what we have rather than a
                 // percentage we would have to invent.
-                line = "\xe2\xac\x86 downloading agentty " + mib(e.got) + " MiB";
+                line = "\xe2\xac\x86 downloading xibe " + mib(e.got) + " MiB";
             }
             m.s.hold_status(std::move(line), StreamState::StatusHold::SelfUpdate);
             return Cmd::none();
@@ -1192,13 +1192,13 @@ Cmd meta_update(Model& m, msg::MetaMsg mm) {
                 m.s.update_latest.clear();
                 m.s.update_pending_restart = e.detail;
                 m.s.status = "✓ updated to v" + e.detail +
-                             " — restart agentty to use it";
+                             " — restart xibe to use it";
                 m.s.status_until = {};       // sticky until overwritten
                 return Cmd::none();
             }
             auto toast = set_status_toast(
                 m, "update failed: " + e.detail +
-                   " — try `agentty update` from a shell",
+                   " — try `xibe update` from a shell",
                 std::chrono::seconds{8});
             return toast;
         },
@@ -1284,4 +1284,4 @@ void ascend(Model& m) {
     return smart_save;
 }
 
-} // namespace agentty::app::detail
+} // namespace xibe::app::detail

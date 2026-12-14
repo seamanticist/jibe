@@ -3,8 +3,8 @@
 
 #include "agtest.hpp"
 
-#include "agentty/provider/parallel_fanout.hpp"
-#include "agentty/runtime/msg.hpp"
+#include "xibe/provider/parallel_fanout.hpp"
+#include "xibe/runtime/msg.hpp"
 
 #include <string>
 #include <vector>
@@ -12,7 +12,7 @@
 #include <nlohmann/json.hpp>
 
 using json = nlohmann::json;
-using namespace agentty;
+using namespace xibe;
 using provider::ParallelFanout;
 
 namespace {

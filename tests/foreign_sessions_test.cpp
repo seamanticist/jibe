@@ -4,11 +4,11 @@
 // actually write, including Codex's code-mode `exec` scripts, `wait` polls
 // and compaction, and Claude Code's split assistant lines and rewinds.
 
-#include "agentty/foreign/sessions.hpp"
-#include "agentty/provider/anthropic/transport.hpp"
-#include "agentty/provider/openai/transport.hpp"
-#include "agentty/provider/provider.hpp"
-#include "agentty/provider/responses/responses.hpp"
+#include "xibe/foreign/sessions.hpp"
+#include "xibe/provider/anthropic/transport.hpp"
+#include "xibe/provider/openai/transport.hpp"
+#include "xibe/provider/provider.hpp"
+#include "xibe/provider/responses/responses.hpp"
 
 #include "agtest.hpp"
 
@@ -17,8 +17,8 @@
 #include <set>
 #include <string>
 
-using namespace agentty;
-namespace fg = agentty::foreign;
+using namespace xibe;
+namespace fg = xibe::foreign;
 
 namespace {
 
@@ -78,7 +78,7 @@ TEST_CASE("codex: messages, code-mode tools, reasoning and usage") {
 
     const ToolUse* sh = find_tool(p.messages, "shell");
     REQUIRE(sh != nullptr);
-    CHECK(sh->args["command"] == "git status --short", "exec_command unwraps to agentty's shell");
+    CHECK(sh->args["command"] == "git status --short", "exec_command unwraps to xibe's shell");
     CHECK(sh->args["cd"] == "/home/me/proj");
     CHECK(sh->is_done());
     CHECK(sh->output() == " M src/a.cpp\n", "the script header is stripped");
@@ -222,7 +222,7 @@ TEST_CASE("claude: a compact summary becomes a record") {
 
 TEST_CASE("continuing: an imported session is a valid request on every dialect") {
     // A Codex session with a tool round, reasoning and an encrypted blob,
-    // then one turn typed in agentty.
+    // then one turn typed in xibe.
     const std::string text = lines({
         R"({"timestamp":"2026-07-27T13:00:00.000Z","type":"session_meta","payload":{"id":"w1","cwd":"/p","originator":"codex-tui"}})",
         R"({"timestamp":"2026-07-27T13:00:01.000Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"status?"}]}})",
@@ -237,7 +237,7 @@ TEST_CASE("continuing: an imported session is a valid request on every dialect")
 
     // Anthropic Messages: every tool_use is answered by a tool_result.
     {
-        const auto j = nlohmann::json::parse(agentty::provider::anthropic::messages_json_string(t));
+        const auto j = nlohmann::json::parse(xibe::provider::anthropic::messages_json_string(t));
         std::set<std::string> uses, results;
         for (const auto& m : j)
             for (const auto& b : m.value("content", nlohmann::json::array())) {
@@ -251,7 +251,7 @@ TEST_CASE("continuing: an imported session is a valid request on every dialect")
     }
     // OpenAI Chat: each tool_call id has a tool message.
     {
-        const auto arr = agentty::provider::openai::build_messages(t);
+        const auto arr = xibe::provider::openai::build_messages(t);
         std::set<std::string> calls, answered;
         for (const auto& m : arr) {
             if (m.contains("tool_calls"))
@@ -264,9 +264,9 @@ TEST_CASE("continuing: an imported session is a valid request on every dialect")
     // OpenAI Responses: function_call + output, and the old encrypted
     // reasoning never rides along.
     {
-        agentty::provider::Request req;
+        xibe::provider::Request req;
         req.messages = t.messages;
-        const auto input = agentty::provider::responses::build_input(req);
+        const auto input = xibe::provider::responses::build_input(req);
         std::set<std::string> calls, outs;
         for (const auto& it : input) {
             if (it.value("type", "") == "function_call") calls.insert(it.value("call_id", ""));

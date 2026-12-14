@@ -4,7 +4,7 @@
 # under src/runtime/app/ whose reducer still does something update() should
 # only describe. elm_purity.cmake fails on any violation NOT listed here, and
 # elm_purity_tight fails on any listed name that is no longer used — so the
-# list can only shrink. When it is empty, agentty is pure Elm.
+# list can only shrink. When it is empty, xibe is pure Elm.
 #
 # Format: `path: name name ...` with names from elm_purity.cmake
 #   clock env fileio subprocess static thread tty disk_lookup

@@ -14,12 +14,12 @@
 
 #include <nlohmann/json.hpp>
 
-#include "agentty/provider/openai/dialect.hpp"
-#include "agentty/provider/openai/lens.hpp"
+#include "xibe/provider/openai/dialect.hpp"
+#include "xibe/provider/openai/lens.hpp"
 
 using json = nlohmann::json;
-namespace oa = agentty::provider::openai;
-namespace dx = agentty::provider::openai::dialect;
+namespace oa = xibe::provider::openai;
+namespace dx = xibe::provider::openai::dialect;
 
 // ═══ the algebra ═════════════════════════════════════════════════════════
 // Lens is an Alternative over Maybe. These pin the laws, because every
@@ -254,7 +254,7 @@ TEST_CASE("Observed: the PR-53 failure mode, as a type") {
 
 // ── declared capability: every spelling of "this model can reason" ──────
 //
-// The fact that decides whether agentty offers an effort ladder and sends
+// The fact that decides whether xibe offers an effort ladder and sends
 // `reasoning_effort` at all. resolved_caps() resolves it as
 //
 //     per-model override  >  env  >  live catalog  >  id inference
@@ -309,7 +309,7 @@ TEST_CASE("Observed: LiteLLM declares reasoning as supports_reasoning") {
     // THE BUG THIS PINS: this table knew `reasoning` (Mistral, LM Studio)
     // and nothing else, so a LiteLLM user who had correctly set
     // `supports_reasoning: true` got no thinking at all, while pointing
-    // agentty at the same llama.cpp DIRECTLY worked — because llama.cpp is
+    // xibe at the same llama.cpp DIRECTLY worked — because llama.cpp is
     // detected through a different door (/props → chat_template_caps). The
     // config was right; the reader had never heard the word.
     CHECK(oa::dialect::declared_reasoning()(
@@ -384,7 +384,7 @@ TEST_CASE("dialect: every gateway that declares reasoning is recovered") {
 
         // LiteLLM, nested under model_info — what a proxy config's
         // `model_info:` block passes through to /v1/models and /model/info.
-        // This is the shape a user had set correctly while agentty showed no
+        // This is the shape a user had set correctly while xibe showed no
         // thinking at all.
         {"litellm (model_info)",
          R"({"model_name":"gpt-oss",
@@ -504,7 +504,7 @@ TEST_CASE("dialect: a template that ignores reasoning_effort says so") {
     // The case that matters most. llama.cpp ACCEPTS reasoning_effort on any
     // request and forwards it to the template as a kwarg; a template that
     // does not read the kwarg drops it silently. So "server took the field"
-    // is not evidence of anything, and without this declaration agentty
+    // is not evidence of anything, and without this declaration xibe
     // would offer an effort ladder wired to nothing.
     const auto props = json::parse(
         R"({"chat_template_caps":{"supports_reasoning_effort":false}})");

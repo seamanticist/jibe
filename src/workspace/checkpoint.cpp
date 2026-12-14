@@ -2,18 +2,18 @@
 //
 // checkpoint.cpp — git-based workspace checkpoints (see header for the
 // contract). Design mirrors Zed's agent checkpoints: a parentless commit
-// object pinned under refs/agentty/checkpoints/<id>, built against a
+// object pinned under refs/xibe/checkpoints/<id>, built against a
 // THROWAWAY index file so the user's real index, HEAD, stash and reflog
 // are never disturbed. The commit is invisible to normal git porcelain
 // (no branch points at it) and survives until pruned by our own
 // keep-count policy or a `git gc` after the ref is deleted.
 
-#include "agentty/workspace/checkpoint.hpp"
-#include "agentty/util/digits.hpp"
+#include "xibe/workspace/checkpoint.hpp"
+#include "xibe/util/digits.hpp"
 
-#include "agentty/tool/util/fs_helpers.hpp"
-#include "agentty/tool/util/sandbox.hpp"   // run_git_confined: the repo's config runs confined
-#include "agentty/tool/util/subprocess.hpp"
+#include "xibe/tool/util/fs_helpers.hpp"
+#include "xibe/tool/util/sandbox.hpp"   // run_git_confined: the repo's config runs confined
+#include "xibe/tool/util/subprocess.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -40,10 +40,10 @@
 #  include <unistd.h>    // getpid
 #endif
 
-namespace agentty::workspace {
+namespace xibe::workspace {
 
 namespace fs = std::filesystem;
-namespace util = agentty::tools::util;
+namespace util = xibe::tools::util;
 
 namespace {
 
@@ -53,7 +53,7 @@ namespace {
 // pins whole blobs for every file that has since changed.
 constexpr int kKeepCheckpoints = 64;
 
-constexpr std::string_view kRefPrefix = "refs/agentty/checkpoints/";
+constexpr std::string_view kRefPrefix = "refs/xibe/checkpoints/";
 
 struct RepoInfo {
     bool        in_repo = false;
@@ -77,7 +77,7 @@ std::string chomp(std::string s) {
 // widened (`-w /` for full-disk power) — but `-w /` must not make the
 // checkpoint layer think the project is `/` (which is never a repo, so
 // checkpoints would silently die). cwd is the directory the user
-// launched agentty from — i.e. their project — and agentty never
+// launched xibe from — i.e. their project — and xibe never
 // chdir's away from it, so `git -C <cwd> rev-parse` walks up to the
 // real enclosing repo regardless of how wide the sandbox gate is.
 // Falls back to the workspace root if cwd is somehow unreadable.
@@ -138,14 +138,14 @@ bool ok(const util::SubprocessResult& r) {
 
 // Scratch index files left behind by a process killed mid-operation. A git
 // call here may run 120s, so only files idle well past that are stale; a
-// live operation (this process or another agentty) touches its file.
+// live operation (this process or another xibe) touches its file.
 // Swept every 16th new one, which is often enough.
 void sweep_stale_scratch_indexes() {
     std::error_code ec;
     const auto cutoff = fs::file_time_type::clock::now() - std::chrono::minutes{10};
     for (const auto& e : fs::directory_iterator(fs::path(repo().git_dir), ec)) {
         const auto name = e.path().filename().string();
-        if (!name.starts_with("agentty-checkpoint-index")) continue;
+        if (!name.starts_with("xibe-checkpoint-index")) continue;
         std::error_code tec;
         const auto t = fs::last_write_time(e.path(), tec);
         if (!tec && t < cutoff) fs::remove(e.path(), tec);
@@ -167,14 +167,14 @@ std::string prepare_scratch_index() {
     static std::atomic<unsigned> seq{0};
     const unsigned n = seq.fetch_add(1, std::memory_order_relaxed);
     if (n % 16 == 0) sweep_stale_scratch_indexes();
-    // pid in the name too: two agentty in one repo must not share a file.
+    // pid in the name too: two xibe in one repo must not share a file.
 #ifdef _WIN32
     const unsigned long pid = ::GetCurrentProcessId();
 #else
     const unsigned long pid = static_cast<unsigned long>(::getpid());
 #endif
     const fs::path idx = fs::path(repo().git_dir)
-        / ("agentty-checkpoint-index." + std::to_string(pid)
+        / ("xibe-checkpoint-index." + std::to_string(pid)
            + "." + std::to_string(n));
     std::error_code ec;
     fs::remove(idx, ec);
@@ -358,7 +358,7 @@ CheckpointDiff checkpoint_summary(const std::string& id) {
         auto to_int = [](std::string_view s) -> int {
             if (s == "-" || s.empty()) return 0;
             int v = 0;
-            for (char c : s) { if (c < '0' || c > '9') return 0; v = ::agentty::util::push_digit(v, c); }
+            for (char c : s) { if (c < '0' || c > '9') return 0; v = ::xibe::util::push_digit(v, c); }
             return v;
         };
         out.insertions += to_int(std::string_view{line}.substr(0, t1));
@@ -383,10 +383,10 @@ bool create_checkpoint_locked(const std::string& id) {
     // means dropping the ref makes the whole snapshot collectable.
     // Identity is forced inline so checkpoints work in repos where the
     // user hasn't configured user.name/email yet.
-    auto commit = run_git({"-c", "user.name=agentty",
-                           "-c", "user.email=checkpoint@agentty",
+    auto commit = run_git({"-c", "user.name=xibe",
+                           "-c", "user.email=checkpoint@xibe",
                            "commit-tree", "--no-gpg-sign", *tree,
-                           "-m", "agentty checkpoint " + id});
+                           "-m", "xibe checkpoint " + id});
     if (!ok(commit)) return false;
 
     if (!ok(run_git({"update-ref", ref_for(id), chomp(commit.output)})))
@@ -452,4 +452,4 @@ bool restore_checkpoint(const std::string& id,
     return true;
 }
 
-} // namespace agentty::workspace
+} // namespace xibe::workspace

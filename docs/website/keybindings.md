@@ -1,12 +1,12 @@
 ---
 title: Keybindings
-description: The complete agentty keymap.
+description: The complete xibe keymap.
 nav_section: User Manual
 nav_order: 20
 slug: keybindings
 ---
 
-Every key agentty understands. The first table has the keys you'll use most; the rest are grouped by where they work.
+Every key xibe understands. The first table has the keys you'll use most; the rest are grouped by where they work.
 
 ## Most used
 
@@ -46,7 +46,7 @@ These work from the main screen.
 | [[Ctrl+U]] | On an empty composer: read thinking blocks in full, newest first. If a retrieved-context card is live, it expands or collapses that card instead |
 | [[Ctrl+L]] | Stats: tokens, cache, tools, latency for this thread |
 | [[Ctrl+Y]] | Redraw the screen (inside the composer [[Ctrl+Y]] is redo) |
-| [[Ctrl+E]] | Edit the prompt in `$AGENTTY_EDITOR` or `$EDITOR` |
+| [[Ctrl+E]] | Edit the prompt in `$XIBE_EDITOR` or `$EDITOR` |
 | [[Ctrl+B]] | Loop: send this message, then send it again after every finished turn until you press it again |
 | [[S-Tab]] | Cycle permission profile (Write → Ask → Minimal) |
 | [[Ctrl+C]] | Quit |
@@ -58,7 +58,7 @@ These work from the main screen.
 **Esc steps back one level.** In a multi-step flow (provider picker → **Custom host…** → host input → API-key prompt), [[Esc]] goes back one step and keeps what you typed. The footer shows `Esc back` when there's a step to go back to, `Esc cancel` when there isn't.
 
 :::note
-**If [[Ctrl+/]] or [[Ctrl+Tab]] do nothing, your terminal can't send them.** Older terminals can't encode these chords (on most, `Ctrl`+`Tab` is the same byte as `Tab`). agentty turns on the **kitty keyboard protocol** at startup, so they work on kitty, Ghostty, WezTerm, foot, Konsole, recent xterm/Alacritty, iTerm2 3.5+ and **Blink Shell** on iOS. Where they don't (notably **mosh**, some minimal iOS SSH apps), type **`/model`** (or `/swap`) in the composer, or pick **"Switch model"** / **"Swap to previous model"** from [[Ctrl+K]]. Set `MAYA_NO_KITTY_KEYBOARD=1` to turn the protocol off.
+**If [[Ctrl+/]] or [[Ctrl+Tab]] do nothing, your terminal can't send them.** Older terminals can't encode these chords (on most, `Ctrl`+`Tab` is the same byte as `Tab`). xibe turns on the **kitty keyboard protocol** at startup, so they work on kitty, Ghostty, WezTerm, foot, Konsole, recent xterm/Alacritty, iTerm2 3.5+ and **Blink Shell** on iOS. Where they don't (notably **mosh**, some minimal iOS SSH apps), type **`/model`** (or `/swap`) in the composer, or pick **"Switch model"** / **"Swap to previous model"** from [[Ctrl+K]]. Set `MAYA_NO_KITTY_KEYBOARD=1` to turn the protocol off.
 :::
 
 ## Composer
@@ -72,7 +72,7 @@ The composer is a readline-style editor.
 | [[Enter]] | Send the message (or, while streaming, queue it) |
 | [[Shift+Enter]] | Insert a newline |
 | [[Alt+Enter]] | Insert a newline (for terminals that don't send Shift+Enter) |
-| [[Ctrl+E]] | Open the prompt in `$AGENTTY_EDITOR` (else `$EDITOR`); saving and quitting puts the edited text back. Not available while the prompt has attachment chips |
+| [[Ctrl+E]] | Open the prompt in `$XIBE_EDITOR` (else `$EDITOR`); saving and quitting puts the edited text back. Not available while the prompt has attachment chips |
 | [[/]] | At the start of a line: open the `/` command menu. [[↑]]/[[↓]] or [[Ctrl+P]]/[[Ctrl+N]] move, [[Tab]] completes, [[Enter]] completes a partial name or runs an exact one, [[Esc]] hides it |
 | [[@]] | At a word boundary: open the file picker; inserts an `@file` chip |
 | [[#]] | At a word boundary: open the symbol picker; inserts a `#symbol` chip |
@@ -103,7 +103,7 @@ Undo groups a run of typing into one step, so one [[Ctrl+Z]] after a paste gets 
 
 Delete-to-end is [[Alt+K]], not the usual readline [[Ctrl+K]], because [[Ctrl+K]] always opens the palette.
 
-Some terminals take [[Ctrl+V]] for their own paste (Windows Terminal does). [[Alt+V]] works in every terminal. A terminal's own paste (an empty bracketed paste, or a pasted `richpaste:1:` line) also lands as the image or file. Over **ssh**, run `agentty paste setup` once on your laptop and [[Ctrl+V]] reads the laptop's clipboard. See [Clipboard & Images](/docs/clipboard); each route can be turned on or off in Settings → Paste.
+Some terminals take [[Ctrl+V]] for their own paste (Windows Terminal does). [[Alt+V]] works in every terminal. A terminal's own paste (an empty bracketed paste, or a pasted `richpaste:1:` line) also lands as the image or file. Over **ssh**, run `xibe paste setup` once on your laptop and [[Ctrl+V]] reads the laptop's clipboard. See [Clipboard & Images](/docs/clipboard); each route can be turned on or off in Settings → Paste.
 
 ### History & queue
 

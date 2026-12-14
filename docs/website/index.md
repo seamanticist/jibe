@@ -1,12 +1,12 @@
 ---
 title: Introduction
-description: What agentty does, and where to start.
+description: What xibe does, and where to start.
 nav_section: Getting Started
 nav_order: 10
 slug: ""
 ---
 
-agentty is a coding agent for your terminal. You tell it what you want, and it reads your code, edits files and runs commands to get it done. You see every step, and you can undo any change.
+xibe is a coding agent for your terminal. You tell it what you want, and it reads your code, edits files and runs commands to get it done. You see every step, and you can undo any change.
 
 It's one small program. No Node, no Python, nothing else to install. It works with the model you already pay for: Claude, ChatGPT, GitHub Copilot, Kimi, any API key, or a free local model.
 
@@ -18,7 +18,7 @@ It's one small program. No Node, no Python, nothing else to install. It works wi
 - **You stay in control.** Review every change before you keep it ([[Ctrl+R]]), or have it ask before each edit ([[Shift+Tab]]).
 - **Safe by default.** Commands run in a sandbox: your project is writable, your SSH keys and `.env` files are hidden.
 - **Fast.** Ready to type in about 50 ms, about 20 MB of memory.
-- **Your history comes along.** Conversations from Claude Code and Codex show up in agentty, ready to continue.
+- **Your history comes along.** Conversations from Claude Code and Codex show up in xibe, ready to continue.
 
 ## Where to go next
 

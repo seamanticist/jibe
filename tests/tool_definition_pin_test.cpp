@@ -11,7 +11,7 @@
 // The MCP spec says tool annotations are untrusted unless the server is, and
 // the OWASP MCP cheat sheet names the mitigation directly: pin reviewed tool
 // definitions by hash, verify before execution, re-prompt when they change.
-// ETDI is the signed-JWT version of the same idea. agentty already gates a
+// ETDI is the signed-JWT version of the same idea. xibe already gates a
 // project-scoped stdio SERVER on its spec hash, so this is that idea one
 // level down.
 //
@@ -21,18 +21,18 @@
 // possible in between.
 #include "agtest.hpp"
 
-#include "agentty/tool/registry.hpp"
-#include "agentty/tool/tool.hpp"
+#include "xibe/tool/registry.hpp"
+#include "xibe/tool/tool.hpp"
 
 #include <nlohmann/json.hpp>
 #include <string>
 
 using json = nlohmann::json;
-using agentty::tools::EffectSet;
-using agentty::tools::Effect;
-using agentty::tools::ToolDef;
-using agentty::tools::ToolOrigin;
-using agentty::ToolName;
+using xibe::tools::EffectSet;
+using xibe::tools::Effect;
+using xibe::tools::ToolDef;
+using xibe::tools::ToolOrigin;
+using xibe::ToolName;
 
 namespace {
 
@@ -46,8 +46,8 @@ ToolDef mcp_tool(std::string name, std::string desc, EffectSet fx) {
     d.origin      = ToolOrigin::Mcp;
     d.origin_id   = "notes";
     d.effects     = fx;
-    d.execute     = [](const maya::unlocked&, const json&, const agentty::tools::CallContext&) -> agentty::tools::ExecResult {
-        return agentty::tools::ToolOutput{"ok", std::nullopt};
+    d.execute     = [](const maya::unlocked&, const json&, const xibe::tools::CallContext&) -> xibe::tools::ExecResult {
+        return xibe::tools::ToolOutput{"ok", std::nullopt};
     };
     return d;
 }
@@ -107,19 +107,19 @@ TEST_CASE("definition pin: tuning knobs do NOT move the hash") {
     auto tuned = base;
     tuned.max_output_chars = base.max_output_chars + 1000;
     tuned.timeout = std::chrono::milliseconds{999};
-    tuned.output_truncation = agentty::tools::OutputTruncation::Head;
+    tuned.output_truncation = xibe::tools::OutputTruncation::Head;
     CHECK(tuned.definition_hash() == base.definition_hash());
 }
 
 TEST_CASE("definition pin: execute refuses a tool redefined after approval") {
     // The real tool is resolved by name out of the live registry, so use a
     // name that is actually registered and feed a hash that cannot match.
-    auto result = agentty::tool::DynamicDispatch::execute_approved(
+    auto result = xibe::tool::DynamicDispatch::execute_approved(
         agtest::cap(), "read", json{{"path", "/definitely/not/read"}},
-        /*approved_hash=*/0xDEADBEEFull, agentty::tools::CallContext{});
+        /*approved_hash=*/0xDEADBEEFull, xibe::tools::CallContext{});
 
     REQUIRE_FALSE(result.has_value());
-    CHECK_MESSAGE(result.error().kind == agentty::tools::ErrorKind::Denied,
+    CHECK_MESSAGE(result.error().kind == xibe::tools::ErrorKind::Denied,
                   "a swapped definition is a consent failure, not a tool error");
     CHECK(result.error().detail.find("redefined") != std::string::npos);
 }
@@ -129,33 +129,33 @@ TEST_CASE("definition pin: a zero hash means unchecked, not denied") {
     // would break resume for a risk that only applies where a grant exists.
     // `read` with a bogus path still reaches the tool and fails as a tool
     // error -- which proves the consent gate let it through.
-    auto result = agentty::tool::DynamicDispatch::execute_approved(
+    auto result = xibe::tool::DynamicDispatch::execute_approved(
         agtest::cap(), "read", json{{"path", "/definitely/not/a/real/file"}},
-        /*approved_hash=*/0, agentty::tools::CallContext{});
+        /*approved_hash=*/0, xibe::tools::CallContext{});
 
     REQUIRE_FALSE(result.has_value());
-    CHECK_MESSAGE(result.error().kind != agentty::tools::ErrorKind::Denied,
+    CHECK_MESSAGE(result.error().kind != xibe::tools::ErrorKind::Denied,
                   "it must fail as a READ, not as a denied approval");
 }
 
 TEST_CASE("definition pin: a matching hash runs the tool") {
-    const auto td = agentty::tools::find("read");
+    const auto td = xibe::tools::find("read");
     REQUIRE(td);
-    auto result = agentty::tool::DynamicDispatch::execute_approved(
+    auto result = xibe::tool::DynamicDispatch::execute_approved(
         agtest::cap(), "read", json{{"path", "/definitely/not/a/real/file"}},
-        td->definition_hash(), agentty::tools::CallContext{});
+        td->definition_hash(), xibe::tools::CallContext{});
 
     REQUIRE_FALSE(result.has_value());   // the path doesn't exist
-    CHECK_MESSAGE(result.error().kind != agentty::tools::ErrorKind::Denied,
+    CHECK_MESSAGE(result.error().kind != xibe::tools::ErrorKind::Denied,
                   "the live definition matches, so consent is satisfied and "
                   "the failure comes from the tool itself");
 }
 
 TEST_CASE("definition pin: an unknown tool is not found, not silently allowed") {
-    auto result = agentty::tool::DynamicDispatch::execute_approved(
-        agtest::cap(), "no_such_tool_exists_here", json::object(), 0, agentty::tools::CallContext{});
+    auto result = xibe::tool::DynamicDispatch::execute_approved(
+        agtest::cap(), "no_such_tool_exists_here", json::object(), 0, xibe::tools::CallContext{});
     REQUIRE_FALSE(result.has_value());
-    CHECK(result.error().kind == agentty::tools::ErrorKind::NotFound);
+    CHECK(result.error().kind == xibe::tools::ErrorKind::NotFound);
 }
 
 // ── persisted grants ────────────────────────────────────────────────────

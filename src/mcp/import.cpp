@@ -1,16 +1,16 @@
 // mcp/import.cpp — adopt another tool's MCP servers. See import.hpp for why
 // this is an import and not a sixth read root.
 
-#include "agentty/mcp/import.hpp"
-#include <maya/widget/agentty/report.hpp>
+#include "xibe/mcp/import.hpp"
+#include <maya/widget/xibe/report.hpp>
 
-#include "agentty/config/inventory.hpp"
-#include "agentty/scope/scope.hpp"
-#include "agentty/tool/plugin.hpp"
-#include "agentty/util/home_dir.hpp"
-#include "agentty/util/logx.hpp"
-#include "agentty/util/toml_lite.hpp"
-#include "agentty/util/user_root.hpp"
+#include "xibe/config/inventory.hpp"
+#include "xibe/scope/scope.hpp"
+#include "xibe/tool/plugin.hpp"
+#include "xibe/util/home_dir.hpp"
+#include "xibe/util/logx.hpp"
+#include "xibe/util/toml_lite.hpp"
+#include "xibe/util/user_root.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -20,14 +20,14 @@
 #include <iterator>
 #include <set>
 
-namespace agentty::mcp::import_ {
+namespace xibe::mcp::import_ {
 
 using json = nlohmann::json;
 
 namespace {
 
 // Pull an `mcpServers` / `servers` object out of a document. Both spellings
-// are in the wild (agentty accepts either too), so neither is "wrong".
+// are in the wild (xibe accepts either too), so neither is "wrong".
 [[nodiscard]] const json* servers_of(const json& doc) noexcept {
     if (!doc.is_object()) return nullptr;
     if (auto it = doc.find("mcpServers"); it != doc.end() && it->is_object())
@@ -37,7 +37,7 @@ namespace {
     return nullptr;
 }
 
-// Is this a name agentty can actually work with?
+// Is this a name xibe can actually work with?
 //
 // Import is a TRUST BOUNDARY: the bytes come from a file another tool wrote,
 // which means they can contain anything. A name is not just a label -- it is
@@ -67,7 +67,7 @@ namespace {
 //
 // The ENTRY ITSELF is kept whole. `mcp.json` is one schema across tools, so
 // an env block, custom headers, a timeoutMs or a tools.exclude are all things
-// agentty's own connect path reads -- rebuilding the entry from the handful
+// xibe's own connect path reads -- rebuilding the entry from the handful
 // of fields we bother to name is how an import silently drops the API key
 // that made the server work. A lossy import is worse than a refused one.
 [[nodiscard]] bool translate(const std::string& name, const json& e,
@@ -147,7 +147,7 @@ void scan_file(const fs::path& file, const fs::path& project,
     if (auto it = c.find("env"); it != c.end() && it->is_object()) e["env"] = *it;
     if (auto it = c.find("env_vars"); it != c.end() && it->is_array() && !it->empty())
         notes.push_back("env_vars (forwarded from your shell) not copied; "
-                        "agentty servers inherit the environment");
+                        "xibe servers inherit the environment");
 
     json headers = json::object();
     if (auto it = c.find("http_headers"); it != c.end() && it->is_object())
@@ -160,7 +160,7 @@ void scan_file(const fs::path& file, const fs::path& project,
                                 + h->get<std::string>() + "; add it under headers by hand");
     if (auto v = str("bearer_token_env_var"); !v.empty())
         notes.push_back("bearer token comes from $" + v
-                        + "; add an Authorization header by hand, or use agentty mcp-login");
+                        + "; add an Authorization header by hand, or use xibe mcp-login");
     if (!headers.empty()) e["headers"] = headers;
 
     auto secs = [&](const char* k) -> long {
@@ -178,7 +178,7 @@ void scan_file(const fs::path& file, const fs::path& project,
     if (auto it = c.find("disabled_tools"); it != c.end() && it->is_array()) tools["exclude"] = *it;
     if (!tools.empty()) e["tools"] = tools;
     if (auto it = c.find("enabled_tools"); it != c.end() && it->is_array())
-        notes.push_back("enabled_tools not copied; agentty only has tools.exclude");
+        notes.push_back("enabled_tools not copied; xibe only has tools.exclude");
 
     if (auto it = c.find("enabled"); it != c.end() && it->is_boolean() && !it->get<bool>())
         e["disabled"] = true;
@@ -217,7 +217,7 @@ void scan_codex_file(const fs::path& file, std::vector<Found>& out,
     }
 }
 
-// The names agentty already has, so a scan can flag collisions without the
+// The names xibe already has, so a scan can flag collisions without the
 // caller re-reading our own config.
 [[nodiscard]] std::set<std::string> our_server_names() {
     std::set<std::string> names;
@@ -355,7 +355,7 @@ void print_scan(const Scan& s) {
         one.indent = 4;
         one.widths = {19};
         one.rows.push_back({{f.name}, {(f.command.empty() ? f.url : f.command)
-                                       + (f.conflicts ? "   (agentty already has this name)" : "")}});
+                                       + (f.conflicts ? "   (xibe already has this name)" : "")}});
         rows.push_back(one.build());
         for (const std::string& n : f.notes)
             rows.push_back(rep::indent(rep::words("note: " + n), 6));
@@ -366,7 +366,7 @@ void print_scan(const Scan& s) {
     // how someone concludes the import is broken.
     if (s.skipped > 0)
         std::printf("    %d entry(s) skipped: no command or url, or a name"
-                    " agentty cannot manage\n", s.skipped);
+                    " xibe cannot manage\n", s.skipped);
 }
 
 }  // namespace
@@ -382,11 +382,11 @@ int cli(Io io, const maya::unlocked& cap, const std::vector<std::string>& argv) 
         else if (a.rfind("--from=", 0) == 0) want = a.substr(7);
         else if (a == "--help" || a == "-h") {
             std::printf(
-                "usage: agentty mcp import [--from <tool>] [--dry-run] [--force]\n\n"
-                "Copy another tool's MCP servers into ~/.agentty/mcp.json.\n"
+                "usage: xibe mcp import [--from <tool>] [--dry-run] [--force]\n\n"
+                "Copy another tool's MCP servers into ~/.xibe/mcp.json.\n"
                 "Known tools: junie (jetbrains), claude, cursor, vscode, codex.\n\n"
                 "With no --from, lists what every known tool offers.\n"
-                "A name agentty already has is left alone unless --force.\n");
+                "A name xibe already has is left alone unless --force.\n");
             return 0;
         } else {
             std::fprintf(stderr, "unknown argument: %s\n", a.c_str());
@@ -408,7 +408,7 @@ int cli(Io io, const maya::unlocked& cap, const std::vector<std::string>& argv) 
             return 0;
         }
         for (const Scan& s : scans) print_scan(s);
-        std::printf("\n`agentty mcp import --from <tool>` to adopt.\n");
+        std::printf("\n`xibe mcp import --from <tool>` to adopt.\n");
         return 0;
     }
 
@@ -433,7 +433,7 @@ int cli(Io io, const maya::unlocked& cap, const std::vector<std::string>& argv) 
                 opts.dry_run ? "into" : "into",
                 o.into.string().c_str());
     if (o.skipped > 0)
-        std::printf("skipped %d name(s) agentty already has"
+        std::printf("skipped %d name(s) xibe already has"
                     " (--force to replace)\n", o.skipped);
     if (o.failed > 0) {
         std::printf("%d failed to write\n", o.failed);
@@ -442,4 +442,4 @@ int cli(Io io, const maya::unlocked& cap, const std::vector<std::string>& argv) 
     return 0;
 }
 
-}  // namespace agentty::mcp::import_
+}  // namespace xibe::mcp::import_

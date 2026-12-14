@@ -1,23 +1,23 @@
 #!/usr/bin/env bash
-# pgo-train.sh — drive an instrumented agentty through the hot paths so the
+# pgo-train.sh — drive an instrumented xibe through the hot paths so the
 # PGO counters cover what users actually exercise: boot, welcome animation,
 # typing, picker navigation, thread resume, Ctrl+L redraw, quit.
 #
 # Usage:
-#   cmake -B build-pgogen -GNinja -DCMAKE_BUILD_TYPE=Release -DAGENTTY_PGO=generate
-#   cmake --build build-pgogen -j$(nproc) --target agentty
-#   scripts/pgo-train.sh build-pgogen/agentty
+#   cmake -B build-pgogen -GNinja -DCMAKE_BUILD_TYPE=Release -DXIBE_PGO=generate
+#   cmake --build build-pgogen -j$(nproc) --target xibe
+#   scripts/pgo-train.sh build-pgogen/xibe
 #   # GCC: counters land in pgo-data/ automatically.
-#   # Clang: llvm-profdata merge -output=pgo-data/agentty.profdata pgo-data/*.profraw
-#   cmake -B build-pgouse -GNinja -DCMAKE_BUILD_TYPE=Release -DAGENTTY_PGO=use
-#   cmake --build build-pgouse -j$(nproc) --target agentty
+#   # Clang: llvm-profdata merge -output=pgo-data/xibe.profdata pgo-data/*.profraw
+#   cmake -B build-pgouse -GNinja -DCMAKE_BUILD_TYPE=Release -DXIBE_PGO=use
+#   cmake --build build-pgouse -j$(nproc) --target xibe
 #
 # The workload is deliberately network-free (no credentials needed): it
 # trains the input pipeline, reducer, view build, markdown/layout, renderer,
 # serializer, and persistence paths — the CPU-bound 95% of a session.
 set -euo pipefail
 
-BIN="${1:?usage: pgo-train.sh <path-to-instrumented-agentty>}"
+BIN="${1:?usage: pgo-train.sh <path-to-instrumented-xibe>}"
 
 python3 - "$BIN" <<'EOF'
 import os, pty, select, time, signal, sys, fcntl, termios, struct

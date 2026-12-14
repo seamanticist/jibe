@@ -98,7 +98,7 @@ The fourth one ended it:
 `bytes=0` on the frame that decided to repaint. The whole bug is on that
 line.
 
-One practical note: agentty `freopen`s stderr to `~/.agentty/logs/stderr.log`
+One practical note: xibe `freopen`s stderr to `~/.xibe/logs/stderr.log`
 at startup, so `2>/tmp/x.log` captures nothing. That cost a round trip.
 
 ---
@@ -267,8 +267,8 @@ seam just hadn't adopted one yet.
 | commit | what |
 |---|---|
 | maya `0adb8ad` | colours resolve at paint; `MAYA_ASSERT_LATE_BOUND` makes early binding a compile error |
-| agentty `9af90536` | `ui::Slot` hands back a symbolic slot |
-| agentty `4cd0a9d2` | theme switch stops rebuilding the transcript (net −9 lines) |
+| xibe `9af90536` | `ui::Slot` hands back a symbolic slot |
+| xibe `4cd0a9d2` | theme switch stops rebuilding the transcript (net −9 lines) |
 | maya `1eb42c9` | theme swap survives a coalesced frame |
 | maya `d14faf3` | **the actual fix** — a demoted repaint is guaranteed a painting frame |
 | maya `d63d077` | the structural version — the debt is derived from the state, and a new state that forgets to answer is a compile error |

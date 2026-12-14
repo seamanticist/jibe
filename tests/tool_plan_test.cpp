@@ -6,12 +6,12 @@
 #include <unordered_set>
 #include <vector>
 
-#include "agentty/tool/tool_plan.hpp"
+#include "xibe/tool/tool_plan.hpp"
 
-using namespace agentty;
-namespace tp = agentty::tools::plan;
-using agentty::tools::ToolDef;
-using agentty::tools::ToolOrigin;
+using namespace xibe;
+namespace tp = xibe::tools::plan;
+using xibe::tools::ToolDef;
+using xibe::tools::ToolOrigin;
 
 namespace {
 

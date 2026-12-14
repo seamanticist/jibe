@@ -1,6 +1,6 @@
 // The sandbox proxy's parsers, against bytes the GUEST chose.
 //
-// WHY THIS HARNESS EXISTS. Everything else in the sandbox reads inputs agentty
+// WHY THIS HARNESS EXISTS. Everything else in the sandbox reads inputs xibe
 // produced. These three functions read a byte stream written by whatever is
 // running inside the box, which on a bad day is the thing we are defending
 // against. They are the host side's only attacker-controlled parser, so
@@ -12,7 +12,7 @@
 // has to be monotone -- a prefix of a valid request must ask for more rather
 // than claim malformed, or a client that writes its request in two packets
 // gets a spurious refusal.
-#include "agentty/tool/util/sandbox_netproxy.hpp"
+#include "xibe/tool/util/sandbox_netproxy.hpp"
 
 #include <cstdint>
 #include <cstdio>
@@ -20,7 +20,7 @@
 #include <string>
 #include <string_view>
 
-namespace np = agentty::tools::util::sandbox::netproxy;
+namespace np = xibe::tools::util::sandbox::netproxy;
 
 #define CHECK(cond)                                                            \
     do {                                                                       \

@@ -8,8 +8,8 @@
 //   4. delegate to openai::run_stream_sync.
 // On a 401 (token revoked early) we invalidate + refresh once and retry.
 
-#include "agentty/provider/kimi/provider.hpp"
-#include "agentty/domain/bundled_catalog.hpp"
+#include "xibe/provider/kimi/provider.hpp"
+#include "xibe/domain/bundled_catalog.hpp"
 
 #include <chrono>
 #include <optional>
@@ -20,13 +20,13 @@
 
 #include <maya/runtime.hpp>
 
-#include "agentty/provider/kimi/kimi_oauth.hpp"
-#include "agentty/provider/openai/transport.hpp"
-#include "agentty/io/http.hpp"
-#include "agentty/util/dbglog.hpp"
-#include "agentty/util/gen_cache.hpp"
+#include "xibe/provider/kimi/kimi_oauth.hpp"
+#include "xibe/provider/openai/transport.hpp"
+#include "xibe/io/http.hpp"
+#include "xibe/util/dbglog.hpp"
+#include "xibe/util/gen_cache.hpp"
 
-namespace agentty::provider::kimi {
+namespace xibe::provider::kimi {
 
 namespace {
 // Kimi Code inference API (packages/oauth/src/managed-usage.ts, e22479a6):
@@ -51,7 +51,7 @@ std::optional<std::string> quota_error_message(Io io, const std::string& access_
         {"authorization", "Bearer " + access_token},
     };
     for (auto& h : device_headers()) r.headers.push_back({h.first, h.second});
-    if (const auto& ov = http::agentty_api_host_override(); ov.active()) {
+    if (const auto& ov = http::xibe_api_host_override(); ov.active()) {
         r.dial_host = ov.host; r.dial_port = ov.port;
     }
     http::Timeouts tos;
@@ -109,7 +109,7 @@ provider::StreamResult KimiProvider::stream(const maya::unlocked& cap,
     auto tok = fresh_token(cap);
     if (!tok) {
         sink(StreamError{"Kimi is not signed in (or the token could not be "
-                         "refreshed) — run `agentty login` and choose Kimi."});
+                         "refreshed) — run `xibe login` and choose Kimi."});
         return provider::StreamResult::failed("kimi: not authenticated");
     }
 
@@ -184,4 +184,4 @@ void invalidate_model_cache() {
     models_cache().clear();
 }
 
-} // namespace agentty::provider::kimi
+} // namespace xibe::provider::kimi

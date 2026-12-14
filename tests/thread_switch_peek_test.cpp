@@ -12,16 +12,16 @@
 #include <optional>
 #include <string>
 
-#include "agentty/runtime/app/deps.hpp"
-#include "agentty/runtime/app/update.hpp"
-#include "agentty/runtime/app/update/internal.hpp"
-#include "agentty/runtime/model.hpp"
-#include "agentty/runtime/msg.hpp"
-#include "agentty/runtime/panel/common.hpp"
+#include "xibe/runtime/app/deps.hpp"
+#include "xibe/runtime/app/update.hpp"
+#include "xibe/runtime/app/update/internal.hpp"
+#include "xibe/runtime/model.hpp"
+#include "xibe/runtime/msg.hpp"
+#include "xibe/runtime/panel/common.hpp"
 
-using namespace agentty;
-namespace pn = agentty::ui::panel;
-namespace detail = agentty::app::detail;
+using namespace xibe;
+namespace pn = xibe::ui::panel;
+namespace detail = xibe::app::detail;
 
 namespace {
 
@@ -126,7 +126,7 @@ TEST_CASE("thread switch: a log written since the peek is read fresh") {
     g_stamp = {100, 7};
     Model m = picker_on_big();
     m = fold(std::move(m), peek_landed());
-    g_stamp = {140, 9};               // another agentty appended to it
+    g_stamp = {140, 9};               // another xibe appended to it
     g_reads = 0;
     m = fold(std::move(m), Msg{msg::ThreadListMsg{ThreadListSelect{}}});
     CHECK(g_reads == 1);

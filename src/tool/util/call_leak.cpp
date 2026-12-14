@@ -1,11 +1,11 @@
-#include "agentty/tool/util/call_leak.hpp"
+#include "xibe/tool/util/call_leak.hpp"
 
-#include "agentty/util/logx.hpp"
+#include "xibe/util/logx.hpp"
 
 #include <array>
 #include <cctype>
 
-namespace agentty::tools::util {
+namespace xibe::tools::util {
 
 using nlohmann::json;
 
@@ -163,7 +163,7 @@ bool unwrap_call_wrapper(std::string_view tool_name, json& args) {
     auto params = parameters_of(*item);
     if (!params) return false;
     AGT_LOG(Tool, Info, "tool_args.wrapper_unwrapped", "tool={} args={}",
-            tool_name, ::agentty::logx::body(args.dump()));
+            tool_name, ::xibe::logx::body(args.dump()));
     args = std::move(*params);
     return true;
 }
@@ -175,7 +175,7 @@ std::optional<std::string> call_wrapper_leak(std::string_view tool_name, const j
     auto leak = detail_call_wrapper_leak(tool_name, args);
     if (leak)
         AGT_LOG(Tool, Warn, "tool_args.wrapper_leak", "tool={} args={}",
-                tool_name, ::agentty::logx::body(args.dump()));
+                tool_name, ::xibe::logx::body(args.dump()));
     return leak;
 }
 
@@ -246,4 +246,4 @@ std::string raw_call_wrapper_hint(std::string_view raw) {
            "(a recipient_name/parameters wrapper). " + std::string{kSendSeparately};
 }
 
-} // namespace agentty::tools::util
+} // namespace xibe::tools::util

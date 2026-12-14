@@ -4,9 +4,9 @@
 // Both walk m.d.current.messages because a ToolCallId is only locally
 // unique within a turn — we don't index them.
 
-#include "agentty/runtime/app/update/internal.hpp"
-#include "agentty/runtime/app/update.hpp"
-#include "agentty/io/clipboard.hpp"
+#include "xibe/runtime/app/update/internal.hpp"
+#include "xibe/runtime/app/update.hpp"
+#include "xibe/io/clipboard.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -17,30 +17,30 @@
 #include <maya/core/motion.hpp>   // anim::keep_animating — frame requests
 #include <nlohmann/json.hpp>
 
-#include "agentty/runtime/app/cmd_factory.hpp"
-#include "agentty/runtime/app/deps.hpp"
-#include "agentty/runtime/view/thread/turn/agent_timeline/tool_args.hpp"
-#include "agentty/runtime/view/host_escape.hpp"
-#include "agentty/runtime/view/thread/turn/agent_timeline/tool_helpers.hpp"
-#include "agentty/runtime/view/helpers.hpp"   // pretty_model_label
-#include "agentty/runtime/view/thread/turn/turn.hpp"   // turn_run_end
-#include "agentty/prefill/policy.hpp"   // effective_prefill: the reminder agrees with the prompt
-#include "agentty/store/store.hpp"
-#include "agentty/domain/question.hpp"   // the question tool's picker
-#include "agentty/domain/retrieved_context.hpp"
-#include "agentty/runtime/composer_attachment.hpp"   // a typed answer's chips
-#include "agentty/tool/hooks.hpp"   // PreToolDecision::Permission
-#include "agentty/tool/spec.hpp"
-#include "agentty/tool/util/utf8.hpp"
-#include "agentty/util/logx.hpp"
+#include "xibe/runtime/app/cmd_factory.hpp"
+#include "xibe/runtime/app/deps.hpp"
+#include "xibe/runtime/view/thread/turn/agent_timeline/tool_args.hpp"
+#include "xibe/runtime/view/host_escape.hpp"
+#include "xibe/runtime/view/thread/turn/agent_timeline/tool_helpers.hpp"
+#include "xibe/runtime/view/helpers.hpp"   // pretty_model_label
+#include "xibe/runtime/view/thread/turn/turn.hpp"   // turn_run_end
+#include "xibe/prefill/policy.hpp"   // effective_prefill: the reminder agrees with the prompt
+#include "xibe/store/store.hpp"
+#include "xibe/domain/question.hpp"   // the question tool's picker
+#include "xibe/domain/retrieved_context.hpp"
+#include "xibe/runtime/composer_attachment.hpp"   // a typed answer's chips
+#include "xibe/tool/hooks.hpp"   // PreToolDecision::Permission
+#include "xibe/tool/spec.hpp"
+#include "xibe/tool/util/utf8.hpp"
+#include "xibe/util/logx.hpp"
 
-#if AGENTTY_MCP
+#if XIBE_MCP
 #include <mcp/tools/util/shell_detour.hpp>
 #endif
 
-namespace pn = agentty::ui::panel;
+namespace pn = xibe::ui::panel;
 
-namespace agentty::app::detail {
+namespace xibe::app::detail {
 
 // After this many shell detours in a row the tip gets a plain reminder on
 // top. 3: one detour is noise, two can be a one-off, three is the habit.
@@ -92,7 +92,7 @@ Cmd answer_agent_ask(Model& m, AgentAnswer how) {
 
 // Private OSC number for host (editor) integration escapes — see
 // ui::host::file_event_osc. 5379 is unclaimed by mainstream terminals; the
-// "agentty;" payload tag lets a host match ours and ignore other OSCs.
+// "xibe;" payload tag lets a host match ours and ignore other OSCs.
 constexpr int kHostOsc = 5379;
 
 // Build the host follow-along OSC payload for a finished FILE tool, or nullopt
@@ -594,7 +594,7 @@ void apply_tool_output(Model& m, const ToolCallId& id,
             // §2.3.4). Counted with substitutable(), the same gate the tip
             // uses. Any other call resets the streak.
             bool detour = false;
-#if AGENTTY_MCP
+#if XIBE_MCP
             if (tc.name.value == "shell" && tc.args.is_object())
                 if (auto it = tc.args.find("command"); it != tc.args.end() && it->is_string())
                     detour = ::mcp::tools::util::analyze_detour(it->get<std::string>()).substitutable();
@@ -1096,7 +1096,7 @@ Cmd tool_update(Model& m, msg::ToolMsg tm) {
             const auto ids = std::move(m.d.git_undo_held);
             m.d.git_undo_held.clear();
             // What the model reads: the operation is prohibited and was undone.
-            std::string note = "\n\n[agentty] This command created files inside a git "
+            std::string note = "\n\n[xibe] This command created files inside a git "
                 "directory, which git would act on outside the sandbox. That is "
                 "prohibited: the user undid it.";
             for (const auto& p : u.removed) note += "\n  removed: " + p;
@@ -1114,4 +1114,4 @@ Cmd tool_update(Model& m, msg::ToolMsg tm) {
     }, tm);
 }
 
-} // namespace agentty::app::detail
+} // namespace xibe::app::detail

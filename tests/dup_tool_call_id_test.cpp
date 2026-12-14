@@ -39,23 +39,23 @@
 
 #include "agtest.hpp"
 
-#include "agentty/runtime/app/update/internal.hpp"
-#include "agentty/runtime/model.hpp"
+#include "xibe/runtime/app/update/internal.hpp"
+#include "xibe/runtime/model.hpp"
 
-using agentty::Message;
-using agentty::Model;
-using agentty::Role;
-using agentty::ToolCallId;
-using agentty::ToolName;
-using agentty::ToolUse;
-using agentty::StreamObservedToolResult;
-using agentty::StreamToolUseDelta;
-using agentty::StreamToolUseEnd;
-using agentty::StreamToolUseStart;
-using agentty::app::Step;
-using agentty::app::detail::stream_update;
-using agentty::app::detail::with_live_tool;
-namespace msg = agentty::msg;
+using xibe::Message;
+using xibe::Model;
+using xibe::Role;
+using xibe::ToolCallId;
+using xibe::ToolName;
+using xibe::ToolUse;
+using xibe::StreamObservedToolResult;
+using xibe::StreamToolUseDelta;
+using xibe::StreamToolUseEnd;
+using xibe::StreamToolUseStart;
+using xibe::app::Step;
+using xibe::app::detail::stream_update;
+using xibe::app::detail::with_live_tool;
+namespace msg = xibe::msg;
 
 
 static Message asst_placeholder() {
@@ -65,24 +65,24 @@ static Message asst_placeholder() {
 }
 
 static Step start(Model m, const std::string& id, const std::string& name) {
-    return ::agentty::app::detail::step(::agentty::app::detail::stream_update, std::move(m),
+    return ::xibe::app::detail::step(::xibe::app::detail::stream_update, std::move(m),
                          msg::StreamMsg{StreamToolUseStart{
                              ToolCallId{id}, ToolName{name}}});
 }
 
 static Step delta(Model m, const std::string& id, std::string js) {
-    return ::agentty::app::detail::step(::agentty::app::detail::stream_update, std::move(m),
+    return ::xibe::app::detail::step(::xibe::app::detail::stream_update, std::move(m),
                          msg::StreamMsg{StreamToolUseDelta{
                              ToolCallId{id}, std::move(js)}});
 }
 
 static Step end(Model m, const std::string& id) {
-    return ::agentty::app::detail::step(::agentty::app::detail::stream_update, std::move(m),
+    return ::xibe::app::detail::step(::xibe::app::detail::stream_update, std::move(m),
                          msg::StreamMsg{StreamToolUseEnd{ToolCallId{id}}});
 }
 
 static Step observed(Model m, const std::string& id, std::string out) {
-    return ::agentty::app::detail::step(::agentty::app::detail::stream_update, std::move(m),
+    return ::xibe::app::detail::step(::xibe::app::detail::stream_update, std::move(m),
                          msg::StreamMsg{StreamObservedToolResult{
                              ToolCallId{id}, /*failed=*/false,
                              std::move(out)}});
@@ -238,9 +238,9 @@ TEST_CASE("unique ids untouched") {
 // Turn 1 ran call_0 (seq 7), the user cancelled, turn 2 reuses call_0 and
 // runs it as seq 8. Turn 1's worker finally returns: it must be dropped.
 TEST_CASE("stale tool result is dropped by exec seq") {
-    using agentty::ToolExecOutput;
-    using agentty::ToolExecProgress;
-    using agentty::app::detail::tool_update;
+    using xibe::ToolExecOutput;
+    using xibe::ToolExecProgress;
+    using xibe::app::detail::tool_update;
     auto now = std::chrono::steady_clock::now();
 
     Model m;
@@ -252,7 +252,7 @@ TEST_CASE("stale tool result is dropped by exec seq") {
         ToolUse::Running{now, {}, {}, now, /*exec_seq=*/8}));
 
     ToolExecProgress p{ToolCallId{"call_0"}, "old progress", 7};
-    auto s = ::agentty::app::detail::step(::agentty::app::detail::tool_update, std::move(m), msg::ToolMsg{std::move(p)});
+    auto s = ::xibe::app::detail::step(::xibe::app::detail::tool_update, std::move(m), msg::ToolMsg{std::move(p)});
     m = std::move(s.first);
     auto* r = std::get_if<ToolUse::Running>(
         &m.d.current.messages[1].tool_calls[0].status);
@@ -260,7 +260,7 @@ TEST_CASE("stale tool result is dropped by exec seq") {
 
     ToolExecOutput o{ToolCallId{"call_0"}, std::string{"old output"}};
     o.exec_seq = 7;
-    s = ::agentty::app::detail::step(::agentty::app::detail::tool_update, std::move(m), msg::ToolMsg{std::move(o)});
+    s = ::xibe::app::detail::step(::xibe::app::detail::tool_update, std::move(m), msg::ToolMsg{std::move(o)});
     m = std::move(s.first);
     check(std::holds_alternative<ToolUse::Running>(
               m.d.current.messages[1].tool_calls[0].status),
@@ -270,7 +270,7 @@ TEST_CASE("stale tool result is dropped by exec seq") {
 
     ToolExecOutput fresh{ToolCallId{"call_0"}, std::string{"new output"}};
     fresh.exec_seq = 8;
-    s = ::agentty::app::detail::step(::agentty::app::detail::tool_update, std::move(m), msg::ToolMsg{std::move(fresh)});
+    s = ::xibe::app::detail::step(::xibe::app::detail::tool_update, std::move(m), msg::ToolMsg{std::move(fresh)});
     m = std::move(s.first);
     check(m.d.current.messages[1].tool_calls[0].output() == "new output",
           "T6: the matching result lands");

@@ -9,10 +9,10 @@
 // server on an in-memory channel sends notifications/message, and the log
 // callback stalls while the test destroys the Connection.
 //
-// Run under: -DAGENTTY_SANITIZE_ALL=thread (fine without too).
+// Run under: -DXIBE_SANITIZE_ALL=thread (fine without too).
 
-#include "agentty/mcp/connection.hpp"
-#include "agentty/rpc/peer.hpp"
+#include "xibe/mcp/connection.hpp"
+#include "xibe/rpc/peer.hpp"
 #include "agtest_cap.hpp"
 
 #include <mcp/methods.hpp>
@@ -38,8 +38,8 @@ std::atomic<bool> g_in_callback{false};
 std::atomic<bool> g_dropping{false};
 
 // The fake server: answers server/discover and tools/list, nothing else.
-agentty::rpc::Dispatch server_dispatch() {
-    agentty::rpc::Dispatch d;
+xibe::rpc::Dispatch server_dispatch() {
+    xibe::rpc::Dispatch d;
     d.on_call = [](const maya::unlocked&, const jsonrpc::Call& c) -> jsonrpc::Maybe<std::string> {
         if (c.method == m::method::Discover) {
             m::DiscoverResult r;
@@ -57,11 +57,11 @@ agentty::rpc::Dispatch server_dispatch() {
 // One round: connect, have the server log, drop the Connection while the
 // reader is still inside on_log. Before the fix this aborted.
 bool drop_during_callback(int round) {
-    auto [client_end, server_end] = agentty::rpc::channel_pair();
-    agentty::rpc::Peer server(std::move(server_end), server_dispatch(), "fake-server");
+    auto [client_end, server_end] = xibe::rpc::channel_pair();
+    xibe::rpc::Peer server(std::move(server_end), server_dispatch(), "fake-server");
     server.start();
 
-    agentty::mcp::ConnectionConfig cfg;
+    xibe::mcp::ConnectionConfig cfg;
     cfg.name = "fake";
     cfg.handshake_timeout = 5s;
     cfg.on_log = [](const m::LoggingMessageParams&) {
@@ -71,14 +71,14 @@ bool drop_during_callback(int round) {
         while (!g_dropping) std::this_thread::sleep_for(1ms);
         std::this_thread::sleep_for(50ms);
     };
-    agentty::mcp::Link link;
+    xibe::mcp::Link link;
     link.open = [ch = std::move(client_end)]() {
-        return agentty::mcp::Link::Opened{ch, nullptr};
+        return xibe::mcp::Link::Opened{ch, nullptr};
     };
 
     g_in_callback = false;
     g_dropping = false;
-    auto conn = std::make_unique<agentty::mcp::Connection>(std::move(cfg), std::move(link));
+    auto conn = std::make_unique<xibe::mcp::Connection>(std::move(cfg), std::move(link));
 
     server.notify_raw(agtest::cap(), "notifications/message",
                       jsonrpc::Json{{"level", "info"}, {"data", "round " + std::to_string(round)}});
@@ -99,7 +99,7 @@ std::atomic<bool> g_release{false};
 std::atomic<bool> g_in_call{false};
 
 void queued_call_cancels() {
-    auto [client_end, server_end] = agentty::rpc::channel_pair();
+    auto [client_end, server_end] = xibe::rpc::channel_pair();
     auto d = server_dispatch();
     auto base = d.on_call;
     d.on_call = [base](const maya::unlocked& cap, const jsonrpc::Call& c) -> jsonrpc::Maybe<std::string> {
@@ -111,19 +111,19 @@ void queued_call_cancels() {
         }
         return base(cap, c);
     };
-    agentty::rpc::Peer server(std::move(server_end), std::move(d), "fake-server");
+    xibe::rpc::Peer server(std::move(server_end), std::move(d), "fake-server");
     server.start();
 
-    agentty::mcp::ConnectionConfig cfg;
+    xibe::mcp::ConnectionConfig cfg;
     cfg.name = "fake";
     cfg.handshake_timeout = 5s;
-    agentty::mcp::Link link;
+    xibe::mcp::Link link;
     link.open = [ch = std::move(client_end)]() {
-        return agentty::mcp::Link::Opened{ch, nullptr};
+        return xibe::mcp::Link::Opened{ch, nullptr};
     };
     g_release = false;
     g_in_call = false;
-    auto conn = std::make_unique<agentty::mcp::Connection>(std::move(cfg), std::move(link));
+    auto conn = std::make_unique<xibe::mcp::Connection>(std::move(cfg), std::move(link));
 
     std::thread first([&] {
         m::cap::Request req; req.tool = "slow";

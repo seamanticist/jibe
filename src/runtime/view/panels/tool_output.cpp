@@ -7,21 +7,21 @@
 
 #include <maya/anim/text_reveal.hpp>   // the transcript's typewriter
 #include <maya/core/animation.hpp>   // RateCursor
-#include <maya/widget/agentty/spinner.hpp>      // the transcript's spinner frames
+#include <maya/widget/xibe/spinner.hpp>      // the transcript's spinner frames
 #include <maya/core/anim_clock.hpp>
 #include <maya/core/motion.hpp>      // keep_animating
 #include <maya/text/unicode_width.hpp>   // char_width
-#include <maya/widget/agentty/tool_body_preview.hpp>
-#include <maya/widget/agentty/tool_viewer.hpp>
+#include <maya/widget/xibe/tool_body_preview.hpp>
+#include <maya/widget/xibe/tool_viewer.hpp>
 
 #include <cmath>    // lround: tok/s
 #include <format>
 
-#include "agentty/runtime/panel/tool_output.hpp"
-#include "agentty/runtime/view/look.hpp"
-#include <maya/widget/agentty/rows.hpp>
+#include "xibe/runtime/panel/tool_output.hpp"
+#include "xibe/runtime/view/look.hpp"
+#include <maya/widget/xibe/rows.hpp>
 
-namespace agentty::ui {
+namespace xibe::ui {
 
 namespace {
 
@@ -819,7 +819,7 @@ Element tool_output_panel(const Model& m) {
     // thinking bodies.
     const bool running = e.is_live || e.streaming;
     const bool reveal_on = m.env.reveal && m.env.reveal_typewriter
-                           && agentty::ui_prefs::animations_on()
+                           && xibe::ui_prefs::animations_on()
                            && !cache.row_cp_begin.empty() && o->query.empty();
     std::size_t typed = cache.total_cp;
     if (reveal_on) typed = advance_reveal(e, cache.total_cp, running);
@@ -827,7 +827,7 @@ Element tool_output_panel(const Model& m) {
     if (revealing) maya::anim::keep_animating();
     vc.reveal = {revealing, typed, cache.reveal_row0, &cache.row_cp_begin, &cache.row_cp_len,
                  overlay_reveal().cursor.effective_rate(),
-                 agentty::ui_prefs::reveal_decoration_on() && m.env.reveal_decorate};
+                 xibe::ui_prefs::reveal_decoration_on() && m.env.reveal_decorate};
 
     vc.query       = o->query;
     vc.typing      = o->typing;
@@ -885,4 +885,4 @@ Element tool_output_panel(const Model& m) {
     return maya::ToolViewer{std::move(vc)}.build();
 }
 
-} // namespace agentty::ui
+} // namespace xibe::ui

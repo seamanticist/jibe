@@ -1,4 +1,4 @@
-# Protocol libraries: no runtime, one copy, agentty drives
+# Protocol libraries: no runtime, one copy, xibe drives
 
 This is a rule, not a description. It governs jsonrpc-cpp, mcp-cpp, acp-cpp,
 rag-cpp and claybin. Where the code disagrees, the code is
@@ -8,7 +8,7 @@ with a reason.
 
 It extends [LAYERING.md](LAYERING.md) rule 5 ("the other submodules own no
 runtime") from "they borrow a runtime the host installs" to "they contain no
-runtime at all". The libraries are passive. agentty is the program.
+runtime at all". The libraries are passive. xibe is the program.
 
 ## Contents
 
@@ -17,7 +17,7 @@ runtime at all". The libraries are passive. agentty is the program.
 3. [What a library may contain](#3-what-a-library-may-contain)
 4. [How each need is met without a runtime](#4-how-each-need-is-met-without-a-runtime)
 5. [One copy: the shared JSON-RPC core](#5-one-copy-the-shared-json-rpc-core)
-6. [What agentty provides](#6-what-agentty-provides)
+6. [What xibe provides](#6-what-xibe-provides)
 7. [How it is enforced](#7-how-it-is-enforced)
 8. [Migration plan and order](#8-migration-plan-and-order)
 9. [Decision checklist for any change](#9-decision-checklist-for-any-change)
@@ -28,10 +28,10 @@ runtime at all". The libraries are passive. agentty is the program.
 ## 1. The model
 
 ```
-agentty     the PROGRAM. Owns every thread, timer, lock, process and the
+xibe     the PROGRAM. Owns every thread, timer, lock, process and the
    │        decision of what runs when. Drives the libraries.
    ▼
- maya       agentty's only face onto the runtime (maya::guarded, pool,
+ maya       xibe's only face onto the runtime (maya::guarded, pool,
    │        scope, delay_for, stop_group, published, platform::process ...)
    ▼
  jaal       the runtime itself.
@@ -39,7 +39,7 @@ agentty     the PROGRAM. Owns every thread, timer, lock, process and the
  mcp-cpp ─┐
  acp-cpp ─┼─ PASSIVE LIBRARIES. Pure code. Called; never call out to a
  rag-cpp ─┘  thread, a clock, a lock or a process of their own.
- claybin     (already passive: it builds sandbox plans, agentty spawns them)
+ claybin     (already passive: it builds sandbox plans, xibe spawns them)
 ```
 
 A library is a set of **values and functions**. Calling it does work on the
@@ -50,12 +50,12 @@ caller's thread and returns. It never:
 - shares mutable state between calls that two threads could reach,
 - decides which thread anything runs on.
 
-Everything that needs any of those lives in agentty, built on maya → jaal.
-The library exposes the **state machine**; agentty supplies the **motion**.
+Everything that needs any of those lives in xibe, built on maya → jaal.
+The library exposes the **state machine**; xibe supplies the **motion**.
 
 The test that keeps this honest: *if every function in the library were
 called from one thread, in some order, would the library behave correctly?*
-It must. Concurrency is something agentty adds around it, never something
+It must. Concurrency is something xibe adds around it, never something
 the library assumes or provides.
 
 ## 2. The rules
@@ -80,7 +80,7 @@ an argument, not a global.
 
 **R3. No shared mutable state.** No `static` (or global, or function-local
 static) that changes after initialisation. A library object is owned by one
-caller at a time. If two threads need it, agentty puts it inside a
+caller at a time. If two threads need it, xibe puts it inside a
 `maya::guarded`, a `maya::published`, or behind one owning worker; the
 library does not know.
 
@@ -93,16 +93,16 @@ expired" is a pure function of the two. The caller owns the clock.
 
 **R5. No processes or blocking I/O.** A library never spawns a child, opens
 a pipe, or blocks reading one. It parses bytes it is given and produces bytes
-to send. Spawning, reading and writing are agentty's (maya's
+to send. Spawning, reading and writing are xibe's (maya's
 `platform::process` and the poll reactor). The protocol libraries (jsonrpc-cpp,
 mcp-cpp, acp-cpp) do no file IO at all: mcp-cpp's tools reach the disk only
 through the `FileSystem` the host passes in (`HostServices::files`), and it
-ships no disk implementation; agentty's is `tools::util::DiskFiles`. The storage
+ships no disk implementation; xibe's is `tools::util::DiskFiles`. The storage
 library is the exception: rag-cpp may read and write the files its caller
 names (a document, its own index and WAL), synchronously, on the caller's
 thread, because that is its whole job. claybin is the one
 exception to spawning: building and starting a jailed child is what it is
-for, and agentty calls it from its own process code.
+for, and xibe calls it from its own process code.
 
 **R6. Deterministic and re-entrant.** Same inputs, same outputs. No hidden
 caches that change behaviour (a pure memo keyed on inputs is allowed if it is
@@ -117,12 +117,12 @@ the shared core (§5). mcp-cpp and acp-cpp depend on it; neither keeps a
 private copy.
 
 **R8. The public API may break; the rules may not.** These libraries are
-agentty's. When a rule and an existing API disagree, the API changes. We do
+xibe's. When a rule and an existing API disagree, the API changes. We do
 not keep a deprecated threaded path "for compatibility".
 
-**R9. agentty is the only integrator.** Every place a library's work meets a
-thread, a timer, a lock or a process is in agentty, in one module per
-library, on maya names only. No agentty code outside those modules calls a
+**R9. xibe is the only integrator.** Every place a library's work meets a
+thread, a timer, a lock or a process is in xibe, in one module per
+library, on maya names only. No xibe code outside those modules calls a
 library's async-shaped API directly.
 
 ## 3. What a library may contain
@@ -153,7 +153,7 @@ and the shape that replaces it.
 - **Rule shape:** the library has no transport that reads. The engine takes
   `step(engine, Received{line})`, with `jsonrpc::LineSplitter` (a value
   type) for unframed streams. It is called by whoever has the bytes.
-- **agentty:** `rpc::Peer`'s reader task reads the channel (a child's
+- **xibe:** `rpc::Peer`'s reader task reads the channel (a child's
   stdio, our own fds, an HTTP transport presented as a pipe) and steps the
   engine under its owner (§4.4).
 
@@ -165,7 +165,7 @@ and the shape that replaces it.
   output **returns it**: `Outcome { std::vector<std::string> out; ... }` (or
   appends into a caller-provided sink, synchronously). Ordering is the call
   order; there is nothing to lock.
-- **agentty:** `rpc::Peer` queues frames in an ordered outbox; its writer
+- **xibe:** `rpc::Peer` queues frames in an ordered outbox; its writer
   task drains it, so no lock is held across a write.
 
 ### 4.3 Request/response matching and timeouts
@@ -181,7 +181,7 @@ and the shape that replaces it.
   - `step(engine, Tick{now})` fails every entry past its deadline.
     `next_deadline()` says when the next Tick is worth sending.
   - No futures. No promises. A completion is a value handed back.
-- **agentty:** `rpc::Peer` parks each completion by id, and the caller
+- **xibe:** `rpc::Peer` parks each completion by id, and the caller
   waits for its own (`guarded::wait_with`). Its ticker sleeps to
   `next_deadline()` on `maya::delay_for` and steps `Tick{now}`.
 
@@ -191,7 +191,7 @@ and the shape that replaces it.
   could call them. *(gone)*
 - **Rule shape:** an engine is **single-owner**. Its methods are not
   thread-safe and say so. No member is atomic or locked.
-- **agentty:** each connection's engine lives in one `maya::guarded` inside
+- **xibe:** each connection's engine lives in one `maya::guarded` inside
   its `rpc::Peer`; every step happens under it, and effects are performed
   outside it.
 
@@ -209,7 +209,7 @@ and the shape that replaces it.
   A typed **dispatch table** (`Router<Ctx>`) is a pure helper:
   `router.handle(ctx, call) -> Maybe<frame>` runs synchronously on the
   caller's thread, Nothing for a deferred method.
-- **agentty:** decides which requests run inline and which go to a worker
+- **xibe:** decides which requests run inline and which go to a worker
   (`Peer::Deferred<M>` answers once, later), and owns every cancellation
   token: `CallOptions::cancel` is a real `std::stop_token`, wired to a
   `stop_callback`, never polled.
@@ -233,8 +233,8 @@ and the shape that replaces it.
   its own pre-sized slot (no shared mutable state, so no lock). Index
   structures are built, then frozen; queries on a frozen index are `const`
   and read-only, which is what makes concurrent queries safe without a lock.
-- **agentty:** passes a splitter built on `maya::scope`. Mutating an index
-  that others query is agentty's job: build a new one and swap it with
+- **xibe:** passes a splitter built on `maya::scope`. Mutating an index
+  that others query is xibe's job: build a new one and swap it with
   `maya::published`.
 
 ### 4.7 Caches and registries inside a library
@@ -244,23 +244,23 @@ and the shape that replaces it.
 - **Rule shape:** a cache is an **object the caller owns** (`Cache c;
   c.get(key)`), not a static. A registry is a value built once and passed in
   (`Registry r = Registry::builtin(); engine.use(r);`), or an immutable table.
-- **agentty:** owns the instance; shares it across threads in a
+- **xibe:** owns the instance; shares it across threads in a
   `maya::guarded`/`maya::published` if it needs to.
 
 ### 4.8 Processes (mcp-cpp `tools/process.cpp`, stdio servers)
 
 - **Was:** mcp-cpp spawned server processes and ran shell tools itself, with
-  reader threads and output mutexes. Server processes are now agentty's
+  reader threads and output mutexes. Server processes are now xibe's
   (`mcp::stdio_link`); `ChildProcess` remains in mcp-cpp as the portable
-  spawn primitive agentty calls.
+  spawn primitive xibe calls.
 - **Rule shape:** a library describes the process (`ProcessSpec {argv, env,
   cwd, stdin}`) and parses its output (`parse_tool_output(bytes) ->
   Result`). It never starts one. Where a builtin tool's whole job is
   "run a command", the tool's `execute` takes a `HostServices` with an
-  `exec(ProcessSpec, limits) -> ExecResult` that agentty implements (this
+  `exec(ProcessSpec, limits) -> ExecResult` that xibe implements (this
   already exists for the shell tool: `HostServices::exec`; it becomes the
   only way).
-- **agentty:** implements `exec` on `maya::platform::process` with its idle
+- **xibe:** implements `exec` on `maya::platform::process` with its idle
   and wall clocks (src/tool/util/exec.cpp).
 
 ### 4.9 Coroutines
@@ -272,7 +272,7 @@ and the shape that replaces it.
   they never resume themselves on a thread the library chose. An awaitable
   stores the handle; the **caller** resumes it when the completion arrives
   (from `Outcome.completed`). No job per await.
-- **agentty:** resumes handles from the engine owner when completions land.
+- **xibe:** resumes handles from the engine owner when completions land.
 
 ## 5. One copy: the shared JSON-RPC core
 
@@ -334,38 +334,38 @@ Rules for the core:
 - Dialect libraries re-export its names into their own namespace (`mcp::`,
   `acp::`) with `using` where the vocabulary is shared, so callers don't care
   where a type lives.
-- It obeys every rule in §2, and depends on nothing above it: not agentty,
+- It obeys every rule in §2, and depends on nothing above it: not xibe,
   maya, jaal, mcp-cpp or acp-cpp.
 - **No jaal.** jaal is a runtime and needs C++26; the core is a pure state
   machine and needs neither. The Elm shape is in the types, not borrowed.
-- It lives in its own repo, `1ay1/jsonrpc-cpp`, as an agentty submodule.
-  agentty adds it before mcp-cpp and acp-cpp; built alone, it fetches
+- It lives in its own repo, `1ay1/jsonrpc-cpp`, as an xibe submodule.
+  xibe adds it before mcp-cpp and acp-cpp; built alone, it fetches
   nlohmann_json and runs its own tests (without `-pthread`).
 - **One standard: C++23** for jsonrpc-cpp, mcp-cpp, acp-cpp and rag-cpp
   (`std::expected`). acp-cpp moves up from C++20 when it adopts the core.
 
-## 6. What agentty provides
+## 6. What xibe provides
 
 All of it on maya names, in one module per library. Nothing here is a
 library's concern.
 
-| need | agentty module | built on |
+| need | xibe module | built on |
 |---|---|---|
 | spawn an MCP/ACP peer, own its stdio | `src/mcp/connection.cpp`, `src/acp/connection.cpp` | `maya::platform::process`, poll reactor |
 | read frames, feed the engine | same | one reader task per peer (`maya::pool` isolated job) posting lines to the owner |
 | own the engine, serialise calls | same | `maya::guarded<Engine>` or a single-owner worker |
 | request continuations, timeouts | same | `maya::delay_for` to `next_deadline()`, then `expire(now)` |
-| HTTP/SSE MCP transport | `src/mcp/http_server.cpp` | agentty's http client, `util::WorkerGroup` |
+| HTTP/SSE MCP transport | `src/mcp/http_server.cpp` | xibe's http client, `util::WorkerGroup` |
 | ACP agent serving (Zed etc.) | `src/acp/server.cpp` | stdio reader task + `maya::guarded<Sessions>` |
 | builtin tools that run commands | `src/tool/util/exec.cpp` (`HostServices::exec`) | `maya::platform::process` |
 | rag index build / batch embed | `src/rag/adapter.cpp` | `Splitter` on `maya::scope`; index swap via `maya::published` |
-| caches/registries the libraries used to keep | the owning agentty module | `maya::guarded` / `maya::published` |
+| caches/registries the libraries used to keep | the owning xibe module | `maya::guarded` / `maya::published` |
 
 There is no runtime to install: `protocol_runtime.cpp` is gone.
 
 ## 7. How it is enforced
 
-Lints in agentty's `static` ctest label, so one `ctest -L static` proves it.
+Lints in xibe's `static` ctest label, so one `ctest -L static` proves it.
 All three live in `tests/lint/protocol_libraries.py`, strip comments and
 string literals first, and have **no allowlist**:
 
@@ -386,10 +386,10 @@ string literals first, and have **no allowlist**:
   core exports (`Engine`, `Codec`, `RpcError`, `RequestId`, `Newtype` ...)
   or shares a 12-line run of code with another of the three.
 - **`jsonrpc_leaf`** — jsonrpc-cpp includes only listed standard headers,
-  nlohmann and itself. In agentty only the rpc/mcp/acp modules of §6
+  nlohmann and itself. In xibe only the rpc/mcp/acp modules of §6
   include `<jsonrpc/...>`.
-- **`layering` / `layering_maya` / `layering_jaal`** — unchanged: agentty
-  never names jaal; maya never names agentty; jaal never names either.
+- **`layering` / `layering_maya` / `layering_jaal`** — unchanged: xibe
+  never names jaal; maya never names xibe; jaal never names either.
 - jsonrpc-cpp's and acp-cpp's unit tests build **single-threaded**: no
   `-pthread`, no `Threads::Threads`, so a library that needs a thread fails
   to link. mcp-cpp's and rag-cpp's tests do link threads, but only to play
@@ -400,8 +400,8 @@ A lint is only added together with the change that makes it pass.
 
 ## 8. Migration plan and order
 
-Each step leaves the tree compiling, agentty's binary working end to end,
-and the `static` label green. Each library gets its own commits; agentty
+Each step leaves the tree compiling, xibe's binary working end to end,
+and the `static` label green. Each library gets its own commits; xibe
 bumps the submodule pointer after each.
 
 1. **jsonrpc-cpp core.** *(done)* The shared headers extracted from
@@ -411,18 +411,18 @@ bumps the submodule pointer after each.
    `expire(now)`, malformed frames, notifications, responses to unknown ids.
 2. **acp-cpp on the core.** *(done)* Its runtime, rpc engine, stdio
    transport, coroutines and connection classes are gone; every method is a
-   type in `protocol.hpp`. agentty drives both sides through `rpc::Peer`
+   type in `protocol.hpp`. xibe drives both sides through `rpc::Peer`
    (`src/rpc/peer.cpp`): a reader, a writer and a deadline task on maya,
    the engine under one `maya::guarded`. Verified with
    `external_acp_backend_test` (in-memory, real subprocess, wedged agent)
-   and an `agentty acp` stdio drive.
+   and an `xibe acp` stdio drive.
 3. **mcp-cpp on the core.**
    - *(done)* The protocol: algebra and codecs from jsonrpc-cpp; every method
      a type in `protocol.hpp`; `Server` and `ClientHandlers` as answer
      tables; MRTR as `mrtr_retry()`; the scheduler takes a `Splitter`. The
      rpc engine, transports, coroutines, Runtime hook, `Client`,
      `ClientProvider`, `StdioServerProvider` and `Guarded` are deleted.
-     agentty's `mcp::Connection` (`src/mcp/connection.cpp`) is the client:
+     xibe's `mcp::Connection` (`src/mcp/connection.cpp`) is the client:
      an `rpc::Peer` over a `Link` (stdio child or HTTP), cached lists, tool
      calls with MRTR and event-driven cancel. `mcp-serve` runs `Server` on a
      peer. Verified: mcp-cpp's 62 cases, `mcp_bridge_test`, `mcp_http_test`,
@@ -434,12 +434,12 @@ bumps the submodule pointer after each.
      strides into their own slots, with no cursor, counter or mutex.
    - *(done)* The tools keep no state: `ToolState` (workspace, read roots,
      read cache, file snapshots, process sessions, repo graphs) is
-     agentty's, shared through `StateAccess` (`GuardedToolState` in
+     xibe's, shared through `StateAccess` (`GuardedToolState` in
      `mcp_tools_bridge.cpp`, one `maya::guarded`); per-call reader and
      cancel ride on `cap::Request`; scans split on `Call::split`. No clocks
      (`process_poll` waits on the host's Session; uptime/elapsed come from
      the host). mcp-cpp's sandbox module, progress/cancel thread_locals and
-     `ChildProcess` are gone — the last moved to `agentty/util/
+     `ChildProcess` are gone — the last moved to `xibe/util/
      child_process.hpp`.
      Verified: mcp-cpp 62 cases + process_tools/shell_bound,
      `toolset_e2e_test`, `mcp_bridge_test`, `mcp_http_test`,
@@ -449,11 +449,11 @@ bumps the submodule pointer after each.
    and bm25 build then freeze; caches, `Extractors` and `Registries` are
    values the caller owns. Network and process backends use the host's
    `HostIo` (no HTTP client or spawner in rag-cpp), so `builtin()` resolves
-   them by name and reports unavailable. agentty's side is
-   `agentty/rag/rag_host.hpp`. Verified: rag-cpp 192 cases + C API smoke,
+   them by name and reports unavailable. xibe's side is
+   `xibe/rag/rag_host.hpp`. Verified: rag-cpp 192 cases + C API smoke,
    `rag adapter`, `rag shutdown interrupts warm promptly`,
    `search_docs`/`search_code` through `mcp-serve`.
-5. **agentty cleanup.** *(done)* `protocol_runtime.cpp` and the
+5. **xibe cleanup.** *(done)* `protocol_runtime.cpp` and the
    per-library allowlists are deleted, and the three lints of §7 are on.
    Getting them green took: rag-cpp's GPU as a caller-owned `gpu::Device`
    (no static context, no `RAGCPP_GPU_BACKEND`); rag's retry without a
@@ -477,7 +477,7 @@ bumps the submodule pointer after each.
 ## 9. Decision checklist for any change
 
 Before writing library code, answer these. Any "yes" means the code belongs
-in agentty, not the library:
+in xibe, not the library:
 
 - Does it need to run while the caller is doing something else?
 - Does it wait — for time, a reply, a pipe, a lock?
@@ -487,7 +487,7 @@ in agentty, not the library:
   owns?
 - Does the same code already exist in another library?
 
-And for agentty code that drives a library:
+And for xibe code that drives a library:
 
 - Is it in that library's one integration module (§6)?
 - Does it use only maya names for every thread, wait, lock and process?
@@ -500,7 +500,7 @@ And for agentty code that drives a library:
 - **Engine** — a JSON-RPC connection's state machine: pending requests,
   ids, deadlines. Fed bytes, returns frames and completions.
 - **Owner** — the single place (a guarded value or one worker) allowed to
-  call an engine. agentty decides it.
+  call an engine. xibe decides it.
 - **Outcome** — what a library call returns instead of doing I/O: frames to
   write, completions, inbound requests, cancellations.
 - **Splitter** — a caller-supplied function that runs `fn(i)` over `[0, n)`,

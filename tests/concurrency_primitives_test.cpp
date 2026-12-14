@@ -21,7 +21,7 @@
 #include <cstdlib>
 
 
-#include "agentty/util/background.hpp"
+#include "xibe/util/background.hpp"
 
 namespace {
 
@@ -53,7 +53,7 @@ void test_background_work_is_owned() {
 
     // (a) throwing bodies must be isolated, every one of them.
     for (int i = 0; i < 8; ++i) {
-        agentty::util::run_isolated_detached("test.throwing_worker",
+        xibe::util::run_isolated_detached("test.throwing_worker",
             [](std::stop_token, counters_t c) {
                 c->ran.fetch_add(1);
                 throw std::logic_error("boom — must not reach std::terminate");
@@ -61,7 +61,7 @@ void test_background_work_is_owned() {
     }
 
     // (c) a body must actually be stopped through its token.
-    agentty::util::run_isolated_detached("test.cancellable_worker",
+    xibe::util::run_isolated_detached("test.cancellable_worker",
         [](std::stop_token st, counters_t c) {
             while (!st.stop_requested())
                 std::this_thread::sleep_for(std::chrono::microseconds(500));
@@ -70,7 +70,7 @@ void test_background_work_is_owned() {
 
     // (b) shutdown REQUESTS STOP and WAITS. Returns how many were still
     // stuck at the grace deadline.
-    const std::size_t stuck = agentty::util::background_pool().shutdown(agtest::cap());
+    const std::size_t stuck = xibe::util::background_pool().shutdown(agtest::cap());
 
     CHECK(c->ran.load() == 8,
           "every throwing body ran and was waited for (not detached)");

@@ -1,6 +1,6 @@
 ---
 title: Permission Profiles
-description: Ask, Write, and Minimal — how agentty gates writes, shell, and network.
+description: Ask, Write, and Minimal — how xibe gates writes, shell, and network.
 nav_section: User Manual
 nav_order: 30
 slug: profiles

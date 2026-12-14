@@ -12,17 +12,17 @@
 
 #include <nlohmann/json.hpp>
 
-#include "agentty/provider/openai/transport.hpp"
-#include "agentty/runtime/app/update/internal.hpp"
-#include "agentty/runtime/model.hpp"
-#include "agentty/runtime/msg.hpp"
+#include "xibe/provider/openai/transport.hpp"
+#include "xibe/runtime/app/update/internal.hpp"
+#include "xibe/runtime/model.hpp"
+#include "xibe/runtime/msg.hpp"
 
 #include <string>
 #include <variant>
 
 using json = nlohmann::json;
-using namespace agentty;
-namespace oa = agentty::provider::openai;
+using namespace xibe;
+namespace oa = xibe::provider::openai;
 
 namespace {
 

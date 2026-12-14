@@ -1,4 +1,4 @@
-// agentty::provider::responses — the OpenAI Responses-API dialect codec.
+// xibe::provider::responses — the OpenAI Responses-API dialect codec.
 //
 // This file was EXTRACTED from src/provider/chatgpt/responses.cpp (see the
 // git history through the rename): the conversation encoder, the tools
@@ -6,9 +6,9 @@
 // while only the HTTP envelope differed per backend. It is now shared by
 // every host that speaks this dialect — ChatGPT/Codex and GitHub Copilot —
 // with per-host differences supplied through a `responses::Site` descriptor.
-// See include/agentty/provider/responses/responses.hpp for the contract and
+// See include/xibe/provider/responses/responses.hpp for the contract and
 // the measured table of what actually varies between hosts.
-#include "agentty/provider/responses/responses.hpp"
+#include "xibe/provider/responses/responses.hpp"
 
 #include <maya/runtime.hpp>
 #include <array>
@@ -29,20 +29,20 @@
 
 #include <format>
 
-#include "agentty/provider/stream_epilogue.hpp"
-#include "agentty/provider/stream_scaffold.hpp"
-#include "agentty/provider/error_class.hpp"
-#include "agentty/provider/usage.hpp"
-#include "agentty/provider/msg_shared.hpp"
-#include "agentty/provider/wire.hpp"
-#include "agentty/provider/debug.hpp"
-#include "agentty/provider/wire/streamed.hpp"
-#include "agentty/provider/wire_supersede.hpp"
-#include "agentty/runtime/composer_attachment.hpp"
-#include "agentty/util/base64.hpp"
-#include "agentty/util/dbglog.hpp"
+#include "xibe/provider/stream_epilogue.hpp"
+#include "xibe/provider/stream_scaffold.hpp"
+#include "xibe/provider/error_class.hpp"
+#include "xibe/provider/usage.hpp"
+#include "xibe/provider/msg_shared.hpp"
+#include "xibe/provider/wire.hpp"
+#include "xibe/provider/debug.hpp"
+#include "xibe/provider/wire/streamed.hpp"
+#include "xibe/provider/wire_supersede.hpp"
+#include "xibe/runtime/composer_attachment.hpp"
+#include "xibe/util/base64.hpp"
+#include "xibe/util/dbglog.hpp"
 
-namespace agentty::provider::responses {
+namespace xibe::provider::responses {
 namespace {
 using json = nlohmann::json;
 
@@ -70,7 +70,7 @@ std::string scrub_utf8(std::string_view in) {
 
 } // namespace  (host-neutral helpers above are TU-local)
 
-// ── agentty conversation → Responses `input[]` array ───────────────────────
+// ── xibe conversation → Responses `input[]` array ───────────────────────
 //
 // Rebuilds the whole turn history each call (the Codex backend runs
 // store:false, so state is client-side). Every assistant tool_call becomes a
@@ -277,7 +277,7 @@ json build_body(const provider::Request& req, std::string_view site) {
         body["reasoning"] = json{{"effort", req.effort}, {"summary", "auto"}};
     else if (req.no_reasoning
              && req.reasoning_off
-                    == static_cast<std::uint8_t>(::agentty::ReasoningOff::EffortNone))
+                    == static_cast<std::uint8_t>(::xibe::ReasoningOff::EffortNone))
         // gpt-5.1+ reason by default; leaving the field out is "medium".
         body["reasoning"] = json{{"effort", "none"}};
     // Output cap. Chat sends `max_tokens`, Anthropic sends `max_tokens`,
@@ -435,7 +435,7 @@ struct StreamCtx {
 // not: it was refreshed from `*open_tool_items.begin()` on an unordered_set,
 // so "latest" was whichever item the hash happened to yield. Same rule as
 // the chat decoder's wire::ToolCallTracker, which returns Ambiguous rather
-// than picking; see include/agentty/provider/wire/tool_calls.hpp.
+// than picking; see include/xibe/provider/wire/tool_calls.hpp.
 [[nodiscard]] std::string addressed_item(const StreamCtx& ctx, const json& j) {
     // (1) output_index — the item's slot in the response's output[] array.
     //
@@ -899,7 +899,7 @@ void dispatch(StreamCtx& ctx, std::string_view data) {
             }, std::string{type});
             // On the WIRE channel, not dbglog. An unknown event is the
             // single most useful line in a bug report about this dialect —
-            // and under `AGENTTY_LOG=wire=debug`, the filter someone
+            // and under `XIBE_LOG=wire=debug`, the filter someone
             // debugging a transport actually runs, a dbglog line does not
             // appear at all. A dropped carrier that is invisible on the one
             // channel you would be watching is a dropped carrier twice.
@@ -986,7 +986,7 @@ provider::StreamResult stream_attempt(const Site& site, const Target& tgt,
     hr.path    = target->path;
     hr.plaintext = target->plaintext;
     hr.headers = target->headers;
-    // The SSE anti-buffering trio every streaming transport in agentty sends.
+    // The SSE anti-buffering trio every streaming transport in xibe sends.
     http::append_sse_no_buffer(hr.headers);
 
     try {
@@ -1027,7 +1027,7 @@ provider::StreamResult stream_attempt(const Site& site, const Target& tgt,
             target->host, static_cast<unsigned>(target->port), target->path,
             site.id, target->model.empty() ? req.model : target->model,
             tool_count, req.show_reasoning ? 1 : 0, hr.body.size());
-    AGT_LOG(Wire, Trace, "responses.request.body", "bytes={} raw={}", hr.body.size(), ::agentty::logx::body(hr.body));
+    AGT_LOG(Wire, Trace, "responses.request.body", "bytes={} raw={}", hr.body.size(), ::xibe::logx::body(hr.body));
 
     StreamCtx ctx;
     ctx.sink = sink;
@@ -1051,7 +1051,7 @@ provider::StreamResult stream_attempt(const Site& site, const Target& tgt,
     http::Timeouts tos = target->plaintext ? provider::local_stream_timeouts()
                                            : provider::stream_timeouts();
 
-    auto result = http::default_client(::agentty::IoAccess::grant()).stream(hr, sc.handler(), tos, req.cancel);
+    auto result = http::default_client(::xibe::IoAccess::grant()).stream(hr, sc.handler(), tos, req.cancel);
 
     // Rejected credentials, nothing streamed yet: let the caller refresh.
     if (may_retry_401 && sc.http_status == 401 && !ctx.terminated) {
@@ -1105,4 +1105,4 @@ std::vector<Msg> parse_sse_for_test(const std::vector<std::string>& sse_data_lin
     return out;
 }
 
-} // namespace agentty::provider::responses
+} // namespace xibe::provider::responses

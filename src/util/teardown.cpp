@@ -1,6 +1,6 @@
 // teardown.cpp — the process-exit join registry. See teardown.hpp.
 
-#include "agentty/util/teardown.hpp"
+#include "xibe/util/teardown.hpp"
 
 #include <algorithm>
 #include <memory>
@@ -9,10 +9,10 @@
 
 #include <maya/runtime.hpp>
 
-#include "agentty/util/logx.hpp"
-#include "agentty/util/callback.hpp"
+#include "xibe/util/logx.hpp"
+#include "xibe/util/callback.hpp"
 
-namespace agentty::util::teardown {
+namespace xibe::util::teardown {
 
 namespace {
 
@@ -103,4 +103,4 @@ std::size_t pending() noexcept {
     return registry().current()->actions.size();
 }
 
-} // namespace agentty::util::teardown
+} // namespace xibe::util::teardown

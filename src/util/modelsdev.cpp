@@ -1,7 +1,7 @@
-// agentty::modelsdev — background snapshot of models.dev (see header).
+// xibe::modelsdev — background snapshot of models.dev (see header).
 
-#include "agentty/util/modelsdev.hpp"
-#include "agentty/version.hpp"
+#include "xibe/util/modelsdev.hpp"
+#include "xibe/version.hpp"
 
 #include <chrono>
 #include <filesystem>
@@ -15,15 +15,15 @@
 
 #include <simdjson.h>
 
-#include "agentty/util/user_root.hpp"    // user_cache_dir()
+#include "xibe/util/user_root.hpp"    // user_cache_dir()
 #include <limits>
-#include "agentty/domain/catalog.hpp"   // set_catalog_reasoning / set_catalog_effort_set
-#include "agentty/io/http.hpp"
-#include "agentty/io/shared_file.hpp"
-#include "agentty/util/dbglog.hpp"
-#include "agentty/util/teardown.hpp"
+#include "xibe/domain/catalog.hpp"   // set_catalog_reasoning / set_catalog_effort_set
+#include "xibe/io/http.hpp"
+#include "xibe/io/shared_file.hpp"
+#include "xibe/util/dbglog.hpp"
+#include "xibe/util/teardown.hpp"
 
-namespace agentty::modelsdev {
+namespace xibe::modelsdev {
 
 namespace {
 
@@ -37,8 +37,8 @@ constexpr std::size_t kMaxBody = 8ull * 1024 * 1024;   // api.json is ~2 MB
 // Map a models.dev effort value name to our Effort bit; 0 = not in our
 // ladder (e.g. "ultra") — ignored, the nearest_effort clamp covers gaps.
 std::uint8_t bit_of(std::string_view v) {
-    using agentty::Effort;
-    using agentty::effort_bit;
+    using xibe::Effort;
+    using xibe::effort_bit;
     if (v == "minimal") return effort_bit(Effort::Minimal);
     if (v == "low")    return effort_bit(Effort::Low);
     if (v == "medium") return effort_bit(Effort::Medium);
@@ -53,19 +53,19 @@ std::uint8_t bit_of(std::string_view v) {
 // KEYING IS THE WHOLE GAME here. models.dev model keys are only SOMETIMES
 // provider-prefixed ("mistral-medium-3-5" on requesty, "mistral/mistral-
 // medium-3.5" on nano-gpt, "mistralai/mistral-medium-3-5" on openrouter),
-// and agentty's capability registries use "provider/model" scoped keys. Two
+// and xibe's capability registries use "provider/model" scoped keys. Two
 // bugs fell out of treating the raw key as already-scoped:
 //   • an unprefixed key from an AGGREGATOR (requesty's full low..max effort
 //     ladder for a model that is BINARY on Mistral's own platform) was
-//     recorded via the direct setter and matched agentty's bare-id fallback
+//     recorded via the direct setter and matched xibe's bare-id fallback
 //     — the wrong ladder for the real provider;
 //   • a "mistral/..."-prefixed key from nano-gpt collided byte-for-byte
-//     with agentty's OWN "mistral/<model>" scope namespace — a third
+//     with xibe's OWN "mistral/<model>" scope namespace — a third
 //     party's declaration masquerading as the Mistral-platform fact.
 // Now: the authoritative record is ALWAYS scoped under the models.dev
 // PROVIDER id ("mistral/mistral-medium-2604", "requesty/mistral-medium-
 // 3-5") — which for real platforms (mistral, openai, groq, cerebras…)
-// exactly matches agentty's endpoint-label scope, so the active provider's
+// exactly matches xibe's endpoint-label scope, so the active provider's
 // scoped lookup hits the fact from ITS OWN models.dev entry and never an
 // aggregator's. Bare tails go ONLY through the merge-or-poison path:
 // cross-provider agreement keeps the fact, any disagreement poisons the
@@ -112,7 +112,7 @@ void register_model(CatalogBatch& out,
                 // requested tier clamps to "on". An effort option in the
                 // same list wins (k3 declares BOTH toggle and effort).
                 set = static_cast<int>(
-                    agentty::effort_bit(agentty::Effort::High));
+                    xibe::effort_bit(xibe::Effort::High));
             }
         }
     }
@@ -120,7 +120,7 @@ void register_model(CatalogBatch& out,
     // no toggle means the model always reasons (o3, gpt-oss): its lowest
     // tier is the floor. A reasoning model with no options at all is
     // unknown, not "impossible".
-    using agentty::ReasoningOff;
+    using xibe::ReasoningOff;
     const ReasoningOff off =
         !reasons    ? ReasoningOff::Omit
         : has_none  ? ReasoningOff::EffortNone
@@ -128,16 +128,16 @@ void register_model(CatalogBatch& out,
         : has_effort ? ReasoningOff::Impossible
                      : ReasoningOff::Unknown;
 
-    // The scope for these records: agentty's OWN provider id when the
+    // The scope for these records: xibe's OWN provider id when the
     // models.dev entry's identity resolves to a registry row (exact id →
     // primary env var → api host, see capkey::resolve_dev_provider), else
-    // the inert "dev:<id>" namespace agentty's lookups can never collide
+    // the inert "dev:<id>" namespace xibe's lookups can never collide
     // with — unknown aggregators' facts are preserved but harmless.
     const std::string scope = capkey::dev_scope(dev_provider, dev_env0,
                                                 dev_api);
 
     // Scoped records: under the full mid AND — for vendor-prefixed keys
-    // ("mistralai/mistral-medium-3-5") — under the tail, since agentty's
+    // ("mistralai/mistral-medium-3-5") — under the tail, since xibe's
     // scoped lookup uses the wire model id which may omit the vendor path.
     // capkey normalisation inside the setters folds spelling variants.
     // Context window, from `limit.context`. Same scoping as the facts
@@ -269,19 +269,19 @@ int refresh() {
     req.path   = "/api.json";
     req.headers = {
         {"accept", "application/json"},
-        {"user-agent", ::agentty::user_agent()},
+        {"user-agent", ::xibe::user_agent()},
     };
     req.max_body_bytes = kMaxBody;
     http::Timeouts tos;
     tos.connect = std::chrono::milliseconds(8'000);
     tos.total   = std::chrono::milliseconds(60'000);
-    auto resp = http::default_client(::agentty::IoAccess::grant()).send(req, tos);
+    auto resp = http::default_client(::xibe::IoAccess::grant()).send(req, tos);
     if (!resp || resp->status != 200 || resp->body.empty())
         return 0;   // network down / moved: the cached load already stands
     const int n = load_document(resp->body);
     if (n > 0) {
         // A cache: atomic so a reader never sees half of it, no fsync.
-        (void)persistence::write_atomic(::agentty::IoAccess::grant(), cache_path(), resp->body,
+        (void)persistence::write_atomic(::xibe::IoAccess::grant(), cache_path(), resp->body,
                                         {.durability = persistence::Durability::Atomic});
     }
     return n;
@@ -346,4 +346,4 @@ void join_background_refresh(const maya::unlocked& cap) noexcept {
     (void)refresh_pool().shutdown(cap);   // requests stop, waits within the grace
 }
 
-} // namespace agentty::modelsdev
+} // namespace xibe::modelsdev

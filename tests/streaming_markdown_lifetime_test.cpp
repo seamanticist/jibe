@@ -20,7 +20,7 @@
 //
 // The corruption surfaced far from the cause — bad_array_new_length or
 // SIGSEGV inside an unrelated Element copy several frames later, which is
-// what made agentty appear to "crash when loading a thread".
+// what made xibe appear to "crash when loading a thread".
 //
 // This test reproduces the ownership pattern directly: build + settle a
 // widget, stash its settled_element(), DESTROY the widget, then lay the
@@ -30,7 +30,7 @@
 
 #include <maya/print.hpp>
 #include <maya/render/renderer.hpp>
-#include <maya/widget/agentty/markdown.hpp>
+#include <maya/widget/xibe/markdown.hpp>
 
 #include <cstdio>
 #include <memory>

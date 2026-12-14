@@ -5,13 +5,13 @@
 // maya::Form owns every glyph. This file's only opinion is which rows exist,
 // what they are called, and what each one says about itself.
 
-#include <maya/widget/agentty/look.hpp>
-#include "agentty/runtime/panel/appearance.hpp"
-#include "agentty/i18n/i18n.hpp"   // t(), endonym(), completeness()
+#include <maya/widget/xibe/look.hpp>
+#include "xibe/runtime/panel/appearance.hpp"
+#include "xibe/i18n/i18n.hpp"   // t(), endonym(), completeness()
 
 #include <span>
 
-#include "agentty/domain/ui_theme.hpp"
+#include "xibe/domain/ui_theme.hpp"
 
 #include <maya/style/schemes.hpp>
 
@@ -20,11 +20,11 @@
 #include <string>
 #include <vector>
 
-namespace agentty::ui::panel {
+namespace xibe::ui::panel {
 
 namespace {
 
-namespace up = agentty::ui_prefs;
+namespace up = xibe::ui_prefs;
 
 // A Choice built from an enum's labels, selected by the current value.
 //
@@ -59,7 +59,7 @@ form::Form build_appearance_form(const up::Prefs& p, const up::Detected& d) {
     // saved. Appearance is a USER concern — a light terminal is a property
     // of your eyes, not of the repo — and saying so here stops the question
     // being asked of every individual row.
-    b.subtitle("how agentty looks \xc2\xb7 saved for your user, not this project");
+    b.subtitle("how xibe looks \xc2\xb7 saved for your user, not this project");
 
     // ── Language ────────────────────────────────────────────────────
     //
@@ -121,7 +121,7 @@ form::Form build_appearance_form(const up::Prefs& p, const up::Detected& d) {
         //
         // Empty `lang` means auto, and auto is where a user is most likely
         // to be surprised -- they did not choose this, the environment did.
-        // Naming the variable makes "why is agentty in German" answerable
+        // Naming the variable makes "why is xibe in German" answerable
         // without a web search.
         if (p.lang.empty()) b.origin("from your system locale");
     }
@@ -168,7 +168,7 @@ form::Form build_appearance_form(const up::Prefs& p, const up::Detected& d) {
             "no color at all",
         };
         enum_choice(b, kApTier, "Colors", kTiers, p.tier,
-                    "what agentty may emit", kTierBlurbs);
+                    "what xibe may emit", kTierBlurbs);
         // The RESOLVED value as provenance. A row reading "auto" alone
         // cannot tell a working default from a detection that has gone
         // wrong on this terminal — which is the whole of issue #37.
@@ -489,4 +489,4 @@ const std::vector<std::string>& matching_themes(std::string_view query) {
     return cached;
 }
 
-}  // namespace agentty::ui::panel
+}  // namespace xibe::ui::panel

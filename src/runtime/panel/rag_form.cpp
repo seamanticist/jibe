@@ -13,13 +13,13 @@
 // glyph — comes from the shared form layer and maya::Form. This file holds
 // only the knowledge that is genuinely about embeddings.
 
-#include "agentty/runtime/panel/rag.hpp"
+#include "xibe/runtime/panel/rag.hpp"
 
 #include <algorithm>
 
-namespace agentty::rag_settings {
+namespace xibe::rag_settings {
 
-namespace eb = agentty::rag::embed;
+namespace eb = xibe::rag::embed;
 
 namespace {
 
@@ -45,9 +45,9 @@ using form::text_of;
 // is the same failure as leaving it in an env var. This pane is Retrieval, so
 // it walks the Retrieval rows.
 void add_all_registry_rows(form::Builder& b, const store::Settings& settings,
-                           const agentty::settings::registry::EnvSnapshot& env,
+                           const xibe::settings::registry::EnvSnapshot& env,
                            bool advanced) {
-    namespace reg = agentty::settings::registry;
+    namespace reg = xibe::settings::registry;
     auto last_group = reg::Group::Sources;
     bool first = true;
     reg::add_rows(b, settings.rag, env, reg::Owner::Rag, advanced, first, last_group);
@@ -57,7 +57,7 @@ void add_all_registry_rows(form::Builder& b, const store::Settings& settings,
 
 form::Form build_form(const eb::EmbedConfig& c, store::RagMode mode,
                       const store::Settings& settings,
-                      const agentty::settings::registry::EnvSnapshot& env,
+                      const xibe::settings::registry::EnvSnapshot& env,
                       bool advanced) {
     form::Builder b{" Retrieval "};
     b.subtitle(eb::describe(c));
@@ -205,4 +205,4 @@ void apply_form_to_settings(const form::Form& f, store::Settings& settings) {
     settings::registry::read_rows(settings.rag, f, settings::registry::Owner::Rag);
 }
 
-} // namespace agentty::rag_settings
+} // namespace xibe::rag_settings

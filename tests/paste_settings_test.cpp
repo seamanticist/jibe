@@ -5,22 +5,22 @@
 #include "agtest.hpp"
 #include "agtest_fx.hpp"
 
-#include "agentty/io/clipboard.hpp"
-#include "agentty/runtime/app/update.hpp"
-#include "agentty/runtime/app/update/internal.hpp"
-#include "agentty/runtime/composer_attachment.hpp"
-#include "agentty/runtime/model.hpp"
-#include "agentty/runtime/msg.hpp"
-#include "agentty/runtime/panel/nav.hpp"
-#include "agentty/runtime/panel/settings/items.hpp"
-#include "agentty/runtime/settings_registry.hpp"
+#include "xibe/io/clipboard.hpp"
+#include "xibe/runtime/app/update.hpp"
+#include "xibe/runtime/app/update/internal.hpp"
+#include "xibe/runtime/composer_attachment.hpp"
+#include "xibe/runtime/model.hpp"
+#include "xibe/runtime/msg.hpp"
+#include "xibe/runtime/panel/nav.hpp"
+#include "xibe/runtime/panel/settings/items.hpp"
+#include "xibe/runtime/settings_registry.hpp"
 
 #include <string>
 
-using namespace agentty;
-namespace pn  = agentty::ui::panel;
-namespace reg = agentty::settings::registry;
-namespace se  = agentty::settings;
+using namespace xibe;
+namespace pn  = xibe::ui::panel;
+namespace reg = xibe::settings::registry;
+namespace se  = xibe::settings;
 namespace fx  = agtest::fx;
 
 namespace {
@@ -74,8 +74,8 @@ TEST_CASE("paste pane: a toggle persists and publishes") {
     focus_row(m, "paste.display");
     auto [m2, cmd] = app::update(std::move(m), key(form::keys::Intent::Activate));
     CHECK(m2.d.persisted.paste.display == false);
-    CHECK(fx::count<agentty::SaveSettings>(cmd) == 1);
-    const auto* pub = fx::find<agentty::PublishPasteConfig>(cmd);
+    CHECK(fx::count<xibe::SaveSettings>(cmd) == 1);
+    const auto* pub = fx::find<xibe::PublishPasteConfig>(cmd);
     REQUIRE(pub != nullptr);
     CHECK(pub->config.display == false);
 }
@@ -297,7 +297,7 @@ TEST_CASE("paste: a walk that ran out says what to set up, once") {
     r.miss = ClipboardMiss::NoRoute;
     r.error = "can't reach the clipboard";
     m = send(std::move(m), Msg{msg::ComposerMsg{std::move(r)}});
-    CHECK(m.s.status.find("agentty paste setup") != std::string::npos);
+    CHECK(m.s.status.find("xibe paste setup") != std::string::npos);
     CHECK(m.ui.clipboard_query_seq == 0);   // the terminal wasn't asked again
 }
 
@@ -326,10 +326,10 @@ TEST_CASE("paste: a clipboard reply that lost its escapes is the image, never te
 TEST_CASE("paste settings: clipboard_configure installs them") {
     paste_cfg::Config c;
     c.inline_kb = 7;
-    c.save_dir = "/tmp/agentty-paste-test-dir";
+    c.save_dir = "/tmp/xibe-paste-test-dir";
     clipboard_configure(c);
     CHECK(clipboard_config().inline_kb == 7);
-    CHECK(clipboard_save_dir() == "/tmp/agentty-paste-test-dir");
+    CHECK(clipboard_save_dir() == "/tmp/xibe-paste-test-dir");
     clipboard_configure(paste_cfg::Config{});   // leave defaults for the next test
     CHECK(clipboard_config() == paste_cfg::Config{});
 }

@@ -1,14 +1,14 @@
-// agentty::prefill - builds the system prompt the model gets each turn: its
+// xibe::prefill - builds the system prompt the model gets each turn: its
 // text and the order of its blocks. See compose.hpp.
 // Pure: every input arrives in Inputs, gathered by gather.cpp.
 
 #include <maya/core/target.hpp>
-#include "agentty/prefill/compose.hpp"
-#include "agentty/domain/static_assert_msg.hpp"
-#include "agentty/prefill/blocks/identity.hpp"
-#include "agentty/prefill/blocks/no_tools.hpp"
-#include "agentty/prefill/sections.hpp"
-#include "agentty/prefill/tool_mentions.hpp"
+#include "xibe/prefill/compose.hpp"
+#include "xibe/domain/static_assert_msg.hpp"
+#include "xibe/prefill/blocks/identity.hpp"
+#include "xibe/prefill/blocks/no_tools.hpp"
+#include "xibe/prefill/sections.hpp"
+#include "xibe/prefill/tool_mentions.hpp"
 
 #include <array>
 #include <optional>
@@ -17,7 +17,7 @@
 #include <string_view>
 #include <utility>
 
-namespace agentty::prefill {
+namespace xibe::prefill {
 
 namespace {
 
@@ -49,14 +49,14 @@ constexpr std::string_view kLearnedIntro =
     "Facts you previously stored{?remember} via the `@remember` tool{/}. Each "
     "line is prefixed with the record id{?forget} — pass that id to "
     "`@forget` if the fact is no longer true{/}.\n";
-AGENTTY_STATIC_ASSERT_MSG(mentions::fault(kLearnedIntro).empty(), mentions::fault(kLearnedIntro));
+XIBE_STATIC_ASSERT_MSG(mentions::fault(kLearnedIntro).empty(), mentions::fault(kLearnedIntro));
 static_assert(mentions::needs(mentions::parse(kLearnedIntro)).empty());
 
 // The parsed fixed blocks and identity lines, built once per process: the
 // text is constant, so only the render follows the request's reach.
 struct ParsedBlocks {
     std::array<std::optional<mentions::Marked>, kSections.size()> sections;
-    mentions::Marked agentty_identity, compact_identity, learned_intro;
+    mentions::Marked xibe_identity, compact_identity, learned_intro;
 };
 [[nodiscard]] const ParsedBlocks& parsed() {
     static const ParsedBlocks p = [] {
@@ -64,7 +64,7 @@ struct ParsedBlocks {
         for (Section s : kSections)
             if (const auto t = marked_block(s))
                 out.sections[std::to_underlying(s)] = mentions::parse_checked(*t);
-        out.agentty_identity = mentions::parse_checked(blocks::kAgenttyIdentity);
+        out.xibe_identity = mentions::parse_checked(blocks::kXibeIdentity);
         out.compact_identity = mentions::parse_checked(blocks::kCompactIdentity);
         out.learned_intro = mentions::parse_checked(kLearnedIntro);
         return out;
@@ -210,7 +210,7 @@ struct ParsedBlocks {
 
 } // namespace
 
-// AGENTS.md (https://agents.md) is project-scoped by its spec; agentty adds a
+// AGENTS.md (https://agents.md) is project-scoped by its spec; xibe adds a
 // global tier (as Codex and OpenCode do) and the nearest package file of a
 // monorepo. Global comes first and the package file last, so the closest
 // guidance has the final word.
@@ -220,7 +220,7 @@ std::string agents_md_block(std::string_view intro, const AgentsMd& a) {
     std::string m;
     if (!a.global.empty()) {
         m += "\n\n<agents-md-global>\n";
-        m += "Global guidance from ~/.agentty/AGENTS.md (or ~/.agents/AGENTS.md). "
+        m += "Global guidance from ~/.xibe/AGENTS.md (or ~/.agents/AGENTS.md). "
              "Applies across all projects; overridden by project-level guidance "
              "below.\n";
         m += escape_closing_tags(a.global);
@@ -284,8 +284,8 @@ std::string compose(const Composition& c, const Inputs& in) {
 
     std::ostringstream oss;
     switch (c.identity) {
-        case pf::Identity::Agentty:
-            oss << mentions::render(parsed().agentty_identity, c.reach) << '\n'; break;
+        case pf::Identity::Xibe:
+            oss << mentions::render(parsed().xibe_identity, c.reach) << '\n'; break;
         case pf::Identity::Compact:
             oss << mentions::render(parsed().compact_identity, c.reach) << '\n'; break;
         case pf::Identity::None:    break;
@@ -469,4 +469,4 @@ bool sends_smart_mode(const prefill::Config& c, bool orchestrating,
     return sends_smart_mode(c, orchestrating) && reach.has("task");
 }
 
-} // namespace agentty::prefill
+} // namespace xibe::prefill

@@ -5,22 +5,22 @@
 
 #include "panels_prologue.hpp"
 #include "thread_time.hpp"
-#include "agentty/runtime/panel/thread_filter.hpp"   // visible_threads + fuzzy
-#include "agentty/runtime/panel/thread_peek.hpp"
-#include "agentty/foreign/names.hpp"
+#include "xibe/runtime/panel/thread_filter.hpp"   // visible_threads + fuzzy
+#include "xibe/runtime/panel/thread_peek.hpp"
+#include "xibe/foreign/names.hpp"
 
-#include <maya/widget/agentty/peek_card.hpp>
+#include <maya/widget/xibe/peek_card.hpp>
 
 #include <filesystem>
 #include <optional>
-#include "agentty/runtime/view/look.hpp"
-#include <maya/widget/agentty/rows.hpp>
+#include "xibe/runtime/view/look.hpp"
+#include <maya/widget/xibe/rows.hpp>
 
-namespace agentty::ui {
+namespace xibe::ui {
 
 namespace {
 
-// The folder's own name, for a title or a row: "/home/a/agentty" -> "agentty".
+// The folder's own name, for a title or a row: "/home/a/xibe" -> "xibe".
 [[nodiscard]] std::string workspace_name(std::string_view path) {
     std::filesystem::path p{std::string{path}};
     if (!p.has_filename()) p = p.parent_path();   // trailing slash
@@ -301,4 +301,4 @@ Element thread_list_panel(const Model& m) {
 }
 
 
-} // namespace agentty::ui
+} // namespace xibe::ui

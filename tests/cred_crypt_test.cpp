@@ -5,7 +5,7 @@
 // test binary can exercise the no-passphrase (v1) and passphrase (v2) states
 // independently. On non-fork platforms the passphrase cases are skipped.
 #include <maya/core/target.hpp>
-#include "agentty/auth/cred_crypt.hpp"
+#include "xibe/auth/cred_crypt.hpp"
 
 #include <cstdio>
 #include <cstdlib>
@@ -19,7 +19,7 @@
 #  define HAVE_FORK 0
 #endif
 
-namespace cc = ::agentty::auth::crypt;
+namespace cc = ::xibe::auth::crypt;
 
 static int g_fail = 0;
 #define CHECK(cond, msg)                                                       \
@@ -132,10 +132,10 @@ static int run_child_arg(void (*setup)(), int (*fn)(const char*), const char* ar
 }
 
 static const char* kEnvFile = nullptr;
-static void setup_none()  { unsetenv("AGENTTY_PASSPHRASE"); unsetenv("AGENTTY_ENCRYPT_PASSPHRASE"); }
-static void setup_pass()  { setup_none(); setenv("AGENTTY_PASSPHRASE", "correct horse battery staple", 1); setenv("CRED_TEST_OUT", kEnvFile, 1); }
-static void setup_wrong() { setup_none(); setenv("AGENTTY_PASSPHRASE", "totally wrong guess", 1); }
-static void setup_scrypt(){ setup_pass(); setenv("AGENTTY_KDF", "scrypt", 1); }
+static void setup_none()  { unsetenv("XIBE_PASSPHRASE"); unsetenv("XIBE_ENCRYPT_PASSPHRASE"); }
+static void setup_pass()  { setup_none(); setenv("XIBE_PASSPHRASE", "correct horse battery staple", 1); setenv("CRED_TEST_OUT", kEnvFile, 1); }
+static void setup_wrong() { setup_none(); setenv("XIBE_PASSPHRASE", "totally wrong guess", 1); }
+static void setup_scrypt(){ setup_pass(); setenv("XIBE_KDF", "scrypt", 1); }
 #endif
 
 int main() {

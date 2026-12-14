@@ -1,14 +1,14 @@
 // slash.cpp — the one catalog + resolver for `/name`. See slash.hpp.
-#include "agentty/runtime/slash.hpp"
+#include "xibe/runtime/slash.hpp"
 
-#include "agentty/runtime/fuzzy.hpp"
-#include "agentty/runtime/model.hpp"
+#include "xibe/runtime/fuzzy.hpp"
+#include "xibe/runtime/model.hpp"
 
 #include <algorithm>
 #include <climits>
 #include <unordered_set>
 
-namespace agentty::slash {
+namespace xibe::slash {
 
 namespace {
 
@@ -42,7 +42,7 @@ const std::vector<Entry>& builtin_actions() {
         action("settings", "Open settings",                         Action::Settings),
         action("tools",    "Plugin tools: loaded, on demand, pinned", Action::Tools),
         action("login",    "Sign in or add an account",             Action::Login),
-        action("quit",     "Quit agentty",                          Action::Quit),
+        action("quit",     "Quit xibe",                          Action::Quit),
     };
     return v;
 }
@@ -194,4 +194,4 @@ std::vector<Match> menu_rows(const Model& m, const Catalog& cat) {
     return filter(cat, q->query);
 }
 
-}  // namespace agentty::slash
+}  // namespace xibe::slash

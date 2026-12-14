@@ -14,8 +14,8 @@
 
 #include "agtest.hpp"
 
-#include "agentty/tool/registry.hpp"
-#include "agentty/mcp/client.hpp"
+#include "xibe/tool/registry.hpp"
+#include "xibe/mcp/client.hpp"
 
 #include <atomic>
 #include <csignal>
@@ -29,7 +29,7 @@
 #include <unistd.h>
 
 namespace fs = std::filesystem;
-using namespace agentty;
+using namespace xibe;
 
 
 // A minimal stdio MCP server as a shell script — echoes canned JSON-RPC
@@ -55,7 +55,7 @@ done
 }
 
 TEST_CASE("mcp reload race") {
-    // Same global SIGPIPE ignore agentty installs — a spawned server dying
+    // Same global SIGPIPE ignore xibe installs — a spawned server dying
     // during the handshake must not kill us (this test spawns /usr/bin/false
     // which exits before the handshake write).
 #ifdef SIGPIPE   // Windows has no SIGPIPE: a broken pipe is a write error
@@ -64,28 +64,28 @@ TEST_CASE("mcp reload race") {
     // A dead-on-spawn server (/usr/bin/false) would otherwise burn the full
     // connect deadline each round — shrink it so the concurrency stress runs
     // fast. We're testing the BUILD/SWAP/READ race, not connect latency.
-    ::setenv("AGENTTY_MCP_CONNECT_TIMEOUT_MS", "150", 1);
+    ::setenv("XIBE_MCP_CONNECT_TIMEOUT_MS", "150", 1);
     auto tmp = fs::temp_directory_path()
-             / ("agentty_mcp_race_" + std::to_string(::getpid()));
+             / ("xibe_mcp_race_" + std::to_string(::getpid()));
     fs::remove_all(tmp);
     fs::create_directories(tmp);
     ::setenv("HOME", tmp.c_str(), 1);
-    // mcp.json is looked up under util::user_root() ($AGENTTY_HOME,
-    // else $HOME/.agentty); keep both pointing at this sandbox.
-    ::unsetenv("AGENTTY_HOME");   // fall back to $HOME/.agentty
+    // mcp.json is looked up under util::user_root() ($XIBE_HOME,
+    // else $HOME/.xibe); keep both pointing at this sandbox.
+    ::unsetenv("XIBE_HOME");   // fall back to $HOME/.xibe
     ::unsetenv("USERPROFILE");
 
     const fs::path server = write_fake_server(tmp);
-    // mcp.json under $HOME/.agentty so mcp_config_present() finds it. We use a
+    // mcp.json under $HOME/.xibe so mcp_config_present() finds it. We use a
     // command that EXITS IMMEDIATELY (`false`): the handshake fails fast, but
     // the race we're testing is the concurrent mcp_tools() BUILD + pool swap +
     // plugin_model() read — which happens regardless of whether the child
     // handshakes. A real long-lived server would just make each round slower;
     // fast-fail keeps the concurrency stress tight and hang-free.
     (void)server;
-    fs::create_directories(tmp / ".agentty");
+    fs::create_directories(tmp / ".xibe");
     {
-        std::ofstream cfg(tmp / ".agentty" / "mcp.json");
+        std::ofstream cfg(tmp / ".xibe" / "mcp.json");
         cfg << R"({"mcpServers":{"a":{"command":"/usr/bin/false"},)"
                R"("b":{"command":"/usr/bin/false"}}})";
     }
@@ -186,21 +186,21 @@ TEST_CASE("mcp destroy during handshake") {
     std::signal(SIGPIPE, SIG_IGN);
 #endif
     auto tmp = fs::temp_directory_path()
-             / ("agentty_mcp_dtor_race_" + std::to_string(::getpid()));
+             / ("xibe_mcp_dtor_race_" + std::to_string(::getpid()));
     fs::remove_all(tmp);
-    fs::create_directories(tmp / ".agentty");
+    fs::create_directories(tmp / ".xibe");
     ::setenv("HOME", tmp.c_str(), 1);
     ::unsetenv("USERPROFILE");
 
     const fs::path server = write_slow_server(tmp);
     {
-        std::ofstream cfg(tmp / ".agentty" / "mcp.json");
+        std::ofstream cfg(tmp / ".xibe" / "mcp.json");
         cfg << R"({"mcpServers":{"slow":{"command":")" << server.string()
             << R"("}}})";
     }
     // Deadline (50ms) far shorter than the server's initialize sleep (1s):
     // every round abandons a still-handshaking connect worker.
-    ::setenv("AGENTTY_MCP_CONNECT_TIMEOUT_MS", "50", 1);
+    ::setenv("XIBE_MCP_CONNECT_TIMEOUT_MS", "50", 1);
 
     for (int round = 0; round < 3; ++round) {
         mcp::PoolHandle pool;

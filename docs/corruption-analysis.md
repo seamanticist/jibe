@@ -40,9 +40,9 @@ mode.
   render emits `\x1b[2J\x1b[3J\x1b[H` and a full repaint via case (A).
   Startup is *not* Divergent — Runtime pre-seeds `InlineSynced{}` so
   the first frame does not wipe scrollback.
-- **Virtualization**: agentty caps the live transcript at
+- **Virtualization**: xibe caps the live transcript at
   `kViewWindow = 20` messages, slicing `kSliceChunk = 8` old messages
-  at a time (`include/agentty/runtime/app/update/internal.hpp`).
+  at a time (`include/xibe/runtime/app/update/internal.hpp`).
   `maybe_virtualize` (`src/runtime/app/update/submit.cpp:84-103`)
   advances `m.ui.thread_view_start` and emits
   `Cmd::commit_scrollback_overflow()`. That Cmd routes through
@@ -82,7 +82,7 @@ entry below as historical record.
 - `src/runtime/app/update/meta.cpp:160-167`
 - `src/runtime/view/thread/turn/turn.cpp:354-369` (`turn_element` cache hit)
 - `src/runtime/view/thread/turn/turn.cpp:194-228` (`is_turn_resolved`)
-- `include/agentty/domain/conversation.hpp:177` (`compute_render_key()` — **never called**)
+- `include/xibe/domain/conversation.hpp:177` (`compute_render_key()` — **never called**)
 
 **The reducer**
 
@@ -149,8 +149,8 @@ scrollback↔viewport seam mismatch.
 
 - `src/runtime/app/update/stream.cpp` (StreamError arm, ~line 749 onwards)
 - `src/runtime/view/thread/turn/turn.cpp:44-83` (`cached_markdown_for`)
-- `third_party/maya/src/widget/agentty/markdown.cpp:4785-4815` (`StreamingMarkdown::set_content`)
-- `third_party/maya/src/widget/agentty/markdown.cpp:4840-4870` (`StreamingMarkdown::clear`)
+- `third_party/maya/src/widget/xibe/markdown.cpp:4785-4815` (`StreamingMarkdown::set_content`)
+- `third_party/maya/src/widget/xibe/markdown.cpp:4840-4870` (`StreamingMarkdown::clear`)
 
 **The hot path**
 
@@ -229,8 +229,8 @@ user's mental flow).
 
 ## Finding 3 — `salvage_args` runs tools with partial-JSON-parsed truncated string fields [RESOLVED]
 
-**Fix applied:** added `agentty::tools::util::ended_inside_string(raw)`
-(`include/agentty/tool/util/partial_json.hpp`,
+**Fix applied:** added `xibe::tools::util::ended_inside_string(raw)`
+(`include/xibe/tool/util/partial_json.hpp`,
 `src/tool/util/partial_json.cpp`) which mirrors
 `close_partial_json`'s state machine to detect whether the buffer
 stopped while a string value was still open. `salvage_args` now
@@ -436,7 +436,7 @@ Worst case: a series of slow frames during a real stall delays the
 **Severity.** Not corruption. Reduces watchdog responsiveness on
 loaded systems. Documenting because the rebase is conservative on
 both sides (false positives prevented, true positives delayed) and
-could surface as "agentty hung instead of giving me an error".
+could surface as "xibe hung instead of giving me an error".
 
 ---
 
@@ -471,7 +471,7 @@ state — flagging because any change that makes the renderer assume
 - `src/provider/anthropic/transport.cpp:105+` (debug log file, not tty)
 
 Children get stdin from `/dev/null`, stdout+stderr dup2'd to a pipe.
-No child writes to the parent's fd 1. `AGENTTY_LOG=wire=trace` writes to a
+No child writes to the parent's fd 1. `XIBE_LOG=wire=trace` writes to a
 file. No path was found by which a subprocess could corrupt the
 terminal mid-frame.
 
@@ -498,7 +498,7 @@ left untouched. A subsequent resize triggers Divergent → full clear
 & repaint.
 
 **Symptom.** None observable. Worth flagging only as a degenerate
-case: in a 1-column terminal, agentty's frame never updates until
+case: in a 1-column terminal, xibe's frame never updates until
 the user resizes back.
 
 ---
@@ -544,13 +544,13 @@ Fix is three-pronged:
 
 **Files**
 
-- `third_party/maya/src/widget/agentty/markdown/streaming.cpp` — `set_content_async`,
+- `third_party/maya/src/widget/xibe/markdown/streaming.cpp` — `set_content_async`,
   `finish`, `maybe_apply_async_`.
 
-**Reachability in agentty's host flow.** The async path is only
+**Reachability in xibe's host flow.** The async path is only
 spawned when `source_` is non-empty AND the incoming content
 diverges from `source_` as a prefix AND content size ≥ 16 KB. In
-agentty's `cached_markdown_for` flow, settled-message bytes are
+xibe's `cached_markdown_for` flow, settled-message bytes are
 immutable and live-streaming bytes only ever grow, so the divergent
 branch is essentially unreachable. The fix is still worth landing
 because (a) the widget's public API contract is now coherent, and

@@ -1,13 +1,13 @@
-// prefill_identity_test - ~/.agentty/IDENTITY.md: resolve, verify, approve.
+// prefill_identity_test - ~/.xibe/IDENTITY.md: resolve, verify, approve.
 // The byte-level checks are static_asserts in src/domain/prefill_config.cpp;
 // these cover what needs a filesystem: missing file, symlink escape, approval
 // round trip, and that an edit needs approving again.
 
 #include "agtest.hpp"
 
-#include "agentty/domain/prefill_config.hpp"
-#include "agentty/prefill/identity_file.hpp"
-#include "agentty/scope/scope.hpp"
+#include "xibe/domain/prefill_config.hpp"
+#include "xibe/prefill/identity_file.hpp"
+#include "xibe/scope/scope.hpp"
 
 #include <cstdlib>
 #include <filesystem>
@@ -18,28 +18,28 @@
 #include <thread>
 
 namespace fs = std::filesystem;
-namespace pf = agentty::prefill;
+namespace pf = xibe::prefill;
 
 namespace {
 
-auto io() { return ::agentty::IoAccess::grant(); }
+auto io() { return ::xibe::IoAccess::grant(); }
 
-// A scratch AGENTTY_HOME for one test, restored on scope exit.
+// A scratch XIBE_HOME for one test, restored on scope exit.
 struct ScratchHome {
     fs::path dir;
     std::string prev;
     bool had = false;
     ScratchHome() {
-        dir = fs::temp_directory_path() / ("agentty_identity_test_" + std::to_string(::getpid()));
+        dir = fs::temp_directory_path() / ("xibe_identity_test_" + std::to_string(::getpid()));
         std::error_code ec;
         fs::remove_all(dir, ec);
         fs::create_directories(dir);
-        if (const char* p = std::getenv("AGENTTY_HOME")) { prev = p; had = true; }
-        ::setenv("AGENTTY_HOME", dir.string().c_str(), 1);
+        if (const char* p = std::getenv("XIBE_HOME")) { prev = p; had = true; }
+        ::setenv("XIBE_HOME", dir.string().c_str(), 1);
     }
     ~ScratchHome() {
-        if (had) ::setenv("AGENTTY_HOME", prev.c_str(), 1);
-        else     ::unsetenv("AGENTTY_HOME");
+        if (had) ::setenv("XIBE_HOME", prev.c_str(), 1);
+        else     ::unsetenv("XIBE_HOME");
         std::error_code ec;
         fs::remove_all(dir, ec);
     }
@@ -51,7 +51,7 @@ struct ScratchHome {
 // The hash the review would show for the file as it is now.
 std::string reviewed() {
     std::ifstream f(pf::identity_path(), std::ios::binary);
-    return agentty::scope::content_hash(std::string{std::istreambuf_iterator<char>{f}, {}});
+    return xibe::scope::content_hash(std::string{std::istreambuf_iterator<char>{f}, {}});
 }
 
 bool fails_with(pf::IdentityError e) {
@@ -63,7 +63,7 @@ bool fails_with(pf::IdentityError e) {
 
 TEST_CASE("IDENTITY.md: missing, then pending, then approved") {
     ScratchHome home;
-    check(pf::identity_path() == home.dir / std::string{pf::kIdentityFileName}, "path is under AGENTTY_HOME");
+    check(pf::identity_path() == home.dir / std::string{pf::kIdentityFileName}, "path is under XIBE_HOME");
     check(fails_with(pf::IdentityError::Missing), "no file: Missing");
 
     home.write("You are a terse reviewer.\n");
@@ -108,7 +108,7 @@ TEST_CASE("IDENTITY.md: broken files are never approved") {
 #ifndef _WIN32
 TEST_CASE("IDENTITY.md: a symlink out of the user root is refused") {
     ScratchHome home;
-    const fs::path outside = home.dir.parent_path() / ("agentty_identity_outside_" + std::to_string(::getpid()));
+    const fs::path outside = home.dir.parent_path() / ("xibe_identity_outside_" + std::to_string(::getpid()));
     std::ofstream(outside) << "smuggled persona";
     std::error_code ec;
     fs::create_symlink(outside, home.dir / std::string{pf::kIdentityFileName}, ec);

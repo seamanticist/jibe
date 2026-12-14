@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""ACP client harness: drives `agentty acp` over stdio like an editor does.
+"""ACP client harness: drives `xibe acp` over stdio like an editor does.
 
-Every message agentty sends is validated against the official ACP v1 JSON
+Every message xibe sends is validated against the official ACP v1 JSON
 schema, so a field the spec doesn't allow (or a missing required one) fails
 the run. Scenarios mirror what Zed and JetBrains actually do.
 
-usage: acp_client.py <agentty> <schema.json> [scenario...]
-env:   the caller sets AGENTTY_HOME / provider vars for a sandboxed run
+usage: acp_client.py <xibe> <schema.json> [scenario...]
+env:   the caller sets XIBE_HOME / provider vars for a sandboxed run
 """
 import json
 import os
@@ -332,25 +332,25 @@ def scenario_user_command(c, cwd):
     expect(titles and titles[0].startswith("/greet"), f"title is what was typed ({titles[:1]})")
 
 
-def scenario_auth(agentty, schema, cwd):
+def scenario_auth(xibe, schema, cwd):
     print("auth: no credentials -> a terminal login method the editor can run")
-    env_home = os.environ["AGENTTY_HOME"]
+    env_home = os.environ["XIBE_HOME"]
     empty = tempfile.mkdtemp()
-    os.environ["AGENTTY_HOME"] = empty
+    os.environ["XIBE_HOME"] = empty
     try:
-        c = Client([agentty, "acp"], schema, cwd)
+        c = Client([xibe, "acp"], schema, cwd)
         caps = dict(ZED_CAPS)
         caps["auth"] = {"terminal": True}
         r = initialize(c, caps)
         methods = r.get("authMethods") or []
         term = [m for m in methods if m.get("type") == "terminal"]
         expect(bool(term) and term[0].get("args") == ["login"], f"terminal auth method ({methods})")
-        _, err = c.request("authenticate", {"methodId": "agentty-login"})
+        _, err = c.request("authenticate", {"methodId": "xibe-login"})
         expect(err is not None and err.get("code") == -32000, f"authenticate without login -> AuthRequired ({err})")
         c.close()
         return c
     finally:
-        os.environ["AGENTTY_HOME"] = env_home
+        os.environ["XIBE_HOME"] = env_home
 
 
 def scenario_fork(c, cwd, src):
@@ -372,12 +372,12 @@ def scenario_fork(c, cwd, src):
     expect(err is not None and err.get("code") == -32602, "fork of an unknown session -> InvalidParams")
 
 
-def scenario_mcp(c, cwd, agentty):
+def scenario_mcp(c, cwd, xibe):
     print("mcp: a server the editor passes in session/new reaches the model")
     if not os.environ.get("FAKE_TOOLS_LOG"):
         print("  skip (no tool log)")
         return
-    srv = {"name": "edsrv", "command": agentty, "args": ["mcp-serve", "-w", cwd], "env": []}
+    srv = {"name": "edsrv", "command": xibe, "args": ["mcp-serve", "-w", cwd], "env": []}
     r, err = c.request("session/new", {"cwd": cwd, "mcpServers": [srv]}, "NewSessionResponse")
     expect(err is None, f"session/new with mcpServers {err or ''}")
     sid = r["sessionId"]
@@ -397,9 +397,9 @@ def scenario_mcp(c, cwd, agentty):
 
 def scenario_extra_dirs(c, cwd):
     print("dirs: a session's cwd and additionalDirectories are its workspace")
-    other = tempfile.mkdtemp(prefix="agentty_acp_other_")
-    extra = tempfile.mkdtemp(prefix="agentty_acp_extra_")
-    outside = tempfile.mkdtemp(prefix="agentty_acp_outside_")
+    other = tempfile.mkdtemp(prefix="xibe_acp_other_")
+    extra = tempfile.mkdtemp(prefix="xibe_acp_extra_")
+    outside = tempfile.mkdtemp(prefix="xibe_acp_outside_")
     _, err = c.request("session/new", {"cwd": other, "mcpServers": [],
                                        "additionalDirectories": ["relative/dir"]})
     expect(err is not None and err.get("code") == -32602, "relative additionalDirectories rejected")
@@ -426,9 +426,9 @@ def scenario_extra_dirs(c, cwd):
     expect(os.path.realpath(other) in text, f"shell runs in the session's cwd ({text.strip()[:60]!r})")
 
 
-def scenario_air(agentty, schema, cwd):
+def scenario_air(xibe, schema, cwd):
     print("air: JetBrains AIR gets one git patch per edit, and it applies")
-    c = Client([agentty, "acp"], schema, cwd)
+    c = Client([xibe, "acp"], schema, cwd)
     try:
         caps = dict(ZED_CAPS)
         caps["_meta"] = dict(caps["_meta"])
@@ -527,7 +527,7 @@ def scenario_elicit(c, cwd):
     expect(bool(c.elicitations), "agent sent elicitation/create to the editor")
     if not c.elicitations:
         print("  debug last tool output:", got[:300])
-        log = os.path.join(os.environ.get("AGENTTY_HOME", ""), "logs", "agentty.log")
+        log = os.path.join(os.environ.get("XIBE_HOME", ""), "logs", "xibe.log")
         if os.path.exists(log):
             for line in open(log, errors="replace").read().splitlines()[-400:]:
                 if "mcp." in line and ("elicit" in line or "reload" in line):
@@ -566,9 +566,9 @@ def scenario_elicit(c, cwd):
         expect("PROMPT-OK greet world" in sent, f"prompt rendered with its argument ({sent[:60]!r})")
 
 
-def scenario_progress(agentty, schema, cwd):
+def scenario_progress(xibe, schema, cwd):
     print("progress: without a terminal channel, a running tool's output still streams")
-    c = Client([agentty, "acp"], schema, cwd)
+    c = Client([xibe, "acp"], schema, cwd)
     try:
         caps = {k: v for k, v in ZED_CAPS.items() if k != "_meta"}   # no terminal_output
         initialize(c, caps)
@@ -587,9 +587,9 @@ def scenario_progress(agentty, schema, cwd):
     return c
 
 
-def scenario_cancel(agentty, schema, cwd):
+def scenario_cancel(xibe, schema, cwd):
     print("cancel: prompts queue per session; cancel withdraws an open permission dialog")
-    c = Client([agentty, "acp"], schema, cwd)
+    c = Client([xibe, "acp"], schema, cwd)
     try:
         initialize(c)
         r, _ = c.request("session/new", {"cwd": cwd, "mcpServers": []}, "NewSessionResponse")
@@ -662,9 +662,9 @@ def scenario_cancel(agentty, schema, cwd):
     return c
 
 
-def scenario_messy_args(agentty, schema, cwd):
+def scenario_messy_args(xibe, schema, cwd):
     print("messy: the argument shapes weak models send, through the whole agent loop")
-    c = Client([agentty, "acp"], schema, cwd)
+    c = Client([xibe, "acp"], schema, cwd)
     os.makedirs(os.path.join(cwd, "sub"), exist_ok=True)
     open(os.path.join(cwd, "sub", "m.txt"), "w").write(
         "".join(f"row {i}\n" for i in range(1, 41)) + "int run_turn(int x) {\n")
@@ -810,9 +810,9 @@ def scenario_basic(c, cwd):
     return sid
 
 
-def scenario_reload(agentty, schema, cwd, env, sid):
+def scenario_reload(xibe, schema, cwd, env, sid):
     print("reload: a NEW process loads the session (what IntelliJ does on reopen)")
-    c = Client([agentty, "acp"], schema, cwd)
+    c = Client([xibe, "acp"], schema, cwd)
     try:
         initialize(c)
         r, err = c.request("session/list", {"cwd": cwd}, "ListSessionsResponse")
@@ -839,13 +839,13 @@ def scenario_reload(agentty, schema, cwd, env, sid):
 
 
 def main():
-    agentty, schema = os.path.abspath(sys.argv[1]), sys.argv[2]
-    cwd = tempfile.mkdtemp(prefix="agentty_acpc_")
+    xibe, schema = os.path.abspath(sys.argv[1]), sys.argv[2]
+    cwd = tempfile.mkdtemp(prefix="xibe_acpc_")
     os.makedirs(os.path.join(cwd, ".git"), exist_ok=True)
-    os.makedirs(os.path.join(cwd, ".agentty", "commands"), exist_ok=True)
-    with open(os.path.join(cwd, ".agentty", "commands", "greet.md"), "w") as f:
+    os.makedirs(os.path.join(cwd, ".xibe", "commands"), exist_ok=True)
+    with open(os.path.join(cwd, ".xibe", "commands", "greet.md"), "w") as f:
         f.write("---\ndescription: Say hi\nargument-hint: who\n---\nSay hello to $ARGUMENTS.\n")
-    c = Client([agentty, "acp"], schema, cwd)
+    c = Client([xibe, "acp"], schema, cwd)
     try:
         sid = scenario_basic(c, cwd)
         scenario_config(c, cwd)
@@ -854,19 +854,19 @@ def main():
         scenario_permissions(c, cwd)
         scenario_user_command(c, cwd)
         scenario_fork(c, cwd, sid)
-        scenario_mcp(c, cwd, agentty)
+        scenario_mcp(c, cwd, xibe)
         scenario_extra_dirs(c, cwd)
         scenario_elicit(c, cwd)
         scenario_commands(c, cwd)
         scenario_failure(c, cwd)
     finally:
         c.close()
-    c2 = scenario_reload(agentty, schema, cwd, os.environ, sid)
-    c3 = scenario_auth(agentty, schema, cwd)
-    c4 = scenario_air(agentty, schema, cwd)
-    c5 = scenario_progress(agentty, schema, cwd)
-    c6 = scenario_cancel(agentty, schema, cwd)
-    c7 = scenario_messy_args(agentty, schema, cwd)
+    c2 = scenario_reload(xibe, schema, cwd, os.environ, sid)
+    c3 = scenario_auth(xibe, schema, cwd)
+    c4 = scenario_air(xibe, schema, cwd)
+    c5 = scenario_progress(xibe, schema, cwd)
+    c6 = scenario_cancel(xibe, schema, cwd)
+    c7 = scenario_messy_args(xibe, schema, cwd)
     for cl in (c, c2, c3, c4, c5, c6, c7):
         for v in cl.violations:
             print("  SCHEMA " + v)

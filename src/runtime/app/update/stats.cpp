@@ -8,21 +8,21 @@
 // live transcript (cached against a stamp), which keeps the reducer free of
 // a snapshot that could go stale the moment the next turn lands.
 
-#include "agentty/runtime/app/update/internal.hpp"
-#include "agentty/runtime/app/update.hpp"
+#include "xibe/runtime/app/update/internal.hpp"
+#include "xibe/runtime/app/update.hpp"
 
 #include <utility>
 
 #include <maya/core/overload.hpp>
 
-#include "agentty/runtime/panel/skills.hpp"
-#include "agentty/runtime/panel/stats.hpp"
+#include "xibe/runtime/panel/skills.hpp"
+#include "xibe/runtime/panel/stats.hpp"
 
-namespace pn = agentty::ui::panel;
+namespace pn = xibe::ui::panel;
 
-namespace agentty::app::detail {
+namespace xibe::app::detail {
 
-using namespace agentty::msg;
+using namespace xibe::msg;
 
 Cmd stats_update(Model& m, msg::StatsMsg sm) {
     return std::visit(maya::overload{
@@ -137,4 +137,4 @@ Cmd stats_update(Model& m, msg::StatsMsg sm) {
     }, std::move(sm));
 }
 
-} // namespace agentty::app::detail
+} // namespace xibe::app::detail

@@ -98,7 +98,7 @@ just from `/`).
 
 ## The mechanism that fits: a read-only bind
 
-agentty already masks secrets with **mounts**, not landlock, and
+xibe already masks secrets with **mounts**, not landlock, and
 `handoff_gate.hpp` records why: landlock has no negative rule, so the way to
 make a path unwritable is to make it *not be that file*. The same trick gives
 read-only exactly:
@@ -150,7 +150,7 @@ Detection only, for now. `snapshot_trusted()` / `review_trusted()` in
 Verified live, which is the only way this was ever going to be convincing:
 
 ```
-$ agentty run 'echo CHANGED >> .vscode/tasks.json'
+$ xibe run 'echo CHANGED >> .vscode/tasks.json'
 W handoff: modified a host-trusted path outside the gate:
   /tmp/dettest/.vscode/tasks.json
   (an editor task -- VS Code can run this when the folder opens)
@@ -195,7 +195,7 @@ worth remembering.
 
 ### Gap 1 (high) — the git tools were not sandboxed at all
 
-agentty installs a `HostSandbox` hook that mcp-cpp calls for subprocesses, and
+xibe installs a `HostSandbox` hook that mcp-cpp calls for subprocesses, and
 `run_shell_command` honours it. But there are two runner families in mcp-cpp:
 
 | runner | sandboxed |
@@ -207,7 +207,7 @@ All 16 git spawn sites in `mcp-cpp/src/tools/git.cpp` used `run_argv_s`.
 Measured, with a `pre-commit` hook that writes to `$HOME`:
 
 ```
-git_commit tool  → hook ran, $HOME/agentty_hook_escape created   ESCAPED
+git_commit tool  → hook ran, $HOME/xibe_hook_escape created   ESCAPED
 shell tool       → identical write refused                        contained
 ```
 
@@ -248,7 +248,7 @@ Worth noting what was *not* broken — 12 other spellings all classify correctly
 
 - **Hooks** (`src/tool/hooks.cpp`) — already use `run_shell_command`.
 - **MCP plugin servers** — not sandboxed, but gated by content-hash approval
-  against a store in `~/.agentty` the clone cannot reach. A project `mcp.json`
+  against a store in `~/.xibe` the clone cannot reach. A project `mcp.json`
   stays untrusted until a human vouches for *those exact bytes*; editing it
   re-gates. That is the MCPoison lesson applied correctly.
 - **Subagents / skills** — reuse the same tool defs, so they inherit both
@@ -276,7 +276,7 @@ learned that lesson the hard way (two lists, one of which drifted).
 Verified live, on the bypass that opened this document:
 
 ```
-$ agentty run 'echo PWNED >> .vscode/tasks.json'
+$ xibe run 'echo PWNED >> .vscode/tasks.json'
   → refused: read-only file system. Host file unchanged.
 $ cat .vscode/tasks.json
   → still readable — git needs its own config, so masking was never an option
@@ -303,7 +303,7 @@ The fallback runs in **both directions**, and each direction has a real host:
 
 - **bwrap fails, claybin works.** Ubuntu 24.04 ships an AppArmor profile that
   denies the `uid_map` write to unconfined binaries, so bwrap dies with
-  "setting up uid map: permission denied". agentty used to report *no backend*
+  "setting up uid map: permission denied". xibe used to report *no backend*
   there. claybin needs no user namespace for landlock + seccomp, so it still
   gets the filesystem boundary and the syscall filter.
 - **claybin cannot build, bwrap works.** Asking for claybin on such a host

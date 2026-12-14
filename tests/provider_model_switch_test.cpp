@@ -20,18 +20,18 @@
 #include "agtest.hpp"
 #include "agtest_fx.hpp"
 
-#include "agentty/runtime/app/update.hpp"
-#include "agentty/runtime/app/subscribe.hpp"
-#include "agentty/runtime/app/update/internal.hpp"  // app::detail::fused_rows_for_model
-#include "agentty/runtime/app/deps.hpp"
-#include "agentty/runtime/provider_rows.hpp"
-#include "agentty/provider/selection.hpp"
-#include "agentty/provider/auth_state.hpp"
-#include "agentty/provider/catalog_sources.hpp"
-#include "agentty/domain/bundled_catalog.hpp"
-#include "agentty/provider/error_class.hpp"
-#include "agentty/auth/accounts.hpp"
-#include "agentty/io/persistence.hpp"
+#include "xibe/runtime/app/update.hpp"
+#include "xibe/runtime/app/subscribe.hpp"
+#include "xibe/runtime/app/update/internal.hpp"  // app::detail::fused_rows_for_model
+#include "xibe/runtime/app/deps.hpp"
+#include "xibe/runtime/provider_rows.hpp"
+#include "xibe/provider/selection.hpp"
+#include "xibe/provider/auth_state.hpp"
+#include "xibe/provider/catalog_sources.hpp"
+#include "xibe/domain/bundled_catalog.hpp"
+#include "xibe/provider/error_class.hpp"
+#include "xibe/auth/accounts.hpp"
+#include "xibe/io/persistence.hpp"
 
 #include <cstdlib>
 #include <unistd.h>
@@ -40,9 +40,9 @@
 #include <string>
 #include <vector>
 
-namespace pn = agentty::ui::panel;
+namespace pn = xibe::ui::panel;
 
-using namespace agentty;
+using namespace xibe;
 
 // The ModelsLoaded reducer touches deps().load_settings() (favorites) and
 // deps().save_settings() (persisting an auto-corrected model). Stub them
@@ -114,7 +114,7 @@ TEST_CASE("provider model switch") {
     {
         provider::Selection sel;
         sel.kind = provider::Kind::Anthropic;
-        provider::select(::agentty::IoAccess::grant(), sel);
+        provider::select(::xibe::IoAccess::grant(), sel);
     }
 
     // ── 1: a ModelsLoaded stamped for a DIFFERENT provider is dropped ──
@@ -238,10 +238,10 @@ TEST_CASE("provider model switch") {
 // a status toast (regression guard for a use-after-move that silently dropped
 // the toast). Driven through the REAL reducer via app::update.
 TEST_CASE("model picker ^E toggles reasoning override + feedback") {
-    namespace pick = agentty::ui::pick;
+    namespace pick = xibe::ui::pick;
     install_stub_deps();
     g_settings = store::Settings{};
-    agentty::clear_reasoning_overrides();
+    xibe::clear_reasoning_overrides();
 
     // A non-chatgpt provider with a genuinely non-reasoning model (codestral,
     // a code model) highlighted in an open picker — inference does NOT light
@@ -250,7 +250,7 @@ TEST_CASE("model picker ^E toggles reasoning override + feedback") {
     // (which seeds provider_catalogs + fused_rows) rather than hand-placing
     // the overlay. Hermetic auth so the catalog seeds without on-disk creds.
     g_settings.provider_keys["mistral"] = "sk-test";
-    provider::select(::agentty::IoAccess::grant(), provider::parse_selection("mistral"));
+    provider::select(::xibe::IoAccess::grant(), provider::parse_selection("mistral"));
     Model m0 = seeded_model();
     m0.d.available_models = { mi("codestral-latest", "mistral") };
     m0.d.model_id = ModelId{"codestral-latest"};
@@ -259,15 +259,15 @@ TEST_CASE("model picker ^E toggles reasoning override + feedback") {
     REQUIRE(!m.d.fused_rows.empty());
 
     // Baseline: inference says NOT a reasoner, so no override, no effort.
-    CHECK(agentty::reasoning_override_for("codestral-latest") == -1);
-    CHECK(!agentty::resolved_caps("codestral-latest").supports_effort());
+    CHECK(xibe::reasoning_override_for("codestral-latest") == -1);
+    CHECK(!xibe::resolved_caps("codestral-latest").supports_effort());
 
     // 1st ^E: auto -> force ON.
     auto [m1, c1] = app::update(std::move(m), Msg{ModelsToggleReasoning{}});
     apply_fx(c1);
-    CHECK(agentty::reasoning_override_for("codestral-latest") == 1,
+    CHECK(xibe::reasoning_override_for("codestral-latest") == 1,
           "^E forces the override on");
-    CHECK(agentty::resolved_caps("codestral-latest").supports_effort(),
+    CHECK(xibe::resolved_caps("codestral-latest").supports_effort(),
           "effort capability now open for the model");
     CHECK(g_settings.reasoning_effort_overrides.count("mistral/codestral-latest") == 1,
           "override persisted to Settings, under this provider");
@@ -280,34 +280,34 @@ TEST_CASE("model picker ^E toggles reasoning override + feedback") {
     // 2nd ^E: ON -> force OFF.
     auto [m2, c2] = app::update(std::move(m1), Msg{ModelsToggleReasoning{}});
     apply_fx(c2);
-    CHECK(agentty::reasoning_override_for("codestral-latest") == 0,
+    CHECK(xibe::reasoning_override_for("codestral-latest") == 0,
           "^E again forces the override off");
-    CHECK(!agentty::resolved_caps("codestral-latest").supports_effort(),
+    CHECK(!xibe::resolved_caps("codestral-latest").supports_effort(),
           "effort suppressed under force-off");
     CHECK(!m2.s.status.empty(), "force-off also gives feedback");
 
     // 3rd ^E: OFF -> back to inference (cleared).
     auto [m3, c3] = app::update(std::move(m2), Msg{ModelsToggleReasoning{}});
     apply_fx(c3);
-    CHECK(agentty::reasoning_override_for("codestral-latest") == -1,
+    CHECK(xibe::reasoning_override_for("codestral-latest") == -1,
           "^E a third time clears the override (auto)");
     CHECK(g_settings.reasoning_effort_overrides.count("mistral/codestral-latest") == 0,
           "cleared override removed from Settings");
     CHECK(!m3.s.status.empty(), "clear-to-auto also gives feedback");
 
-    agentty::clear_reasoning_overrides();   // keep global state clean
+    xibe::clear_reasoning_overrides();   // keep global state clean
 }
 
 // ^E on a FAMILY-GATED model (Claude) is a no-op for the override but still
 // gives feedback (a hint), and never writes an override.
 TEST_CASE("model picker ^E on family-gated model is a hinted no-op") {
-    namespace pick = agentty::ui::pick;
+    namespace pick = xibe::ui::pick;
     install_stub_deps();
     g_settings = store::Settings{};
-    agentty::clear_reasoning_overrides();
+    xibe::clear_reasoning_overrides();
 
     g_settings.provider_keys["anthropic"] = "sk-test";
-    provider::select(::agentty::IoAccess::grant(), provider::parse_selection("anthropic"));
+    provider::select(::xibe::IoAccess::grant(), provider::parse_selection("anthropic"));
     Model m0 = seeded_model();
     m0.d.available_models = { mi("claude-opus-4-5", "anthropic") };
     m0.d.model_id = ModelId{"claude-opus-4-5"};
@@ -327,23 +327,23 @@ TEST_CASE("model picker ^E on family-gated model is a hinted no-op") {
 
     auto [m1, c1] = app::update(std::move(m), Msg{ModelsToggleReasoning{}});
     apply_fx(c1);
-    CHECK(agentty::reasoning_override_for("claude-opus-4-5") == -1,
+    CHECK(xibe::reasoning_override_for("claude-opus-4-5") == -1,
           "family-gated model gets no override");
     CHECK(g_settings.reasoning_effort_overrides.empty(),
           "nothing persisted for a family-gated model");
     CHECK(!m1.s.status.empty(), "still shows a hint toast");
-    CHECK(agentty::resolved_caps("claude-opus-4-5").supports_effort(),
+    CHECK(xibe::resolved_caps("claude-opus-4-5").supports_effort(),
           "Claude keeps its own family-gated effort");
 
-    agentty::clear_reasoning_overrides();
+    xibe::clear_reasoning_overrides();
 }
 
 TEST_CASE("provider filter: auth-aware browse hides unconfigured") {
-    namespace P = agentty::provider;
+    namespace P = xibe::provider;
     const auto ps = P::providers();
 
     store::Settings st;
-    agentty::auth::AuthView view;
+    xibe::auth::AuthView view;
 
     auto id_at = [&](int i) { return std::string{ps[static_cast<std::size_t>(i)].id}; };
     auto has = [&](const std::vector<int>& v, std::string_view id) {
@@ -396,7 +396,7 @@ TEST_CASE("provider filter: auth-aware browse hides unconfigured") {
 }
 
 TEST_CASE("provider filter: fuzzy narrows + ranks") {
-    namespace P = agentty::provider;
+    namespace P = xibe::provider;
 
     // Empty query = every provider, in registry order.
     {
@@ -438,7 +438,7 @@ TEST_CASE("provider filter: fuzzy narrows + ranks") {
 // rows — which is the bug series (#8/#10/#11/#17/#19) that put it here. It had
 // no direct coverage; these pin the rules.
 TEST_CASE("canonical_spec: one endpoint has exactly one spelling") {
-    namespace P = agentty::provider;
+    namespace P = xibe::provider;
 
     // Whitespace and a trailing slash are noise.
     CHECK(P::canonical_spec("  yolo-auto.com  ") == "yolo-auto.com");
@@ -477,7 +477,7 @@ TEST_CASE("canonical_spec: one endpoint has exactly one spelling") {
 }
 
 TEST_CASE("provider rows: one ordered list, saved hosts searchable") {
-    namespace ui = agentty::ui;
+    namespace ui = xibe::ui;
     const std::vector<std::string> hosts = {"my-host.example:8443"};
 
     // Empty query: presets, then the custom host, then the sentinel LAST.
@@ -532,14 +532,14 @@ TEST_CASE("provider rows: one ordered list, saved hosts searchable") {
 // An endpoint-shaped query PROMOTES the custom-host row to the top and
 // pre-fills it with what was typed.
 //
-// WHY THIS IS A TEST AND NOT A TWEAK: agentty has always spoken to any
+// WHY THIS IS A TEST AND NOT A TWEAK: xibe has always spoken to any
 // OpenAI-compatible host, but the picker never said so. Typing a hostname
 // made every familiar provider disappear and left one muted grey row, which
 // reads as "no". That UI gap produced a pull request adding a registry row
 // for a service the generic path already handled. These asserts pin the fix:
 // the answer is FIRST, it is CONCRETE, and it carries the typed text forward.
 TEST_CASE("provider rows: an endpoint-shaped query offers the custom host first") {
-    namespace ui = agentty::ui;
+    namespace ui = xibe::ui;
     const std::vector<std::string> none;
 
     // What counts as endpoint-shaped.
@@ -633,13 +633,13 @@ TEST_CASE("provider rows: an endpoint-shaped query offers the custom host first"
 // open seeds catalogs + fires fetches; a same-provider Select changes the
 // model in place and records the MRU; a FusedCatalogLoaded merges by id.
 TEST_CASE("fused picker open, merge, same-provider switch, MRU") {
-    using namespace agentty::msg;
+    using namespace xibe::msg;
     install_stub_deps();
     g_settings = store::Settings{};
     // Hermetic auth: don't depend on real on-disk Anthropic creds (absent on
     // CI). A provider_keys entry makes provider_is_authed("anthropic") true.
     g_settings.provider_keys["anthropic"] = "sk-test";
-    provider::select(::agentty::IoAccess::grant(), provider::parse_selection("anthropic"));
+    provider::select(::xibe::IoAccess::grant(), provider::parse_selection("anthropic"));
 
     Model m = seeded_model();
     m.d.model_id = ModelId{"claude-sonnet-4-6"};
@@ -690,12 +690,12 @@ TEST_CASE("fused picker open, merge, same-provider switch, MRU") {
 // A FusedCatalogLoaded for a provider merges into provider_catalogs by id and
 // flips its state to Ready.
 TEST_CASE("fused catalog loaded merges by provider id") {
-    using namespace agentty::msg;
+    using namespace xibe::msg;
     install_stub_deps();
     g_settings = store::Settings{};
     g_settings.provider_keys["anthropic"] = "sk-test";  // hermetic auth
     g_settings.provider_keys["openai"] = "sk-test";   // openai authed → catalog
-    provider::select(::agentty::IoAccess::grant(), provider::parse_selection("anthropic"));
+    provider::select(::xibe::IoAccess::grant(), provider::parse_selection("anthropic"));
 
     Model m = seeded_model();
     m.d.model_id = ModelId{"claude-sonnet-4-6"};
@@ -722,12 +722,12 @@ TEST_CASE("fused catalog loaded merges by provider id") {
 // The fused picker caches its rows (m.d.fused_rows) for cheap per-frame /
 // per-keystroke rendering: populated on open, cleared on close/select.
 TEST_CASE("fused picker caches rows and clears them on close") {
-    using namespace agentty::msg;
+    using namespace xibe::msg;
     install_stub_deps();
     g_settings = store::Settings{};
     g_settings.provider_keys["anthropic"] = "sk-test";
     g_settings.provider_keys["xai"]       = "sk-test";
-    provider::select(::agentty::IoAccess::grant(), provider::parse_selection("anthropic"));
+    provider::select(::xibe::IoAccess::grant(), provider::parse_selection("anthropic"));
 
     Model m = seeded_model();
     m.d.model_id = ModelId{"claude-sonnet-4-6"};
@@ -777,12 +777,12 @@ TEST_CASE("fused picker caches rows and clears them on close") {
 // Digits are ordinary filter input on the fused list — there is no number
 // quick-select. Typing "3" searches for "3", never jumps to the 3rd row.
 TEST_CASE("fused picker digits type into the filter") {
-    using namespace agentty::msg;
+    using namespace xibe::msg;
     install_stub_deps();
     g_settings = store::Settings{};
     g_settings.provider_keys["anthropic"] = "sk-test";
     g_settings.provider_keys["xai"]       = "sk-test";
-    provider::select(::agentty::IoAccess::grant(), provider::parse_selection("anthropic"));
+    provider::select(::xibe::IoAccess::grant(), provider::parse_selection("anthropic"));
 
     Model m = seeded_model();
     m.d.model_id = ModelId{"claude-sonnet-4-6"};
@@ -816,11 +816,11 @@ TEST_CASE("fused picker digits type into the filter") {
 // A filtered fused list carries per-row fuzzy-match byte offsets into the
 // model NAME, so the view can highlight WHY each row matched (fzf-style).
 TEST_CASE("fused rows expose name match positions for highlight") {
-    using namespace agentty::msg;
+    using namespace xibe::msg;
     install_stub_deps();
     g_settings = store::Settings{};
     g_settings.provider_keys["anthropic"] = "sk-test";
-    provider::select(::agentty::IoAccess::grant(), provider::parse_selection("anthropic"));
+    provider::select(::xibe::IoAccess::grant(), provider::parse_selection("anthropic"));
 
     Model m = seeded_model();
     m.d.model_id = ModelId{"claude-sonnet-4-5"};
@@ -850,11 +850,11 @@ TEST_CASE("fused rows expose name match positions for highlight") {
 // ^Tab walks the WHOLE MRU ring (A→B→C→A), progressively older, without
 // reordering the ring — not a single A↔B toggle.
 TEST_CASE("^Tab cycles the MRU ring without reordering") {
-    using namespace agentty::msg;
+    using namespace xibe::msg;
     install_stub_deps();
     g_settings = store::Settings{};
     g_settings.provider_keys["anthropic"] = "sk-test";
-    provider::select(::agentty::IoAccess::grant(), provider::parse_selection("anthropic"));
+    provider::select(::xibe::IoAccess::grant(), provider::parse_selection("anthropic"));
 
     Model m = seeded_model();
     m.d.model_id = ModelId{"claude-a"};
@@ -891,11 +891,11 @@ TEST_CASE("^Tab cycles the MRU ring without reordering") {
 // at once sent half a turn to one model and half to another. The pick waits
 // and lands the moment the turn ends, whatever ended it.
 TEST_CASE("a model picked during a turn applies when the turn ends") {
-    using namespace agentty::msg;
+    using namespace xibe::msg;
     install_stub_deps();
     g_settings = store::Settings{};
     g_settings.provider_keys["anthropic"] = "sk-test";
-    provider::select(::agentty::IoAccess::grant(), provider::parse_selection("anthropic"));
+    provider::select(::xibe::IoAccess::grant(), provider::parse_selection("anthropic"));
 
     Model m = seeded_model();
     m.d.model_id = ModelId{"claude-a"};
@@ -919,11 +919,11 @@ TEST_CASE("a model picked during a turn applies when the turn ends") {
 }
 
 TEST_CASE("picking the running model mid-turn cancels a held pick") {
-    using namespace agentty::msg;
+    using namespace xibe::msg;
     install_stub_deps();
     g_settings = store::Settings{};
     g_settings.provider_keys["anthropic"] = "sk-test";
-    provider::select(::agentty::IoAccess::grant(), provider::parse_selection("anthropic"));
+    provider::select(::xibe::IoAccess::grant(), provider::parse_selection("anthropic"));
 
     Model m = seeded_model();
     m.d.model_id = ModelId{"claude-a"};   // the running turn's model
@@ -955,11 +955,11 @@ TEST_CASE("picking the running model mid-turn cancels a held pick") {
 // has more than one entry to cycle (the reported "recents only has one model,
 // ^Tab does nothing" bug — previously only the fused picker recorded).
 TEST_CASE("classic model picker feeds the MRU ring") {
-    using namespace agentty::msg;
+    using namespace xibe::msg;
     install_stub_deps();
     g_settings = store::Settings{};
     g_settings.provider_keys["anthropic"] = "sk-test";
-    provider::select(::agentty::IoAccess::grant(), provider::parse_selection("anthropic"));
+    provider::select(::xibe::IoAccess::grant(), provider::parse_selection("anthropic"));
 
     Model m = seeded_model();
     m.d.model_id = ModelId{"claude-a"};
@@ -987,7 +987,7 @@ TEST_CASE("classic model picker feeds the MRU ring") {
 // source, no per-site drift. Sanity-check its shape + that the Anthropic
 // flagship (Fable) and its [1m] companion are present.
 TEST_CASE("bundled catalog is the single provider floor") {
-    using agentty::catalog::bundled;
+    using xibe::catalog::bundled;
 
     const auto anth = bundled("anthropic");
     bool fable = false, fable_1m = false, opus = false;
@@ -1016,11 +1016,11 @@ TEST_CASE("bundled catalog is the single provider floor") {
 // fetch lands a new flagship after the first open seeded the bundled list)
 // also shows in the fused picker — it must not freeze on the first snapshot.
 TEST_CASE("fused active catalog re-seeds when available_models grows") {
-    using namespace agentty::msg;
+    using namespace xibe::msg;
     install_stub_deps();
     g_settings = store::Settings{};
     g_settings.provider_keys["anthropic"] = "sk-test";
-    provider::select(::agentty::IoAccess::grant(), provider::parse_selection("anthropic"));
+    provider::select(::xibe::IoAccess::grant(), provider::parse_selection("anthropic"));
 
     Model m = seeded_model();
     m.d.model_id = ModelId{"claude-opus-4-5"};
@@ -1057,11 +1057,11 @@ TEST_CASE("fused active catalog re-seeds when available_models grows") {
 // ModelsLoaded (not FusedCatalogLoaded), and the picker was showing a stale
 // snapshot until it was reopened. This is the "fused pane doesn't update" bug.
 TEST_CASE("ModelsLoaded refreshes the open fused picker") {
-    using namespace agentty::msg;
+    using namespace xibe::msg;
     install_stub_deps();
     g_settings = store::Settings{};
     g_settings.provider_keys["anthropic"] = "sk-test";
-    provider::select(::agentty::IoAccess::grant(), provider::parse_selection("anthropic"));
+    provider::select(::xibe::IoAccess::grant(), provider::parse_selection("anthropic"));
 
     Model m = seeded_model();
     m.d.model_id = ModelId{"claude-opus-4-5"};
@@ -1095,12 +1095,12 @@ TEST_CASE("ModelsLoaded refreshes the open fused picker") {
 // launch seed in the picker, labelled as the host, and picking one sent
 // claude-opus-4-5 to it. A failed fetch must clear that list and say why.
 TEST_CASE("ModelsLoaded failure clears another provider's list and keeps the reason") {
-    using namespace agentty::msg;
+    using namespace xibe::msg;
     install_stub_deps();
     const std::string host = "https://backend.example.com/v1";
     g_settings = store::Settings{};
     g_settings.provider_keys[host] = "sk-wrong";
-    provider::select(::agentty::IoAccess::grant(), provider::parse_selection(host));
+    provider::select(::xibe::IoAccess::grant(), provider::parse_selection(host));
 
     Model m = seeded_model();
     m.d.available_models = {mi("claude-opus-4-5", "anthropic")};
@@ -1136,10 +1136,10 @@ TEST_CASE("ModelsLoaded failure clears another provider's list and keeps the rea
 // A message sent while the Anthropic token probe was out sat as "1 queued"
 // forever when the probe found nothing to refresh.
 TEST_CASE("a message queued behind the OAuth probe is sent when it settles") {
-    using namespace agentty::msg;
+    using namespace xibe::msg;
     install_stub_deps();
     g_settings = store::Settings{};
-    provider::select(::agentty::IoAccess::grant(), provider::parse_selection("anthropic"));
+    provider::select(::xibe::IoAccess::grant(), provider::parse_selection("anthropic"));
     Model m = seeded_model();
     m.d.model_id = ModelId{"claude-opus-4-5"};
     m.s.oauth_refresh_in_flight = true;
@@ -1160,10 +1160,10 @@ TEST_CASE("a message queued behind the OAuth probe is sent when it settles") {
 // The transport learns a field a host refused (off-thread) and resends. The
 // record must pick it up when the turn ends, or the next launch pays again.
 TEST_CASE("a host rejection learned by the transport is saved when the turn ends") {
-    using namespace agentty::msg;
+    using namespace xibe::msg;
     install_stub_deps();
     g_settings = store::Settings{};
-    provider::select(::agentty::IoAccess::grant(), provider::parse_selection("anthropic"));
+    provider::select(::xibe::IoAccess::grant(), provider::parse_selection("anthropic"));
     Model m = seeded_model();
     m.d.model_id = ModelId{"claude-opus-4-5"};
     for (int i = 0; i < 3; ++i) {
@@ -1175,25 +1175,25 @@ TEST_CASE("a host rejection learned by the transport is saved when the turn ends
     auto [m1, c1] = app::update(std::move(m), Msg{CompactContext{}});
     REQUIRE(m1.s.compacting);
 
-    agentty::set_rejected_fields({});
-    agentty::add_rejected_field("old-vllm.example:8000",
-        agentty::provider::bit(agentty::provider::OptionalField::EffortNone));
+    xibe::set_rejected_fields({});
+    xibe::add_rejected_field("old-vllm.example:8000",
+        xibe::provider::bit(xibe::provider::OptionalField::EffortNone));
     m1.ui.composer.text.clear();
     auto [m2, c2] = app::update(std::move(m1), Msg{StreamTextDelta{"<summary>s</summary>"}});
     auto [m3, c3] = app::update(std::move(m2), Msg{StreamFinished{StopReason::EndTurn}});
     CHECK(m3.d.persisted.rejected_fields["old-vllm.example:8000"]
-          == agentty::provider::bit(agentty::provider::OptionalField::EffortNone));
-    agentty::set_rejected_fields({});
+          == xibe::provider::bit(xibe::provider::OptionalField::EffortNone));
+    xibe::set_rejected_fields({});
 }
 
 // A session header the transport learned from a host's refusal is saved
 // when the turn ends, said once, and a user's pinned header is never
 // clobbered by it.
 TEST_CASE("a session header learned by the transport is saved, and said once") {
-    using namespace agentty::msg;
+    using namespace xibe::msg;
     install_stub_deps();
     g_settings = store::Settings{};
-    provider::select(::agentty::IoAccess::grant(), provider::parse_selection("anthropic"));
+    provider::select(::xibe::IoAccess::grant(), provider::parse_selection("anthropic"));
     Model m = seeded_model();
     m.d.model_id = ModelId{"claude-opus-4-5"};
     Message u; u.role = Role::User; u.text = "q";
@@ -1201,42 +1201,42 @@ TEST_CASE("a session header learned by the transport is saved, and said once") {
     auto [m1, c1] = app::update(std::move(m), Msg{CompactContext{}});
     REQUIRE(m1.s.compacting);
 
-    agentty::set_session_headers({});
-    agentty::set_learned_session_header("gw.example:443", "x-gw-session");
-    agentty::set_session_header_override("mine.example:443", "x-mine-session");
-    agentty::set_learned_session_header("mine.example:443", "x-other-session");
+    xibe::set_session_headers({});
+    xibe::set_learned_session_header("gw.example:443", "x-gw-session");
+    xibe::set_session_header_override("mine.example:443", "x-mine-session");
+    xibe::set_learned_session_header("mine.example:443", "x-other-session");
     m1.ui.composer.text.clear();
     auto [m2, c2] = app::update(std::move(m1), Msg{StreamTextDelta{"<summary>s</summary>"}});
     auto [m3, c3] = app::update(std::move(m2), Msg{StreamFinished{StopReason::EndTurn}});
     CHECK(m3.d.persisted.session_headers["gw.example:443"] == "x-gw-session");
     CHECK_MESSAGE(m3.d.persisted.session_headers["mine.example:443"] == "=x-mine-session",
                   "a learned name never replaces the user's pick");
-    agentty::set_session_headers({});
+    xibe::set_session_headers({});
 }
 
 
 TEST_CASE("same model id on two providers: a reasoning override is per provider") {
-    agentty::clear_reasoning_overrides();
-    agentty::set_reasoning_override("groq/acme-r1-test", true);
-    CHECK(agentty::reasoning_override_for("acme-r1-test", "groq") == 1);
-    CHECK(agentty::reasoning_override_for("acme-r1-test", "openrouter") == -1);
+    xibe::clear_reasoning_overrides();
+    xibe::set_reasoning_override("groq/acme-r1-test", true);
+    CHECK(xibe::reasoning_override_for("acme-r1-test", "groq") == 1);
+    CHECK(xibe::reasoning_override_for("acme-r1-test", "openrouter") == -1);
     // A bare override saved by an older build still applies everywhere.
-    agentty::set_reasoning_override("acme-bare-test", false);
-    CHECK(agentty::reasoning_override_for("acme-bare-test", "groq") == 0);
-    CHECK(agentty::reasoning_override_for("acme-bare-test", "openrouter") == 0);
-    agentty::clear_reasoning_overrides();
+    xibe::set_reasoning_override("acme-bare-test", false);
+    CHECK(xibe::reasoning_override_for("acme-bare-test", "groq") == 0);
+    CHECK(xibe::reasoning_override_for("acme-bare-test", "openrouter") == 0);
+    xibe::clear_reasoning_overrides();
 }
 
 // Two providers serving the same model id, both in the open picker. ^F and
 // ^E on one row must leave the other provider's copy exactly as it was.
 TEST_CASE("same model id on two providers: ^F and ^E touch only the highlighted one") {
-    using namespace agentty::msg;
+    using namespace xibe::msg;
     install_stub_deps();
-    agentty::clear_reasoning_overrides();
+    xibe::clear_reasoning_overrides();
     g_settings = store::Settings{};
     g_settings.provider_keys["groq"] = "sk-a";
     g_settings.provider_keys["openrouter"] = "sk-b";
-    provider::select(::agentty::IoAccess::grant(), provider::parse_selection("groq"));
+    provider::select(::xibe::IoAccess::grant(), provider::parse_selection("groq"));
     Model m0 = seeded_model();
     m0.d.available_models = {mi("acme-twin-model", "groq")};
     m0.d.model_id = ModelId{"acme-twin-model"};
@@ -1271,8 +1271,8 @@ TEST_CASE("same model id on two providers: ^F and ^E touch only the highlighted 
         if (r.model.id.value == "acme-twin-model")
             CHECK_MESSAGE(r.model.favorite == (r.provider_id == "openrouter"),
                           "star on " << r.provider_id);
-    CHECK(agentty::reasoning_override_for("acme-twin-model", "openrouter") == 1);
-    CHECK(agentty::reasoning_override_for("acme-twin-model", "groq") == -1);
+    CHECK(xibe::reasoning_override_for("acme-twin-model", "openrouter") == 1);
+    CHECK(xibe::reasoning_override_for("acme-twin-model", "groq") == -1);
 
     // Enter on OpenRouter's copy switches to OpenRouter, not to Groq's
     // model of the same name.
@@ -1281,18 +1281,18 @@ TEST_CASE("same model id on two providers: ^F and ^E touch only the highlighted 
     apply_fx(c4);
     CHECK(app::detail::active_provider_id(m4) == "openrouter");
     CHECK(m4.d.model_id.value == "acme-twin-model");
-    agentty::clear_reasoning_overrides();
+    xibe::clear_reasoning_overrides();
 }
 
 // Leaving a provider whose model list failed must not carry its error onto
 // the next one.
 TEST_CASE("provider switch drops the old provider's fetch error") {
-    using namespace agentty::msg;
+    using namespace xibe::msg;
     install_stub_deps();
     g_settings = store::Settings{};
     g_settings.provider_keys["https://bad.example.com/v1"] = "sk-wrong";
     g_settings.provider_keys["groq"] = "sk-a";
-    provider::select(::agentty::IoAccess::grant(),
+    provider::select(::xibe::IoAccess::grant(),
                      provider::parse_selection("https://bad.example.com/v1"));
     Model m = seeded_model();
     m.s.models_error = "HTTP 401: Invalid API key";
@@ -1303,11 +1303,11 @@ TEST_CASE("provider switch drops the old provider's fetch error") {
 // A custom host written into settings by hand (never added through ^P) has
 // no saved entry, so it read as signed out and missed from the picker.
 TEST_CASE("a settings-only custom host gets a saved row once it answers") {
-    using namespace agentty::msg;
+    using namespace xibe::msg;
     install_stub_deps();
     const std::string host = "http://127.0.0.1:18461/v1";
     g_settings = store::Settings{};
-    provider::select(::agentty::IoAccess::grant(), provider::parse_selection(host));
+    provider::select(::xibe::IoAccess::grant(), provider::parse_selection(host));
     Model m = seeded_model();
     REQUIRE(!m.d.persisted.provider_keys.contains(host));
     ModelsLoaded ml;
@@ -1316,16 +1316,16 @@ TEST_CASE("a settings-only custom host gets a saved row once it answers") {
     auto [m1, c1] = app::update(std::move(m), Msg{std::move(ml)});
     apply_fx(c1);
     CHECK(m1.d.persisted.provider_keys.contains(host));
-    CHECK(agentty::provider::signed_in(host, m1.d.persisted, m1.d.auth));
+    CHECK(xibe::provider::signed_in(host, m1.d.persisted, m1.d.auth));
 }
 
 TEST_CASE("no model yet: the default pick is a usable chat model, not the first row") {
-    using namespace agentty::msg;
+    using namespace xibe::msg;
     install_stub_deps();
     const std::string host = "https://backend.example.com/v1";
     g_settings = store::Settings{};
     g_settings.provider_keys[host] = "sk-good";
-    provider::select(::agentty::IoAccess::grant(), provider::parse_selection(host));
+    provider::select(::xibe::IoAccess::grant(), provider::parse_selection(host));
     Model m = seeded_model();
     m.d.model_id = ModelId{};
 
@@ -1346,12 +1346,12 @@ TEST_CASE("no model yet: the default pick is a usable chat model, not the first 
 }
 
 TEST_CASE("sending with no model after a failed list says why") {
-    using namespace agentty::msg;
+    using namespace xibe::msg;
     install_stub_deps();
     const std::string host = "https://backend.example.com/v1";
     g_settings = store::Settings{};
     g_settings.provider_keys[host] = "sk-wrong";
-    provider::select(::agentty::IoAccess::grant(), provider::parse_selection(host));
+    provider::select(::xibe::IoAccess::grant(), provider::parse_selection(host));
     Model m = seeded_model();
     m.d.model_id = ModelId{};
     m.s.models_error = "HTTP 401: Invalid API key";
@@ -1367,12 +1367,12 @@ TEST_CASE("sending with no model after a failed list says why") {
 // OTHER providers (FusedRefreshOthers) so the active result isn't queued
 // behind slower providers. The deferred pass marks the others Loading.
 TEST_CASE("fused open prioritizes active provider, defers others") {
-    using namespace agentty::msg;
+    using namespace xibe::msg;
     install_stub_deps();
     g_settings = store::Settings{};
     g_settings.provider_keys["anthropic"] = "sk-a";
     g_settings.provider_keys["openai"]    = "sk-o";   // a second authed provider
-    provider::select(::agentty::IoAccess::grant(), provider::parse_selection("anthropic"));
+    provider::select(::xibe::IoAccess::grant(), provider::parse_selection("anthropic"));
 
     Model m = seeded_model();
     m.d.model_id = ModelId{"claude-sonnet-4-5"};
@@ -1399,13 +1399,13 @@ TEST_CASE("fused open prioritizes active provider, defers others") {
 // rapid re-opens don't re-hammer providers. This is the "always updated but
 // fast" contract.
 TEST_CASE("fused refetches stale/failed catalogs, skips fresh") {
-    using namespace agentty::msg;
+    using namespace xibe::msg;
     maya::testing::freeze_anim_clock(1'000'000);   // non-zero base (0 = "never loaded")
     install_stub_deps();
     g_settings = store::Settings{};
     g_settings.provider_keys["anthropic"] = "sk-a";
     g_settings.provider_keys["openai"]    = "sk-o";
-    provider::select(::agentty::IoAccess::grant(), provider::parse_selection("anthropic"));
+    provider::select(::xibe::IoAccess::grant(), provider::parse_selection("anthropic"));
 
     Model m = seeded_model();
     m.d.model_id = ModelId{"claude-sonnet-4-5"};
@@ -1442,13 +1442,13 @@ TEST_CASE("fused refetches stale/failed catalogs, skips fresh") {
 // ^L (ModelsRefresh) forces a full live refresh regardless of TTL: it
 // resets every catalog's freshness and refetches the non-active providers now.
 TEST_CASE("fused ^L forces a full refresh") {
-    using namespace agentty::msg;
+    using namespace xibe::msg;
     maya::testing::freeze_anim_clock(1'000'000);
     install_stub_deps();
     g_settings = store::Settings{};
     g_settings.provider_keys["anthropic"] = "sk-a";
     g_settings.provider_keys["openai"]    = "sk-o";
-    provider::select(::agentty::IoAccess::grant(), provider::parse_selection("anthropic"));
+    provider::select(::xibe::IoAccess::grant(), provider::parse_selection("anthropic"));
 
     Model m = seeded_model();
     m.d.model_id = ModelId{"claude-sonnet-4-5"};
@@ -1481,11 +1481,11 @@ TEST_CASE("fused ^L forces a full refresh") {
 // are seeded as offers (so a query naming one can surface it — no dead end)
 // but the BROWSE view (empty query) renders none of them.
 TEST_CASE("fused browse view hides sign-in offers; query surfaces them") {
-    using namespace agentty::msg;
+    using namespace xibe::msg;
     install_stub_deps();
     g_settings = store::Settings{};
     g_settings.provider_keys["anthropic"] = "sk-a";   // only ONE provider authed
-    provider::select(::agentty::IoAccess::grant(), provider::parse_selection("anthropic"));
+    provider::select(::xibe::IoAccess::grant(), provider::parse_selection("anthropic"));
 
     Model m = seeded_model();
     m.d.model_id = ModelId{"claude-sonnet-4-5"};
@@ -1515,12 +1515,12 @@ TEST_CASE("fused browse view hides sign-in offers; query surfaces them") {
 // Signing out of a provider while the fused picker is open prunes its catalog,
 // so its models stop appearing (no stale rows until restart).
 TEST_CASE("fused prunes a signed-out provider's catalog") {
-    using namespace agentty::msg;
+    using namespace xibe::msg;
     install_stub_deps();
     g_settings = store::Settings{};
     g_settings.provider_keys["anthropic"] = "sk-a";
     g_settings.provider_keys["openai"]    = "sk-o";
-    provider::select(::agentty::IoAccess::grant(), provider::parse_selection("anthropic"));
+    provider::select(::xibe::IoAccess::grant(), provider::parse_selection("anthropic"));
 
     Model m = seeded_model();
     m.d.model_id = ModelId{"claude-sonnet-4-5"};
@@ -1556,11 +1556,11 @@ TEST_CASE("fused prunes a signed-out provider's catalog") {
 // ^Tab skips a dead MRU entry (provider signed out, or model delisted) rather
 // than switching to an id that would 400 on the next request.
 TEST_CASE("^Tab skips a dead MRU entry") {
-    using namespace agentty::msg;
+    using namespace xibe::msg;
     install_stub_deps();
     g_settings = store::Settings{};
     g_settings.provider_keys["anthropic"] = "sk-a";   // xai NOT authed
-    provider::select(::agentty::IoAccess::grant(), provider::parse_selection("anthropic"));
+    provider::select(::xibe::IoAccess::grant(), provider::parse_selection("anthropic"));
 
     Model m = seeded_model();
     m.d.model_id = ModelId{"claude-a"};
@@ -1581,11 +1581,11 @@ TEST_CASE("^Tab skips a dead MRU entry") {
 // exclusive overlay, so the global ^Tab never reached it — the chord was
 // swallowed. Pressed in the picker it now swaps AND closes, like Enter.
 TEST_CASE("^Tab in the open model picker swaps and closes it") {
-    using namespace agentty::msg;
+    using namespace xibe::msg;
     install_stub_deps();
     g_settings = store::Settings{};
     g_settings.provider_keys["anthropic"] = "sk-a";
-    provider::select(::agentty::IoAccess::grant(), provider::parse_selection("anthropic"));
+    provider::select(::xibe::IoAccess::grant(), provider::parse_selection("anthropic"));
 
     Model m = seeded_model();
     m.d.model_id = ModelId{"claude-a"};
@@ -1615,12 +1615,12 @@ TEST_CASE("^Tab in the open model picker swaps and closes it") {
 // signs out of a preset that has a saved key: first ^D arms, second commits
 // (clears the key). openrouter is the reported case.
 TEST_CASE("provider picker: ^D signs out of a keyed preset (two-press)") {
-    using namespace agentty::msg;
+    using namespace xibe::msg;
     install_stub_deps();
     g_settings = store::Settings{};
     g_settings.provider_keys["anthropic"]  = "sk-a";
     g_settings.provider_keys["openrouter"] = "sk-or";   // keyed preset
-    provider::select(::agentty::IoAccess::grant(), provider::parse_selection("anthropic"));
+    provider::select(::xibe::IoAccess::grant(), provider::parse_selection("anthropic"));
 
     Model m = seeded_model();
     m.d.model_id = ModelId{"claude-sonnet-4-5"};
@@ -1633,7 +1633,7 @@ TEST_CASE("provider picker: ^D signs out of a keyed preset (two-press)") {
     auto* p = m1.ui.panel.get<pn::Providers>();
     REQUIRE(p != nullptr);
     const auto sectioned = ui::build_sectioned_provider_rows(
-        agentty::provider::saved_custom_hosts(g_settings.provider_keys), "",
+        xibe::provider::saved_custom_hosts(g_settings.provider_keys), "",
         g_settings, m1.d.auth, m1.d.selection.catalog_id());
     int or_idx = -1;
     for (int i = 0; i < static_cast<int>(sectioned.rows.size()); ++i)
@@ -1660,12 +1660,12 @@ TEST_CASE("provider picker: ^D signs out of a keyed preset (two-press)") {
 // otherwise the session keeps streaming with a credential the user just
 // revoked, and the "signed out" toast lies.
 TEST_CASE("provider picker: ^D on the ACTIVE provider zeroes live auth") {
-    using namespace agentty::msg;
+    using namespace xibe::msg;
     install_stub_deps();
     g_settings = store::Settings{};
     g_settings.provider_keys["openrouter"] = "sk-or";
-    provider::select(::agentty::IoAccess::grant(), provider::parse_selection("openrouter"));
-    app::update_auth(::agentty::IoAccess::grant(), auth::AuthHeader{auth::ApiKeyHeader{"sk-or"}});
+    provider::select(::xibe::IoAccess::grant(), provider::parse_selection("openrouter"));
+    app::update_auth(::xibe::IoAccess::grant(), auth::AuthHeader{auth::ApiKeyHeader{"sk-or"}});
 
     Model m = seeded_model();
     auto [m1, c1] = app::update(std::move(m), Msg{OpenProviders{}});
@@ -1673,7 +1673,7 @@ TEST_CASE("provider picker: ^D on the ACTIVE provider zeroes live auth") {
     auto* p = m1.ui.panel.get<pn::Providers>();
     REQUIRE(p != nullptr);
     const auto sectioned = ui::build_sectioned_provider_rows(
-        agentty::provider::saved_custom_hosts(g_settings.provider_keys), "",
+        xibe::provider::saved_custom_hosts(g_settings.provider_keys), "",
         g_settings, m1.d.auth, m1.d.selection.catalog_id());
     int or_idx = -1;
     for (int i = 0; i < static_cast<int>(sectioned.rows.size()); ++i)
@@ -1689,18 +1689,18 @@ TEST_CASE("provider picker: ^D on the ACTIVE provider zeroes live auth") {
     apply_fx(c3);
     CHECK(g_settings.provider_keys.count("openrouter") == 0);
     // The live header was zeroed — the next turn cannot reuse the dead key.
-    CHECK(agentty::auth::is_empty(app::live_auth()));
+    CHECK(xibe::auth::is_empty(app::live_auth()));
 }
 
 // Enter on an ACCOUNT-CAPABLE provider that is already active opens its
 // accounts drill-down (Esc from there closes the whole picker — handled by
 // login_back → close_login for AccountList). Non-account providers switch.
 TEST_CASE("provider picker: Enter opens accounts on active OAuth provider") {
-    using namespace agentty::msg;
+    using namespace xibe::msg;
     install_stub_deps();
     g_settings = store::Settings{};
     g_settings.provider_keys["anthropic"] = "sk-a";
-    provider::select(::agentty::IoAccess::grant(), provider::parse_selection("anthropic"));
+    provider::select(::xibe::IoAccess::grant(), provider::parse_selection("anthropic"));
 
     Model m = seeded_model();
     m.d.model_id = ModelId{"claude-sonnet-4-5"};
@@ -1711,7 +1711,7 @@ TEST_CASE("provider picker: Enter opens accounts on active OAuth provider") {
     auto* p = m1.ui.panel.get<pn::Providers>();
     REQUIRE(p != nullptr);
     const auto rows = ui::build_provider_rows(
-        agentty::provider::saved_custom_hosts(g_settings.provider_keys), "");
+        xibe::provider::saved_custom_hosts(g_settings.provider_keys), "");
     int a_idx = -1;
     for (int i = 0; i < static_cast<int>(rows.size()); ++i)
         if (const auto* pr = rows[static_cast<std::size_t>(i)].preset();
@@ -1737,13 +1737,13 @@ TEST_CASE("provider picker: Enter opens accounts on active OAuth provider") {
 // keys on the endpoint spec, storing each key as the account secret. Snapshot
 // then activate must round-trip the bearer key through provider_keys[spec].
 TEST_CASE("custom host supports multiple accounts") {
-    using namespace agentty::msg;
-    namespace acc = agentty::auth::accounts;
+    using namespace xibe::msg;
+    namespace acc = xibe::auth::accounts;
     // account_switch reads/writes the REAL settings + accounts.json (via
     // config_dir()/data_dir() → home_dir()), not the deps stub. Point HOME at
     // a throwaway dir so this test never touches the user's real config.
     const auto tmp = std::filesystem::temp_directory_path()
-                   / ("agentty_acct_test_" + std::to_string(::getpid()));
+                   / ("xibe_acct_test_" + std::to_string(::getpid()));
     std::filesystem::remove_all(tmp);
     std::filesystem::create_directories(tmp);
     const char* old_home = ::getenv("HOME");
@@ -1753,38 +1753,38 @@ TEST_CASE("custom host supports multiple accounts") {
     const std::string spec = "my-host:8080/v1";   // not a preset ⇒ custom host
 
     auto set_key = [&](const std::string& k) {
-        auto s = agentty::persistence::load_settings(::agentty::IoAccess::grant());
+        auto s = xibe::persistence::load_settings(::xibe::IoAccess::grant());
         s.provider_keys[spec] = k;
-        agentty::persistence::save_settings(::agentty::IoAccess::grant(), agtest::cap(), s);
+        xibe::persistence::save_settings(::xibe::IoAccess::grant(), agtest::cap(), s);
     };
     auto get_key = [&]() {
-        return agentty::persistence::load_settings(::agentty::IoAccess::grant()).provider_keys[spec];
+        return xibe::persistence::load_settings(::xibe::IoAccess::grant()).provider_keys[spec];
     };
 
     // Account A active: snapshot it into the registry.
     set_key("sk-aaaa1111");
-    CHECK(acc::snapshot_active(::agentty::IoAccess::grant(), agtest::cap(), spec, "A"));
+    CHECK(acc::snapshot_active(::xibe::IoAccess::grant(), agtest::cap(), spec, "A"));
 
     // Switch the active key to B and snapshot that too.
     set_key("sk-bbbb2222");
-    CHECK(acc::snapshot_active(::agentty::IoAccess::grant(), agtest::cap(), spec, "B"));
+    CHECK(acc::snapshot_active(::xibe::IoAccess::grant(), agtest::cap(), spec, "B"));
 
     // Both accounts are listed for this host.
-    CHECK(acc::list_for(::agentty::IoAccess::grant(), spec).size() == 2);
+    CHECK(acc::list_for(::xibe::IoAccess::grant(), spec).size() == 2);
 
     // Activating A restores its key into provider_keys[spec]; then B.
-    CHECK(acc::activate(::agentty::IoAccess::grant(), agtest::cap(), spec, "A"));
+    CHECK(acc::activate(::xibe::IoAccess::grant(), agtest::cap(), spec, "A"));
     CHECK(get_key() == "sk-aaaa1111");
-    CHECK(acc::activate(::agentty::IoAccess::grant(), agtest::cap(), spec, "B"));
+    CHECK(acc::activate(::xibe::IoAccess::grant(), agtest::cap(), spec, "B"));
     CHECK(get_key() == "sk-bbbb2222");
 
     // Two keys that SHARE the same last-4 still derive DISTINCT labels (the
     // label mixes a prefix + suffix + length, not just the suffix) — so a
     // second key can't collide with / overwrite the first in the registry.
     set_key("sk-prefix1-SAME9999");
-    const std::string l1 = acc::derive_current_label(::agentty::IoAccess::grant(), spec);
+    const std::string l1 = acc::derive_current_label(::xibe::IoAccess::grant(), spec);
     set_key("sk-prefix2-SAME9999");
-    const std::string l2 = acc::derive_current_label(::agentty::IoAccess::grant(), spec);
+    const std::string l2 = acc::derive_current_label(::xibe::IoAccess::grant(), spec);
     CHECK(!l1.empty());
     CHECK(l1 != l2);
 
@@ -1795,11 +1795,11 @@ TEST_CASE("custom host supports multiple accounts") {
 // The fused picker tunes reasoning effort (←/→) on the highlighted model,
 // ported from the old model picker so the fused surface is complete.
 TEST_CASE("fused picker cycles reasoning effort") {
-    using namespace agentty::msg;
+    using namespace xibe::msg;
     install_stub_deps();
     g_settings = store::Settings{};
     g_settings.provider_keys["anthropic"] = "sk-test";
-    provider::select(::agentty::IoAccess::grant(), provider::parse_selection("anthropic"));
+    provider::select(::xibe::IoAccess::grant(), provider::parse_selection("anthropic"));
 
     Model m = seeded_model();
     // An effort-capable model (Claude Opus supports the reasoning ladder).
@@ -1844,11 +1844,11 @@ TEST_CASE("fused picker cycles reasoning effort") {
 // or leaving the previous one's cache behind. This used to be a toggle
 // between the fused and the classic picker; the classic one is gone.
 TEST_CASE("the model picker re-opens cleanly, never stacks") {
-    using namespace agentty::msg;
+    using namespace xibe::msg;
     install_stub_deps();
     g_settings = store::Settings{};
     g_settings.provider_keys["anthropic"] = "sk-test";
-    provider::select(::agentty::IoAccess::grant(), provider::parse_selection("anthropic"));
+    provider::select(::xibe::IoAccess::grant(), provider::parse_selection("anthropic"));
 
     Model m = seeded_model();
     m.d.model_id = ModelId{"claude-sonnet-4-6"};
@@ -1878,12 +1878,12 @@ TEST_CASE("the model picker re-opens cleanly, never stacks") {
 // Signing out of ONE provider when others are still authed should fall back
 // to a still-authed provider — not strand the user at the sign-in modal.
 TEST_CASE("SignOut falls back to another authed provider") {
-    using namespace agentty::msg;
+    using namespace xibe::msg;
     install_stub_deps();
     g_settings = store::Settings{};
     g_settings.provider_keys["openrouter"] = "sk-or";
     g_settings.provider_keys["groq"]       = "sk-gr";
-    provider::select(::agentty::IoAccess::grant(), provider::parse_selection("openrouter"));
+    provider::select(::xibe::IoAccess::grant(), provider::parse_selection("openrouter"));
 
     Model m = seeded_model();
     m.d.recent_models = { ModelRef{"groq", "llama-3.3-70b"} };  // MRU fallback
@@ -1893,7 +1893,7 @@ TEST_CASE("SignOut falls back to another authed provider") {
     // openrouter's key was dropped…
     CHECK(g_settings.provider_keys.count("openrouter") == 0);
     // …and we did NOT strand the user at the sign-in modal.
-    CHECK(!std::holds_alternative<agentty::ui::login::Picking>(m1.ui.login));
+    CHECK(!std::holds_alternative<xibe::ui::login::Picking>(m1.ui.login));
     // The switch targeted the still-authed fallback (groq).
     CHECK(provider::active().openai_endpoint.label == "groq");
 }
@@ -1904,18 +1904,18 @@ TEST_CASE("SignOut falls back to another authed provider") {
 // modal opened, or we switched to a genuinely-authed different provider, but
 // NEVER left openrouter's dropped key as the active credential.)
 TEST_CASE("SignOut with no saved fallback opens sign-in") {
-    using namespace agentty::msg;
+    using namespace xibe::msg;
     install_stub_deps();
     g_settings = store::Settings{};
     g_settings.provider_keys["openrouter"] = "sk-or";
-    provider::select(::agentty::IoAccess::grant(), provider::parse_selection("openrouter"));
+    provider::select(::xibe::IoAccess::grant(), provider::parse_selection("openrouter"));
 
     Model m = seeded_model();
     auto [m1, c1] = app::update(std::move(m), Msg{LoginMsg{SignOut{}}});
     apply_fx(c1);
     CHECK(g_settings.provider_keys.count("openrouter") == 0);
     const bool opened_signin =
-        std::holds_alternative<agentty::ui::login::Picking>(m1.ui.login);
+        std::holds_alternative<xibe::ui::login::Picking>(m1.ui.login);
     const bool switched_away =
         provider::active().openai_endpoint.label != "openrouter";
     CHECK((opened_signin || switched_away));
@@ -1933,13 +1933,13 @@ TEST_CASE("SignOut with no saved fallback opens sign-in") {
 // and a non-active saved custom host gets a catalog that a FusedCatalogLoaded
 // can merge into.
 TEST_CASE("fused picker shows an active custom host's models") {
-    using namespace agentty::msg;
+    using namespace xibe::msg;
     install_stub_deps();
     g_settings = store::Settings{};
     // A saved custom host (provider_keys key that is not a registry preset)
     // is the ACTIVE provider, with a live catalog already in hand.
     g_settings.provider_keys["my-box.lan:8080"] = "";   // keyless local host
-    provider::select(::agentty::IoAccess::grant(), provider::parse_selection("my-box.lan:8080"));
+    provider::select(::xibe::IoAccess::grant(), provider::parse_selection("my-box.lan:8080"));
 
     Model m = seeded_model();
     m.d.model_id = ModelId{"qwen3:32b"};
@@ -1976,7 +1976,7 @@ TEST_CASE("fused picker shows an active custom host's models") {
 }
 
 TEST_CASE("fused picker gives a non-active saved custom host a mergeable catalog") {
-    using namespace agentty::msg;
+    using namespace xibe::msg;
     install_stub_deps();
     g_settings = store::Settings{};
     // Anthropic active; the custom host is saved but NOT active. provider_keys
@@ -1984,7 +1984,7 @@ TEST_CASE("fused picker gives a non-active saved custom host a mergeable catalog
     // source — Idle, empty, ready for cmd::fetch_models_for to fill.
     g_settings.provider_keys["anthropic"]     = "sk-test";
     g_settings.provider_keys["api.my-gw.com"] = "sk-gw";
-    provider::select(::agentty::IoAccess::grant(), provider::parse_selection("anthropic"));
+    provider::select(::xibe::IoAccess::grant(), provider::parse_selection("anthropic"));
 
     Model m = seeded_model();
     m.d.model_id = ModelId{"claude-sonnet-4-6"};
@@ -2068,7 +2068,7 @@ TEST_CASE("catalog_sources enumerates presets and custom hosts, once each") {
     // not a preset and does not adopt onto one, so the picker showed nothing.
     s.provider_keys["https://api.z.ai/api/coding/paas/v4"] = "zkey";
 
-    const auto srcs = provider::catalog_sources(s, agentty::auth::AuthView{});
+    const auto srcs = provider::catalog_sources(s, xibe::auth::AuthView{});
 
     auto count_id = [&](std::string_view id) {
         int n = 0;
@@ -2100,12 +2100,12 @@ TEST_CASE("catalog_sources enumerates presets and custom hosts, once each") {
 // install and the host resolves it; sign-out says to clear it. The reducer
 // never reads a credential file itself.
 TEST_CASE("provider switch and sign-out return InstallAuth, not a resolved header") {
-    using namespace agentty::msg;
+    using namespace xibe::msg;
     install_stub_deps();
     g_settings = store::Settings{};
     g_settings.provider_keys["openrouter"] = "sk-or";
     g_settings.provider_keys["groq"]       = "sk-gr";
-    provider::select(::agentty::IoAccess::grant(), provider::parse_selection("openrouter"));
+    provider::select(::xibe::IoAccess::grant(), provider::parse_selection("openrouter"));
 
     Model m = seeded_model();
     m.d.recent_models = { ModelRef{"groq", "llama-3.3-70b"} };
@@ -2116,7 +2116,7 @@ TEST_CASE("provider switch and sign-out return InstallAuth, not a resolved heade
     bool cleared = false, installed_groq = false;
     agtest::fx::for_each(c1, [&](const auto& e) {
         if constexpr (std::same_as<std::remove_cvref_t<decltype(e)>,
-                                   agentty::InstallAuth>) {
+                                   xibe::InstallAuth>) {
             if (e.clear && e.provider == "openrouter") cleared = true;
             if (!e.clear && e.provider == "groq") installed_groq = true;
         }
@@ -2126,7 +2126,7 @@ TEST_CASE("provider switch and sign-out return InstallAuth, not a resolved heade
 }
 
 TEST_CASE("OAuth login: the PKCE pair is minted by a Cmd, and a stale mint is dropped") {
-    using namespace agentty::msg;
+    using namespace xibe::msg;
     install_stub_deps();
     g_settings = store::Settings{};
     Model m = seeded_model();
@@ -2153,13 +2153,13 @@ TEST_CASE("OAuth login: the PKCE pair is minted by a Cmd, and a stale mint is dr
 // The account list and its edits work off the Model's AuthView; the registry
 // writes are AccountOp effects and the view comes back as AuthViewLoaded.
 TEST_CASE("accounts: list from the view, removal promotes the newest other") {
-    using namespace agentty::msg;
+    using namespace xibe::msg;
     install_stub_deps();
     g_settings = store::Settings{};
-    provider::select(::agentty::IoAccess::grant(), provider::parse_selection("anthropic"));
+    provider::select(::xibe::IoAccess::grant(), provider::parse_selection("anthropic"));
     Model m = seeded_model();
     m.d.auth.loaded = true;
-    m.d.auth.providers["anthropic"] = agentty::auth::ProviderAuth{
+    m.d.auth.providers["anthropic"] = xibe::auth::ProviderAuth{
         .stored = true, .accounts = {"work", "home"}, .active_account = "work"};
 
     auto [m1, c1] = app::update(std::move(m), Msg{LoginMsg{OpenAccounts{"anthropic"}}});
@@ -2176,12 +2176,12 @@ TEST_CASE("accounts: list from the view, removal promotes the newest other") {
     bool removed = false, promoted = false, reload = false;
     agtest::fx::for_each(c3, [&](const auto& e) {
         using U = std::remove_cvref_t<decltype(e)>;
-        if constexpr (std::same_as<U, agentty::AccountOp>) {
-            if (e.kind == agentty::AccountOp::Kind::Remove && e.label == "work")
+        if constexpr (std::same_as<U, xibe::AccountOp>) {
+            if (e.kind == xibe::AccountOp::Kind::Remove && e.label == "work")
                 removed = true;
-            if (e.kind == agentty::AccountOp::Kind::Activate && e.label == "home")
+            if (e.kind == xibe::AccountOp::Kind::Activate && e.label == "home")
                 promoted = true;
-        } else if constexpr (std::same_as<U, agentty::LoadAuthView>) {
+        } else if constexpr (std::same_as<U, xibe::LoadAuthView>) {
             reload = true;
         }
     });
@@ -2190,9 +2190,9 @@ TEST_CASE("accounts: list from the view, removal promotes the newest other") {
     CHECK(reload);
 
     // The view coming back rebuilds the open list.
-    agentty::auth::AuthView v;
+    xibe::auth::AuthView v;
     v.loaded = true;
-    v.providers["anthropic"] = agentty::auth::ProviderAuth{
+    v.providers["anthropic"] = xibe::auth::ProviderAuth{
         .stored = true, .accounts = {"home"}, .active_account = "home"};
     auto [m4, c4] = app::update(std::move(m3),
         Msg{LoginMsg{AuthViewLoaded{std::move(v), {}}}});
@@ -2205,12 +2205,12 @@ TEST_CASE("accounts: list from the view, removal promotes the newest other") {
 
 // Recalls are saved under the canonical id; a legacy spec must still find them.
 TEST_CASE("model recall: legacy provider spellings find the saved model") {
-    agentty::store::Settings s;
+    xibe::store::Settings s;
     s.provider_models["openai"] = "gpt-5.4";
     CHECK(app::detail::model_for_provider(s, "openai") == "gpt-5.4");
     CHECK(app::detail::model_for_provider(s, "codex") == "gpt-5.4");
     // An entry an older build saved under the raw spec still counts.
-    agentty::store::Settings old;
+    xibe::store::Settings old;
     old.provider_models["codex"] = "gpt-5.4-mini";
     CHECK(app::detail::model_for_provider(old, "codex") == "gpt-5.4-mini");
 }

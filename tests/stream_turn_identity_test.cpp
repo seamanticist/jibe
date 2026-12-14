@@ -24,17 +24,17 @@
 #include <string>
 #include <vector>
 
-#include "agentty/runtime/app/cmd_factory.hpp"
-#include "agentty/runtime/app/deps.hpp"
-#include "agentty/runtime/app/update.hpp"
-#include "agentty/runtime/app/update/internal.hpp"
-#include "agentty/runtime/model.hpp"
-#include "agentty/runtime/msg.hpp"
-#include "agentty/store/store.hpp"
+#include "xibe/runtime/app/cmd_factory.hpp"
+#include "xibe/runtime/app/deps.hpp"
+#include "xibe/runtime/app/update.hpp"
+#include "xibe/runtime/app/update/internal.hpp"
+#include "xibe/runtime/model.hpp"
+#include "xibe/runtime/msg.hpp"
+#include "xibe/store/store.hpp"
 #include "agtest.hpp"
 
-using namespace agentty;
-namespace cmd = agentty::app::cmd;
+using namespace xibe;
+namespace cmd = xibe::app::cmd;
 
 namespace {
 

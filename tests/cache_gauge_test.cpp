@@ -8,21 +8,21 @@
 
 #include "agtest.hpp"
 
-#include "agentty/runtime/model.hpp"
-#include "agentty/runtime/view/status_bar/status_bar.hpp"
+#include "xibe/runtime/model.hpp"
+#include "xibe/runtime/view/status_bar/status_bar.hpp"
 
 #include <maya/render/canvas.hpp>
 #include <maya/render/renderer.hpp>
 #include <maya/style/theme.hpp>
-#include <maya/widget/agentty/context_gauge.hpp>
-#include <maya/widget/agentty/status_bar.hpp>
+#include <maya/widget/xibe/context_gauge.hpp>
+#include <maya/widget/xibe/status_bar.hpp>
 
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <string>
 
-using namespace agentty;
+using namespace xibe;
 using V = StreamState::CacheVerdict;
 using namespace std::chrono_literals;
 

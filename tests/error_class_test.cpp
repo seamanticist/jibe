@@ -16,12 +16,12 @@
 
 #include "agtest.hpp"
 
-#include "agentty/provider/error_class.hpp"
-#include "agentty/domain/catalog.hpp"
-#include "agentty/domain/entitlement.hpp"
-#include "agentty/provider/openai/transport.hpp"   // build_request_body (#93)
+#include "xibe/provider/error_class.hpp"
+#include "xibe/domain/catalog.hpp"
+#include "xibe/domain/entitlement.hpp"
+#include "xibe/provider/openai/transport.hpp"   // build_request_body (#93)
 
-using namespace agentty::provider;
+using namespace xibe::provider;
 
 // ── Status-set: the typed path wins, message text is ignored ───────────────
 TEST_CASE("status wins over message prose") {
@@ -92,9 +92,9 @@ TEST_CASE("status-zero falls back to substring sniff") {
 // call, and with status 0 must equal the direct string call — it's a pure
 // dispatcher, no logic of its own.
 TEST_CASE("classify_stream_error is a pure dispatcher") {
-    using K = agentty::http::HttpErrorKind;
+    using K = xibe::http::HttpErrorKind;
     CHECK(classify_stream_error("whatever", 503)
-          == classify(agentty::http::HttpError{K::Status, 503, ""}));
+          == classify(xibe::http::HttpError{K::Status, 503, ""}));
     CHECK(classify_stream_error("Overloaded", 0) == classify("Overloaded"));
 }
 
@@ -110,7 +110,7 @@ TEST_CASE("classify_stream_error is a pure dispatcher") {
 // happens to contain a transient-sounding word gets retried six times.
 
 TEST_CASE("wire error types map to the status that means the same thing") {
-    using agentty::provider::wire_error_type_status;
+    using xibe::provider::wire_error_type_status;
 
     // Anthropic's published taxonomy.
     CHECK(wire_error_type_status("rate_limit_error")     == 429);
@@ -142,8 +142,8 @@ TEST_CASE("wire error types map to the status that means the same thing") {
 }
 
 TEST_CASE("a typed wire error classifies like its HTTP equivalent") {
-    using agentty::provider::wire_error_type_status;
-    using K = agentty::http::HttpErrorKind;
+    using xibe::provider::wire_error_type_status;
+    using K = xibe::http::HttpErrorKind;
 
     // The point of the mapping: a mid-stream error reaches the SAME
     // compile-time-proven table as a header error, instead of a parallel
@@ -159,12 +159,12 @@ TEST_CASE("a typed wire error classifies like its HTTP equivalent") {
         INFO("type = " << c.type);
         CHECK(wire_error_type_status(c.type) == c.status);
         CHECK(classify_stream_error("any prose at all", c.status)
-              == classify(agentty::http::HttpError{K::Status, c.status, ""}));
+              == classify(xibe::http::HttpError{K::Status, c.status, ""}));
     }
 }
 
 TEST_CASE("typed errors fix what prose sniffing gets wrong") {
-    using agentty::provider::wire_error_type_status;
+    using xibe::provider::wire_error_type_status;
 
     // THE MOTIVATING CASE, in both directions.
 
@@ -199,8 +199,8 @@ TEST_CASE("typed errors fix what prose sniffing gets wrong") {
 // returns — read out of the GitHub CLI's own binary, not invented.
 
 TEST_CASE("vision rejection: each cause is told apart") {
-    using agentty::provider::classify_vision_rejection;
-    using V = agentty::provider::VisionRejection;
+    using xibe::provider::classify_vision_rejection;
+    using V = xibe::provider::VisionRejection;
 
     // The model genuinely cannot see. A property of the MODEL: switching
     // account changes nothing, and the fix is a different model.
@@ -249,8 +249,8 @@ TEST_CASE("vision rejection: org policy is never read as a model defect") {
     //
     // So the narrow, most-specific test runs FIRST. This pins it against
     // messages deliberately built to trip a naive ordering.
-    using agentty::provider::classify_vision_rejection;
-    using V = agentty::provider::VisionRejection;
+    using xibe::provider::classify_vision_rejection;
+    using V = xibe::provider::VisionRejection;
 
     CHECK(classify_vision_rejection(
               "vision is not enabled for this organization", 400)
@@ -267,10 +267,10 @@ TEST_CASE("vision rejection: org policy is never read as a model defect") {
 
     // Every kind has a distinct, greppable tag — a log line that says
     // "vision failed" is the 400 we already had.
-    CHECK(agentty::provider::tag(V::OrgPolicy)       == "org_policy");
-    CHECK(agentty::provider::tag(V::ModelCapability) == "model_capability");
-    CHECK(agentty::provider::tag(V::MediaType)       == "media_type");
-    CHECK(agentty::provider::tag(V::TooManyImages)   == "too_many_images");
+    CHECK(xibe::provider::tag(V::OrgPolicy)       == "org_policy");
+    CHECK(xibe::provider::tag(V::ModelCapability) == "model_capability");
+    CHECK(xibe::provider::tag(V::MediaType)       == "media_type");
+    CHECK(xibe::provider::tag(V::TooManyImages)   == "too_many_images");
 }
 
 TEST_CASE("vision rejection: an org block is account-scoped, not model-scoped") {
@@ -280,7 +280,7 @@ TEST_CASE("vision rejection: an org block is account-scoped, not model-scoped") 
     // that (a) it applies to every model on that login, and (b) it
     // evaporates the moment the user switches to an entitled account.
     // Recording it per-model would do the opposite on both counts.
-    namespace ent = agentty::domain::entitlement;
+    namespace ent = xibe::domain::entitlement;
     ent::Store s;
 
     ent::record_blocked(s, ent::Fact::VisionOrgPolicy, "copilot", "work");
@@ -306,7 +306,7 @@ TEST_CASE("vision rejection: an org block is account-scoped, not model-scoped") 
 // this detector is its gate, so lock its shape: the real message matches (any
 // casing / suffix rewording), unrelated 400s and non-400s don't.
 TEST_CASE("is_long_context_rejection") {
-    using agentty::provider::is_long_context_rejection;
+    using xibe::provider::is_long_context_rejection;
     // The exact wire message observed in production.
     CHECK(is_long_context_rejection(
         "HTTP 400: The long context beta is not yet available for this "
@@ -330,9 +330,9 @@ TEST_CASE("is_long_context_rejection") {
 }
 
 TEST_CASE("parse_effort_rejection: learn the accepted set from a 4xx body") {
-    using agentty::provider::parse_effort_rejection;
-    using agentty::Effort;
-    using agentty::effort_bit;
+    using xibe::provider::parse_effort_rejection;
+    using xibe::Effort;
+    using xibe::effort_bit;
 
     // Mistral's REAL 400 body (probed live): names the binary contract.
     const char* mistral_binary =
@@ -406,14 +406,14 @@ TEST_CASE("parse_effort_rejection: learn the accepted set from a 4xx body") {
 }
 
 TEST_CASE("learned effort set drives ladder, clamp and wire") {
-    using agentty::resolved_caps;
-    using agentty::set_learned_effort_set;
-    using agentty::set_learned_effort_sets;
-    using agentty::available_efforts;
-    using agentty::clamp_effort;
-    using agentty::effort_wire_for;
-    using agentty::Effort;
-    using agentty::effort_bit;
+    using xibe::resolved_caps;
+    using xibe::set_learned_effort_set;
+    using xibe::set_learned_effort_sets;
+    using xibe::available_efforts;
+    using xibe::clamp_effort;
+    using xibe::effort_wire_for;
+    using xibe::Effort;
+    using xibe::effort_bit;
 
     // A provider nobody has heard of: from_id knows nothing, so effort is
     // off. Then its 400 teaches us it accepts {low, high}.
@@ -432,7 +432,7 @@ TEST_CASE("learned effort set drives ladder, clamp and wire") {
         CHECK(ladder[3] == Effort::High);
         // Auto anchors at the midpoint of the LEARNED ladder {low,high}:
         // (2-1)/2 = 0 -> low. A learned set narrows the anchor too.
-        CHECK(agentty::auto_base_effort(caps) == Effort::Low);
+        CHECK(xibe::auto_base_effort(caps) == Effort::Low);
         // Medium maps DOWN to low (nearest at-or-below), max down to high.
         CHECK(clamp_effort(Effort::Medium, caps) == Effort::Low);
         CHECK(effort_wire_for(Effort::Medium, caps) == "low");
@@ -444,13 +444,13 @@ TEST_CASE("learned effort set drives ladder, clamp and wire") {
     set_learned_effort_set(id, 0);
     {
         const auto caps = resolved_caps(id);
-        CHECK(!agentty::effort_capable(caps));
+        CHECK(!xibe::effort_capable(caps));
         CHECK(effort_wire_for(Effort::High, caps) == "");
         // No ladder: `auto` is not offered, because it would resolve to off
         // and an "auto" that can only ever mean off is a lie.
         CHECK(available_efforts(caps).size() == 1);   // just off
         CHECK(available_efforts(caps)[0] == Effort::None);
-        CHECK(agentty::auto_base_effort(caps) == Effort::None);
+        CHECK(xibe::auto_base_effort(caps) == Effort::None);
         CHECK(effort_wire_for(Effort::Auto, caps) == "");
     }
 
@@ -460,8 +460,8 @@ TEST_CASE("learned effort set drives ladder, clamp and wire") {
 // #93: strict OpenAI-compat hosts 400 an optional field; we must recognise
 // exactly that (and nothing broader) so the turn retries without it.
 TEST_CASE("parse_rejected_field: the issue's bodies and its neighbours") {
-    using agentty::provider::parse_rejected_field;
-    using F = agentty::provider::OptionalField;
+    using xibe::provider::parse_rejected_field;
+    using F = xibe::provider::OptionalField;
 
     // Groq.
     CHECK(parse_rejected_field("property 'prompt_cache_key' is unsupported", 400)
@@ -489,8 +489,8 @@ TEST_CASE("parse_rejected_field: the issue's bodies and its neighbours") {
 }
 
 TEST_CASE("parse_rejected_field: max_tokens rename, and only the rename") {
-    using agentty::provider::parse_rejected_field;
-    using F = agentty::provider::OptionalField;
+    using xibe::provider::parse_rejected_field;
+    using F = xibe::provider::OptionalField;
     // OpenAI's exact o-series / Azure body.
     CHECK(parse_rejected_field(
               "Unsupported parameter: 'max_tokens' is not supported with this "
@@ -503,9 +503,9 @@ TEST_CASE("parse_rejected_field: max_tokens rename, and only the rename") {
 }
 
 TEST_CASE("learned rejected field is omitted from the next body (#93)") {
-    namespace oa = agentty::provider::openai;
-    using agentty::provider::OptionalField;
-    using agentty::provider::bit;
+    namespace oa = xibe::provider::openai;
+    using xibe::provider::OptionalField;
+    using xibe::provider::bit;
 
     // OpenAI opts in to prompt_cache_key, so the first body carries it...
     oa::Request r;
@@ -518,29 +518,29 @@ TEST_CASE("learned rejected field is omitted from the next body (#93)") {
 
     // ...until that host rejects it once. Learned per HOST: every model
     // behind it gets the corrected body.
-    const auto host = agentty::host_key(r.endpoint.host, r.endpoint.port);
-    agentty::add_rejected_field(host, bit(OptionalField::PromptCacheKey));
+    const auto host = xibe::host_key(r.endpoint.host, r.endpoint.port);
+    xibe::add_rejected_field(host, bit(OptionalField::PromptCacheKey));
     CHECK(!oa::build_request_body(r).contains("prompt_cache_key"));
     CHECK(oa::build_request_body(r).contains("stream_options"));   // untouched
 
-    agentty::add_rejected_field(host, bit(OptionalField::StreamOptions));
+    xibe::add_rejected_field(host, bit(OptionalField::StreamOptions));
     CHECK(!oa::build_request_body(r).contains("stream_options"));
-    CHECK(agentty::rejected_fields_for(host)
+    CHECK(xibe::rejected_fields_for(host)
           == (bit(OptionalField::PromptCacheKey) | bit(OptionalField::StreamOptions)));
 
     // Another host is unaffected.
     r.endpoint = oa::Endpoint::from_spec("openrouter");
     CHECK(oa::build_request_body(r).contains("prompt_cache_key"));
 
-    agentty::set_rejected_fields({});   // reset global state
+    xibe::set_rejected_fields({});   // reset global state
 }
 
 // #117: a thinking-mode model 400s a history whose earlier assistant turns
 // lack reasoning_content. Bodies verbatim from the issue and the trackers
 // that hit the same thing (Kilo#15198, opencode#23831, 9router#4804).
 TEST_CASE("parse_reasoning_echo_required: the issue's bodies and its neighbours") {
-    using agentty::provider::parse_reasoning_echo_required;
-    using R = agentty::provider::ReasoningEcho;
+    using xibe::provider::parse_reasoning_echo_required;
+    using R = xibe::provider::ReasoningEcho;
 
     // Beam, as #117 reported it: every earlier turn.
     CHECK(parse_reasoning_echo_required(
@@ -583,17 +583,17 @@ TEST_CASE("parse_reasoning_echo_required: the issue's bodies and its neighbours"
 }
 
 TEST_CASE("learned reasoning echo is per host AND model, and fills the body (#117)") {
-    namespace oa = agentty::provider::openai;
-    using agentty::reasoning_echo_for;
-    using agentty::reasoning_echo_key;
+    namespace oa = xibe::provider::openai;
+    using xibe::reasoning_echo_for;
+    using xibe::reasoning_echo_key;
 
-    agentty::set_reasoning_echoes({});
+    xibe::set_reasoning_echoes({});
     oa::Request r;
     r.endpoint   = oa::Endpoint::from_spec("openrouter");
     r.model      = "moonshotai/kimi-k2-thinking";
     r.max_tokens = 64;
-    agentty::Message u; u.role = agentty::Role::User; u.text = "q";
-    agentty::Message a; a.role = agentty::Role::Assistant; a.text = "from another model";
+    xibe::Message u; u.role = xibe::Role::User; u.text = "q";
+    xibe::Message a; a.role = xibe::Role::Assistant; a.text = "from another model";
     r.messages = {u, a, u};
     auto asst = [&] {
         for (const auto& m : oa::build_request_body(r)["messages"])
@@ -601,11 +601,11 @@ TEST_CASE("learned reasoning echo is per host AND model, and fills the body (#11
         return nlohmann::json{};
     };
 
-    const auto host = agentty::host_key(r.endpoint.host, r.endpoint.port);
+    const auto host = xibe::host_key(r.endpoint.host, r.endpoint.port);
     CHECK(reasoning_echo_for(host, r.model) == 0);
     CHECK(!asst().contains("reasoning_content"));        // nobody asked: body unchanged
 
-    agentty::set_reasoning_echo(reasoning_echo_key(host, r.model), 2);
+    xibe::set_reasoning_echo(reasoning_echo_key(host, r.model), 2);
     CHECK(reasoning_echo_for(host, r.model) == 2);
     CHECK(asst()["reasoning_content"] == " ");
     // Spelling-insensitive, like every caps key.
@@ -630,25 +630,25 @@ TEST_CASE("learned reasoning echo is per host AND model, and fills the body (#11
     CHECK(reasoning_echo_for("x", "someone/beamformer-7b") == 0);
     CHECK(reasoning_echo_for("x", "beam") == 0);
     // Learned beats seeded.
-    agentty::set_reasoning_echo(reasoning_echo_key("x", "reflection/beam"), 1);
+    xibe::set_reasoning_echo(reasoning_echo_key("x", "reflection/beam"), 1);
     CHECK(reasoning_echo_for("x", "reflection/beam") == 1);
 
-    agentty::set_reasoning_echoes({});   // reset global state
+    xibe::set_reasoning_echoes({});   // reset global state
 }
 
 TEST_CASE("parse_effort_rejection: ollama think-value + minimal harvesting") {
-    using agentty::provider::parse_effort_rejection;
-    using agentty::Effort;
-    using agentty::effort_bit;
+    using xibe::provider::parse_effort_rejection;
+    using xibe::Effort;
+    using xibe::effort_bit;
 
     // The bit table in error_class.hpp is hand-mirrored from effort_bit
     // (layering forbids the include) — this pins them together.
-    static_assert(agentty::effort_bit(agentty::Effort::Low)     == 1u << 0);
-    static_assert(agentty::effort_bit(agentty::Effort::Medium)  == 1u << 1);
-    static_assert(agentty::effort_bit(agentty::Effort::High)    == 1u << 2);
-    static_assert(agentty::effort_bit(agentty::Effort::Xhigh)   == 1u << 3);
-    static_assert(agentty::effort_bit(agentty::Effort::Max)     == 1u << 4);
-    static_assert(agentty::effort_bit(agentty::Effort::Minimal) == 1u << 5);
+    static_assert(xibe::effort_bit(xibe::Effort::Low)     == 1u << 0);
+    static_assert(xibe::effort_bit(xibe::Effort::Medium)  == 1u << 1);
+    static_assert(xibe::effort_bit(xibe::Effort::High)    == 1u << 2);
+    static_assert(xibe::effort_bit(xibe::Effort::Xhigh)   == 1u << 3);
+    static_assert(xibe::effort_bit(xibe::Effort::Max)     == 1u << 4);
+    static_assert(xibe::effort_bit(xibe::Effort::Minimal) == 1u << 5);
 
     // Ollama's REAL think rejection (ollama/ollama#12004).
     {
@@ -682,10 +682,10 @@ TEST_CASE("parse_effort_rejection: ollama think-value + minimal harvesting") {
 // The server tells us which one it is, in Retry-After. Yolo-Auto's free tier
 // answers `retry-after: 29410` (8h, to 00:00 UTC) with
 // type=insufficient_quota — captured live 2026-09-23 after exhausting a real
-// key's 15 requests. agentty used to clamp that to 600s and retry 3×, so a
+// key's 15 requests. xibe used to clamp that to 600s and retry 3×, so a
 // "you are out until midnight" became three pointless 10-minute waits.
 TEST_CASE("retry-after: hours means quota, and a quota is terminal") {
-    namespace P = agentty::provider;
+    namespace P = xibe::provider;
 
     // The threshold is the line between "wait" and "tell the user".
     CHECK(P::kRetryAfterTerminalSeconds == 15 * 60);
@@ -705,8 +705,8 @@ TEST_CASE("retry-after: hours means quota, and a quota is terminal") {
     // And the classification itself is unchanged: this is still a RateLimit,
     // not an Auth or Terminal error. What changed is whether we WAIT on it —
     // the class still drives the slow loop-backoff schedule.
-    agentty::http::HttpError e{};
-    e.kind        = agentty::http::HttpErrorKind::Status;
+    xibe::http::HttpError e{};
+    e.kind        = xibe::http::HttpErrorKind::Status;
     e.http_status = 429;
     CHECK(P::classify(e) == P::ErrorClass::RateLimit);
 }

@@ -10,7 +10,7 @@
 #               and the tool registry, or pick by provider.
 #
 # The composing half may include only domain/ headers, compose.hpp and the
-# blocks: everything else in agentty (tool/, provider/, util/, io/, and
+# blocks: everything else in xibe (tool/, provider/, util/, io/, and
 # prefill's own gathering headers) can reach the world, and one include is all
 # it takes to start reading it again. The gathering half may; that is its job.
 #
@@ -21,24 +21,24 @@ if(NOT DEFINED ROOT)
 endif()
 
 set(_pure
-    "${ROOT}/include/agentty/prefill/compose.hpp"
-    "${ROOT}/include/agentty/prefill/tool_mentions.hpp"
-    "${ROOT}/include/agentty/prefill/sections.hpp"
+    "${ROOT}/include/xibe/prefill/compose.hpp"
+    "${ROOT}/include/xibe/prefill/tool_mentions.hpp"
+    "${ROOT}/include/xibe/prefill/sections.hpp"
     "${ROOT}/src/prefill/compose.cpp"
     "${ROOT}/src/prefill/blocks.cpp")
 # Every block header: text only.
-file(GLOB_RECURSE _blocks "${ROOT}/include/agentty/prefill/blocks/*.hpp")
+file(GLOB_RECURSE _blocks "${ROOT}/include/xibe/prefill/blocks/*.hpp")
 list(APPEND _pure ${_blocks})
 
-# What a composing file may include from agentty; any other agentty header fails.
-set(_allowed "^agentty/(domain/|prefill/compose\\.hpp$|prefill/tool_mentions\\.hpp$|prefill/sections\\.hpp$|prefill/blocks/)")
+# What a composing file may include from xibe; any other xibe header fails.
+set(_allowed "^xibe/(domain/|prefill/compose\\.hpp$|prefill/tool_mentions\\.hpp$|prefill/sections\\.hpp$|prefill/blocks/)")
 
 set(_offenders "")
 foreach(_f IN LISTS _pure)
     if(NOT EXISTS "${_f}")
         message(FATAL_ERROR "prefill_purity: missing ${_f}; update the list")
     endif()
-    file(STRINGS "${_f}" _hits REGEX "^[ \t]*#[ \t]*include[ \t]*[<\"]agentty/")
+    file(STRINGS "${_f}" _hits REGEX "^[ \t]*#[ \t]*include[ \t]*[<\"]xibe/")
     file(RELATIVE_PATH _rel "${ROOT}" "${_f}")
     foreach(_h IN LISTS _hits)
         string(REGEX REPLACE "^[ \t]*#[ \t]*include[ \t]*[<\"]([^>\"]*)[>\"].*$" "\\1" _path "${_h}")

@@ -1,12 +1,12 @@
-// agentty::question — see the header.
+// xibe::question — see the header.
 
-#include "agentty/domain/question.hpp"
+#include "xibe/domain/question.hpp"
 
 #include <algorithm>
 
 #include <nlohmann/json.hpp>
 
-namespace agentty::question {
+namespace xibe::question {
 
 namespace {
 
@@ -310,4 +310,4 @@ std::vector<std::string> answers_in(std::string_view result) {
     return out;
 }
 
-}  // namespace agentty::question
+}  // namespace xibe::question

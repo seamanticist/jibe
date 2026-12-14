@@ -6,4 +6,4 @@ src/tool/registry.cpp	reload_mcp_plugins
 src/tool/registry.cpp	unknown_tool_error
 src/io/thread_log.cpp	load_thread
 src/provider/dialect.cpp	dialect_for
-cmake/AgenttyTestRegistry.cmake	agentty_fold_test
+cmake/XibeTestRegistry.cmake	xibe_fold_test

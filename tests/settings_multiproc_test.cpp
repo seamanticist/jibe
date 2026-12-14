@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// settings_multiproc_test.cpp — two agentty PROCESSES editing settings.
+// settings_multiproc_test.cpp — two xibe PROCESSES editing settings.
 //
 // persistence_race_test drives many THREADS through the save queue, which is
 // why the bug this file pins went unnoticed: the writers were never in the
@@ -29,10 +29,10 @@
 // unset-vs-off split is only observable ACROSS a save/load boundary, and
 // `""` is what the setting persisted as for its whole life before `none`.
 
-#include "agentty/io/persistence.hpp"
+#include "xibe/io/persistence.hpp"
 #include "agtest.hpp"
-#include "agentty/store/store.hpp"
-#include "agentty/domain/catalog.hpp"
+#include "xibe/store/store.hpp"
+#include "xibe/domain/catalog.hpp"
 
 #include <cstdlib>
 #include <filesystem>
@@ -46,7 +46,7 @@
 
 namespace fs = std::filesystem;
 using json = nlohmann::json;
-namespace ps = agentty::persistence;
+namespace ps = xibe::persistence;
 
 namespace {
 
@@ -54,15 +54,15 @@ namespace {
 void use_store(const fs::path& root) {
     fs::create_directories(root);
 #ifdef _WIN32
-    _putenv_s("AGENTTY_HOME", root.string().c_str());
+    _putenv_s("XIBE_HOME", root.string().c_str());
 #else
-    ::setenv("AGENTTY_HOME", root.string().c_str(), 1);
+    ::setenv("XIBE_HOME", root.string().c_str(), 1);
 #endif
 }
 
 fs::path scratch(const char* name) {
     auto p = fs::temp_directory_path() /
-             ("agentty-mp-" + std::string{name} + "-" + std::to_string(::getpid()));
+             ("xibe-mp-" + std::string{name} + "-" + std::to_string(::getpid()));
     fs::remove_all(p);
     return p;
 }
@@ -95,11 +95,11 @@ TEST_CASE("settings: a stale instance does not revert another's theme") {
     // baseline, which is what lets it tell "I changed this" from "I merely
     // read this".
     {
-        agentty::store::Settings s;
+        xibe::store::Settings s;
         s.ui.theme = "Harper";
-        ps::save_settings(::agentty::IoAccess::grant(), agtest::cap(), s);
+        ps::save_settings(::xibe::IoAccess::grant(), agtest::cap(), s);
     }
-    auto a_view = ps::load_settings(::agentty::IoAccess::grant());
+    auto a_view = ps::load_settings(::xibe::IoAccess::grant());
     REQUIRE(a_view.ui.theme == "Harper");
 
     // Instance B (another process) picks a new theme and saves.
@@ -111,8 +111,8 @@ TEST_CASE("settings: a stale instance does not revert another's theme") {
 
     // Now A saves an UNRELATED setting, from its startup-era record. Before
     // the merge this wrote ui.theme=Harper straight back over B's pick.
-    a_view.model_id = agentty::ModelId{"gpt-5"};
-    ps::save_settings(::agentty::IoAccess::grant(), agtest::cap(), a_view);
+    a_view.model_id = xibe::ModelId{"gpt-5"};
+    ps::save_settings(::xibe::IoAccess::grant(), agtest::cap(), a_view);
 
     const auto after = read_raw(root);
     CHECK(after["ui"]["theme"] == "Sumi Phosphor");   // B's edit survived
@@ -128,15 +128,15 @@ TEST_CASE("settings: the writer's OWN edit still wins over a stale disk") {
     use_store(root);
 
     {
-        agentty::store::Settings s;
+        xibe::store::Settings s;
         s.ui.theme = "Harper";
-        ps::save_settings(::agentty::IoAccess::grant(), agtest::cap(), s);
+        ps::save_settings(::xibe::IoAccess::grant(), agtest::cap(), s);
     }
-    auto mine = ps::load_settings(::agentty::IoAccess::grant());
+    auto mine = ps::load_settings(::xibe::IoAccess::grant());
 
     // This process changes the theme deliberately.
     mine.ui.theme = "Sumi Linen";
-    ps::save_settings(::agentty::IoAccess::grant(), agtest::cap(), mine);
+    ps::save_settings(::xibe::IoAccess::grant(), agtest::cap(), mine);
 
     CHECK(read_raw(root)["ui"]["theme"] == "Sumi Linen");
 
@@ -151,20 +151,20 @@ TEST_CASE("settings: reasoning off persists as off, not as unset") {
     const auto root = scratch("effort");
     use_store(root);
 
-    agentty::store::Settings s;
+    xibe::store::Settings s;
     // The PERSISTED form of "off" -- effort_persist(Effort::None), which is
     // the sentinel the fix introduced. Writing Effort::None through the wire
     // spelling would give "", which is exactly the bug.
-    s.effort = std::string{agentty::effort_to_wire_setting(agentty::Effort::None)};
-    ps::save_settings(::agentty::IoAccess::grant(), agtest::cap(), s);
+    s.effort = std::string{xibe::effort_to_wire_setting(xibe::Effort::None)};
+    ps::save_settings(::xibe::IoAccess::grant(), agtest::cap(), s);
 
     const auto raw = read_raw(root);
     REQUIRE(raw.contains("effort"));
     CHECK(raw["effort"].get<std::string>() == "none");   // not ""
 
     // And it survives the round trip as off rather than degrading to auto.
-    const auto back = ps::load_settings(::agentty::IoAccess::grant());
-    CHECK(agentty::effort_from_wire(back.effort) == agentty::Effort::None);
+    const auto back = ps::load_settings(::xibe::IoAccess::grant());
+    CHECK(xibe::effort_from_wire(back.effort) == xibe::Effort::None);
 
     fs::remove_all(root);
 }
@@ -177,8 +177,8 @@ TEST_CASE("settings: reasoning off persists as off, not as unset") {
 TEST_CASE("settings: a sibling's new web_search block survives an unrelated save") {
     const auto root = scratch("search-sibling");
     use_store(root);
-    ps::save_settings(::agentty::IoAccess::grant(), agtest::cap(), agentty::store::Settings{});   // no `search` key
-    auto a = ps::load_settings(::agentty::IoAccess::grant());                     // A's baseline: no `search`
+    ps::save_settings(::xibe::IoAccess::grant(), agtest::cap(), xibe::store::Settings{});   // no `search` key
+    auto a = ps::load_settings(::xibe::IoAccess::grant());                     // A's baseline: no `search`
 
     // B turns web search off.
     {
@@ -188,8 +188,8 @@ TEST_CASE("settings: a sibling's new web_search block survives an unrelated save
     }
 
     // A saves something else; it never had an opinion on `search`.
-    a.model_id = agentty::ModelId{"gpt-5"};
-    ps::save_settings(::agentty::IoAccess::grant(), agtest::cap(), a);
+    a.model_id = xibe::ModelId{"gpt-5"};
+    ps::save_settings(::xibe::IoAccess::grant(), agtest::cap(), a);
 
     const auto after = read_raw(root);
     REQUIRE(after.contains("web_search"));
@@ -202,17 +202,17 @@ TEST_CASE("settings: resetting web search to defaults persists") {
     const auto root = scratch("search-reset");
     use_store(root);
     {
-        agentty::store::Settings s;
+        xibe::store::Settings s;
         s.web_search.count = 5;
-        ps::save_settings(::agentty::IoAccess::grant(), agtest::cap(), s);
+        ps::save_settings(::xibe::IoAccess::grant(), agtest::cap(), s);
     }
-    auto mine = ps::load_settings(::agentty::IoAccess::grant());
+    auto mine = ps::load_settings(::xibe::IoAccess::grant());
     REQUIRE(mine.web_search.count == 5);
 
-    mine.web_search = agentty::web_search_cfg::Config{};   // every row back on its default
-    ps::save_settings(::agentty::IoAccess::grant(), agtest::cap(), mine);
+    mine.web_search = xibe::web_search_cfg::Config{};   // every row back on its default
+    ps::save_settings(::xibe::IoAccess::grant(), agtest::cap(), mine);
 
-    CHECK(ps::load_settings(::agentty::IoAccess::grant()).web_search.count == 10);   // not re-adopted from disk
+    CHECK(ps::load_settings(::xibe::IoAccess::grant()).web_search.count == 10);   // not re-adopted from disk
     fs::remove_all(root);
 }
 
@@ -220,43 +220,43 @@ TEST_CASE("settings: a web search env override is never written to settings.json
     const auto root = scratch("search-env");
     use_store(root);
 #ifdef _WIN32
-    _putenv_s("AGENTTY_WEB_SEARCH_COUNT", "4");
+    _putenv_s("XIBE_WEB_SEARCH_COUNT", "4");
 #else
-    ::setenv("AGENTTY_WEB_SEARCH_COUNT", "4", 1);
+    ::setenv("XIBE_WEB_SEARCH_COUNT", "4", 1);
 #endif
-    auto s = ps::load_settings(::agentty::IoAccess::grant());
+    auto s = ps::load_settings(::xibe::IoAccess::grant());
     CHECK(s.web_search.count == 4);                // the export is in force
-    s.model_id = agentty::ModelId{"gpt-5"};
-    ps::save_settings(::agentty::IoAccess::grant(), agtest::cap(), s);                      // any save at all
+    s.model_id = xibe::ModelId{"gpt-5"};
+    ps::save_settings(::xibe::IoAccess::grant(), agtest::cap(), s);                      // any save at all
 #ifdef _WIN32
-    _putenv_s("AGENTTY_WEB_SEARCH_COUNT", "");
+    _putenv_s("XIBE_WEB_SEARCH_COUNT", "");
 #else
-    ::unsetenv("AGENTTY_WEB_SEARCH_COUNT");
+    ::unsetenv("XIBE_WEB_SEARCH_COUNT");
 #endif
 
     const auto after = read_raw(root);
     CHECK((!after.contains("web_search") || !after["web_search"].contains("count")));
-    CHECK(ps::load_settings(::agentty::IoAccess::grant()).web_search.count == 10);   // gone with the export
+    CHECK(ps::load_settings(::xibe::IoAccess::grant()).web_search.count == 10);   // gone with the export
     fs::remove_all(root);
 }
 
 TEST_CASE("settings: the scrollback level survives a restart") {
     const auto root = scratch("scrollback");
     use_store(root);
-    CHECK(ps::load_settings(::agentty::IoAccess::grant()).ui.scrollback
-          == agentty::ui_prefs::Scrollback::Auto);   // the default
+    CHECK(ps::load_settings(::xibe::IoAccess::grant()).ui.scrollback
+          == xibe::ui_prefs::Scrollback::Auto);   // the default
     {
-        auto s = ps::load_settings(::agentty::IoAccess::grant());
-        s.ui.scrollback = agentty::ui_prefs::Scrollback::Tiny;
-        ps::save_settings(::agentty::IoAccess::grant(), agtest::cap(), s);
+        auto s = ps::load_settings(::xibe::IoAccess::grant());
+        s.ui.scrollback = xibe::ui_prefs::Scrollback::Tiny;
+        ps::save_settings(::xibe::IoAccess::grant(), agtest::cap(), s);
     }
-    CHECK(ps::load_settings(::agentty::IoAccess::grant()).ui.scrollback
-          == agentty::ui_prefs::Scrollback::Tiny);
+    CHECK(ps::load_settings(::xibe::IoAccess::grant()).ui.scrollback
+          == xibe::ui_prefs::Scrollback::Tiny);
     // A value from a newer build reads as the default, not as garbage.
     auto doc = read_raw(root);
     doc["ui"]["scrollback"] = 9;
     other_instance_writes(root, doc);
-    CHECK(ps::load_settings(::agentty::IoAccess::grant()).ui.scrollback
-          == agentty::ui_prefs::Scrollback::Auto);
+    CHECK(ps::load_settings(::xibe::IoAccess::grant()).ui.scrollback
+          == xibe::ui_prefs::Scrollback::Auto);
     fs::remove_all(root);
 }

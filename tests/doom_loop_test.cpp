@@ -20,15 +20,15 @@
 
 #include "agtest.hpp"
 
-#include "agentty/runtime/model.hpp"
-#include "agentty/runtime/app/cmd_factory.hpp"
+#include "xibe/runtime/model.hpp"
+#include "xibe/runtime/app/cmd_factory.hpp"
 
-using agentty::Message;
-using agentty::Role;
-using agentty::ToolCallId;
-using agentty::ToolName;
-using agentty::ToolUse;
-using agentty::app::cmd::agent_loop_should_break;
+using xibe::Message;
+using xibe::Role;
+using xibe::ToolCallId;
+using xibe::ToolName;
+using xibe::ToolUse;
+using xibe::app::cmd::agent_loop_should_break;
 using nlohmann::json;
 
 namespace {
@@ -309,7 +309,7 @@ TEST_CASE("empty and text only no break") {
 // target call's output, which is how the breaker later knows it nudged.
 namespace {
 void apply_nudge(std::vector<Message>& msgs,
-                 const agentty::app::cmd::LoopBreak& b) {
+                 const xibe::app::cmd::LoopBreak& b) {
     for (auto& m : msgs)
         for (auto& tc : m.tool_calls) {
             if (tc.id != b.target) continue;

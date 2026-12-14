@@ -14,19 +14,19 @@
 #include "agtest.hpp"
 
 #include <functional>
-#include <maya/widget/agentty/reasoning.hpp>
+#include <maya/widget/xibe/reasoning.hpp>
 
 #include <cstdlib>   // setenv — the reveal tests pin the effect explicitly
 
-#include "agentty/runtime/model.hpp"
-#include "agentty/domain/ui_live.hpp"   // the Thinking pref gates the block
-#include "agentty/runtime/app/update/internal.hpp"
-#include "agentty/runtime/view/thread/thread.hpp"
-#include "agentty/runtime/view/changes_strip.hpp"
-#include "agentty/runtime/view/composer.hpp"
-#include "agentty/runtime/view/status_bar/status_bar.hpp"
+#include "xibe/runtime/model.hpp"
+#include "xibe/domain/ui_live.hpp"   // the Thinking pref gates the block
+#include "xibe/runtime/app/update/internal.hpp"
+#include "xibe/runtime/view/thread/thread.hpp"
+#include "xibe/runtime/view/changes_strip.hpp"
+#include "xibe/runtime/view/composer.hpp"
+#include "xibe/runtime/view/status_bar/status_bar.hpp"
 
-#include <maya/widget/agentty/app_layout.hpp>
+#include <maya/widget/xibe/app_layout.hpp>
 #include <maya/render/canvas.hpp>
 #include <maya/render/renderer.hpp>
 #include <maya/core/anim_clock.hpp>
@@ -36,7 +36,7 @@
 #include <string>
 #include <vector>
 
-using namespace agentty;
+using namespace xibe;
 
 namespace {
 
@@ -265,17 +265,17 @@ TEST_CASE("reasoning: the Appearance switch hides the block even when text exist
     // directly and never calls view(), which is what normally republishes
     // the prefs each frame. Restored at the end so the slot does not leak
     // into another test in the same binary.
-    const auto saved = agentty::ui_prefs::current();
+    const auto saved = xibe::ui_prefs::current();
     auto prefs = saved;
-    prefs.thinking = agentty::ui_prefs::Thinking::Hidden;
-    agentty::ui_prefs::publish(prefs);
-    m.d.persisted.ui.thinking = agentty::ui_prefs::Thinking::Hidden;
+    prefs.thinking = xibe::ui_prefs::Thinking::Hidden;
+    xibe::ui_prefs::publish(prefs);
+    m.d.persisted.ui.thinking = xibe::ui_prefs::Thinking::Hidden;
     Message a = assistant("Here is the ANSWER_STILL_SHOWN.");
     a.thinking = "lots of hidden reasoning the user chose not to see";
     m.d.current.messages.push_back(std::move(a));
     m.s.phase = phase::Idle{};
     const std::string out = render_text(m);
-    agentty::ui_prefs::publish(saved);
+    xibe::ui_prefs::publish(saved);
 
     check(!has(out, "Reasoned"),
           "reasoning block is suppressed when Thinking is Hidden");

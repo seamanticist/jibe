@@ -6,7 +6,7 @@ nav_order: 30
 slug: workspace
 ---
 
-agentty's filesystem tools only touch paths inside the workspace, which is the directory you launch in. Anything outside it (your home directory, system files, other projects) is refused. To widen it, pass `-w` / `--workspace DIR`.
+xibe's filesystem tools only touch paths inside the workspace, which is the directory you launch in. Anything outside it (your home directory, system files, other projects) is refused. To widen it, pass `-w` / `--workspace DIR`.
 
 ## What's inside and outside
 
@@ -14,7 +14,7 @@ By default the workspace root is the current directory. Tools such as `read`, `w
 
 ```bash
 cd ~/code/my-app
-agentty                          # root = ~/code/my-app
+xibe                          # root = ~/code/my-app
 # read ../other-project/secret  → refused
 ```
 
@@ -25,15 +25,15 @@ agentty                          # root = ~/code/my-app
 Point the boundary at another directory:
 
 ```bash
-agentty --workspace ~/code/other-project
+xibe --workspace ~/code/other-project
 ```
 
-The path must be an existing directory, or agentty exits with an error.
+The path must be an existing directory, or xibe exits with an error.
 
 To remove the boundary entirely, use the filesystem root:
 
 ```bash
-agentty --workspace /
+xibe --workspace /
 ```
 
 :::warn
@@ -42,16 +42,16 @@ agentty --workspace /
 
 ## Access boundary vs. active project
 
-agentty tracks two roots. They are the same folder unless you widen the boundary.
+xibe tracks two roots. They are the same folder unless you widen the boundary.
 
 - The **access boundary** is the gate above: the outermost path the tools may touch. `--workspace` moves it. `--workspace /` removes it.
-- The **active project** is the directory you launched in. agentty never changes directory away from it.
+- The **active project** is the directory you launched in. xibe never changes directory away from it.
 
 When you widen the boundary, **relative paths still resolve against the project, not the boundary**:
 
 ```bash
 cd ~/code/my-app
-agentty --workspace /            # boundary = /, project = ~/code/my-app
+xibe --workspace /            # boundary = /, project = ~/code/my-app
 # read src/main.rs   → ~/code/my-app/src/main.rs   (not /src/main.rs)
 # repo_map           → maps ~/code/my-app           (not the whole disk)
 # grep / find_definition / diagnostics / test / git → all scoped to the project
@@ -71,4 +71,4 @@ The boundary is used only to *reject* paths. Absolute paths still work anywhere 
 
 ## Boundary vs. sandbox
 
-The workspace boundary and the [sandbox](/docs/sandboxing) are separate layers, and both apply at once. The boundary governs agentty's own filesystem tools. The sandbox governs what spawned shell commands can reach.
+The workspace boundary and the [sandbox](/docs/sandboxing) are separate layers, and both apply at once. The boundary governs xibe's own filesystem tools. The sandbox governs what spawned shell commands can reach.

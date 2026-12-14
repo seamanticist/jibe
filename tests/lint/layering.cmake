@@ -1,24 +1,24 @@
-# tests/lint/layering.cmake — agentty → maya → jaal, strictly.
+# tests/lint/layering.cmake — xibe → maya → jaal, strictly.
 #
-# agentty depends on maya and never on jaal: every runtime piece it uses
+# xibe depends on maya and never on jaal: every runtime piece it uses
 # reaches it as a maya:: name from <maya/runtime.hpp>. docs/LAYERING.md.
 #
-# Fails on, in agentty's src/ include/ tests/:
+# Fails on, in xibe's src/ include/ tests/:
 #   * #include <jaal/...>
 #   * the word jaal anywhere in code: jaal::x, `jaal :: x`, `using namespace
 #     jaal;`, `namespace j = jaal;`
 #   * a JAAL_ macro
 # maya and jaal check their own direction with their own layering.cmake;
-# agentty runs those too (layering_maya, layering_jaal).
+# xibe runs those too (layering_maya, layering_jaal).
 #
 # Comments and string literals may say anything. They are stripped per file,
 # block comments included, so prose that wraps onto a line by itself is not
 # mistaken for code.
 #
 # cmake/ is scanned for LINKS and include paths only (below): the build has to
-# name jaal's tree to run jaal's own lints over agentty, and that is all.
+# name jaal's tree to run jaal's own lints over xibe, and that is all.
 #
-# Run with: cmake -DROOT=<agentty source dir> -P layering.cmake
+# Run with: cmake -DROOT=<xibe source dir> -P layering.cmake
 
 if(NOT DEFINED ROOT)
     message(FATAL_ERROR "ROOT is required")
@@ -110,9 +110,9 @@ endfunction()
 
 set(hits "")
 scan("src;include;tests" "jaal|JAAL_[A-Za-z0-9_]+"
-     "#[ \t]*include[ \t]*[<\"]([^>\"]*/)?jaal/" "agentty->jaal")
+     "#[ \t]*include[ \t]*[<\"]([^>\"]*/)?jaal/" "xibe->jaal")
 
-# The build, too: agentty links maya::app / maya::runtime and nothing of jaal.
+# The build, too: xibe links maya::app / maya::runtime and nothing of jaal.
 # A target_link_libraries(... jaal ...) or an include path into jaal's tree
 # would let code reach past maya without naming jaal in C++ at all. The one
 # allowed mention is running jaal's own lints over the tree (a -P script path
@@ -135,8 +135,8 @@ endforeach()
 if(hits)
     list(JOIN hits "\n  " msg)
     message(FATAL_ERROR
-        "agentty reaches past maya into jaal:\n  ${msg}\n\n"
+        "xibe reaches past maya into jaal:\n  ${msg}\n\n"
         "Use the maya:: name from <maya/runtime.hpp>. If maya doesn't expose "
         "it yet, add it there (docs/LAYERING.md).")
 endif()
-message(STATUS "layering ok: agentty uses the runtime only through maya")
+message(STATUS "layering ok: xibe uses the runtime only through maya")

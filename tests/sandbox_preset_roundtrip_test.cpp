@@ -13,8 +13,8 @@
 #include "agtest.hpp"
 #include "agtest_cap.hpp"
 
-#include "agentty/domain/sandbox_config.hpp"
-#include "agentty/io/persistence.hpp"
+#include "xibe/domain/sandbox_config.hpp"
+#include "xibe/io/persistence.hpp"
 
 #include <algorithm>
 #include <cstdlib>
@@ -26,8 +26,8 @@
 #include <nlohmann/json.hpp>
 
 namespace fs = std::filesystem;
-namespace sb = agentty::sandbox_cfg;
-namespace persistence = agentty::persistence;
+namespace sb = xibe::sandbox_cfg;
+namespace persistence = xibe::persistence;
 
 namespace {
 
@@ -36,17 +36,17 @@ struct TmpHome {
     // fs::path(nullptr) is an access violation.
     TempDir tmp{"preset_rt"};
     fs::path dir = tmp.path();
-    std::string old_home, old_agentty;
-    bool had_home = false, had_agentty = false;
+    std::string old_home, old_xibe;
+    bool had_home = false, had_xibe = false;
     TmpHome() {
         if (const char* h = ::getenv("HOME"))         { old_home = h; had_home = true; }
-        if (const char* a = ::getenv("AGENTTY_HOME")) { old_agentty = a; had_agentty = true; }
+        if (const char* a = ::getenv("XIBE_HOME")) { old_xibe = a; had_xibe = true; }
         ::setenv("HOME", dir.string().c_str(), 1);
-        ::setenv("AGENTTY_HOME", dir.string().c_str(), 1);
+        ::setenv("XIBE_HOME", dir.string().c_str(), 1);
     }
     ~TmpHome() {
         if (had_home) ::setenv("HOME", old_home.c_str(), 1); else ::unsetenv("HOME");
-        if (had_agentty) ::setenv("AGENTTY_HOME", old_agentty.c_str(), 1); else ::unsetenv("AGENTTY_HOME");
+        if (had_xibe) ::setenv("XIBE_HOME", old_xibe.c_str(), 1); else ::unsetenv("XIBE_HOME");
     }
 };
 
@@ -102,10 +102,10 @@ std::string diff(const sb::Config& a, const sb::Config& b) {
 }
 
 sb::Config reload(const sb::Config& cfg) {
-    auto s = persistence::load_settings(::agentty::IoAccess::grant());
+    auto s = persistence::load_settings(::xibe::IoAccess::grant());
     s.sandbox = cfg;
-    persistence::save_settings(::agentty::IoAccess::grant(), agtest::cap(), s);
-    return persistence::load_settings(::agentty::IoAccess::grant()).sandbox;
+    persistence::save_settings(::xibe::IoAccess::grant(), agtest::cap(), s);
+    return persistence::load_settings(::xibe::IoAccess::grant()).sandbox;
 }
 
 constexpr sb::Posture kPresets[] = {sb::Posture::Permissive, sb::Posture::Balanced,
@@ -219,7 +219,7 @@ TEST_CASE("sandbox presets: the user's own git commands carry across presets") {
 }
 
 TEST_CASE("sandbox presets: a settings file from before the git section keeps its preset") {
-    // Hardened saved by an older agentty has no git keys; it must load as
+    // Hardened saved by an older xibe has no git keys; it must load as
     // Hardened with Hardened's command list, not as Custom.
     TmpHome home;
     for (auto p : kPresets) {
@@ -234,7 +234,7 @@ TEST_CASE("sandbox presets: a settings file from before the git section keeps it
                        "git_report_repos"})
             j["sandbox"].erase(k);
         { std::ofstream out(file); out << j.dump(); }
-        const auto back = persistence::load_settings(::agentty::IoAccess::grant()).sandbox;
+        const auto back = persistence::load_settings(::xibe::IoAccess::grant()).sandbox;
         INFO("differs:" << diff(chosen, back));
         CHECK(sb::detect_posture(back) == p);
         CHECK(back.git_guarded == chosen.git_guarded);
@@ -253,7 +253,7 @@ TEST_CASE("sandbox presets: hand-edited guarded git commands load as the pane wo
     j["sandbox"]["git_guarded"] = {"git  config", "\tgit commit ", "GIT reset",
                                     "git 'push'", "git", "git config"};
     { std::ofstream out(file); out << j.dump(); }
-    const auto back = persistence::load_settings(::agentty::IoAccess::grant()).sandbox;
+    const auto back = persistence::load_settings(::xibe::IoAccess::grant()).sandbox;
     const std::vector<std::string> want{"git config", "git commit"};
     CHECK(back.git_guarded == want);
     CHECK(sb::detect_posture(back) == sb::Posture::Balanced);

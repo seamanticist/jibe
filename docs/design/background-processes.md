@@ -1,4 +1,4 @@
-# Background processes: the design (agentty → mcp-cpp → maya → jaal)
+# Background processes: the design (xibe → mcp-cpp → maya → jaal)
 
 This is the plan for `process_start` / `process_poll` / `process_stop` and the
 host Session behind them. It replaces a design whose correctness rested on

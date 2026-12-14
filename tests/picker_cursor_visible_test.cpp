@@ -22,10 +22,10 @@
 #include <string>
 #include <vector>
 
-#include "agentty/runtime/panel/filtered_picker.hpp"
-#include "agentty/util/snapshot.hpp"
+#include "xibe/runtime/panel/filtered_picker.hpp"
+#include "xibe/util/snapshot.hpp"
 
-using namespace agentty;
+using namespace xibe;
 
 namespace {
 

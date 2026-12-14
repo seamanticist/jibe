@@ -1,6 +1,6 @@
-// agentty::tools::plan — see tool_plan.hpp.
+// xibe::tools::plan — see tool_plan.hpp.
 
-#include "agentty/tool/tool_plan.hpp"
+#include "xibe/tool/tool_plan.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -9,7 +9,7 @@
 #include <unordered_map>
 #include <utility>
 
-namespace agentty::tools::plan {
+namespace xibe::tools::plan {
 
 std::string_view to_string(Loading l) noexcept {
     switch (l) {
@@ -416,4 +416,4 @@ Loaded loaded_in(const std::vector<Message>& messages) {
     return out;
 }
 
-} // namespace agentty::tools::plan
+} // namespace xibe::tools::plan

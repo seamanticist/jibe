@@ -1,4 +1,4 @@
-// agentty::auth::keys — impl of the sealed provider-key vault. See
+// xibe::auth::keys — impl of the sealed provider-key vault. See
 // keys.hpp for the security rationale.
 //
 // Persistence mirrors auth.cpp's credentials store exactly: seal the JSON
@@ -8,7 +8,7 @@
 // envelope) and falls back to the file; a legacy plaintext body is never
 // written back — the caller migrates it out of settings.json instead.
 
-#include "agentty/auth/keys.hpp"
+#include "xibe/auth/keys.hpp"
 
 #include <cstdio>
 #include <filesystem>
@@ -18,22 +18,22 @@
 
 #include <nlohmann/json.hpp>
 
-#include "agentty/auth/auth.hpp"        // config_dir()
-#include "agentty/auth/cred_crypt.hpp"  // crypt::seal / unseal / looks_sealed
-#include "agentty/auth/keystore.hpp"
-#include "agentty/io/shared_file.hpp"
-#include "agentty/util/dbglog.hpp"
+#include "xibe/auth/auth.hpp"        // config_dir()
+#include "xibe/auth/cred_crypt.hpp"  // crypt::seal / unseal / looks_sealed
+#include "xibe/auth/keystore.hpp"
+#include "xibe/io/shared_file.hpp"
+#include "xibe/util/dbglog.hpp"
 
-namespace agentty::auth::keys {
+namespace xibe::auth::keys {
 
 namespace {
 
 using json = nlohmann::json;
 namespace fs = std::filesystem;
-namespace crypt = agentty::auth::crypt;
+namespace crypt = xibe::auth::crypt;
 
 fs::path vault_path() {
-    return agentty::auth::config_dir() / "provider-keys.json";
+    return xibe::auth::config_dir() / "provider-keys.json";
 }
 
 // Atomic + 0600 write of the sealed envelope. Its only writer is
@@ -134,4 +134,4 @@ void clear() {
     fs::remove(vault_path(), ec);
 }
 
-} // namespace agentty::auth::keys
+} // namespace xibe::auth::keys

@@ -4,13 +4,13 @@
 
 #include "agtest.hpp"
 
-#include "agentty/domain/prefill_config.hpp"
-#include "agentty/prefill/compose.hpp"
-#include "agentty/prefill/gather.hpp"
-#include "agentty/prefill/policy.hpp"
-#include "agentty/provider/selection.hpp"
-#include "agentty/tool/memory_store.hpp"
-#include "agentty/tool/subagent.hpp"
+#include "xibe/domain/prefill_config.hpp"
+#include "xibe/prefill/compose.hpp"
+#include "xibe/prefill/gather.hpp"
+#include "xibe/prefill/policy.hpp"
+#include "xibe/provider/selection.hpp"
+#include "xibe/tool/memory_store.hpp"
+#include "xibe/tool/subagent.hpp"
 
 #include <chrono>
 #include <cstdlib>
@@ -19,11 +19,11 @@
 #include <string>
 #include <string_view>
 
-namespace pf = agentty::prefill;
+namespace pf = xibe::prefill;
 
 namespace {
 
-auto io() { return ::agentty::IoAccess::grant(); }
+auto io() { return ::xibe::IoAccess::grant(); }
 // The test process's world, read once; compose() and measure() are pure over it.
 pf::Inputs world() { return pf::gather(io(), pf::kAllSections); }
 
@@ -43,15 +43,15 @@ bool has(const std::string& s, std::string_view needle) {
 
 } // namespace
 
-TEST_CASE("default_system_prompt is compose() over the agentty and lean sets") {
-    check(pf::default_system_prompt(io(), false, kAll) == pf::compose(of(pf::Profile::Agentty), world()),
-          "full prompt == agentty preset");
+TEST_CASE("default_system_prompt is compose() over the xibe and lean sets") {
+    check(pf::default_system_prompt(io(), false, kAll) == pf::compose(of(pf::Profile::Xibe), world()),
+          "full prompt == xibe preset");
     check(pf::default_system_prompt(io(), true, kAll)
-              == pf::compose({pf::Identity::Agentty, pf::kLeanSections, {}, false, kAll}, world()),
+              == pf::compose({pf::Identity::Xibe, pf::kLeanSections, {}, false, kAll}, world()),
           "lean prompt == kLeanSections");
 }
 
-// Every agentty-owned section is emitted exactly when its flag is on.
+// Every xibe-owned section is emitted exactly when its flag is on.
 TEST_CASE("each tagged section follows its flag") {
     using S = pf::Section;
     for (S s : {S::FileEditing, S::Shell, S::ToolBatching, S::OutputFormatting,
@@ -61,7 +61,7 @@ TEST_CASE("each tagged section follows its flag") {
                 S::MemoryTools}) {
         const std::string open = "<" + std::string{pf::tag_name(s)} + ">\n";
         pf::Composition with{pf::Identity::None, pf::SectionSet{s}, {}, false, kAll};
-        pf::Composition without = of(pf::Profile::Agentty);
+        pf::Composition without = of(pf::Profile::Xibe);
         without.sections = without.sections | of(pf::Profile::Local).sections;
         without.sections.set(s, false);
         check(has(pf::compose(with, world()), open), std::string{pf::tag_name(s)} + " on");
@@ -80,7 +80,7 @@ TEST_CASE("compose emits the user's blocks from Inputs only") {
     in.learned_user = {{"[aa11] USER-FACT"}, 2};
     in.learned_project = {{"[bb22] PROJECT-FACT"}, 0};
     in.skills = "<skills>\nSKILL-LINE\n</skills>";
-    in.sandbox = pf::SandboxFacts{agentty::sandbox_cfg::NetMode::None, {}, {"HOST-LIMIT"}};
+    in.sandbox = pf::SandboxFacts{xibe::sandbox_cfg::NetMode::None, {}, {"HOST-LIMIT"}};
 
     const pf::Composition all{pf::Identity::None, pf::kAllSections, {}, false, kAll};
     const auto text = pf::compose(all, in);
@@ -134,11 +134,11 @@ TEST_CASE("identity variants") {
     const pf::SectionSet none{};
     check(pf::compose({pf::Identity::None, none, {}, false, kAll}, world()).empty(), "none profile is empty");
     check(pf::compose(of(pf::Profile::None), world()).empty(), "none preset is empty");
-    const auto agentty = pf::compose({pf::Identity::Agentty, none, {}, false, kAll}, world());
+    const auto xibe = pf::compose({pf::Identity::Xibe, none, {}, false, kAll}, world());
     const auto compact = pf::compose({pf::Identity::Compact, none, {}, false, kAll}, world());
-    check(agentty.starts_with("You are agentty") && has(agentty, "Act, don't ask"), "agentty line");
-    check(compact.starts_with("You are agentty") && has(compact, "Keep replies concise"), "compact line");
-    check(compact.size() < agentty.size(), "compact is shorter");
+    check(xibe.starts_with("You are xibe") && has(xibe, "Act, don't ask"), "xibe line");
+    check(compact.starts_with("You are xibe") && has(compact, "Keep replies concise"), "compact line");
+    check(compact.size() < xibe.size(), "compact is shorter");
     check(pf::compose({pf::Identity::Custom, none, "I am a test persona.", false, kAll}, world())
               == "I am a test persona.\n\n",
           "custom identity is emitted verbatim");
@@ -148,7 +148,7 @@ TEST_CASE("identity variants") {
 TEST_CASE("prompt size follows the ladder") {
     std::size_t prev = 0;
     for (pf::Profile p : {pf::Profile::None, pf::Profile::Chat, pf::Profile::Draft,
-                          pf::Profile::Refine, pf::Profile::Build, pf::Profile::Agentty}) {
+                          pf::Profile::Refine, pf::Profile::Build, pf::Profile::Xibe}) {
         const auto n = pf::compose(of(p), world()).size();
         check(n >= prev, std::string{pf::to_string(p)} + " >= previous rung");
         prev = n;
@@ -159,17 +159,17 @@ TEST_CASE("prompt size follows the ladder") {
 // so the default config reproduces today's hosted prompt and `local` today's
 // local one, whichever endpoint is selected.
 TEST_CASE("TUI prompt follows the prefill config on every provider") {
-    namespace pr = agentty::provider;
+    namespace pr = xibe::provider;
     const auto anthropic = pr::parse_selection("anthropic");
     const auto ollama = pr::parse_selection("ollama");
-    const auto agentty_cfg = pf::default_config();
+    const auto xibe_cfg = pf::default_config();
     const auto local_cfg = pf::apply_profile({}, pf::Profile::Local);
-    check(pf::system_prompt_for(io(), anthropic, agentty_cfg, {}, kAll)
+    check(pf::system_prompt_for(io(), anthropic, xibe_cfg, {}, kAll)
               == pf::system_prompt_for(io(), anthropic, kAll),
           "default config == today's hosted prompt");
     check(pf::system_prompt_for(io(), ollama, local_cfg, {}, kAll) == pf::system_prompt_for(io(), ollama, kAll),
           "local config == today's local prompt");
-    check(pf::system_prompt_for(io(), ollama, agentty_cfg, {}, kAll) == pf::default_system_prompt(io(), false, kAll),
+    check(pf::system_prompt_for(io(), ollama, xibe_cfg, {}, kAll) == pf::default_system_prompt(io(), false, kAll),
           "a local endpoint can take the full prompt");
     check(pf::system_prompt_for(io(), anthropic, pf::apply_profile({}, pf::Profile::None), {}, kAll).empty(),
           "none sends no text");
@@ -178,7 +178,7 @@ TEST_CASE("TUI prompt follows the prefill config on every provider") {
 // A profile with no tool says so, so a request for one gets an answer, not an
 // empty turn; any advertised tool drops the line.
 TEST_CASE("TUI prompt says when no tool is available") {
-    namespace pr = agentty::provider;
+    namespace pr = xibe::provider;
     const auto anthropic = pr::parse_selection("anthropic");
     constexpr std::string_view note = "No tools are available";
     auto chat = pf::apply_profile({}, pf::Profile::Chat);
@@ -207,9 +207,9 @@ TEST_CASE("TUI prompt says when no tool is available") {
 // <smart-mode> is sent only when the row is on, Smart Mode orchestrates and
 // `task` is on the wire; its last sentence follows the turn's complexity.
 TEST_CASE("smart-mode block and when it is sent") {
-    namespace sm = agentty::smart;
+    namespace sm = xibe::smart;
     auto cfg = pf::default_config();
-    check(pf::sends_smart_mode(cfg, true), "agentty + orchestrating sends it");
+    check(pf::sends_smart_mode(cfg, true), "xibe + orchestrating sends it");
     check(!pf::sends_smart_mode(cfg, false), "not without orchestration");
     cfg.tools.set_tool("task", false);
     check(!pf::sends_smart_mode(cfg, true), "not without `task`");
@@ -236,7 +236,7 @@ TEST_CASE("smart-mode block and when it is sent") {
 // (the learned-memory intro) is covered too, not only the fixed blocks.
 TEST_CASE("compose names no tool outside Composition::reach") {
     const auto in = world();
-    auto all = of(pf::Profile::Agentty);
+    auto all = of(pf::Profile::Xibe);
     all.sections = all.sections | of(pf::Profile::Local).sections;
     for (const auto& e : pf::kToolTable) {
         auto c = all;
@@ -263,7 +263,7 @@ TEST_CASE("compose names no tool outside Composition::reach") {
 
 TEST_CASE("compose: a fallback replaces a clause, a missing need drops the block") {
     const auto in = world();
-    auto c = of(pf::Profile::Agentty);
+    auto c = of(pf::Profile::Xibe);
     const auto full = pf::compose(c, in);
     check(has(full, "fan out parallel `task` explorers"), "task on: the explorer clause");
 
@@ -277,7 +277,7 @@ TEST_CASE("compose: a fallback replaces a clause, a missing need drops the block
     c.reach.natives.set_tool("edit", false);
     check(!has(pf::compose(c, in), "`edit`"), "edit off: no block names it");
 
-    auto bare = of(pf::Profile::Agentty);
+    auto bare = of(pf::Profile::Xibe);
     bare.reach.natives.set_tool("grep", false);
     check(!has(pf::compose(bare, in), "<search-strategy>"),
           "a block that needs a core tool is not sent without it");
@@ -304,7 +304,7 @@ TEST_CASE("the subagent prompt follows its tools") {
         pf::Reach r;
         r.any = true;
         for (const auto& e : pf::kToolTable)
-            if (agentty::tools::subagent::agent_tool_allowed(io(), type, e.name))
+            if (xibe::tools::subagent::agent_tool_allowed(io(), type, e.name))
                 r.natives.set_tool(e.name, true);
         return r;
     };
@@ -326,7 +326,7 @@ TEST_CASE("the subagent prompt follows its tools") {
     check(!has(coder, "`task`"), "coder is never told to fan out `task`");
 }
 
-TEST_CASE("AGENTTY_PREFILL_PROFILE parsing") {
+TEST_CASE("XIBE_PREFILL_PROFILE parsing") {
     check(!pf::parse_prefill_pin(nullptr).pinned && pf::parse_prefill_pin(nullptr).invalid.empty(),
           "unset pins nothing");
     check(!pf::parse_prefill_pin("").pinned && pf::parse_prefill_pin("").invalid.empty(),
@@ -341,7 +341,7 @@ TEST_CASE("AGENTTY_PREFILL_PROFILE parsing") {
 // D15: Ollama cloud models go through the local daemon but are not local.
 // D9: the notice only speaks, and only when the profile is not `local`.
 TEST_CASE("local prefill notice") {
-    namespace pr = agentty::provider;
+    namespace pr = xibe::provider;
     const auto ollama = pr::parse_selection("ollama");
     const auto anthropic = pr::parse_selection("anthropic");
     check(pf::is_local_model(ollama, "gemma3:4b"), "an Ollama model is local");
@@ -349,17 +349,17 @@ TEST_CASE("local prefill notice") {
     check(!pf::is_local_model(ollama, "qwen3-coder:480b:cloud"), ":cloud is not local");
     check(!pf::is_local_model(anthropic, "claude-sonnet-4-5"), "hosted is not local");
 
-    const auto agentty_cfg = pf::default_config();
+    const auto xibe_cfg = pf::default_config();
     const auto local_cfg = pf::apply_profile({}, pf::Profile::Local);
-    const auto n = pf::local_prefill_notice(ollama, "gemma3:4b", agentty_cfg, false);
+    const auto n = pf::local_prefill_notice(ollama, "gemma3:4b", xibe_cfg, false);
     check(n.find("gemma3:4b") != std::string::npos && n.find("Settings") != std::string::npos,
           "names the model and where to change it");
-    check(pf::local_prefill_notice(ollama, "gemma3:4b", agentty_cfg, true).find("AGENTTY_PREFILL_PROFILE")
+    check(pf::local_prefill_notice(ollama, "gemma3:4b", xibe_cfg, true).find("XIBE_PREFILL_PROFILE")
               != std::string::npos, "under a pin, names the pin");
     check(pf::local_prefill_notice(ollama, "gemma3:4b", local_cfg, false).empty(), "silent on local");
-    check(pf::local_prefill_notice(ollama, "gpt-oss:120b-cloud", agentty_cfg, false).empty(),
+    check(pf::local_prefill_notice(ollama, "gpt-oss:120b-cloud", xibe_cfg, false).empty(),
           "silent on a cloud model");
-    check(pf::local_prefill_notice(anthropic, "claude-sonnet-4-5", agentty_cfg, false).empty(),
+    check(pf::local_prefill_notice(anthropic, "claude-sonnet-4-5", xibe_cfg, false).empty(),
           "silent on hosted");
 }
 
@@ -370,18 +370,18 @@ TEST_CASE("local prefill notice") {
 // started or last compacted.
 TEST_CASE("a pinned prompt keeps the memory it started with") {
     namespace fs = std::filesystem;
-    namespace mem = agentty::tools::memory;
+    namespace mem = xibe::tools::memory;
     const fs::path dir = fs::temp_directory_path()
-        / ("agentty_pin_test_" + std::to_string(::getpid()));
+        / ("xibe_pin_test_" + std::to_string(::getpid()));
     std::error_code ec;
     fs::remove_all(dir, ec);
     fs::create_directories(dir);
-    const char* prev = std::getenv("AGENTTY_HOME");
+    const char* prev = std::getenv("XIBE_HOME");
     const std::string saved = prev ? prev : "";
-    ::setenv("AGENTTY_HOME", dir.string().c_str(), 1);
+    ::setenv("XIBE_HOME", dir.string().c_str(), 1);
 
     const fs::path file = mem::path_for(mem::Scope::User);
-    check(!file.empty(), "user memory resolves under AGENTTY_HOME");
+    check(!file.empty(), "user memory resolves under XIBE_HOME");
     fs::create_directories(file.parent_path(), ec);
     auto write = [&](const std::string& body, int bump) {
         std::ofstream(file, std::ios::binary | std::ios::trunc) << body;
@@ -416,6 +416,6 @@ TEST_CASE("a pinned prompt keeps the memory it started with") {
     check(shows(pf::gather_pinned(io(), fewer, "thread-x#0"), "fact beta"),
           "a changed section set reads again");
 
-    if (prev) ::setenv("AGENTTY_HOME", saved.c_str(), 1); else ::unsetenv("AGENTTY_HOME");
+    if (prev) ::setenv("XIBE_HOME", saved.c_str(), 1); else ::unsetenv("XIBE_HOME");
     fs::remove_all(dir, ec);
 }

@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Print every message for a few prompts, for poking at `agentty acp` by hand.
+"""Print every message for a few prompts, for poking at `xibe acp` by hand.
 
-usage: acp_trace.py <agentty> <cwd> <prompt>...   (AGENTTY_HOME from env)
+usage: acp_trace.py <xibe> <cwd> <prompt>...   (XIBE_HOME from env)
 """
 import json
 import os
 import subprocess
 import sys
 
-agentty, cwd, prompts = os.path.abspath(sys.argv[1]), sys.argv[2], sys.argv[3:]
-p = subprocess.Popen([agentty, "acp"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+xibe, cwd, prompts = os.path.abspath(sys.argv[1]), sys.argv[2], sys.argv[3:]
+p = subprocess.Popen([xibe, "acp"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                      stderr=subprocess.DEVNULL, cwd=cwd)
 
 

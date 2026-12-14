@@ -11,24 +11,24 @@
 
 #include "agtest.hpp"
 
-#include "agentty/domain/conversation.hpp"
-#include "agentty/runtime/model.hpp"
-#include "agentty/runtime/app/subscribe.hpp"
-#include "agentty/runtime/app/update.hpp"
-#include "agentty/runtime/app/update/internal.hpp"   // refresh_thinking_viewer
-#include "agentty/runtime/panel/tool_output.hpp"
-#include "agentty/runtime/view/panels.hpp"
-#include "agentty/runtime/view/thread/turn/agent_timeline/tool_body_preview.hpp"
-#include "agentty/runtime/view/thread/turn/agent_timeline/tool_helpers.hpp"
-#include "agentty/runtime/view/thread/turn/agent_timeline/tool_args.hpp"
-#include "maya/widget/agentty/tool_body_preview.hpp"
+#include "xibe/domain/conversation.hpp"
+#include "xibe/runtime/model.hpp"
+#include "xibe/runtime/app/subscribe.hpp"
+#include "xibe/runtime/app/update.hpp"
+#include "xibe/runtime/app/update/internal.hpp"   // refresh_thinking_viewer
+#include "xibe/runtime/panel/tool_output.hpp"
+#include "xibe/runtime/view/panels.hpp"
+#include "xibe/runtime/view/thread/turn/agent_timeline/tool_body_preview.hpp"
+#include "xibe/runtime/view/thread/turn/agent_timeline/tool_helpers.hpp"
+#include "xibe/runtime/view/thread/turn/agent_timeline/tool_args.hpp"
+#include "maya/widget/xibe/tool_body_preview.hpp"
 #include <maya/core/anim_clock.hpp>
 #include <maya/render/canvas.hpp>
 #include <maya/render/renderer.hpp>
 #include <maya/style/theme.hpp>
 
-namespace A = agentty;
-namespace U = agentty::ui;
+namespace A = xibe;
+namespace U = xibe::ui;
 using Kind = maya::ToolBodyPreview::Kind;
 
 
@@ -759,7 +759,7 @@ TEST_CASE("shell card: a sandbox denial shows a hint, not the model's note") {
 }
 
 TEST_CASE("tool_display_name always capitalises") {
-    using agentty::ui::tool_display_name;
+    using xibe::ui::tool_display_name;
     // Mapped built-ins keep their curated brand labels.
     check(tool_display_name("shell") == "Shell", "shell -> Shell");
     check(tool_display_name("read")  == "Read",  "read -> Read");
@@ -806,7 +806,7 @@ TEST_CASE("tool output viewer: what it shows and copies") {
 }
 
 TEST_CASE("tool output viewer: find, Esc order, paging") {
-    using namespace agentty::app;
+    using namespace xibe::app;
     A::tool_output::Entry e;
     e.name = "shell";
     e.title = "Shell";
@@ -986,12 +986,12 @@ TEST_CASE("tool output viewer: a new tool never moves you") {
     a.tool_calls = {done_tool("t1", "OLDEST"), done_tool("t2", "MIDDLE")};
     m.d.current.messages = {u, a};
 
-    m = std::move(agentty::app::update(std::move(m), A::Msg{A::OpenToolOutput{}}).first);
+    m = std::move(xibe::app::update(std::move(m), A::Msg{A::OpenToolOutput{}}).first);
     auto o = [&] { return m.ui.panel.get<A::ui::panel::ToolOutput>(); };
     REQUIRE(o());
     // Read the older one.
-    m = std::move(agentty::app::update(std::move(m), A::Msg{A::ToolOutputMove{+1}}).first);
-    m = std::move(agentty::app::update(std::move(m), A::Msg{A::ToolOutputSelect{}}).first);
+    m = std::move(xibe::app::update(std::move(m), A::Msg{A::ToolOutputMove{+1}}).first);
+    m = std::move(xibe::app::update(std::move(m), A::Msg{A::ToolOutputSelect{}}).first);
     auto on = [&] { return std::string{o()->entries[(std::size_t)o()->index].output}; };
     check(on() == "OLDEST", "reading the oldest output");
 
@@ -999,29 +999,29 @@ TEST_CASE("tool output viewer: a new tool never moves you") {
     auto running = make_tool("shell", A::ToolUse::Running{});
     running.id = A::ToolCallId{"t3"};
     m.d.current.messages.back().tool_calls.push_back(running);
-    agentty::app::detail::resync_live_tool_viewer(m);
+    xibe::app::detail::resync_live_tool_viewer(m);
     check(on() == "OLDEST", "a tool starting doesn't move you");
     check(o()->viewing, "and you stay in the body");
     m.d.current.messages.back().tool_calls.back().settle_done(
         std::chrono::steady_clock::now(), "NEWEST");
-    agentty::app::detail::resync_live_tool_viewer(m);
+    xibe::app::detail::resync_live_tool_viewer(m);
     check(on() == "OLDEST", "a tool finishing doesn't move you either");
     check(o()->fresh_above == 1, "one new entry counted above");
 
     // `t` goes to it and clears the count.
-    m = std::move(agentty::app::update(std::move(m), A::Msg{A::ToolOutputNewest{}}).first);
+    m = std::move(xibe::app::update(std::move(m), A::Msg{A::ToolOutputNewest{}}).first);
     check(on() == "NEWEST" && o()->fresh_above == 0, "t jumps to the newest");
 
     // Reading the live row: it settling keeps you on that tool.
     auto live = make_tool("shell", A::ToolUse::Running{});
     live.id = A::ToolCallId{"t4"};
     m.d.current.messages.back().tool_calls.push_back(live);
-    agentty::app::detail::resync_live_tool_viewer(m);
-    m = std::move(agentty::app::update(std::move(m), A::Msg{A::ToolOutputNewest{}}).first);
+    xibe::app::detail::resync_live_tool_viewer(m);
+    m = std::move(xibe::app::update(std::move(m), A::Msg{A::ToolOutputNewest{}}).first);
     check(o()->entries[0].is_live, "on the live row");
     m.d.current.messages.back().tool_calls.back().settle_done(
         std::chrono::steady_clock::now(), "SETTLED");
-    agentty::app::detail::resync_live_tool_viewer(m);
+    xibe::app::detail::resync_live_tool_viewer(m);
     check(on() == "SETTLED", "the live row settles in place");
 }
 
@@ -1043,7 +1043,7 @@ TEST_CASE("tool output viewer: watching follows, scrolling up stops it") {
     m.d.current.messages = {u, a};
     auto calls = [&]() -> std::vector<A::ToolUse>& { return m.d.current.messages.back().tool_calls; };
     auto step = [&](A::Msg x) {
-        m = std::move(agentty::app::update(std::move(m), std::move(x)).first);
+        m = std::move(xibe::app::update(std::move(m), std::move(x)).first);
     };
     auto o = [&] { return m.ui.panel.get<A::ui::panel::ToolOutput>(); };
     auto key = [&] { return std::string{A::tool_output::entry_key(o()->entries[(std::size_t)o()->index])}; };
@@ -1054,17 +1054,17 @@ TEST_CASE("tool output viewer: watching follows, scrolling up stops it") {
 
     // It finishes, the next one starts: you go with it.
     calls().back().settle_done(std::chrono::steady_clock::now(), "one");
-    agentty::app::detail::resync_live_tool_viewer(m);
+    xibe::app::detail::resync_live_tool_viewer(m);
     check(key() == "r1", "still on r1 once it settles");
     calls().push_back(run("r2"));
-    agentty::app::detail::resync_live_tool_viewer(m);
+    xibe::app::detail::resync_live_tool_viewer(m);
     check(key() == "r2" && o()->fresh_above == 0, "watching moves to the new tool");
 
     // Scroll up to read: the next tool doesn't take you.
     m.ui.tool_viewer_tail = false;
     calls().back().settle_done(std::chrono::steady_clock::now(), "two");
     calls().push_back(run("r3"));
-    agentty::app::detail::resync_live_tool_viewer(m);
+    xibe::app::detail::resync_live_tool_viewer(m);
     check(key() == "r2" && o()->fresh_above == 1, "scrolled up: you stay, it's counted");
 
     // t back to the top, at the bottom: watching again.
@@ -1073,11 +1073,11 @@ TEST_CASE("tool output viewer: watching follows, scrolling up stops it") {
 
     // Leaving the top entry stops it, even after coming back to a settled top.
     calls().back().settle_done(std::chrono::steady_clock::now(), "three");
-    agentty::app::detail::resync_live_tool_viewer(m);
+    xibe::app::detail::resync_live_tool_viewer(m);
     step(A::ToolOutputStep{+1});
     step(A::ToolOutputStep{-1});
     calls().push_back(run("r4"));
-    agentty::app::detail::resync_live_tool_viewer(m);
+    xibe::app::detail::resync_live_tool_viewer(m);
     check(key() == "r3" && o()->fresh_above == 1,
           "back on a finished top entry you're reading, not watching");
 }
@@ -1095,21 +1095,21 @@ TEST_CASE("thinking reader: follows a new block only while watching") {
     };
     add(A::Role::User, "", false);
     add(A::Role::Assistant, "first", true);
-    m = std::move(agentty::app::update(std::move(m), A::Msg{A::OpenThinking{}}).first);
+    m = std::move(xibe::app::update(std::move(m), A::Msg{A::OpenThinking{}}).first);
     auto o = [&] { return m.ui.panel.get<A::ui::panel::ToolOutput>(); };
     check(o()->following, "on a streaming block at its bottom: watching");
 
     m.d.current.messages.back().reasoning_started_ms = 0;
     add(A::Role::User, "", false);
     add(A::Role::Assistant, "second", true);
-    agentty::app::detail::refresh_thinking_viewer(m, m.d.current.messages.back());
+    xibe::app::detail::refresh_thinking_viewer(m, m.d.current.messages.back());
     check(o()->entries[(std::size_t)o()->index].output == "second", "watching moves to the new block");
 
     m.ui.tool_viewer_tail = false;   // scrolled up to read
     m.d.current.messages.back().reasoning_started_ms = 0;
     add(A::Role::User, "", false);
     add(A::Role::Assistant, "third", true);
-    agentty::app::detail::refresh_thinking_viewer(m, m.d.current.messages.back());
+    xibe::app::detail::refresh_thinking_viewer(m, m.d.current.messages.back());
     check(o()->entries[(std::size_t)o()->index].output == "second" && o()->fresh_above == 1,
           "reading: you stay, the new block is counted");
 }
@@ -1127,7 +1127,7 @@ TEST_CASE("thinking reader: new text types in like the transcript") {
     a.reasoning_started_ms = 1;
     a.id = A::MessageId{"a"};
     m.d.current.messages = {u, a};
-    m = std::move(agentty::app::update(std::move(m), A::Msg{A::OpenThinking{}}).first);
+    m = std::move(xibe::app::update(std::move(m), A::Msg{A::OpenThinking{}}).first);
     setenv("LINES", "30", 1);
     setenv("COLUMNS", "80", 1);
     auto screen = [&] {
@@ -1149,7 +1149,7 @@ TEST_CASE("thinking reader: new text types in like the transcript") {
     check(screen().find("FIRST_PART") != std::string::npos, "text already there shows at once");
 
     m.d.current.messages.back().thinking += "\n\nSECOND_PART arrives while you watch it.";
-    agentty::app::detail::refresh_thinking_viewer(m, m.d.current.messages.back());
+    xibe::app::detail::refresh_thinking_viewer(m, m.d.current.messages.back());
     maya::testing::advance_anim_clock_ms(16);
     check(screen().find("SECOND_PART arrives while you watch it.") == std::string::npos,
           "new text doesn't land all at once");
@@ -1176,7 +1176,7 @@ TEST_CASE("thinking reader: follows the bottom, shows what's known") {
     a.served_effort = "high";
     a.id = A::MessageId{"a"};
     m.d.current.messages = {u, a};
-    m = std::move(agentty::app::update(std::move(m), A::Msg{A::OpenThinking{}}).first);
+    m = std::move(xibe::app::update(std::move(m), A::Msg{A::OpenThinking{}}).first);
     setenv("LINES", "30", 1);
     setenv("COLUMNS", "80", 1);
     auto screen = [&] {
@@ -1201,16 +1201,16 @@ TEST_CASE("thinking reader: follows the bottom, shows what's known") {
 
     // More arrives while you're at the bottom: you stay at the bottom.
     m.d.current.messages.back().thinking += "line NEW_TAIL\nline 61\nline 62\n";
-    agentty::app::detail::refresh_thinking_viewer(m, m.d.current.messages.back());
+    xibe::app::detail::refresh_thinking_viewer(m, m.d.current.messages.back());
     const int before_max = sc.max_y;
     (void)screen();
     check(sc.max_y > before_max && sc.y == sc.max_y, "new text keeps it scrolled to the bottom");
 
     // Scrolled up to read: new text doesn't pull you down.
-    m = std::move(agentty::app::update(std::move(m), A::Msg{A::ToolOutputMove{-5}}).first);
+    m = std::move(xibe::app::update(std::move(m), A::Msg{A::ToolOutputMove{-5}}).first);
     const int read_at = sc.y;
     m.d.current.messages.back().thinking += "line 63\n";
-    agentty::app::detail::refresh_thinking_viewer(m, m.d.current.messages.back());
+    xibe::app::detail::refresh_thinking_viewer(m, m.d.current.messages.back());
     (void)screen();
     check(sc.y == read_at, "scrolled up: it stays where you are");
 
@@ -1272,7 +1272,7 @@ TEST_CASE("thinking reader: says when it's thinking and when it's done") {
     a.reasoning_started_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
         maya::anim_now().time_since_epoch()).count() - 3'000;
     m.d.current.messages = {u, a};
-    m = std::move(agentty::app::update(std::move(m), A::Msg{A::OpenThinking{}}).first);
+    m = std::move(xibe::app::update(std::move(m), A::Msg{A::OpenThinking{}}).first);
     setenv("LINES", "30", 1);
     setenv("COLUMNS", "100", 1);
     auto screen = [&] {
@@ -1304,7 +1304,7 @@ TEST_CASE("thinking reader: says when it's thinking and when it's done") {
     msg.reasoning_ms = 5'000;
     msg.reasoning_started_ms = 0;
     m.now = maya::anim_now();   // the host's clock for this update
-    agentty::app::detail::refresh_thinking_viewer(m, msg);
+    xibe::app::detail::refresh_thinking_viewer(m, msg);
     auto done = screen();
     check(done.find("Done thinking") != std::string::npos, "just finished: says Done thinking");
     check(done.find("LIVE") == std::string::npos, "and LIVE is gone");
@@ -1356,9 +1356,9 @@ TEST_CASE("thinking reader: only the block you saw finish says Done") {
         b.reasoning_ms = 2'000;
         b.reasoning_started_ms = 0;
         m.now = maya::anim_now();
-        agentty::app::detail::refresh_thinking_viewer(m, b);
+        xibe::app::detail::refresh_thinking_viewer(m, b);
     };
-    auto step = [&](A::Msg x) { m = std::move(agentty::app::update(std::move(m), std::move(x)).first); };
+    auto step = [&](A::Msg x) { m = std::move(xibe::app::update(std::move(m), std::move(x)).first); };
 
     // Seen finishing: Done. Then → to the old block within the flash: Reasoned.
     step(A::OpenThinking{});
@@ -1403,12 +1403,12 @@ TEST_CASE("thinking reader: ^U opens the newest block, arrows walk, ^U closes") 
         maya::KeyEvent ev{maya::CharKey{c}, {}, {}};
         ev.mods.ctrl = ctrl;
         if (auto x = A::app::on_key(m, ev))
-            m = std::move(agentty::app::update(std::move(m), std::move(*x)).first);
+            m = std::move(xibe::app::update(std::move(m), std::move(*x)).first);
     };
     auto sk = [&](maya::SpecialKey k) {
         maya::KeyEvent ev{k, {}, {}};
         if (auto x = A::app::on_key(m, ev))
-            m = std::move(agentty::app::update(std::move(m), std::move(*x)).first);
+            m = std::move(xibe::app::update(std::move(m), std::move(*x)).first);
     };
     auto o = [&] { return m.ui.panel.get<A::ui::panel::ToolOutput>(); };
 
@@ -1465,12 +1465,12 @@ TEST_CASE("thinking reader: a streaming block updates in place") {
     a.reasoning_started_ms = 1;
     a.id = A::MessageId{"a"};
     m.d.current.messages = {u, a};
-    m = std::move(agentty::app::update(std::move(m), A::Msg{A::OpenThinking{}}).first);
+    m = std::move(xibe::app::update(std::move(m), A::Msg{A::OpenThinking{}}).first);
     auto* o = m.ui.panel.get<A::ui::panel::ToolOutput>();
     check(o && o->entries.size() == 1 && o->entries[0].streaming, "open block is marked streaming");
     m.d.current.messages.back().thinking += " and more";
     m.d.current.messages.back().reasoning_started_ms = 0;
-    agentty::app::detail::refresh_thinking_viewer(m, m.d.current.messages.back());
+    xibe::app::detail::refresh_thinking_viewer(m, m.d.current.messages.back());
     o = m.ui.panel.get<A::ui::panel::ToolOutput>();
     check(o && o->entries[0].output == "first part and more", "new text reaches the reader");
     check(o && !o->entries[0].streaming, "a sealed block drops the streaming tag");
@@ -1491,7 +1491,7 @@ std::vector<std::string> render_reader(const std::string& thinking, int cols, in
     a.thinking = thinking;
     a.id = A::MessageId{"a"};
     m.d.current.messages = {u, a};
-    m = std::move(agentty::app::update(std::move(m), A::Msg{A::OpenThinking{}}).first);
+    m = std::move(xibe::app::update(std::move(m), A::Msg{A::OpenThinking{}}).first);
     setenv("LINES", std::to_string(rows).c_str(), 1);
     setenv("COLUMNS", std::to_string(cols).c_str(), 1);
     auto el = U::tool_output_panel(m);

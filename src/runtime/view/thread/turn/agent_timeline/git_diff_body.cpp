@@ -8,9 +8,9 @@
 
 #include <string>
 
-#include "agentty/runtime/view/palette.hpp"
+#include "xibe/runtime/view/palette.hpp"
 
-namespace agentty::ui::detail {
+namespace xibe::ui::detail {
 
 bool git_diff_body(const ToolUse& tc, maya::ToolBodyPreview::Config& out) {
     using Kind = maya::ToolBodyPreview::Kind;
@@ -24,4 +24,4 @@ bool git_diff_body(const ToolUse& tc, maya::ToolBodyPreview::Config& out) {
     return true;
 }
 
-} // namespace agentty::ui::detail
+} // namespace xibe::ui::detail

@@ -1,6 +1,6 @@
 // reasoning_ticker_height_test — the live reasoning block never shrinks.
 //
-// agentty renders live reasoning as a "thought ticker" when Appearance ▸
+// xibe renders live reasoning as a "thought ticker" when Appearance ▸
 // Thinking is Collapsed (the default): ReasoningStream::Config::
 // live_tail_rows = 8, so a long chain-of-thought stays a glance instead of
 // shoving the composer down.
@@ -25,7 +25,7 @@
 
 #include <maya/core/anim_clock.hpp>
 #include <maya/print.hpp>
-#include <maya/widget/agentty/reasoning.hpp>
+#include <maya/widget/xibe/reasoning.hpp>
 
 #include <algorithm>
 #include <string>
@@ -34,7 +34,7 @@
 namespace {
 
 constexpr int kWidth = 50;
-constexpr int kCap   = 8;     // agentty's Collapsed default (turn.cpp)
+constexpr int kCap   = 8;     // xibe's Collapsed default (turn.cpp)
 
 int rows_of(const std::string& s) {
     int n = 1;
@@ -291,7 +291,7 @@ TEST_CASE("reasoning: the window is the host's call, not the live flag") {
     // the window and unfolded the whole chain-of-thought. That tied two
     // unrelated questions together: "is the model thinking right now" (the
     // header) and "how much reasoning does the reader want" (the window).
-    // agentty answers the second with the Thinking pref, so Collapsed keeps
+    // xibe answers the second with the Thinking pref, so Collapsed keeps
     // the tail after settling and Shown passes no cap at all.
     maya::testing::freeze_anim_clock(0);
 

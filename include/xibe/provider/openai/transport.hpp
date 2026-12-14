@@ -1,0 +1,399 @@
+#pragma once
+// xibe::provider::openai — the wire layer that talks to any
+// OpenAI-compatible Chat Completions endpoint (OpenAI, Groq, OpenRouter,
+// Together, Cerebras, a local Ollama / llama.cpp server, …).
+//
+// Why "OpenAI-compatible" is the right abstraction boundary: every one of
+// those backends speaks POST /v1/chat/completions with `stream: true` and
+// emits the SAME SSE `data: {choices:[{delta:{...}}]}` frame shape. So a
+// single transport, parameterised on a base URL + bearer key + model id,
+// lights up the whole family. The differences collapse to configuration:
+//
+//   • base URL   — api.openai.com / api.groq.com / openrouter.ai / localhost
+//   • auth       — Authorization: Bearer <key>  (Ollama: none)
+//   • model id   — provider-specific string
+//
+// The transport translates the abstract provider::Request into the OpenAI
+// JSON body, reads the SSE stream, and dispatches the SAME xibe Msgs the
+// Anthropic transport does (StreamTextDelta / StreamToolUseStart|Delta|End /
+// StreamUsage / StreamFinished / StreamError / StreamHeartbeat). The runtime,
+// tool loop, retry/stall watchdog and persistence are all provider-agnostic —
+// they only ever see those Msgs.
+
+#include <cstdint>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include <nlohmann/json_fwd.hpp>  // only json signatures below; full type lives in transport.cpp
+
+#include "xibe/auth/auth.hpp"
+#include "xibe/domain/catalog.hpp"
+#include "xibe/domain/conversation.hpp"
+#include "xibe/io/http.hpp"
+#include "xibe/provider/openai/endpoint.hpp"
+#include "xibe/provider/provider.hpp"
+#include "xibe/runtime/msg.hpp"
+#include "xibe/util/io.hpp"
+
+namespace xibe::provider::openai {
+
+using auth::AuthHeader;
+using auth::BearerHeader;
+using auth::ApiKeyHeader;
+using auth::is_empty;
+
+struct Request {
+    std::string model;
+    std::string system_prompt;
+    std::vector<Message> messages;
+    std::vector<provider::ToolSpec> tools;
+    int max_tokens;
+    AuthHeader auth;
+    int retry_count = 0;
+    Endpoint endpoint;
+    // Model's real context window (input+output token budget), e.g. 32768 for
+    // qwen2.5-coder:7b. Probed from Ollama's /api/show model_info and carried
+    // on ModelInfo.context_window; launch_stream copies it here. The Ollama
+    // transport uses it to set `options.num_ctx` so a long agent conversation
+    // isn't silently truncated to Ollama's tiny default window (~2k/4k). 0 =
+    // unknown → transport falls back to a safe agent-sized default.
+    int context_window = 0;
+    // First-class weak-model support (agent-zero style). When true the Ollama
+    // transport does NOT send a native `tools` array; instead it inlines the
+    // tool catalog into the system prompt and instructs the model to answer
+    // with ONE JSON object `{"thoughts":[...], "tool_name":"...",
+    // "tool_args":{...}}`. Tiny models (<=8B) follow "emit one JSON object"
+    // far more reliably than the native function-call channel, which they
+    // tend to ignore or fill with malformed JSON. The salvage/extraction
+    // path (forgiving first-`{`..last-`}` parse with tool_name/tool_args
+    // aliases) then turns that object into a real tool call. Set per-model
+    // by launch_stream for weak Ollama models.
+    bool json_protocol = false;
+    // Stable per-conversation identity (the thread id). Hosted OpenAI-family
+    // endpoints get it echoed as the `prompt_cache_key` body field so repeated
+    // turns of the same conversation route to the same automatic-prompt-cache
+    // node (higher cache-hit rate on the shared system+tools+history prefix).
+    // Empty / local (Ollama) endpoints omit it.
+    std::string session_key;
+    // Sent as `x-session-id` for gateway stickiness; see provider::Request.
+    std::string affinity_key;
+    // Reasoning effort wire value ("low"|"medium"|"high"|"xhigh"|"max"), or
+    // empty for no reasoning. Copied by provider::lower_shared. The OpenAI-Chat
+    // transport encodes it as top-level `reasoning_effort` when non-empty;
+    // already gated upstream (effort_wire_for returns "" for models without
+    // effort support), so the transport needs no capability re-check. Ollama
+    // ignores it (local models have no server-side effort knob).
+    std::string effort;
+    // Whether the user wants the model's reasoning SHOWN (global ^R toggle).
+    // Mirrors provider::Request.show_reasoning and anthropic::Request.
+    // show_reasoning so every transport reads the same intent. On the OpenAI-
+    // Chat wire reasoning text streams unconditionally (reasoning_content), so
+    // this only gates the DISPLAY (handled by the view). The Ollama transport
+    // uses it to decide whether to send `think:true` (enable the native
+    // reasoning field). Off by default keeps the dead-air-free wire unchanged.
+    bool show_reasoning = false;
+    // Mirrors provider::Request::quick: ask the server not to think.
+    bool quick = false;
+    // Mirror provider::Request::no_reasoning / reasoning_off.
+    bool         no_reasoning  = false;
+    std::uint8_t reasoning_off = 0;
+};
+
+using EventSink = std::function<void(Msg)>;
+
+// What the transport writes when a turn ends with no text and no tool call,
+// so the bubble isn't blank. Not model output: callers that want only the
+// model's words (thread titles) must drop it.
+inline constexpr std::string_view kEmptyTurnText =
+    "(the model returned an empty or unparseable response)";
+
+// Runs a streaming chat-completions request synchronously on the calling
+// thread. Each SSE delta is translated into an xibe Msg via `sink`.
+// Returns a StreamResult naming how the turn ended. `cancel` is polled at
+// frame boundaries.
+provider::StreamResult run_stream_sync(Request req, EventSink sink,
+                                       http::CancelTokenPtr cancel = {});
+
+// Build the OpenAI-shaped `messages` array from our Thread. Exposed for tests.
+[[nodiscard]] nlohmann::json build_messages(const Thread& t);
+// The same, for a model that needs `reasoning_content` on earlier assistant
+// turns that have none of their own (provider::ReasoningEcho as its byte,
+// from reasoning_echo_for; #117): 1 = turns with tool calls, 2 = every turn.
+[[nodiscard]] nlohmann::json build_messages(const Thread& t, std::uint8_t reasoning_echo);
+
+// Translate our provider::ToolSpec list into OpenAI `tools: [{type:function,
+// function:{name, description, parameters}}]`. Exposed for tests.
+[[nodiscard]] nlohmann::json build_tools(const std::vector<provider::ToolSpec>& tools);
+
+// Fetch available models from the endpoint's /v1/models.
+//
+// `force_probe` runs the runtime-window routes (/props, /api/ps,
+// /api/v1/models) even when the address does not look self-hosted. Used at
+// ADD-HOST time, where the user is waiting on an answer about this one
+// host and a few extra milliseconds buy the difference between a real
+// window and a guess. Routine refreshes leave it false so a hosted API
+// never pays for routes it does not serve.
+[[nodiscard]] std::vector<ModelInfo> list_models(Io io, const AuthHeader& auth,
+                                                 const Endpoint& endpoint,
+                                                 bool force_probe = false);
+
+// The same, and why it came back empty: `error` is set to one sentence
+// ("HTTP 401: Invalid API key") when the fetch failed, and cleared when it
+// succeeded or the host answered with an empty list. Lets callers say why
+// instead of showing an empty picker.
+//
+// An out-parameter rather than the thread_local this used to be: the reason
+// belongs to THIS call, and a thread-scoped side channel is both banned
+// (jaal's concurrency lint) and wrong the moment two fetches share a worker.
+[[nodiscard]] std::vector<ModelInfo> list_models(Io io, const AuthHeader& auth,
+                                                 const Endpoint& endpoint,
+                                                 bool force_probe, std::string& error);
+
+// The context window a /v1/models row DECLARES, or 0 when it declares none.
+//
+// Exposed for tests because the 0 is a contract, not an implementation
+// detail: it is what distinguishes "the gateway told us" from "nobody
+// knows", and every downstream behaviour hangs off that distinction — the
+// picker column only says "auto" on 0, and resolve_context_window() only
+// falls through to models.dev / id inference / the 200k default on 0. A
+// shape that silently resolves to a number nobody declared is the bug this
+// returns 0 to prevent.
+//
+// What a row declares is not always what the server will honour, so a
+// non-zero answer here is not the end of the story. For a LOCAL endpoint
+// list_models still probes and takes the smaller of the two: LM Studio's
+// /v1 rows advertise `max_context_length` (what the model architecture
+// supports) while the instance may be loaded at a fraction of it, and
+// llama.cpp's rows carry both the served `meta.n_ctx` and the much larger
+// `meta.n_ctx_train`. Declared is a ceiling; probed is the measurement.
+[[nodiscard]] int advertised_context_window(const nlohmann::json& model_row);
+
+// The window a llama-server ROUTER row will get once loaded, read from the
+// launch args the router lists for it (status.args: --ctx-size, --parallel,
+// --kv-unified, --kv-unified-per-slot). 0 when the args don't pin a size.
+//
+// An unloaded router model has no `meta` block, so without this every one of
+// them showed no window at all. It is an upper bound, not a measurement: the
+// server also caps each slot at the model's trained length (n_ctx_slot() in
+// server-context.cpp), which the router doesn't list. probe_loaded_window()
+// gives the real number once the model is up.
+[[nodiscard]] int router_declared_window(const nlohmann::json& model_row);
+
+// The window the server has ACTUALLY allocated for `model_id` right now, or
+// 0 when it can't say (model not loaded, host doesn't report it).
+//
+// Runs the same routes as the catalog probe (llama.cpp /props, router
+// /props?model=&autoload=false, LM Studio loaded instances, Ollama /api/ps)
+// but only returns a measured number. Never loads a model as a side effect.
+// Meant for re-checking one model after a switch or a turn, when a router
+// may have swapped which model is resident.
+[[nodiscard]] int probe_loaded_window(Io io, const AuthHeader& auth,
+                                      const Endpoint& endpoint,
+                                      const std::string& model_id);
+
+// Should this endpoint get the full runtime-window probe?
+//
+// "Local" means A SERVER YOU RUN, not a server on this machine: loopback,
+// RFC1918, link-local, CGNAT, IPv6 ULA, *.local, a bare single-label host,
+// or anything listed in XIBE_PROBE_HOSTS. Everything else is assumed to
+// be somebody else's API, where the probe's routes are guaranteed 404s.
+//
+// Exposed because it decides NETWORK BEHAVIOUR and the UI needs to explain
+// it: when a host answers but reports no window, whether we ASKED is the
+// difference between "this server doesn't say" and "we didn't check".
+namespace detail {
+[[nodiscard]] bool is_local_endpoint(const Endpoint& endpoint);
+}
+
+// Tell the transport which hosts the user opted into probing.
+//
+// Pushed IN from the runtime (Settings::probe_hosts) rather than read out,
+// because this layer takes no dependency on the settings store — that is
+// what lets a transport be constructed from just an Endpoint and an auth
+// header, and tested without a filesystem. Call on startup and whenever the
+// set changes; replaces the previous set wholesale.
+void install_probe_hosts(std::set<std::string> hosts);
+
+// Does this endpoint really speak Ollama's native /api/* protocol?
+//
+// 11434 is Ollama's PORT, not proof of its protocol -- llama.cpp can be told
+// to serve there, and then /api/chat 404s every turn while
+// /v1/chat/completions works fine (#73). One GET of /api/tags, cached per
+// host:port. Unreachable counts as native, so a busy daemon is not
+// downgraded.
+[[nodiscard]] bool endpoint_speaks_native(Io io, const Endpoint& ep);
+// The answer endpoint_speaks_native already found for this host, without
+// asking it: nullopt when it hasn't been asked yet.
+[[nodiscard]] std::optional<bool> endpoint_speaks_native_cached(const Endpoint& ep);
+// Tests: record what endpoint_speaks_native would have found for this host.
+void set_speaks_native_for_test(const Endpoint& ep, bool native);
+
+// The hint added to a transport error from a LOCAL server. "Is it running?"
+// only when it never answered (`http_status` 0); a timeout after it did
+// answer names that instead (#108). Empty when there's nothing useful to add.
+[[nodiscard]] std::string local_transport_hint(const Endpoint& ep, int http_status,
+                                               http::HttpErrorKind kind);
+
+// ── Custom-host dialect probe ───────────────────────────────────
+// One call answers "what is actually running at this endpoint?" before a
+// custom host is committed. Tries, in order:
+//   1. the endpoint's configured models_path      (explicit prefix honoured)
+//   2. /v1/models                                 (the OpenAI-dialect default)
+//   3. /api/tags                                  (Ollama's native protocol)
+// and reports which one answered, how many models it listed, and the round
+// trip time. The connect flow uses it for instant modal feedback ("✓ 12
+// models · openai · 45ms" vs "✗ nothing listening") and to auto-correct the
+// endpoint (adopt the answering prefix; flip native_api for a bare Ollama
+// daemon) — the SOTA onboarding move: detect, don't interrogate the user.
+struct HostProbe {
+    enum class Dialect : std::uint8_t {
+        None,          // nothing answered — host down / wrong port
+        OpenAiCompat,  // an OpenAI-shape /models answered
+        OllamaNative,  // /api/tags answered (bare Ollama daemon)
+    };
+
+    // WHY the probe failed, which is not derivable from http_status alone.
+    //
+    // Three very different problems used to arrive as the same message:
+    //
+    //   • 200 + HTML   a web app is serving this path. Pasting the dashboard
+    //                  URL instead of the API base is the single most common
+    //                  custom-host mistake, and `https://host/models` on a
+    //                  real provider genuinely returns 200 text/html —
+    //                  verified on yolo-auto.com. The old code saw 200, then
+    //                  failed to parse, and reported "HTTP 200 — no model
+    //                  list at any known path", which tells the user nothing
+    //                  about the actual mistake.
+    //   • 200 + JSON   reachable and speaking JSON, but not a model list.
+    //                  Usually a gateway that needs a different prefix.
+    //   • 401/403      the endpoint is CORRECT and wants a key. This is a
+    //                  success for "did I type the host right?" and must
+    //                  never read as "nothing there".
+    //
+    // Each one has a different fix, so each one needs a different sentence.
+    enum class Failure : std::uint8_t {
+        None,          // it worked
+        Unreachable,   // connect failed: wrong host, wrong port, server down
+        NeedsKey,      // 401/403 — right endpoint, missing credentials
+        NotAnApi,      // 200 but HTML: this is a web page, not an API base
+        NoModelList,   // 200 + JSON, but no recognisable model list
+        HttpError,     // some other non-200
+    };
+
+    Dialect     dialect      = Dialect::None;
+    Failure     failure      = Failure::None;
+    std::string models_path;     // the path that answered ("" when None)
+    int         model_count  = 0;
+    int         http_status  = 0;   // last status seen (0 = connect failure)
+    long        latency_ms   = 0;   // round trip of the answering request
+
+    [[nodiscard]] bool ok() const noexcept { return dialect != Dialect::None; }
+
+    // One sentence the user can act on. Kept HERE, next to the taxonomy, so
+    // the message and the classification cannot drift apart — and so the TUI
+    // and any future CLI surface read identically.
+    [[nodiscard]] std::string explain() const;
+};
+[[nodiscard]] HostProbe probe_host(Io io, const AuthHeader& auth,
+                                   const Endpoint& endpoint);
+
+// ── The request body, as a pure function ─────────────────────────────────
+//
+// The exact JSON xibe puts on the wire, derived from a Request and
+// nothing else — no sink, no socket, no globals.
+//
+// WHY IT IS OUT HERE: it used to be built inline inside the streaming
+// function, so the only way to see what we send was a wire=trace log on a
+// live call. That made "which fields go to which endpoints" a question you
+// answered by reading a hot path, and left conformance.hpp's tiers as
+// documentation with nothing enforcing them. As a pure function the body is
+// assertable in a unit test, which is what turns those tiers from a comment
+// into a contract.
+//
+// The tier rules it implements (evidence for each is in conformance.hpp):
+//   Universal  model, stream, max_tokens, stream_options, tools
+//   Hosted     prompt_cache_key    — TLS only; local servers reject it
+//   Probed     reasoning_effort    — arrives pre-gated by the catalog
+[[nodiscard]] nlohmann::json build_request_body(const Request& req);
+
+// The one sentence a provider's HTTP error body says, as a single line.
+// Handles {"error":{"message"}}, {"error":"..."}, {"message"} and
+// Gemini's array-wrapped [{"error":{...}}]; falls back to a capped raw
+// excerpt. Exposed for tests.
+[[nodiscard]] std::string provider_error_message(std::string_view body);
+
+// Common request headers (accept/content-type/user-agent + auth). The auth
+// header is `authorization: Bearer <key>` unless `endpoint.auth_header_name`
+// is set, in which case the key goes out raw under that name. Exposed for
+// tests.
+// "user" when the newest message is one the user typed, else "agent".
+// Copilot's x-initiator: only user turns are billed as premium requests.
+[[nodiscard]] std::string initiator_for(const std::vector<Message>& msgs);
+
+[[nodiscard]] http::Headers build_request_headers(const AuthHeader& auth,
+                                                  const Endpoint& endpoint);
+
+// Adds the conversation's session header when there is a conversation, so
+// a routing gateway keeps it on the backend that served it last (#118).
+// Sent on the chat and Responses streams. Which header, and what value:
+//   name  = user override for this host > name learned from the host's own
+//           "missing x-..." error > the row's session_header > x-session-id
+//   value = for a hosted preset, an opaque id derived from (thread, host):
+//           stable for the conversation, meaningless to the vendor, and
+//           different per vendor so two gateways can't join your sessions.
+//           A custom/local host is your own infrastructure: it gets the raw
+//           thread id, so its logs line up with xibe's.
+// A host that REQUIRES a header (row or learned) gets one even with no
+// conversation: a per-process id, so the request isn't refused.
+void append_session_header(http::Headers& h, std::string_view key,
+                           std::string_view host, std::uint16_t port,
+                           std::string_view provider_id);
+
+// Where the session header comes from, for the provider pane.
+enum class SessionHeaderSource : std::uint8_t { Default, Row, Learned, User };
+struct SessionHeaderChoice {
+    std::string         name;
+    SessionHeaderSource source = SessionHeaderSource::Default;
+};
+[[nodiscard]] SessionHeaderChoice session_header_for(std::string_view host,
+                                                     std::uint16_t port,
+                                                     std::string_view provider_id);
+// The value sent for `key` to this host (see append_session_header).
+[[nodiscard]] std::string session_header_value(std::string_view key,
+                                               std::string_view host,
+                                               std::string_view provider_id);
+// Learn the header a refused request named (parse_required_session_header)
+// for this host. True when it is NEW -- the caller should resend once.
+[[nodiscard]] bool learn_session_header(std::string_view error_body, int http_status,
+                                        std::string_view host, std::uint16_t port,
+                                        std::string_view provider_id);
+
+// Extra system-prompt guidance appended ONLY for OpenAI-compatible backends.
+// Weak local models (Ollama qwen2.5-coder, llama.cpp templates) over-call
+// tools (e.g. firing `remember` at a bare "hi") and leak calls as content
+// text instead of the structured channel. This addendum nudges them to chat
+// in plain text when no tool is needed and to emit one well-formed call when
+// one is. Hosted OpenAI/Groq models ignore it harmlessly.
+[[nodiscard]] std::string_view local_model_prompt_addendum();
+
+// Test-only: feed a complete OpenAI SSE byte buffer through the same parser
+// the live stream uses and collect every dispatched Msg. Lets a unit test
+// verify the delta→Msg translation (text, tool-call assembly, finish_reason,
+// usage, [DONE]) without a network round-trip.
+[[nodiscard]] std::vector<Msg> parse_sse_for_test(
+    std::string_view sse_bytes,
+    std::vector<std::string> known_tools = {},
+    bool allow_memory_salvage = false,
+    bool reason_by_default = false,
+    // Mirrors Request::show_reasoning. Defaulted true so existing tests keep
+    // capture semantics; the conformance suite drives both values.
+    bool show_reasoning = true);
+
+// Same, for the native Ollama /api/chat NDJSON path (feed_ndjson).
+[[nodiscard]] std::vector<Msg> parse_ndjson_for_test(
+    std::string_view ndjson_bytes,
+    std::vector<std::string> known_tools = {},
+    bool allow_memory_salvage = false);
+
+} // namespace xibe::provider::openai

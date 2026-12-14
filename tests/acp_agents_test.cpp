@@ -1,8 +1,8 @@
 // acp_agents_test — generic, config-driven external ACP registry.
 
 #include <maya/core/target.hpp>
-#include "agentty/provider/acp_agents.hpp"
-#include "agentty/provider/selection.hpp"
+#include "xibe/provider/acp_agents.hpp"
+#include "xibe/provider/selection.hpp"
 
 #include <cstdio>
 #include <cstdlib>
@@ -30,10 +30,10 @@ namespace {
 #include "agtest.hpp"
 
 namespace fs = std::filesystem;
-namespace P = agentty::provider;
+namespace P = xibe::provider;
 
 TEST_CASE("no builtin acp agents when unconfigured") {
-    ::unsetenv("AGENTTY_ACP_AGENTS");
+    ::unsetenv("XIBE_ACP_AGENTS");
 
     CHECK(!P::is_acp_agent_id("claude-agent-acp"));
     CHECK(!P::is_acp_agent_id("codex-acp"));
@@ -73,7 +73,7 @@ TEST_CASE("configured acp agents resolve") {
           }
         })";
     }
-    ::setenv("AGENTTY_ACP_AGENTS", tmp.string().c_str(), 1);
+    ::setenv("XIBE_ACP_AGENTS", tmp.string().c_str(), 1);
 
     CHECK(P::is_acp_agent_id("my-agent"));
     auto mine = P::resolve_acp_agent("my-agent");
@@ -105,7 +105,7 @@ TEST_CASE("configured acp agents resolve") {
     CHECK(has_mine);
     CHECK(has_codex);
 
-    ::unsetenv("AGENTTY_ACP_AGENTS");
+    ::unsetenv("XIBE_ACP_AGENTS");
     std::error_code ec;
     fs::remove(tmp, ec);
 }

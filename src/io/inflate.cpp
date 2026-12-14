@@ -1,17 +1,17 @@
-// agentty::io::compress — gzip / zlib / raw DEFLATE decoding for HTTP bodies.
+// xibe::io::compress — gzip / zlib / raw DEFLATE decoding for HTTP bodies.
 //
 // The DEFLATE core (Huffman, BitReader, inflate_deflate) is a canonical
 // RFC 1951 decoder ported from rag-cpp's OOXML loader — written for being
 // obviously bounds-safe on hostile input rather than for throughput. HTTP
 // JSON bodies are small; correctness and safety are what matter here.
 
-#include "agentty/io/inflate.hpp"
+#include "xibe/io/inflate.hpp"
 
 #include <array>
 #include <cstdint>
 #include <vector>
 
-namespace agentty::io::compress {
+namespace xibe::io::compress {
 namespace {
 
 // ─── Canonical Huffman decoding ──────────────────────────────────────────
@@ -318,4 +318,4 @@ std::optional<std::string> decode_content_encoding(std::string_view encoding,
     return std::nullopt;   // unknown encoding — caller keeps raw body + logs
 }
 
-}  // namespace agentty::io::compress
+}  // namespace xibe::io::compress

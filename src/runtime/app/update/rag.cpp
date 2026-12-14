@@ -5,23 +5,23 @@
 // derives the proactive gate, persists to settings.json, and live-applies to
 // the process-wide retriever. The advanced knobs stay at their defaults.
 
-#include "agentty/runtime/app/update/internal.hpp"
-#include "agentty/runtime/app/update.hpp"
-#include "agentty/runtime/app/deps.hpp"
+#include "xibe/runtime/app/update/internal.hpp"
+#include "xibe/runtime/app/update.hpp"
+#include "xibe/runtime/app/deps.hpp"
 
 #include <utility>
 
 #include <maya/core/overload.hpp>
 
-#include "agentty/runtime/app/cmd_factory.hpp"
-#include "agentty/runtime/panel/rag.hpp"
-#include "agentty/rag/embed_secret.hpp"
-#include "agentty/tool/mcp_tools_backends.hpp"
-#include "agentty/tool/subagent.hpp"   // set_smart: the task router's own copy
+#include "xibe/runtime/app/cmd_factory.hpp"
+#include "xibe/runtime/panel/rag.hpp"
+#include "xibe/rag/embed_secret.hpp"
+#include "xibe/tool/mcp_tools_backends.hpp"
+#include "xibe/tool/subagent.hpp"   // set_smart: the task router's own copy
 
-namespace pn = agentty::ui::panel;
+namespace pn = xibe::ui::panel;
 
-namespace agentty::app::detail {
+namespace xibe::app::detail {
 
 bool proactive_enabled_for_thread(const Model& m) {
     // Absent = inherit the global mode; engaged = this thread's own. A total
@@ -40,8 +40,8 @@ bool proactive_enabled_for_thread(const Model& m) {
         rag.configured && rag.proactive && rag.mode != store::RagMode::Off);
 }
 
-namespace rs = agentty::rag_settings;
-namespace eb = agentty::rag::embed;
+namespace rs = xibe::rag_settings;
+namespace eb = xibe::rag::embed;
 using maya::overload;
 
 namespace {
@@ -502,4 +502,4 @@ Cmd rag_settings_update(Model& m, msg::RagMsg rm) {
     }, rm);
 }
 
-} // namespace agentty::app::detail
+} // namespace xibe::app::detail

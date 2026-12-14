@@ -18,16 +18,16 @@
 
 #include <nlohmann/json.hpp>
 
-#include "agentty/prefill/policy.hpp"
-#include "agentty/domain/catalog.hpp"
-#include "agentty/domain/reasoning_off.hpp"
-#include "agentty/provider/error_class.hpp"
-#include "agentty/provider/openai/transport.hpp"
-#include "agentty/provider/ollama/transport.hpp"
-#include "agentty/provider/registry.hpp"
+#include "xibe/prefill/policy.hpp"
+#include "xibe/domain/catalog.hpp"
+#include "xibe/domain/reasoning_off.hpp"
+#include "xibe/provider/error_class.hpp"
+#include "xibe/provider/openai/transport.hpp"
+#include "xibe/provider/ollama/transport.hpp"
+#include "xibe/provider/registry.hpp"
 
 using json = nlohmann::json;
-namespace oa = agentty::provider::openai;
+namespace oa = xibe::provider::openai;
 
 namespace {
 
@@ -98,11 +98,11 @@ TEST_CASE("body: max_tokens, NOT max_completion_tokens") {
 
 TEST_CASE("body: a host that 400'd max_tokens gets max_completion_tokens") {
     // OpenAI's o-series on chat rejects the old name. Learned per host.
-    using agentty::provider::OptionalField;
+    using xibe::provider::OptionalField;
     auto ep = hosted();
     ep.host = "maxtok-rename.example.com";
-    agentty::add_rejected_field(agentty::host_key(ep.host, ep.port),
-                                agentty::provider::bit(OptionalField::MaxTokens));
+    xibe::add_rejected_field(xibe::host_key(ep.host, ep.port),
+                                xibe::provider::bit(OptionalField::MaxTokens));
     const json b = oa::build_request_body(base(ep));
     CHECK(!b.contains("max_tokens"));
     CHECK(b["max_completion_tokens"] == 4096);
@@ -207,7 +207,7 @@ TEST_CASE("error: the provider's sentence, whatever the body shape (#93)") {
 // normal, and a [cached] read still has the bytes (#92). Every local endpoint
 // now gets the same `local` profile, so one check covers both.
 TEST_CASE("local prompts tell the model to act, not paste (#91)") {
-    const auto p = agentty::prefill::local_system_prompt(::agentty::IoAccess::grant(), ::agentty::prefill::kReachEverything);
+    const auto p = xibe::prefill::local_system_prompt(::xibe::IoAccess::grant(), ::xibe::prefill::kReachEverything);
     CHECK(p.find("<doing-work>") != std::string::npos);
     CHECK(p.find("NEVER paste the code") != std::string::npos);
     CHECK(p.find("single response") != std::string::npos);
@@ -219,7 +219,7 @@ TEST_CASE("local prompts tell the model to act, not paste (#91)") {
 // field leaking to a host that never opted in — at test time, not on a
 // user's turn.
 TEST_CASE("body: no row is sent prompt_cache_key unless it opted in") {
-    for (const auto& p : agentty::provider::kProviders) {
+    for (const auto& p : xibe::provider::kProviders) {
         if (!p.http_dialled() || p.native_api) continue;
         INFO("provider " << p.id);
         auto r = base(oa::Endpoint::from_spec(p.id));
@@ -354,7 +354,7 @@ TEST_CASE("body: a quick call never sends chat_template_kwargs to a preset") {
 // field is just left out.
 
 namespace {
-constexpr std::uint8_t off(agentty::ReasoningOff r) { return static_cast<std::uint8_t>(r); }
+constexpr std::uint8_t off(xibe::ReasoningOff r) { return static_cast<std::uint8_t>(r); }
 }
 
 TEST_CASE("body: off on a custom host sends both off fields") {
@@ -364,20 +364,20 @@ TEST_CASE("body: off on a custom host sends both off fields") {
     auto req = base(oa::Endpoint::from_spec("https://backend.sovereigneg.com/v1"));
     req.model         = "Qwen3.8-27B-FP8";
     req.no_reasoning  = true;
-    req.reasoning_off = off(agentty::ReasoningOff::Toggle);
+    req.reasoning_off = off(xibe::ReasoningOff::Toggle);
     const json b = oa::build_request_body(req);
     CHECK(b["reasoning_effort"] == "none");
     CHECK(b["chat_template_kwargs"]["enable_thinking"] == false);
 
     // Unknown model on a custom host: same.
-    req.reasoning_off = off(agentty::ReasoningOff::Unknown);
+    req.reasoning_off = off(xibe::ReasoningOff::Unknown);
     CHECK(oa::build_request_body(req)["reasoning_effort"] == "none");
 
     // Learned that this host rejects "none" (persisted per host): only the
     // template switch, and never the rejected value again.
-    const auto hk = agentty::host_key(req.endpoint.host, req.endpoint.port);
-    agentty::add_rejected_field(hk, agentty::provider::bit(
-        agentty::provider::OptionalField::EffortNone));
+    const auto hk = xibe::host_key(req.endpoint.host, req.endpoint.port);
+    xibe::add_rejected_field(hk, xibe::provider::bit(
+        xibe::provider::OptionalField::EffortNone));
     const json t = oa::build_request_body(req);
     CHECK(!t.contains("reasoning_effort"));
     CHECK(t["chat_template_kwargs"]["enable_thinking"] == false);
@@ -385,7 +385,7 @@ TEST_CASE("body: off on a custom host sends both off fields") {
     req.effort = "low";
     CHECK(oa::build_request_body(req)["reasoning_effort"] == "low");
     req.effort.clear();
-    agentty::set_rejected_fields({});
+    xibe::set_rejected_fields({});
 
     // Not off (auto with no ladder): nothing sent.
     req.no_reasoning = false;
@@ -397,7 +397,7 @@ TEST_CASE("body: off on a custom host sends both off fields") {
 TEST_CASE("body: off on a model that takes effort none sends none") {
     auto req = base(oa::Endpoint::from_spec("mistral"));
     req.no_reasoning  = true;
-    req.reasoning_off = off(agentty::ReasoningOff::EffortNone);
+    req.reasoning_off = off(xibe::ReasoningOff::EffortNone);
     const json b = oa::build_request_body(req);
     CHECK(b["reasoning_effort"] == "none");
     CHECK(!b.contains("chat_template_kwargs"));
@@ -406,7 +406,7 @@ TEST_CASE("body: off on a model that takes effort none sends none") {
 TEST_CASE("body: off never puts unknown fields on a hosted preset") {
     auto req = base(oa::Endpoint::from_spec("groq"));
     req.no_reasoning  = true;
-    req.reasoning_off = off(agentty::ReasoningOff::Toggle);
+    req.reasoning_off = off(xibe::ReasoningOff::Toggle);
     const json b = oa::build_request_body(req);
     CHECK(!b.contains("chat_template_kwargs"));
     CHECK(!b.contains("reasoning_effort"));
@@ -416,7 +416,7 @@ TEST_CASE("body: off on OpenRouter uses its reasoning object") {
     auto req = base(oa::Endpoint::from_spec("openrouter"));
     req.model         = "qwen/qwen3-32b";
     req.no_reasoning  = true;
-    req.reasoning_off = off(agentty::ReasoningOff::Toggle);
+    req.reasoning_off = off(xibe::ReasoningOff::Toggle);
     const json b = oa::build_request_body(req);
     CHECK(b["reasoning"]["enabled"] == false);
     CHECK(!b.contains("chat_template_kwargs"));
@@ -426,7 +426,7 @@ TEST_CASE("body: a model that can't stop reasoning gets no fake off") {
     auto req = base(oa::Endpoint::from_spec("https://backend.sovereigneg.com/v1"));
     req.model         = "gpt-oss-20b";
     req.no_reasoning  = true;
-    req.reasoning_off = off(agentty::ReasoningOff::Impossible);
+    req.reasoning_off = off(xibe::ReasoningOff::Impossible);
     const json b = oa::build_request_body(req);
     CHECK(!b.contains("chat_template_kwargs"));
     CHECK(!b.contains("reasoning_effort"));
@@ -436,7 +436,7 @@ TEST_CASE("body: a chosen effort is never overridden by off") {
     auto req = base(oa::Endpoint::from_spec("https://backend.sovereigneg.com/v1"));
     req.effort        = "high";
     req.no_reasoning  = true;   // stale flag must not win
-    req.reasoning_off = off(agentty::ReasoningOff::Toggle);
+    req.reasoning_off = off(xibe::ReasoningOff::Toggle);
     const json b = oa::build_request_body(req);
     CHECK(b["reasoning_effort"] == "high");
     CHECK(!b.contains("chat_template_kwargs"));
@@ -450,8 +450,8 @@ TEST_CASE("body: the old quick-call switch still works on a custom host") {
 }
 
 TEST_CASE("off: a rejection naming reasoning_effort is not read as OpenRouter's reasoning") {
-    using agentty::provider::OptionalField;
-    using agentty::provider::parse_rejected_field;
+    using xibe::provider::OptionalField;
+    using xibe::provider::parse_rejected_field;
     // vLLM-style 400 on the value; must reach the effort-none arm, not the
     // generic one that would drop OpenRouter's `reasoning` object.
     CHECK(parse_rejected_field(

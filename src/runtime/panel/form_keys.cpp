@@ -4,11 +4,11 @@
 // navigation, so the panes cannot drift apart, and the whole interaction model
 // is testable by feeding synthetic KeyEvents with no terminal attached.
 
-#include "agentty/runtime/panel/form_keys.hpp"
+#include "xibe/runtime/panel/form_keys.hpp"
 
-#include "agentty/runtime/panel/nav.hpp"
+#include "xibe/runtime/panel/nav.hpp"
 
-namespace agentty::form::keys {
+namespace xibe::form::keys {
 
 namespace {
 
@@ -345,4 +345,4 @@ Applied apply(Form& f, Action a) {
     return out;
 }
 
-} // namespace agentty::form::keys
+} // namespace xibe::form::keys

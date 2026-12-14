@@ -1,5 +1,5 @@
-#include "agentty/runtime/view/diff_review.hpp"
-#include "agentty/util/digits.hpp"
+#include "xibe/runtime/view/diff_review.hpp"
+#include "xibe/util/digits.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -10,22 +10,22 @@
 #include <vector>
 
 #include <maya/core/render_context.hpp>   // available_height
-#include <maya/widget/agentty/diff_review.hpp>
+#include <maya/widget/xibe/diff_review.hpp>
 
-#include "agentty/domain/ui_live.hpp"
-#include "agentty/runtime/view/palette.hpp"
-#include "agentty/runtime/view/look.hpp"
+#include "xibe/domain/ui_live.hpp"
+#include "xibe/runtime/view/palette.hpp"
+#include "xibe/runtime/view/look.hpp"
 
-namespace pn = agentty::ui::panel;
+namespace pn = xibe::ui::panel;
 
-namespace agentty::ui {
+namespace xibe::ui {
 
 
 namespace {
 
 // The path as the user thinks of it: relative to the workspace, else ~/...
 [[nodiscard]] std::string shown_path(const std::string& p) {
-    const auto roots = agentty::ui_prefs::path_roots();
+    const auto roots = xibe::ui_prefs::path_roots();
     auto under = [&](const std::string& base) {
         return !base.empty() && p.size() > base.size() &&
                p.compare(0, base.size(), base) == 0 && p[base.size()] == '/';
@@ -149,7 +149,7 @@ void pair_changes(std::vector<DiffLine>& lines) {
                 int v = 0;
                 if (auto p = line.find(c, 2); p != std::string_view::npos)
                     for (std::size_t k = p + 1; k < line.size() && line[k] >= '0' && line[k] <= '9'; ++k)
-                        v = ::agentty::util::push_digit(v, line[k]);
+                        v = ::xibe::util::push_digit(v, line[k]);
                 return v;
             };
             oldno = seed('-');
@@ -352,4 +352,4 @@ maya::Element diff_review(const Model& m) {
     return maya::DiffReview{std::move(cfg)}.build();
 }
 
-} // namespace agentty::ui
+} // namespace xibe::ui

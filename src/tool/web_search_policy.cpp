@@ -1,14 +1,14 @@
 // web_search_policy.cpp — the process-wide web_search policy slot.
 
-#include "agentty/tool/web_search_policy.hpp"
+#include "xibe/tool/web_search_policy.hpp"
 
-#include "agentty/io/persistence.hpp"
-#include "agentty/util/dbglog.hpp"
-#include "agentty/util/snapshot.hpp"
+#include "xibe/io/persistence.hpp"
+#include "xibe/util/dbglog.hpp"
+#include "xibe/util/snapshot.hpp"
 
 #include <exception>
 
-namespace agentty::tools::web_search_policy {
+namespace xibe::tools::web_search_policy {
 
 namespace {
 
@@ -44,4 +44,4 @@ void install(web_search_cfg::Config c) {
     slot().store(std::move(c));
 }
 
-} // namespace agentty::tools::web_search_policy
+} // namespace xibe::tools::web_search_policy

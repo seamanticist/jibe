@@ -1,4 +1,4 @@
-// agentty::i18n — Japanese.
+// xibe::i18n — Japanese.
 //
 // The SECOND double-width language, and that is its job here. Chinese proved
 // the measurement path works; Japanese proves it was not accidentally
@@ -29,13 +29,13 @@
 
 #include <string_view>
 
-namespace agentty::i18n::catalogs {
+namespace xibe::i18n::catalogs {
 
 inline constexpr std::string_view kJapanese = R"JSON({
   "_meta": { "lang": "ja", "plurals": ["other"] },
 
   "lang.picker.title":   { "text": "言語" },
-  "lang.picker.help":    { "text": "agentty 自身のラベル · モデルはあなたが書いた言語で返答します" },
+  "lang.picker.help":    { "text": "xibe 自身のラベル · モデルはあなたが書いた言語で返答します" },
   "lang.auto":           { "text": "自動（システムに従う）" },
   "lang.incomplete":     { "text": "{pct}% 翻訳済み" },
 
@@ -81,4 +81,4 @@ inline constexpr std::string_view kJapanese = R"JSON({
   "common.custom": { "text": "カスタム" }
 })JSON";
 
-}  // namespace agentty::i18n::catalogs
+}  // namespace xibe::i18n::catalogs

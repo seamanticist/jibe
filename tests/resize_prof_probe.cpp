@@ -10,20 +10,20 @@
 // per-resize cost at realistic terminal sizes, split so the answer says
 // WHICH part to fix rather than just "it's slow".
 //
-//   ./build/agentty_standalone_tests resize_prof_probe <thread> [rows]
+//   ./build/xibe_standalone_tests resize_prof_probe <thread> [rows]
 //
 // Accepts .json or .jsonl. No argument = no-op pass.
 
 #include "agtest_cap.hpp"
-#include <agentty/domain/session.hpp>
-#include <agentty/io/persistence.hpp>
-#include <agentty/io/thread_log.hpp>
-#include <agentty/runtime/model.hpp>
-#include <agentty/runtime/view/thread/conversation.hpp>
-#include <agentty/runtime/app/update/internal.hpp>
+#include <xibe/domain/session.hpp>
+#include <xibe/io/persistence.hpp>
+#include <xibe/io/thread_log.hpp>
+#include <xibe/runtime/model.hpp>
+#include <xibe/runtime/view/thread/conversation.hpp>
+#include <xibe/runtime/app/update/internal.hpp>
 
 #include <maya/render/renderer.hpp>
-#include <maya/widget/agentty/conversation.hpp>
+#include <maya/widget/xibe/conversation.hpp>
 
 #include <algorithm>
 #include <chrono>
@@ -35,7 +35,7 @@
 #include <vector>
 
 namespace fs = std::filesystem;
-using namespace agentty;
+using namespace xibe;
 
 namespace {
 
@@ -65,7 +65,7 @@ int main(int argc, char** argv) {
     if (p.extension() == ".jsonl") {
         if (auto log = ThreadLog::open_path(p)) loaded = log->load_thread(agtest::cap());
     } else {
-        if (auto r = persistence::load_thread_file(::agentty::IoAccess::grant(), p)) loaded = std::move(*r);
+        if (auto r = persistence::load_thread_file(::xibe::IoAccess::grant(), p)) loaded = std::move(*r);
     }
     if (!loaded) {
         std::fprintf(stderr, "load failed: %s\n", p.string().c_str());

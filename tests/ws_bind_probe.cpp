@@ -2,7 +2,7 @@
 //
 // Two questions, and they have different answers when something is broken:
 //
-//   1. does ~/.agentty/settings.json round-trip through load_settings()?
+//   1. does ~/.xibe/settings.json round-trip through load_settings()?
 //   2. does the config that load_settings() returns actually shape the
 //      sandbox a real `bash` call lands in?
 //
@@ -11,10 +11,10 @@
 // run_shell_command(). A mirrored posture would prove nothing — the bug under
 // investigation is precisely that the saved block and the live walls disagree.
 
-#include "agentty/tool/util/sandbox.hpp"
-#include "agentty/tool/util/fs_helpers.hpp"
-#include "agentty/domain/sandbox_config.hpp"
-#include "agentty/util/user_root.hpp"
+#include "xibe/tool/util/sandbox.hpp"
+#include "xibe/tool/util/fs_helpers.hpp"
+#include "xibe/domain/sandbox_config.hpp"
+#include "xibe/util/user_root.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -24,8 +24,8 @@
 #include <fstream>
 #include <string>
 
-namespace sb = agentty::tools::util::sandbox;
-namespace sc = agentty::sandbox_cfg;
+namespace sb = xibe::tools::util::sandbox;
+namespace sc = xibe::sandbox_cfg;
 
 namespace {
 
@@ -56,7 +56,7 @@ const char* scope_name(sc::FsScope s) {
 // same key and the same fallback-to-current-value rule.
 sc::Config read_saved_sandbox() {
     sc::Config c;
-    std::ifstream ifs(agentty::util::user_root() / "settings.json");
+    std::ifstream ifs(xibe::util::user_root() / "settings.json");
     if (!ifs) { std::printf("  (no settings.json)\n"); return c; }
     nlohmann::json j;
     try { ifs >> j; } catch (...) { std::printf("  (unparseable)\n"); return c; }
@@ -88,11 +88,11 @@ sc::Config read_saved_sandbox() {
 int main(int argc, char** argv) {
     const std::string ws = argc > 1 ? argv[1]
                                     : std::filesystem::current_path().string();
-    agentty::tools::util::set_workspace_root(::agentty::IoAccess::grant(), ws);
+    xibe::tools::util::set_workspace_root(::xibe::IoAccess::grant(), ws);
 
     // ── 1. what is ON DISK ──────────────────────────────────────────────
     const auto saved = read_saved_sandbox();
-    std::printf("SAVED policy (~/.agentty/settings.json)\n");
+    std::printf("SAVED policy (~/.xibe/settings.json)\n");
     std::printf("  configured     %s\n", saved.configured ? "true" : "false");
     std::printf("  fs_scope       %s\n", scope_name(saved.fs_scope));
     std::printf("  net_mode       %s\n", net_name(saved.net_mode));

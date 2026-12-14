@@ -32,24 +32,24 @@
 #include <maya/core/anim_clock.hpp>   // maya::testing::freeze_anim_clock
 #include <maya/render/renderer.hpp>
 #include <maya/style/theme.hpp>
-#include <maya/widget/agentty/app_layout.hpp>
+#include <maya/widget/xibe/app_layout.hpp>
 
 #include "agtest.hpp"
 
-#include "agentty/runtime/app/update/internal.hpp"
-#include "agentty/runtime/model.hpp"
-#include "agentty/runtime/view/changes_strip.hpp"
-#include "agentty/runtime/view/composer.hpp"
-#include "agentty/runtime/view/status_bar/status_bar.hpp"
-#include "agentty/runtime/view/thread/conversation.hpp"
-#include "agentty/runtime/view/thread/thread.hpp"
+#include "xibe/runtime/app/update/internal.hpp"
+#include "xibe/runtime/model.hpp"
+#include "xibe/runtime/view/changes_strip.hpp"
+#include "xibe/runtime/view/composer.hpp"
+#include "xibe/runtime/view/status_bar/status_bar.hpp"
+#include "xibe/runtime/view/thread/conversation.hpp"
+#include "xibe/runtime/view/thread/thread.hpp"
 
-using agentty::Model;
-using agentty::Message;
-using agentty::Role;
-using agentty::ToolCallId;
-using agentty::ToolName;
-using agentty::ToolUse;
+using xibe::Model;
+using xibe::Message;
+using xibe::Role;
+using xibe::ToolCallId;
+using xibe::ToolName;
+using xibe::ToolUse;
 using std::chrono::steady_clock;
 using std::chrono::milliseconds;
 
@@ -98,10 +98,10 @@ static std::vector<std::string> render_rows(const Model& m,
                                             int width = 100,
                                             int height = 40000) {
     auto root = maya::AppLayout{{
-        .thread        = agentty::ui::thread_config(m),
-        .changes_strip = agentty::ui::changes_strip_config(m),
-        .composer      = agentty::ui::composer_config(m),
-        .status_bar    = agentty::ui::status_bar_config(m),
+        .thread        = xibe::ui::thread_config(m),
+        .changes_strip = xibe::ui::changes_strip_config(m),
+        .composer      = xibe::ui::composer_config(m),
+        .status_bar    = xibe::ui::status_bar_config(m),
         .overlay       = std::nullopt,
     }}.build();
 
@@ -166,11 +166,11 @@ TEST_CASE("incremental freeze prefix stable") {
     constexpr int kTermH = 40;
 
     Model m;
-    m.d.current.id = agentty::ThreadId{"seam"};
+    m.d.current.id = xibe::ThreadId{"seam"};
     Message u; u.role = Role::User; u.text = "please do many edits";
     m.d.current.messages.push_back(std::move(u));
-    agentty::app::detail::clear_frozen(m);
-    agentty::app::detail::freeze_through(m, 1);   // User frozen
+    xibe::app::detail::clear_frozen(m);
+    xibe::app::detail::freeze_through(m, 1);   // User frozen
 
     std::vector<std::string> prev;
     int worst_divergence = -1;
@@ -210,7 +210,7 @@ TEST_CASE("incremental freeze prefix stable") {
         // the whole run stays live until settle.
         Message ph; ph.role = Role::Assistant; ph.streaming_text = "working";
         m.d.current.messages.push_back(std::move(ph));
-        m.s.phase = agentty::phase::Streaming{agentty::phase::Active{}};
+        m.s.phase = xibe::phase::Streaming{xibe::phase::Active{}};
 
         auto cur = render_rows(m);
         if (!prev.empty()) note_divergence(e, prev, cur);
@@ -222,8 +222,8 @@ TEST_CASE("incremental freeze prefix stable") {
     }
 
     // Settle: the run finishes; the single settle-time freeze fires.
-    m.s.phase = agentty::phase::Idle{};
-    agentty::app::detail::freeze_through(m, m.d.current.messages.size());
+    m.s.phase = xibe::phase::Idle{};
+    xibe::app::detail::freeze_through(m, m.d.current.messages.size());
     auto frozen = render_rows(m);
     if (!prev.empty()) note_divergence(N, prev, frozen);
 
@@ -257,11 +257,11 @@ TEST_CASE("single edit stream to freeze") {
     constexpr int kTermH = 40;
 
     Model m;
-    m.d.current.id = agentty::ThreadId{"single"};
+    m.d.current.id = xibe::ThreadId{"single"};
     Message u; u.role = Role::User; u.text = "edit one file";
     m.d.current.messages.push_back(std::move(u));
-    agentty::app::detail::clear_frozen(m);
-    agentty::app::detail::freeze_through(m, 1);
+    xibe::app::detail::clear_frozen(m);
+    xibe::app::detail::freeze_through(m, 1);
 
     // Lead-in: a run of settled edits. In production this prior portion
     // of the thread is frozen whole (run fully terminal — freeze_range's
@@ -272,8 +272,8 @@ TEST_CASE("single edit stream to freeze") {
         a.tool_calls.push_back(settled_edit("lead" + std::to_string(e)));
         m.d.current.messages.push_back(std::move(a));
     }
-    agentty::app::detail::freeze_through(m, m.d.current.messages.size());
-    m.s.phase = agentty::phase::Streaming{agentty::phase::Active{}};
+    xibe::app::detail::freeze_through(m, m.d.current.messages.size());
+    m.s.phase = xibe::phase::Streaming{xibe::phase::Active{}};
 
     const std::string tag = "target";
     constexpr int kRows = 30;
@@ -306,7 +306,7 @@ TEST_CASE("single edit stream to freeze") {
     //    ```diff fence the terminal renderer parses (renderer SWAPS here).
     {
         // Locate the live edit and flip it to Done.
-        agentty::app::detail::with_live_tool(
+        xibe::app::detail::with_live_tool(
             m, ToolCallId{"edit_" + tag}, [&](ToolUse& t) {
                 auto now = steady_clock::now();
                 t.status = ToolUse::Done{now - milliseconds{5}, now,
@@ -322,8 +322,8 @@ TEST_CASE("single edit stream to freeze") {
         back.text = std::move(back.streaming_text);
         back.streaming_text.clear();
     }
-    m.s.phase = agentty::phase::Idle{};
-    agentty::app::detail::freeze_through(m, m.d.current.messages.size());
+    m.s.phase = xibe::phase::Idle{};
+    xibe::app::detail::freeze_through(m, m.d.current.messages.size());
     auto frame_c = render_rows(m);
 
     int d_ab = first_committed_divergence(frame_a, frame_b, kTermH);
@@ -370,11 +370,11 @@ TEST_CASE("read then edit batch freeze") {
     constexpr int kTermH = 40;
 
     Model m;
-    m.d.current.id = agentty::ThreadId{"readedit"};
+    m.d.current.id = xibe::ThreadId{"readedit"};
     Message u; u.role = Role::User; u.text = "inspect then edit";
     m.d.current.messages.push_back(std::move(u));
-    agentty::app::detail::clear_frozen(m);
-    agentty::app::detail::freeze_through(m, 1);
+    xibe::app::detail::clear_frozen(m);
+    xibe::app::detail::freeze_through(m, 1);
 
     // Lead-in: settled edits frozen whole (terminal run) so the read
     // card's top is well above the viewport top before it settles.
@@ -383,8 +383,8 @@ TEST_CASE("read then edit batch freeze") {
         a.tool_calls.push_back(settled_edit("rlead" + std::to_string(e)));
         m.d.current.messages.push_back(std::move(a));
     }
-    agentty::app::detail::freeze_through(m, m.d.current.messages.size());
-    m.s.phase = agentty::phase::Streaming{agentty::phase::Active{}};
+    xibe::app::detail::freeze_through(m, m.d.current.messages.size());
+    m.s.phase = xibe::phase::Streaming{xibe::phase::Active{}};
 
     // The INSPECT sub-turn: a read, RUNNING (no body yet).
     {
@@ -411,7 +411,7 @@ TEST_CASE("read then edit batch freeze") {
 
     // frame B: read SETTLES — full 12-line body appears, growing the
     // INSPECT card and shifting the MUTATE batch below it down.
-    agentty::app::detail::with_live_tool(
+    xibe::app::detail::with_live_tool(
         m, ToolCallId{"read_target"}, [&](ToolUse& t) {
             auto now = steady_clock::now();
             std::string body;
@@ -427,8 +427,8 @@ TEST_CASE("read then edit batch freeze") {
         back.text = std::move(back.streaming_text);
         back.streaming_text.clear();
     }
-    m.s.phase = agentty::phase::Idle{};
-    agentty::app::detail::freeze_through(m, m.d.current.messages.size());
+    m.s.phase = xibe::phase::Idle{};
+    xibe::app::detail::freeze_through(m, m.d.current.messages.size());
     auto frame_c = render_rows(m);
 
     int d_ab = first_committed_divergence(frame_a, frame_b, kTermH);
@@ -472,11 +472,11 @@ TEST_CASE("single write stream to freeze") {
     constexpr int kTermH = 40;
 
     Model m;
-    m.d.current.id = agentty::ThreadId{"write"};
+    m.d.current.id = xibe::ThreadId{"write"};
     Message u; u.role = Role::User; u.text = "write a big file";
     m.d.current.messages.push_back(std::move(u));
-    agentty::app::detail::clear_frozen(m);
-    agentty::app::detail::freeze_through(m, 1);
+    xibe::app::detail::clear_frozen(m);
+    xibe::app::detail::freeze_through(m, 1);
 
     // Lead-in: settled edits frozen whole (terminal run) so the write
     // card's top rows are pushed well above the viewport top before the
@@ -486,8 +486,8 @@ TEST_CASE("single write stream to freeze") {
         a.tool_calls.push_back(settled_edit("wlead" + std::to_string(e)));
         m.d.current.messages.push_back(std::move(a));
     }
-    agentty::app::detail::freeze_through(m, m.d.current.messages.size());
-    m.s.phase = agentty::phase::Streaming{agentty::phase::Active{}};
+    xibe::app::detail::freeze_through(m, m.d.current.messages.size());
+    m.s.phase = xibe::phase::Streaming{xibe::phase::Active{}};
 
     // The full file content (~170 lines, viewport-overflowing) — the
     // exact shape of the write that exposed the duplicate.
@@ -514,7 +514,7 @@ TEST_CASE("single write stream to freeze") {
 
     // ── frame B: write SETTLES. show_all flips true -> full body.
     {
-        agentty::app::detail::with_live_tool(
+        xibe::app::detail::with_live_tool(
             m, ToolCallId{"write_big"}, [&](ToolUse& t) {
                 auto now = steady_clock::now();
                 t.status = ToolUse::Done{now - milliseconds{5}, now,
@@ -529,8 +529,8 @@ TEST_CASE("single write stream to freeze") {
         back.text = std::move(back.streaming_text);
         back.streaming_text.clear();
     }
-    m.s.phase = agentty::phase::Idle{};
-    agentty::app::detail::freeze_through(m, m.d.current.messages.size());
+    m.s.phase = xibe::phase::Idle{};
+    xibe::app::detail::freeze_through(m, m.d.current.messages.size());
     auto frame_c = render_rows(m);
 
     // The settled write MUST be frozen at the settle boundary — the
@@ -628,16 +628,16 @@ TEST_CASE("streaming text prefix freeze") {
     constexpr int kTermH = 40;
 
     Model m;
-    m.d.current.id = agentty::ThreadId{"stext"};
+    m.d.current.id = xibe::ThreadId{"stext"};
     Message u; u.role = Role::User; u.text = "explain in detail";
     m.d.current.messages.push_back(std::move(u));
-    agentty::app::detail::clear_frozen(m);
-    agentty::app::detail::freeze_through(m, 1);
+    xibe::app::detail::clear_frozen(m);
+    xibe::app::detail::freeze_through(m, 1);
 
     // Push the active streaming assistant message.
     Message a; a.role = Role::Assistant;
     m.d.current.messages.push_back(std::move(a));
-    m.s.phase = agentty::phase::Streaming{agentty::phase::Active{}};
+    m.s.phase = xibe::phase::Streaming{xibe::phase::Active{}};
 
     // The full body the model will produce — prose with the occasional
     // heading and a fenced code block. Long enough that the canvas
@@ -690,8 +690,8 @@ TEST_CASE("streaming text prefix freeze") {
         last.text += last.streaming_text;
         last.streaming_text.clear();
     }
-    m.s.phase = agentty::phase::Idle{};
-    agentty::app::detail::freeze_through(m, m.d.current.messages.size());
+    m.s.phase = xibe::phase::Idle{};
+    xibe::app::detail::freeze_through(m, m.d.current.messages.size());
     auto frozen = render_rows(m);
     if (!prev.empty()) {
         int d = first_committed_divergence(prev, frozen, kTermH);
@@ -732,11 +732,11 @@ TEST_CASE("tall card live to frozen seam") {
     constexpr int kTermH = 40;
 
     Model m;
-    m.d.current.id = agentty::ThreadId{"tall"};
+    m.d.current.id = xibe::ThreadId{"tall"};
     Message u; u.role = Role::User; u.text = "write a big file";
     m.d.current.messages.push_back(std::move(u));
-    agentty::app::detail::clear_frozen(m);
-    agentty::app::detail::freeze_through(m, 1);   // User frozen
+    xibe::app::detail::clear_frozen(m);
+    xibe::app::detail::freeze_through(m, 1);   // User frozen
 
     // A settled edit whose diff body is FAR taller than the viewport.
     Message a; a.role = Role::Assistant;
@@ -757,7 +757,7 @@ TEST_CASE("tall card live to frozen seam") {
     // discipline; no mid-run freeze).
     Message ph; ph.role = Role::Assistant; ph.streaming_text = "working";
     m.d.current.messages.push_back(std::move(ph));
-    m.s.phase = agentty::phase::Streaming{agentty::phase::Active{}};
+    m.s.phase = xibe::phase::Streaming{xibe::phase::Active{}};
 
     // Frame LIVE: the settled card renders in the live tail.
     const std::size_t frozen_through_before = m.ui.frozen_through;
@@ -771,8 +771,8 @@ TEST_CASE("tall card live to frozen seam") {
         back.text = std::move(back.streaming_text);
         back.streaming_text.clear();
     }
-    m.s.phase = agentty::phase::Idle{};
-    agentty::app::detail::freeze_through(m, m.d.current.messages.size());
+    m.s.phase = xibe::phase::Idle{};
+    xibe::app::detail::freeze_through(m, m.d.current.messages.size());
     auto frozen = render_rows(m);
 
     // The freeze MUST have taken the whole run.
@@ -827,8 +827,8 @@ TEST_CASE("compaction boundary live to frozen seam") {
     constexpr int kTermH = 40;
 
     Model m;
-    m.d.current.id = agentty::ThreadId{"compact"};
-    agentty::app::detail::clear_frozen(m);
+    m.d.current.id = xibe::ThreadId{"compact"};
+    xibe::app::detail::clear_frozen(m);
     auto& msgs = m.d.current.messages;
 
     // ── Pre-compaction history: a short user+assistant exchange that
@@ -840,7 +840,7 @@ TEST_CASE("compaction boundary live to frozen seam") {
         Message a; a.role = Role::Assistant; a.text = "old answer";
         msgs.push_back(std::move(a));
     }
-    agentty::app::detail::freeze_through(m, msgs.size());
+    xibe::app::detail::freeze_through(m, msgs.size());
     const std::size_t boundary = msgs.size();
     CHECK(m.ui.frozen_through == boundary,
           "pre-compaction prefix did not freeze");
@@ -849,7 +849,7 @@ TEST_CASE("compaction boundary live to frozen seam") {
     //    Messages are NOT mutated; the view draws the divider at
     //    index == up_to_index.
     {
-        agentty::Thread::CompactionRecord rec;
+        xibe::Thread::CompactionRecord rec;
         rec.up_to_index = boundary;
         rec.summary     = "summary of the old conversation";
         m.d.current.compactions.push_back(std::move(rec));
@@ -875,7 +875,7 @@ TEST_CASE("compaction boundary live to frozen seam") {
     }
     Message ph; ph.role = Role::Assistant; ph.streaming_text = "done";
     msgs.push_back(std::move(ph));
-    m.s.phase = agentty::phase::Streaming{agentty::phase::Active{}};
+    m.s.phase = xibe::phase::Streaming{xibe::phase::Active{}};
 
     // Frame LIVE: divider + post-compaction turn render in the live tail.
     CHECK(m.ui.frozen_through == boundary,
@@ -898,8 +898,8 @@ TEST_CASE("compaction boundary live to frozen seam") {
         back.text = std::move(back.streaming_text);
         back.streaming_text.clear();
     }
-    m.s.phase = agentty::phase::Idle{};
-    agentty::app::detail::freeze_through(m, msgs.size());
+    m.s.phase = xibe::phase::Idle{};
+    xibe::app::detail::freeze_through(m, msgs.size());
     auto frozen = render_rows(m);
 
     CHECK(m.ui.frozen_through == msgs.size(),
@@ -955,8 +955,8 @@ TEST_CASE("compaction submit freezes divider") {
     constexpr int kTermH = 40;
 
     Model m;
-    m.d.current.id = agentty::ThreadId{"compact2"};
-    agentty::app::detail::clear_frozen(m);
+    m.d.current.id = xibe::ThreadId{"compact2"};
+    xibe::app::detail::clear_frozen(m);
     auto& msgs = m.d.current.messages;
 
     // Pre-compaction history, frozen before any record exists.
@@ -966,12 +966,12 @@ TEST_CASE("compaction submit freezes divider") {
         Message a; a.role = Role::Assistant; a.text = "old answer";
         msgs.push_back(std::move(a));
     }
-    agentty::app::detail::freeze_through(m, msgs.size());
+    xibe::app::detail::freeze_through(m, msgs.size());
     const std::size_t boundary = msgs.size();
 
     // Wire-only compaction record at the boundary.
     {
-        agentty::Thread::CompactionRecord rec;
+        xibe::Thread::CompactionRecord rec;
         rec.up_to_index = boundary;
         rec.summary     = "summary of the old conversation";
         m.d.current.compactions.push_back(std::move(rec));
@@ -994,7 +994,7 @@ TEST_CASE("compaction submit freezes divider") {
         u.text = "new question after compaction";
         msgs.push_back(std::move(u));
     }
-    agentty::app::detail::freeze_through(m, msgs.size());
+    xibe::app::detail::freeze_through(m, msgs.size());
     CHECK(m.ui.frozen_through == boundary + 1,
           "submit did not freeze through the new user message");
     // The divider is now in the FROZEN prefix — above frozen_through, so
@@ -1004,7 +1004,7 @@ TEST_CASE("compaction submit freezes divider") {
 
     Message ph; ph.role = Role::Assistant;   // empty placeholder, as submit pushes
     msgs.push_back(std::move(ph));
-    m.s.phase = agentty::phase::Streaming{agentty::phase::Active{}};
+    m.s.phase = xibe::phase::Streaming{xibe::phase::Active{}};
 
     // The submit only APPENDED (divider + user + placeholder) below the
     // pre-submit committed prefix — nothing above may move.
@@ -1043,8 +1043,8 @@ TEST_CASE("compaction submit freezes divider") {
     auto live = render_rows(m);
 
     // The turn settles — the single settle-time freeze fires.
-    m.s.phase = agentty::phase::Idle{};
-    agentty::app::detail::freeze_through(m, msgs.size());
+    m.s.phase = xibe::phase::Idle{};
+    xibe::app::detail::freeze_through(m, msgs.size());
     auto frozen = render_rows(m);
 
     CHECK(m.ui.frozen_through == msgs.size(),
@@ -1120,8 +1120,8 @@ TEST_CASE("multi turn write pairs seam") {
     constexpr int kRows  = 60;   // each write overflows a 40-row viewport
 
     Model m;
-    m.d.current.id = agentty::ThreadId{"multi"};
-    agentty::app::detail::clear_frozen(m);
+    m.d.current.id = xibe::ThreadId{"multi"};
+    xibe::app::detail::clear_frozen(m);
 
     auto& msgs = m.d.current.messages;
 
@@ -1137,8 +1137,8 @@ TEST_CASE("multi turn write pairs seam") {
         Message u; u.role = Role::User;
         u.text = "write a file (" + tag + ")";
         msgs.push_back(std::move(u));
-        m.s.phase = agentty::phase::Streaming{agentty::phase::Active{}};
-        agentty::app::detail::freeze_through(m, msgs.size());
+        m.s.phase = xibe::phase::Streaming{xibe::phase::Active{}};
+        xibe::app::detail::freeze_through(m, msgs.size());
 
         // ── write settles; the continuation placeholder streams. The
         //    whole run stays LIVE (no mid-run freeze).
@@ -1151,8 +1151,8 @@ TEST_CASE("multi turn write pairs seam") {
         auto& back = msgs.back();
         back.text = std::move(back.streaming_text);
         back.streaming_text.clear();
-        m.s.phase = agentty::phase::Idle{};
-        agentty::app::detail::freeze_through(m, msgs.size());
+        m.s.phase = xibe::phase::Idle{};
+        xibe::app::detail::freeze_through(m, msgs.size());
     }
 
     // Both turns must be fully frozen now (nothing live).
@@ -1167,8 +1167,8 @@ TEST_CASE("multi turn write pairs seam") {
     {
         Message u; u.role = Role::User; u.text = "write a file (t3)";
         msgs.push_back(std::move(u));
-        m.s.phase = agentty::phase::Streaming{agentty::phase::Active{}};
-        agentty::app::detail::freeze_through(m, msgs.size());
+        m.s.phase = xibe::phase::Streaming{xibe::phase::Active{}};
+        xibe::app::detail::freeze_through(m, msgs.size());
     }
     auto after_submit = render_rows(m);
 
@@ -1176,7 +1176,7 @@ TEST_CASE("multi turn write pairs seam") {
     push_write_turn(m, "t3", kRows);
     // Demote the just-pushed write to Running to model the streaming
     // arrival before it settles.
-    agentty::app::detail::with_live_tool(
+    xibe::app::detail::with_live_tool(
         m, ToolCallId{"write_t3"}, [&](ToolUse& t) {
             t.status = ToolUse::Running{steady_clock::now(), ""};
         });
@@ -1185,7 +1185,7 @@ TEST_CASE("multi turn write pairs seam") {
     auto frame_running = render_rows(m);
 
     // Write settles. The whole run stays live until the turn finishes.
-    agentty::app::detail::with_live_tool(
+    xibe::app::detail::with_live_tool(
         m, ToolCallId{"write_t3"}, [&](ToolUse& t) {
             auto now = steady_clock::now();
             t.status = ToolUse::Done{now - milliseconds{5}, now,
@@ -1202,8 +1202,8 @@ TEST_CASE("multi turn write pairs seam") {
         back.text = std::move(back.streaming_text);
         back.streaming_text.clear();
     }
-    m.s.phase = agentty::phase::Idle{};
-    agentty::app::detail::freeze_through(m, msgs.size());
+    m.s.phase = xibe::phase::Idle{};
+    xibe::app::detail::freeze_through(m, msgs.size());
     auto frame_frozen = render_rows(m);
 
     // The committed prefix (everything that overflowed the viewport top)
@@ -1265,11 +1265,11 @@ TEST_CASE("multi turn write pairs seam") {
 //    old prefix, is the "sometimes not working" bug this guards).
 TEST_CASE("prefix hoist all cards present") {
     Model m;
-    m.d.current.id = agentty::ThreadId{"hoist"};
+    m.d.current.id = xibe::ThreadId{"hoist"};
     Message u; u.role = Role::User; u.text = "do many edits";
     m.d.current.messages.push_back(std::move(u));
-    agentty::app::detail::clear_frozen(m);
-    agentty::app::detail::freeze_through(m, 1);   // User frozen
+    xibe::app::detail::clear_frozen(m);
+    xibe::app::detail::freeze_through(m, 1);   // User frozen
 
     constexpr int N = 24;   // deep enough that the hoist engages
     std::vector<std::string> prev;
@@ -1284,7 +1284,7 @@ TEST_CASE("prefix hoist all cards present") {
         // Streaming successor placeholder = the live edge (never hoisted).
         Message ph; ph.role = Role::Assistant; ph.streaming_text = "working";
         m.d.current.messages.push_back(std::move(ph));
-        m.s.phase = agentty::phase::Streaming{agentty::phase::Active{}};
+        m.s.phase = xibe::phase::Streaming{xibe::phase::Active{}};
 
         auto cur = render_rows(m);
 
@@ -1323,8 +1323,8 @@ TEST_CASE("prefix hoist all cards present") {
 
     // (3) Settle-freeze the whole run: the frozen output must contain
     //     each card exactly once too (the split→flat handoff is clean).
-    m.s.phase = agentty::phase::Idle{};
-    agentty::app::detail::freeze_through(m, m.d.current.messages.size());
+    m.s.phase = xibe::phase::Idle{};
+    xibe::app::detail::freeze_through(m, m.d.current.messages.size());
     auto frozen = render_rows(m);
     for (int k = 0; k < N; ++k) {
         const std::string marker = "src/h" + std::to_string(k) + ".cpp";
@@ -1369,11 +1369,11 @@ static ToolUse running_edit(const std::string& tag) {
 TEST_CASE("running tool then followup user turn") {
     constexpr int kTermH = 40;
     Model m;
-    m.d.current.id = agentty::ThreadId{"run+followup"};
+    m.d.current.id = xibe::ThreadId{"run+followup"};
     Message u; u.role = Role::User; u.text = "do a deep run";
     m.d.current.messages.push_back(std::move(u));
-    agentty::app::detail::clear_frozen(m);
-    agentty::app::detail::freeze_through(m, 1);
+    xibe::app::detail::clear_frozen(m);
+    xibe::app::detail::freeze_through(m, 1);
 
     constexpr int N = 24;   // deep enough that the hoist engages
     // Build a deep run of SETTLED edit sub-turns.
@@ -1388,7 +1388,7 @@ TEST_CASE("running tool then followup user turn") {
         a.tool_calls.push_back(running_edit("live"));
         m.d.current.messages.push_back(std::move(a));
     }
-    m.s.phase = agentty::phase::Streaming{agentty::phase::Active{}};
+    m.s.phase = xibe::phase::Streaming{xibe::phase::Active{}};
 
     auto with_running = render_rows(m);
 
@@ -1414,14 +1414,14 @@ TEST_CASE("running tool then followup user turn") {
     }
 
     // The tool finishes; the run settles and freezes (turn-end).
-    agentty::app::detail::with_live_tool(
+    xibe::app::detail::with_live_tool(
         m, ToolCallId{"edit_live"}, [&](ToolUse& t) {
             auto now = steady_clock::now();
             t.status = ToolUse::Done{now - milliseconds{5}, now,
                                      "edited-live"};
         });
-    m.s.phase = agentty::phase::Idle{};
-    agentty::app::detail::freeze_through(m, m.d.current.messages.size());
+    m.s.phase = xibe::phase::Idle{};
+    xibe::app::detail::freeze_through(m, m.d.current.messages.size());
     auto after_settle = render_rows(m);
 
     // Committed prefix stable across settle.
@@ -1436,7 +1436,7 @@ TEST_CASE("running tool then followup user turn") {
     m.d.current.messages.push_back(std::move(u2));
     Message a2; a2.role = Role::Assistant; a2.streaming_text = "Sure — I ";
     m.d.current.messages.push_back(std::move(a2));
-    m.s.phase = agentty::phase::Streaming{agentty::phase::Active{}};
+    m.s.phase = xibe::phase::Streaming{xibe::phase::Active{}};
     auto with_reply = render_rows(m);
 
     // Every tool card from the prior run must STILL render exactly once.

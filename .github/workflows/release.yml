@@ -9,17 +9,17 @@ name: release
 #   • pushing a tag `vX.Y.Z`         → builds that tag, publishes the release
 #   • manual run (workflow_dispatch) → builds the chosen ref, publishes `tag`
 #
-# Artifacts: agentty-linux-{x86_64,aarch64,i686}, agentty-macos-{arm64,x86_64},
-# agentty-windows-x86_64.exe, agentty-windows-x86_64.msi (signed installer),
-# agentty_<v>_{amd64,arm64}.deb, agentty-<v>-1.{x86_64,aarch64}.rpm,
-# agentty-bin-<v>-1-x86_64.pkg.tar.zst, agentty-<v>.tar.gz, SHA256SUMS.
+# Artifacts: xibe-linux-{x86_64,aarch64,i686}, xibe-macos-{arm64,x86_64},
+# xibe-windows-x86_64.exe, xibe-windows-x86_64.msi (signed installer),
+# xibe_<v>_{amd64,arm64}.deb, xibe-<v>-1.{x86_64,aarch64}.rpm,
+# xibe-bin-<v>-1-x86_64.pkg.tar.zst, xibe-<v>.tar.gz, SHA256SUMS.
 #
 # Downstream publishing (all gated on a real tag + a per-target secret; each
 # skips silently when its secret is absent):
 #   winget  → PR to microsoft/winget-pkgs        (WINGET_TOKEN)
 #   homebrew→ PR/commit to the 1ay1/homebrew-tap  (TAP_TOKEN)
 #   scoop   → PR/commit to the 1ay1/scoop-bucket  (SCOOP_TOKEN)
-#   AUR     → push agentty-bin to the AUR         (AUR_SSH_KEY)
+#   AUR     → push xibe-bin to the AUR         (AUR_SSH_KEY)
 #   alpine  → .apk built + version-pinned APKBUILD attached to the release
 #   nix/snap/gentoo → version-pinned manifests attached to the release for
 #             manual/overlay publishing (nixpkgs/snapcraft/overlay PRs)
@@ -70,10 +70,10 @@ jobs:
         id: meta
         run: |
           # The project() call spans multiple lines, so grep the VERSION line
-          # directly (the first `VERSION X.Y.Z` after `project(agentty`) rather
+          # directly (the first `VERSION X.Y.Z` after `project(xibe`) rather
           # than the project( line — which has no version and made sed a no-op,
-          # yielding TAG="vproject(agentty".
-          V=$(sed -nE '/project\(agentty/,/\)/ s/.*VERSION[[:space:]]+([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' CMakeLists.txt | head -n1)
+          # yielding TAG="vproject(xibe".
+          V=$(sed -nE '/project\(xibe/,/\)/ s/.*VERSION[[:space:]]+([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' CMakeLists.txt | head -n1)
           if ! printf '%s' "$V" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$'; then
             echo "FATAL: could not parse a semver from CMakeLists.txt project() (got: '$V')" >&2
             exit 1
@@ -115,8 +115,8 @@ jobs:
           gh release view "$TAG" >/dev/null 2>&1 \
             || gh release create "$TAG" --title "$TAG" --notes-file notes.md
           gh release edit "$TAG" --draft=false --prerelease=false --notes-file notes.md
-          pipx run git-archive-all "agentty-${V}.tar.gz"
-          gh release upload "$TAG" "agentty-${V}.tar.gz" --clobber
+          pipx run git-archive-all "xibe-${V}.tar.gz"
+          gh release upload "$TAG" "xibe-${V}.tar.gz" --clobber
 
   # Linux static (musl) binaries — one job per arch, NOT a matrix. A matrix
   # job only reports complete when its slowest leg finishes (aarch64 under
@@ -186,9 +186,9 @@ jobs:
               rm -rf build-rel
               cmake -S . -B build-rel -GNinja -DCMAKE_BUILD_TYPE=Release \
                     -DCMAKE_C_COMPILER=clang-22 -DCMAKE_CXX_COMPILER=clang++-22 \
-                    -DAGENTTY_STANDALONE=ON -DAGENTTY_FULLY_STATIC=ON \
-                    -DAGENTTY_AUTO_PULL_MAYA=OFF -DAGENTTY_USE_MIMALLOC=OFF \
-                    -DAGENTTY_ARCH="$CMARCH"
+                    -DXIBE_STANDALONE=ON -DXIBE_FULLY_STATIC=ON \
+                    -DXIBE_AUTO_PULL_MAYA=OFF -DXIBE_USE_MIMALLOC=OFF \
+                    -DXIBE_ARCH="$CMARCH"
               # One compile per ~2.5 GB of RAM: heavy C++26 TUs can each take
               # 2 GB+, and running out of memory kills the runner silently.
               mem_kb=$(awk "/MemTotal/{print \$2}" /proc/meminfo)
@@ -197,18 +197,18 @@ jobs:
               if [ "$jobs" -gt "$(nproc)" ]; then jobs=$(nproc); fi
               echo "building with -j$jobs (nproc=$(nproc), mem=$((mem_kb/1048576))G)"
               cmake --build build-rel -j"$jobs"
-              strip build-rel/agentty
+              strip build-rel/xibe
               # ELF-shape guard: a correct static-PIE build is ET_DYN with no
               # PT_INTERP and no NEEDED. If the -static-pie link silently
               # downgraded (Debian #996326 spec bug) the binary keeps a
               # PT_INTERP / NEEDED libc and will not run on a glibc host —
               # exactly the v0.2.7 failure. Fail the build here rather than ship it.
-              readelf -h build-rel/agentty | grep -E "Type:"
-              if readelf -l build-rel/agentty | grep -q INTERP; then
+              readelf -h build-rel/xibe | grep -E "Type:"
+              if readelf -l build-rel/xibe | grep -q INTERP; then
                 echo "FATAL: binary has PT_INTERP (dynamic link, not static-pie)"; exit 1; fi
-              if readelf -d build-rel/agentty 2>/dev/null | grep -q NEEDED; then
+              if readelf -d build-rel/xibe 2>/dev/null | grep -q NEEDED; then
                 echo "FATAL: binary has NEEDED (libc not statically linked)"; exit 1; fi
-              cp build-rel/agentty agentty-linux-x86_64
+              cp build-rel/xibe xibe-linux-x86_64
             '
       # Runtime smoke test: the ELF-shape checks above are necessary but not
       # sufficient — a musl static-PIE binary can pass every readelf check and
@@ -220,11 +220,11 @@ jobs:
       - name: Smoke test (glibc + musl)
         run: |
           set -e
-          expected="agentty ${{ needs.prepare.outputs.version }}"
+          expected="xibe ${{ needs.prepare.outputs.version }}"
           for img in debian:stable-slim alpine:3.21; do
             echo "== smoke test on $img =="
             out=$(docker run --rm --platform linux/amd64 \
-              -v "$PWD/agentty-linux-x86_64":/agentty:ro "$img" /agentty --version)
+              -v "$PWD/xibe-linux-x86_64":/xibe:ro "$img" /xibe --version)
             echo "  got: $out"
             case "$out" in
               "$expected"*) echo "  OK" ;;
@@ -234,17 +234,17 @@ jobs:
             # link skips libgcc's frame registration and relies on PT_GNU_EH_FRAME.
             rc=0
             docker run --rm --platform linux/amd64 -e HOME=/tmp \
-              -v "$PWD/agentty-linux-x86_64":/agentty:ro "$img" \
-              /agentty rag-eval /etc/os-release || rc=$?
+              -v "$PWD/xibe-linux-x86_64":/xibe:ro "$img" \
+              /xibe rag-eval /etc/os-release || rc=$?
             if [ "$rc" != 2 ]; then echo "FATAL: exception path broken on $img (rc=$rc)"; exit 1; fi
             echo "  exceptions OK"
           done
       - name: Upload to release + stash for packaging
-        run: gh release upload "$TAG" agentty-linux-x86_64 --clobber
+        run: gh release upload "$TAG" xibe-linux-x86_64 --clobber
       - uses: actions/upload-artifact@v7
         with:
           name: bin-linux-x86_64
-          path: agentty-linux-x86_64
+          path: xibe-linux-x86_64
           if-no-files-found: error
 
   build-linux-aarch64:
@@ -312,9 +312,9 @@ jobs:
               rm -rf build-rel
               cmake -S . -B build-rel -GNinja -DCMAKE_BUILD_TYPE=Release \
                     -DCMAKE_C_COMPILER=clang-22 -DCMAKE_CXX_COMPILER=clang++-22 \
-                    -DAGENTTY_STANDALONE=ON -DAGENTTY_FULLY_STATIC=ON \
-                    -DAGENTTY_AUTO_PULL_MAYA=OFF -DAGENTTY_USE_MIMALLOC=OFF \
-                    -DAGENTTY_ARCH="$CMARCH"
+                    -DXIBE_STANDALONE=ON -DXIBE_FULLY_STATIC=ON \
+                    -DXIBE_AUTO_PULL_MAYA=OFF -DXIBE_USE_MIMALLOC=OFF \
+                    -DXIBE_ARCH="$CMARCH"
               # One compile per ~2.5 GB of RAM: heavy C++26 TUs can each take
               # 2 GB+, and running out of memory kills the runner silently.
               mem_kb=$(awk "/MemTotal/{print \$2}" /proc/meminfo)
@@ -323,7 +323,7 @@ jobs:
               if [ "$jobs" -gt "$(nproc)" ]; then jobs=$(nproc); fi
               echo "building with -j$jobs (nproc=$(nproc), mem=$((mem_kb/1048576))G)"
               cmake --build build-rel -j"$jobs"
-              strip build-rel/agentty
+              strip build-rel/xibe
               # Guard against the -static-pie spec bug (Debian #996326): a
               # broken link yields an ET_DYN that still has a PT_INTERP /
               # NEEDED libc and no self-relocating PHDR, which aborts on
@@ -331,12 +331,12 @@ jobs:
               # file (uploaded even on failure) and fail the job here instead
               # of shipping an unrunnable aarch64 asset.
               {
-                echo "### readelf -h"; readelf -h build-rel/agentty
-                echo "### program headers (INTERP/PHDR)"; readelf -l build-rel/agentty | grep -E "Type|PHDR|INTERP|LOAD|DYNAMIC"
-                echo "### dynamic (NEEDED)"; readelf -d build-rel/agentty 2>/dev/null | grep -E "NEEDED|FLAGS" || echo "(no dynamic section)"
+                echo "### readelf -h"; readelf -h build-rel/xibe
+                echo "### program headers (INTERP/PHDR)"; readelf -l build-rel/xibe | grep -E "Type|PHDR|INTERP|LOAD|DYNAMIC"
+                echo "### dynamic (NEEDED)"; readelf -d build-rel/xibe 2>/dev/null | grep -E "NEEDED|FLAGS" || echo "(no dynamic section)"
               } > aarch64.diag.txt 2>&1 || true
               cat aarch64.diag.txt
-              cp build-rel/agentty agentty-linux-aarch64
+              cp build-rel/xibe xibe-linux-aarch64
               # The CMake POST_BUILD guard (cmake/assert_static_pie.cmake) is
               # the authoritative shape check and already ran during the build
               # above. These inline checks are a redundant backstop. The
@@ -344,19 +344,19 @@ jobs:
               # gate on ELF type at all (ET_EXEC and ET_DYN are both fine); the
               # only things that mean it will not run off the build image are a
               # PT_INTERP or a NEEDED entry (v0.2.7 shape).
-              if readelf -l build-rel/agentty | grep -q INTERP; then echo "FATAL: has PT_INTERP (needs an external loader)"; exit 1; fi
-              if readelf -d build-rel/agentty 2>/dev/null | grep -q NEEDED; then echo "FATAL: has NEEDED (libc not static)"; exit 1; fi
+              if readelf -l build-rel/xibe | grep -q INTERP; then echo "FATAL: has PT_INTERP (needs an external loader)"; exit 1; fi
+              if readelf -d build-rel/xibe 2>/dev/null | grep -q NEEDED; then echo "FATAL: has NEEDED (libc not static)"; exit 1; fi
             '
       # Runtime smoke test on real ARM silicon (this runner is arm64, so no
       # QEMU) — prove the binary launches on both a glibc and a musl distro.
       - name: Smoke test (glibc + musl)
         run: |
           set -e
-          expected="agentty ${{ needs.prepare.outputs.version }}"
+          expected="xibe ${{ needs.prepare.outputs.version }}"
           for img in debian:stable-slim alpine:3.21; do
             echo "== smoke test on $img =="
             out=$(docker run --rm \
-              -v "$PWD/agentty-linux-aarch64":/agentty:ro "$img" /agentty --version)
+              -v "$PWD/xibe-linux-aarch64":/xibe:ro "$img" /xibe --version)
             echo "  got: $out"
             case "$out" in
               "$expected"*) echo "  OK" ;;
@@ -364,17 +364,17 @@ jobs:
             esac
             rc=0
             docker run --rm -e HOME=/tmp \
-              -v "$PWD/agentty-linux-aarch64":/agentty:ro "$img" \
-              /agentty rag-eval /etc/os-release || rc=$?
+              -v "$PWD/xibe-linux-aarch64":/xibe:ro "$img" \
+              /xibe rag-eval /etc/os-release || rc=$?
             if [ "$rc" != 2 ]; then echo "FATAL: exception path broken on $img (rc=$rc)"; exit 1; fi
             echo "  exceptions OK"
           done
       - name: Upload to release + stash for packaging
-        run: gh release upload "$TAG" agentty-linux-aarch64 aarch64.diag.txt --clobber
+        run: gh release upload "$TAG" xibe-linux-aarch64 aarch64.diag.txt --clobber
       - uses: actions/upload-artifact@v7
         with:
           name: bin-linux-aarch64
-          path: agentty-linux-aarch64
+          path: xibe-linux-aarch64
           if-no-files-found: error
 
   build-linux-i686:
@@ -434,9 +434,9 @@ jobs:
               rm -rf build-rel
               cmake -S . -B build-rel -GNinja -DCMAKE_BUILD_TYPE=Release \
                     -DCMAKE_C_COMPILER=clang-22 -DCMAKE_CXX_COMPILER=clang++-22 \
-                    -DAGENTTY_STANDALONE=ON -DAGENTTY_FULLY_STATIC=ON \
-                    -DAGENTTY_AUTO_PULL_MAYA=OFF -DAGENTTY_USE_MIMALLOC=OFF \
-                    -DAGENTTY_ARCH="$CMARCH"
+                    -DXIBE_STANDALONE=ON -DXIBE_FULLY_STATIC=ON \
+                    -DXIBE_AUTO_PULL_MAYA=OFF -DXIBE_USE_MIMALLOC=OFF \
+                    -DXIBE_ARCH="$CMARCH"
               # One compile per ~2.5 GB of RAM: heavy C++26 TUs can each take
               # 2 GB+, and running out of memory kills the runner silently.
               mem_kb=$(awk "/MemTotal/{print \$2}" /proc/meminfo)
@@ -445,12 +445,12 @@ jobs:
               if [ "$jobs" -gt "$(nproc)" ]; then jobs=$(nproc); fi
               echo "building with -j$jobs (nproc=$(nproc), mem=$((mem_kb/1048576))G)"
               cmake --build build-rel -j"$jobs"
-              strip build-rel/agentty
-              if readelf -l build-rel/agentty | grep -q INTERP; then
+              strip build-rel/xibe
+              if readelf -l build-rel/xibe | grep -q INTERP; then
                 echo "FATAL: binary has PT_INTERP (dynamic link, not static-pie)"; exit 1; fi
-              if readelf -d build-rel/agentty 2>/dev/null | grep -q NEEDED; then
+              if readelf -d build-rel/xibe 2>/dev/null | grep -q NEEDED; then
                 echo "FATAL: binary has NEEDED (libc not statically linked)"; exit 1; fi
-              cp build-rel/agentty agentty-linux-i686
+              cp build-rel/xibe xibe-linux-i686
             '
       # Smoke test through QEMU (already set up above). A 32-bit static-PIE
       # binary must launch on both a glibc (i386 Debian) and musl (i386
@@ -458,11 +458,11 @@ jobs:
       - name: Smoke test (glibc + musl)
         run: |
           set -e
-          expected="agentty ${{ needs.prepare.outputs.version }}"
+          expected="xibe ${{ needs.prepare.outputs.version }}"
           for img in i386/debian:stable-slim i386/alpine:3.21; do
             echo "== smoke test on $img =="
             out=$(docker run --rm --platform linux/386 \
-              -v "$PWD/agentty-linux-i686":/agentty:ro "$img" /agentty --version)
+              -v "$PWD/xibe-linux-i686":/xibe:ro "$img" /xibe --version)
             echo "  got: $out"
             case "$out" in
               "$expected"*) echo "  OK" ;;
@@ -470,13 +470,13 @@ jobs:
             esac
             rc=0
             docker run --rm --platform linux/386 -e HOME=/tmp \
-              -v "$PWD/agentty-linux-i686":/agentty:ro "$img" \
-              /agentty rag-eval /etc/os-release || rc=$?
+              -v "$PWD/xibe-linux-i686":/xibe:ro "$img" \
+              /xibe rag-eval /etc/os-release || rc=$?
             if [ "$rc" != 2 ]; then echo "FATAL: exception path broken on $img (rc=$rc)"; exit 1; fi
             echo "  exceptions OK"
           done
       - name: Upload to release
-        run: gh release upload "$TAG" agentty-linux-i686 --clobber
+        run: gh release upload "$TAG" xibe-linux-i686 --clobber
 
   build-windows:
     name: windows x86_64
@@ -538,7 +538,7 @@ jobs:
           # a substitution failure; under Ninja it does not.
           #
           # Beyond this, MSBuild was the wrong tool anyway: it parallelises
-          # across PROJECTS rather than translation units (agentty is a few
+          # across PROJECTS rather than translation units (xibe is a few
           # object libraries, so the runner sits mostly idle), and being a
           # multi-config generator it ignored CMAKE_BUILD_TYPE on configure
           # — which worked only because --config repeated the same value.
@@ -547,7 +547,7 @@ jobs:
           # ci.yml. A release that builds differently from CI is a release
           # CI cannot vouch for, which is exactly what happened.
           cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release `
-            -DAGENTTY_STANDALONE=ON -DAGENTTY_AUTO_PULL_MAYA=OFF `
+            -DXIBE_STANDALONE=ON -DXIBE_AUTO_PULL_MAYA=OFF `
             -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" `
             -DVCPKG_TARGET_TRIPLET=x64-windows-static `
             -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded `
@@ -556,8 +556,8 @@ jobs:
       - name: Smoke test retrieval engine
         shell: pwsh
         run: |
-          $exe = Get-ChildItem -Recurse build -Filter agentty.exe | Select-Object -First 1
-          $env:AGENTTY_OLLAMA_HOST = "127.0.0.1:1"
+          $exe = Get-ChildItem -Recurse build -Filter xibe.exe | Select-Object -First 1
+          $env:XIBE_OLLAMA_HOST = "127.0.0.1:1"
           & $exe.FullName rag-bench docs
           if ($LASTEXITCODE -ne 0) { throw "Windows retrieval smoke test failed" }
       - name: Smoke test startup
@@ -566,9 +566,9 @@ jobs:
         # fast-failed (0xC0000409) here before drawing a frame. Fail only on a
         # crash; a normal exit or still running after 20s is fine.
         run: |
-          $exe = Get-ChildItem -Recurse build -Filter agentty.exe | Select-Object -First 1
-          $env:AGENTTY_HOME = Join-Path $env:RUNNER_TEMP "agentty-home"
-          New-Item -ItemType Directory -Force $env:AGENTTY_HOME | Out-Null
+          $exe = Get-ChildItem -Recurse build -Filter xibe.exe | Select-Object -First 1
+          $env:XIBE_HOME = Join-Path $env:RUNNER_TEMP "xibe-home"
+          New-Item -ItemType Directory -Force $env:XIBE_HOME | Out-Null
           $in = Join-Path $env:RUNNER_TEMP "empty.txt"; Set-Content $in "" -NoNewline
           $p = Start-Process -FilePath $exe.FullName -PassThru -NoNewWindow `
                  -RedirectStandardInput $in `
@@ -578,13 +578,13 @@ jobs:
           $rc = $p.ExitCode
           Write-Host ("TUI path exited {0} (0x{0:X8})" -f $rc)
           if ($rc -lt 0 -or ($rc -band 0xC0000000) -eq 0xC0000000) {
-            throw ("agentty crashed at startup (0x{0:X8})" -f $rc)
+            throw ("xibe crashed at startup (0x{0:X8})" -f $rc)
           }
       - name: Stage binary
         shell: pwsh
         run: |
-          $exe = Get-ChildItem -Recurse build -Filter agentty.exe | Select-Object -First 1
-          Copy-Item $exe.FullName agentty-windows-x86_64.exe
+          $exe = Get-ChildItem -Recurse build -Filter xibe.exe | Select-Object -First 1
+          Copy-Item $exe.FullName xibe-windows-x86_64.exe
       - name: Install WiX toolset + UI extension
         shell: pwsh
         # build-msi.ps1 invokes `wix build ... -ext WixToolset.UI.wixext`,
@@ -594,7 +594,7 @@ jobs:
         # which is gated behind the Open Source Maintenance Fee EULA and
         # fails every invocation with "WIX7015: You must accept the OSMF
         # EULA". v5 is the last freely-usable major and reads the v4/wxs
-        # schema in agentty.wxs without changes. Uninstall any preexisting
+        # schema in xibe.wxs without changes. Uninstall any preexisting
         # wix first so the version is deterministic regardless of what the
         # runner image preinstalled.
         run: |
@@ -630,14 +630,14 @@ jobs:
           # positional arg and fail ("positional parameter ... argument ''").
           $params = @{
             Version = "$env:VERSION"
-            Exe     = 'agentty-windows-x86_64.exe'
+            Exe     = 'xibe-windows-x86_64.exe'
             Arch    = 'x64'
           }
           if ($env:WINDOWS_CERT_BASE64 -or $env:TRUSTED_SIGNING_ENDPOINT) { $params.Sign = $true }
           ./packaging/windows/build-msi.ps1 @params
       - name: Upload to release
         shell: bash
-        run: gh release upload "$TAG" agentty-windows-x86_64.exe agentty-windows-x86_64.msi --clobber
+        run: gh release upload "$TAG" xibe-windows-x86_64.exe xibe-windows-x86_64.msi --clobber
 
   build-macos:
     name: macos ${{ matrix.arch }}
@@ -696,7 +696,7 @@ jobs:
           brew install --only-dependencies gcc openssl@3
           brew link --overwrite gcc openssl@3
       - name: Install deps (Homebrew)
-        # GCC, NOT AppleClang: agentty + maya require C++26 (std::expected,
+        # GCC, NOT AppleClang: xibe + maya require C++26 (std::expected,
         # std::format) requested via CMake's cxx_std_26 compile feature, which
         # AppleClang doesn't advertise (configure fails in maya). openssl@3
         # ships a static .a; nghttp2 ships only the dylib, so it's built from
@@ -728,8 +728,8 @@ jobs:
           QUADMATH="$gcc_pfx/lib/gcc/current/libquadmath.a"
           PKG_CONFIG_PATH="$PWD/nghttp2-static/lib/pkgconfig" \
           CC="$GCC" CXX="$GXX" cmake -B build -GNinja -DCMAKE_BUILD_TYPE=Release \
-            -DAGENTTY_STANDALONE=ON -DAGENTTY_AUTO_PULL_MAYA=OFF \
-            -DAGENTTY_USE_MIMALLOC=OFF \
+            -DXIBE_STANDALONE=ON -DXIBE_AUTO_PULL_MAYA=OFF \
+            -DXIBE_USE_MIMALLOC=OFF \
             -DRAGCPP_WITH_METAL=OFF \
             -DOPENSSL_ROOT_DIR="$(brew --prefix openssl@3)" \
             -DCMAKE_EXE_LINKER_FLAGS="-static-libstdc++ -static-libgcc $QUADMATH"
@@ -744,12 +744,12 @@ jobs:
           # why compile-and-run-locally worked while the download failed.
           # `strip -x` keeps the global/indirect symbols the dynamic linker
           # needs while still dropping the bulk of the symbol table.
-          strip -x build/agentty
-          cp build/agentty agentty-macos-${{ matrix.arch }}
+          strip -x build/xibe
+          cp build/xibe xibe-macos-${{ matrix.arch }}
       - name: Verify portability (no Homebrew dylibs)
         run: |
-          otool -L agentty-macos-${{ matrix.arch }}
-          if otool -L agentty-macos-${{ matrix.arch }} | grep -qE '/opt/homebrew|/usr/local'; then
+          otool -L xibe-macos-${{ matrix.arch }}
+          if otool -L xibe-macos-${{ matrix.arch }} | grep -qE '/opt/homebrew|/usr/local'; then
             echo "::error::binary links Homebrew dylibs — not portable"; exit 1
           fi
       - name: Runtime smoke test (launch + DNS resolves)
@@ -760,8 +760,8 @@ jobs:
         # binary. `--version` proves it launches; a real DNS lookup through
         # the SAME libSystem path the app uses proves name resolution works.
         run: |
-          chmod +x agentty-macos-${{ matrix.arch }}
-          ./agentty-macos-${{ matrix.arch }} --version
+          chmod +x xibe-macos-${{ matrix.arch }}
+          ./xibe-macos-${{ matrix.arch }} --version
           # Exercise getaddrinfo() via a throwaway C probe linked the same way
           # the binary resolves names (libSystem/libinfo). If the toolchain or
           # strip step breaks resolver dispatch, THIS is where it surfaces —
@@ -782,7 +782,7 @@ jobs:
             && echo "DNS resolves OK" \
             || { echo "::error::host getaddrinfo failed (network?); skipping non-fatally"; }
       - name: Upload to release
-        run: gh release upload "$TAG" agentty-macos-${{ matrix.arch }} --clobber
+        run: gh release upload "$TAG" xibe-macos-${{ matrix.arch }} --clobber
 
   # x86_64 packages — deb (amd64) / rpm (x86_64) / Arch (x86_64). Needs only
   # the x86 build, so it publishes ~5 min in without waiting on aarch64.
@@ -804,40 +804,40 @@ jobs:
       - name: Build + upload .deb / .rpm / .pkg.tar.zst
         run: |
           mkdir -p dist
-          chmod +x bins/agentty-linux-*
+          chmod +x bins/xibe-linux-*
           # deb/build.sh cd's into a tmpdir, so the output dir must be absolute.
-          bash packaging/deb/build.sh "$V" amd64 bins/agentty-linux-x86_64 "$PWD/dist"
-          bash packaging/rpm/build.sh "$V" x86_64 bins/agentty-linux-x86_64 "$PWD/dist"
+          bash packaging/deb/build.sh "$V" amd64 bins/xibe-linux-x86_64 "$PWD/dist"
+          bash packaging/rpm/build.sh "$V" x86_64 bins/xibe-linux-x86_64 "$PWD/dist"
           # Arch .pkg.tar.zst built by hand (bsdtar + zstd) — same philosophy as
           # the deb builder. Avoids makepkg's fakeroot, which is unreliable in
           # containers ("libfakeroot: payload not recognized").
           aroot="$(mktemp -d)"
-          install -Dm755 bins/agentty-linux-x86_64 "$aroot/usr/bin/agentty"
+          install -Dm755 bins/xibe-linux-x86_64 "$aroot/usr/bin/xibe"
           asize=$(du -sb "$aroot" | cut -f1)
           {
-            echo "pkgname = agentty-bin"
-            echo "pkgbase = agentty-bin"
+            echo "pkgname = xibe-bin"
+            echo "pkgbase = xibe-bin"
             echo "pkgver = $V-1"
             echo "pkgdesc = Blazing-fast Claude in your terminal (C++26, static binary)"
             echo "url = https://github.com/agentty-org/agentty"
             echo "builddate = $(date +%s)"
-            echo "packager = agentty CI <noreply@github.com>"
+            echo "packager = xibe CI <noreply@github.com>"
             echo "size = $asize"
             echo "arch = x86_64"
             echo "license = MIT"
-            echo "provides = agentty"
-            echo "conflict = agentty"
+            echo "provides = xibe"
+            echo "conflict = xibe"
           } > "$aroot/.PKGINFO"
           bsdtar -C "$aroot" -czf "$aroot/.MTREE" --format=mtree \
             --options='!all,use-set,type,uid,gid,mode,time,size,md5,sha256,link' \
             .PKGINFO usr
           bsdtar -C "$aroot" -cf - .PKGINFO .MTREE usr \
-            | zstd -19 -T0 > "dist/agentty-bin-${V}-1-x86_64.pkg.tar.zst"
+            | zstd -19 -T0 > "dist/xibe-bin-${V}-1-x86_64.pkg.tar.zst"
           gh release upload "$TAG" dist/*.deb dist/*.rpm dist/*.pkg.tar.zst --clobber
 
   # aarch64 packages — deb (arm64) / rpm (aarch64). Needs only the aarch64
   # build, so it streams in when that QEMU build finishes (no Arch pkg: the
-  # AUR agentty-bin is x86_64-only).
+  # AUR xibe-bin is x86_64-only).
   package-linux-aarch64:
     name: packages aarch64
     needs: [prepare, build-linux-aarch64]
@@ -856,10 +856,10 @@ jobs:
       - name: Build + upload .deb / .rpm
         run: |
           mkdir -p dist
-          chmod +x bins/agentty-linux-*
+          chmod +x bins/xibe-linux-*
           # deb/build.sh cd's into a tmpdir, so the output dir must be absolute.
-          bash packaging/deb/build.sh "$V" arm64 bins/agentty-linux-aarch64 "$PWD/dist"
-          bash packaging/rpm/build.sh "$V" aarch64 bins/agentty-linux-aarch64 "$PWD/dist"
+          bash packaging/deb/build.sh "$V" arm64 bins/xibe-linux-aarch64 "$PWD/dist"
+          bash packaging/rpm/build.sh "$V" aarch64 bins/xibe-linux-aarch64 "$PWD/dist"
           gh release upload "$TAG" dist/*.deb dist/*.rpm --clobber
 
   # SHA256SUMS over whatever is on the release. Runs TWICE by design:
@@ -892,6 +892,17 @@ jobs:
         run: |
           mkdir -p dist && cd dist
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern '*' --skip-existing || true
+          # The product was called agentty before xibe. A build that predates
+          # the rename updates itself by fetching agentty-<os>-<arch> from the
+          # latest release, so keep publishing the binaries under that name too:
+          # without them every installed copy is stranded on its last version.
+          # Same bytes, listed in SHA256SUMS below like any other asset.
+          for f in xibe-linux-* xibe-macos-* xibe-windows-x86_64.exe; do
+            [ -f "$f" ] || continue
+            old="agentty-${f#xibe-}"
+            cp -f "$f" "$old"
+            gh release upload "$TAG" "$old" --clobber || true
+          done
           # Never hash the checksum file itself into itself.
           rm -f SHA256SUMS
           sha256sum -- * > SHA256SUMS
@@ -931,6 +942,17 @@ jobs:
         run: |
           mkdir -p dist && cd dist
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern '*' --skip-existing || true
+          # The product was called agentty before xibe. A build that predates
+          # the rename updates itself by fetching agentty-<os>-<arch> from the
+          # latest release, so keep publishing the binaries under that name too:
+          # without them every installed copy is stranded on its last version.
+          # Same bytes, listed in SHA256SUMS below like any other asset.
+          for f in xibe-linux-* xibe-macos-* xibe-windows-x86_64.exe; do
+            [ -f "$f" ] || continue
+            old="agentty-${f#xibe-}"
+            cp -f "$f" "$old"
+            gh release upload "$TAG" "$old" --clobber || true
+          done
           # Never hash the checksum file itself into itself.
           rm -f SHA256SUMS
           sha256sum -- * > SHA256SUMS
@@ -947,7 +969,7 @@ jobs:
           echo "::error::failed to upload SHA256SUMS after 3 attempts"; exit 1
 
   # Alpine .apk — built inside an Alpine container with abuild, attached to the
-  # release so users can `apk add ./agentty-*.apk` before the aports APKBUILD is
+  # release so users can `apk add ./xibe-*.apk` before the aports APKBUILD is
   # merged upstream. x86_64 only in CI (aarch64 would need QEMU + abuild).
   package-alpine:
     name: package alpine (.apk)
@@ -964,29 +986,29 @@ jobs:
           path: bins
       - name: Build .apk (Alpine 3.21 / abuild)
         run: |
-          chmod +x bins/agentty-linux-x86_64
+          chmod +x bins/xibe-linux-x86_64
           docker run --rm -v "$PWD":/src -w /src -e V="$V" alpine:3.21 sh -c '
             set -ex
             apk add --no-cache alpine-sdk abuild
             adduser -D builder && addgroup builder abuild
             su builder -c "abuild-keygen -a -n"
-            work=/home/builder/agentty; mkdir -p "$work"
+            work=/home/builder/xibe; mkdir -p "$work"
             # Central version: @VERSION@ -> $V. Point source at the local binary
             # and drop the aarch64 line so a single-arch x86_64 build succeeds.
             sed -e "s/^pkgver=@VERSION@/pkgver=$V/" \
-                -e "s|^\tagentty-linux-x86_64::.*|\tagentty-linux-x86_64::agentty-linux-x86_64|" \
-                -e "/agentty-linux-aarch64::/d" \
+                -e "s|^\txibe-linux-x86_64::.*|\txibe-linux-x86_64::xibe-linux-x86_64|" \
+                -e "/xibe-linux-aarch64::/d" \
                 packaging/alpine/APKBUILD > "$work/APKBUILD"
-            cp bins/agentty-linux-x86_64 "$work/agentty-linux-x86_64"
+            cp bins/xibe-linux-x86_64 "$work/xibe-linux-x86_64"
             chown -R builder:builder "$work"
             su builder -c "cd $work && abuild checksum && abuild -r -P /home/builder/pkgs" || true
-            find /home/builder/pkgs -name "agentty-*.apk" -exec cp {} /src/ \; || true
+            find /home/builder/pkgs -name "xibe-*.apk" -exec cp {} /src/ \; || true
           '
-          ls -la agentty-*.apk 2>/dev/null || echo "no .apk produced (non-fatal)"
+          ls -la xibe-*.apk 2>/dev/null || echo "no .apk produced (non-fatal)"
       - name: Upload .apk to release
         run: |
-          if ls agentty-*.apk >/dev/null 2>&1; then
-            gh release upload "$TAG" agentty-*.apk --clobber
+          if ls xibe-*.apk >/dev/null 2>&1; then
+            gh release upload "$TAG" xibe-*.apk --clobber
           fi
 
   # Version-pinned downstream manifests (nix/snap/gentoo/alpine) rendered from
@@ -1010,7 +1032,7 @@ jobs:
           # Authoritative hashes from SHA256SUMS; verify bytes still match so a
           # re-run never renders a manifest that drifted from the release.
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" \
-            --pattern 'agentty-linux-x86_64' --pattern 'agentty-linux-aarch64' \
+            --pattern 'xibe-linux-x86_64' --pattern 'xibe-linux-aarch64' \
             --pattern 'SHA256SUMS' --skip-existing
           sum_for() {
             want=$(awk -v f="$1" '$2==f {print $1}' SHA256SUMS)
@@ -1019,15 +1041,15 @@ jobs:
             [ "$want" = "$got" ] || { echo "::error::$1 hash drift: SHA256SUMS=$want bytes=$got"; exit 1; }
             printf '%s' "$want"
           }
-          x64=$(sum_for agentty-linux-x86_64)
-          arm=$(sum_for agentty-linux-aarch64)
+          x64=$(sum_for xibe-linux-x86_64)
+          arm=$(sum_for xibe-linux-aarch64)
           sed -e "s/@VERSION@/$V/g" \
               -e "s|@LINUX_X86_64_SHA256@|$x64|g" \
               -e "s|@LINUX_AARCH64_SHA256@|$arm|g" \
               packaging/nix/default.nix > out/default.nix
           sed -e "s/@VERSION@/$V/g" packaging/snap/snapcraft.yaml.in > out/snapcraft.yaml
-          cp packaging/gentoo/agentty-9999.ebuild "out/agentty-$V.ebuild"
-          gh release upload "$TAG" out/default.nix out/snapcraft.yaml out/agentty-*.ebuild --clobber
+          cp packaging/gentoo/xibe-9999.ebuild "out/xibe-$V.ebuild"
+          gh release upload "$TAG" out/default.nix out/snapcraft.yaml out/xibe-*.ebuild --clobber
 
   # Homebrew tap: bump version + pin all four (linux/macos × arch) sha256, then
   # push the formula to 1ay1/homebrew-tap. Needs TAP_TOKEN (PAT, repo scope).
@@ -1049,8 +1071,8 @@ jobs:
         run: |
           set -eu
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" \
-            --pattern 'agentty-linux-x86_64' --pattern 'agentty-linux-aarch64' \
-            --pattern 'agentty-macos-x86_64' --pattern 'agentty-macos-arm64' \
+            --pattern 'xibe-linux-x86_64' --pattern 'xibe-linux-aarch64' \
+            --pattern 'xibe-macos-x86_64' --pattern 'xibe-macos-arm64' \
             --pattern 'SHA256SUMS' --skip-existing
           # SHA256SUMS on the release is the single source of truth. Read the
           # hash from it, and verify the downloaded bytes still match — so a
@@ -1065,25 +1087,25 @@ jobs:
           # Hash into variables first: a failing $(sum_for ...) inside sed's
           # arguments is not caught by set -e, so a cancelled run pushed a
           # formula whose sha256 was the error message.
-          LX=$(sum_for agentty-linux-x86_64)
-          LA=$(sum_for agentty-linux-aarch64)
-          MX=$(sum_for agentty-macos-x86_64)
-          MA=$(sum_for agentty-macos-arm64)
+          LX=$(sum_for xibe-linux-x86_64)
+          LA=$(sum_for xibe-linux-aarch64)
+          MX=$(sum_for xibe-macos-x86_64)
+          MA=$(sum_for xibe-macos-arm64)
           sed -e "s/^  version \".*\"/  version \"$V\"/" \
               -e "s|@LINUX_X86_64_SHA256@|$LX|g" \
               -e "s|@LINUX_AARCH64_SHA256@|$LA|g" \
               -e "s|@MACOS_X86_64_SHA256@|$MX|g" \
               -e "s|@MACOS_ARM64_SHA256@|$MA|g" \
-              packaging/homebrew/agentty.rb > agentty.rb
-          if grep -q -E '::error::|@[A-Z0-9_]+_SHA256@' agentty.rb; then
+              packaging/homebrew/xibe.rb > xibe.rb
+          if grep -q -E '::error::|@[A-Z0-9_]+_SHA256@' xibe.rb; then
             echo "::error::formula has unresolved hashes; not publishing"; exit 1
           fi
           git clone "https://x-access-token:${TAP_TOKEN}@github.com/1ay1/homebrew-tap.git" tap
-          mkdir -p tap/Formula && cp agentty.rb tap/Formula/agentty.rb
+          mkdir -p tap/Formula && cp xibe.rb tap/Formula/xibe.rb
           cd tap
-          git config user.name agentty-ci; git config user.email noreply@github.com
-          git add Formula/agentty.rb
-          git commit -m "agentty $V" || { echo "no change"; exit 0; }
+          git config user.name xibe-ci; git config user.email noreply@github.com
+          git add Formula/xibe.rb
+          git commit -m "xibe $V" || { echo "no change"; exit 0; }
           git push origin HEAD:master
 
   # Scoop bucket: bump version + pin win sha256, push to 1ay1/scoop-bucket.
@@ -1105,26 +1127,26 @@ jobs:
         run: |
           set -eu
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" \
-            --pattern 'agentty-windows-x86_64.exe' --pattern 'SHA256SUMS' --skip-existing
+            --pattern 'xibe-windows-x86_64.exe' --pattern 'SHA256SUMS' --skip-existing
           # Authoritative hash from SHA256SUMS; verify bytes still match so a
           # re-run never pins a hash that drifted from the release.
-          win=$(awk '$2=="agentty-windows-x86_64.exe" {print $1}' SHA256SUMS)
+          win=$(awk '$2=="xibe-windows-x86_64.exe" {print $1}' SHA256SUMS)
           [ -n "$win" ] || { echo "::error::windows .exe missing from SHA256SUMS"; exit 1; }
-          got=$(sha256sum agentty-windows-x86_64.exe | awk '{print $1}')
+          got=$(sha256sum xibe-windows-x86_64.exe | awk '{print $1}')
           [ "$win" = "$got" ] || { echo "::error::windows .exe hash drift: SHA256SUMS=$win bytes=$got"; exit 1; }
           sed -e "s/\"version\": \".*\"/\"version\": \"$V\"/" \
               -e "s|/download/v[0-9.]*/|/download/v$V/|g" \
               -e "s|@WINDOWS_X86_64_SHA256@|$win|g" \
-              packaging/scoop/agentty.json > agentty.json
+              packaging/scoop/xibe.json > xibe.json
           git clone "https://x-access-token:${SCOOP_TOKEN}@github.com/1ay1/scoop-bucket.git" bucket
-          mkdir -p bucket/bucket && cp agentty.json bucket/bucket/agentty.json
+          mkdir -p bucket/bucket && cp xibe.json bucket/bucket/xibe.json
           cd bucket
-          git config user.name agentty-ci; git config user.email noreply@github.com
-          git add bucket/agentty.json
-          git commit -m "agentty $V" || { echo "no change"; exit 0; }
+          git config user.name xibe-ci; git config user.email noreply@github.com
+          git add bucket/xibe.json
+          git commit -m "xibe $V" || { echo "no change"; exit 0; }
           git push origin HEAD:master
 
-  # AUR: push the version-pinned PKGBUILD (agentty-bin). Needs AUR_SSH_KEY, an
+  # AUR: push the version-pinned PKGBUILD (xibe-bin). Needs AUR_SSH_KEY, an
   # SSH private key registered with the AUR account. Skipped when absent.
   # Pins from SHA256SUMS + verifies the bytes match before pushing.
   publish-aur:
@@ -1143,7 +1165,7 @@ jobs:
         run: |
           set -eu
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" \
-            --pattern 'agentty-linux-x86_64' --pattern 'agentty-linux-aarch64' \
+            --pattern 'xibe-linux-x86_64' --pattern 'xibe-linux-aarch64' \
             --pattern 'SHA256SUMS' --skip-existing
           # Authoritative hashes from SHA256SUMS; verify bytes still match.
           sum_for() {
@@ -1153,8 +1175,8 @@ jobs:
             [ "$want" = "$got" ] || { echo "::error::$1 hash drift: SHA256SUMS=$want bytes=$got"; exit 1; }
             printf '%s' "$want"
           }
-          x64=$(sum_for agentty-linux-x86_64)
-          arm=$(sum_for agentty-linux-aarch64)
+          x64=$(sum_for xibe-linux-x86_64)
+          arm=$(sum_for xibe-linux-aarch64)
           sed -e "s/^pkgver=.*/pkgver=$V/" \
               -e "s/sha256sums_x86_64=.*/sha256sums_x86_64=('$x64')/" \
               -e "s/sha256sums_aarch64=.*/sha256sums_aarch64=('$arm')/" \
@@ -1175,7 +1197,7 @@ jobs:
           is_outage() { grep -qi 'AUR is down\|due to maintenance' "$1"; }
           clone_ok=0
           for attempt in 1 2 3 4 5; do
-            if git clone ssh://aur@aur.archlinux.org/agentty-bin.git aur 2>clone.err; then
+            if git clone ssh://aur@aur.archlinux.org/xibe-bin.git aur 2>clone.err; then
               clone_ok=1; break
             fi
             echo "AUR clone attempt $attempt failed:"; cat clone.err
@@ -1226,7 +1248,7 @@ jobs:
           # it handed the clone directory to the container's build uid, the
           # runner lost write permission on the DIRECTORY, and the next line
           # died with "mv: cannot move '.SRCINFO.gen' to '.SRCINFO':
-          # Permission denied" -- which is what kept agentty-bin on the AUR
+          # Permission denied" -- which is what kept xibe-bin on the AUR
           # pinned at 0.9.17 while every other channel shipped 0.9.18.
           docker run --rm -v "$PWD:/pkg:ro" archlinux:base-devel sh -c '
             set -eu
@@ -1239,13 +1261,13 @@ jobs:
           mv .SRCINFO.gen .SRCINFO
           # Prove it round-trips: what we are about to commit must be exactly
           # what a user's makepkg regenerates, or the pikaur conflict is back.
-          if ! grep -q '^pkgbase = agentty-bin$' .SRCINFO; then
+          if ! grep -q '^pkgbase = xibe-bin$' .SRCINFO; then
             echo "::error::.SRCINFO generation produced nothing usable"; exit 1
           fi
           echo "generated .SRCINFO:"; cat .SRCINFO
-          git config user.name agentty-ci; git config user.email noreply@github.com
+          git config user.name xibe-ci; git config user.email noreply@github.com
           git add PKGBUILD .SRCINFO
-          git commit -m "agentty $V" || { echo "no change"; exit 0; }
+          git commit -m "xibe $V" || { echo "no change"; exit 0; }
           # The push itself can ALSO hit the outage window (clone succeeded on
           # a lucky retry right as AUR flaps back up, then push fails again).
           # Same retry-then-soft-skip treatment.
@@ -1260,17 +1282,17 @@ jobs:
               echo "::warning::AUR push failed due to a maintenance outage — skipping. reconcile-manifests will retry automatically."
               exit 0
             fi
-            echo "::error::AUR push failed and AUR is NOT reporting maintenance — likely an SSH auth problem (AUR_SSH_KEY) or the account lost write access to agentty-bin. Fix it; do not ignore."
+            echo "::error::AUR push failed and AUR is NOT reporting maintenance — likely an SSH auth problem (AUR_SSH_KEY) or the account lost write access to xibe-bin. Fix it; do not ignore."
             exit 1
           fi
           # Say so. Without this the step's last output is the `git commit`
           # line, so a log that ends there is ambiguous between "pushed" and
           # "exited early" — which is exactly the diagnosis #50 cost, for a
           # push that had in fact worked.
-          echo "✓ AUR agentty-bin pushed at $V"
+          echo "✓ AUR xibe-bin pushed at $V"
 
   # Submit the Windows .msi to the winget community repo. winget is the
-  # zero-cost, no-SmartScreen-warning install path: `winget install agentty`.
+  # zero-cost, no-SmartScreen-warning install path: `winget install xibe`.
   #
   # Fully hands-off across BOTH cases:
   #   * package already in winget-pkgs  -> vedantmgoyal9/winget-releaser opens
@@ -1304,7 +1326,7 @@ jobs:
       V: ${{ needs.prepare.outputs.version }}
       TAG: ${{ needs.prepare.outputs.tag }}
       WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
-      PKGID: agentty.agentty
+      PKGID: xibe.xibe
     steps:
       - uses: actions/checkout@v5
 
@@ -1342,13 +1364,13 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.WINGET_TOKEN }}
 
-      # Does agentty.agentty already have a manifest folder upstream? Drives
+      # Does xibe.xibe already have a manifest folder upstream? Drives
       # which of the two paths below actually runs.
       - name: Check if package exists in winget-pkgs
         id: exists
         if: ${{ env.WINGET_TOKEN != '' }}
         run: |
-          if gh api repos/microsoft/winget-pkgs/contents/manifests/a/agentty/agentty >/dev/null 2>&1; then
+          if gh api repos/microsoft/winget-pkgs/contents/manifests/x/xibe/xibe >/dev/null 2>&1; then
             echo "present=true"  >> "$GITHUB_OUTPUT"
           else
             echo "present=false" >> "$GITHUB_OUTPUT"
@@ -1375,7 +1397,7 @@ jobs:
         continue-on-error: true
         uses: vedantmgoyal9/winget-releaser@main
         with:
-          identifier: agentty.agentty
+          identifier: xibe.xibe
           # The winget-pkgs fork (and WINGET_TOKEN) belong to 1ay1. The
           # default is the repo owner, agentty-org since the move, which has
           # no fork, so komac failed with "could not resolve agentty-org/winget-pkgs".
@@ -1388,7 +1410,7 @@ jobs:
           # fails. prepare.outputs.tag is the real vX.Y.Z on both the
           # tagged-release and manual-dispatch paths.
           release-tag: ${{ needs.prepare.outputs.tag }}
-          installers-regex: 'agentty-windows-x86_64\.msi$'
+          installers-regex: 'xibe-windows-x86_64\.msi$'
           token: ${{ secrets.WINGET_TOKEN }}
 
       # A failed update is only acceptable if the version was ALREADY there.
@@ -1403,7 +1425,7 @@ jobs:
           # holds and the failure is genuinely a no-op. If not, the submission
           # really did fail and the release must say so.
           prs=$(gh search prs --repo microsoft/winget-pkgs \
-                  "agentty.agentty version $V" --limit 5 \
+                  "xibe.xibe version $V" --limit 5 \
                   --json state --jq 'length' 2>/dev/null || echo 0)
           if [ "${prs:-0}" -gt 0 ]; then
             echo "winget-releaser failed but $V is already submitted — duplicate, ignoring"
@@ -1447,12 +1469,12 @@ jobs:
           #    asset actually on the release (that's what microsoft's
           #    validation bot rejects as a hash mismatch).
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" \
-            --pattern 'agentty-windows-x86_64.msi' --output a.msi --clobber
+            --pattern 'xibe-windows-x86_64.msi' --output a.msi --clobber
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" \
             --pattern 'SHA256SUMS' --output SHA256SUMS --clobber 2>/dev/null || true
           MSI_SHA=$(sha256sum a.msi | awk '{print toupper($1)}')
           if [ -f SHA256SUMS ]; then
-            want=$(awk '$2=="agentty-windows-x86_64.msi"{print toupper($1)}' SHA256SUMS)
+            want=$(awk '$2=="xibe-windows-x86_64.msi"{print toupper($1)}' SHA256SUMS)
             if [ -n "$want" ] && [ "$want" != "$MSI_SHA" ]; then
               echo "::error::MSI hash drift: SHA256SUMS=$want bytes=$MSI_SHA — refusing to submit a stale hash"; exit 1
             fi
@@ -1467,7 +1489,7 @@ jobs:
           #    winget) but drop the template-only notes, which we mark with a
           #    leading '#!' so they're trivially strippable.
           mkdir -p out
-          for f in agentty.agentty.installer.yaml agentty.agentty.locale.en-US.yaml agentty.agentty.yaml; do
+          for f in xibe.xibe.installer.yaml xibe.xibe.locale.en-US.yaml xibe.xibe.yaml; do
             sed -e "s/@VERSION@/$V/g" \
                 -e "s|@MSI_SHA256@|$MSI_SHA|g" \
                 -e "s|@MSI_PRODUCT_CODE@|$PC|g" \
@@ -1486,12 +1508,12 @@ jobs:
 
           # 4. Build a commit (blobs -> tree -> commit -> branch) via the API so
           #    we never clone the multi-GB winget-pkgs repo.
-          branch="agentty-agentty-$V"
-          dir="manifests/a/agentty/agentty/$V"
+          branch="xibe-xibe-$V"
+          dir="manifests/x/xibe/xibe/$V"
           base_sha=$(gh api "repos/$me/winget-pkgs/git/ref/heads/master" -q '.object.sha')
           base_tree=$(gh api "repos/$me/winget-pkgs/git/commits/$base_sha" -q '.tree.sha')
           items='[]'
-          for f in agentty.agentty.installer.yaml agentty.agentty.locale.en-US.yaml agentty.agentty.yaml; do
+          for f in xibe.xibe.installer.yaml xibe.xibe.locale.en-US.yaml xibe.xibe.yaml; do
             b64=$(base64 -w0 "out/$f")
             blob=$(jq -n --arg c "$b64" '{content:$c,encoding:"base64"}' \
                      | gh api "repos/$me/winget-pkgs/git/blobs" --input - -q '.sha')
@@ -1500,7 +1522,7 @@ jobs:
           done
           new_tree=$(jq -n --arg bt "$base_tree" --argjson t "$items" '{base_tree:$bt,tree:$t}' \
                        | gh api "repos/$me/winget-pkgs/git/trees" --input - -q '.sha')
-          new_commit=$(jq -n --arg m "New version: agentty.agentty version $V" --arg t "$new_tree" --arg p "$base_sha" \
+          new_commit=$(jq -n --arg m "New version: xibe.xibe version $V" --arg t "$new_tree" --arg p "$base_sha" \
                          '{message:$m,tree:$t,parents:[$p]}' \
                        | gh api "repos/$me/winget-pkgs/git/commits" --input - -q '.sha')
           # Recreate the branch idempotently.
@@ -1509,22 +1531,22 @@ jobs:
             | gh api "repos/$me/winget-pkgs/git/refs" --input - >/dev/null
 
           # 5. Open the PR against microsoft/winget-pkgs.
-          body="First-time submission of agentty.agentty ($V). agentty is a native C++26 terminal coding agent: a single static binary, sandboxed by default, one-command SSH air-gap. https://github.com/agentty-org/agentty"
-          jq -n --arg t "New version: agentty.agentty version $V" --arg h "$me:$branch" --arg b "$body" \
+          body="First-time submission of xibe.xibe ($V). xibe is a native C++26 terminal coding agent: a single static binary, sandboxed by default, one-command SSH air-gap. https://github.com/agentty-org/agentty"
+          jq -n --arg t "New version: xibe.xibe version $V" --arg h "$me:$branch" --arg b "$body" \
             '{title:$t,head:$h,base:"master",body:$b}' \
             | gh api repos/microsoft/winget-pkgs/pulls --input - -q '.html_url'
 
-  # Fedora COPR: submit a source build so `dnf/yum/zypper install agentty` works
+  # Fedora COPR: submit a source build so `dnf/yum/zypper install xibe` works
   # from the project's own COPR repo. This is the cheapest RPM channel — no
   # distro-review wait, builds for every enabled Fedora/EL/openSUSE chroot.
   #
   # One-time setup (you):
   #   1. Create the project at https://copr.fedorainfracloud.org (name it
-  #      `agentty`; enable the fedora-*/epel-*/opensuse-* chroots you want).
+  #      `xibe`; enable the fedora-*/epel-*/opensuse-* chroots you want).
   #   2. Copr → API → copy the whole `[copr-cli]` token block.
   #   3. gh secret set COPR_CONFIG --repo agentty-org/agentty < the-token-file
-  #   4. gh secret set COPR_PROJECT --repo agentty-org/agentty --body '<user>/agentty'
-  # Users then:  dnf copr enable <user>/agentty && dnf install agentty
+  #   4. gh secret set COPR_PROJECT --repo agentty-org/agentty --body '<user>/xibe'
+  # Users then:  dnf copr enable <user>/xibe && dnf install xibe
   #
   # We hand COPR the version-pinned .spec + the prebuilt binary as an SRPM so
   # COPR's builders don't recompile C++26 (matching every other channel). The
@@ -1553,15 +1575,15 @@ jobs:
           # binary fetched from the release (Source0), so no compile on COPR.
           rpmdev-setuptree
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" \
-            --pattern 'agentty-linux-x86_64' --output ~/rpmbuild/SOURCES/agentty-linux-x86_64
+            --pattern 'xibe-linux-x86_64' --output ~/rpmbuild/SOURCES/xibe-linux-x86_64
           sed -e "s/@VERSION@/$V/g" \
               -e "s/@RPM_ARCH@/x86_64/g" \
               -e "s/@DATE@/$(LC_ALL=C date '+%a %b %d %Y')/g" \
-              packaging/rpm/agentty.spec.in > ~/rpmbuild/SPECS/agentty.spec
+              packaging/rpm/xibe.spec.in > ~/rpmbuild/SPECS/xibe.spec
 
           # Build a SOURCE rpm only (-bs) — COPR rebuilds it in each chroot.
-          rpmbuild -bs ~/rpmbuild/SPECS/agentty.spec
-          srpm=$(ls ~/rpmbuild/SRPMS/agentty-*.src.rpm | head -1)
+          rpmbuild -bs ~/rpmbuild/SPECS/xibe.spec
+          srpm=$(ls ~/rpmbuild/SRPMS/xibe-*.src.rpm | head -1)
 
           # copr-cli reads ~/.config/copr for auth.
           mkdir -p ~/.config
@@ -1572,7 +1594,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   # Self-hosted APT repo on the `apt-repo` branch (served via GitHub Pages) so
-  # `apt-get install agentty` works without Debian's multi-month review. Rebuilds
+  # `apt-get install xibe` works without Debian's multi-month review. Rebuilds
   # the Packages/Release index over ALL .deb versions each run, GPG-signs the
   # Release, and force-pushes the branch.
   #
@@ -1583,11 +1605,11 @@ jobs:
   #   4. Settings → Pages → deploy from branch `apt-repo` (root).
   # Users then:
   #   curl -fsSL https://1ay1.github.io/agentty/apt/public.key \
-  #     | sudo gpg --dearmor -o /usr/share/keyrings/agentty.gpg
-  #   echo "deb [signed-by=/usr/share/keyrings/agentty.gpg] \
+  #     | sudo gpg --dearmor -o /usr/share/keyrings/xibe.gpg
+  #   echo "deb [signed-by=/usr/share/keyrings/xibe.gpg] \
   #     https://1ay1.github.io/agentty/apt stable main" \
-  #     | sudo tee /etc/apt/sources.list.d/agentty.list
-  #   sudo apt-get update && sudo apt-get install agentty
+  #     | sudo tee /etc/apt/sources.list.d/xibe.list
+  #   sudo apt-get update && sudo apt-get install xibe
   publish-apt-repo:
     name: publish APT repo
     needs: [prepare, package-linux-x86_64, package-linux-aarch64]
@@ -1613,7 +1635,7 @@ jobs:
           for tag in $(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 \
                          --json tagName -q '.[].tagName'); do
             gh release download "$tag" --repo "$GITHUB_REPOSITORY" \
-              --pattern 'agentty_*_*.deb' --dir work/pool --skip-existing || true
+              --pattern 'xibe_*_*.deb' --dir work/pool --skip-existing || true
           done
           ls work/pool/*.deb
 
@@ -1635,7 +1657,7 @@ jobs:
 
           # Force-push the assembled repo to the apt-repo branch under apt/.
           cd ..
-          git config user.name agentty-ci; git config user.email noreply@github.com
+          git config user.name xibe-ci; git config user.email noreply@github.com
           git checkout --orphan apt-repo
           git rm -rf . >/dev/null 2>&1 || true
           mkdir -p apt
@@ -1698,9 +1720,9 @@ jobs:
           echo "::group::release assets"
           assets=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets -q '.assets[].name' 2>/dev/null || true)
           echo "$assets"
-          for a in agentty-linux-x86_64 agentty-linux-aarch64 agentty-linux-i686 \
-                   agentty-macos-arm64 agentty-macos-x86_64 \
-                   agentty-windows-x86_64.exe agentty-windows-x86_64.msi \
+          for a in xibe-linux-x86_64 xibe-linux-aarch64 xibe-linux-i686 \
+                   xibe-macos-arm64 xibe-macos-x86_64 \
+                   xibe-windows-x86_64.exe xibe-windows-x86_64.msi \
                    SHA256SUMS; do
             if echo "$assets" | grep -qx "$a"; then ok "release asset $a"; else bad "release missing asset: $a"; fi
           done
@@ -1709,7 +1731,7 @@ jobs:
           # ---- 2. Homebrew tap: formula pins this version ----
           echo "::group::homebrew"
           if [ -n "$TAP_TOKEN" ]; then
-            f=$(curl -fsSL "https://raw.githubusercontent.com/1ay1/homebrew-tap/master/Formula/agentty.rb" 2>/dev/null || true)
+            f=$(curl -fsSL "https://raw.githubusercontent.com/1ay1/homebrew-tap/master/Formula/xibe.rb" 2>/dev/null || true)
             if printf '%s\n' "$f" | grep -qE "version \"${V}\""; then ok "homebrew formula @ $V"; else bad "homebrew formula not at $V"; fi
           else skip "homebrew"; fi
           echo "::endgroup::"
@@ -1717,7 +1739,7 @@ jobs:
           # ---- 3. Scoop bucket: manifest pins this version ----
           echo "::group::scoop"
           if [ -n "$SCOOP_TOKEN" ]; then
-            j=$(curl -fsSL "https://raw.githubusercontent.com/1ay1/scoop-bucket/master/bucket/agentty.json" 2>/dev/null || true)
+            j=$(curl -fsSL "https://raw.githubusercontent.com/1ay1/scoop-bucket/master/bucket/xibe.json" 2>/dev/null || true)
             if printf '%s\n' "$j" | grep -qE "\"version\": *\"${V}\""; then ok "scoop manifest @ $V"; else bad "scoop manifest not at $V"; fi
           else skip "scoop"; fi
           echo "::endgroup::"
@@ -1741,9 +1763,9 @@ jobs:
             pk=""
             rpc_ver=""
             for attempt in $(seq 1 16); do
-              pk=$(curl -fsSL "https://aur.archlinux.org/cgit/aur.git/plain/PKGBUILD?h=agentty-bin" 2>/dev/null || true)
+              pk=$(curl -fsSL "https://aur.archlinux.org/cgit/aur.git/plain/PKGBUILD?h=xibe-bin" 2>/dev/null || true)
               printf '%s\n' "$pk" | grep -qE "^pkgver=${V}$" && break
-              rpc_ver=$(curl -fsSL "https://aur.archlinux.org/rpc/v5/info?arg[]=agentty-bin" 2>/dev/null \
+              rpc_ver=$(curl -fsSL "https://aur.archlinux.org/rpc/v5/info?arg[]=xibe-bin" 2>/dev/null \
                         | grep -oE '"Version": ?"[^"]*"' | head -1 | cut -d'"' -f4 || true)
               # The RPC alone settles the version; keep polling a little
               # while longer only for cgit's text, which 4b needs.
@@ -1757,10 +1779,10 @@ jobs:
             # below needs its text.
             if [ "${rpc_ver%-*}" = "$V" ] && ! printf '%s\n' "$pk" | grep -qE "^pkgver=${V}$"; then
               echo "::warning::AUR RPC reports $rpc_ver but the cgit mirror is still behind; trusting the RPC"
-              ok "AUR agentty-bin @ $V (rpc)"
+              ok "AUR xibe-bin @ $V (rpc)"
               echo "– AUR .SRCINFO content check skipped (cgit mirror still stale)"
             elif printf '%s\n' "$pk" | grep -qE "^pkgver=${V}$"; then
-              ok "AUR agentty-bin @ $V"
+              ok "AUR xibe-bin @ $V"
               # ---- 4b. .SRCINFO must MATCH that PKGBUILD ----
               #
               # Version alone is not health. .SRCINFO is what the AUR web UI
@@ -1789,7 +1811,7 @@ jobs:
               # which is right: then it really is stale.
               si=""
               for attempt in 1 2 3 4 5 6 7 8; do
-                si=$(curl -fsSL "https://aur.archlinux.org/cgit/aur.git/plain/.SRCINFO?h=agentty-bin&_=$(date +%s)" 2>/dev/null || true)
+                si=$(curl -fsSL "https://aur.archlinux.org/cgit/aur.git/plain/.SRCINFO?h=xibe-bin&_=$(date +%s)" 2>/dev/null || true)
                 printf '%s\n' "$si" | grep -qE "^[[:space:]]*pkgver = ${V}$" && break
                 [ "$attempt" -lt 8 ] && sleep 15
               done
@@ -1833,7 +1855,7 @@ jobs:
               # scheduled reconcile-manifests run re-checks once AUR is back.
               echo "::warning::AUR cgit unreachable (likely maintenance) — cannot verify pkgver, not treating as drift"
             else
-              bad "AUR agentty-bin not at $V"
+              bad "AUR xibe-bin not at $V"
             fi
           else skip "aur"; fi
           echo "::endgroup::"
@@ -1842,7 +1864,7 @@ jobs:
           echo "::group::winget"
           if [ -n "$WINGET_TOKEN" ]; then
             # Already merged upstream?
-            if gh api "repos/microsoft/winget-pkgs/contents/manifests/a/agentty/agentty/$V" >/dev/null 2>&1; then
+            if gh api "repos/microsoft/winget-pkgs/contents/manifests/x/xibe/xibe/$V" >/dev/null 2>&1; then
               ok "winget manifest merged @ $V"
             else
               # Any PR for this VERSION counts, regardless of author.
@@ -1864,7 +1886,7 @@ jobs:
               prs=""
               for attempt in 1 2 3 4 5 6; do
                 prs=$(GH_TOKEN=$WINGET_TOKEN gh search prs --repo microsoft/winget-pkgs \
-                        "agentty.agentty version $V" --limit 5 \
+                        "xibe.xibe version $V" --limit 5 \
                         --json number,state -q '.[] | "\(.number):\(.state)"' 2>/dev/null || true)
                 [ -n "$prs" ] && break
                 [ "$attempt" -lt 6 ] && sleep 15

@@ -5,7 +5,7 @@
 Some prompts are worth sending more than once: *"fix the next failing test"*,
 *"keep refactoring until the build is clean"*, *"check whether the deploy
 finished"*. Before this you held <kbd>Enter</kbd> or retyped. `^B` arms the
-message and agentty re-sends it after **every completed turn** until you press
+message and xibe re-sends it after **every completed turn** until you press
 `^B` again.
 
 ## The shape
@@ -42,7 +42,7 @@ loop with no payload is unrepresentable, not merely unlikely).
 Submit drains the composer, so each auto-send would otherwise leave an empty
 box firing a prompt the user cannot see. The armed payload is therefore
 restored after every submit — and once the box is a *readout*, letting it be
-edited would mean the user reads one thing while agentty sends another.
+edited would mean the user reads one thing while xibe sends another.
 
 The lock lives at `composer_update`'s single entry point: every mutating
 message is dropped. `ComposerToggleLoop` is the deliberate exception — the way
@@ -56,7 +56,7 @@ can't type here right now" is legible rather than discovered by pressing a key.
 
 The first version gated only on `is_idle()`. It never asked *why* the turn
 ended, so a rate-limited turn dropped to Idle, the loop re-sent instantly, and
-agentty deepened the user's own rate limit on their behalf: a tight retry loop
+xibe deepened the user's own rate limit on their behalf: a tight retry loop
 with no delay and no stop condition. **This was observed in the field.**
 
 A loop must never become an unattended retry. The rule now:
@@ -87,7 +87,7 @@ asking too hard or wrongly", and retrying either quickly makes it worse.
 `finalize_turn` is the normal re-send site, but it only runs when a turn
 *ends* — a sleeping loop has no turn to end. The **Tick** resumes it:
 `animation_demand` keeps the frame clock armed while `loop_wait_until_ms > 0`
-(and only then, so an idle agentty still goes fully quiet), and the Tick arm
+(and only then, so an idle xibe still goes fully quiet), and the Tick arm
 fires the moment the deadline passes and the session is idle.
 
 ## Ordering against the queue
@@ -122,12 +122,12 @@ fires again on the turn after it.
 
 ## Files
 
-- `include/agentty/runtime/model.hpp` — `ComposerState::loop_*`, `looping()`,
+- `include/xibe/runtime/model.hpp` — `ComposerState::loop_*`, `looping()`,
   `disarm_loop()`, `loop_ready()`, `loop_wait_secs()`, `loop_backoff()`.
 - `src/runtime/app/update/composer.cpp` — arm/disarm arm + the read-only gate.
 - `src/runtime/app/update/stream.cpp` — re-send on turn completion; backoff on
   terminal error.
 - `src/runtime/app/update/meta.cpp` — Tick resume for a sleeping loop.
 - `src/runtime/app/subscribe.cpp` — `^B` binding; `animation_demand` term.
-- `src/runtime/view/composer.cpp` + `third_party/maya/include/maya/widget/agentty/composer.hpp` —
+- `src/runtime/view/composer.cpp` + `third_party/maya/include/maya/widget/xibe/composer.hpp` —
   the chip, the border tint, `read_only`.

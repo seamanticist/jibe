@@ -35,13 +35,13 @@
 #include <string>
 #include <vector>
 
-#include "agentty/runtime/app/update/internal.hpp"
-#include "agentty/runtime/model.hpp"
-#include "agentty/runtime/msg.hpp"
-#include "agentty/runtime/view/view.hpp"
+#include "xibe/runtime/app/update/internal.hpp"
+#include "xibe/runtime/model.hpp"
+#include "xibe/runtime/msg.hpp"
+#include "xibe/runtime/view/view.hpp"
 
-namespace A = agentty;
-namespace D = agentty::app::detail;
+namespace A = xibe;
+namespace D = xibe::app::detail;
 
 namespace {
 
@@ -232,7 +232,7 @@ static void sweep_one_turn(A::ui_prefs::Thinking thinking, const std::string& la
             out.push_back("ok\n");
         } else if (i % 3 == 1) {
             out.push_back("[" + std::to_string(i) +
-                          "/24] Building CXX object CMakeFiles/agentty.dir/src/"
+                          "/24] Building CXX object CMakeFiles/xibe.dir/src/"
                           "runtime/view/thread/turn/agent_timeline/tool_args.cpp.o\n");
         } else {
             out.push_back("[" + std::to_string(i) + "/24] Building main.cpp.o\n");

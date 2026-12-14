@@ -1,4 +1,4 @@
-// agentty::i18n — the Simplified Chinese catalog.
+// xibe::i18n — the Simplified Chinese catalog.
 //
 // The opposite extreme from German, and that is why it is third. Chinese is
 // the DOUBLE-WIDTH case: 系统调用过滤 is six codepoints and twelve columns, so
@@ -40,13 +40,13 @@
 
 #include <string_view>
 
-namespace agentty::i18n::catalogs {
+namespace xibe::i18n::catalogs {
 
 inline constexpr std::string_view kChineseSimplified = R"JSON({
   "_meta": { "lang": "zh-CN", "plurals": ["other"] },
 
   "lang.picker.title":   { "text": "语言" },
-  "lang.picker.help":    { "text": "agentty 自身的界面文字 · 模型会用您提问时所用的语言回复" },
+  "lang.picker.help":    { "text": "xibe 自身的界面文字 · 模型会用您提问时所用的语言回复" },
   "lang.auto":           { "text": "自动（跟随系统）" },
   "lang.incomplete":     { "text": "已翻译 {pct}%" },
 
@@ -92,4 +92,4 @@ inline constexpr std::string_view kChineseSimplified = R"JSON({
   "common.custom": { "text": "自定义" }
 })JSON";
 
-}  // namespace agentty::i18n::catalogs
+}  // namespace xibe::i18n::catalogs

@@ -1,8 +1,8 @@
-#include "agentty/runtime/view/status_bar/context_gauge.hpp"
+#include "xibe/runtime/view/status_bar/context_gauge.hpp"
 
 #include <algorithm>
 
-namespace agentty::ui {
+namespace xibe::ui {
 
 maya::ContextGauge::Config context_gauge_config(const Model& m) {
     maya::ContextGauge::Config cfg;
@@ -17,4 +17,4 @@ maya::ContextGauge::Config context_gauge_config(const Model& m) {
     return cfg;
 }
 
-} // namespace agentty::ui
+} // namespace xibe::ui

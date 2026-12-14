@@ -1,4 +1,4 @@
-// Search services: the plan agentty hands mcp-cpp, the key store behind the
+// Search services: the plan xibe hands mcp-cpp, the key store behind the
 // paid services, and the Web Search rows that choose them.
 //
 // What this pins, and why each is worth pinning:
@@ -14,13 +14,13 @@
 #include "agtest_cap.hpp"
 #include "agtest.hpp"
 
-#include "agentty/auth/keystore.hpp"
-#include "agentty/io/persistence.hpp"
-#include "agentty/runtime/panel/web_search_form.hpp"
-#include "agentty/runtime/settings_registry.hpp"
-#include "agentty/tool/web_search_plan.hpp"
-#include "agentty/tool/web_search_policy.hpp"
-#include "agentty/tool/web_search_secret.hpp"
+#include "xibe/auth/keystore.hpp"
+#include "xibe/io/persistence.hpp"
+#include "xibe/runtime/panel/web_search_form.hpp"
+#include "xibe/runtime/settings_registry.hpp"
+#include "xibe/tool/web_search_plan.hpp"
+#include "xibe/tool/web_search_policy.hpp"
+#include "xibe/tool/web_search_secret.hpp"
 
 #include <mcp/tools/web_search.hpp>
 
@@ -34,12 +34,12 @@
 #include <string>
 #include <vector>
 
-using namespace agentty;
-namespace sc  = agentty::web_search_cfg;
-namespace reg = agentty::settings::registry;
-namespace wtf = agentty::web_search_form;
-namespace sp  = agentty::tools::web_search_plan;
-namespace ss  = agentty::tools::web_search_secret;
+using namespace xibe;
+namespace sc  = xibe::web_search_cfg;
+namespace reg = xibe::settings::registry;
+namespace wtf = xibe::web_search_form;
+namespace sp  = xibe::tools::web_search_plan;
+namespace ss  = xibe::tools::web_search_secret;
 namespace fs  = std::filesystem;
 
 // The pane with no env override in force.
@@ -47,11 +47,11 @@ const reg::EnvSnapshot kNoEnv{};
 
 namespace {
 
-// A private AGENTTY_HOME with the OS keystore off, so the sealed FILE is what
+// A private XIBE_HOME with the OS keystore off, so the sealed FILE is what
 // the assertions read and nothing leaves the temp dir.
 //
 // "Off" has a catch: auth::keystore::available() caches its answer for the
-// life of the process, so if AGENTTY_USE_KEYSTORE was already set when an
+// life of the process, so if XIBE_USE_KEYSTORE was already set when an
 // earlier test asked, setting it to 0 here changes nothing and a store()
 // would land in the developer's REAL keyring. `real_keyring` reports that,
 // and the tests that write a key skip rather than touch it.
@@ -61,25 +61,25 @@ struct TmpHome {
     bool        had_home = false, had_ks = false, had_exa = false;
     TmpHome() {
         dir = fs::temp_directory_path()
-            / ("agentty_web_search_secret_test_" + std::to_string(::getpid()));
+            / ("xibe_web_search_secret_test_" + std::to_string(::getpid()));
         fs::remove_all(dir);
         fs::create_directories(dir / "home");
-        if (const char* h = ::getenv("AGENTTY_HOME")) { had_home = true; old_home = h; }
-        if (const char* k = ::getenv("AGENTTY_USE_KEYSTORE")) { had_ks = true; old_keystore = k; }
-        if (const char* e = ::getenv("AGENTTY_WEB_SEARCH_KEY_EXA_API")) { had_exa = true; old_exa = e; }
-        ::setenv("AGENTTY_HOME", (dir / "home").c_str(), 1);
-        ::setenv("AGENTTY_USE_KEYSTORE", "0", 1);
-        ::unsetenv("AGENTTY_WEB_SEARCH_KEY_EXA_API");
-        real_keyring = agentty::auth::keystore::available();
+        if (const char* h = ::getenv("XIBE_HOME")) { had_home = true; old_home = h; }
+        if (const char* k = ::getenv("XIBE_USE_KEYSTORE")) { had_ks = true; old_keystore = k; }
+        if (const char* e = ::getenv("XIBE_WEB_SEARCH_KEY_EXA_API")) { had_exa = true; old_exa = e; }
+        ::setenv("XIBE_HOME", (dir / "home").c_str(), 1);
+        ::setenv("XIBE_USE_KEYSTORE", "0", 1);
+        ::unsetenv("XIBE_WEB_SEARCH_KEY_EXA_API");
+        real_keyring = xibe::auth::keystore::available();
     }
     bool real_keyring = false;
     ~TmpHome() {
-        if (had_home) ::setenv("AGENTTY_HOME", old_home.c_str(), 1);
-        else          ::unsetenv("AGENTTY_HOME");
-        if (had_ks) ::setenv("AGENTTY_USE_KEYSTORE", old_keystore.c_str(), 1);
-        else        ::unsetenv("AGENTTY_USE_KEYSTORE");
-        if (had_exa) ::setenv("AGENTTY_WEB_SEARCH_KEY_EXA_API", old_exa.c_str(), 1);
-        else         ::unsetenv("AGENTTY_WEB_SEARCH_KEY_EXA_API");
+        if (had_home) ::setenv("XIBE_HOME", old_home.c_str(), 1);
+        else          ::unsetenv("XIBE_HOME");
+        if (had_ks) ::setenv("XIBE_USE_KEYSTORE", old_keystore.c_str(), 1);
+        else        ::unsetenv("XIBE_USE_KEYSTORE");
+        if (had_exa) ::setenv("XIBE_WEB_SEARCH_KEY_EXA_API", old_exa.c_str(), 1);
+        else         ::unsetenv("XIBE_WEB_SEARCH_KEY_EXA_API");
         std::error_code ec;
         fs::remove_all(dir, ec);
     }
@@ -273,7 +273,7 @@ TEST_CASE("web search secret: a key round-trips, sealed, and is never in plainte
     CHECK(!ss::has("exa-api"));
     CHECK(ss::origin("exa-api").empty());
 
-    REQUIRE(ss::store(::agentty::IoAccess::grant(), agtest::cap(), "exa-api", key));
+    REQUIRE(ss::store(::xibe::IoAccess::grant(), agtest::cap(), "exa-api", key));
     CHECK(ss::load("exa-api") == key);
     CHECK(ss::has("exa-api"));
     CHECK(ss::origin("exa-api") == "stored");
@@ -283,26 +283,26 @@ TEST_CASE("web search secret: a key round-trips, sealed, and is never in plainte
     // ...and another service does not see it.
     CHECK(!ss::has("serper-api"));
 
-    CHECK(ss::erase(::agentty::IoAccess::grant(), agtest::cap(), "exa-api"));
+    CHECK(ss::erase(::xibe::IoAccess::grant(), agtest::cap(), "exa-api"));
     CHECK(!ss::has("exa-api"));
 }
 
 TEST_CASE("web search secret: the environment beats the store and is named, not shown") {
     TmpHome home;
     if (home.real_keyring) { MESSAGE("skipped: OS keystore armed for this process"); return; }
-    REQUIRE(ss::store(::agentty::IoAccess::grant(), agtest::cap(), "exa-api", "stored-key-0123456789"));
-    ::setenv("AGENTTY_WEB_SEARCH_KEY_EXA_API", "env-key-9876543210", 1);
+    REQUIRE(ss::store(::xibe::IoAccess::grant(), agtest::cap(), "exa-api", "stored-key-0123456789"));
+    ::setenv("XIBE_WEB_SEARCH_KEY_EXA_API", "env-key-9876543210", 1);
     CHECK(ss::load("exa-api") == "env-key-9876543210");
-    CHECK(ss::origin("exa-api") == "env: AGENTTY_WEB_SEARCH_KEY_EXA_API");
-    CHECK(ss::env_name("brave-api") == "AGENTTY_WEB_SEARCH_KEY_BRAVE_API");
-    ::unsetenv("AGENTTY_WEB_SEARCH_KEY_EXA_API");
+    CHECK(ss::origin("exa-api") == "env: XIBE_WEB_SEARCH_KEY_EXA_API");
+    CHECK(ss::env_name("brave-api") == "XIBE_WEB_SEARCH_KEY_BRAVE_API");
+    ::unsetenv("XIBE_WEB_SEARCH_KEY_EXA_API");
     CHECK(ss::load("exa-api") == "stored-key-0123456789");
 }
 
 TEST_CASE("web search secret: an unreadable key file is never overwritten") {
     TmpHome home;
     if (home.real_keyring) { MESSAGE("skipped: OS keystore armed for this process"); return; }
-    REQUIRE(ss::store(::agentty::IoAccess::grant(), agtest::cap(), "exa-api", "exa-FIRST-0123456789"));
+    REQUIRE(ss::store(::xibe::IoAccess::grant(), agtest::cap(), "exa-api", "exa-FIRST-0123456789"));
     // Find the sealed file and damage it, as a disk error or a machine-id
     // change would: it exists but can no longer be opened.
     fs::path file;
@@ -313,7 +313,7 @@ TEST_CASE("web search secret: an unreadable key file is never overwritten") {
     { std::ofstream out(file, std::ios::binary | std::ios::trunc); out << "not a sealed envelope"; }
     // Storing another service's key must not replace the file (which would
     // lose exa-api's key for good if the damage is recoverable).
-    CHECK(!ss::store(::agentty::IoAccess::grant(), agtest::cap(), "serper-api", "serper-SECOND-0123456789"));
+    CHECK(!ss::store(::xibe::IoAccess::grant(), agtest::cap(), "serper-api", "serper-SECOND-0123456789"));
     CHECK(TmpHome::slurp(file) == "not a sealed envelope");
     CHECK(!ss::has("exa-api"));
 }
@@ -325,7 +325,7 @@ TEST_CASE("web search secret: implausible keys are refused before they are store
     CHECK(!ss::plausible("line\nbreak-0123456789"));
     CHECK(!ss::plausible(std::string(513, 'a')));
     CHECK(ss::plausible("tvly-0123456789abcdef"));
-    CHECK(!ss::store(::agentty::IoAccess::grant(), agtest::cap(), "exa-api", "two words here"));
+    CHECK(!ss::store(::xibe::IoAccess::grant(), agtest::cap(), "exa-api", "two words here"));
     CHECK(!ss::has("exa-api"));
 }
 
@@ -333,10 +333,10 @@ TEST_CASE("web search secret: the live plan source reads policy and key per call
     TmpHome home;
     // The policy slot is process-wide and other tests install into it, so
     // install a known one here and put back what was there afterwards.
-    const auto saved = agentty::tools::web_search_policy::current();
+    const auto saved = xibe::tools::web_search_policy::current();
     struct Restore {
         sc::Config c;
-        ~Restore() { agentty::tools::web_search_policy::install(c); }
+        ~Restore() { xibe::tools::web_search_policy::install(c); }
     } restore{saved};
 
     auto source = sp::make_plan_source();
@@ -344,17 +344,17 @@ TEST_CASE("web search secret: the live plan source reads policy and key per call
 
     sc::Config c;
     c.primary = "serper-api"; c.secondary = "tavily-free"; c.fallback = "none";
-    agentty::tools::web_search_policy::install(c);
-    ::setenv("AGENTTY_WEB_SEARCH_KEY_SERPER_API", "env-serper-0123456789", 1);
+    xibe::tools::web_search_policy::install(c);
+    ::setenv("XIBE_WEB_SEARCH_KEY_SERPER_API", "env-serper-0123456789", 1);
     auto p = source->plan();
     REQUIRE(p.slots.size() == 2);
     CHECK(p.slots[0].service == "serper-api");
     CHECK(p.slots[0].api_key == "env-serper-0123456789");
 
     // A change is seen by the NEXT call, with no new source.
-    ::unsetenv("AGENTTY_WEB_SEARCH_KEY_SERPER_API");
+    ::unsetenv("XIBE_WEB_SEARCH_KEY_SERPER_API");
     c.primary = "firecrawl-free";
-    agentty::tools::web_search_policy::install(c);
+    xibe::tools::web_search_policy::install(c);
     p = source->plan();
     REQUIRE(p.slots.size() == 2);
     CHECK(p.slots[0].service == "firecrawl-free");
@@ -415,14 +415,14 @@ TEST_CASE("web search form: a keyed service gets a Secret row that starts empty"
 TEST_CASE("web search form: a key from the environment locks its row") {
     sc::Config c; c.primary = "exa-api";
     const auto f = wtf::build_form(c, kNoEnv, [](std::string_view) {
-        return std::string{"env: AGENTTY_WEB_SEARCH_KEY_EXA_API"};
+        return std::string{"env: XIBE_WEB_SEARCH_KEY_EXA_API"};
     });
     const auto* row = f.find("web_search.key.exa-api");
     REQUIRE(row != nullptr);
     CHECK(row->locked);
     // The Providers panel's wording: not "saved", it lives in the shell.
     CHECK(std::get<form::field::Secret>(row->value).placeholder
-          == "\xe2\x97\x8f key from AGENTTY_WEB_SEARCH_KEY_EXA_API");
+          == "\xe2\x97\x8f key from XIBE_WEB_SEARCH_KEY_EXA_API");
     CHECK(row->origin.empty());
     CHECK(f.find("web_search.keyclear.exa-api") == nullptr);    // not ours to delete
 }
@@ -554,15 +554,15 @@ TEST_CASE("web search settings: dials and slots persist, and a key never does") 
     s.web_search.dials["exa-api.type"] = "fast";
     s.web_search.dials["brave-api.goggles"] =
         "https://raw.githubusercontent.com/brave/goggles-quickstart/main/goggles/tech_blogs.goggle";
-    REQUIRE(ss::store(::agentty::IoAccess::grant(), agtest::cap(), "exa-api", "exa-LEAKCHECK-0123456789"));
-    persistence::save_settings(::agentty::IoAccess::grant(), agtest::cap(), s);
+    REQUIRE(ss::store(::xibe::IoAccess::grant(), agtest::cap(), "exa-api", "exa-LEAKCHECK-0123456789"));
+    persistence::save_settings(::xibe::IoAccess::grant(), agtest::cap(), s);
 
     const auto text = TmpHome::slurp(home.dir / "home" / "settings.json");
     CHECK(text.find("\"exa-api\"") != std::string::npos);
     CHECK(text.find("LEAKCHECK") == std::string::npos);
     CHECK(home.all_files_text().find("LEAKCHECK") == std::string::npos);
 
-    const auto back = persistence::load_settings(::agentty::IoAccess::grant());
+    const auto back = persistence::load_settings(::xibe::IoAccess::grant());
     CHECK(back.web_search.primary == "exa-api");
     CHECK(back.web_search.secondary == "none");
     CHECK(back.web_search.fallback == "tavily-free");        // untouched default
@@ -579,7 +579,7 @@ TEST_CASE("web search settings: a hand-edited bad value cannot reach a slot") {
                R"("language":"klingon","dials":{"brave-free.freshness":"pw",)"
                R"("x":7,"":"y"}}})";
     }
-    const auto s = persistence::load_settings(::agentty::IoAccess::grant());
+    const auto s = persistence::load_settings(::xibe::IoAccess::grant());
     // An enum row only accepts a declared option.
     CHECK(s.web_search.primary == "brave-free");
     CHECK(s.web_search.language == "auto");

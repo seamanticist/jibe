@@ -1,4 +1,4 @@
-// agentty::provider::anthropic — wire body builder.
+// xibe::provider::anthropic — wire body builder.
 //
 // Extracted verbatim from transport.cpp (byte-identity guarded by
 // wire_golden_test). This is the request-body serializer: the streaming
@@ -9,13 +9,13 @@
 // Kept as its own TU so the largest chunk of transport.cpp's hot path lives
 // in a focused module, matching the ChatGPT provider's split.
 
-#include "agentty/provider/anthropic/transport.hpp"
+#include "xibe/provider/anthropic/transport.hpp"
 
-#include "agentty/provider/wire.hpp"            // wire::scrub_utf8 / cap_tool_result_aged
-#include "agentty/provider/msg_shared.hpp"      // wire::is_assistant_with_results
-#include "agentty/provider/wire_supersede.hpp"  // wire::superseded_read_ids / kSupersededReadPointer
-#include "agentty/runtime/composer_attachment.hpp"  // attachment::expand
-#include "agentty/util/base64.hpp"
+#include "xibe/provider/wire.hpp"            // wire::scrub_utf8 / cap_tool_result_aged
+#include "xibe/provider/msg_shared.hpp"      // wire::is_assistant_with_results
+#include "xibe/provider/wire_supersede.hpp"  // wire::superseded_read_ids / kSupersededReadPointer
+#include "xibe/runtime/composer_attachment.hpp"  // attachment::expand
+#include "xibe/util/base64.hpp"
 
 #include <array>
 #include <cstdint>
@@ -28,7 +28,7 @@
 
 #include <nlohmann/json.hpp>
 
-namespace agentty::provider::anthropic {
+namespace xibe::provider::anthropic {
 
 using nlohmann::json;
 using wire::scrub_utf8;
@@ -671,4 +671,4 @@ json build_messages(const Thread& t) {
     return json::parse(messages_json_string(t, /*include_thinking=*/false));
 }
 
-} // namespace agentty::provider::anthropic
+} // namespace xibe::provider::anthropic

@@ -24,11 +24,11 @@
 
 #include "agtest.hpp"
 
-#include "agentty/domain/bundled_catalog.hpp"
-#include "agentty/domain/catalog.hpp"
-#include "agentty/provider/registry.hpp"
+#include "xibe/domain/bundled_catalog.hpp"
+#include "xibe/domain/catalog.hpp"
+#include "xibe/provider/registry.hpp"
 
-using namespace agentty;
+using namespace xibe;
 
 namespace {
 
@@ -112,7 +112,7 @@ TEST_CASE("capability gates are internally consistent for every bundled model") 
 TEST_CASE("an unrecognised model claims no capabilities") {
     // THE robustness property for "works with every provider": a model we have
     // never seen must degrade to a safe floor, never over-promise a parameter
-    // the endpoint will reject. Providers add models constantly; agentty finds
+    // the endpoint will reject. Providers add models constantly; xibe finds
     // out when a user selects one.
     for (const char* id : {"glm-4.6", "minimax-m2", "qwen3-coder-480b",
                            "llama-4-maverick", "command-r-plus",

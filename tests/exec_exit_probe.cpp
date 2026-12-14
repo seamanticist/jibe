@@ -5,9 +5,9 @@
 //     cmake --build build --target exec_exit_probe && ./build/exec_exit_probe
 
 #include <maya/core/target.hpp>
-#include "agentty/tool/util/sandbox.hpp"
-#include "agentty/tool/util/fs_helpers.hpp"
-#include "agentty/domain/sandbox_config.hpp"
+#include "xibe/tool/util/sandbox.hpp"
+#include "xibe/tool/util/fs_helpers.hpp"
+#include "xibe/domain/sandbox_config.hpp"
 
 #include <chrono>
 #include <cstdio>
@@ -17,13 +17,13 @@
 #include <string>
 #include <vector>
 
-namespace sb = agentty::tools::util::sandbox;
+namespace sb = xibe::tools::util::sandbox;
 
 // argv: [workspace] [on|off] [syscall_mode]
 int main(int argc, char** argv) {
     const std::string ws = argc > 1 ? argv[1] : std::filesystem::current_path().string();
-    agentty::tools::util::set_workspace_root(::agentty::IoAccess::grant(), ws);
-    agentty::sandbox_cfg::Config cfg;
+    xibe::tools::util::set_workspace_root(::xibe::IoAccess::grant(), ws);
+    xibe::sandbox_cfg::Config cfg;
     cfg.configured = true;
     if (argc > 3)
         cfg.syscall_mode = static_cast<decltype(cfg.syscall_mode)>(std::atoi(argv[3]));

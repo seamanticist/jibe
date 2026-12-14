@@ -5,9 +5,9 @@
 // (that is unit.hpp) — which is what lets a new statistic be a fold line
 // plus a row here, with the view untouched.
 
-#include "agentty/domain/stats/tabs.hpp"
+#include "xibe/domain/stats/tabs.hpp"
 
-namespace agentty::stats {
+namespace xibe::stats {
 namespace {
 
 // Hue slots. An int on Metric::Part rather than a maya::Color, because
@@ -723,4 +723,4 @@ const std::array<Section, 1> retrieval{{
 }};
 
 }  // namespace sections
-}  // namespace agentty::stats
+}  // namespace xibe::stats

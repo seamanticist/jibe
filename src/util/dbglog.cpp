@@ -1,8 +1,8 @@
-#include "agentty/util/dbglog.hpp"
+#include "xibe/util/dbglog.hpp"
 
-#include "agentty/util/logx.hpp"
+#include "xibe/util/logx.hpp"
 
-namespace agentty::util {
+namespace xibe::util {
 
 // dbglog is a COMPAT SHIM over logx (the structured log).
 //
@@ -85,4 +85,4 @@ void dbglog(std::string_view where, std::string_view msg) noexcept {
     logx::emit(channel_for(where), logx::Level::Error, where, msg);
 }
 
-} // namespace agentty::util
+} // namespace xibe::util

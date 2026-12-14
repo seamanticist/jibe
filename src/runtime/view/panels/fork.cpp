@@ -5,25 +5,25 @@
 // so the only choice is RAG behaviour. Enter forks with the highlighted
 // row. Own TU, matching rag_settings_view.
 
-#include "agentty/runtime/view/panels.hpp"
+#include "xibe/runtime/view/panels.hpp"
 #include "panels_common.hpp"   // kPanel* widths, panel_viewport_h
 
-#include "agentty/runtime/view/helpers.hpp"
-#include "agentty/runtime/view/hints.hpp"   // key_hints
-#include "agentty/runtime/view/palette.hpp"
-#include "agentty/runtime/panel/fork.hpp"
+#include "xibe/runtime/view/helpers.hpp"
+#include "xibe/runtime/view/hints.hpp"   // key_hints
+#include "xibe/runtime/view/palette.hpp"
+#include "xibe/runtime/panel/fork.hpp"
 
-#include <maya/widget/agentty/panel.hpp>
+#include <maya/widget/xibe/panel.hpp>
 
 #include <string>
-#include "agentty/runtime/view/look.hpp"
-#include <maya/widget/agentty/rows.hpp>
+#include "xibe/runtime/view/look.hpp"
+#include <maya/widget/xibe/rows.hpp>
 
-namespace pn = agentty::ui::panel;
+namespace pn = xibe::ui::panel;
 
-namespace agentty::ui {
+namespace xibe::ui {
 
-namespace fp = agentty::fork_panel;
+namespace fp = xibe::fork_panel;
 
 namespace {
 
@@ -89,4 +89,4 @@ Element fork_panel(const Model& m) {
     return Panel{std::move(cfg)}.build();
 }
 
-} // namespace agentty::ui
+} // namespace xibe::ui

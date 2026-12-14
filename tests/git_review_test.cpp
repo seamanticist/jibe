@@ -16,15 +16,15 @@
 
 #include <nlohmann/json.hpp>
 
-#include "agentty/runtime/app/cmd_factory.hpp"
-#include "agentty/runtime/app/update.hpp"
-#include "agentty/runtime/model.hpp"
-#include "agentty/runtime/msg.hpp"
-#include "agentty/runtime/panel/nav.hpp"
-#include "agentty/runtime/panel/top.hpp"
-#include "agentty/tool/util/handoff_gate.hpp"
+#include "xibe/runtime/app/cmd_factory.hpp"
+#include "xibe/runtime/app/update.hpp"
+#include "xibe/runtime/model.hpp"
+#include "xibe/runtime/msg.hpp"
+#include "xibe/runtime/panel/nav.hpp"
+#include "xibe/runtime/panel/top.hpp"
+#include "xibe/tool/util/handoff_gate.hpp"
 
-namespace A = agentty;
+namespace A = xibe;
 namespace fs = std::filesystem;
 using nlohmann::json;
 
@@ -67,7 +67,7 @@ const A::ToolUse& call(const A::Model& m, const char* id) {
 }
 
 A::Model send(A::Model m, A::Msg msg) {
-    auto [next, cmd] = agentty::app::update(std::move(m), std::move(msg));
+    auto [next, cmd] = xibe::app::update(std::move(m), std::move(msg));
     (void)cmd;
     return std::move(next);
 }
@@ -90,7 +90,7 @@ TEST_CASE("git review: a result with created git-dir files is held and owns the 
     CHECK(m.d.pending_git_review->command == "echo ../../evil > .git/commondir");
 
     // A kick while the card is up starts nothing.
-    (void)agentty::app::cmd::kick_pending_tools(m);
+    (void)xibe::app::cmd::kick_pending_tools(m);
     CHECK(call(m, "r1").is_pending());
 }
 
@@ -119,7 +119,7 @@ TEST_CASE("git review: undo (also Esc) reports, tells the model, and releases") 
     CHECK_FALSE(m.d.pending_git_review);               // the card closes at once
     REQUIRE(m.d.git_undo_held.size() == 1);            // the result is still held
     CHECK(m.s.is_awaiting_permission());
-    (void)agentty::app::cmd::kick_pending_tools(m);
+    (void)xibe::app::cmd::kick_pending_tools(m);
     CHECK(call(m, "r1").is_pending());                 // nothing starts meanwhile
     m = send(std::move(m), A::Msg{A::GitReviewUndo{}});   // a second press is inert
     CHECK(m.d.git_undo_held.size() == 1);
@@ -152,7 +152,7 @@ TEST_CASE("git review: cancelling the turn drops the card and the hold") {
 TEST_CASE("git review: quitting with the card up undoes, before the quit") {
     auto m = with_result(running_shell(), {"/r/.git/commondir"});
     REQUIRE(m.d.pending_git_review);
-    auto [next, cmd] = agentty::app::update(std::move(m), A::Msg{A::Quit{}});
+    auto [next, cmd] = xibe::app::update(std::move(m), A::Msg{A::Quit{}});
     CHECK_FALSE(next.d.pending_git_review);
     bool undo_first = false, seen_undo = false;
     agtest::fx::for_each(cmd, [&](const auto& e) {
@@ -169,7 +169,7 @@ TEST_CASE("git review: quitting with the card up undoes, before the quit") {
 
 TEST_CASE("git review: the Undo worker deletes only regular files inside a git dir") {
     const fs::path root = fs::temp_directory_path()
-        / ("agentty_git_review_" + std::to_string(static_cast<long long>(::getpid())));
+        / ("xibe_git_review_" + std::to_string(static_cast<long long>(::getpid())));
     std::error_code ec;
     fs::remove_all(root, ec);
     fs::create_directories(root / ".git" / "hooks", ec);
@@ -193,7 +193,7 @@ TEST_CASE("git review: the Undo worker deletes only regular files inside a git d
     };
     std::optional<A::GitReviewUndone> got;
     for (auto& msg : agtest::fx::run_tasks(
-             agentty::app::cmd::undo_git_review(A::ToolCallId{"s1"}, paths)))
+             xibe::app::cmd::undo_git_review(A::ToolCallId{"s1"}, paths)))
         if (auto* t = std::get_if<A::msg::ToolMsg>(&msg))
             if (auto* u = std::get_if<A::GitReviewUndone>(t)) got = std::move(*u);
     REQUIRE(got);

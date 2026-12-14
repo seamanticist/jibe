@@ -1,6 +1,6 @@
 # The Responses dialect, and what GitHub's own client does
 
-Everything needed to make agentty's Copilot path as robust as the real
+Everything needed to make xibe's Copilot path as robust as the real
 client. Written after four bugs on this one transport, and after pulling
 the official CLI apart to check the answers.
 
@@ -88,7 +88,7 @@ Today it falls through to `responses.unhandled_event` and the arguments are
 dropped — silently, in exactly the way this document is about.
 
 Worse: that path logs through `util::dbglog`, **not** `AGT_LOG(Wire, …)`, so
-it does not appear under `AGENTTY_LOG=wire=debug`. A dropped carrier is
+it does not appear under `XIBE_LOG=wire=debug`. A dropped carrier is
 invisible on the one channel someone debugging this would be reading. See
 §8.
 
@@ -431,11 +431,11 @@ build. Measure first, then decide.
 ## 9. Debugging this dialect
 
 ```
-AGENTTY_LOG=wire=debug agentty
+XIBE_LOG=wire=debug xibe
 ```
 
-Log lands at `~/.agentty/logs/agentty.log`. Add
-`AGENTTY_LOG_FILE=/tmp/x.log` to redirect. Use `wire=trace` for raw SSE
+Log lands at `~/.xibe/logs/xibe.log`. Add
+`XIBE_LOG_FILE=/tmp/x.log` to redirect. Use `wire=trace` for raw SSE
 frames and full request bodies.
 
 **Scope it to `wire`.** A bare `debug` or `trace` sets the default for every
@@ -460,7 +460,7 @@ Look for `tool_args_routed` between the open and the close:
 | `routed` present, `args=0` at close | we got bytes and lost them | the codec |
 | **no** `routed` line | no carrier delivered | `responses.request tools=N`, then `wire=trace` for the body |
 | `tool_args_unroutable` | addressing failed | §4 — compare the ids |
-| `unhandled_event` | a carrier we don't know | §8.1 — **not on the `wire` channel yet**, use `AGENTTY_LOG=debug` |
+| `unhandled_event` | a carrier we don't know | §8.1 — **not on the `wire` channel yet**, use `XIBE_LOG=debug` |
 
 `item_id` and `call_id` are both on every line because they differ on
 Copilot, and a mismatch between them is where arguments go missing.
@@ -503,7 +503,7 @@ Each one cost at least one shipped bug.
 |---|---|
 | `src/provider/responses/codec.cpp` | the dialect: `addressed_item`, `feed_tool_args`, carriers |
 | `src/provider/openai/transport.cpp` | Chat Completions, same class of bug |
-| `include/agentty/provider/wire/tool_calls.hpp` | `ToolCallTracker` — attribution that cannot guess |
+| `include/xibe/provider/wire/tool_calls.hpp` | `ToolCallTracker` — attribution that cannot guess |
 | `tests/copilot_item_id_test.cpp` | §4, real frame shapes |
 | `tests/reasoning_ssot_test.cpp` | §6.1, the biconditional |
 | `tests/empty_tool_args_test.cpp` | §6.2, every construction site |

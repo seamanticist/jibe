@@ -1,14 +1,14 @@
-#include "agentty/runtime/app/deps.hpp"
-#include "agentty/tool/subagent.hpp"
-#include "agentty/provider/credentials.hpp"
-#include "agentty/provider/selection.hpp"
-#include "agentty/provider/registry.hpp"
+#include "xibe/runtime/app/deps.hpp"
+#include "xibe/tool/subagent.hpp"
+#include "xibe/provider/credentials.hpp"
+#include "xibe/provider/selection.hpp"
+#include "xibe/provider/registry.hpp"
 
 #include <maya/runtime.hpp>
 #include <stdexcept>
 #include <variant>
 
-namespace agentty::app {
+namespace xibe::app {
 
 namespace {
 Deps* g_deps = nullptr;
@@ -26,7 +26,7 @@ maya::snapshot<auth::AuthHeader>& g_auth() {
 auth::AuthHeader live_auth() { return g_auth().get(); }
 
 const Deps& deps(Io) {
-    if (!g_deps) throw std::logic_error("agentty::app::deps() called before install_deps()");
+    if (!g_deps) throw std::logic_error("xibe::app::deps() called before install_deps()");
     return *g_deps;
 }
 
@@ -72,4 +72,4 @@ void update_auth(Io io, auth::AuthHeader auth) {
     tools::subagent::set_auth(io, std::move(auth));
 }
 
-} // namespace agentty::app
+} // namespace xibe::app

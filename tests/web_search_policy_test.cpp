@@ -1,4 +1,4 @@
-// web_search policy (Settings → Web Search): the request rewrite agentty
+// web_search policy (Settings → Web Search): the request rewrite xibe
 // applies at the dispatch seam, and the registry rows that persist it.
 //
 // The rewrite is the whole of what the setting DOES at call time, so it is
@@ -10,8 +10,8 @@
 
 #include "agtest.hpp"
 
-#include "agentty/domain/web_search_config.hpp"
-#include "agentty/runtime/settings_registry.hpp"
+#include "xibe/domain/web_search_config.hpp"
+#include "xibe/runtime/settings_registry.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -21,8 +21,8 @@
 #include <string_view>
 #include <vector>
 
-namespace sc  = agentty::web_search_cfg;
-namespace reg = agentty::settings::registry;
+namespace sc  = xibe::web_search_cfg;
+namespace reg = xibe::settings::registry;
 using nlohmann::json;
 
 TEST_CASE("web search policy: exclusions normalise what a user pastes") {
@@ -215,19 +215,19 @@ TEST_CASE("web search policy: the row a user sees first is the master switch") {
     CHECK(first->options == std::string_view{"auto|on|off"});
 }
 
-TEST_CASE("web search policy: AGENTTY_WEB_SEARCH accepts boolean spellings") {
+TEST_CASE("web search policy: XIBE_WEB_SEARCH accepts boolean spellings") {
     const auto with = [](const char* v) {
 #ifdef _WIN32
-        _putenv_s("AGENTTY_WEB_SEARCH", v);
+        _putenv_s("XIBE_WEB_SEARCH", v);
 #else
-        ::setenv("AGENTTY_WEB_SEARCH", v, 1);
+        ::setenv("XIBE_WEB_SEARCH", v, 1);
 #endif
         sc::Config c;
-        reg::apply_env(::agentty::IoAccess::grant(), c);
+        reg::apply_env(::xibe::IoAccess::grant(), c);
 #ifdef _WIN32
-        _putenv_s("AGENTTY_WEB_SEARCH", "");
+        _putenv_s("XIBE_WEB_SEARCH", "");
 #else
-        ::unsetenv("AGENTTY_WEB_SEARCH");
+        ::unsetenv("XIBE_WEB_SEARCH");
 #endif
         return sc::mode(c);
     };

@@ -6,7 +6,7 @@
 // shows the message.
 
 #include <maya/core/target.hpp>
-#include "agentty/runtime/app/cmd_factory.hpp"
+#include "xibe/runtime/app/cmd_factory.hpp"
 
 #include <string>
 
@@ -18,9 +18,9 @@
 
 #include <maya/terminal/tmux.hpp>
 
-#include "agentty/io/clipboard.hpp"
+#include "xibe/io/clipboard.hpp"
 
-namespace agentty::app::cmd {
+namespace xibe::app::cmd {
 
 namespace {
 
@@ -78,7 +78,7 @@ std::string diagnose(bool in_ssh) {
     if (in_mosh) {
         msg = "clipboard: mosh drops terminal clipboard replies and can't "
               "forward the paste agent \xe2\x80\x94 use plain ssh (with "
-              "`agentty paste setup` on your laptop) to paste images";
+              "`xibe paste setup` on your laptop) to paste images";
     } else if (in_tmux) {
         // Name the ACTUAL blocker instead of guessing. Order
         // matters: these are checked in the order tmux applies
@@ -103,7 +103,7 @@ std::string diagnose(bool in_ssh) {
                        maya::tmux::Feature::Clipboard)) {
             msg = "clipboard: tmux reports your outer terminal has no "
                   "clipboard support \xe2\x80\x94 add `set -ga terminal-features "
-                  "\",*:clipboard\"` if it does, or run `agentty paste setup` on your laptop";
+                  "\",*:clipboard\"` if it does, or run `xibe paste setup` on your laptop";
         } else {
             msg = "clipboard: no reply through tmux \xe2\x80\x94 passthrough and "
                   "clipboard are on, so the outer terminal refused the "
@@ -112,11 +112,11 @@ std::string diagnose(bool in_ssh) {
         }
     } else if (in_ssh) {
         msg = "clipboard: can't reach your laptop's clipboard \xe2\x80\x94 run "
-              "`agentty paste setup` on the laptop once and reconnect "
-              "(`agentty paste doctor` here shows why)";
+              "`xibe paste setup` on the laptop once and reconnect "
+              "(`xibe paste doctor` here shows why)";
     } else {
         msg = "clipboard: nothing to paste here and the terminal didn't "
-              "answer \xe2\x80\x94 `agentty paste doctor` shows why";
+              "answer \xe2\x80\x94 `xibe paste doctor` shows why";
     }
     return msg;
 }
@@ -145,8 +145,8 @@ namespace {
 void clipboard_step(maya::Sink<Msg> out, bool resume, ClipboardWalk walk, std::string why, bool refused) {
     ClipboardRead r;
     try {
-        auto c  = resume ? ::agentty::resume_clipboard(std::move(walk), std::move(why), refused)
-                         : ::agentty::read_clipboard();
+        auto c  = resume ? ::xibe::resume_clipboard(std::move(walk), std::move(why), refused)
+                         : ::xibe::read_clipboard();
         settle_clipboard_items(c.items);
         r.items = std::move(c.items);
         r.miss  = c.miss;
@@ -186,4 +186,4 @@ Cmd settle_clipboard(std::vector<ClipboardItem> items) {
         std::move(items));
 }
 
-} // namespace agentty::app::cmd
+} // namespace xibe::app::cmd

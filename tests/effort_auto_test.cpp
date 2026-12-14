@@ -29,16 +29,16 @@
 //   5. Trivial is still hard-off regardless of base, so the raised anchor
 //      costs nothing on cheap turns.
 
-#include "agentty/domain/smart_mode.hpp"
+#include "xibe/domain/smart_mode.hpp"
 
 #include "agtest.hpp"
 
 #include <string>
 
-using namespace agentty;
-namespace sm = agentty::smart;
+using namespace xibe;
+namespace sm = xibe::smart;
 using E = Effort;
-using Cx = agentty::smart::Complexity;
+using Cx = xibe::smart::Complexity;
 
 namespace {
 

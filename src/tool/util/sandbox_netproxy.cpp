@@ -1,9 +1,9 @@
 // The sandbox's filtered outbound network. See the header for why.
 #include <maya/core/target.hpp>
-#include "agentty/tool/util/sandbox_netproxy.hpp"
+#include "xibe/tool/util/sandbox_netproxy.hpp"
 
-#include "agentty/util/background.hpp"
-#include "agentty/util/logx.hpp"
+#include "xibe/util/background.hpp"
+#include "xibe/util/logx.hpp"
 
 #if MAYA_OS_LINUX || MAYA_OS_APPLE
 #include <arpa/inet.h>
@@ -20,7 +20,7 @@
 #include <cstring>
 #include <vector>
 
-namespace agentty::tools::util::sandbox::netproxy {
+namespace xibe::tools::util::sandbox::netproxy {
 
 namespace {
 
@@ -205,14 +205,14 @@ bool host_allowed(std::string_view host, const std::vector<std::string>& allow) 
     return false;
 }
 
-}  // namespace agentty::tools::util::sandbox::netproxy
+}  // namespace xibe::tools::util::sandbox::netproxy
 
 // ── the parsers ─────────────────────────────────────────────────────────
 //
 // Outside the platform #if: these touch no descriptors and no platform
 // headers, so they build (and are fuzzed) everywhere. Every length is checked
 // against the buffer before it is used -- the guest chooses these bytes.
-namespace agentty::tools::util::sandbox::netproxy {
+namespace xibe::tools::util::sandbox::netproxy {
 
 namespace parse_detail {
 
@@ -400,30 +400,30 @@ HttpRequest parse_http_request(std::string_view head) {
     return h;
 }
 
-}  // namespace agentty::tools::util::sandbox::netproxy
+}  // namespace xibe::tools::util::sandbox::netproxy
 
-#if !(MAYA_OS_LINUX || MAYA_OS_APPLE) || defined(AGENTTY_NETPROXY_PARSERS_ONLY)
+#if !(MAYA_OS_LINUX || MAYA_OS_APPLE) || defined(XIBE_NETPROXY_PARSERS_ONLY)
 
-// The parsers above are the whole file when AGENTTY_NETPROXY_PARSERS_ONLY is
+// The parsers above are the whole file when XIBE_NETPROXY_PARSERS_ONLY is
 // set (the fuzz harness) or when this is not Linux. A Proxy still has to
 // LINK, so it exists and refuses to start.
-namespace agentty::tools::util::sandbox::netproxy {
+namespace xibe::tools::util::sandbox::netproxy {
 Proxy::~Proxy() = default;
 bool Proxy::start(int, std::vector<std::string>) { return false; }
 void Proxy::stop(const maya::unlocked&) noexcept {}
 bool Proxy::running() const noexcept { return false; }
 std::uint64_t Proxy::refused() const noexcept { return 0; }
 std::uint64_t Proxy::served() const noexcept { return 0; }
-}  // namespace agentty::tools::util::sandbox::netproxy
+}  // namespace xibe::tools::util::sandbox::netproxy
 
 #else
 
-namespace agentty::tools::util::sandbox::netproxy {
+namespace xibe::tools::util::sandbox::netproxy {
 
 namespace {
 
 // darwin has neither accept4 nor SOCK_CLOEXEC, and its sockets raise SIGPIPE
-// on a write to a closed peer instead of honouring MSG_NOSIGNAL. agentty
+// on a write to a closed peer instead of honouring MSG_NOSIGNAL. xibe
 // ignores SIGPIPE process-wide, but a library must not lean on that, so each
 // socket opts out itself (SO_NOSIGPIPE). The flags are applied right after
 // creation; the fork-without-exec window that leaves is closed by claybin's
@@ -678,7 +678,7 @@ void conn_step(Conn& c, std::atomic<std::uint64_t>& refused_count,
             } else {
                 reply = refused
                     ? "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n"
-                      "X-Agentty-Sandbox: host or address refused by the sandbox proxy\r\n\r\n"
+                      "X-Xibe-Sandbox: host or address refused by the sandbox proxy\r\n\r\n"
                     : "HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n";
             }
             bool open = true;
@@ -712,7 +712,7 @@ struct Proxy::Impl {
     explicit Impl(std::vector<std::string> hosts)
         : st(::maya::co_owned<ProxyState>::make(std::move(hosts))) {}
     ::maya::co_owned<ProxyState> st;
-    ::agentty::util::WorkerGroup group{"sandbox.netproxy"};
+    ::xibe::util::WorkerGroup group{"sandbox.netproxy"};
 };
 
 Proxy::~Proxy() {
@@ -928,6 +928,6 @@ std::uint64_t Proxy::served() const noexcept {
     return impl_ ? impl_->st->served.load(std::memory_order_relaxed) : 0;
 }
 
-}  // namespace agentty::tools::util::sandbox::netproxy
+}  // namespace xibe::tools::util::sandbox::netproxy
 
-#endif  // (MAYA_OS_LINUX || MAYA_OS_APPLE) && !AGENTTY_NETPROXY_PARSERS_ONLY
+#endif  // (MAYA_OS_LINUX || MAYA_OS_APPLE) && !XIBE_NETPROXY_PARSERS_ONLY

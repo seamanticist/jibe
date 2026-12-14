@@ -5,10 +5,10 @@
 
 #include "panels_prologue.hpp"
 #include <maya/core/anim_clock.hpp>   // anim_now: the frame clock
-#include "agentty/runtime/view/look.hpp"
-#include <maya/widget/agentty/rows.hpp>
+#include "xibe/runtime/view/look.hpp"
+#include <maya/widget/xibe/rows.hpp>
 
-namespace agentty::ui {
+namespace xibe::ui {
 
 
 // Rewind checkpoint picker. One row per checkpointed user turn (oldest at
@@ -96,4 +96,4 @@ Element checkpoints_panel(const Model& m) {
 }
 
 
-} // namespace agentty::ui
+} // namespace xibe::ui

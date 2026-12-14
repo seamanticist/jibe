@@ -1,6 +1,6 @@
 ---
 title: Code of Conduct
-description: The Contributor Covenant Code of Conduct for the agentty community.
+description: The Contributor Covenant Code of Conduct for the xibe community.
 slug: code-of-conduct
 ---
 

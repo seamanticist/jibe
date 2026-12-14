@@ -19,10 +19,10 @@
 
 #include "agtest.hpp"
 
-#include "agentty/runtime/app/update.hpp"
-#include "agentty/runtime/app/deps.hpp"
-#include "agentty/runtime/model.hpp"
-#include "agentty/runtime/panel/slot.hpp"
+#include "xibe/runtime/app/update.hpp"
+#include "xibe/runtime/app/deps.hpp"
+#include "xibe/runtime/model.hpp"
+#include "xibe/runtime/panel/slot.hpp"
 
 #include <print>
 #include <optional>
@@ -31,15 +31,15 @@
 
 namespace {
 
-namespace pn = agentty::ui::panel;
-using agentty::Model;
-using agentty::Msg;
+namespace pn = xibe::ui::panel;
+using xibe::Model;
+using xibe::Msg;
 
-agentty::store::Settings g_settings;
+xibe::store::Settings g_settings;
 
 // The reducers reach for injected IO; a nav test wants none of it to happen.
 void install_stub_deps() {
-    using namespace agentty;
+    using namespace xibe;
     app::install_deps(app::Deps{
         .stream         = [](const maya::unlocked&, auto, auto) {},
         .save_thread    = [](const auto&) {},
@@ -55,7 +55,7 @@ void install_stub_deps() {
 }
 
 [[nodiscard]] Model step(Model m, Msg msg) {
-    return std::move(agentty::app::update(std::move(m), std::move(msg)).first);
+    return std::move(xibe::app::update(std::move(m), std::move(msg)).first);
 }
 
 }  // namespace
@@ -65,21 +65,21 @@ TEST_CASE("panel nav: Esc returns to the panel you came from") {
     // The reported bug, end to end: open the palette, open providers from
     // it, press Esc. You should be back in the palette, not in the thread.
     Model m;
-    m = step(std::move(m), Msg{agentty::OpenPalette{}});
+    m = step(std::move(m), Msg{xibe::OpenPalette{}});
     REQUIRE(m.ui.panel.is<pn::Palette>());
     CHECK(m.ui.panel.depth() == 1);
 
-    m = step(std::move(m), Msg{agentty::OpenProviders{}});
+    m = step(std::move(m), Msg{xibe::OpenProviders{}});
     REQUIRE(m.ui.panel.is<pn::Providers>());
     // Two panels deep: the palette is stashed underneath.
     CHECK(m.ui.panel.depth() == 2);
 
-    m = step(std::move(m), Msg{agentty::CloseProviders{}});
+    m = step(std::move(m), Msg{xibe::CloseProviders{}});
     CHECK(m.ui.panel.is<pn::Palette>());   // ← the bug: used to be None
     CHECK(m.ui.panel.depth() == 1);
 
     // A second Esc leaves, because the palette was opened over the thread.
-    m = step(std::move(m), Msg{agentty::ClosePalette{}});
+    m = step(std::move(m), Msg{xibe::ClosePalette{}});
     CHECK(!m.ui.panel.any_open());
     CHECK(m.ui.panel.depth() == 0);
 }
@@ -90,11 +90,11 @@ TEST_CASE("panel nav: a panel opened directly still closes on Esc") {
     // so Esc closes rather than trying to restore a parent that never
     // existed. A stack that could only unwind would trap you in the panel.
     Model m;
-    m = step(std::move(m), Msg{agentty::OpenProviders{}});
+    m = step(std::move(m), Msg{xibe::OpenProviders{}});
     REQUIRE(m.ui.panel.is<pn::Providers>());
     CHECK(m.ui.panel.depth() == 1);
 
-    m = step(std::move(m), Msg{agentty::CloseProviders{}});
+    m = step(std::move(m), Msg{xibe::CloseProviders{}});
     CHECK(!m.ui.panel.any_open());
 }
 
@@ -234,20 +234,20 @@ TEST_CASE("panel nav: the three moves are distinguishable") {
 
 TEST_CASE("panel nav: step wraps on single rows, clamps on jumps") {
     // Single steps WRAP: down from the last row lands on the first.
-    CHECK(agentty::ui::step(4, +1, 5) == 0);
-    CHECK(agentty::ui::step(0, -1, 5) == 4);
+    CHECK(xibe::ui::step(4, +1, 5) == 0);
+    CHECK(xibe::ui::step(0, -1, 5) == 4);
     // Page-sized steps CLAMP -- jumping past the bottom back to the top
     // loses your place.
-    CHECK(agentty::ui::step(0, +10, 5) == 4);
-    CHECK(agentty::ui::step(4, -10, 5) == 0);
+    CHECK(xibe::ui::step(0, +10, 5) == 4);
+    CHECK(xibe::ui::step(4, -10, 5) == 0);
     // The Home/End fallback for overlays with no `jump` factory. If step
     // ever wrapped these, End would land on row 0 and Home on the last row
     // -- exactly backwards, and silent.
-    CHECK(agentty::ui::step(2, +1000000, 5) == 4);
-    CHECK(agentty::ui::step(2, -1000000, 5) == 0);
+    CHECK(xibe::ui::step(2, +1000000, 5) == 4);
+    CHECK(xibe::ui::step(2, -1000000, 5) == 0);
     // Degenerate lists must not index out of range.
-    CHECK(agentty::ui::step(0, +1, 0) == 0);
-    CHECK(agentty::ui::step(0, +1000000, 1) == 0);
+    CHECK(xibe::ui::step(0, +1, 0) == 0);
+    CHECK(xibe::ui::step(0, +1000000, 1) == 0);
 }
 
 TEST_CASE("panel nav: Home/End reach the ends in a jump-less picker") {
@@ -256,9 +256,9 @@ TEST_CASE("panel nav: Home/End reach the ends in a jump-less picker") {
     // its Home/End arrive as a huge Move. End-to-end through the reducer,
     // because the clamp lives in step() and the binding lives in nav.hpp.
     Model m;
-    std::vector<agentty::checkpoints::Entry> entries;
+    std::vector<xibe::checkpoints::Entry> entries;
     for (int i = 0; i < 7; ++i) {
-        agentty::checkpoints::Entry e;
+        xibe::checkpoints::Entry e;
         e.turn    = i + 1;
         e.preview = "turn " + std::to_string(i + 1);
         entries.push_back(std::move(e));
@@ -266,14 +266,14 @@ TEST_CASE("panel nav: Home/End reach the ends in a jump-less picker") {
     m.ui.panel.descend(pn::Checkpoints{{std::move(entries), 3}});
     REQUIRE(m.ui.panel.get<pn::Checkpoints>()->index == 3);
 
-    m = step(std::move(m), Msg{agentty::CheckpointsMove{+1000000}});
+    m = step(std::move(m), Msg{xibe::CheckpointsMove{+1000000}});
     CHECK(m.ui.panel.get<pn::Checkpoints>()->index == 6);   // End
 
-    m = step(std::move(m), Msg{agentty::CheckpointsMove{-1000000}});
+    m = step(std::move(m), Msg{xibe::CheckpointsMove{-1000000}});
     CHECK(m.ui.panel.get<pn::Checkpoints>()->index == 0);   // Home
 
     // And a single step from row 0 still WRAPS to the last row.
-    m = step(std::move(m), Msg{agentty::CheckpointsMove{-1}});
+    m = step(std::move(m), Msg{xibe::CheckpointsMove{-1}});
     CHECK(m.ui.panel.get<pn::Checkpoints>()->index == 6);
 }
 

@@ -14,18 +14,18 @@
 //
 // Run: build the `custom_host_key_prompt_test` target, execute. Exit 0 = pass.
 
-#include "agentty/domain/catalog.hpp"
-#include "agentty/runtime/app/update/internal.hpp"
-#include "agentty/runtime/app/update.hpp"
-#include "agentty/runtime/app/deps.hpp"
-#include "agentty/runtime/panel/slot.hpp"
-#include "agentty/runtime/login.hpp"
-#include "agentty/runtime/model.hpp"
-#include "agentty/runtime/msg.hpp"
-#include "agentty/store/store.hpp"
-#include "agentty/provider/selection.hpp"
-#include "agentty/provider/auth_state.hpp"
-#include "agentty/provider/registry.hpp"
+#include "xibe/domain/catalog.hpp"
+#include "xibe/runtime/app/update/internal.hpp"
+#include "xibe/runtime/app/update.hpp"
+#include "xibe/runtime/app/deps.hpp"
+#include "xibe/runtime/panel/slot.hpp"
+#include "xibe/runtime/login.hpp"
+#include "xibe/runtime/model.hpp"
+#include "xibe/runtime/msg.hpp"
+#include "xibe/store/store.hpp"
+#include "xibe/provider/selection.hpp"
+#include "xibe/provider/auth_state.hpp"
+#include "xibe/provider/registry.hpp"
 
 #include <cstdlib>
 #include <filesystem>
@@ -35,25 +35,25 @@
 #include "agtest_fx.hpp"
 
 namespace fs = std::filesystem;
-namespace login = agentty::ui::login;
-namespace msg = agentty::msg;
-namespace app = agentty::app;
+namespace login = xibe::ui::login;
+namespace msg = xibe::msg;
+namespace app = xibe::app;
 
 // Helper: install deps() with an in-memory Settings captured by reference.
 // The other Deps members are stubbed to no-ops since login_submit's
 // CustomHostInput arm only calls deps().load_settings() and deps().auth.
-static void install_stub_deps(agentty::store::Settings& s) {
+static void install_stub_deps(xibe::store::Settings& s) {
     app::install_deps(app::Deps{
         .stream         = [](const maya::unlocked&, auto, auto) {},
         .save_thread    = [](const auto&) {},
         .delete_thread  = [](const auto&) {},
-        .load_threads   = [] { return std::vector<agentty::Thread>{}; },
-        .load_thread    = [](const auto&) -> std::optional<agentty::Thread> { return std::nullopt; },
+        .load_threads   = [] { return std::vector<xibe::Thread>{}; },
+        .load_thread    = [](const auto&) -> std::optional<xibe::Thread> { return std::nullopt; },
         .load_settings  = [&s] { return s; },
-        .save_settings  = [&s](const agentty::store::Settings& x) { s = x; },
-        .new_thread_id  = [] { return agentty::ThreadId{}; },
+        .save_settings  = [&s](const xibe::store::Settings& x) { s = x; },
+        .new_thread_id  = [] { return xibe::ThreadId{}; },
         .title_from     = [](std::string_view t) { return std::string{t}; },
-        .auth           = agentty::auth::AuthHeader{agentty::auth::ApiKeyHeader{std::string{}}},
+        .auth           = xibe::auth::AuthHeader{xibe::auth::ApiKeyHeader{std::string{}}},
     });
 }
 
@@ -63,24 +63,24 @@ TEST_CASE("setting up a provider does not switch to it") {
     // picks a model for it -- so registering a backup key while mid-task
     // silently changed the model out from under you.
     fs::path tmp_xdg = fs::temp_directory_path() /
-        ("agentty-noswitch-" + std::to_string(::getpid()));
+        ("xibe-noswitch-" + std::to_string(::getpid()));
     std::error_code ec;
     fs::create_directories(tmp_xdg, ec);
-    ::setenv("AGENTTY_HOME", tmp_xdg.c_str(), 1);
-    agentty::provider::set_custom_auth_header(::agentty::IoAccess::grant(), "");
+    ::setenv("XIBE_HOME", tmp_xdg.c_str(), 1);
+    xibe::provider::set_custom_auth_header(::xibe::IoAccess::grant(), "");
 
     // ── A host added while ALREADY configured leaves the session alone ──
     {
-        agentty::store::Settings s;
+        xibe::store::Settings s;
         s.provider_keys["anthropic"] = "sk-ant-existing";   // already set up
         install_stub_deps(s);
 
-        agentty::Model m;
+        xibe::Model m;
         m.d.persisted = s;
         m.d.auth.loaded = true;
         m.d.auth.providers["anthropic"] =
-            agentty::auth::ProviderAuth{.stored = true};
-        m.d.model_id = agentty::ModelId{"claude-opus-4-5"};
+            xibe::auth::ProviderAuth{.stored = true};
+        m.d.model_id = xibe::ModelId{"claude-opus-4-5"};
         const auto before_model = m.d.model_id;
         const auto before_kind  = m.d.selection.kind;
         // host_probed drops a result whose attempt id doesn't match the
@@ -88,14 +88,14 @@ TEST_CASE("setting up a provider does not switch to it") {
         m.ui.login = login::HostProbing{.spec = "localhost:11434",
                                         .attempt_id = 1};
 
-        agentty::HostProbed r;
+        xibe::HostProbed r;
         r.attempt_id = 1;
         r.spec = "localhost:11434";
         r.ok = true;
         r.model_count = 7;
         r.latency_ms = 12;
-        auto [m2, cmd] = ::agentty::app::detail::step(
-            ::agentty::app::detail::login_update, std::move(m),
+        auto [m2, cmd] = ::xibe::app::detail::step(
+            ::xibe::app::detail::login_update, std::move(m),
             msg::LoginMsg{std::move(r)});
 
         check(m2.d.model_id == before_model,
@@ -111,42 +111,42 @@ TEST_CASE("setting up a provider does not switch to it") {
 
     // ── First run: nothing configured, so adopting IS the right move ──
     {
-        agentty::store::Settings s;   // empty: no keys anywhere
+        xibe::store::Settings s;   // empty: no keys anywhere
         install_stub_deps(s);
 
-        agentty::Model m;
+        xibe::Model m;
         m.d.persisted = s;
         m.d.auth.loaded = true;
         m.ui.login = login::HostProbing{.spec = "localhost:11434",
                                         .attempt_id = 1};
 
-        agentty::HostProbed r;
+        xibe::HostProbed r;
         r.attempt_id = 1;
         r.spec = "localhost:11434";
         r.ok = true;
         r.model_count = 3;
         r.latency_ms = 9;
-        auto [m2, cmd] = ::agentty::app::detail::step(
-            ::agentty::app::detail::login_update, std::move(m),
+        auto [m2, cmd] = ::xibe::app::detail::step(
+            ::xibe::app::detail::login_update, std::move(m),
             msg::LoginMsg{std::move(r)});
 
-        check(m2.d.selection.kind == agentty::provider::Kind::OpenAI,
+        check(m2.d.selection.kind == xibe::provider::Kind::OpenAI,
               "first run adopts the host -- there is no session to protect");
         check(m2.s.status.find("^P") == std::string::npos,
               "and does not tell you to switch to what you are already on");
     }
     // ── Pasting an API KEY for another provider also leaves you put ──
     {
-        agentty::store::Settings s;
+        xibe::store::Settings s;
         s.provider_keys["anthropic"] = "sk-ant-existing";
         install_stub_deps(s);
 
-        agentty::Model m;
+        xibe::Model m;
         m.d.persisted = s;
         m.d.auth.loaded = true;
         m.d.auth.providers["anthropic"] =
-            agentty::auth::ProviderAuth{.stored = true};
-        m.d.model_id = agentty::ModelId{"claude-opus-4-5"};
+            xibe::auth::ProviderAuth{.stored = true};
+        m.d.model_id = xibe::ModelId{"claude-opus-4-5"};
         const auto before_model = m.d.model_id;
         const auto before_kind  = m.d.selection.kind;
 
@@ -156,9 +156,9 @@ TEST_CASE("setting up a provider does not switch to it") {
         api.key_input      = "gsk_testkey";
         m.ui.login = std::move(api);
 
-        auto [m2, cmd] = ::agentty::app::detail::step(
-            ::agentty::app::detail::login_update, std::move(m),
-            msg::LoginMsg{agentty::LoginSubmit{}});
+        auto [m2, cmd] = ::xibe::app::detail::step(
+            ::xibe::app::detail::login_update, std::move(m),
+            msg::LoginMsg{xibe::LoginSubmit{}});
 
         check(m2.d.model_id == before_model,
               "pasting a Groq key must not change the model you are on");
@@ -177,33 +177,33 @@ TEST_CASE("first-run host adopt leaves provider and model agreeing") {
     // picker stranded you there. A switch that cannot name a model must not
     // commit the provider half on its own.
     fs::path tmp_xdg = fs::temp_directory_path() /
-        ("agentty-halfswitch-" + std::to_string(::getpid()));
+        ("xibe-halfswitch-" + std::to_string(::getpid()));
     std::error_code ec;
     fs::create_directories(tmp_xdg, ec);
-    ::setenv("AGENTTY_HOME", tmp_xdg.c_str(), 1);
-    agentty::provider::set_custom_auth_header(::agentty::IoAccess::grant(), "");
+    ::setenv("XIBE_HOME", tmp_xdg.c_str(), 1);
+    xibe::provider::set_custom_auth_header(::xibe::IoAccess::grant(), "");
 
-    agentty::store::Settings s;          // nothing configured: first run
+    xibe::store::Settings s;          // nothing configured: first run
     install_stub_deps(s);
 
-    agentty::Model m;
+    xibe::Model m;
     m.d.persisted = s;
     m.d.auth.loaded = true;
     m.ui.login = login::HostProbing{.spec = "localhost:11434",
                                     .attempt_id = 1};
 
-    agentty::HostProbed r;
+    xibe::HostProbed r;
     r.attempt_id = 1;
     r.spec = "localhost:11434";
     r.ok = true;
     r.model_count = 4;
     r.latency_ms = 10;
-    auto [m2, cmd] = ::agentty::app::detail::step(
-        ::agentty::app::detail::login_update, std::move(m),
+    auto [m2, cmd] = ::xibe::app::detail::step(
+        ::xibe::app::detail::login_update, std::move(m),
         msg::LoginMsg{std::move(r)});
 
     // First run adopts, so the provider SHOULD have moved.
-    check(m2.d.selection.kind == agentty::provider::Kind::OpenAI,
+    check(m2.d.selection.kind == xibe::provider::Kind::OpenAI,
           "first run adopts the host");
     // The catalog has not landed yet, so model_id is deliberately empty --
     // carrying the outgoing provider's model would file it under the new
@@ -217,17 +217,17 @@ TEST_CASE("first-run host adopt leaves provider and model agreeing") {
     // The catalog arrives. Even if the user dismissed the auto-opened
     // picker without choosing, this must fill the model in -- otherwise
     // the provider chip names a backend with no model behind it.
-    agentty::ModelsLoaded loaded;
+    xibe::ModelsLoaded loaded;
     loaded.provider_id = m2.d.selection.catalog_id();
     for (const char* id : {"qwen3:30b-a3b", "qwen3:8b"}) {
-        agentty::ModelInfo mi;
-        mi.id = agentty::ModelId{id};
+        xibe::ModelInfo mi;
+        mi.id = xibe::ModelId{id};
         mi.display_name = id;
         mi.context_window = 32768;
         loaded.models.push_back(std::move(mi));
     }
-    auto [m3, cmd3] = ::agentty::app::detail::step(
-        ::agentty::app::detail::models_update, std::move(m2),
+    auto [m3, cmd3] = ::xibe::app::detail::step(
+        ::xibe::app::detail::models_update, std::move(m2),
         msg::ModelsMsg{std::move(loaded)});
 
     check(!m3.d.model_id.empty(),
@@ -242,35 +242,35 @@ TEST_CASE("a second local host does not adopt over the one in use") {
     // the "saved-but-unusable" case below, which is where the old
     // provider_keys.empty() test and this one actually disagree.)
     fs::path tmp_xdg = fs::temp_directory_path() /
-        ("agentty-2ndhost-" + std::to_string(::getpid()));
+        ("xibe-2ndhost-" + std::to_string(::getpid()));
     std::error_code ec;
     fs::create_directories(tmp_xdg, ec);
-    ::setenv("AGENTTY_HOME", tmp_xdg.c_str(), 1);
-    agentty::provider::set_custom_auth_header(::agentty::IoAccess::grant(), "");
+    ::setenv("XIBE_HOME", tmp_xdg.c_str(), 1);
+    xibe::provider::set_custom_auth_header(::xibe::IoAccess::grant(), "");
 
-    agentty::store::Settings s;
+    xibe::store::Settings s;
     s.provider_keys["localhost:11434"] = "";   // keyless, already added
     install_stub_deps(s);
 
-    agentty::Model m;
+    xibe::Model m;
     m.d.persisted = s;
     m.d.auth.loaded = true;
     // ...and it is what the user is CURRENTLY working against.
-    m.d.selection = agentty::provider::parse_selection("localhost:11434");
-    m.d.model_id  = agentty::ModelId{"qwen3:8b"};
+    m.d.selection = xibe::provider::parse_selection("localhost:11434");
+    m.d.model_id  = xibe::ModelId{"qwen3:8b"};
     const auto before_sel   = m.d.selection.catalog_id();
     const auto before_model = m.d.model_id;
 
     m.ui.login = login::HostProbing{.spec = "localhost:8080",
                                     .attempt_id = 2};
-    agentty::HostProbed r;
+    xibe::HostProbed r;
     r.attempt_id = 2;
     r.spec = "localhost:8080";
     r.ok = true;
     r.model_count = 2;
     r.latency_ms = 8;
-    auto [m2, cmd] = ::agentty::app::detail::step(
-        ::agentty::app::detail::login_update, std::move(m),
+    auto [m2, cmd] = ::xibe::app::detail::step(
+        ::xibe::app::detail::login_update, std::move(m),
         msg::LoginMsg{std::move(r)});
 
     check(m2.d.selection.catalog_id() == before_sel,
@@ -291,31 +291,31 @@ TEST_CASE("a saved-but-unusable host still counts as unconfigured") {
     // provider has no credential either. Someone in that state adding a
     // real backend got no adopt and a dead session.
     fs::path tmp_xdg = fs::temp_directory_path() /
-        ("agentty-unusable-" + std::to_string(::getpid()));
+        ("xibe-unusable-" + std::to_string(::getpid()));
     std::error_code ec;
     fs::create_directories(tmp_xdg, ec);
-    ::setenv("AGENTTY_HOME", tmp_xdg.c_str(), 1);
-    agentty::provider::set_custom_auth_header(::agentty::IoAccess::grant(), "");
+    ::setenv("XIBE_HOME", tmp_xdg.c_str(), 1);
+    xibe::provider::set_custom_auth_header(::xibe::IoAccess::grant(), "");
 
-    agentty::store::Settings s;
+    xibe::store::Settings s;
     // A keyless host was added once, but it is NOT what is selected, and
     // the selected provider (Anthropic) has no credential.
     s.provider_keys["localhost:11434"] = "";
     install_stub_deps(s);
 
-    agentty::Model m;
+    xibe::Model m;
     m.d.persisted = s;
     m.d.auth.loaded = true;          // loaded, and empty: nothing stored
     m.ui.login = login::HostProbing{.spec = "localhost:8080",
                                     .attempt_id = 3};
-    agentty::HostProbed r;
+    xibe::HostProbed r;
     r.attempt_id = 3;
     r.spec = "localhost:8080";
     r.ok = true;
     r.model_count = 2;
     r.latency_ms = 7;
-    auto [m2, cmd] = ::agentty::app::detail::step(
-        ::agentty::app::detail::login_update, std::move(m),
+    auto [m2, cmd] = ::xibe::app::detail::step(
+        ::xibe::app::detail::login_update, std::move(m),
         msg::LoginMsg{std::move(r)});
 
     check(m2.d.selection.catalog_id() == "localhost:8080",
@@ -330,24 +330,24 @@ TEST_CASE("switching provider drops the previous turn's live stamp") {
     // since #120 every turn sets it, not just Smart-Mode-routed ones, so
     // the stale value is now the common case rather than a rare one.
     fs::path tmp_xdg = fs::temp_directory_path() /
-        ("agentty-stamp-" + std::to_string(::getpid()));
+        ("xibe-stamp-" + std::to_string(::getpid()));
     std::error_code ec;
     fs::create_directories(tmp_xdg, ec);
-    ::setenv("AGENTTY_HOME", tmp_xdg.c_str(), 1);
-    agentty::provider::set_custom_auth_header(::agentty::IoAccess::grant(), "");
+    ::setenv("XIBE_HOME", tmp_xdg.c_str(), 1);
+    xibe::provider::set_custom_auth_header(::xibe::IoAccess::grant(), "");
 
-    agentty::store::Settings s;
+    xibe::store::Settings s;
     s.provider_keys["localhost:11434"] = "";
     install_stub_deps(s);
 
-    agentty::Model m;
+    xibe::Model m;
     m.d.persisted = s;
     m.d.auth.loaded = true;
-    m.d.model_id = agentty::ModelId{"claude-opus-4-5"};
+    m.d.model_id = xibe::ModelId{"claude-opus-4-5"};
     // A turn just ran on Anthropic and left its stamp behind.
-    m.s.smart_turn_model = agentty::ModelId{"claude-opus-4-5"};
+    m.s.smart_turn_model = xibe::ModelId{"claude-opus-4-5"};
 
-    auto cmd = ::agentty::app::detail::commit_provider_switch(
+    auto cmd = ::xibe::app::detail::commit_provider_switch(
         m, "localhost:11434", "Ollama");
     (void)cmd;
 
@@ -367,35 +367,35 @@ TEST_CASE("picking a new model on the same provider updates the badge now") {
     // cleared it -- so the chip kept naming the model the last turn ran on
     // until a new turn overwrote the stamp.
     fs::path tmp_xdg = fs::temp_directory_path() /
-        ("agentty-modelstamp-" + std::to_string(::getpid()));
+        ("xibe-modelstamp-" + std::to_string(::getpid()));
     std::error_code ec;
     fs::create_directories(tmp_xdg, ec);
-    ::setenv("AGENTTY_HOME", tmp_xdg.c_str(), 1);
+    ::setenv("XIBE_HOME", tmp_xdg.c_str(), 1);
 
-    agentty::store::Settings s;
+    xibe::store::Settings s;
     s.provider_keys["anthropic"] = "sk-ant-x";
     install_stub_deps(s);
 
-    agentty::Model m;
+    xibe::Model m;
     m.d.persisted = s;
     m.d.auth.loaded = true;
-    m.d.selection = agentty::provider::parse_selection("anthropic");
-    m.d.model_id  = agentty::ModelId{"claude-opus-5-5"};
+    m.d.selection = xibe::provider::parse_selection("anthropic");
+    m.d.model_id  = xibe::ModelId{"claude-opus-5-5"};
     // A turn just finished on 5.5 and left its stamp.
-    m.s.smart_turn_model = agentty::ModelId{"claude-opus-5-5"};
+    m.s.smart_turn_model = xibe::ModelId{"claude-opus-5-5"};
 
     // Pick a different model on the SAME provider, through the real
     // picker path: open, put the cursor on the other row, Enter.
     m.d.available_models = {
-        [] { agentty::ModelInfo i; i.id = agentty::ModelId{"claude-opus-5-5"};
+        [] { xibe::ModelInfo i; i.id = xibe::ModelId{"claude-opus-5-5"};
              i.display_name = "Opus 5.5"; i.provider = "anthropic";
              i.context_window = 200000; return i; }(),
-        [] { agentty::ModelInfo i; i.id = agentty::ModelId{"claude-opus-5"};
+        [] { xibe::ModelInfo i; i.id = xibe::ModelId{"claude-opus-5"};
              i.display_name = "Opus 5"; i.provider = "anthropic";
              i.context_window = 200000; return i; }(),
     };
-    auto [m1, c1] = app::update(std::move(m), agentty::Msg{agentty::OpenModels{}});
-    auto* pk = m1.ui.panel.get<agentty::ui::panel::Models>();
+    auto [m1, c1] = app::update(std::move(m), xibe::Msg{xibe::OpenModels{}});
+    auto* pk = m1.ui.panel.get<xibe::ui::panel::Models>();
     REQUIRE(pk != nullptr);
     int target = -1;
     for (int i = 0; i < static_cast<int>(m1.d.fused_rows.size()); ++i)
@@ -404,7 +404,7 @@ TEST_CASE("picking a new model on the same provider updates the badge now") {
     REQUIRE(target >= 0);
     pk->index = target;
     auto [m2, c2] = app::update(std::move(m1),
-                                agentty::Msg{agentty::ModelsSelect{}});
+                                xibe::Msg{xibe::ModelsSelect{}});
 
     check(m2.d.model_id.value == "claude-opus-5", "the selection moved");
     check(m2.s.smart_turn_model.empty(),
@@ -414,35 +414,35 @@ TEST_CASE("picking a new model on the same provider updates the badge now") {
 TEST_CASE("working on Ollama counts as configured") {
     // Ollama is a REGISTRY preset with is_local=true, not a custom host. The
     // adopt check skips Local auth (Ollama being installed isn't evidence
-    // agentty was set up) and only spares a keyless CUSTOM host when it is
+    // xibe was set up) and only spares a keyless CUSTOM host when it is
     // active -- so a user actually working on the Ollama preset looked
     // unconfigured, and adding any provider adopted it and pulled them off.
     fs::path tmp_xdg = fs::temp_directory_path() /
-        ("agentty-ollama-" + std::to_string(::getpid()));
+        ("xibe-ollama-" + std::to_string(::getpid()));
     std::error_code ec;
     fs::create_directories(tmp_xdg, ec);
-    ::setenv("AGENTTY_HOME", tmp_xdg.c_str(), 1);
-    agentty::provider::set_custom_auth_header(::agentty::IoAccess::grant(), "");
+    ::setenv("XIBE_HOME", tmp_xdg.c_str(), 1);
+    xibe::provider::set_custom_auth_header(::xibe::IoAccess::grant(), "");
 
-    agentty::store::Settings s;          // no keys anywhere
+    xibe::store::Settings s;          // no keys anywhere
     install_stub_deps(s);
 
-    agentty::Model m;
+    xibe::Model m;
     m.d.persisted = s;
     m.d.auth.loaded = true;
-    m.d.selection = agentty::provider::parse_selection("ollama");
-    m.d.model_id  = agentty::ModelId{"qwen3:8b"};
+    m.d.selection = xibe::provider::parse_selection("ollama");
+    m.d.model_id  = xibe::ModelId{"qwen3:8b"};
     const auto before = m.d.selection.catalog_id();
 
     m.ui.login = login::HostProbing{.spec = "localhost:8080", .attempt_id = 9};
-    agentty::HostProbed r;
+    xibe::HostProbed r;
     r.attempt_id = 9;
     r.spec = "localhost:8080";
     r.ok = true;
     r.model_count = 1;
     r.latency_ms = 5;
-    auto [m2, cmd] = ::agentty::app::detail::step(
-        ::agentty::app::detail::login_update, std::move(m),
+    auto [m2, cmd] = ::xibe::app::detail::step(
+        ::xibe::app::detail::login_update, std::move(m),
         msg::LoginMsg{std::move(r)});
 
     check(m2.d.selection.catalog_id() == before,
@@ -455,18 +455,18 @@ TEST_CASE("an empty provider key is not a credential, Anthropic included") {
     // which used count() -- so an empty-string entry read as signed in. The
     // picker would have filed it under YOURS and the adopt check would have
     // called it configured.
-    agentty::store::Settings s;
+    xibe::store::Settings s;
     s.provider_keys["anthropic"] = "";
-    agentty::auth::AuthView view;
+    xibe::auth::AuthView view;
     view.loaded = true;
-    const auto* p = agentty::provider::preset_for("anthropic");
+    const auto* p = xibe::provider::preset_for("anthropic");
     REQUIRE(p != nullptr);
-    CHECK(agentty::provider::auth_source(*p, s, view)
-          == agentty::provider::AuthSource::None);
+    CHECK(xibe::provider::auth_source(*p, s, view)
+          == xibe::provider::AuthSource::None);
 
     s.provider_keys["anthropic"] = "sk-ant-real";
-    CHECK(agentty::provider::auth_source(*p, s, view)
-          == agentty::provider::AuthSource::Saved);
+    CHECK(xibe::provider::auth_source(*p, s, view)
+          == xibe::provider::AuthSource::Saved);
 }
 
 TEST_CASE("a replaced key stops being reported as rejected") {
@@ -481,17 +481,17 @@ TEST_CASE("a replaced key stops being reported as rejected") {
     // key took the !adopt path (provider_ready_without_switch), which fetches
     // nothing, so the verdict earned by the REJECTED key outlived it.
     fs::path tmp_xdg = fs::temp_directory_path() /
-        ("agentty-stalekey-" + std::to_string(::getpid()));
+        ("xibe-stalekey-" + std::to_string(::getpid()));
     std::error_code ec;
     fs::create_directories(tmp_xdg, ec);
-    ::setenv("AGENTTY_HOME", tmp_xdg.c_str(), 1);
-    agentty::provider::set_custom_auth_header(::agentty::IoAccess::grant(), "");
+    ::setenv("XIBE_HOME", tmp_xdg.c_str(), 1);
+    xibe::provider::set_custom_auth_header(::xibe::IoAccess::grant(), "");
 
     auto rejected = [](std::string_view id) {
-        agentty::ProviderCatalog c;
+        xibe::ProviderCatalog c;
         c.provider_id  = std::string{id};
         c.label        = std::string{id};
-        c.state        = agentty::ProviderCatalog::State::Failed;
+        c.state        = xibe::ProviderCatalog::State::Failed;
         c.error        = "HTTP 401: invalid api key";
         c.loaded_at_ms = 12345;
         return c;
@@ -499,16 +499,16 @@ TEST_CASE("a replaced key stops being reported as rejected") {
 
     // ── Replacing the ACTIVE provider's rejected key ──
     {
-        agentty::store::Settings s;
+        xibe::store::Settings s;
         s.provider_keys["anthropic"] = "sk-ant-existing";  // so: not first run
         s.provider_keys["groq"]      = "gsk_wrong";
         install_stub_deps(s);
 
-        agentty::Model m;
+        xibe::Model m;
         m.d.persisted = s;
         m.d.auth.loaded = true;
-        m.d.selection = agentty::provider::parse_selection("groq");
-        m.d.model_id  = agentty::ModelId{"llama-3.3-70b"};
+        m.d.selection = xibe::provider::parse_selection("groq");
+        m.d.model_id  = xibe::ModelId{"llama-3.3-70b"};
         m.d.provider_catalogs.push_back(rejected("groq"));
         m.d.provider_catalogs.push_back(rejected("anthropic"));
         m.s.models_error = "HTTP 401: invalid api key";
@@ -519,9 +519,9 @@ TEST_CASE("a replaced key stops being reported as rejected") {
         api.key_input      = "gsk_good";
         m.ui.login = std::move(api);
 
-        auto [m2, cmd] = ::agentty::app::detail::step(
-            ::agentty::app::detail::login_update, std::move(m),
-            msg::LoginMsg{agentty::LoginSubmit{}});
+        auto [m2, cmd] = ::xibe::app::detail::step(
+            ::xibe::app::detail::login_update, std::move(m),
+            msg::LoginMsg{xibe::LoginSubmit{}});
 
         check(m2.d.persisted.provider_keys["groq"] == "gsk_good",
               "the new key is on disk");
@@ -530,7 +530,7 @@ TEST_CASE("a replaced key stops being reported as rejected") {
         check(m2.d.provider_catalogs[0].error.empty(),
               "and so is the catalog error the picker paints from");
         check(m2.d.provider_catalogs[0].state
-                  == agentty::ProviderCatalog::State::Idle,
+                  == xibe::ProviderCatalog::State::Idle,
               "the catalog no longer reads as failed");
         check(m2.d.provider_catalogs[0].loaded_at_ms == 0,
               "the failed fetch's freshness stamp goes too, so ^/ refetches");
@@ -543,16 +543,16 @@ TEST_CASE("a replaced key stops being reported as rejected") {
 
     // ── Replacing a NON-active provider's rejected key ──
     {
-        agentty::store::Settings s;
+        xibe::store::Settings s;
         s.provider_keys["anthropic"] = "sk-ant-existing";
         s.provider_keys["groq"]      = "gsk_wrong";
         install_stub_deps(s);
 
-        agentty::Model m;
+        xibe::Model m;
         m.d.persisted = s;
         m.d.auth.loaded = true;
-        m.d.selection = agentty::provider::parse_selection("anthropic");
-        m.d.model_id  = agentty::ModelId{"claude-opus-4-5"};
+        m.d.selection = xibe::provider::parse_selection("anthropic");
+        m.d.model_id  = xibe::ModelId{"claude-opus-4-5"};
         m.d.provider_catalogs.push_back(rejected("groq"));
         m.d.provider_catalogs.push_back(rejected("anthropic"));
         // Anthropic's own verdict, NOT Groq's — must survive a Groq re-key.
@@ -564,9 +564,9 @@ TEST_CASE("a replaced key stops being reported as rejected") {
         api.key_input      = "gsk_good";
         m.ui.login = std::move(api);
 
-        auto [m2, cmd] = ::agentty::app::detail::step(
-            ::agentty::app::detail::login_update, std::move(m),
-            msg::LoginMsg{agentty::LoginSubmit{}});
+        auto [m2, cmd] = ::xibe::app::detail::step(
+            ::xibe::app::detail::login_update, std::move(m),
+            msg::LoginMsg{xibe::LoginSubmit{}});
 
         check(m2.d.provider_catalogs[0].error.empty(),
               "Groq's stale verdict is dropped even while another provider is active");
@@ -583,25 +583,25 @@ TEST_CASE("a replaced key stops being reported as rejected") {
 
 TEST_CASE("custom host key prompt transitions") {
 
-    // Redirect XDG_CONFIG_HOME to a temp dir with no agentty/ subdir so
+    // Redirect XDG_CONFIG_HOME to a temp dir with no xibe/ subdir so
     // auth::load_credentials() returns nullopt (no credentials.json exists).
     // This keeps the non-TLS path deterministic regardless of the host env.
     fs::path tmp_xdg = fs::temp_directory_path() /
-        ("agentty-test-" + std::to_string(::getpid()));
+        ("xibe-test-" + std::to_string(::getpid()));
     std::error_code mkdir_ec;
     fs::create_directories(tmp_xdg, mkdir_ec);
-    ::setenv("AGENTTY_HOME", tmp_xdg.c_str(), 1);
+    ::setenv("XIBE_HOME", tmp_xdg.c_str(), 1);
     // Ensure parse_selection's custom_auth_header() read is deterministic.
-    agentty::provider::set_custom_auth_header(::agentty::IoAccess::grant(), "");
+    xibe::provider::set_custom_auth_header(::xibe::IoAccess::grant(), "");
 
     // ── Case 1: TLS host, no saved key → probe it, no key prompt ──
     {
-        agentty::store::Settings s;
+        xibe::store::Settings s;
         install_stub_deps(s);
-        agentty::Model m;
+        xibe::Model m;
         m.d.persisted = s;   // the record, as init() seeds it
         m.ui.login = login::CustomHostInput{.host_input = "https://chat.example.org/api"};
-        auto [m2, cmd] = ::agentty::app::detail::step(::agentty::app::detail::login_update, std::move(m), msg::LoginMsg{agentty::LoginSubmit{}});
+        auto [m2, cmd] = ::xibe::app::detail::step(::xibe::app::detail::login_update, std::move(m), msg::LoginMsg{xibe::LoginSubmit{}});
         auto* hp = std::get_if<login::HostProbing>(&m2.ui.login);
         check(hp != nullptr,
               "1: TLS host with no key is probed (a RunPod pod needs none)");
@@ -610,13 +610,13 @@ TEST_CASE("custom host key prompt transitions") {
         check(!m2.s.models_loading, "1: no commit while probing");
 
         // The server answers 401 → the key prompt opens, marked required.
-        agentty::HostProbed needs;
+        xibe::HostProbed needs;
         needs.attempt_id = hp ? hp->attempt_id : 0;
         needs.spec = "https://chat.example.org/api";
         needs.ok = false;
         needs.needs_key = true;
         needs.error = "HTTP 401";
-        auto [m3, cmd3] = ::agentty::app::detail::step(::agentty::app::detail::login_update, std::move(m2), msg::LoginMsg{std::move(needs)});
+        auto [m3, cmd3] = ::xibe::app::detail::step(::xibe::app::detail::login_update, std::move(m2), msg::LoginMsg{std::move(needs)});
         auto* api = std::get_if<login::ApiKeyInput>(&m3.ui.login);
         check(api != nullptr, "1: a 401 opens the key prompt");
         check(api && api->provider == "https://chat.example.org/api",
@@ -624,7 +624,7 @@ TEST_CASE("custom host key prompt transitions") {
         check(api && api->key_required, "1: the key is marked required");
 
         // Enter on an empty required key stays on the prompt.
-        auto [m4, cmd4] = ::agentty::app::detail::step(::agentty::app::detail::login_update, std::move(m3), msg::LoginMsg{agentty::LoginSubmit{}});
+        auto [m4, cmd4] = ::xibe::app::detail::step(::xibe::app::detail::login_update, std::move(m3), msg::LoginMsg{xibe::LoginSubmit{}});
         check(std::holds_alternative<login::ApiKeyInput>(m4.ui.login),
               "1: empty submit on a required key stays on the prompt");
         check(!m4.s.models_loading, "1: still no commit");
@@ -633,14 +633,14 @@ TEST_CASE("custom host key prompt transitions") {
 
     // ── Case 1b: optional key prompt, empty Enter → probe keyless ──
     {
-        agentty::store::Settings s;
+        xibe::store::Settings s;
         install_stub_deps(s);
-        agentty::Model m;
+        xibe::Model m;
         m.d.persisted = s;
         m.ui.login = login::ApiKeyInput{
             .provider = "https://pod-8888.proxy.runpod.net/v1",
             .provider_label = "pod-8888.proxy.runpod.net"};
-        auto [m2, cmd] = ::agentty::app::detail::step(::agentty::app::detail::login_update, std::move(m), msg::LoginMsg{agentty::LoginSubmit{}});
+        auto [m2, cmd] = ::xibe::app::detail::step(::xibe::app::detail::login_update, std::move(m), msg::LoginMsg{xibe::LoginSubmit{}});
         auto* hp = std::get_if<login::HostProbing>(&m2.ui.login);
         check(hp != nullptr, "1b: empty key on a custom host probes keyless");
         check(hp && hp->spec == "https://pod-8888.proxy.runpod.net/v1",
@@ -650,13 +650,13 @@ TEST_CASE("custom host key prompt transitions") {
 
     // ── Case 2: TLS host, saved key exists → ApiKeyInput pre-filled ──
     {
-        agentty::store::Settings s;
+        xibe::store::Settings s;
         s.provider_keys["https://chat.example.org/api"] = "sk-test-key";
         install_stub_deps(s);
-        agentty::Model m;
+        xibe::Model m;
         m.d.persisted = s;   // the record, as init() seeds it
         m.ui.login = login::CustomHostInput{.host_input = "https://chat.example.org/api"};
-        auto [m2, cmd] = ::agentty::app::detail::step(::agentty::app::detail::login_update, std::move(m), msg::LoginMsg{agentty::LoginSubmit{}});
+        auto [m2, cmd] = ::xibe::app::detail::step(::xibe::app::detail::login_update, std::move(m), msg::LoginMsg{xibe::LoginSubmit{}});
         auto* api = std::get_if<login::ApiKeyInput>(&m2.ui.login);
         check(api != nullptr,
               "2: TLS host with a saved key opens the key prompt to check it");
@@ -672,14 +672,14 @@ TEST_CASE("custom host key prompt transitions") {
     // ── Case 3: Non-TLS bare host:port → PROBE first (HostProbing), commit
     //    only on HostProbed{ok} ──
     {
-        agentty::store::Settings s;
+        xibe::store::Settings s;
         install_stub_deps(s);
-        agentty::Model m;
+        xibe::Model m;
         m.d.persisted = s;   // the record, as init() seeds it
-        m.d.available_models.push_back(agentty::ModelInfo{
-            .id = agentty::ModelId{"old-model"}, .display_name = "old"});
+        m.d.available_models.push_back(xibe::ModelInfo{
+            .id = xibe::ModelId{"old-model"}, .display_name = "old"});
         m.ui.login = login::CustomHostInput{.host_input = "localhost:8080"};
-        auto [m2, cmd] = ::agentty::app::detail::step(::agentty::app::detail::login_update, std::move(m), msg::LoginMsg{agentty::LoginSubmit{}});
+        auto [m2, cmd] = ::xibe::app::detail::step(::xibe::app::detail::login_update, std::move(m), msg::LoginMsg{xibe::LoginSubmit{}});
         auto* hp = std::get_if<login::HostProbing>(&m2.ui.login);
         check(hp != nullptr,
               "3: non-TLS host enters HostProbing (probe before commit)");
@@ -688,13 +688,13 @@ TEST_CASE("custom host key prompt transitions") {
         check(!m2.s.models_loading,
               "3: not committed while probing");
         // Successful probe result → commit (models_loading flips, modal closes).
-        agentty::HostProbed ok;
+        xibe::HostProbed ok;
         ok.attempt_id = hp->attempt_id;
         ok.spec = "localhost:8080";
         ok.ok = true;
         ok.models_path = "/v1/models";
         ok.model_count = 2;
-        auto [m3, cmd3] = ::agentty::app::detail::step(::agentty::app::detail::login_update, std::move(m2), msg::LoginMsg{std::move(ok)});
+        auto [m3, cmd3] = ::xibe::app::detail::step(::xibe::app::detail::login_update, std::move(m2), msg::LoginMsg{std::move(ok)});
         // The keyless-host save is an EFFECT; play the host and run it, or
         // the assertion below is checking a write nobody performed.
         {
@@ -717,20 +717,20 @@ TEST_CASE("custom host key prompt transitions") {
 
     // ── Case 4: probe FAILURE returns to the input with the spec restored ──
     {
-        agentty::store::Settings s;
+        xibe::store::Settings s;
         install_stub_deps(s);
-        agentty::Model m;
+        xibe::Model m;
         m.d.persisted = s;   // the record, as init() seeds it
         m.ui.login = login::CustomHostInput{.host_input = "http://10.0.0.5:5000/custom"};
-        auto [m1, cmd1] = ::agentty::app::detail::step(::agentty::app::detail::login_update, std::move(m), msg::LoginMsg{agentty::LoginSubmit{}});
+        auto [m1, cmd1] = ::xibe::app::detail::step(::xibe::app::detail::login_update, std::move(m), msg::LoginMsg{xibe::LoginSubmit{}});
         auto* hp = std::get_if<login::HostProbing>(&m1.ui.login);
         check(hp != nullptr, "4: http:// host enters HostProbing");
-        agentty::HostProbed bad;
+        xibe::HostProbed bad;
         bad.attempt_id = hp ? hp->attempt_id : 0;
         bad.spec = "http://10.0.0.5:5000/custom";
         bad.ok = false;
         bad.error = "nothing listening";
-        auto [m2, cmd2] = ::agentty::app::detail::step(::agentty::app::detail::login_update, std::move(m1), msg::LoginMsg{std::move(bad)});
+        auto [m2, cmd2] = ::xibe::app::detail::step(::xibe::app::detail::login_update, std::move(m1), msg::LoginMsg{std::move(bad)});
         auto* ch = std::get_if<login::CustomHostInput>(&m2.ui.login);
         check(ch != nullptr,
               "4: probe failure returns to the host input");
@@ -738,10 +738,10 @@ TEST_CASE("custom host key prompt transitions") {
               "4: typed spec restored for re-editing");
         check(!m2.s.models_loading, "4: no commit on failure");
         // A STALE probe result (wrong attempt id) is dropped.
-        agentty::HostProbed stale;
+        xibe::HostProbed stale;
         stale.attempt_id = 9999;
         stale.ok = true;
-        auto [m3, cmd3] = ::agentty::app::detail::step(::agentty::app::detail::login_update, std::move(m2), msg::LoginMsg{std::move(stale)});
+        auto [m3, cmd3] = ::xibe::app::detail::step(::xibe::app::detail::login_update, std::move(m2), msg::LoginMsg{std::move(stale)});
         check(std::holds_alternative<login::CustomHostInput>(m3.ui.login),
               "4: stale probe result is a no-op");
         (void)cmd1; (void)cmd2; (void)cmd3;
@@ -749,18 +749,18 @@ TEST_CASE("custom host key prompt transitions") {
 
     // ── Case 5: Esc at the key prompt → cancel the whole switch ──
     {
-        agentty::store::Settings s;
+        xibe::store::Settings s;
         s.provider_keys["https://chat.example.org/api"] = "sk-test-key";
         install_stub_deps(s);
-        agentty::Model m;
+        xibe::Model m;
         m.d.persisted = s;   // the record, as init() seeds it
         // A host with a saved key lands in ApiKeyInput.
         m.ui.login = login::CustomHostInput{.host_input = "https://chat.example.org/api"};
-        auto [m1, cmd1] = ::agentty::app::detail::step(::agentty::app::detail::login_update, std::move(m), msg::LoginMsg{agentty::LoginSubmit{}});
+        auto [m1, cmd1] = ::xibe::app::detail::step(::xibe::app::detail::login_update, std::move(m), msg::LoginMsg{xibe::LoginSubmit{}});
         check(std::holds_alternative<login::ApiKeyInput>(m1.ui.login),
               "5: setup — host with saved key entered ApiKeyInput");
         // Now press Esc (CloseLogin).
-        auto [m2, cmd2] = ::agentty::app::detail::step(::agentty::app::detail::login_update, std::move(m1), msg::LoginMsg{agentty::CloseLogin{}});
+        auto [m2, cmd2] = ::xibe::app::detail::step(::xibe::app::detail::login_update, std::move(m1), msg::LoginMsg{xibe::CloseLogin{}});
         check(std::holds_alternative<login::Closed>(m2.ui.login),
               "5: Esc at key prompt closes the modal");
         check(!m2.s.models_loading,

@@ -1,14 +1,14 @@
-// agentty::CompactAt - compile-time checks of the auto-compaction trigger.
+// xibe::CompactAt - compile-time checks of the auto-compaction trigger.
 // Everything in the header is constexpr; this translation unit exists so the
 // checks are paid once.
 
-#include "agentty/domain/compact_at.hpp"
+#include "xibe/domain/compact_at.hpp"
 
 #include <array>
 #include <climits>
 #include <cstddef>
 
-namespace agentty {
+namespace xibe {
 namespace {
 
 using compaction::threshold;
@@ -92,4 +92,4 @@ static_assert(threshold(32768,   CompactAt::Pct50) == 22119);
 static_assert(threshold(32768,   CompactAt::Pct95) == 28754);
 
 } // namespace
-} // namespace agentty
+} // namespace xibe

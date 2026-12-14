@@ -1,12 +1,12 @@
 ---
 title: The Interface
-description: A tour of the agentty screen: composer, transcript, status bar and tool widgets.
+description: A tour of the xibe screen: composer, transcript, status bar and tool widgets.
 nav_section: User Manual
 nav_order: 10
 slug: interface
 ---
 
-This page explains what you see on the agentty screen and how to change how it looks. agentty draws at the bottom of your terminal and never takes over the whole screen, so your scrollback stays intact. To change colours or layout, press [[Ctrl+K]] → **Appearance** ([below](#appearance)).
+This page explains what you see on the xibe screen and how to change how it looks. xibe draws at the bottom of your terminal and never takes over the whole screen, so your scrollback stays intact. To change colours or layout, press [[Ctrl+K]] → **Appearance** ([below](#appearance)).
 
 ## The transcript
 
@@ -19,17 +19,17 @@ Inside a git repo, a message that saved a worktree snapshot has a small `· ↺ 
 The input box at the bottom. Type and press [[Enter]] to send.
 
 - [[Shift+Enter]] or [[Alt+Enter]] inserts a newline.
-- [[Ctrl+E]] opens the prompt in your editor (`$AGENTTY_EDITOR`, else `$EDITOR`) for long prompts.
+- [[Ctrl+E]] opens the prompt in your editor (`$XIBE_EDITOR`, else `$EDITOR`) for long prompts.
 - If you type while a turn is running, your message is **queued** and sent when the turn ends. A `❚ N queued` chip shows how many are waiting. On an empty composer, [[↑]] brings every queued message back into the box for editing.
 - [[@]] [mentions a file](clip:file-mention), [[#]] picks a symbol, and [[/]] at the start of a line opens [the slash commands](clip:slash-commands). That's the same fuzzy list as [the command palette](clip:command-palette) on [[Ctrl+K]], with entries like *Compact context*, *Switch provider* and *New thread*.
-- To attach a PNG, JPEG, GIF or WebP, drop the image file's path in or press [[Ctrl+V]]. [[Ctrl+V]] also pastes copied files (small text files as their text, others saved and their path typed in). Over ssh, run `agentty paste setup` once on your laptop. See [Clipboard & Images](/docs/clipboard).
+- To attach a PNG, JPEG, GIF or WebP, drop the image file's path in or press [[Ctrl+V]]. [[Ctrl+V]] also pastes copied files (small text files as their text, others saved and their path typed in). Over ssh, run `xibe paste setup` once on your laptop. See [Clipboard & Images](/docs/clipboard).
 
 ## Run code blocks (Ctrl+G)
 
 When a reply gives you shell commands in a code block, you don't need to copy them.
 
 1. Press [[Ctrl+G]] to list the runnable blocks in the newest reply.
-2. Press [[Enter]] or the block's number to run it **on your real terminal**. agentty steps aside, so `sudo` password prompts work and output shows live. [[Ctrl+C]] stops the command, not agentty.
+2. Press [[Enter]] or the block's number to run it **on your real terminal**. xibe steps aside, so `sudo` password prompts work and output shows live. [[Ctrl+C]] stops the command, not xibe.
 3. When it finishes, a result card lets you attach the output to your next message as a collapsed chip ([[a]]), copy it ([[y]]), or throw it away ([[Esc]]).
 
 A short toast reminds you of [[Ctrl+G]] while commands are on screen. Each block runs in the right shell: `sh`/`bash` blocks through `/bin/sh` on Linux/macOS, `powershell`/`cmd` blocks natively on Windows.
@@ -54,7 +54,7 @@ When a thread fills the context window, use **Fork thread** from the palette ([[
 
 Left to right: the `▎` bar (marks the active row), the provider badge, the model name, and a dim reference column.
 
-The **badge colour** shows the model's capability tier, agentty's guess at what it can handle. The list is sorted strongest first.
+The **badge colour** shows the model's capability tier, xibe's guess at what it can handle. The list is sorted strongest first.
 
 | Badge | Tier | Meaning |
 |---|---|---|
@@ -69,7 +69,7 @@ Colour is never the only signal. A model that can't call tools gets **`· chat o
 
 The reference column shows the context window, then two fixed slots: **★** favourite ([[Ctrl+F]]) and **✦** reasoning-capable. The slots stay in place so rows line up.
 
-`auto` in the context column means agentty couldn't find the model's window size and uses a default. This is rare: the size usually comes from the gateway, a probe, or models.dev. If you run a private gateway with an unknown model id, set [`AGENTTY_MAX_CONTEXT_TOKENS`](/docs/environment).
+`auto` in the context column means xibe couldn't find the model's window size and uses a default. This is rare: the size usually comes from the gateway, a probe, or models.dev. If you run a private gateway with an unknown model id, set [`XIBE_MAX_CONTEXT_TOKENS`](/docs/environment).
 
 ## Reading the provider picker
 
@@ -83,7 +83,7 @@ The reference column shows the context window, then two fixed slots: **★** fav
 | ⚠ amber | Needs action: `⚠ sign in`, or the name of the env var to set |
 | ✗ amber | [[Ctrl+D]] is armed; press again to sign out or remove |
 
-A key you **pasted** shows `key saved`, and [[Ctrl+D]] removes it. A key from the environment shows `key from VAR`, and [[Ctrl+D]] leaves it alone, because agentty can't unset a variable in your shell.
+A key you **pasted** shows `key saved`, and [[Ctrl+D]] removes it. A key from the environment shows `key from VAR`, and [[Ctrl+D]] leaves it alone, because xibe can't unset a variable in your shell.
 
 The footer changes with what you type. Type something that looks like an endpoint and it tells you what [[Enter]] will connect to. Type something that matches no provider and it points you to the `host:port` path.
 
@@ -149,7 +149,7 @@ Both lay out in the same rows, so switching never moves the screen. In fill, a r
 
 ### Thinking animation
 
-While the model works and nothing has arrived yet, one row above the composer says so. **Thinking animation** picks what that row looks like. Hover a name below to watch it, recorded from the real agentty.
+While the model works and nothing has arrived yet, one row above the composer says so. **Thinking animation** picks what that row looks like. Hover a name below to watch it, recorded from the real xibe.
 
 | Style | What moves |
 |---|---|
@@ -192,11 +192,11 @@ While the model works and nothing has arrived yet, one row above the composer sa
 | gravity | balls bouncing under gravity, trailing behind them |
 | [quiet](clip:thinking-quiet) | nothing moves: a muted *thinking…* |
 
-Every style uses the current model's accent and your theme's colours, so it changes with both. Each stays one row: on a narrow terminal it drops its art first, then the elapsed time, and keeps the word. Each redraws only when its next frame is due, so an idle agentty still sleeps. **Motion** *off* stops them all. The setting is stored as `"activity"` under `"ui"` in `settings.json`; an unknown name falls back to random.
+Every style uses the current model's accent and your theme's colours, so it changes with both. Each stays one row: on a narrow terminal it drops its art first, then the elapsed time, and keeps the word. Each redraws only when its next frame is due, so an idle xibe still sleeps. **Motion** *off* stops them all. The setting is stored as `"activity"` under `"ui"` in `settings.json`; an unknown name falls back to random.
 
 ### Scrollback
 
-When you open a thread or resize the window, agentty redraws the conversation into your terminal's scrollback so you can scroll up through it. For a long thread this redraw costs the most time and memory, and anything past your terminal's scrollback limit is thrown away anyway. **Scrollback** sets how much is redrawn:
+When you open a thread or resize the window, xibe redraws the conversation into your terminal's scrollback so you can scroll up through it. For a long thread this redraw costs the most time and memory, and anything past your terminal's scrollback limit is thrown away anyway. **Scrollback** sets how much is redrawn:
 
 | Level | Rows |
 |---|---|
@@ -206,14 +206,14 @@ When you open a thread or resize the window, agentty redraws the conversation in
 | big | about 20,000 |
 | full | the whole thread |
 
-*auto* reads your terminal's scrollback setting: tmux's `history-limit`, zellij, GNU screen, kitty, WezTerm, Alacritty, foot, Ghostty, Konsole, xfce4-terminal, GNOME Terminal, Windows Terminal, the Windows console, iTerm2, Terminal.app and VS Code. If the setting isn't in the config, it uses that terminal's default. An unknown terminal gets 5,000 rows. The config is read in the background, so startup isn't slowed. `AGENTTY_REPLAY_ROWS` overrides every level (`0` turns the redraw off).
+*auto* reads your terminal's scrollback setting: tmux's `history-limit`, zellij, GNU screen, kitty, WezTerm, Alacritty, foot, Ghostty, Konsole, xfce4-terminal, GNOME Terminal, Windows Terminal, the Windows console, iTerm2, Terminal.app and VS Code. If the setting isn't in the config, it uses that terminal's default. An unknown terminal gets 5,000 rows. The config is read in the background, so startup isn't slowed. `XIBE_REPLAY_ROWS` overrides every level (`0` turns the redraw off).
 
 ### The default theme: `native`
 
-agentty starts in `native`, with the **fill** shape. The first time you run it, the welcome screen says how to change the theme: [[Ctrl+K]] → Settings → Appearance, where 615 schemes are one keypress away.
+xibe starts in `native`, with the **fill** shape. The first time you run it, the welcome screen says how to change the theme: [[Ctrl+K]] → Settings → Appearance, where 615 schemes are one keypress away.
 
 `native` uses only your terminal's own foreground, background and the 16 ANSI colours **you** set up. It never uses a fixed RGB value. So it looks right on light, dark, 16-colour and monochrome terminals, and your own palette (Catppuccin, Gruvbox, your own) shows through.
 
 Diffs follow it too: added lines in your terminal's green, removed in its red. If the terminal reports its colours at startup (most modern ones do), the diff bands are computed from them, the same way a scheme's are, and the text on them is lifted until it reads. If it reports nothing, a diff is your palette's green and red text with no band.
 
-The catch: without a reported palette agentty can't measure colours, so a few effects that need to know a colour's brightness are simpler. Filled elements use reverse video, and blends it can't compute are left out.
+The catch: without a reported palette xibe can't measure colours, so a few effects that need to know a colour's brightness are simpler. Filled elements use reverse video, and blends it can't compute are left out.

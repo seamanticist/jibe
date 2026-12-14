@@ -1,4 +1,4 @@
-// user_root_test.cpp — the single per-user root (~/.agentty) + the one-time
+// user_root_test.cpp — the single per-user root (~/.xibe) + the one-time
 // legacy ~/.config/agentty migration. See util/user_root.hpp for the layout
 // and the why-not-.config rationale this test pins down.
 //
@@ -9,7 +9,7 @@
 //   3. idempotence    → a second call migrates nothing and clobbers nothing;
 //   4. newer-file-wins → an existing file under the new layout is never
 //      overwritten by a stale legacy copy;
-//   5. $AGENTTY_HOME  → overrides the root wholesale.
+//   5. $XIBE_HOME  → overrides the root wholesale.
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -21,7 +21,7 @@
 #include <unistd.h>   // getpid
 #endif
 
-#include "agentty/util/user_root.hpp"
+#include "xibe/util/user_root.hpp"
 
 namespace fs = std::filesystem;
 
@@ -50,13 +50,13 @@ int fail(const char* what) {
 int main() {
     // Sandbox: unique tmp home so the test never touches the real ~.
     g_sandbox = fs::temp_directory_path() /
-                ("agentty_user_root_test_" + std::to_string(::getpid()));
+                ("xibe_user_root_test_" + std::to_string(::getpid()));
     std::error_code ec;
     fs::remove_all(g_sandbox, ec);
     const fs::path home = g_sandbox / "home";
     fs::create_directories(home);
     ::setenv("HOME", home.c_str(), 1);
-    ::unsetenv("AGENTTY_HOME");
+    ::unsetenv("XIBE_HOME");
     ::unsetenv("XDG_CONFIG_HOME");
 
     // ── 2+3+4: legacy install (built BEFORE the first user_root() call,
@@ -68,14 +68,15 @@ int main() {
     write_file(legacy / "update_check.json", "UPDATE");
     write_file(legacy / "stderr.log", "STDERR");
     write_file(legacy / "kimi_device_id", "DEVID");
-    // Legacy root-level log (pre-consolidation ~/.agentty/agentty.log).
-    write_file(home / ".agentty" / "agentty.log", "OLDLOG");
+    // Legacy root-level log (pre-consolidation ~/.agentty/agentty.log: a
+    // root that already is ~/.xibe, so no whole-root move happens here).
+    write_file(home / ".xibe" / "agentty.log", "OLDLOG");
     // 4: the new layout already has a FRESH credentials.json — the stale
     // legacy copy must NOT clobber it.
-    write_file(home / ".agentty" / "credentials" / "credentials.json", "FRESH");
+    write_file(home / ".xibe" / "credentials" / "credentials.json", "FRESH");
 
-    const fs::path root = agentty::util::user_root();
-    if (root != home / ".agentty") return fail("root != ~/.agentty");
+    const fs::path root = xibe::util::user_root();
+    if (root != home / ".xibe") return fail("root != ~/.xibe");
 
 #ifndef _WIN32
     struct stat st{};
@@ -102,16 +103,16 @@ int main() {
         return fail("agentty.log not moved into logs/");
     if (fs::exists(root / "agentty.log")) return fail("root-level agentty.log left behind");
 
-    // Legacy dir must be emptied of everything agentty owned and retired.
+    // Legacy dir must be emptied of everything xibe owned and retired.
     if (fs::exists(legacy / "credentials.json")) return fail("legacy secret left behind");
     if (fs::exists(legacy)) return fail("emptied legacy dir not retired");
 
     // Subdir accessors resolve inside the root, credentials 0700.
-    if (agentty::util::user_credentials_dir() != root / "credentials")
+    if (xibe::util::user_credentials_dir() != root / "credentials")
         return fail("user_credentials_dir mismatch");
-    if (agentty::util::user_cache_dir() != root / "cache")
+    if (xibe::util::user_cache_dir() != root / "cache")
         return fail("user_cache_dir mismatch");
-    if (agentty::util::user_logs_dir() != root / "logs")
+    if (xibe::util::user_logs_dir() != root / "logs")
         return fail("user_logs_dir mismatch");
 #ifndef _WIN32
     if (::stat((root / "credentials").c_str(), &st) != 0
@@ -121,40 +122,40 @@ int main() {
 
     // 3: idempotence — second call (same process; the once-flag makes it a
     // pure resolve) must not disturb anything.
-    if (agentty::util::user_root() != root) return fail("second call diverged");
+    if (xibe::util::user_root() != root) return fail("second call diverged");
     if (read_file(root / "credentials" / "credentials.json") != "FRESH")
         return fail("second call clobbered credentials");
 
-    // 5: $AGENTTY_HOME overrides the root wholesale.
+    // 5: $XIBE_HOME overrides the root wholesale.
     const fs::path override_root = g_sandbox / "custom_root";
-    ::setenv("AGENTTY_HOME", override_root.c_str(), 1);
-    if (agentty::util::user_root() != override_root)
-        return fail("AGENTTY_HOME override ignored");
-    if (agentty::util::user_cache_dir() != override_root / "cache")
-        return fail("cache dir ignores AGENTTY_HOME");
+    ::setenv("XIBE_HOME", override_root.c_str(), 1);
+    if (xibe::util::user_root() != override_root)
+        return fail("XIBE_HOME override ignored");
+    if (xibe::util::user_cache_dir() != override_root / "cache")
+        return fail("cache dir ignores XIBE_HOME");
 
     // ── 6: per-category overrides (issue #58) ─────────────────────────
     // The ask is "config on the system disk, bulk on a second drive", so
     // the thing to pin is the SPLIT: the three bulk dirs move and the two
     // small ones do not.
     const fs::path drive2 = g_sandbox / "drive2";
-    ::setenv("AGENTTY_CACHE_DIR", (drive2 / "c").c_str(), 1);
-    ::setenv("AGENTTY_LOGS_DIR", (drive2 / "l").c_str(), 1);
-    ::setenv("AGENTTY_THREADS_DIR", (drive2 / "t").c_str(), 1);
-    if (agentty::util::user_cache_dir() != drive2 / "c")
-        return fail("AGENTTY_CACHE_DIR ignored");
-    if (agentty::util::user_logs_dir() != drive2 / "l")
-        return fail("AGENTTY_LOGS_DIR ignored");
-    if (agentty::util::user_threads_dir() != drive2 / "t")
-        return fail("AGENTTY_THREADS_DIR ignored");
+    ::setenv("XIBE_CACHE_DIR", (drive2 / "c").c_str(), 1);
+    ::setenv("XIBE_LOGS_DIR", (drive2 / "l").c_str(), 1);
+    ::setenv("XIBE_THREADS_DIR", (drive2 / "t").c_str(), 1);
+    if (xibe::util::user_cache_dir() != drive2 / "c")
+        return fail("XIBE_CACHE_DIR ignored");
+    if (xibe::util::user_logs_dir() != drive2 / "l")
+        return fail("XIBE_LOGS_DIR ignored");
+    if (xibe::util::user_threads_dir() != drive2 / "t")
+        return fail("XIBE_THREADS_DIR ignored");
     if (!fs::is_directory(drive2 / "t"))
         return fail("override dir not created");
     // The whole point of the split: secrets and settings stay put. An
     // override that dragged credentials onto a removable drive would be
     // the opposite of what was asked for.
-    if (agentty::util::user_credentials_dir() != override_root / "credentials")
+    if (xibe::util::user_credentials_dir() != override_root / "credentials")
         return fail("credentials followed a bulk override");
-    if (agentty::util::user_root() != override_root)
+    if (xibe::util::user_root() != override_root)
         return fail("root moved under a subdir override");
 #ifndef _WIN32
     // Threads are conversation history; an override must not land them
@@ -165,9 +166,9 @@ int main() {
 
     // 7: a RELATIVE override resolves against the root, not the CWD.
     // Otherwise one setting would mean a different directory for every
-    // directory agentty is launched from.
-    ::setenv("AGENTTY_LOGS_DIR", "logs2", 1);
-    if (agentty::util::user_logs_dir() != override_root / "logs2")
+    // directory xibe is launched from.
+    ::setenv("XIBE_LOGS_DIR", "logs2", 1);
+    if (xibe::util::user_logs_dir() != override_root / "logs2")
         return fail("relative override not anchored at the root");
 
     // 8: an UNUSABLE override falls back to the default rather than
@@ -175,39 +176,39 @@ int main() {
     // is what keeps the fallback from being a silent downgrade.)
     const fs::path blocker = g_sandbox / "blocker";
     write_file(blocker, "not a directory");
-    ::setenv("AGENTTY_CACHE_DIR", blocker.c_str(), 1);
-    if (agentty::util::user_cache_dir() != override_root / "cache")
+    ::setenv("XIBE_CACHE_DIR", blocker.c_str(), 1);
+    if (xibe::util::user_cache_dir() != override_root / "cache")
         return fail("unusable override did not fall back");
 
     // 9: empty means UNSET, not "use the empty path". An exported-but-
     // blank var is a common shell accident and must not relocate anything.
-    ::setenv("AGENTTY_LOGS_DIR", "", 1);
-    if (agentty::util::user_logs_dir() != override_root / "logs")
+    ::setenv("XIBE_LOGS_DIR", "", 1);
+    if (xibe::util::user_logs_dir() != override_root / "logs")
         return fail("empty override not treated as unset");
 
     // 10: credentials and state move only with their own variable.
-    ::setenv("AGENTTY_CREDENTIALS_DIR", (drive2 / "secrets").c_str(), 1);
-    ::setenv("AGENTTY_STATE_DIR", (drive2 / "st").c_str(), 1);
-    if (agentty::util::user_credentials_dir() != drive2 / "secrets")
-        return fail("AGENTTY_CREDENTIALS_DIR ignored");
-    if (agentty::util::user_state_dir() != drive2 / "st")
-        return fail("AGENTTY_STATE_DIR ignored");
+    ::setenv("XIBE_CREDENTIALS_DIR", (drive2 / "secrets").c_str(), 1);
+    ::setenv("XIBE_STATE_DIR", (drive2 / "st").c_str(), 1);
+    if (xibe::util::user_credentials_dir() != drive2 / "secrets")
+        return fail("XIBE_CREDENTIALS_DIR ignored");
+    if (xibe::util::user_state_dir() != drive2 / "st")
+        return fail("XIBE_STATE_DIR ignored");
 #ifndef _WIN32
     if (::stat((drive2 / "secrets").c_str(), &st) != 0 || (st.st_mode & 0777) != 0700)
         return fail("overridden credentials dir not 0700");
 #endif
-    ::unsetenv("AGENTTY_CREDENTIALS_DIR");
-    ::unsetenv("AGENTTY_STATE_DIR");
-    if (agentty::util::user_state_dir() != override_root / "state")
+    ::unsetenv("XIBE_CREDENTIALS_DIR");
+    ::unsetenv("XIBE_STATE_DIR");
+    if (xibe::util::user_state_dir() != override_root / "state")
         return fail("state default not under the root");
 
-    ::unsetenv("AGENTTY_CACHE_DIR");
-    ::unsetenv("AGENTTY_LOGS_DIR");
-    ::unsetenv("AGENTTY_THREADS_DIR");
-    ::unsetenv("AGENTTY_HOME");
+    ::unsetenv("XIBE_CACHE_DIR");
+    ::unsetenv("XIBE_LOGS_DIR");
+    ::unsetenv("XIBE_THREADS_DIR");
+    ::unsetenv("XIBE_HOME");
 
     fs::remove_all(g_sandbox, ec);
     std::printf("PASS: single-root layout, legacy migration, idempotence, "
-                "fresh-wins, AGENTTY_HOME override, per-category overrides\n");
+                "fresh-wins, XIBE_HOME override, per-category overrides\n");
     return 0;
 }

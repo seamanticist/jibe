@@ -15,8 +15,8 @@
 
 #include <maya/core/anim_clock.hpp>
 #include <maya/print.hpp>
-#include <maya/widget/agentty/markdown.hpp>
-#include <maya/widget/agentty/reasoning.hpp>
+#include <maya/widget/xibe/markdown.hpp>
+#include <maya/widget/xibe/reasoning.hpp>
 
 #include <cstdio>
 #include <cstdlib>
@@ -92,7 +92,7 @@ Result sweep(const std::vector<Delta>& deltas, int cap, int width,
     maya::ReasoningStream rs{cfg};
     rs.set_live(true);
 
-    // Production shape: agentty owns the StreamingMarkdown (the "#r" cache
+    // Production shape: xibe owns the StreamingMarkdown (the "#r" cache
     // slot) and hands its build() to build_with_body(), so the pacing lives
     // on the host's widget — not on ReasoningStream's own.
     maya::StreamingMarkdown md;

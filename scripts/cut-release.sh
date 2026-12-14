@@ -14,7 +14,7 @@
 #
 # What it does, in order:
 #   1. Verify a clean tree on the default branch, up to date with origin.
-#   2. Rewrite the single source of truth: project(agentty VERSION X.Y.Z) in
+#   2. Rewrite the single source of truth: project(xibe VERSION X.Y.Z) in
 #      CMakeLists.txt. Every manifest derives its version from this line, so
 #      nothing else needs editing.
 #   3. Promote CHANGELOG.md's [Unreleased] section to [X.Y.Z] (dated), and
@@ -84,10 +84,10 @@ echo "$NEWVER" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' \
     || die "version '$NEWVER' must be exactly MAJOR.MINOR.PATCH"
 
 # The project() call spans multiple lines and pads the keyword:
-#     project(agentty
+#     project(xibe
 #         VERSION     0.5.0
 # so match the VERSION field on its own line, tolerating any whitespace.
-# (A single-line `project(agentty VERSION X.Y.Z)` still matches.)
+# (A single-line `project(xibe VERSION X.Y.Z)` still matches.)
 CURVER=$(sed -nE 's/^[[:space:]]*VERSION[[:space:]]+([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' "$cml" | head -1)
 [ -n "$CURVER" ] || die "could not read current VERSION from CMakeLists.txt"
 
@@ -178,8 +178,8 @@ new_chg=$(awk -v ver="$NEWVER" -v day="$today" '
 if [ "$DRY_RUN" -eq 1 ]; then
     warn "--dry-run: no files written, no commit, no tag, no push"
     printf '\n\033[1mCMakeLists.txt version line:\033[0m\n'
-    printf '  - %s\n' "project(agentty VERSION $CURVER ...)"
-    printf '  + %s\n' "project(agentty VERSION $NEWVER ...)"
+    printf '  - %s\n' "project(xibe VERSION $CURVER ...)"
+    printf '  + %s\n' "project(xibe VERSION $NEWVER ...)"
     printf '\n\033[1mCHANGELOG.md new heading:\033[0m\n'
     printf '  + ## [%s] - %s\n' "$NEWVER" "$today"
     printf '\n\033[1mWould then:\033[0m git commit -m "release: %s"  ->  git tag -a %s  ->  git push origin %s %s\n' \
@@ -197,7 +197,7 @@ git add "$cml" "$chg"
 git commit -q -m "release: $TAG"
 ok "committed: release: $TAG"
 
-git tag -a "$TAG" -m "agentty $TAG"
+git tag -a "$TAG" -m "xibe $TAG"
 ok "tagged: $TAG"
 
 # ---- 4. push -----------------------------------------------------------------

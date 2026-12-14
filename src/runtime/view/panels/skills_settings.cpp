@@ -1,9 +1,9 @@
 // skills_settings.cpp — the Settings → Skills panel, via the shared form.
 
 #include "panels_prologue.hpp"
-#include "agentty/runtime/view/form_panel.hpp"
+#include "xibe/runtime/view/form_panel.hpp"
 
-namespace agentty::ui {
+namespace xibe::ui {
 
 Element skills_settings_panel(const Model& m) {
     auto* o = m.ui.panel.get<pn::SkillsSettings>();
@@ -14,4 +14,4 @@ Element skills_settings_panel(const Model& m) {
                                   panel_terminal_cols())}.build();
 }
 
-} // namespace agentty::ui
+} // namespace xibe::ui

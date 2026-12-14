@@ -18,16 +18,16 @@
 #include <maya/core/anim_clock.hpp>
 #include <maya/print.hpp>
 
-#include "agentty/runtime/app/update.hpp"
-#include "agentty/runtime/app/update/internal.hpp"
-#include "agentty/runtime/model.hpp"
-#include "agentty/runtime/msg.hpp"
-#include "agentty/runtime/view/status_bar/phase_chip.hpp"
-#include "agentty/runtime/view/status_bar/status_banner.hpp"
-#include "agentty/runtime/view/status_bar/status_bar.hpp"
-#include "agentty/runtime/view/status_bar/stream_note.hpp"
+#include "xibe/runtime/app/update.hpp"
+#include "xibe/runtime/app/update/internal.hpp"
+#include "xibe/runtime/model.hpp"
+#include "xibe/runtime/msg.hpp"
+#include "xibe/runtime/view/status_bar/phase_chip.hpp"
+#include "xibe/runtime/view/status_bar/status_banner.hpp"
+#include "xibe/runtime/view/status_bar/status_bar.hpp"
+#include "xibe/runtime/view/status_bar/stream_note.hpp"
 
-namespace A = agentty;
+namespace A = xibe;
 using Kind = maya::StatusBanner::Kind;
 
 namespace {
@@ -132,7 +132,7 @@ TEST_CASE("status banner: a held status stands exactly as long as its work") {
     m.s.oauth_refresh_in_flight = true;
     m.s.hold_status("refreshing OAuth token\xe2\x80\xa6", H::AuthRefresh);
     CHECK(m.s.status_active(now));
-    auto [after, c] = agentty::app::update(
+    auto [after, c] = xibe::app::update(
         std::move(m), A::Msg{A::msg::LoginMsg{A::OAuthRefreshNotDue{}}});
     (void)c;
     CHECK(!after.s.status_active(now));
@@ -219,7 +219,7 @@ TEST_CASE("stream note: a waiting retry says why, which try, and drains") {
 //   ACP         agent thought chunks (text)
 TEST_CASE("stream note: reasoning ends 'waiting for the first token' on every provider") {
     using namespace std::chrono_literals;
-    namespace D = agentty::app::detail;
+    namespace D = xibe::app::detail;
     const std::vector<std::pair<const char*, A::msg::StreamMsg>> shapes = {
         {"block start",    A::msg::StreamMsg{A::StreamThinkingDelta{"", "", true}}},
         {"reasoning text", A::msg::StreamMsg{A::StreamThinkingDelta{"Let me look", ""}}},
@@ -241,7 +241,7 @@ TEST_CASE("stream note: reasoning ends 'waiting for the first token' on every pr
         CHECK(A::ui::stream_note_config(m).text == "waiting for the first token");
         CHECK(A::ui::phase_chip_config(m).verb == "Streaming");
 
-        m.now = agentty::app::kTestEpoch;
+        m.now = xibe::app::kTestEpoch;
         auto [next, cmd] = D::step(D::stream_update, std::move(m), A::msg::StreamMsg{ev});
         (void)cmd;
         CHECK(A::ui::stream_note_config(next).text.empty());
