@@ -3,14 +3,13 @@
 #include "xibe/util/legacy_names.hpp"
 
 #include <cstdlib>
+#include <stdlib.h>
 #include <string>
 #include <utility>
 #include <vector>
 
-#ifdef _WIN32
-extern char** _environ;
-#else
-extern char** environ;
+#ifndef _WIN32
+extern char** environ;      // Windows: <stdlib.h> declares _environ
 #endif
 
 namespace xibe::util {
