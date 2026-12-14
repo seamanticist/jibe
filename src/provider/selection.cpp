@@ -3,6 +3,7 @@
 #include "agentty/provider/selection.hpp"
 
 #include "agentty/util/logx.hpp"
+#include "agentty/util/parse_num.hpp"
 
 #include <algorithm>
 #include <cstdlib>
@@ -290,20 +291,14 @@ std::string provider_display_name(const Selection& s) {
                 out = std::string{auth.substr(0, close + 1)};   // keep [ ... ]
                 auto rest = auth.substr(close + 1);
                 if (rest.size() > 1 && rest.front() == ':') {
-                    try {
-                        int p = std::stoi(std::string{rest.substr(1)});
-                        if (p > 0 && p <= 65535) port = static_cast<std::uint16_t>(p);
-                    } catch (...) {}
+                    if (auto p = util::parse_port(rest.substr(1))) port = *p;
                 }
             } else {
                 out = std::string{auth};
             }
         } else if (auto colon = auth.rfind(':'); colon != std::string_view::npos) {
             out = std::string{auth.substr(0, colon)};
-            try {
-                int p = std::stoi(std::string{auth.substr(colon + 1)});
-                if (p > 0 && p <= 65535) port = static_cast<std::uint16_t>(p);
-            } catch (...) {}
+            if (auto p = util::parse_port(auth.substr(colon + 1))) port = *p;
         } else {
             out = std::string{auth};
         }

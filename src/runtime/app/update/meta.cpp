@@ -5,6 +5,9 @@
 
 #include "agentty/runtime/app/update/internal.hpp"
 #include "agentty/runtime/app/update.hpp"
+#include "agentty/util/parse_num.hpp"
+
+#include <cmath>
 #include "agentty/domain/smart_mode.hpp"   // kSmartModeRows
 
 #include <algorithm>
@@ -793,6 +796,9 @@ Cmd meta_update(Model& m, msg::MetaMsg mm) {
                                 + std::to_string(since) + "s";
                 StreamError err{std::move(msg)};
                 err.from_stall = true;   // carry stall intent on the message
+                // ...and the request it is about: it is delivered by a
+                // Cmd::after, so an Esc + new turn can run in between.
+                err.stream_seq = a->stream_seq;
                 return Cmd::after(
                     std::chrono::milliseconds(0),
                     Msg{std::move(err)});
@@ -849,10 +855,17 @@ Cmd meta_update(Model& m, msg::MetaMsg mm) {
                     const auto num = [&](const char* k) -> std::int64_t {
                         auto it = a.find(k);
                         if (it == a.end()) return 0;
-                        if (it->is_number()) return static_cast<std::int64_t>(it->get<double>());
-                        if (it->is_string()) {
-                            try { return std::stoll(it->get<std::string>()); } catch (...) {}
+                        if (it->is_number()) {
+                            // Model-supplied: a double past INT64_MAX (or a NaN)
+                            // cast straight to int64 is undefined behaviour.
+                            const double d = it->get<double>();
+                            return std::isfinite(d)
+                                ? static_cast<std::int64_t>(std::clamp(d, -1e15, 1e15))
+                                : 0;
                         }
+                        if (it->is_string())
+                            return ::agentty::util::parse_num<std::int64_t>(
+                                       it->get_ref<const std::string&>()).value_or(0);
                         return 0;
                     };
                     secs = std::max({num("timeout"), num("timeout_seconds"),

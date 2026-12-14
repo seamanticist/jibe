@@ -38,6 +38,7 @@
 #include "agentty/io/shared_file.hpp"
 #include "agentty/util/base64.hpp"
 #include "agentty/util/dbglog.hpp"
+#include "agentty/util/parse_num.hpp"
 
 #include <maya/runtime.hpp>
 
@@ -270,8 +271,14 @@ std::expected<DeviceAuthorization, OAuthError> request_device_authorization() {
         d.device_auth_id = j.value("device_auth_id", std::string{});
         d.user_code = j.value("user_code", j.value("usercode", std::string{}));
         if (const auto it = j.find("interval"); it != j.end()) {
-            if (it->is_number_integer()) d.interval_s = it->get<int>();
-            else if (it->is_string()) d.interval_s = std::stoi(it->get<std::string>());
+            // Optional, and only a hint: a malformed value keeps the default
+            // instead of failing the whole login (std::stoi used to throw
+            // here, which the catch below turned into "invalid response").
+            if (it->is_number_integer())
+                d.interval_s = static_cast<int>(std::clamp<std::int64_t>(it->get<std::int64_t>(), 1, 30));
+            else if (it->is_string())
+                d.interval_s = util::parse_num<int>(it->get_ref<const std::string&>())
+                                   .value_or(d.interval_s);
         }
         d.interval_s = std::clamp(d.interval_s, 1, 30);
         if (d.device_auth_id.empty() || d.device_auth_id.size() > 1024
@@ -994,8 +1001,11 @@ refresh_in_section(const maya::held<locks::cred_file>& cap, bool cross,
     if (!refreshed) {
         const auto& d = refreshed.error().detail;
         int status = 0;
-        if (refreshed.error().kind != OAuthErrorKind::Network && d.starts_with("status="))
-            status = std::atoi(d.c_str() + 7);
+        if (refreshed.error().kind != OAuthErrorKind::Network && d.starts_with("status=")) {
+            const std::string_view rest = std::string_view{d}.substr(7);
+            status = util::parse_num<int>(rest.substr(0, rest.find_first_not_of("0123456789")))
+                         .value_or(0);
+        }
         else if (refreshed.error().kind == OAuthErrorKind::BadResponse)
             status = 502;   // an HTML error page from a proxy, not a verdict on the token
         const RefreshFailure why = classify_refresh_failure(status, d);

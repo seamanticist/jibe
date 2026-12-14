@@ -42,6 +42,7 @@
 #include "agentty/tool/util/fs_helpers.hpp"   // util::workspace_root/project_root — AGENTS.md anchor + walk start
 #include "agentty/util/base64.hpp"
 #include "agentty/util/dbglog.hpp"
+#include "agentty/util/parse_num.hpp"
 
 namespace agentty::provider::ollama {
 
@@ -271,8 +272,24 @@ using wire::could_be_tool_json;
     if (sv == "json" || sv == "```" || sv == "`") return true;
     if (sv == "{}") return true;
     if (sv.empty() || sv.front() != '{') return false;
-    try { auto _ = json::parse(sv); (void)_; return false; }
-    catch (...) { return true; }
+    return !json::accept(sv);   // incomplete JSON: keep holding
+}
+
+// The tool name of a salvaged tool-call object, under whichever key the model
+// used ("name" | "function" | "tool_name" | "tool"). nullopt: no string name.
+// One reader for both callers below, which used to spell the chain twice.
+[[nodiscard]] std::optional<std::string> salvaged_tool_name(const json& j) {
+    if (!j.is_object()) return std::nullopt;
+    for (const char* key : {"name", "function", "tool_name", "tool"}) {
+        if (const auto it = j.find(key); it != j.end() && it->is_string())
+            return it->get<std::string>();
+    }
+    return std::nullopt;
+}
+
+// Parse without throwing: a salvage candidate is usually NOT valid JSON.
+[[nodiscard]] json parse_or_discarded(std::string_view sv) {
+    return json::parse(sv, nullptr, /*allow_exceptions=*/false);
 }
 
 // Complete tool-call-shaped object naming an UNADVERTISED tool — drop it.
@@ -281,20 +298,10 @@ using wire::could_be_tool_json;
     if (known.empty()) return false;
     sv = strip_tool_call_wrappers(sv);
     if (sv.empty() || sv.front() != '{') return false;
-    json j;
-    try { j = json::parse(sv); } catch (...) { return false; }
-    if (!j.is_object()) return false;
-    std::string name;
-    if (j.contains("name") && j["name"].is_string())
-        name = j["name"].get<std::string>();
-    else if (j.contains("function") && j["function"].is_string())
-        name = j["function"].get<std::string>();
-    else if (j.contains("tool_name") && j["tool_name"].is_string())
-        name = j["tool_name"].get<std::string>();
-    else if (j.contains("tool") && j["tool"].is_string())
-        name = j["tool"].get<std::string>();
-    else
-        return false;
+    const json j = parse_or_discarded(sv);
+    auto found = salvaged_tool_name(j);
+    if (!found) return false;
+    std::string name = std::move(*found);
     if (!j.contains("arguments") && !j.contains("parameters")
             && !j.contains("tool_args") && !j.contains("args")) return false;
     // Strip any `tool:action` suffix before the known-tool check.
@@ -320,20 +327,10 @@ using wire::could_be_tool_json;
 // This mirrors agent-zero's normalize_tool_request: the model only has to
 // emit SOME recognisable {name, args} object, not the exact native schema.
 [[nodiscard]] bool emit_salvaged_tool(StreamCtx& ctx, std::string_view sv) {
-    json j;
-    try { j = json::parse(sv); } catch (...) { return false; }
-    if (!j.is_object()) return false;
-    std::string name;
-    if (j.contains("name") && j["name"].is_string())
-        name = j["name"].get<std::string>();
-    else if (j.contains("function") && j["function"].is_string())
-        name = j["function"].get<std::string>();
-    else if (j.contains("tool_name") && j["tool_name"].is_string())
-        name = j["tool_name"].get<std::string>();
-    else if (j.contains("tool") && j["tool"].is_string())
-        name = j["tool"].get<std::string>();
-    else
-        return false;
+    json j = parse_or_discarded(sv);
+    auto found = salvaged_tool_name(j);
+    if (!found) return false;
+    std::string name = std::move(*found);
 
     // `tool_name` may carry a `tool:action` suffix (agent-zero method dispatch).
     // Split it off; the action becomes an arg the tool reads.
@@ -1496,9 +1493,8 @@ json build_options(const Request& req) {
         opts["top_p"]       = 0.9;
     }
     if (const char* t = std::getenv("AGENTTY_OLLAMA_TEMPERATURE")) {
-        try { opts["temperature"] = std::stod(t); }
-        catch (const std::exception& e) { util::dbglog("ollama.env_temperature.parse", e.what()); }
-        catch (...) { util::dbglog("ollama.env_temperature.parse", "non-std exception"); }
+        if (const auto v = util::parse_num<double>(t)) opts["temperature"] = *v;
+        else util::dbglog("ollama.env_temperature.parse", t);
     }
 
     return opts;

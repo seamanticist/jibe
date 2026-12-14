@@ -642,6 +642,10 @@ TEST_CASE("two processes: once our copy holds everything, saves are normal again
 
 // ── An edit is never a cut-then-append ───────────────────────────────────
 
+// Inode identity is how these observe "replaced" vs "appended in place".
+// Windows has no inode (st_ino is always 0 and ::stat takes a char path), so
+// the pair is POSIX-only; the content checks run everywhere via other cases.
+#if !defined(_WIN32)
 TEST_CASE("crash safety: editing an old message never leaves a cut log") {
     // The old path cut the log at the edit and then appended: a crash in
     // between kept only the messages before it. The rewrite now goes through
@@ -676,6 +680,7 @@ TEST_CASE("crash safety: appending a message still appends in place") {
     check_same(t, load(t));
     persistence::delete_thread(::agentty::IoAccess::grant(), agtest::cap(), t.id);
 }
+#endif  // !_WIN32
 
 // ── Ids from outside never leave the threads folder ──────────────────────
 

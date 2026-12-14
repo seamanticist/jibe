@@ -96,7 +96,8 @@ bool press(Model& m, const maya::KeyEvent& ev) {
     auto [next, cmd] = app::update(std::move(m), std::move(*msg));
     m = std::move(next);
     agtest::fx::for_each(cmd, [](const auto& e) {
-        if constexpr (std::same_as<std::remove_cvref_t<decltype(e)>, WriteFile>)
+        // Qualified: on Windows the bare name also finds Win32's ::WriteFile.
+        if constexpr (std::same_as<std::remove_cvref_t<decltype(e)>, ::agentty::WriteFile>)
             app::apply_file_effect(e);
     });
     return true;
@@ -106,7 +107,7 @@ bool apply(Model& m, Msg msg) {
     auto [next, cmd] = app::update(std::move(m), std::move(msg));
     m = std::move(next);
     agtest::fx::for_each(cmd, [](const auto& e) {
-        if constexpr (std::same_as<std::remove_cvref_t<decltype(e)>, WriteFile>)
+        if constexpr (std::same_as<std::remove_cvref_t<decltype(e)>, ::agentty::WriteFile>)
             app::apply_file_effect(e);
     });
     return true;

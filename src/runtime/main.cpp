@@ -92,6 +92,7 @@
 #include "agentty/util/logx.hpp"   // flight recorder dump in crash handler
 #include "agentty/util/teardown.hpp"
 #include "agentty/util/storage_lock.hpp"
+#include "agentty/util/parse_num.hpp"
 #include "agentty/domain/bundled_catalog.hpp"
 #include "agentty/domain/profile.hpp"
 #include "agentty/runtime/app/deps.hpp"
@@ -841,6 +842,11 @@ struct Args {
     bool cli_run_prompt_claimed = false;  // ...and whether the scan took one
                                           // (an empty prompt is still a claim)
     std::string cli_run_agent;     // run: --agent explorer|reviewer|…|general
+    // Each subcommand's options in their own field. `update --check` and the
+    // hooks verb used to ride in cli_run_agent as "reused scratch", so a
+    // value's meaning depended on which subcommand happened to be parsed.
+    bool        update_check_only = false;   // update: --check
+    std::string hooks_verb;                  // hooks: list | approve
     std::string cli_run_output;    // run: -o FILE
     std::string cli_run_max_turns; // run: --max-turns N (validated later)
     std::string cli_run_timeout;   // run: --timeout 90s|5m|1h
@@ -871,19 +877,17 @@ Args parse_args(int argc, char** argv) {
             out.subcommand = std::move(a);
             while (i + 1 < argc) out.plugin_argv.emplace_back(argv[++i]);
         } else if (a == "update") {
-            // `agentty update [--check]` — --check rides in cli_run_agent
-            // (reused scratch; update has no agent).
+            // `agentty update [--check]`
             out.subcommand = std::move(a);
             if (i + 1 < argc && std::string{argv[i + 1]} == "--check") {
-                out.cli_run_agent = "--check";
+                out.update_check_only = true;
                 ++i;
             }
         } else if (a == "hooks") {
-            // `agentty hooks [list|approve]` — verb rides in cli_run_agent
-            // (reused scratch; hooks has no agent).
+            // `agentty hooks [list|approve]`
             out.subcommand = std::move(a);
             if (i + 1 < argc && argv[i + 1][0] != '-')
-                out.cli_run_agent = argv[++i];
+                out.hooks_verb = argv[++i];
         } else if (a == "mcp") {
             // `agentty mcp import [...]` — verb + tail ride verbatim in
             // plugin_argv, the same channel `plugin` and `config` use.
@@ -1414,7 +1418,7 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
     // the TUI owns the terminal, so it never races maya's input reader.
     (void)auth::crypt::passphrase_active();
     if (args.subcommand == "update") {
-        const bool check_only = args.cli_run_agent == "--check";
+        const bool check_only = args.update_check_only;
         std::printf("agentty %s — checking for updates…\n",
                     update::current_version().c_str());
         auto c = update::check_latest(/*force=*/true);
@@ -1483,7 +1487,7 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
     }
 #endif
     if (args.subcommand == "skill")  return tools::skills::cli(::agentty::IoAccess::grant(), cap, args.plugin_argv);
-    if (args.subcommand == "hooks")  return tools::hooks::cli(::agentty::IoAccess::grant(), cap, args.cli_run_agent);
+    if (args.subcommand == "hooks")  return tools::hooks::cli(::agentty::IoAccess::grant(), cap, args.hooks_verb);
     if (args.subcommand == "plugin") return tools::plugin::cli(::agentty::IoAccess::grant(), cap, args.plugin_argv);
     if (args.subcommand == "mcp-login")
         return mcp::oauth::cmd_mcp_login(::agentty::IoAccess::grant(), args.cli_mcp_server, args.cli_mcp_metadata,
@@ -1496,8 +1500,7 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
         return rag::bench::run(args.cli_bench_root);
     if (args.subcommand == "rag-eval") {
         // AGENTTY_RAG_EVAL_K=32 shows recall of the wider pool.
-        int k = 8;
-        if (const char* e = std::getenv("AGENTTY_RAG_EVAL_K"); e && std::atoi(e) > 0) k = std::atoi(e);
+        const int k = ::agentty::util::env_num<int>("AGENTTY_RAG_EVAL_K", 8, 1, 1024);
         return rag::bench::eval(args.cli_bench_root, k);
     }
     if (args.subcommand == "sessions")

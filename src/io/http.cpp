@@ -6,6 +6,7 @@
 #include "agentty/io/inflate.hpp"
 #include "agentty/io/tls.hpp"
 #include "agentty/util/env.hpp"
+#include "agentty/util/parse_num.hpp"
 
 // A prewarm dial can be DETACHED at shutdown (see join_prewarm()) when it is
 // wedged in a blocking getaddrinfo(). But the more common race is a prewarm
@@ -584,7 +585,8 @@ static int on_header(nghttp2_session* /*s*/, const nghttp2_frame* frame,
     std::string_view n{reinterpret_cast<const char*>(name),  nlen};
     std::string_view v{reinterpret_cast<const char*>(value), vlen};
     if (n == ":status") {
-        sc->status = std::atoi(std::string{v}.c_str());
+        // nghttp2 validates :status as three digits; 0 = unparseable either way.
+        sc->status = ::agentty::util::parse_num<int>(v).value_or(0);
     } else {
         sc->headers.push_back({std::string{n}, std::string{v}});
     }

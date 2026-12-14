@@ -78,8 +78,9 @@ TEST_CASE("settings round-trip: subagent models and the compaction point survive
     CHECK(back.subagent_models.at("*").effort == agentty::Effort::Auto);
     CHECK(back.subagent_models.at("reviewer").effort == agentty::Effort::None);
     CHECK(back.compact_at == 300000);
-    agentty::store::Settings near; near.compact_at = -1;
-    CHECK(save_and_reload(near).compact_at == -1);
+    // Not `near`: <windows.h> defines it as an empty macro.
+    agentty::store::Settings near_end; near_end.compact_at = -1;
+    CHECK(save_and_reload(near_end).compact_at == -1);
 }
 
 TEST_CASE("settings round-trip: every appearance pref survives a reload") {

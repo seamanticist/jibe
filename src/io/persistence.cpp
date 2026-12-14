@@ -4086,19 +4086,8 @@ json settings_document(const store::Settings& s) {
             auto& r = j["rag"];
             for (const auto& d : settings::registry::kSettings) {
                 if (settings::registry::is_default(c, d)) continue;
-                const std::string key{d.id};
-                const std::string val = settings::registry::get(c, d);
-                switch (d.type) {
-                    case settings::registry::Type::Bool: r[key] = (val == "true"); break;
-                    case settings::registry::Type::Int:
-                        try { r[key] = std::stoll(val); } catch (...) {}
-                        break;
-                    case settings::registry::Type::Real:
-                        try { r[key] = std::stod(val); } catch (...) {}
-                        break;
-                    case settings::registry::Type::Enum:
-                    case settings::registry::Type::Text: r[key] = val; break;
-                }
+                if (auto v = settings::registry::to_json(c, d); !v.is_null())
+                    r[std::string{d.id}] = std::move(v);
             }
         }
         // Embeddings: written only once the user has actually chosen a
@@ -4163,16 +4152,7 @@ json settings_document(const store::Settings& s) {
             if (settings::registry::is_default(s.smart, d)) continue;
             const auto dot = d.id.find('.');
             const std::string key{d.id.substr(dot + 1)};
-            const std::string val = settings::registry::get(s.smart, d);
-            switch (d.type) {
-                case settings::registry::Type::Bool: sm[key] = (val == "true"); break;
-                case settings::registry::Type::Int:
-                    sm[key] = std::atoi(val.c_str()); break;
-                case settings::registry::Type::Real:
-                    sm[key] = std::atof(val.c_str()); break;
-                case settings::registry::Type::Enum: sm[key] = val; break;
-                case settings::registry::Type::Text: sm[key] = val; break;
-            }
+            sm[key] = settings::registry::to_json(s.smart, d);
         }
         j["smart"] = std::move(sm);
     }
@@ -4203,18 +4183,7 @@ json settings_document(const store::Settings& s) {
                 continue;
             }
             if (settings::registry::is_default(s.web_search, d)) continue;
-            const std::string val = settings::registry::get(s.web_search, d);
-            switch (d.type) {
-                case settings::registry::Type::Bool: se[key] = (val == "true"); break;
-                case settings::registry::Type::Int:
-                    try { se[key] = std::stoll(val); } catch (...) {}
-                    break;
-                case settings::registry::Type::Real:
-                    try { se[key] = std::stod(val); } catch (...) {}
-                    break;
-                case settings::registry::Type::Enum:
-                case settings::registry::Type::Text: se[key] = val; break;
-            }
+            se[key] = settings::registry::to_json(s.web_search, d);
         }
         // Dials: only the ones moved off "the service's own default". Keys of
         // an unknown service are kept (a newer build may know it), under the
@@ -4257,18 +4226,7 @@ json settings_document(const store::Settings& s) {
                 continue;
             }
             if (settings::registry::is_default(s.paste, d)) continue;
-            const std::string val = settings::registry::get(s.paste, d);
-            switch (d.type) {
-                case settings::registry::Type::Bool: pe[key] = (val == "true"); break;
-                case settings::registry::Type::Int:
-                    try { pe[key] = std::stoll(val); } catch (...) {}
-                    break;
-                case settings::registry::Type::Real:
-                    try { pe[key] = std::stod(val); } catch (...) {}
-                    break;
-                case settings::registry::Type::Enum:
-                case settings::registry::Type::Text: pe[key] = val; break;
-            }
+            pe[key] = settings::registry::to_json(s.paste, d);
         }
         if (!pe.empty())                     j["paste"] = std::move(pe);
         else if (base_paste.is_object())     j["paste"] = json::object();   // reset to defaults

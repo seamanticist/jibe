@@ -12,6 +12,7 @@
 
 #include "agentty/rag/embed_backend.hpp"
 #include "agentty/rag/rag_host.hpp"
+#include "agentty/util/parse_num.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -71,19 +72,11 @@ struct Endpoint { std::string host; std::uint16_t port = 0; bool tls = false; bo
     else if (raw.rfind("http://", 0) == 0) { e.tls = false; raw.erase(0, 7); }
     if (auto slash = raw.find('/'); slash != std::string::npos) raw.erase(slash);
     if (auto colon = raw.rfind(':'); colon != std::string::npos) {
-        const std::string port_s = raw.substr(colon + 1);
-        bool digits = !port_s.empty()
-            && std::all_of(port_s.begin(), port_s.end(),
-                           [](unsigned char c) { return std::isdigit(c); });
-        if (digits) {
-            try {
-                const int p = std::stoi(port_s);
-                if (p > 0 && p <= 65535) {
-                    e.port = static_cast<std::uint16_t>(p);
-                    e.have_port = true;
-                    raw.erase(colon);
-                }
-            } catch (...) { /* keep host intact */ }
+        if (auto p = util::parse_port(std::string_view{raw}.substr(colon + 1));
+            p && raw[colon + 1] != '+' && raw[colon + 1] != ' ') {
+            e.port = *p;
+            e.have_port = true;
+            raw.erase(colon);
         }
     }
     e.host = std::move(raw);
@@ -119,7 +112,8 @@ Validity validate(const EmbedConfig& c) {
             while (ok && at <= c.host.size()) {
                 const auto dot = c.host.find('.', at);
                 const auto part = c.host.substr(at, dot == std::string::npos ? std::string::npos : dot - at);
-                ok = !part.empty() && part.size() <= 3 && std::stoi(part) <= 255;
+                ok = !part.empty() && part.size() <= 3
+                  && util::parse_num<int>(part).value_or(256) <= 255;
                 ++parts;
                 if (dot == std::string::npos) break;
                 at = dot + 1;

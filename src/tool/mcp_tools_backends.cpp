@@ -58,6 +58,7 @@
 #include "agentty/util/background.hpp"
 #include "agentty/util/dbglog.hpp"
 #include "agentty/util/logx.hpp"
+#include "agentty/util/parse_num.hpp"
 
 #include <mcp/tools/host.hpp>
 
@@ -3371,8 +3372,7 @@ double proactive_min_conf_() {
     if (const char* mc = std::getenv("AGENTTY_RAG_PROACTIVE_MIN"); mc && mc[0]) {
         // Any non-negative value is honoured; a bar above 1.0 is a
         // legitimate "never inject" switch (confidence is clamped to [0,1]).
-        try { double v = std::stod(mc); if (v >= 0) min_conf = v; }
-        catch (...) { /* keep config/default */ }
+        if (const auto v = ::agentty::util::parse_num<double>(mc); v && *v >= 0) min_conf = *v;
     }
     return min_conf;
 }
@@ -3382,19 +3382,12 @@ double proactive_min_conf_() {
 // real history: 157 of 160 past injections fall under it. Env overrides are
 // for a one-off run; 0 turns the bar off.
 double proactive_min_support_() {
-    double v = 0.35;
-    if (const char* s = std::getenv("AGENTTY_RAG_PROACTIVE_SUPPORT"); s && s[0]) {
-        try { if (double d = std::stod(s); d >= 0) v = d; } catch (...) {}
-    }
-    return v;
+    const auto d = ::agentty::util::env_num<double>("AGENTTY_RAG_PROACTIVE_SUPPORT");
+    return (d && *d >= 0) ? *d : 0.35;
 }
 
 std::size_t proactive_min_terms_() {
-    std::size_t v = 3;
-    if (const char* s = std::getenv("AGENTTY_RAG_PROACTIVE_TERMS"); s && s[0]) {
-        try { v = static_cast<std::size_t>(std::stoul(s)); } catch (...) {}
-    }
-    return v;
+    return ::agentty::util::env_num<std::size_t>("AGENTTY_RAG_PROACTIVE_TERMS").value_or(3);
 }
 
 // The proactive retrieval funnel body: run the retriever, gate on confidence,
@@ -3432,7 +3425,9 @@ run_proactive_funnel_(const std::string& query, prefill::SectionSet shown, int k
     // don't inject.
     double conf = -1.0;
     if (auto p = mode.find("confidence "); p != std::string::npos) {
-        try { conf = std::stod(mode.substr(p + 11)); } catch (...) {}
+        const std::string_view rest = std::string_view{mode}.substr(p + 11);
+        const auto end = rest.find_first_not_of("0123456789.");
+        conf = ::agentty::util::parse_num<double>(rest.substr(0, end)).value_or(-1.0);
     }
     if (conf < min_conf) return std::nullopt;
 
@@ -3512,10 +3507,8 @@ run_proactive_funnel_(const std::string& query, prefill::SectionSet shown, int k
             cap = std::clamp<std::size_t>(static_cast<std::size_t>(cfg_bytes),
                                           1024, 32 * 1024);
     } catch (...) {}
-    if (const char* v = std::getenv("AGENTTY_RAG_PROACTIVE_BYTES"); v && v[0]) {
-        try { cap = std::clamp<std::size_t>(std::stoull(v), 1024, 32 * 1024); }
-        catch (...) {}
-    }
+    cap = ::agentty::util::env_num<std::size_t>("AGENTTY_RAG_PROACTIVE_BYTES",
+                                                cap, 1024, 32 * 1024);
 
     // Whole passages while they fit, then at most one fragment. Only whole
     // passages count as seen: a fragment may come back in full next time.

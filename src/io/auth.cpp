@@ -22,6 +22,7 @@
 #include "agentty/util/dbglog.hpp"
 #include "agentty/util/home_dir.hpp"
 #include "agentty/util/user_root.hpp"
+#include "agentty/util/url.hpp"
 
 #include <maya/runtime.hpp>
 #include <algorithm>
@@ -530,28 +531,9 @@ struct ParsedUrl {
 };
 
 std::expected<ParsedUrl, std::string> parse_https_url(std::string_view url) {
-    constexpr std::string_view scheme = "https://";
-    if (url.substr(0, scheme.size()) != scheme)
-        return std::unexpected(std::string{"missing https:// scheme"});
-    url.remove_prefix(scheme.size());
-    auto slash = url.find('/');
-    std::string_view authority = url.substr(0, slash);
-    ParsedUrl p;
-    p.path = std::string{slash == std::string_view::npos ? "/" : url.substr(slash)};
-    auto colon = authority.find(':');
-    if (colon == std::string_view::npos) {
-        p.host = std::string{authority};
-    } else {
-        p.host = std::string{authority.substr(0, colon)};
-        try {
-            int port_int = std::stoi(std::string{authority.substr(colon + 1)});
-            if (port_int <= 0 || port_int > 65535)
-                return std::unexpected(std::string{"port out of range"});
-            p.port = static_cast<uint16_t>(port_int);
-        } catch (...) { return std::unexpected(std::string{"bad port"}); }
-    }
-    if (p.host.empty()) return std::unexpected(std::string{"empty host"});
-    return p;
+    auto u = util::parse_url(url, util::SchemePolicy::HttpsOnly);
+    if (!u) return std::unexpected(std::string{util::describe(u.error())});
+    return ParsedUrl{.host = std::move(u->host), .port = u->port, .path = std::move(u->path)};
 }
 
 // Internal HTTP form-POST result. Distinct from the public TokenResult so

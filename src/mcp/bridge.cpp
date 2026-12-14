@@ -42,6 +42,7 @@
 #include "agentty/tool/util/sandbox.hpp"   // child_spawner: servers are sandboxed
 #include "agentty/tool/util/utf8.hpp"
 #include "agentty/util/dbglog.hpp"
+#include "agentty/util/parse_num.hpp"
 #include "agentty/util/home_dir.hpp"
 #include "agentty/util/user_root.hpp"
 #include "agentty/util/background.hpp"
@@ -156,13 +157,11 @@ PoolHandle current_pool() {
 }
 
 std::chrono::milliseconds call_timeout() {
-    long ms = 60'000;
-    if (const char* e = std::getenv("AGENTTY_MCP_TIMEOUT_MS"); e && e[0]) {
-        try { long v = std::stol(e); if (v > 0) ms = v; }
-        catch (const std::exception& ex) { util::dbglog("mcp.call_timeout.env", ex.what()); }
-        catch (...) { util::dbglog("mcp.call_timeout.env", "non-std exception"); }
-    }
-    return std::chrono::milliseconds{ms};
+    constexpr const char* kVar = "AGENTTY_MCP_TIMEOUT_MS";
+    const auto v = util::env_num<long long>(kVar);
+    if (!v && std::getenv(kVar) && *std::getenv(kVar))
+        util::dbglog("mcp.call_timeout.env", std::getenv(kVar));   // set, but not a number
+    return std::chrono::milliseconds{(v && *v > 0) ? *v : 60'000};
 }
 
 // NOTE: resolve_config() is GONE.
@@ -1253,8 +1252,10 @@ void set_client_servers(const json& servers) {
     if (!servers.is_object()) return;
     const std::string before = *client_servers().load();
     const auto after = client_servers().update([](const std::string& cur, const std::string& add) {
-        json s = json::object();
-        try { s = json::parse(cur); } catch (...) {}
+        // A corrupt or non-object stored value starts over: s[key] on an
+        // array or a discarded parse would throw.
+        json s = json::parse(cur, nullptr, /*allow_exceptions=*/false);
+        if (!s.is_object()) s = json::object();
         const json n = json::parse(add);
         for (auto it = n.begin(); it != n.end(); ++it) {
             auto c = s.find(it.key());
@@ -1364,12 +1365,11 @@ std::vector<tools::ToolDef> build_pool(const maya::unlocked& cap, PoolHandle& ou
     // and bound the whole batch with AGENTTY_MCP_CONNECT_TIMEOUT_MS (default
     // 15 s); any server still handshaking past the deadline is skipped this
     // session (its eventual result is dropped when the future detaches).
-    long connect_deadline_ms = 15'000;
-    if (const char* e = std::getenv("AGENTTY_MCP_CONNECT_TIMEOUT_MS"); e && e[0]) {
-        try { long v = std::stol(e); if (v > 0) connect_deadline_ms = v; }
-        catch (const std::exception& ex) { util::dbglog("mcp.connect_timeout.env", ex.what()); }
-        catch (...) { util::dbglog("mcp.connect_timeout.env", "non-std exception"); }
-    }
+    long long connect_deadline_ms = 15'000;
+    if (const auto v = util::env_num<long long>("AGENTTY_MCP_CONNECT_TIMEOUT_MS"); v && *v > 0)
+        connect_deadline_ms = *v;
+    else if (const char* e = std::getenv("AGENTTY_MCP_CONNECT_TIMEOUT_MS"); e && e[0])
+        util::dbglog("mcp.connect_timeout.env", e);   // set, but not a positive number
 
     // A connect's outcome: the provider, or why there is none. The reason
     // used to go only to stderr, which the TUI hides, so the Plugins pane

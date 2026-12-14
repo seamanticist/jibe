@@ -65,6 +65,7 @@
 #include "agentty/tool/util/fs_helpers.hpp"   // util::workspace_root/project_root — AGENTS.md anchor + walk start
 #include "agentty/util/base64.hpp"
 #include "agentty/util/dbglog.hpp"
+#include "agentty/util/parse_num.hpp"
 
 namespace agentty::provider::openai {
 
@@ -1962,12 +1963,7 @@ Endpoint Endpoint::from_spec(std::string_view spec) {
                 ep.host = std::string{authority.substr(1, close - 1)};  // strip [ ]
                 auto rest = authority.substr(close + 1);                // "" or ":8080"
                 if (rest.size() > 1 && rest.front() == ':') {
-                    try {
-                        int port_int = std::stoi(std::string{rest.substr(1)});
-                        ep.port = (port_int > 0 && port_int <= 65535)
-                            ? static_cast<std::uint16_t>(port_int)
-                            : (tls ? 443 : 80);
-                    } catch (...) { ep.port = tls ? 443 : 80; }
+                    ep.port = util::parse_port(rest.substr(1)).value_or(tls ? 443 : 80);
                 }
             } else {
                 ep.host = std::string{authority};  // malformed; dial as-is
@@ -1975,13 +1971,7 @@ Endpoint Endpoint::from_spec(std::string_view spec) {
         } else if (auto colon = authority.rfind(':');
                    colon != std::string_view::npos) {
             ep.host = std::string{authority.substr(0, colon)};
-            try {
-                int port_int = std::stoi(std::string{authority.substr(colon + 1)});
-                ep.port = (port_int > 0 && port_int <= 65535)
-                    ? static_cast<std::uint16_t>(port_int)
-                    : (tls ? 443 : 80);
-            }
-            catch (...) { ep.port = tls ? 443 : 80; }
+            ep.port = util::parse_port(authority.substr(colon + 1)).value_or(tls ? 443 : 80);
         } else {
             ep.host = std::string{authority};
         }
@@ -2023,13 +2013,8 @@ Endpoint Endpoint::from_spec(std::string_view spec) {
         s.erase(0, at + 1);
     if (auto colon = s.rfind(':'); colon != std::string::npos) {
         ep.host = s.substr(0, colon);
-        try {
-            int port_int = std::stoi(s.substr(colon + 1));
-            ep.port = (port_int > 0 && port_int <= 65535)
-                ? static_cast<std::uint16_t>(port_int)
-                : 443;   // out of range → fall back to https default
-        }
-        catch (...) { ep.port = 443; }
+        // Out of range or junk -> the https default.
+        ep.port = util::parse_port(std::string_view{s}.substr(colon + 1)).value_or(443);
         ep.use_tls = (ep.port == 443);
     } else {
         ep.host = std::move(s);
@@ -3199,11 +3184,9 @@ namespace detail {
             // "128000abc" must not become 128000 — a partial parse is a
             // misread, not a lenient read.
             const auto& s = v.get_ref<const std::string&>();
-            try {
-                std::size_t consumed = 0;
-                n = std::stoll(s, &consumed);
-                if (consumed != s.size()) return 0;
-            } catch (...) { return 0; }
+            const auto parsed = util::parse_num<std::int64_t>(s);
+            if (!parsed) return 0;
+            n = *parsed;
         } else {
             return 0;
         }
@@ -3843,11 +3826,7 @@ int router_declared_window(const nlohmann::json& row) {
     long long ctx = -1, parallel = -1, per_slot = 0;
     int unified = -1;   // -1 unset, 0 off, 1 on
     auto num = [](const std::string& s) -> long long {
-        try {
-            std::size_t used = 0;
-            const long long v = std::stoll(s, &used);
-            return used == s.size() ? v : -1;
-        } catch (...) { return -1; }
+        return util::parse_num<long long>(s).value_or(-1);
     };
     const auto& a = *args;
     for (std::size_t i = 0; i < a.size(); ++i) {

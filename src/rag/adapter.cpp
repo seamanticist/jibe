@@ -63,6 +63,7 @@
 #include "agentty/tool/memory_store.hpp"
 #include "agentty/util/dbglog.hpp"
 #include "agentty/util/lock_levels.hpp"
+#include "agentty/util/parse_num.hpp"
 
 namespace fs = std::filesystem;
 
@@ -184,10 +185,8 @@ bool truthy_default_off(const char* var) {
 }
 
 float env_float(const char* var, float dflt) {
-    if (const char* v = std::getenv(var); v && v[0]) {
-        try { return std::stof(v); } catch (...) {}
-    }
-    return dflt;
+    // Locale-free and whole-string: "0,5" or "0.5x" keeps the default.
+    return ::agentty::util::env_num<float>(var).value_or(dflt);
 }
 
 fs::path resolve_docs_root(const std::string& configured) {
@@ -215,12 +214,9 @@ std::pair<std::string, std::string> split_uri(const std::string& uri) {
 }
 
 std::size_t retrieval_output_budget() {
-    std::size_t value = 12 * 1024; // about 3k tokens across the whole result
-    if (const char* v = std::getenv("AGENTTY_RAG_OUTPUT_BYTES"); v && v[0]) {
-        try { value = std::clamp<std::size_t>(std::stoull(v), 2048, 64 * 1024); }
-        catch (...) {}
-    }
-    return value;
+    // about 3k tokens across the whole result
+    return ::agentty::util::env_num<std::size_t>("AGENTTY_RAG_OUTPUT_BYTES",
+                                      12 * 1024, 2048, 64 * 1024);
 }
 
 // Fraction of the TOP score below which a tail passage is dropped rather than
@@ -230,11 +226,7 @@ std::size_t retrieval_output_budget() {
 // (keep every hit); the default trims the obvious tail without touching the
 // meat of a good retrieval. Tunable via AGENTTY_RAG_RELEVANCE_FLOOR.
 float relevance_floor_frac() {
-    float f = 0.30f;
-    if (const char* v = std::getenv("AGENTTY_RAG_RELEVANCE_FLOOR"); v && v[0]) {
-        try { f = std::clamp(std::stof(v), 0.0f, 0.95f); } catch (...) {}
-    }
-    return f;
+    return ::agentty::util::env_num<float>("AGENTTY_RAG_RELEVANCE_FLOOR", 0.30f, 0.0f, 0.95f);
 }
 
 // Water-filling budget allocator: split `total` bytes across passages in
@@ -250,10 +242,7 @@ std::vector<std::size_t> allocate_budget(const std::vector<double>& scores,
     const std::size_t n = scores.size();
     std::vector<std::size_t> out(n, 0);
     if (n == 0 || total == 0) return out;
-    float gamma = 1.5f;
-    if (const char* v = std::getenv("AGENTTY_RAG_BUDGET_GAMMA"); v && v[0]) {
-        try { gamma = std::clamp(std::stof(v), 0.5f, 4.0f); } catch (...) {}
-    }
+    const float gamma = ::agentty::util::env_num<float>("AGENTTY_RAG_BUDGET_GAMMA", 1.5f, 0.5f, 4.0f);
     // If every passage can't get the floor, fall back to an even split so we
     // don't starve later passages to overfeed the first.
     if (total < floor * n) {
@@ -288,10 +277,8 @@ std::vector<std::size_t> allocate_budget(const std::vector<double>& scores,
 // Tunable via AGENTTY_RAG_CONF_BUDGET_FLOOR (min fraction, default 0.45).
 std::size_t confidence_scaled_budget(std::size_t total, double conf) {
     if (conf < 0.0) return total;                 // ungraded → full budget
-    float floor_frac = 0.45f;
-    if (const char* v = std::getenv("AGENTTY_RAG_CONF_BUDGET_FLOOR"); v && v[0]) {
-        try { floor_frac = std::clamp(std::stof(v), 0.1f, 1.0f); } catch (...) {}
-    }
+    const float floor_frac =
+        ::agentty::util::env_num<float>("AGENTTY_RAG_CONF_BUDGET_FLOOR", 0.45f, 0.1f, 1.0f);
     const double c = std::clamp(conf, 0.0, 1.0);
     // frac = floor + (1-floor) * c, clamped to [floor, 1].
     const double frac = std::clamp(

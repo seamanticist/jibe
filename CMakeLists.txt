@@ -139,15 +139,21 @@ if(MSVC)
             /GF                #  eliminate duplicate strings
             /Gy                #  function-level linking (linker /OPT:ICF/REF fodder)
             /Gw                #  package globals for linker to fold/strip
-            /GS-               #  no stack-buffer cookies — TUI, not a daemon
+            # Deliberately NOT here:
+            #   /GS-   stack cookies stay ON. This binary parses HTTP/2, SSE,
+            #          JSON and MCP frames from remote servers; "a TUI, not a
+            #          daemon" is not a threat model. The cost is ~1%.
+            #   /fp:fast  lets the optimiser assume no NaN/Inf, which deletes
+            #          isfinite() guards and breaks clamp() on scores and
+            #          model-supplied numbers. Default /fp:precise.
+            #   /Qpar  the auto-paralleliser spawns its own threads behind the
+            #          runtime's back; parallelism here is explicit (maya::scope).
             /GR                #  keep RTTI (context.hpp uses typeid)
-            /fp:fast           #  relax FP strictness — no errno / reassociation
             $<$<STREQUAL:${AGENTTY_ARCH},avx2>:/arch:AVX2>    # Haswell+ / Zen1+
             $<$<STREQUAL:${AGENTTY_ARCH},avx>:/arch:AVX>      # Sandy/Ivy Bridge
             # MSVC has no /arch:SSE2 (it's the default on x64) or /arch:native;
             # both map to "no flag" — the default x64 codegen already assumes
             # SSE2. `native` on MSVC degrades to the default baseline.
-            /Qpar              #  enable auto-parallelizer for hot loops
         >
     )
     target_compile_definitions(${tgt} PRIVATE

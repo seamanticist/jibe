@@ -11,6 +11,7 @@
 #include "agentty/runtime/panel/sandbox.hpp"
 #include "agentty/runtime/panel/mention.hpp"   // file_source/file_filter, shared with @
 #include "agentty/i18n/i18n.hpp"              // t() — row labels and help
+#include "agentty/util/parse_num.hpp"         // parse_port: one rule for every port
 #include "agentty/tool/util/sandbox_netproxy.hpp"   // normalize_host_entry: one rule, pane and proxy
 
 #include <algorithm>
@@ -824,9 +825,8 @@ void renumber_sandbox_list(SandboxListPane& p) {
         if (const auto* t = std::get_if<form::field::Text>(&f.value); t && !t->value.empty()) {
             const auto& v = t->value;
             if (p.kind == SandboxListPane::ListKind::Port) {
-                const bool digits = !v.empty() && v.size() <= 5
-                    && v.find_first_not_of("0123456789") == std::string::npos;
-                if (!digits || std::stoul(v) == 0 || std::stoul(v) > 65535)
+                if (v.find_first_not_of("0123456789") != std::string::npos
+                    || !::agentty::util::parse_port(v))
                     hint = "not a port (1-65535) \xc2\xb7 dropped on close";
             } else if (p.kind == SandboxListPane::ListKind::Host) {
                 const auto ne = tools::util::sandbox::netproxy::normalize_host_entry(v);
@@ -938,10 +938,9 @@ std::vector<std::string> read_sandbox_list(const SandboxListPane& p) {
             // clamped: silently turning "8O80" into 8080 would be inventing a
             // rule the user did not ask for.
             if (v.find_first_not_of("0123456789") != std::string::npos) continue;
-            unsigned long n = 0;
-            try { n = std::stoul(v); } catch (...) { continue; }
-            if (n == 0 || n > 65535) continue;
-            out.push_back(std::to_string(n));   // normalised: drops "0443"
+            const auto port = ::agentty::util::parse_port(v);
+            if (!port) continue;
+            out.push_back(std::to_string(*port));   // normalised: drops "0443"
         } else if (p.kind == SandboxListPane::ListKind::Host) {
             // Canonical form, through the proxy's own normaliser: the saved
             // list is byte-for-byte what will be enforced, and two spellings

@@ -839,11 +839,16 @@ Cmd launch_stream(Model& m) {
     // transitioned us into an active phase by the time launch_stream
     // runs, so active_ctx is non-null here.
     auto cancel = std::make_shared<http::CancelToken>();
+    // This request's identity (see phase::Active::stream_seq). Minted for
+    // EVERY launch, retries and post-tool continuations included, so an
+    // event from any earlier request of the same turn is stale too.
+    const StreamSeq stream_seq = ++m.s.stream_seq;
     if (auto* a = active_ctx(m.s.phase)) {
         // A retry replaces the token. Trip the old one first so a previous
         // worker still winding down can't send into the new attempt.
         if (a->cancel && a->cancel != cancel) a->cancel->cancel();
         a->cancel = cancel;
+        a->stream_seq = stream_seq;
         a->search_scope = {};   // this request's plan sends its own
 
         // Arm the prompt-cache verdict: exactly one per REQUEST, decided by
@@ -1187,6 +1192,8 @@ Cmd launch_stream(Model& m) {
         bool                org_blocks_vision;
         int                 model_context_window;
         http::CancelTokenPtr cancel;
+        // Stamped on every event this worker sends (StreamSeq).
+        StreamSeq           stream_seq;
         // The provider this turn was launched against, from the MODEL — the
         // same reason as org_blocks_vision. Reading the process global here,
         // on the worker, meant a turn launched just before a provider switch
@@ -1559,19 +1566,24 @@ Cmd launch_stream(Model& m) {
                     wm.text += prefill::smart_mode_turn_note(*wm.turn_tier);
         }
 
-        // Suppress every event after the token is tripped — including the
-        // worker's own terminal StreamError("cancelled"). The UI thread
-        // already did the cancel-side cleanup synchronously in the
-        // CancelStream handler (phase=Idle, status="cancelled", tool
-        // calls marked Cancelled, empty placeholder dropped), so a
-        // trailing event here would either be a no-op against an Idle
-        // phase or — worse — a write into a brand-new turn's state.
-        // The check matches the worker's own cancellation gate, so once
-        // the token is tripped no further events flow into the reducer
-        // from this worker.
-        auto guarded = [out, cancel](Msg m) {
+        // Stamp every stream event with this launch's identity; the reducer
+        // (stream_update) drops any whose seq is not the live request's.
+        // That check is the guarantee: it runs where the state lives.
+        //
+        // The cancel check below is only an early-out that saves the queue
+        // a message. It cannot be the guarantee: it runs on THIS thread, so
+        // a worker can pass it, be descheduled, and send after the UI
+        // thread has already cancelled this request and started another —
+        // the late event used to land in the new turn.
+        const StreamSeq seq = in.stream_seq;
+        auto guarded = [out, cancel, seq](Msg m) {
             if (cancel && cancel->is_cancelled()) return;
-            out.send(Msg{std::move(m)});
+            if (auto* sm = std::get_if<msg::StreamMsg>(&m)) {
+                std::visit([seq](auto& leaf) {
+                    if constexpr (requires { leaf.stream_seq; }) leaf.stream_seq = seq;
+                }, *sm);
+            }
+            out.send(std::move(m));
         };
         // Before the request: messages from one worker arrive in order, so
         // the reducer has the scope before any tool call this stream makes.
@@ -1617,6 +1629,7 @@ Cmd launch_stream(Model& m) {
                                            detail::active_provider_id(m)),
             .model_context_window    = model_context_window,
             .cancel                  = cancel,
+            .stream_seq              = stream_seq,
             .selection               = m.d.selection,
             .prefill                 = prefill::effective_prefill(m.d.persisted.prefill),
             .retrieval_notice        = detail::proactive_enabled_for_thread(m),

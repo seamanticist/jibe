@@ -73,6 +73,23 @@ decltype(auto) entry_root(F&& f) {
     return maya::thread_root(std::forward<F>(f));
 }
 
+// A best-effort list refresh: on failure the cached list stays as it was
+// (the caller still answers), but WHY is recorded. These used to be bare
+// `catch (...) {}`, so a server whose prompts/resources listing broke just
+// showed an empty or stale list with nothing in the log to say so.
+template <class F>
+void best_effort(std::string_view what, const std::string& server, F&& f) noexcept {
+    try {
+        std::forward<F>(f)();
+    } catch (const std::exception& e) {
+        if (util::dbglog_enabled())
+            util::dbglog(what, server + ": " + e.what());
+    } catch (...) {
+        if (util::dbglog_enabled())
+            util::dbglog(what, server + ": non-std exception");
+    }
+}
+
 // One-call-at-a-time gate: bit 0 is "held", the rest is an epoch a cancel
 // bumps. atomic::wait only returns once the value changes, so a cancel has
 // to change it to wake the waiter.
@@ -318,8 +335,10 @@ std::shared_ptr<Connection::Live> Connection::connect(const maya::unlocked& cap)
     }
 
     refresh_tools(cap, *l);
-    if (l->caps.resources) { try { refresh_resources(cap, *l); } catch (...) {} }
-    if (l->caps.prompts)   { try { refresh_prompts(cap, *l); } catch (...) {} }
+    if (l->caps.resources)
+        best_effort("mcp.connect.resources", origin_, [&] { refresh_resources(cap, *l); });
+    if (l->caps.prompts)
+        best_effort("mcp.connect.prompts", origin_, [&] { refresh_prompts(cap, *l); });
 
     l->peer->set_default_timeout(cfg_.call_timeout);
     stop_on_throw.armed = false;
@@ -424,7 +443,8 @@ void Connection::refresh_resources(const maya::unlocked& cap, Live& l) const {
         for (auto& x : r.resources) res.push_back(std::move(x));
         cursor = r.nextCursor;
     } while (cursor);
-    try {
+    // Templates are optional: a server without them answers MethodNotFound.
+    best_effort("mcp.list.resource_templates", origin_, [&] {
         cursor = m::Nothing;
         do {
             m::ListResourceTemplatesParams p; p.cursor = cursor;
@@ -432,7 +452,7 @@ void Connection::refresh_resources(const maya::unlocked& cap, Live& l) const {
             for (auto& x : r.resourceTemplates) tpl.push_back(std::move(x));
             cursor = r.nextCursor;
         } while (cursor);
-    } catch (...) {}   // templates are optional
+    });
     (void)l.lists.update([](const Lists& s, const std::vector<m::Resource>& r,
                             const std::vector<m::ResourceTemplate>& t) {
         Lists o = s;
@@ -468,7 +488,8 @@ std::vector<m::Tool> Connection::list() const {
     const bool ttl_lapsed =
         cur->tools_fresh_until != Clock::time_point{} && now >= cur->tools_fresh_until;
     if (cur->tools_stale || ttl_lapsed) {
-        try { entry_root([&](const maya::unlocked& c) { refresh_tools(c, *l); }); } catch (...) {}
+        best_effort("mcp.list.tools", origin_,
+                    [&] { entry_root([&](const maya::unlocked& c) { refresh_tools(c, *l); }); });
     }
     return l->lists.load()->tools;
 }
@@ -477,7 +498,8 @@ std::vector<m::Resource> Connection::resources() const {
     auto l = live_.current();
     if (!l || !l->caps.resources) return {};
     if (l->lists.load()->resources_stale) {
-        try { entry_root([&](const maya::unlocked& c) { refresh_resources(c, *l); }); } catch (...) {}
+        best_effort("mcp.list.resources", origin_,
+                    [&] { entry_root([&](const maya::unlocked& c) { refresh_resources(c, *l); }); });
     }
     return l->lists.load()->resources;
 }
@@ -486,7 +508,8 @@ std::vector<m::ResourceTemplate> Connection::resource_templates() const {
     auto l = live_.current();
     if (!l || !l->caps.resources) return {};
     if (l->lists.load()->resources_stale) {
-        try { entry_root([&](const maya::unlocked& c) { refresh_resources(c, *l); }); } catch (...) {}
+        best_effort("mcp.list.resources", origin_,
+                    [&] { entry_root([&](const maya::unlocked& c) { refresh_resources(c, *l); }); });
     }
     return l->lists.load()->templates;
 }
@@ -495,7 +518,8 @@ std::vector<m::Prompt> Connection::prompts() const {
     auto l = live_.current();
     if (!l || !l->caps.prompts) return {};
     if (l->lists.load()->prompts_stale) {
-        try { entry_root([&](const maya::unlocked& c) { refresh_prompts(c, *l); }); } catch (...) {}
+        best_effort("mcp.list.prompts", origin_,
+                    [&] { entry_root([&](const maya::unlocked& c) { refresh_prompts(c, *l); }); });
     }
     return l->lists.load()->prompts;
 }

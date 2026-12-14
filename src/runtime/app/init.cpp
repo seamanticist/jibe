@@ -2,6 +2,7 @@
 #include "agentty/runtime/app/cmd_factory.hpp"
 #include "agentty/runtime/app/env.hpp"
 #include "agentty/util/startup_trace.hpp"
+#include "agentty/util/parse_num.hpp"
 #include <maya/terminal/scrollback.hpp>
 #include "agentty/mcp/client.hpp"   // mcp_config_present()
 #include "agentty/runtime/login.hpp"
@@ -330,7 +331,7 @@ std::pair<Model, Cmd> init(const LaunchFlags& flags) {
             // part of a tool name that happens to contain '@'.
             if (hex.size() == 16
                 && hex.find_first_not_of("0123456789abcdefABCDEF") == std::string::npos) {
-                hash = std::stoull(hex, nullptr, 16);
+                hash = ::agentty::util::parse_num<std::uint64_t>(hex, 16).value_or(0);
             } else {
                 name = g;   // not a hash suffix after all
             }

@@ -1,6 +1,7 @@
 // web_search_config.cpp — web_search policy: pure request rewriting.
 
 #include "agentty/domain/web_search_config.hpp"
+#include "agentty/util/parse_num.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -113,18 +114,10 @@ int effective_count(const Config& c, const nlohmann::json& args) {
                 if (std::isfinite(v))
                     n = static_cast<int>(std::clamp<double>(std::trunc(v), kCountMin, hi));
             } else if (it->is_string()) {
-                const std::string& s = it->get_ref<const std::string&>();
-                try {
-                    std::size_t used = 0;
-                    const long long v = std::stoll(s, &used);
-                    // The whole string must be the number (surrounding
-                    // spaces aside): "7abc" is not 7.
-                    bool clean = true;
-                    for (std::size_t i = used; i < s.size(); ++i)
-                        if (!std::isspace(static_cast<unsigned char>(s[i]))) clean = false;
-                    if (clean)
-                        n = static_cast<int>(std::clamp<long long>(v, kCountMin, hi));
-                } catch (...) {}
+                // The whole string must be the number (surrounding spaces
+                // aside): "7abc" is not 7.
+                if (const auto v = util::parse_num<long long>(it->get_ref<const std::string&>()))
+                    n = static_cast<int>(std::clamp<long long>(*v, kCountMin, hi));
             }
         }
     }

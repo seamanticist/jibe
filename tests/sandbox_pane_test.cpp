@@ -33,6 +33,7 @@
 #include "agentty/i18n/startup.hpp"                // the shipped-catalog check
 #include "agentty/tool/util/sandbox.hpp"
 
+#include <chrono>
 #include <cstdlib>
 #include <filesystem>
 
@@ -890,13 +891,17 @@ TEST_CASE("sandbox pane: a preset picked in the pane is still picked after a res
     // turned every positive 64-bit field (memory_mb) into its default, so
     // Hardened and Airgapped reloaded with memory_mb 0 and read as Custom.
     namespace fs = std::filesystem;
-    char tmpl[] = "/tmp/agentty_pane_preset_XXXXXX";
-    const fs::path dir = ::mkdtemp(tmpl);
+    // Portable: mkdtemp("/tmp/...") returned nullptr on Windows (no /tmp),
+    // and fs::path(nullptr) crashed the whole suite with an access violation.
+    const fs::path dir = fs::temp_directory_path()
+        / ("agentty_pane_preset_" + std::to_string(
+               std::chrono::steady_clock::now().time_since_epoch().count()));
+    fs::create_directories(dir);
     const char* oh = ::getenv("HOME");
     const char* oa = ::getenv("AGENTTY_HOME");
     const std::string old_home = oh ? oh : "", old_ah = oa ? oa : "";
-    ::setenv("HOME", dir.c_str(), 1);
-    ::setenv("AGENTTY_HOME", dir.c_str(), 1);
+    ::setenv("HOME", dir.string().c_str(), 1);
+    ::setenv("AGENTTY_HOME", dir.string().c_str(), 1);
 
     for (auto want_p : {sandbox_cfg::Posture::Permissive, sandbox_cfg::Posture::Balanced,
                         sandbox_cfg::Posture::Hardened, sandbox_cfg::Posture::Airgapped}) {
@@ -950,7 +955,8 @@ TEST_CASE("sandbox pane: a preset picked in the pane is still picked after a res
 
     if (oh) ::setenv("HOME", old_home.c_str(), 1); else ::unsetenv("HOME");
     if (oa) ::setenv("AGENTTY_HOME", old_ah.c_str(), 1); else ::unsetenv("AGENTTY_HOME");
-    fs::remove_all(dir);
+    std::error_code ec;
+    fs::remove_all(dir, ec);
 }
 
 TEST_CASE("sandbox pane: a preset does not re-stamp a row edited after it") {

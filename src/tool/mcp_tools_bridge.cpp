@@ -23,6 +23,7 @@
 #include "agentty/tool/util/gated_files.hpp"   // every file-tool write is gated
 #include "agentty/tool/util/fs_helpers.hpp"
 #include "agentty/util/home_dir.hpp"   // agentty workspace_root()
+#include "agentty/util/url.hpp"
 
 #include <mcp/tools/toolset.hpp>
 #include <mcp/tools/host.hpp>
@@ -184,28 +185,19 @@ struct AgenttyHttpClient final : mt::HttpClient {
         return false;
     }
 
-    struct Parsed { std::string host; uint16_t port = 443; std::string path = "/"; bool ok = false; };
+    struct Parsed { std::string host; uint16_t port = 443; std::string path = "/"; bool ok = false; bool ipv6 = false; };
 
+    // TLS-only. util::parse_url keeps IPv6 literals intact (host_blocked
+    // sees "::1", not "["), refuses userinfo, and range-checks the port.
     static Parsed parse(std::string_view url) {
         Parsed out;
-        constexpr std::string_view k = "https://";
-        if (!url.starts_with(k)) return out;
-        url.remove_prefix(k.size());
-        auto slash = url.find('/');
-        auto authority = url.substr(0, slash);
-        out.path = (slash == std::string_view::npos) ? "/" : std::string{url.substr(slash)};
-        if (auto colon = authority.find(':'); colon != std::string_view::npos) {
-            out.host.assign(authority.substr(0, colon));
-            try {
-                int port_int = std::stoi(std::string{authority.substr(colon + 1)});
-                if (port_int <= 0 || port_int > 65535) return out;   // bad port → not ok
-                out.port = static_cast<uint16_t>(port_int);
-            }
-            catch (...) { return out; }
-        } else {
-            out.host.assign(authority);
-        }
-        out.ok = !out.host.empty();
+        auto u = ::agentty::util::parse_url(url, ::agentty::util::SchemePolicy::HttpsOnly);
+        if (!u) return out;
+        out.host = std::move(u->host);
+        out.port = u->port;
+        out.path = std::move(u->path);
+        out.ipv6 = u->ipv6;
+        out.ok   = true;
         return out;
     }
 
@@ -216,7 +208,7 @@ struct AgenttyHttpClient final : mt::HttpClient {
         if (loc.starts_with("https://")) return std::string{loc};
         if (loc.starts_with("http://")) return {};   // TLS-only
         if (loc.starts_with("//")) return "https:" + std::string{loc};
-        std::string out = "https://" + base.host;
+        std::string out = "https://" + (base.ipv6 ? "[" + base.host + "]" : base.host);
         if (base.port != 443) out += ":" + std::to_string(base.port);
         if (loc.starts_with("/")) { out += std::string{loc}; return out; }
         auto last = base.path.rfind('/');

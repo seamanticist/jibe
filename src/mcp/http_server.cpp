@@ -1,17 +1,17 @@
-// agentty::mcp Ã¢â‚¬â€ HttpServerProvider: an MCP CapabilityProvider over the
+// agentty::mcp — HttpServerProvider: an MCP CapabilityProvider over the
 // Streamable HTTP transport (MCP spec 2025-03-26+ / 2025-11-25).
 //
 //   The Streamable HTTP transport collapses the old HTTP+SSE pair into ONE
 //   endpoint URL:
-//     Ã¢â‚¬Â¢ client Ã¢â€ â€™ server : HTTP POST with a single JSON-RPC message (or batch).
+//     • client → server : HTTP POST with a single JSON-RPC message (or batch).
 //       The server replies either:
-//         - Content-Type: application/json  Ã¢â€ â€™ one JSON-RPC response, or
-//         - Content-Type: text/event-stream Ã¢â€ â€™ an SSE stream whose `data:`
+//         - Content-Type: application/json  → one JSON-RPC response, or
+//         - Content-Type: text/event-stream → an SSE stream whose `data:`
 //           events each carry a JSON-RPC message (the response, plus any
-//           serverÃ¢â€ â€™client requests/notifications that belong to it).
-//     Ã¢â‚¬Â¢ Mcp-Session-Id : if the server returns this header on initialize, the
+//           server→client requests/notifications that belong to it).
+//     • Mcp-Session-Id : if the server returns this header on initialize, the
 //       client MUST echo it on every subsequent request. We capture + replay it.
-//     Ã¢â‚¬Â¢ Protocol version: after initialize we send MCP-Protocol-Version on
+//     • Protocol version: after initialize we send MCP-Protocol-Version on
 //       every request, per the spec.
 //
 //   To the rest of agentty this is a byte channel, like a child's stdio: the
@@ -30,6 +30,7 @@
 
 #include "agentty/io/http.hpp"
 #include "agentty/util/dbglog.hpp"
+#include "agentty/util/url.hpp"
 
 #include <maya/runtime.hpp>
 #include <optional>
@@ -57,8 +58,8 @@ namespace {
 
 using json = nlohmann::json;
 
-// Parse a single absolute URL into (scheme, host, port, path). Minimal Ã¢â‚¬â€ MCP
-// endpoints are plain https://host[:port]/path or http://Ã¢â‚¬Â¦ for localhost.
+// Parse a single absolute URL into (scheme, host, port, path). Minimal — MCP
+// endpoints are plain https://host[:port]/path or http://… for localhost.
 struct ParsedUrl {
     bool        ok        = false;
     bool        tls       = true;
@@ -69,29 +70,13 @@ struct ParsedUrl {
 
 ParsedUrl parse_url(const std::string& url) {
     ParsedUrl u;
-    std::string_view s{url};
-    if (s.starts_with("https://"))      { u.tls = true;  u.port = 443; s.remove_prefix(8); }
-    else if (s.starts_with("http://"))  { u.tls = false; u.port = 80;  s.remove_prefix(7); }
-    else return u;   // unsupported scheme
-
-    auto slash = s.find('/');
-    std::string_view authority = slash == std::string_view::npos ? s : s.substr(0, slash);
-    u.path = slash == std::string_view::npos ? std::string{"/"} : std::string{s.substr(slash)};
-
-    auto colon = authority.find(':');
-    if (colon == std::string_view::npos) {
-        u.host = std::string{authority};
-    } else {
-        u.host = std::string{authority.substr(0, colon)};
-        try {
-            unsigned long port_val = std::stoul(std::string{authority.substr(colon + 1)});
-            if (port_val == 0 || port_val > 65535) return u;   // out of range Ã¢â€ â€™ !ok
-            u.port = static_cast<std::uint16_t>(port_val);
-        }
-        catch (...) { return u; }
-    }
-    if (u.host.empty()) return u;
-    u.ok = true;
+    auto p = util::parse_url(url);
+    if (!p) return u;   // !ok
+    u.tls  = p->tls();
+    u.port = p->port;
+    u.host = std::move(p->host);
+    u.path = std::move(p->path);
+    u.ok   = true;
     return u;
 }
 
@@ -141,10 +126,9 @@ struct Conn {
     }
 
     void post_and_feed(const maya::unlocked& cap, const std::string& frame) {
-        json parsed;
-        bool expects_response = false;
-        try { parsed = json::parse(frame); expects_response = is_request(parsed); }
-        catch (...) { /* malformed outbound Ã¢â‚¬â€ just POST it raw */ }
+        // Malformed outbound: just POST it raw (a discarded value is no request).
+        const json parsed = json::parse(frame, nullptr, /*allow_exceptions=*/false);
+        const bool expects_response = is_request(parsed);
 
         http::Request req;
         req.method    = http::HttpMethod::Post;
@@ -227,7 +211,7 @@ struct Conn {
                 }, sid);
             }
             if (status == 404 || status == 410) {
-                // Session expired/unknown Ã¢â‚¬â€ drop it so the next call re-inits.
+                // Session expired/unknown — drop it so the next call re-inits.
                 (void)session_.update([](const Session& s) { Session o = s; o.id.clear(); return o; });
             }
             if (status == 401) {
@@ -245,9 +229,9 @@ struct Conn {
         // Cap total buffered response bytes. The streaming path in
         // io/http.cpp forwards every DATA frame to on_chunk WITHOUT enforcing
         // Request::max_body_bytes (that cap only guards the unary path), so a
-        // hostile or buggy MCP server could stream gigabytes Ã¢â‚¬â€ an unbounded
+        // hostile or buggy MCP server could stream gigabytes — an unbounded
         // json_buf, or an SSE body that never emits a "\n\n" separator so
-        // drain_sse never erases Ã¢â‚¬â€ until the process OOMs. Returning false
+        // drain_sse never erases — until the process OOMs. Returning false
         // from on_chunk aborts the stream (RST) and surfaces an HttpError.
         constexpr std::size_t kMaxResponseBytes = 64ull * 1024 * 1024;
         std::size_t total_bytes = 0;
@@ -255,7 +239,7 @@ struct Conn {
             total_bytes += chunk.size();
             if (total_bytes > kMaxResponseBytes) {
                 util::dbglog("mcp.http_transport.on_chunk",
-                             "response exceeded 64 MiB cap Ã¢â‚¬â€ aborting");
+                             "response exceeded 64 MiB cap — aborting");
                 return false;
             }
             if (is_sse) {
@@ -302,10 +286,8 @@ struct Conn {
         // here, under the request's own id, carrying the server's message.
         if (http_status >= 400 && !is_sse && !http_status_401_ && expects_response) {
             const json want_id = parsed.value("id", json(nullptr));
-            json server;
-            try {
-                server = json::parse(json_buf);
-            } catch (...) {}
+            // Not JSON (an nginx error page) -> discarded, not an object.
+            const json server = json::parse(json_buf, nullptr, /*allow_exceptions=*/false);
             const bool rpc_for_us = server.is_object()
                 && (server.contains("error") || server.contains("result"))
                 && server.value("id", json(nullptr)) == want_id;
@@ -338,7 +320,7 @@ struct Conn {
         if (is_sse) {
             drain_sse(cap, sse_buf, /*flush=*/true);
         } else if (!json_buf.empty()) {
-            // Single JSON body Ã¢â‚¬â€ may be one message or a batch array.
+            // Single JSON body — may be one message or a batch array.
             feed(cap, json_buf);
         } else if (expects_response) {
             // 202 Accepted with empty body for a request is a protocol error,
@@ -364,7 +346,7 @@ struct Conn {
             };
             feed(cap, jsonrpc::dump_frame(err));
         }
-        // notifications with a 202/empty body: nothing to feed Ã¢â‚¬â€ correct.
+        // notifications with a 202/empty body: nothing to feed — correct.
     }
 
     // Parse complete SSE events out of `buf` and feed each event's `data:`
@@ -442,7 +424,7 @@ namespace {
 
 using ConnRef = maya::co_owned<Conn>;
 
-// Ã¢â€â‚¬Ã¢â€â‚¬ HttpTransport Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
+// ── HttpTransport ─────────────────────────────────────────────────────────
 // channel() is what the peer runs on: write POSTs a frame on a worker, read
 // drains the frames the replies carried.
 class HttpTransport {

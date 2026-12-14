@@ -9,6 +9,7 @@
 #include "agentty/acp/server.hpp"
 #include "agentty/version.hpp"
 #include "agentty/util/digits.hpp"
+#include "agentty/util/parse_num.hpp"
 
 #include "agentty/util/base64.hpp"
 #include "agentty/util/logx.hpp"
@@ -2382,9 +2383,9 @@ a::ListSessionsResult AgentServer::on_list_sessions(const Cap& cap, const a::Lis
     constexpr std::size_t kPage = 100;
     std::size_t from = 0;
     if (p.cursor) {
-        try { from = std::stoul(*p.cursor); } catch (...) {
-            throw a::RpcError(a::errc::InvalidParams, "session/list: bad cursor");
-        }
+        const auto c = ::agentty::util::parse_num<std::size_t>(*p.cursor);
+        if (!c) throw a::RpcError(a::errc::InvalidParams, "session/list: bad cursor");
+        from = *c;
     }
     a::ListSessionsResult result;
     for (std::size_t i = from; i < rows.size() && i < from + kPage; ++i) {

@@ -216,6 +216,20 @@ TEST_CASE("acp integration end-to-end") {
     auto server = maya::co_owned<ag::acp::AgentServer>::make(
         ag::rpc::fd_channel(c2a[0], a2c[1]), stream, cred, "claude-test", ag::Profile::Ask);
     std::thread agent_thread([&]{ server->serve(agtest::cap()); });   // returns at EOF on c2a
+    // If anything below throws (a failed REQUIRE, or must() rethrowing an
+    // RpcError) the stack unwinds past a JOINABLE std::thread, and ~thread
+    // calls std::terminate: the run died with "terminate called without an
+    // active exception" and doctest's buffered report -- the actual failure
+    // -- was lost. Close the agent's input so serve() returns, then join.
+    struct AgentJoin {
+        std::thread& t;
+        int&         c2a_write;
+        ~AgentJoin() {
+            if (!t.joinable()) return;
+            if (c2a_write >= 0) { ::close(c2a_write); c2a_write = -1; }
+            t.join();
+        }
+    } agent_join{agent_thread, c2a[1]};
 
     // ── Client side ────────────────────────────────────────────────────────
 
@@ -612,8 +626,11 @@ TEST_CASE("acp integration end-to-end") {
     for (const char* name : {"par_a.txt", "par_b.txt", "par_c.txt"}) {
         const fs::path p = tmp / name;
         CHECK_MESSAGE(fs::exists(p), std::string(name) << " was not written: its args were lost");
-        std::ifstream f(p);
-        std::string body((std::istreambuf_iterator<char>(f)), {});
+        std::string body;
+        {   // closed before the remove: Windows refuses to delete an open file
+            std::ifstream f(p);
+            body.assign(std::istreambuf_iterator<char>(f), {});
+        }
         CHECK(body == std::string("from ") + name);
         fs::remove(p);
     }
@@ -656,6 +673,7 @@ TEST_CASE("acp integration end-to-end") {
 
     // ── Tear down ──────────────────────────────────────────────────────────
     ::close(c2a[1]);   // EOF on the agent's reader → serve() returns
+    c2a[1] = -1;
     agent_thread.join();
     ::close(a2c[1]);   // EOF on our reader
     agent.stop(agtest::cap());

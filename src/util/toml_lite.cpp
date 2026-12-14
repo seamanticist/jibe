@@ -1,6 +1,7 @@
 // util/toml_lite.cpp — see toml_lite.hpp.
 
 #include "agentty/util/toml_lite.hpp"
+#include "agentty/util/parse_num.hpp"
 
 #include <cstdint>
 #include <limits>
@@ -218,28 +219,24 @@ struct Parser {
         std::string clean;
         clean.reserve(tok.size());
         for (char c : tok) if (c != '_') clean += c;
-        try {
-            if (clean.size() > 2 && clean[0] == '0'
-                && (clean[1] == 'x' || clean[1] == 'o' || clean[1] == 'b')) {
-                const int base = clean[1] == 'x' ? 16 : clean[1] == 'o' ? 8 : 2;
-                std::size_t used = 0;
-                const auto v = std::stoll(clean.substr(2), &used, base);
-                if (used == clean.size() - 2) { out = v; return true; }
-            }
-            const bool looks_float = clean.find_first_of(".eE") != std::string::npos
-                                  && clean.find(':') == std::string::npos;
-            const bool looks_date = clean.find(':') != std::string::npos
-                                 || (clean.size() >= 10 && clean[4] == '-' && clean[7] == '-');
-            if (looks_date) { out = tok; return true; }
-            std::size_t used = 0;
-            if (looks_float) {
-                const double d = std::stod(clean, &used);
-                if (used == clean.size()) { out = d; return true; }
-            } else {
-                const long long v = std::stoll(clean, &used, 10);
-                if (used == clean.size()) { out = v; return true; }
-            }
-        } catch (...) {
+        // Locale-free: std::stod read the C locale's decimal point, so under a
+        // decimal-comma locale every TOML float failed to parse.
+        if (clean.size() > 2 && clean[0] == '0'
+            && (clean[1] == 'x' || clean[1] == 'o' || clean[1] == 'b')) {
+            const int base = clean[1] == 'x' ? 16 : clean[1] == 'o' ? 8 : 2;
+            const std::string_view digits = std::string_view{clean}.substr(2);
+            if (!digits.empty() && digits.front() != '+' && digits.front() != '-')
+                if (const auto v = util::parse_num<long long>(digits, base)) { out = *v; return true; }
+        }
+        const bool looks_float = clean.find_first_of(".eE") != std::string::npos
+                              && clean.find(':') == std::string::npos;
+        const bool looks_date = clean.find(':') != std::string::npos
+                             || (clean.size() >= 10 && clean[4] == '-' && clean[7] == '-');
+        if (looks_date) { out = tok; return true; }
+        if (looks_float) {
+            if (const auto d = util::parse_num<double>(clean)) { out = *d; return true; }
+        } else {
+            if (const auto v = util::parse_num<long long>(clean)) { out = *v; return true; }
         }
         return fail("bad value '" + tok + "'");
     }

@@ -32,21 +32,21 @@ namespace persistence = agentty::persistence;
 namespace {
 
 struct TmpHome {
-    fs::path dir;
+    // Portable: mkdtemp("/tmp/...") is nullptr on Windows (no /tmp), and
+    // fs::path(nullptr) is an access violation.
+    TempDir tmp{"preset_rt"};
+    fs::path dir = tmp.path();
     std::string old_home, old_agentty;
     bool had_home = false, had_agentty = false;
     TmpHome() {
-        char tmpl[] = "/tmp/agentty_preset_rt_XXXXXX";
-        dir = ::mkdtemp(tmpl);
         if (const char* h = ::getenv("HOME"))         { old_home = h; had_home = true; }
         if (const char* a = ::getenv("AGENTTY_HOME")) { old_agentty = a; had_agentty = true; }
-        ::setenv("HOME", dir.c_str(), 1);
-        ::setenv("AGENTTY_HOME", dir.c_str(), 1);
+        ::setenv("HOME", dir.string().c_str(), 1);
+        ::setenv("AGENTTY_HOME", dir.string().c_str(), 1);
     }
     ~TmpHome() {
         if (had_home) ::setenv("HOME", old_home.c_str(), 1); else ::unsetenv("HOME");
         if (had_agentty) ::setenv("AGENTTY_HOME", old_agentty.c_str(), 1); else ::unsetenv("AGENTTY_HOME");
-        fs::remove_all(dir);
     }
 };
 

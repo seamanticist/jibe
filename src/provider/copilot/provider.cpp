@@ -24,6 +24,7 @@
 #include "agentty/io/http.hpp"
 #include "agentty/util/dbglog.hpp"
 #include "agentty/util/gen_cache.hpp"
+#include "agentty/util/url.hpp"
 
 #include <maya/runtime.hpp>
 
@@ -35,19 +36,17 @@ namespace {
 struct HostPort { std::string host; std::uint16_t port = 443; bool tls = true; };
 HostPort parse_api_base(const std::string& base) {
     HostPort hp;
-    std::string_view s = base;
-    if (s.rfind("https://", 0) == 0) { s.remove_prefix(8); hp.tls = true; }
-    else if (s.rfind("http://", 0) == 0) { s.remove_prefix(7); hp.tls = false; hp.port = 80; }
-    // strip any trailing path
-    if (auto slash = s.find('/'); slash != std::string_view::npos) s = s.substr(0, slash);
-    if (auto colon = s.find(':'); colon != std::string_view::npos) {
-        hp.host = std::string{s.substr(0, colon)};
-        try { hp.port = static_cast<std::uint16_t>(std::stoi(std::string{s.substr(colon + 1)})); }
-        catch (...) { util::dbglog("copilot.api_base.parse", base); }
-    } else {
-        hp.host = std::string{s};
+    // A bare "host[:port]" (no scheme) means https, as before.
+    const bool has_scheme = base.find("://") != std::string::npos;
+    auto u = util::parse_url(has_scheme ? base : "https://" + base);
+    if (!u) {
+        util::dbglog("copilot.api_base.parse", base);
+        hp.host = "api.githubcopilot.com";
+        return hp;
     }
-    if (hp.host.empty()) hp.host = "api.githubcopilot.com";
+    hp.tls  = u->tls();
+    hp.port = u->port;
+    hp.host = std::move(u->host);
     return hp;
 }
 

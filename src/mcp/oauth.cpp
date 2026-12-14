@@ -13,6 +13,7 @@
 #include "agentty/util/lock_levels.hpp"
 #include "agentty/util/home_dir.hpp"
 #include "agentty/util/user_root.hpp"
+#include "agentty/util/url.hpp"
 
 #include <maya/runtime.hpp>
 #include <cctype>
@@ -67,21 +68,17 @@ std::int64_t now_ms_impl() {
 struct Url { std::string scheme, host, path; std::uint16_t port = 0; bool tls = true; bool ok = false; };
 
 Url split_url(std::string_view u) {
+    // util::parse_url range-checks the port: this copy used to cast stoul's
+    // result straight to uint16_t, so ":70000" dialled port 4464.
     Url r;
-    if (u.rfind("https://", 0) == 0) { r.scheme = "https"; r.tls = true;  u.remove_prefix(8); r.port = 443; }
-    else if (u.rfind("http://", 0) == 0) { r.scheme = "http"; r.tls = false; u.remove_prefix(7); r.port = 80; }
-    else return r;
-    auto slash = u.find('/');
-    std::string_view authority = slash == std::string_view::npos ? u : u.substr(0, slash);
-    r.path = slash == std::string_view::npos ? "/" : std::string(u.substr(slash));
-    auto colon = authority.find(':');
-    if (colon == std::string_view::npos) { r.host = std::string(authority); }
-    else {
-        r.host = std::string(authority.substr(0, colon));
-        try { r.port = static_cast<std::uint16_t>(std::stoul(std::string(authority.substr(colon + 1)))); }
-        catch (...) { return r; }
-    }
-    r.ok = !r.host.empty();
+    auto p = util::parse_url(u);
+    if (!p) return r;   // !ok
+    r.scheme = p->scheme;
+    r.tls    = p->tls();
+    r.port   = p->port;
+    r.host   = std::move(p->host);
+    r.path   = std::move(p->path);
+    r.ok     = true;
     return r;
 }
 

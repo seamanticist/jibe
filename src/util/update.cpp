@@ -13,6 +13,7 @@
 #include "agentty/io/http.hpp"
 #include "agentty/io/shared_file.hpp"
 #include "agentty/util/dbglog.hpp"
+#include "agentty/util/url.hpp"
 #include "agentty/auth/auth.hpp"     // sha256_hex: verify the asset digest
 
 #include <nlohmann/json.hpp>
@@ -86,14 +87,18 @@ HttpResult https_get(std::string_view host, std::string_view path,
     return r;
 }
 
-// Split "https://host/path" → {host, path}. Empty host on parse failure.
-std::pair<std::string, std::string> split_url(const std::string& url) {
-    auto scheme = url.find("://");
-    if (scheme == std::string::npos) return {};
-    auto host_start = scheme + 3;
-    auto slash = url.find('/', host_start);
-    if (slash == std::string::npos) return {url.substr(host_start), "/"};
-    return {url.substr(host_start, slash - host_start), url.substr(slash)};
+// Resolve a download redirect to {host, path}. Empty host = refuse it.
+//
+// HTTPS on the default port only: https_get always dials TLS on 443, so an
+// http:// Location (a downgrade) or a host:port it would ignore must not be
+// "followed" to somewhere other than where it points. A relative Location
+// ("/path") stays on the current host.
+std::pair<std::string, std::string> split_url(const std::string& url,
+                                              const std::string& current_host) {
+    if (url.starts_with('/') && !url.starts_with("//")) return {current_host, url};
+    auto u = util::parse_url(url, util::SchemePolicy::HttpsOnly);
+    if (!u || u->port != 443) return {};
+    return {std::move(u->host), std::move(u->path)};
 }
 
 void write_cache(const CheckResult& c) {
@@ -356,7 +361,7 @@ std::string perform_update(
         if (!r.err.empty()) return "download failed: " + r.err;
         if (r.status == 301 || r.status == 302 || r.status == 307
             || r.status == 308) {
-            auto [h, p] = split_url(r.location);
+            auto [h, p] = split_url(r.location, host);
             if (h.empty()) return "download failed: bad redirect";
             host = std::move(h);
             path = std::move(p);

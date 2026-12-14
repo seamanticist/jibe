@@ -11,6 +11,7 @@
 #include "agentty/util/base64.hpp"
 #include "agentty/util/home_dir.hpp"
 #include "agentty/util/logx.hpp"
+#include "agentty/util/parse_num.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -1193,7 +1194,8 @@ std::optional<Thread> read_session(Io, const Thread::Import& im) {
 int cli(Io io, const std::vector<std::string>& argv) {
     int dump = -1;
     for (std::size_t i = 0; i < argv.size(); ++i) {
-        if (argv[i] == "--dump" && i + 1 < argv.size()) dump = std::atoi(argv[i + 1].c_str());
+        if (argv[i] == "--dump" && i + 1 < argv.size())
+            dump = ::agentty::util::parse_num<int>(argv[i + 1]).value_or(-1);
         else if (argv[i] == "-h" || argv[i] == "--help") {
             std::printf("usage: agentty sessions [--dump N]\n\n"
                         "Codex and Claude Code sessions on this machine, newest first.\n"

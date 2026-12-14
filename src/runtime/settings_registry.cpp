@@ -7,10 +7,15 @@
 #include "agentty/runtime/settings_registry.hpp"
 
 #include <algorithm>
+#include <charconv>
 #include <cctype>
 #include <cstdlib>
 #include <cstdio>
 #include <string>
+
+#include <nlohmann/json.hpp>
+
+#include "agentty/util/parse_num.hpp"
 
 namespace agentty::settings::registry {
 
@@ -38,13 +43,33 @@ const store::RagConfig& defaults() {
     return false;
 }
 
-// Fixed-decimal formatting without <format>: these are bounded ratios, so
-// integer scaling is exact enough and keeps the output stable across
-// platforms (printf's %g varies).
+// DISPLAY text for a real-valued row: 4 significant digits, the look the
+// panes have always had. std::to_chars, not snprintf("%.4g"): same digits,
+// but it never reads the C locale, so a decimal-comma locale can't turn 0.25
+// into "0,25" (which the parser then rejects). Persistence does NOT go through
+// this: to_json writes the exact value (see below).
 [[nodiscard]] std::string fmt_real(double v) {
     char buf[32];
-    std::snprintf(buf, sizeof buf, "%.4g", v);
+#if defined(__cpp_lib_to_chars) && __cpp_lib_to_chars >= 201611L
+    const auto r = std::to_chars(buf, buf + sizeof buf, v, std::chars_format::general, 4);
+    if (r.ec == std::errc{}) return std::string(buf, r.ptr);
+#endif
+    std::snprintf(buf, sizeof buf, "%.4g", v);   // no floating to_chars: best effort
     return buf;
+}
+
+// A float setting as the double JSON stores, WITHOUT float's binary noise:
+// 0.7f written as static_cast<double> is 0.699999988079071, and that is what
+// settings.json would show. The shortest text that round-trips the float
+// ("0.7"), read back as a double, is the value the user actually set.
+[[nodiscard]] double float_for_json(float v) {
+#if defined(__cpp_lib_to_chars) && __cpp_lib_to_chars >= 201611L
+    char buf[32];
+    const auto r = std::to_chars(buf, buf + sizeof buf, v);
+    if (r.ec == std::errc{})
+        if (const auto d = util::parse_num<double>(std::string_view(buf, r.ptr))) return *d;
+#endif
+    return static_cast<double>(v);
 }
 
 // One place that knows how to reach a row's storage. Every accessor below
@@ -110,6 +135,40 @@ std::string get(const paste_cfg::Config& c, const SettingDef& d) {
     return get_impl(c, d);
 }
 
+// ── Persist ──────────────────────────────────────────────────────────────────
+
+namespace {
+
+// The row's value as JSON, from the TYPED field. settings_document used to
+// format each value to display text (get) and parse it back with one of three
+// parser pairs (stoll/stod, atoi/atof); "%.4g" made that lossy (0.12345 was
+// saved as 0.1235) and locale-dependent.
+template <class C>
+nlohmann::json to_json_impl(const C& c, const SettingDef& d) {
+    nlohmann::json out;   // null: the row isn't C's
+    (void)with_slot(c, d, [&](const auto& value) {
+        using M = std::decay_t<decltype(value)>;
+        if constexpr (std::is_same_v<M, float>) out = float_for_json(value);
+        else                                    out = value;   // bool, int, double, string
+    });
+    return out;
+}
+
+} // namespace
+
+nlohmann::json to_json(const store::RagConfig& c, const SettingDef& d) {
+    return to_json_impl(c, d);
+}
+nlohmann::json to_json(const smart::RoleConfig& c, const SettingDef& d) {
+    return to_json_impl(c, d);
+}
+nlohmann::json to_json(const web_search_cfg::Config& c, const SettingDef& d) {
+    return to_json_impl(c, d);
+}
+nlohmann::json to_json(const paste_cfg::Config& c, const SettingDef& d) {
+    return to_json_impl(c, d);
+}
+
 // ── Write ────────────────────────────────────────────────────────────────
 
 namespace {
@@ -127,21 +186,21 @@ bool set_impl(C& c, const SettingDef& d, std::string_view value) {
             ok = true;
         }
         else if constexpr (std::is_same_v<M, int>) {
-            try {
-                const long long n = std::stoll(std::string{value});
-                // Clamped, never rejected-then-forgotten: the config must not
-                // be able to HOLD an out-of-range value.
-                field = static_cast<int>(
-                    std::clamp<double>(static_cast<double>(n), d.min, d.max));
-                ok = true;
-            } catch (...) {}
+            // The whole value must be the number: "12abc" is a typo, not 12.
+            const auto n = util::parse_num<long long>(value);
+            if (!n) return;
+            // Clamped, never rejected-then-forgotten: the config must not
+            // be able to HOLD an out-of-range value.
+            field = static_cast<int>(
+                std::clamp<double>(static_cast<double>(*n), d.min, d.max));
+            ok = true;
         }
         else if constexpr (std::is_same_v<M, float> || std::is_same_v<M, double>) {
-            try {
-                const double x = std::stod(std::string{value});
-                field = static_cast<M>(std::clamp(x, d.min, d.max));
-                ok = true;
-            } catch (...) {}
+            // Locale-free and finite-only: NaN would sail through the clamp.
+            const auto x = util::parse_num<double>(value);
+            if (!x) return;
+            field = static_cast<M>(std::clamp(*x, d.min, d.max));
+            ok = true;
         }
         else if (d.type == Type::Text) {
             // Free text: any value is representable, so the write always

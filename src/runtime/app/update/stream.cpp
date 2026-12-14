@@ -5,9 +5,11 @@
 // easy to read.
 
 #include "agentty/runtime/app/update/internal.hpp"
+#include "agentty/runtime/app/update.hpp"   // stale_stream_event
 #include "agentty/runtime/app/update/param_tag_repair.hpp"
 #include "agentty/runtime/app/update/stream_args.hpp"
 #include "agentty/util/logx.hpp"
+#include "agentty/util/parse_num.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -1234,6 +1236,15 @@ std::string retry_reason(provider::ErrorClass klass, std::string_view msg) {
 Cmd stream_update(Model& m, msg::StreamMsg sm) {
     using maya::overload;
 
+    // Turn identity, before anything else can touch the model. A stamped
+    // event belongs to exactly one request (phase::Active::stream_seq); if
+    // that request is no longer the live one -- cancelled, retried,
+    // superseded by a post-tool continuation, or the turn is over -- the
+    // event is stale and must not write into whatever replaced it. Every
+    // handler below writes to "the current turn" (messages.back(),
+    // active_ctx), so this one check is what makes those writes safe.
+    if (stale_stream_event(m.s, sm)) return Cmd::none();
+
     // A retry banner ("retrying (upstream cut off)…", "transient — retrying
     // in …", "rate limit — retrying …") says the stream is NOT working. The
     // first event proving it is — text, thinking, a tool call, the end of the
@@ -2361,19 +2372,26 @@ Cmd stream_update(Model& m, msg::StreamMsg sm) {
                     // Parse "... > N maximum" (fall back to X if only that
                     // is present).
                     long limit = 0;
+                    // The digit run at [b, e): parsed whole, no exceptions.
+                    const auto digits_at = [&](std::size_t b, std::size_t end) {
+                        return ::agentty::util::parse_num<long>(
+                            std::string_view{e.message}.substr(b, end - b)).value_or(0);
+                    };
                     if (auto pos = e.message.find(" maximum");
                         pos != std::string::npos) {
                         std::size_t b = pos;
                         while (b > 0 && std::isdigit(
                                    static_cast<unsigned char>(e.message[b-1]))) --b;
-                        try { limit = std::stol(e.message.substr(b, pos - b)); }
-                        catch (...) { limit = 0; }
+                        limit = digits_at(b, pos);
                     }
                     if (constexpr std::string_view kSize = "context size (";
                         limit == 0 && llama_overflow) {
                         if (auto pos = e.message.find(kSize); pos != std::string::npos) {
-                            try { limit = std::stol(e.message.substr(pos + kSize.size())); }
-                            catch (...) { limit = 0; }
+                            const std::size_t b = pos + kSize.size();
+                            std::size_t end = b;
+                            while (end < e.message.size() && std::isdigit(
+                                       static_cast<unsigned char>(e.message[end]))) ++end;
+                            limit = digits_at(b, end);
                         }
                     }
                     // Next ceiling: 60% of the reported limit, or if we
