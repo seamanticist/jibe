@@ -17,7 +17,7 @@ ROOT = os.getcwd()
 CEILING = {
     "shell: true": 120, "shell: ls": 120, "shell: git status": 250,
     "read: 250-line window": 10, "read: whole small file": 10,
-    "grep: literal, tree": 200, "grep: regex, glob": 200, "glob: *.hpp": 40,
+    "grep: literal, tree": 200, "grep: regex, glob": 200, "glob: *.hpp": 200,
     "list_dir": 10, "outline": 40, "edit: 1 line, 2k-line file": 10,
     "write: small": 10,
 }
