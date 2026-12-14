@@ -62,3 +62,9 @@ tests/fixtures/*.ofs
 
 # local python venv for tests/acp schema checks
 .venv-acp
+
+# The name before the rename (agentty): old project dirs, build outputs, caches.
+.agentty/
+/agentty
+agentty-linux-*
+.agentty_rag_cache.bin
