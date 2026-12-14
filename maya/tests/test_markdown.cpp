@@ -8,7 +8,7 @@
 
 #include <maya/maya.hpp>
 #include <maya/core/anim_clock.hpp>
-#include <maya/widget/agentty/markdown.hpp>
+#include <maya/widget/xibe/markdown.hpp>
 
 #include <cassert>
 #include <chrono>
@@ -2503,7 +2503,7 @@ static void st_reveal_fx_height_monotonic_streaming() {
     // 1-row dip on the single frame the chrome row materialises — that's
     // a legitimate per-extent shape, not a flicker bug. The strict
     // monotonic floor that hides these from the composer is the HOST's
-    // job (agentty pins a running-max content height above the composer);
+    // job (xibe pins a running-max content height above the composer);
     // maya only guarantees the dips stay small and rare.
     constexpr int kWorstDropBudget   = 2;   // max rows lost in one frame
     constexpr int kShrinkEventsBudget = 8;   // one per risky block boundary in kTransitionDoc

@@ -23,14 +23,14 @@ hardening"). `commit_inline_prefix(int rows)` now clamps its argument
 to `min(rows, max(0, prev_rows - term_h))` internally
 (`include/maya/app/app.hpp:381-391`) so an over-claim becomes a no-op
 instead of corrupting `prev_cells`. Over the wire there is no longer
-a call-site contract to violate. agentty's `maybe_virtualize`
+a call-site contract to violate. xibe's `maybe_virtualize`
 (`src/runtime/app/update/modal.cpp:107-114`) no longer issues the
 Cmd at all — the inline shrink path handles residue.
 
 **Code:** `src/render/serialize.cpp:17-52` (`commit_prefix`),
 `src/render/serialize.cpp:511-525` (`cursor_row_start = prev_rows - 1`),
 `include/maya/app/app.hpp:367-373` (`commit_inline_prefix` Cmd handler),
-`agentty/src/runtime/app/update/modal.cpp:72-91` (sole caller, uses the
+`xibe/src/runtime/app/update/modal.cpp:72-91` (sole caller, uses the
 row-counted variant exclusively).
 
 **The model.** `compose_inline_frame` assumes, when it enters with
@@ -51,7 +51,7 @@ prev_rows -= rows;          // serialize.cpp:42
 No bytes are written; no cursor escape is emitted; nothing verifies
 that `rows` of physical terminal viewport actually scrolled.
 
-**The agentty call site.** `maybe_virtualize` in modal.cpp:88 computes
+**The xibe call site.** `maybe_virtualize` in modal.cpp:88 computes
 
 ```cpp
 const int committed_rows = kSliceChunk * kRowsPerDroppedMessageLower;
@@ -70,7 +70,7 @@ have scrolled. `kSliceChunk` triggers. `commit_inline_prefix(8)` runs:
 - `prev_rows`: 24 → 16
 - `prev_cells`: shifted up by 8 rows; rows 0–15 now hold what used
   to be rows 8–23.
-- Physical viewport: unchanged, 24 rows of agentty content on screen.
+- Physical viewport: unchanged, 24 rows of xibe content on screen.
 
 Next compose:
 
@@ -110,7 +110,7 @@ but cannot recover rows that already scrolled into native scrollback.
    if (overflow_rows <= 0) return;
    s->state.commit(s->state.scrollback_marker(overflow_rows));
    ```
-   Route agentty's `maybe_virtualize` through `Cmd::commit_scrollback_overflow`
+   Route xibe's `maybe_virtualize` through `Cmd::commit_scrollback_overflow`
    instead of `Cmd::commit_scrollback(rows)`. The Cmd payload is just
    a "trigger" — maya derives the safe row count itself.
 
@@ -119,7 +119,7 @@ but cannot recover rows that already scrolled into native scrollback.
    to know exactly how many physical viewport rows scrolled, which
    nobody outside the renderer can know.
 
-Recommendation: do both. Switch agentty first (one line in modal.cpp:88,
+Recommendation: do both. Switch xibe first (one line in modal.cpp:88,
 delete `kRowsPerDroppedMessageLower` and `committed_rows`); after a
 stability window, remove `commit_prefix(int rows)` from the public API.
 
@@ -180,7 +180,7 @@ fires):
   per row — so **`80 - 50 = 30` rows of native scrollback get
   pushed up**.
 
-The user's session history above the agentty frame just moved up by
+The user's session history above the xibe frame just moved up by
 30 rows. If they had scrolled back to read a prior command's output,
 it's now in a different place.
 
@@ -244,7 +244,7 @@ them later scrolls off-edge, they become permanent scrollback corruption.
 uses `write_or_buffer` which residue-buffers the unsent suffix instead
 (`writer.cpp:189-209`). So inline mode is **not affected** by this.
 
-But: `set_title` is called from agentty inline sessions. A partial
+But: `set_title` is called from xibe inline sessions. A partial
 write on an OSC 0 (`\x1b]0;...\x07`) could leave a partial `\x1b]0;`
 followed by recovery — same corruption shape.
 
@@ -441,7 +441,7 @@ issue. Worth flagging in a comment near `reset()`.
 
 **Status.** Resolved by routing wholesale model swap through
 `Cmd::commit_scrollback_overflow` instead of `Cmd::force_redraw`.
-See agentty commit `0a04f33` ("picker: commit_scrollback_overflow
+See xibe commit `0a04f33` ("picker: commit_scrollback_overflow
 on thread swap") and the block comment above `ThreadListSelect` in
 `src/runtime/app/update/picker.cpp` for the canonical pattern.
 
@@ -486,8 +486,8 @@ the viewport bottom to make room; each `\n` permanently scrolls
 one row of host content into terminal-owned scrollback. On
 thread switch with a fresh new thread loading in front of a
 recently-streamed old thread, this destroys both host shell
-history above the agentty region AND the old thread's tail
-that the user was looking at moments before. agentty commit
+history above the xibe region AND the old thread's tail
+that the user was looking at moments before. xibe commit
 `8becb88` did exactly this and reverted in `0b24148`.
 
 **Fix.** Dispatch `Cmd::commit_scrollback_overflow` instead.
@@ -554,7 +554,7 @@ dormant.
 `\x1b[2J\x1b[3J\x1b[H` (wipe viewport + saved-lines + home) and
 repaints the new thread via a clean case-(A) paint. `\x1b[3J`
 reaches the off-viewport scrollback rows that no other
-host-callable primitive can. The destruction of pre-agentty
+host-callable primitive can. The destruction of pre-xibe
 shell history is the correct trade for an explicit, user-
 initiated thread swap — the user is abandoning the old
 transcript's on-screen presence regardless.
@@ -562,7 +562,7 @@ transcript's on-screen presence regardless.
 **Code:** `maya/include/maya/core/cmd.hpp` (`ResetInline` +
 `reset_inline()` factory), `maya/include/maya/app/app.hpp`
 (`Runtime::reset_inline()` + execute_cmd arm),
-`agentty/src/runtime/app/update/picker.cpp` (`NewThread`,
+`xibe/src/runtime/app/update/picker.cpp` (`NewThread`,
 `ThreadLoaded`).
 
 ---
@@ -571,7 +571,7 @@ transcript's on-screen presence regardless.
 
 | # | severity      | priority | status   | fix shipped in                                                                |
 |---|---------------|----------|----------|-------------------------------------------------------------------------------|
-| 1 | CORRUPTION    | **P0**   | resolved | `829f4b7` (clamp inside `commit_inline_prefix`) + agentty no longer issues Cmd |
+| 1 | CORRUPTION    | **P0**   | resolved | `829f4b7` (clamp inside `commit_inline_prefix`) + xibe no longer issues Cmd |
 | 2 | CORRUPTION    | **P1**   | resolved | `2279dfb` / `38dd364` / `57f7608` (case-(B) routing + erase-above)            |
 | 3 | CORRUPTION    | **P2**   | resolved | `1609106` (CAN+SUB+ST cancel on partial-write recovery)                       |
 | 4 | LATENT        | P3       | resolved | `1609106` (gate `max_y_` bump on `actual_last >= 0`)                          |
@@ -579,7 +579,7 @@ transcript's on-screen presence regardless.
 | 6 | LATENT        | P3       | resolved | `1609106` (debug assert at compose entry)                                     |
 | 7 | informational | —        | wontfix  | acceptable redundancy (5 bytes/session)                                       |
 | 8 | informational | —        | wontfix  | comment near `state.reset()` re cursor visibility                             |
-| 9 | CORRUPTION    | **P1**   | resolved | agentty `0a04f33` (dispatch `commit_scrollback_overflow` on thread swap) — partial; see #10 |
+| 9 | CORRUPTION    | **P1**   | resolved | xibe `0a04f33` (dispatch `commit_scrollback_overflow` on thread swap) — partial; see #10 |
 | 10| CORRUPTION    | **P1**   | resolved | `Cmd::reset_inline` (HardReset) on model swap into shorter content                          |
 
 All structural scrollback-corruption findings from this audit are

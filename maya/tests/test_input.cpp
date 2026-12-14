@@ -406,7 +406,7 @@ TEST_CASE("input osc52 clipboard binary") {
     std::println("--- test_input_osc52_clipboard_binary ---");
     InputParser p;
     // The PNG magic prefix 89 50 4E 47 0D 0A 1A 0A base64s to
-    // iVBORw0KGgo= — the exact bytes agentty's image sniff needs.
+    // iVBORw0KGgo= — the exact bytes xibe's image sniff needs.
     auto events = p.feed("\x1b]52;c;iVBORw0KGgo=\x1b\\");
     assert(events.size() == 1);
     const auto* pe = std::get_if<PasteEvent>(&events[0]);

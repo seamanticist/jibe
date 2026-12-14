@@ -108,7 +108,7 @@ TEST_CASE("tier: ConEmu and TERM_PROGRAM hosts are treated the same way") {
 TEST_CASE("tier: an ordinary redirect is still Mono") {
     // The host-marker exemption must not become "always paint". A plain
     // pipe with no terminal behind it gets no colour, which is what keeps
-    // `agentty > log.txt` free of escape soup.
+    // `xibe > log.txt` free of escape soup.
     CleanEnv env;
     EnvVar term{"TERM", "xterm-256color"};
     CHECK(detect_tier(/*tty=*/false) == ColorTier::Mono);

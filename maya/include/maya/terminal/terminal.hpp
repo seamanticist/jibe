@@ -157,7 +157,7 @@ inline void emergency_signal_handler(int sig) noexcept {
     //
     // Without this, a crash under a host that also handles fatal signals
     // spins forever instead of dying. Observed as thousands of
-    // "=== agentty crash ===" headers with one pid and one timestamp:
+    // "=== xibe crash ===" headers with one pid and one timestamp:
     //
     //   SIGSEGV -> maya handler -> restores the host's prior handler,
     //   raise() -> host handler prints its crash report, sets SIG_DFL and
@@ -242,7 +242,7 @@ inline void install_emergency_restore(std::string_view seq) noexcept {
         // dies with NOTHING written.
         //
         // Measured: a stack-overflow SIGSEGV printed 0 diagnostic lines
-        // without an altstack and 1 with it. So agentty's crash report and
+        // without an altstack and 1 with it. So xibe's crash report and
         // flight-recorder dump were being silently lost on exactly the
         // class of crash they exist to explain, and the tty was left in
         // raw + alt-screen because emergency_emit() never ran either.

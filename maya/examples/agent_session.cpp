@@ -60,30 +60,30 @@
 #include <maya/host/run.hpp>
 #include <maya/maya.hpp>
 
-#include <maya/widget/agentty/agent_timeline.hpp>
+#include <maya/widget/xibe/agent_timeline.hpp>
 #include <maya/widget/agent_tool.hpp>
 #include <maya/widget/bash_tool.hpp>
 #include <maya/widget/callout.hpp>
-#include <maya/widget/agentty/changes_strip.hpp>
-#include <maya/widget/agentty/composer.hpp>
-#include <maya/widget/agentty/context_gauge.hpp>
+#include <maya/widget/xibe/changes_strip.hpp>
+#include <maya/widget/xibe/composer.hpp>
+#include <maya/widget/xibe/context_gauge.hpp>
 #include <maya/widget/edit_tool.hpp>
 #include <maya/widget/fetch_tool.hpp>
 #include <maya/widget/file_changes.hpp>
-#include <maya/widget/agentty/markdown.hpp>
+#include <maya/widget/xibe/markdown.hpp>
 #include <maya/widget/message.hpp>
-#include <maya/widget/agentty/model_badge.hpp>
-#include <maya/widget/agentty/permission.hpp>
-#include <maya/widget/agentty/phase_chip.hpp>
-#include <maya/widget/agentty/plan_view.hpp>
+#include <maya/widget/xibe/model_badge.hpp>
+#include <maya/widget/xibe/permission.hpp>
+#include <maya/widget/xibe/phase_chip.hpp>
+#include <maya/widget/xibe/plan_view.hpp>
 #include <maya/widget/read_tool.hpp>
 #include <maya/widget/search_result.hpp>
 #include <maya/widget/system_banner.hpp>
 #include <maya/widget/thinking.hpp>
 #include <maya/widget/todo_list.hpp>
-#include <maya/widget/agentty/token_stream_sparkline.hpp>
-#include <maya/widget/agentty/turn.hpp>
-#include <maya/widget/agentty/welcome_screen.hpp>
+#include <maya/widget/xibe/token_stream_sparkline.hpp>
+#include <maya/widget/xibe/turn.hpp>
+#include <maya/widget/xibe/welcome_screen.hpp>
 
 #include <atomic>
 #include <chrono>
@@ -334,7 +334,7 @@ struct Model {
     // frozen) APPENDS to this vector instead of pushing pieces flat
     // to `frozen`. At MessageStop we wrap the whole vector in a
     // Role::Assistant Turn and push that single Element to `frozen`,
-    // matching agentty's "one Anthropic message = one Turn" shape.
+    // matching xibe's "one Anthropic message = one Turn" shape.
     std::vector<Element>    assistant_body;
 
     // Composer state (functional input box).
@@ -1570,11 +1570,11 @@ static Element ctx_banner(const Model& m) {
 }
 
 // ============================================================================
-// Turn-wrapped views — agentty-style chrome.
+// Turn-wrapped views — xibe-style chrome.
 //
-// agentty wraps every chat message in maya::Turn{glyph + speaker label +
+// xibe wraps every chat message in maya::Turn{glyph + speaker label +
 // meta + rail + body}. To make this example a faithful reproduction of
-// agentty's rendering pipeline we do the same here: the user message
+// xibe's rendering pipeline we do the same here: the user message
 // goes through a Role::User Turn, the assistant content (thinking,
 // actions panel, plan, todos, markdown) goes through a single
 // Role::Assistant Turn whose body slots are pushed in agent-session
@@ -1583,9 +1583,9 @@ static Element ctx_banner(const Model& m) {
 
 static std::string turn_meta_now(int turn_number) {
     // Compact "HH:MM · turn N" — same shape format_turn_meta() builds in
-    // agentty (sans elapsed since this demo doesn't track per-turn start
+    // xibe (sans elapsed since this demo doesn't track per-turn start
     // wall-clock). The leading and inter-segment middle-dots are the
-    // same encoding agentty uses for the header meta strip.
+    // same encoding xibe uses for the header meta strip.
     std::time_t now = std::time(nullptr);
     std::tm     tm{};
 #if MAYA_OS_WINDOWS
@@ -1767,7 +1767,7 @@ static Element view(const Model& m) {
         }),
 
         // In-flight user message — wrapped in a Role::User Turn to mirror
-        // agentty's chrome (glyph + "You" + meta + rail).
+        // xibe's chrome (glyph + "You" + meta + rail).
         dyn([&]() -> Element {
             if (m.user_committed || m.user_prompt.empty()) return none();
             return v(blank(), user_turn_element(m, m.user_prompt)).build();
@@ -1775,7 +1775,7 @@ static Element view(const Model& m) {
 
         // Live assistant content — ONE Role::Assistant Turn whose body
         // interleaves thinking, actions, plan, todos, markdown in the
-        // order they accumulate during the turn. This is the agentty
+        // order they accumulate during the turn. This is the xibe
         // pattern: every assistant Message gets wrapped in a Turn with
         // a header that can shrink to 0 rows when the body overflows.
         dyn([&]() -> Element {
@@ -2041,7 +2041,7 @@ struct App {
         std::visit(overload{
             [&](ev::SessionStart&) {
                 m.phase = Phase::Thinking;
-                // Commit the user message NOW (agentty pattern):
+                // Commit the user message NOW (xibe pattern):
                 // every settled turn pair is one user Turn followed
                 // by one assistant Turn. The assistant body slots
                 // accumulate in m.assistant_body across the turn
@@ -2160,7 +2160,7 @@ struct App {
                     // Roll up in-flight live panels into the
                     // assistant body BEFORE the prose block starts
                     // — same interleave-within-one-message shape
-                    // agentty produces. These become body slots of
+                    // xibe produces. These become body slots of
                     // the single assistant Turn we push at
                     // MessageStop.
                     if (!m.tools.empty()) {
@@ -2209,7 +2209,7 @@ struct App {
                 // Final commit. Roll any remaining live state into
                 // the assistant body, then wrap the entire body in
                 // ONE Role::Assistant Turn and push it to frozen.
-                // Mirrors agentty's one-Message-equals-one-Turn
+                // Mirrors xibe's one-Message-equals-one-Turn
                 // shape exactly.
                 if (m.md_active) {
                     m.md.finish();

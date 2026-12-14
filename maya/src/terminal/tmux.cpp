@@ -117,7 +117,7 @@ std::string ask_tmux(const char* format) {
 }
 #endif
 
-// The cache. Read from the UI thread (frame sync markers) and from agentty's
+// The cache. Read from the UI thread (frame sync markers) and from xibe's
 // clipboard worker (refresh_if_client_changed), so every access to it holds
 // probe_mu(). A probe spawns tmux (~8 ms); only the first caller pays it.
 std::mutex& probe_mu() { static std::mutex m; return m; }

@@ -102,10 +102,10 @@ auto Device::render_grid_frame(const Element& root) -> Status {
 
     // A terminal NEVER moves rows to scrollback on its own: only an explicit
     // scroll from the app (LF at the bottom row, or SU) does that, just as it
-    // only clears cells when the app sends ED/EL.  agentty never scrolls in
+    // only clears cells when the app sends ED/EL.  xibe never scrolls in
     // grid mode -- it redraws a screen -- so we must not invent scrolls here.
     // Committing on "content taller than the screen" froze live rows (the
-    // composer/status) into history while agentty kept re-rendering them: the
+    // composer/status) into history while xibe kept re-rendering them: the
     // duplicated composer + status bar.  The screen is simply the bottom
     // term_h rows of the content, redrawn in place; clearing is handled by the
     // full re-state below whenever the content height moves.
@@ -152,7 +152,7 @@ auto Device::render_grid_frame(const Element& root) -> Status {
     }
 
     // ── INLINE: EMIT THE WHOLE CONTENT ──
-    // agentty runs INLINE: it deliberately renders more than one screen and
+    // xibe runs INLINE: it deliberately renders more than one screen and
     // relies on the terminal keeping the overflow as scrollback.  Clamping the
     // emitted rows to the bottom term_h threw that history away — the host had
     // exactly one screen, so there was nothing to scroll and no scrollbar.
@@ -162,7 +162,7 @@ auto Device::render_grid_frame(const Element& root) -> Status {
     const int rows = std::max(1, content_h);
 
     // Content-height changes: the old code forced a FULL re-state of every
-    // row on ANY height change — agentty streams a line, content grows by 1,
+    // row on ANY height change — xibe streams a line, content grows by 1,
     // and the entire multi-thousand-row transcript was re-emitted and
     // re-patched into the host buffer (the slowness AND the flicker).  In
     // maya's inline layout, GROWTH appends rows at the bottom: existing rows

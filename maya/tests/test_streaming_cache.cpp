@@ -15,7 +15,7 @@
 //   - byte_by_byte_settle_matches_full_feed (cache-shape regression sweep)
 
 #include "maya/print.hpp"
-#include "maya/widget/agentty/markdown.hpp"
+#include "maya/widget/xibe/markdown.hpp"
 #include "maya/element/element.hpp"
 #include "maya/element/text.hpp"   // string_width
 #include "check.hpp"
@@ -274,7 +274,7 @@ static void byte_by_byte_settle_matches_full_feed() {
         auto ref_shape = top_shape(ref.build());
 
         // Incremental: feed one byte at a time, live the whole time, then
-        // set_live(false) + finish() at the end (mirrors agentty's path).
+        // set_live(false) + finish() at the end (mirrors xibe's path).
         StreamingMarkdown inc;
         inc.set_live(true);
         for (char c : src) inc.append(std::string_view(&c, 1));

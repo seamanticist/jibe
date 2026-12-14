@@ -97,7 +97,7 @@ auto Device::cleanup() -> Status {
     // destructor emits a bare \r\n to put the shell prompt on a fresh
     // line; issued from the caret row, that lands the prompt MID-BOX
     // and the shell's output then overwrites the remaining composer
-    // rows in scrollback (the "agentty eats composer lines on close"
+    // rows in scrollback (the "xibe eats composer lines on close"
     // report). finalize_coherence emits exactly the bytes the state
     // knows it owes: CUD back to the resting row + \r, ?25h/?7h if
     // claimed, and the DECSCUSR `0 q` / OSC 112 cosmetic restores.

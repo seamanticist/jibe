@@ -1,6 +1,6 @@
 // maya_standalone_tests — one binary, argv-dispatched, for maya's tests that
 // keep their own int main() (multi-phase programs, the streaming reveal/lag
-// probes shared with agentty's suite, and the benchmark). Each still runs in
+// probes shared with xibe's suite, and the benchmark). Each still runs in
 // its OWN process per ctest entry:
 //     maya_standalone_tests <name> [args…]
 // so isolation is unchanged — but 8 links collapse into 1.

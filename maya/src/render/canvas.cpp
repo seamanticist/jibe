@@ -739,7 +739,7 @@ Canvas::Canvas(int width, int height, StylePool* pool)
     // So the person who CAN see the broken frame needs a way to make it
     // speak without rebuilding anything.
     //
-    //     MAYA_STRICT_CLIP=1 agentty 2>clip.log
+    //     MAYA_STRICT_CLIP=1 xibe 2>clip.log
     //
     // Every canvas in the process then reports to stderr, which turns
     // "the stats panel looks wrong at this size" into a line naming the

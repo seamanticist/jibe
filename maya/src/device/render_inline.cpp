@@ -269,7 +269,7 @@ auto Device::render_inline(const Element& root, int w) -> Status {
     // this from RenderPipeline's clear() stage; inline composes its own
     // frame and never touches that pipeline, so without this call the
     // pool keeps whatever it interned before the host published a theme
-    // — and inline is the mode agentty actually runs in.
+    // — and inline is the mode xibe actually runs in.
     //
     // A value compare on every frame but the one after a swap.
     //
@@ -510,7 +510,7 @@ auto Device::render_inline(const Element& root, int w) -> Status {
                 // The per-row diff assumes the committed overflow
                 // prefix (rows [0, prev_rows-term_h) of the previous
                 // frame) is still byte-identical in the new canvas.
-                // agentty keeps a TALL live tail during streaming, so
+                // xibe keeps a TALL live tail during streaming, so
                 // that assumption breaks whenever the content above
                 // the viewport top SHIFTS between frames:
                 //
@@ -534,7 +534,7 @@ auto Device::render_inline(const Element& root, int w) -> Status {
                 // collapses to empty at MessageStop (frozen and live
                 // are mutually exclusive) so its frames stay
                 // viewport-sized and nothing above the top ever
-                // shifts. agentty's two-tier render can't guarantee
+                // shifts. xibe's two-tier render can't guarantee
                 // that structurally, so we enforce the invariant HERE,
                 // uniformly, with ONE gate that every overflowed frame
                 // passes through BEFORE the diff is trusted:

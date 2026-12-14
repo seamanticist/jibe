@@ -32,7 +32,7 @@
 #include "../style/color.hpp"
 #include "../style/style.hpp"
 #include "../text/unicode_width.hpp"
-#include "agentty/markdown/highlight.hpp"
+#include "xibe/markdown/highlight.hpp"
 
 namespace maya {
 

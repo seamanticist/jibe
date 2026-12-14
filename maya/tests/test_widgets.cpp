@@ -12,23 +12,23 @@
 
 #include <maya/maya.hpp>
 #include <maya/widget/badge.hpp>
-#include <maya/widget/agentty/agent_timeline.hpp>
+#include <maya/widget/xibe/agent_timeline.hpp>
 #include <maya/widget/breadcrumb.hpp>
-#include <maya/widget/agentty/composer.hpp>
-#include <maya/widget/agentty/context_gauge.hpp>
-#include <maya/widget/agentty/divider.hpp>
+#include <maya/widget/xibe/composer.hpp>
+#include <maya/widget/xibe/context_gauge.hpp>
+#include <maya/widget/xibe/divider.hpp>
 #include <maya/widget/input.hpp>
-#include <maya/widget/agentty/markdown.hpp>
+#include <maya/widget/xibe/markdown.hpp>
 #include <maya/widget/search_result.hpp>
 #include <maya/widget/modal.hpp>
-#include <maya/widget/agentty/model_badge.hpp>
-#include <maya/widget/agentty/panel.hpp>
-#include <maya/widget/agentty/peek_card.hpp>
+#include <maya/widget/xibe/model_badge.hpp>
+#include <maya/widget/xibe/panel.hpp>
+#include <maya/widget/xibe/peek_card.hpp>
 #include <maya/widget/progress.hpp>
-#include <maya/widget/agentty/reasoning.hpp>
+#include <maya/widget/xibe/reasoning.hpp>
 #include <maya/widget/select.hpp>
-#include <maya/widget/agentty/spinner.hpp>
-#include <maya/widget/agentty/status_bar.hpp>
+#include <maya/widget/xibe/spinner.hpp>
+#include <maya/widget/xibe/status_bar.hpp>
 #include <maya/widget/table.hpp>
 #include <maya/widget/toast.hpp>
 #include <maya/element/text.hpp>
@@ -523,9 +523,9 @@ TEST_CASE("status bar responsive") {
     for (int w = 24; w <= 220; ++w) {
         auto cfg = make();
         // A long model label + a long title — maximum squeeze pressure. The
-        // host-style " · Provider" suffix widens the badge like agentty's
+        // host-style " · Provider" suffix widens the badge like xibe's
         // real status bar does. The label is passed already-decoded (the
-        // widget is presentation-only; agentty's model_name SSOT does the
+        // widget is presentation-only; xibe's model_name SSOT does the
         // id → "Fable 1" decode before it reaches here).
         cfg.model_badge = h(ModelBadge{{.label = "Fable 1"}}.build(),
                             dsl::text(" \xc2\xb7 Anthropic")).build();
@@ -566,7 +566,7 @@ TEST_CASE("status bar responsive") {
 }
 
 // ============================================================================
-// Widget-audit regression tests (agentty-facing widgets)
+// Widget-audit regression tests (xibe-facing widgets)
 // ============================================================================
 
 // Composer: a cursor byte-offset inside a multi-byte UTF-8 sequence, or

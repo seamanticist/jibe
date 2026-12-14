@@ -87,7 +87,7 @@ namespace detail {
     // This was a hand-written list of ranges and it was INCOMPLETE: it had
     // Latin, Cyrillic, Hebrew and Arabic, and was missing everything else.
     // Hangul conjoining jamo were among the gaps, so an IME-decomposed
-    // Korean syllable measured 4 columns instead of 2 (agentty#55) — and
+    // Korean syllable measured 4 columns instead of 2 (xibe#55) — and
     // Thai, Devanagari, Bengali, Tamil and the rest were wrong the same way.
     // A list of scripts someone remembered is the wrong shape for this; the
     // table is now generated from UnicodeData.txt's general categories

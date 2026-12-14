@@ -12,7 +12,7 @@
 #include <string>
 
 #include <maya/core/anim_clock.hpp>
-#include <maya/widget/agentty/markdown.hpp>
+#include <maya/widget/xibe/markdown.hpp>
 
 using maya::StreamingMarkdown;
 
@@ -37,7 +37,7 @@ int main() {
     StreamingMarkdown md;
     md.set_reveal_fx(true);
     md.set_live(true);
-    md.set_reveal_pacing(90.0, 0.15);   // agentty prod
+    md.set_reveal_pacing(90.0, 0.15);   // xibe prod
 
     std::string src;
     double owed = 0.0;
@@ -64,7 +64,7 @@ int main() {
         md.set_content(src);
         maya::testing::advance_anim_clock_ms(frame_ms);
 
-        // Simulate agentty's pre-emptive end-of-text drain: once the wire
+        // Simulate xibe's pre-emptive end-of-text drain: once the wire
         // has gone quiet (all bytes fed) for >= 120 ms and the reveal is
         // still catching up, the host calls request_finalize before any
         // tool card exists. `quiet_ms` tracks time since the last byte.

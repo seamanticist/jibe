@@ -423,7 +423,7 @@ internal implementation detail the `InlineFrame<Tag>::render`
 transitions call (frame_bytes.cpp / inline_frame.cpp); host code has
 no direct route to it.
 
-On the host side, agentty's sealed prefix is a `ScrollbackLedger`
+On the host side, xibe's sealed prefix is a `ScrollbackLedger`
 (rendered via `Conversation::Config::ledger`), and its trims mint
 commits exclusively through `harvest()` — the Layer 6 discharge. The
 `agent_session` example demonstrates the same pattern for new hosts.

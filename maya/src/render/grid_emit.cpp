@@ -174,12 +174,12 @@ inline char32_t sanitize_cp(char32_t cp) {
 // wcwidth on the host side, no column drift. Off by default (v2 behaviour:
 // trailing half is skipped, len = codepoints < columns).
 //
-// AGENTTY_GRID_WIDTH_RESOLVED is still read as an alias: hosts written for
-// agentty's grid protocol (the VS Code extension) set that name.
+// XIBE_GRID_WIDTH_RESOLVED is still read as an alias: hosts written for
+// xibe's grid protocol (the VS Code extension) set that name.
 inline bool width_resolved_mode() {
     static const bool on = [] {
         const char* e = std::getenv("MAYA_GRID_WIDTH_RESOLVED");
-        if (!e) e = std::getenv("AGENTTY_GRID_WIDTH_RESOLVED");
+        if (!e) e = std::getenv("XIBE_GRID_WIDTH_RESOLVED");
         return e && e[0] == '1';
     }();
     return on;

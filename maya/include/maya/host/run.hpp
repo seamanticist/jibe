@@ -153,7 +153,7 @@ int run(Options cfg = {}, jaal::run_options opt = {}, jaal::prog::flags_t<P> fla
     const int code = [&] {
     auto term = Screen::open(cfg);
     if (!term) {
-        // Exit 70 used to be silent, which made "agentty just exits" a
+        // Exit 70 used to be silent, which made "xibe just exits" a
         // guessing game. The device error already names the failing call
         // and errno (tcgetattr / tcsetattr / write); say it, plus where.
         std::fprintf(stderr, "maya: can't take the terminal: %s (%s:%u)\n",

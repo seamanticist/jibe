@@ -9,7 +9,7 @@
 //
 // Streaming hid it: the next delta re-fired within milliseconds and the diff
 // is cumulative, so a dropped frame was invisible. A ONE-SHOT model change
-// has nothing behind it. Holding an arrow in agentty's theme picker composed
+// has nothing behind it. Holding an arrow in xibe's theme picker composed
 // ~28 KB per keystroke, saturated the writer, and 28 of those previews never
 // reached the wire — the screen kept the previous scheme until some unrelated
 // keypress happened to repaint. That is the "pressing down doesn't update the

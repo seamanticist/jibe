@@ -4,7 +4,7 @@
 // What the user reports: during a LONG assistant turn (a big markdown reply
 // streaming in), the live markdown rendering stutters — the text freezes for a
 // beat and then bursts. This test pins the structural cause without a terminal:
-// it drives maya::StreamingMarkdown exactly the way agentty's view layer does
+// it drives maya::StreamingMarkdown exactly the way xibe's view layer does
 // (src/runtime/view/thread/turn/turn.cpp::cached_markdown_for):
 //
 //   • set_reveal_fx(true)          — animated live-edge reveal ON
@@ -40,7 +40,7 @@
 // stay stable across machines/CI. The point is to catch an ORDER-OF-MAGNITUDE
 // per-frame cost growth, which is what the user feels as lag.
 
-#include "maya/widget/agentty/markdown.hpp"
+#include "maya/widget/xibe/markdown.hpp"
 #include "maya/element/element.hpp"
 #include "maya/core/anim_clock.hpp"
 

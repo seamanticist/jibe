@@ -44,7 +44,7 @@ class Win32Terminal {
     // to set (and CONIN$/CONOUT$ would address a HIDDEN console mintty never
     // shows). In pipe mode we therefore skip every Console API call and just
     // read/write raw bytes on the inherited handles -- the native, shim-free
-    // path that makes agentty run under mintty exactly as it does under a
+    // path that makes xibe run under mintty exactly as it does under a
     // real console. Detected once in open(); gates raw-mode + codepage calls.
     bool   pipe_mode_ = false;
     // Sticky: set when the pipe hands us a clean EOF. Kept because EOF on a
@@ -74,7 +74,7 @@ public:
         // succeeds ONLY on console handles; under mintty (pipe handles) it
         // fails with ERROR_INVALID_HANDLE. The classic port treated that
         // failure as fatal ("GetConsoleMode(stdin) failed") -- the exact
-        // "agentty won't run under MSYS2" symptom. Instead, fall into pipe
+        // "xibe won't run under MSYS2" symptom. Instead, fall into pipe
         // mode: mintty is a VT terminal on the other end of the pipe, so we
         // need no Console API at all.
         const bool in_is_console  = ::GetConsoleMode(t.stdin_,  &t.orig_in_mode_)  != 0;
@@ -201,7 +201,7 @@ public:
                 return err<std::string>(Error::io("ReadFile(pipe stdin) failed"));
             }
             // ReadFile SUCCEEDS with n == 0 at end of file on a pipe -- the
-            // case `type NUL | agentty.exe` hits, and the one that hung the
+            // case `type NUL | xibe.exe` hits, and the one that hung the
             // msys2 CI smoke test until it was killed at the 2 minute mark.
             if (n == 0) {
                 pipe_eof_ = true;

@@ -16,7 +16,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 # and tests included: MSVC's ninja scan runs through a synthesised
 # @cmake_cxx_std@ target that doesn't carry an INTERFACE library's include
 # path, so an example scanned there could not find jaal/meta/target.hpp.
-# agentty sets the same, for the same reason.
+# xibe sets the same, for the same reason.
 set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
 # What platform this build is for, asked of the C++ headers (jaal decides it
@@ -97,7 +97,7 @@ option(MAYA_FAST_TESTS "Build tests against a non-LTO, -O0 maya library for fast
 # LTO + -O3 + Graphite/unroll/vectorize are for the SHIPPED binary. In a
 # Debug build they are pure tax: any maya source or header edit forces a
 # whole-library -O3 recompile AND a whole-program LTO relink of everything
-# downstream (the agentty binary), turning a one-line change into a multi-
+# downstream (the xibe binary), turning a one-line change into a multi-
 # minute wait. The `debug` preset promises "no LTO, ~1.7s incremental" — this
 # is what makes that true. Heavy opt is ON for every build type EXCEPT Debug;
 # a caller can still force it either way with -DMAYA_HEAVY_OPT=ON/OFF.
@@ -170,7 +170,7 @@ elseif(MAYA_TARGET_APPLE AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND MAYA_HEAVY
     # macOS + GCC (Homebrew g++). Same intent as the Linux block — wring
     # the rendering hot paths — but Mach-O, not ELF, so the flag set is the
     # subset that's meaningful here. NO LTO (Apple ld can't consume GCC LTO
-    # IR; agentty's top-level CMake already forces IPO off for this combo).
+    # IR; xibe's top-level CMake already forces IPO off for this combo).
     #
     # No -march/-mtune=native: Homebrew GCC on Apple Silicon resolves
     # `native` to `apple-m1`, which its aarch64 backend doesn't accept as an
@@ -251,36 +251,36 @@ set(MAYA_LIB_SOURCES
     src/render/canvas_witness.cpp
     src/render/scrollback_ledger.cpp
     src/render/scrollback_replay.cpp
-    src/widget/agentty/panel.cpp
-    src/widget/agentty/report.cpp
+    src/widget/xibe/panel.cpp
+    src/widget/xibe/report.cpp
     # markdown widget — three modules: parser / render / streaming
-    # (component layout: src/widget/agentty/markdown/LAYOUT.md)
-    src/widget/agentty/markdown/parser/parser_inline.cpp
-    src/widget/agentty/markdown/parser/parser_block.cpp
-    src/widget/agentty/markdown/parser/text_transform.cpp
+    # (component layout: src/widget/xibe/markdown/LAYOUT.md)
+    src/widget/xibe/markdown/parser/parser_inline.cpp
+    src/widget/xibe/markdown/parser/parser_block.cpp
+    src/widget/xibe/markdown/parser/text_transform.cpp
     # CommonMark engine — spec-faithful two-phase core
-    src/widget/agentty/markdown/engine/cm_block.cpp
-    src/widget/agentty/markdown/engine/cm_inline.cpp
-    src/widget/agentty/markdown/render/render_inline.cpp
-    src/widget/agentty/markdown/render/render_block.cpp
-    src/widget/agentty/markdown/render/syntax_lang.cpp
-    src/widget/agentty/markdown/render/syntax_highlight.cpp
-    src/widget/agentty/markdown/render/highlight.cpp
+    src/widget/xibe/markdown/engine/cm_block.cpp
+    src/widget/xibe/markdown/engine/cm_inline.cpp
+    src/widget/xibe/markdown/render/render_inline.cpp
+    src/widget/xibe/markdown/render/render_block.cpp
+    src/widget/xibe/markdown/render/syntax_lang.cpp
+    src/widget/xibe/markdown/render/syntax_highlight.cpp
+    src/widget/xibe/markdown/render/highlight.cpp
     # streaming module — one concern per TU
-    src/widget/agentty/markdown/streaming/markdown_memo.cpp
-    src/widget/agentty/markdown/streaming/boundary.cpp
-    src/widget/agentty/markdown/streaming/commit.cpp
-    src/widget/agentty/markdown/streaming/render_tail.cpp
-    src/widget/agentty/markdown/streaming/build.cpp
-    src/widget/agentty/markdown/streaming/reveal_fx.cpp
-    src/widget/agentty/markdown/streaming/folding.cpp
-    src/widget/agentty/markdown/streaming/async.cpp
+    src/widget/xibe/markdown/streaming/markdown_memo.cpp
+    src/widget/xibe/markdown/streaming/boundary.cpp
+    src/widget/xibe/markdown/streaming/commit.cpp
+    src/widget/xibe/markdown/streaming/render_tail.cpp
+    src/widget/xibe/markdown/streaming/build.cpp
+    src/widget/xibe/markdown/streaming/reveal_fx.cpp
+    src/widget/xibe/markdown/streaming/folding.cpp
+    src/widget/xibe/markdown/streaming/async.cpp
 
-    src/widget/agentty/html/tags.cpp
-    src/widget/agentty/html/tokenizer.cpp
-    src/widget/agentty/html/parser.cpp
-    src/widget/agentty/html/css.cpp
-    src/widget/agentty/html/render.cpp
+    src/widget/xibe/html/tags.cpp
+    src/widget/xibe/html/tokenizer.cpp
+    src/widget/xibe/html/parser.cpp
+    src/widget/xibe/html/css.cpp
+    src/widget/xibe/html/render.cpp
 )
 
 # ── jaal, and the one decision of what the platform is ────────────────────────
@@ -329,7 +329,7 @@ target_include_directories(maya PUBLIC
 # Namespaced ALIAS so consumers link the canonical `maya::maya` target: a `::`
 # name is guaranteed to be a real target (a bare `maya` could silently be a
 # system lib), so a rename/removal fails at configure with a clear error.
-# Previously agentty synthesised this alias itself as a workaround; maya now
+# Previously xibe synthesised this alias itself as a workaround; maya now
 # owns it, for every consumer.
 add_library(maya::maya ALIAS maya)
 
@@ -374,7 +374,7 @@ else()
     # Publicly require C++26 where the compiler advertises it, else fall back
     # to C++23. maya uses no C++26-only LIBRARY facility, so C++23 builds the
     # whole target cleanly. This requirement is PUBLIC — it propagates to
-    # every consumer (agentty), so gating it here is what actually lets an
+    # every consumer (xibe), so gating it here is what actually lets an
     # older Termux clang (< 18, i.e. no cxx_std_26) compile the tree.
     if("cxx_std_26" IN_LIST CMAKE_CXX_COMPILE_FEATURES)
         target_compile_features(maya PUBLIC cxx_std_26)
@@ -622,7 +622,7 @@ if(MAYA_BUILD_EXAMPLES AND MAYA_BUILD_APP)
 endif()
 
 # Default ON only when maya is the top-level project (standalone). Embedded via
-# add_subdirectory (e.g. by agentty) it defaults OFF so the parent never pulls
+# add_subdirectory (e.g. by xibe) it defaults OFF so the parent never pulls
 # maya's tests into its build — each repo runs its own tests. (maya requires
 # CMake 3.28, so PROJECT_IS_TOP_LEVEL is always defined.)
 option(MAYA_BUILD_TESTS "Build tests" ${PROJECT_IS_TOP_LEVEL})
@@ -719,7 +719,7 @@ if(MAYA_BUILD_TESTS)
         tests/test_color_tier_consistency.cpp
         tests/test_widgets.cpp
         tests/tab_strip_test.cpp
-        tests/agentty_widgets_test.cpp
+        tests/xibe_widgets_test.cpp
         tests/stat_sheet_test.cpp
         tests/test_spacing_invariants.cpp
         tests/test_promoted.cpp
@@ -786,7 +786,7 @@ set_tests_properties(
         "${CMAKE_CURRENT_BINARY_DIR}/maya_perf_labels.cmake")
 
     # These keep their own int main() (multi-phase programs, the streaming
-    # reveal/lag probes shared verbatim with agentty's suite, and the
+    # reveal/lag probes shared verbatim with xibe's suite, and the
     # benchmark), so they can't be doctest cases inside maya_tests. They do NOT
     # each need their own link though: all 8 are bundled into ONE binary,
     # maya_standalone_tests, argv-dispatched so each still runs in its OWN
@@ -845,7 +845,7 @@ set_tests_properties(
 
         # The generated width table still matches data/ + the generator.
         # unicode_width_table.hpp is the kind of file review skims, so a bad
-        # entry can outlive releases (agentty#55: Korean measured 4 columns
+        # entry can outlive releases (xibe#55: Korean measured 4 columns
         # per syllable instead of 2). Regenerates into a temp dir and diffs;
         # reads the tree, so it needs no build.
         add_test(NAME unicode_table_fresh
@@ -880,7 +880,7 @@ set_tests_properties(
         # in files a human signed off on in tests/lint/allowlist.txt.
         #
         # This is jaal's own check pointed at maya. jaal runs it over ITS
-        # tree and agentty over agentty's, which left maya — the layer in
+        # tree and xibe over xibe's, which left maya — the layer in
         # between, and the one with the most raw primitives by far — as the
         # only unchecked tree in the chain. The render caches, the palette
         # publish and the markdown async worker all live here, so that was
@@ -895,7 +895,7 @@ set_tests_properties(
         # it scans. ROOT must be absolute: it is a file(GLOB_RECURSE) prefix,
         # so a relative path silently matches zero files.
         set(_MAYA_BANLIST ${MAYA_JAAL_DIR}/tests/lint/banlist.cmake)
-        # agentty → maya → jaal: maya names nothing above it, and only
+        # xibe → maya → jaal: maya names nothing above it, and only
         # host/ + runtime.hpp touch jaal. tests/lint/layering.cmake.
         add_test(NAME layering
                  COMMAND ${CMAKE_COMMAND} -DROOT=${PROJECT_SOURCE_DIR}
@@ -904,7 +904,7 @@ set_tests_properties(
         # one_os: jaal decides the platform once (jaal/meta/target.hpp) and
         # maya re-exports it (core/target.hpp); no other maya file reads a
         # raw _WIN32 / __APPLE__ / _MSC_VER / __x86_64__. jaal's own lint,
-        # through maya's door (tests/lint/one_os.cmake), which agentty uses too.
+        # through maya's door (tests/lint/one_os.cmake), which xibe uses too.
         add_test(NAME one_os
                  COMMAND ${CMAKE_COMMAND}
                          "-DROOTS=${PROJECT_SOURCE_DIR}/include;${PROJECT_SOURCE_DIR}/src;${PROJECT_SOURCE_DIR}/tests;${PROJECT_SOURCE_DIR}/examples;${PROJECT_SOURCE_DIR}/bench"

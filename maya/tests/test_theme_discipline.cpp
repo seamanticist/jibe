@@ -44,8 +44,8 @@ namespace {
 // entry here: an exemption that travels with the colour cannot go stale,
 // and states its reason where the next reader is already looking.
 const std::vector<std::string> kAllowed = {
-    "widget/agentty/markdown/highlight.hpp",
-    "widget/agentty/markdown/render/highlight.cpp",
+    "widget/xibe/markdown/highlight.hpp",
+    "widget/xibe/markdown/render/highlight.cpp",
     "widget/file_tree.hpp",
     "widget/editor_tab_bar.hpp",
 };
@@ -579,7 +579,7 @@ TEST_CASE("theme discipline: the Themed gate admits and refuses correctly") {
     const fs::path inc_target = fs::path{MAYA_SOURCE_DIR} / "third_party" / "jaal" / "include";
     const fs::path tu  = fs::temp_directory_path() / "maya_themed_probe.cpp";
 
-    // A host token shaped exactly like agentty's ui::Slot: it reaches the
+    // A host token shaped exactly like xibe's ui::Slot: it reaches the
     // live theme through a function pointer, so it is not constant-foldable.
     // And an impostor that opts IN to the same trait while pinning a
     // literal — the case the opt-in alone cannot distinguish.
@@ -617,7 +617,7 @@ Color runtime_colour();
         {"a slot-valued colour is accepted", true,
          "Themed t = Color::slot(ThemeSlot::Accent);"},
 
-        // ...and refuses the thing agentty #45 was.
+        // ...and refuses the thing xibe #45 was.
         {"a hex literal is refused", false,
          "Themed t = Color::hex(0x112233);"},
         {"a named literal is refused", false,

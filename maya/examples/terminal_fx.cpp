@@ -1,7 +1,7 @@
 // examples/terminal_fx.cpp — every terminal effect the jaal host carries.
 //
 // A small checklist program: each key fires one effect and the screen says
-// what came back. It exists so each effect agentty needs is exercised on a
+// what came back. It exists so each effect xibe needs is exercised on a
 // real tty (tests/smoke.py drives it), not just compiled.
 //
 //   t   set_title           c   write_clipboard (OSC 52)
@@ -67,7 +67,7 @@ struct TerminalFx {
         rows.push_back(text("terminal fx on jaal") | Bold);
         rows.push_back(text("t title  c clip  o osc  r redraw  i reset  s suspend  q quit") | Dim);
         for (const auto& l : m.log) rows.push_back(text(l));
-        // Narrower than the terminal (content-sized, like agentty's frame),
+        // Narrower than the terminal (content-sized, like xibe's frame),
         // so the theme test checks the fill past the frame's own border.
         return v(std::move(rows)) | pad<1> | border_<Round> | width(72);
     }

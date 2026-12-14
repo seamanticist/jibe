@@ -311,7 +311,7 @@ void StyleApplier::append_param(std::string& params, std::string_view p) {
 
 // Is a tmux (or screen) ANYWHERE between us and the real terminal? Two
 // topologies, one answer:
-//   • tmux on THIS host (agentty runs inside it)      → $TMUX is set.
+//   • tmux on THIS host (xibe runs inside it)      → $TMUX is set.
 //   • tmux on the LOCAL side of an ssh session        → $TMUX is NOT set
 //     (it lives in the laptop's env, which sshd doesn't forward) — but
 //     TERM survives ssh verbatim, and tmux always sets it to

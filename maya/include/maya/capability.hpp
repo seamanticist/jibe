@@ -7,7 +7,7 @@
 // layer). These are the same aliases runtime.hpp declares — including both
 // is fine; a using-declaration may be repeated.
 //
-// An app still never spells jaal: this file is the seam (agentty → maya →
+// An app still never spells jaal: this file is the seam (xibe → maya →
 // jaal, docs/LAYERING.md).
 
 #include <jaal/core/capability.hpp>

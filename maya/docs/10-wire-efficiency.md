@@ -7,7 +7,7 @@
 
 CPU per-frame cost is already at its floor (sub-millisecond, flat with
 transcript length — see the render audit). On a **local** tty that is the whole
-story. But agentty is routinely driven over **mosh / SSH / Tailscale**, and on a
+story. But xibe is routinely driven over **mosh / SSH / Tailscale**, and on a
 remote link smoothness is governed not by CPU but by **how many bytes each
 frame pushes onto the wire**. A frame that emits 4 KB of re-styled ANSI stutters
 on a congested link where a 200-byte frame glides.
@@ -100,7 +100,7 @@ Safety (why this was low-risk despite touching the render path):
 - The delay is bounded (≤33 ms) and the caller's streaming RAF guarantees a
   re-fire, so a coalesced frame is never stranded.
 - `MAYA_NO_COALESCE=1` disables it entirely.
-- Verified: 514/514 maya (Witness Chain + scrollback intact), 321/321 agentty
+- Verified: 514/514 maya (Witness Chain + scrollback intact), 321/321 xibe
   incl. all 26 scrollback/reveal/inline/stream tests; the decision math has 6
   dedicated unit tests (`tests/test_wire_coalesce.cpp`).
 

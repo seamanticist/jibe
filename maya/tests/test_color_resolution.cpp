@@ -236,7 +236,7 @@ TEST_CASE("theme: slot metadata is generated from the one list") {
 
 TEST_CASE("theme: every scheme's muted ink is actually readable") {
     std::println("--- test_color_resolution_muted_contrast ---");
-    // `muted` is the tier agentty uses for timestamps, hints, origins —
+    // `muted` is the tier xibe uses for timestamps, hints, origins —
     // everything that should recede but still be LEGIBLE. Upstream palettes
     // set color8 ("bright black") for their own purposes and a lot of them
     // make it nearly invisible: before the generator floored it, 35 of 57

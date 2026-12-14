@@ -19,11 +19,11 @@ first-ever-render path:
    below), press any key. The composer + footer suddenly jump down
    to the terminal's last rows, leaving a duplicate of their old
    position visible above them.
-2. **Scrollback wiped at startup.** Reproducer: run agentty from a
+2. **Scrollback wiped at startup.** Reproducer: run xibe from a
    shell with visible history. Maya's first render erased the entire
    terminal scrollback, destroying the user's session history.
 3. **Live frame at top instead of inline.** Reproducer: same as
-   (2) but the perceptible symptom — agentty started by painting at
+   (2) but the perceptible symptom — xibe started by painting at
    viewport row 0 (top), not at the cursor's current position. This
    broke the inline-mode convention where TUIs append below host
    content.
@@ -366,7 +366,7 @@ than the old cursor's offset from viewport top) emits `\n` at
 the viewport bottom to make room — each `\n` permanently
 scrolls one row of host content into terminal-owned scrollback.
 For wholesale model swap this destroys host shell history
-above the agentty region. Use
+above the xibe region. Use
 `commit_scrollback_overflow` instead in that case.
 
 **Use when.**
@@ -384,7 +384,7 @@ state to `HardReset`, whose render emits
 native scrollback, then repaints fresh via case (A).
 
 **Why not host-callable.** Wiping native scrollback destroys
-pre-agentty shell history. SIGWINCH gets away with it because
+pre-xibe shell history. SIGWINCH gets away with it because
 the terminal emulator is already repainting that region itself,
 and the layout invalidation makes the previous frame's
 positioning meaningless anyway. No other situation justifies
@@ -436,12 +436,12 @@ coherence to `HardReset`, whose next render emits
 `\x1b[2J\x1b[3J\x1b[H` (wipe viewport + saved-lines) and
 repaints the new thread from a clean home. It is the only
 host-callable Cmd that can reach off-viewport scrollback rows.
-The `\x1b[3J` is destructive to pre-agentty shell history, but
+The `\x1b[3J` is destructive to pre-xibe shell history, but
 that is the correct trade for an explicit user-initiated thread
 swap — you are abandoning the old transcript's on-screen
 presence anyway.
 
-See `agentty/src/runtime/app/update/picker.cpp` —
+See `xibe/src/runtime/app/update/picker.cpp` —
 `NewThread` / `ThreadLoaded` handlers — for the canonical
 application of this rule.
 
@@ -458,9 +458,9 @@ application of this rule.
   `in_coherence_` to `InlineSynced{}` for inline mode; the
   Divergent path's `\x1b[2J\x1b[3J\x1b[H` pre-clear is kept for
   resize / write-fail.
-- `agentty/src/runtime/app/update/stream.cpp` — `StreamFinished`
+- `xibe/src/runtime/app/update/stream.cpp` — `StreamFinished`
   handler arms `m.ui.needs_force_redraw = true` so the next user
   input fires `Cmd::force_redraw()`.
-- `agentty/src/runtime/app/update.cpp` — consumes
+- `xibe/src/runtime/app/update.cpp` — consumes
   `needs_force_redraw` on user-input messages, batches
   `Cmd::force_redraw()` alongside the regular Cmd.

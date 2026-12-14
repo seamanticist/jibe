@@ -489,7 +489,7 @@ compose_inline_frame_impl(const Canvas& canvas,
         // re-positioned every tick would pin the native blink solid,
         // defeating the point of the hardware caret. The terminal is
         // left alone to blink at its own cadence; and unlike the
-        // painted caret, an idle agentty now schedules ZERO frames for
+        // painted caret, an idle xibe now schedules ZERO frames for
         // blinking.
         //
         // Note the deliberate trade: the parked path re-asserts ?25l
@@ -642,7 +642,7 @@ compose_inline_frame_impl(const Canvas& canvas,
             // Rationale: inline mode shares the terminal viewport
             // with the host's pre-existing scrollback (the shell
             // prompts and program output that lived above the
-            // composer before agentty started). Any sequence capable
+            // composer before xibe started). Any sequence capable
             // of overwriting committed scrollback rows would by
             // definition also overwrite the host's content — there
             // is no "my scrollback" vs "host's scrollback"
@@ -671,14 +671,14 @@ compose_inline_frame_impl(const Canvas& canvas,
             //     terminal emulator's own redraw (most emulators
             //     bind their own Ctrl-L to a full repaint of the
             //     emulator's local cell grid), or a resize event
-            //     that drops agentty into the Divergent path (which
+            //     that drops xibe into the Divergent path (which
             //     DOES emit \x1b[2J\x1b[3J\x1b[H, wiping scrollback
             //     and starting fresh — deliberately reserved for
             //     resize / write-fail because the scrollback wipe
             //     is destructive to the host's prior output).
             //
             // Callers wiring a user-facing "redraw" hotkey to this
-            // path (see agentty's RedrawScreen → the force_redraw effect
+            // path (see xibe's RedrawScreen → the force_redraw effect
             // in update/meta.cpp) should mirror this scope in their
             // user-facing docs so users don't expect Ctrl-L to fix
             // every kind of terminal corruption.

@@ -17,7 +17,7 @@
 
 #include "../dsl.hpp"
 #include "../style/style.hpp"
-#include "agentty/file_change.hpp"   // FileChange, FileChangeKind
+#include "xibe/file_change.hpp"   // FileChange, FileChangeKind
 
 namespace maya {
 

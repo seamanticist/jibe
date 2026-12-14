@@ -408,7 +408,7 @@ public:
     ///
     ///     bright_black -> Named(8) -> r()=8, g()=0, b()=0 -> rgb(8,0,0)
     ///
-    /// which is the invisible-reasoning-block bug (agentty #45): a palette
+    /// which is the invisible-reasoning-block bug (xibe #45): a palette
     /// index painted as a near-black truecolor triple. Ask has_channels()
     /// before doing ARITHMETIC on these, or go through to_rgb(), which maps
     /// the palette properly. Reading them to EMIT a palette index is fine
@@ -758,7 +758,7 @@ static_assert(CanEmitSgr<LitColor>);
 //                 has_channels() has nothing to say about it. It is wrong
 //                 only because the THEME should have chosen it.
 //
-// agentty #45 was the first; the second then recurred three times in a
+// xibe #45 was the first; the second then recurred three times in a
 // row, in the reveal animation, the diff bands and the status banner,
 // each found only after someone looked. Every occurrence is invisible to
 // its author because developers run a scheme — under a scheme a literal
@@ -848,7 +848,7 @@ public:
             throw "a widget must not name a literal colour — use "
                   "Color::slot(ThemeSlot::X), or Themed::brand(c, \"why\") "
                   "if it is genuinely not a UI role (a language brand "
-                  "colour, a syntax deck, a raw swatch). See agentty #45.";
+                  "colour, a syntax deck, a raw swatch). See xibe #45.";
     }
 
     /// Same gate for an already-resolved colour. `Color::default_color()`
@@ -861,7 +861,7 @@ public:
             throw "a widget must not name a literal colour — use "
                   "Color::slot(ThemeSlot::X), or Themed::brand(c, \"why\") "
                   "if it is genuinely not a UI role (a language brand "
-                  "colour, a syntax deck, a raw swatch). See agentty #45.";
+                  "colour, a syntax deck, a raw swatch). See xibe #45.";
     }
 
     /// The terminal's own ink/canvas (SGR 39/49). Always legitimate: it is
@@ -884,7 +884,7 @@ public:
     }
 
     /// A host's own semantic token — a type that READS the live theme
-    /// rather than stating a colour (agentty's ui::fg, ui::muted, ...).
+    /// rather than stating a colour (xibe's ui::fg, ui::muted, ...).
     ///
     /// Such a token is theme-correct by construction: it is a named field
     /// of the Theme, resolved on every read, so it tracks a theme switch.
@@ -978,7 +978,7 @@ static_assert(Themed::brand(Color::hex(0xCE422B), "Rust brand orange")
 //
 // So the guarantee reads: `Themed x = Color::rgb(12, 80, 38);` does not
 // compile — a compile error, not a code review someone has to remember to
-// do. That is the palette bug (agentty #45 and its three recurrences) made
+// do. That is the palette bug (xibe #45 and its three recurrences) made
 // unrepresentable. It cannot be asserted here, because a static_assert
 // cannot require that an expression be ill-formed; it is pinned in
 // tests/test_theme_discipline.cpp, which compiles the bad spelling in a
@@ -993,7 +993,7 @@ static_assert(!std::is_nothrow_constructible_v<Themed, Color>,
 // constructor, so it can only judge a colour the compiler can already see:
 // a Config field's default initialiser, a constexpr palette entry, a
 // namespace-scope token. That is a real and useful population — it is where
-// a hardcoded colour actually gets written, and agentty #45 was exactly
+// a hardcoded colour actually gets written, and xibe #45 was exactly
 // such a default.
 //
 // It CANNOT gate a runtime colour, and the attempt was made and reverted
@@ -1011,7 +1011,7 @@ static_assert(!std::is_nothrow_constructible_v<Themed, Color>,
 // this header has no Themed fields and the three widget files that mention
 // it do so in comments explaining why they use Color instead.
 //
-// maya therefore ships Themed for HOSTS. agentty's palette.hpp is the
+// maya therefore ships Themed for HOSTS. xibe's palette.hpp is the
 // intended shape: semantic tokens at namespace scope, a Themed-typed
 // Config, and the gate catching a literal at the one place a literal would
 // be written. The type earning its keep outside this repo is the design,
