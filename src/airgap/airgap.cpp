@@ -475,7 +475,7 @@ int cmd_airgap(int argc, char** argv) {
             }
             break;
         }
-        else if (a == "--remote-xibe" && i + 1 < argc) {
+        else if ((a == "--remote-xibe" || a == "--remote-agentty") && i + 1 < argc) {
             remote_xibe = argv[++i];
         }
         else if (!a.empty() && a[0] != '-' && remote.empty()) {

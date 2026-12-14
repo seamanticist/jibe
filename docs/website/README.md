@@ -1,7 +1,7 @@
 # Website docs — source of truth for xibe.ai/docs
 
 Every file in this directory is **one page** on <https://xibe.ai/docs>. The
-site (repo `agentty-org/agentty.ai`) fetches this directory at build time and renders
+site (repo `1ay1/xibe.ai`) fetches this directory at build time and renders
 each `.md` through a dynamic route — there are no hand-written page components on
 the site anymore. Edit docs *here*, next to the code.
 
@@ -81,6 +81,9 @@ Files in `static/` are served as-is at the site root, not rendered:
   `xibe paste page` (the page encodes, xibe decodes); the
   `paste_page_sync` test (`ctest -L static`) fails when they drift. Regenerate
   with `xibe paste page > docs/website/static/paste.html`.
+- `static/install.ps1` → <https://xibe.ai/install.ps1>: the Windows
+  installer (`irm https://xibe.ai/install.ps1 | iex`). The POSIX one is the
+  repo-root `install.sh`, which the site serves at <https://xibe.ai/install.sh>.
 
 The site's deploy copies `static/*` into its `public/`, so a file here is live
 after the next deploy.
