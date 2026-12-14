@@ -92,6 +92,67 @@ void put_utf8(std::string& out, char32_t c) {
     }
 }
 
+/// One key record, as the bytes an xterm sends for that key. Uc is what
+/// Windows typed, which is not what a terminal sends for every key:
+/// Backspace types ^H (a terminal: DEL; ^H is Ctrl+Backspace), and the
+/// arrows, Home/End, Insert/Delete, PgUp/PgDn and F-keys type nothing.
+void put_key(std::string& out, unsigned long vk, unsigned long uc, unsigned long cs, wchar_t& high) {
+    constexpr unsigned long kRAlt = 0x1, kLAlt = 0x2, kRCtrl = 0x4, kLCtrl = 0x8, kShift = 0x10;
+    const bool shift = cs & kShift;
+    bool alt = cs & (kRAlt | kLAlt), ctrl = cs & (kRCtrl | kLCtrl);
+    // AltGr is Right Alt + Left Ctrl: what it types is the character itself
+    if (alt && ctrl && uc >= 0x20 && uc != 0x7f) alt = ctrl = false;
+    const int mods = 1 + (shift ? 1 : 0) + (alt ? 2 : 0) + (ctrl ? 4 : 0);
+    const auto csi = [&](const char* num, char final) {   // CSI [num][;mods] final
+        out += "\x1b[";
+        if (mods > 1) out += std::string(*num ? num : "1") + ';' + std::to_string(mods);
+        else out += num;
+        out += final;
+    };
+    const auto esc_if_alt = [&] { if (alt) out += '\x1b'; };
+    switch (vk) {
+        case 0x08: esc_if_alt(); out += ctrl ? '\x08' : '\x7f'; return;                  // Backspace
+        case 0x09: if (shift) { out += "\x1b[Z"; return; } esc_if_alt(); out += '\t'; return;
+        case 0x0D: esc_if_alt(); out += '\r'; return;
+        case 0x1B: esc_if_alt(); out += '\x1b'; return;
+        case 0x26: csi("", 'A'); return;   // up
+        case 0x28: csi("", 'B'); return;   // down
+        case 0x27: csi("", 'C'); return;   // right
+        case 0x25: csi("", 'D'); return;   // left
+        case 0x24: csi("", 'H'); return;   // Home
+        case 0x23: csi("", 'F'); return;   // End
+        case 0x2D: csi("2", '~'); return;  // Insert
+        case 0x2E: csi("3", '~'); return;  // Delete
+        case 0x21: csi("5", '~'); return;  // PgUp
+        case 0x22: csi("6", '~'); return;  // PgDn
+        default: break;
+    }
+    if (vk >= 0x70 && vk <= 0x73) {   // F1-F4: SS3 P..S, CSI 1;m P..S with modifiers
+        const char f = static_cast<char>('P' + (vk - 0x70));
+        if (mods > 1) csi("1", f);
+        else out += std::string("\x1bO") + f;
+        return;
+    }
+    if (vk >= 0x74 && vk <= 0x7B) {   // F5-F12
+        static constexpr const char* n[] = {"15", "17", "18", "19", "20", "21", "23", "24"};
+        csi(n[vk - 0x74], '~');
+        return;
+    }
+    if (uc == 0) return;   // a modifier alone, or a key that types nothing
+    const auto c = static_cast<wchar_t>(uc);
+    if (c >= 0xD800 && c <= 0xDBFF) { high = c; return; }
+    if (c >= 0xDC00 && c <= 0xDFFF) {
+        if (high) {
+            esc_if_alt();
+            put_utf8(out, 0x10000 + ((static_cast<char32_t>(high) - 0xD800) << 10) + (c - 0xDC00));
+        }
+        high = 0;
+        return;
+    }
+    esc_if_alt();
+    put_utf8(out, ctrl && c == L' ' ? U'\0' : static_cast<char32_t>(c));   // (Ctrl+Space: NUL, as a terminal sends)
+}
+
 }  // namespace
 
 std::string SharedTty::decode_win32_input(std::string_view in) {
@@ -124,18 +185,8 @@ std::string SharedTty::decode_win32_input(std::string_view in) {
             p = e + 1;
         }
         i = j + 1;
-        const bool down = f[3] != 0;
-        const auto c = static_cast<wchar_t>(f[2]);
-        if (!down || c == 0) continue;   // key-ups, bare modifiers: nothing typed
-        for (unsigned long n = 0; n < (f[5] ? f[5] : 1) && n < 256; ++n) {
-            if (c >= 0xD800 && c <= 0xDBFF) { high_ = c; continue; }
-            if (c >= 0xDC00 && c <= 0xDFFF) {
-                if (high_) put_utf8(out, 0x10000 + ((static_cast<char32_t>(high_) - 0xD800) << 10) + (c - 0xDC00));
-                high_ = 0;
-                continue;
-            }
-            put_utf8(out, c);
-        }
+        if (f[3] == 0) continue;   // key-ups: nothing typed
+        for (unsigned long n = 0; n < (f[5] ? f[5] : 1) && n < 256; ++n) put_key(out, f[0], f[2], f[4], high_);
     }
     return out;
 }
@@ -212,38 +263,62 @@ long SharedTty::read(char* buf, std::size_t cap) noexcept {
     DWORD queued = 0;
     if (!::GetNumberOfConsoleInputEvents(static_cast<HANDLE>(in_), &queued)) return -1;
     if (queued == 0) return 0;
-    // Bytes out: up to 4 per UTF-16 unit, so never more records than fit.
+    // Bytes out: up to 4 per UTF-16 unit, so never more records than fit
+    // (with room for the tail of a sequence cut at the batch's end).
     INPUT_RECORD recs[512];
-    const DWORD want = static_cast<DWORD>(std::min<std::size_t>({std::size(recs), cap / 4, queued}));
-    DWORD got = 0;
-    if (want == 0 || !::ReadConsoleInputW(static_cast<HANDLE>(in_), recs, want, &got)) return -1;
+    constexpr DWORD kTail = 256;
+    const DWORD want = static_cast<DWORD>(std::min<std::size_t>({std::size(recs), cap / 4 > kTail ? cap / 4 - kTail : cap / 4, queued}));
     std::string raw;
-    raw.reserve(got);
-    for (DWORD i = 0; i < got; ++i) {
-        const INPUT_RECORD& r = recs[i];
-        if (r.EventType == WINDOW_BUFFER_SIZE_EVENT) {
-            const Size now = size();
-            if (now.cols != last_.cols || now.rows != last_.rows) {
-                last_ = now;
-                resized_ = true;
-            }
-            continue;
-        }
-        if (r.EventType != KEY_EVENT) continue;   // focus, menu: VT says those itself
-        const KEY_EVENT_RECORD& k = r.Event.KeyEvent;
-        // With VT input every byte comes as a key-down carrying it; a
-        // key-up repeats it, and a bare modifier carries none.
-        if (!k.bKeyDown || k.uChar.UnicodeChar == 0) continue;
-        const wchar_t c = k.uChar.UnicodeChar;
-        for (WORD n = 0; n < (k.wRepeatCount ? k.wRepeatCount : 1); ++n) {
-            if (c >= 0xD800 && c <= 0xDBFF) { high_ = c; continue; }
-            if (c >= 0xDC00 && c <= 0xDFFF) {
-                if (high_) put_utf8(raw, 0x10000 + ((static_cast<char32_t>(high_) - 0xD800) << 10) + (c - 0xDC00));
-                high_ = 0;
+    const auto take = [&](DWORD n) {
+        DWORD got = 0;
+        if (n == 0 || !::ReadConsoleInputW(static_cast<HANDLE>(in_), recs, n, &got)) return false;
+        for (DWORD i = 0; i < got; ++i) {
+            const INPUT_RECORD& r = recs[i];
+            if (r.EventType == WINDOW_BUFFER_SIZE_EVENT) {
+                const Size now = size();
+                if (now.cols != last_.cols || now.rows != last_.rows) {
+                    last_ = now;
+                    resized_ = true;
+                }
                 continue;
             }
-            put_utf8(raw, c);
+            if (r.EventType != KEY_EVENT) continue;   // focus, menu: VT says those itself
+            const KEY_EVENT_RECORD& k = r.Event.KeyEvent;
+            // With VT input every byte comes as a key-down carrying it; a
+            // key-up repeats it, and a bare modifier carries none.
+            if (!k.bKeyDown || k.uChar.UnicodeChar == 0) continue;
+            const wchar_t c = k.uChar.UnicodeChar;
+            for (WORD n = 0; n < (k.wRepeatCount ? k.wRepeatCount : 1); ++n) {
+                if (c >= 0xD800 && c <= 0xDBFF) { high_ = c; continue; }
+                if (c >= 0xDC00 && c <= 0xDFFF) {
+                    if (high_) put_utf8(raw, 0x10000 + ((static_cast<char32_t>(high_) - 0xD800) << 10) + (c - 0xDC00));
+                    high_ = 0;
+                    continue;
+                }
+                put_utf8(raw, c);
+            }
         }
+        return true;
+    };
+    if (!take(want)) return -1;
+    // A win32-input-mode key (CSI Vk;Sc;Uc;Kd;Cs;Rc _) is ~15 records: one
+    // cut by the batch's end has its rest queued already. Read it now -- a
+    // lone ESC at the end would otherwise go out as the Escape key (to
+    // PowerShell: "clear the line") and the rest as typed text.
+    const auto cut = [&] {
+        const auto esc = raw.rfind('\x1b');
+        if (esc == std::string::npos || raw.size() - esc > 40) return false;
+        if (esc + 1 < raw.size() && raw[esc + 1] != '[') return false;
+        for (std::size_t p = esc + 2; p < raw.size(); ++p)
+            if (!((raw[p] >= '0' && raw[p] <= '9') || raw[p] == ';')) return false;
+        return true;
+    };
+    for (DWORD extra = 0; extra < kTail && cut();) {
+        DWORD more = 0;
+        if (!::GetNumberOfConsoleInputEvents(static_cast<HANDLE>(in_), &more) || more == 0) break;
+        more = std::min<DWORD>(more, std::min<DWORD>(32, kTail - extra));
+        if (!take(more)) break;
+        extra += more;
     }
     std::string out = decode_win32_input(raw);
     const std::size_t n = std::min(out.size(), cap);
