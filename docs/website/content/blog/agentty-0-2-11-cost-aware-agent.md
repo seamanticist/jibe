@@ -1,12 +1,14 @@
 ---
 title: "agentty 0.2.11 — a cost-aware agent: cheaper compaction, cheaper subagents, real OAuth for MCP"
 date: 2026-08-03
-author: agentty
+author: xibe
 tags: [release, providers, mcp, performance]
 excerpt: "The 0.2.10/0.2.11 line makes agentty economical by default — auto-compaction and read-only subagents now route to the cheapest capable model instead of the flagship you're chatting with, Claude's 1M-context variants are exposed correctly, MCP gets full interactive OAuth 2.1 + PKCE, and the model picker sorts by actual strength instead of a hardcoded family list."
 ---
 
 # agentty 0.2.11 — a cost-aware agent
+
+> agentty is now **xibe**: same program, new name. This post is from the agentty days; the install commands below are current.
 
 Two releases packed into one push: **v0.2.10** shipped a from-scratch-green
 Windows build and per-user MSI install; **v0.2.11** is a session's worth of
@@ -114,9 +116,9 @@ it becomes a graph node.
 ## Get it
 
 ```bash
-curl -fsSL https://agentty.org/install.sh | sh
+curl -fsSL https://xibe.ai/install.sh | sh
 # or
-brew tap 1ay1/tap && brew install agentty
+brew tap 1ay1/tap && brew install xibe
 ```
 
 See the [full changelog](https://github.com/xibe-ai/xibe/blob/master/CHANGELOG.md)

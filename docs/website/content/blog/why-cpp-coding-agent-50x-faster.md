@@ -1,9 +1,9 @@
 ---
 title: "I rewrote the Claude terminal agent in C++ and it cold-starts 50× faster"
 date: 2026-06-07
-author: agentty
+author: xibe
 tags: [performance, c++, deep-dive]
-excerpt: "claude-code spends ~150 ms and 222 MB of Node just to print its version. agentty is one 9.6 MB binary that does it in ~3 ms. Here's exactly where the time goes, why a coding agent is a surprisingly good fit for C++26, and the numbers you can reproduce yourself."
+excerpt: "claude-code spends ~150 ms and 222 MB of Node just to print its version. xibe is one 9.6 MB binary that does it in ~3 ms. Here's exactly where the time goes, why a coding agent is a surprisingly good fit for C++26, and the numbers you can reproduce yourself."
 ---
 
 # I rewrote the Claude terminal agent in C++ and it cold-starts 50× faster
@@ -18,11 +18,11 @@ On my box that's about **150 ms** — and behind it sits a **222 MB** install
 plus a Node runtime that has to spin up V8, walk a `require()` graph, and JIT
 its way to printing six characters and a newline.
 
-Now the same thing against agentty:
+Now the same thing against xibe:
 
 ```
-time agentty --version
-# agentty 0.2.0
+time xibe --version
+# xibe 0.2.0
 # real  0m0.003s
 ```
 
@@ -38,7 +38,7 @@ every number here you can reproduce on your own machine in under a minute.
 
 Same Arch box, same shell, same day, on my machine:
 
-| | agentty (C++26) | claude-code (Node) |
+| | xibe (C++26) | claude-code (Node) |
 |---|---|---|
 | Cold-start `--help` | **~3 ms** | ~150 ms |
 | `--version` | **~3 ms** | ~60 ms |
@@ -106,11 +106,11 @@ story.
 
 Two things fall out of "single static binary" almost for free:
 
-1. **`agentty airgap user@host`** runs the agent on a machine with no direct
+1. **`xibe airgap user@host`** runs the agent on a machine with no direct
    internet — your laptop relays the bytes over SOCKS5-over-SSH, with TLS pinned
    on the real upstreams end-to-end. One command. Try that with a 222 MB Node
    install you have to get onto the box first.
-2. **`agentty acp`** speaks the [Agent Client Protocol](https://agentclientprotocol.com),
+2. **`xibe acp`** speaks the [Agent Client Protocol](https://agentclientprotocol.com),
    so the *same binary* becomes a first-class agent panel inside Zed — streaming
    text, inline diffs, native permission prompts, session reload. Same engine as
    the TUI, just driven over JSON-RPC on stdio.
@@ -121,13 +121,13 @@ Don't take my word for the 50×. Install it (this is the literal install
 command, not a curated demo):
 
 ```
-curl -fsSL https://agentty.org/install.sh | sh
+curl -fsSL https://xibe.ai/install.sh | sh
 ```
 
 Then:
 
 ```
-time agentty --version
+time xibe --version
 time claude --version   # if you have it, for the side-by-side
 ```
 

@@ -1,12 +1,14 @@
 ---
 title: "agentty 0.3.0 — Smart Mode: a self-supervised orchestrator that learns your repo"
 date: 2026-08-13
-author: agentty
+author: xibe
 tags: [release, smart-mode, routing, retrieval]
 excerpt: "0.3.0 introduces Smart Mode — a role-based execution router that pins your flagship, mid, and cheap models to Strategic / Implementation / Utility roles, delegates mechanical work to subagents, scales reasoning effort per turn, and gets measurably better at your repo across sessions. Off = a byte-for-byte no-op. Plus a one-decision RAG picker, thread forking, and fixes for a cross-process OAuth refresh loop and widened-workspace path resolution."
 ---
 
 # agentty 0.3.0
+
+> agentty is now **xibe**: same program, new name. This post is from the agentty days; the install commands below are current.
 
 The headline of this release is **[Smart Mode](/docs/smart-mode)** — a
 self-supervised orchestrator that routes each turn to the right model at the
@@ -123,9 +125,9 @@ untouched.
 ## Get it
 
 ```bash
-curl -fsSL https://agentty.org/install.sh | sh
+curl -fsSL https://xibe.ai/install.sh | sh
 # or
-brew tap 1ay1/tap && brew install agentty
+brew tap 1ay1/tap && brew install xibe
 ```
 
 See the [full changelog](https://github.com/xibe-ai/xibe/blob/master/CHANGELOG.md)

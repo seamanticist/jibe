@@ -1,12 +1,14 @@
 ---
 title: "agentty 0.2.0 — run your terminal agent inside Zed"
 date: 2026-06-06
-author: agentty
+author: xibe
 tags: [release, acp, zed]
 excerpt: "0.2.0 teaches agentty to speak the Agent Client Protocol, so the same engine that drives the TUI now drives a first-class agent panel inside Zed — streaming text, inline diffs, native permission prompts, and session reload."
 ---
 
 # agentty 0.2.0 — run your terminal agent inside Zed
+
+> agentty is now **xibe**: same program, new name. This post is from the agentty days; the install commands below are current.
 
 agentty has always been one thing: a fast, single-binary Claude agent that lives
 in your terminal. **0.2.0** keeps that, and adds a second front door — the
@@ -79,5 +81,5 @@ Full notes are on the [release page](https://github.com/xibe-ai/xibe/releases).
 Install or update with the same one line:
 
 ```
-curl -fsSL https://agentty.org/install.sh | sh
+curl -fsSL https://xibe.ai/install.sh | sh
 ```

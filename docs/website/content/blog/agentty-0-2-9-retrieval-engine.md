@@ -1,12 +1,14 @@
 ---
 title: "agentty 0.2.9 — a frontier local retrieval engine, in one static binary"
 date: 2026-07-27
-author: agentty
+author: xibe
 tags: [release, retrieval, rag, performance]
 excerpt: "The 0.2.x line took search_docs from a good local RAG to a frontier-grade one — hybrid BM25 + dense embeddings, HNSW ANN, GraphRAG expansion, a learning loop that closes the relevance feedback other agents leave open, and an eval harness that makes every stage provable. All pure C++/STL, offline-capable, zero new dependencies."
 ---
 
 # agentty 0.2.9 — a frontier local retrieval engine, in one static binary
+
+> agentty is now **xibe**: same program, new name. This post is from the agentty days; the install commands below are current.
 
 agentty has always shipped `search_docs`: local RAG over your docs, installed
 skills, and learned memory. The 0.2.x line turned that from *good* into
@@ -110,5 +112,5 @@ Full details are in the [changelog](https://github.com/xibe-ai/xibe/blob/master/
 Grab the latest build:
 
 ```bash
-curl -fsSL https://agentty.org/install.sh | sh
+curl -fsSL https://xibe.ai/install.sh | sh
 ```

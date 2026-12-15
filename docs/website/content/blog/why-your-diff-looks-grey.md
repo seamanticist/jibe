@@ -1,14 +1,14 @@
 ---
 title: "Why your diff looks grey: a compile-time fix for terminal color"
 date: 2026-09-18
-author: agentty
+author: xibe
 tags: [c++, color, rendering, deep-dive, terminal]
 excerpt: "A user sent a photo of a diff where the green + band had turned grey. Four wrong diagnoses later, the answer was 200 lines of colour science that runs entirely at compile time: CIEDE2000 in constexpr, an admissible bound that makes the search provably exact, and a hue constraint that takes grey collapse from 40.5% to 0.0%."
 ---
 
 # Why your diff looks grey
 
-A user sent me a photo of their screen. A diff, rendered in agentty, on
+A user sent me a photo of their screen. A diff, rendered in xibe, on
 Windows Terminal. The removed lines were a vivid red. The added lines —
 which should have been a matching green — were **grey**.
 
@@ -26,7 +26,7 @@ the dead ends are where the interesting failures were.
 
 ### Wrong answer #1: the frame ordering
 
-My first theory was a rendering race. maya (agentty's TUI engine) has a
+My first theory was a rendering race. maya (xibe's TUI engine) has a
 `note_theme_swap()` method whose docstring says, confidently:
 
 > the frame that changed the theme paints the previous palette, and only the
@@ -389,7 +389,7 @@ Your diff bands, concretely:
 | a real grey | 235 (grey) | 235 (grey) ✓ |
 
 23 `static_assert`s, header compiles in 0.33s, 662/662 maya tests and 870/870
-agentty tests green.
+xibe tests green.
 
 ---
 

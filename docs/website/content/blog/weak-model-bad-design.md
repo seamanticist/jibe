@@ -1,7 +1,7 @@
 ---
 title: "If a weak model can't implement your feature, your design is bad"
 date: 2026-09-17
-author: agentty
+author: xibe
 tags: [design, llm, api-design, coupling, deep-dive]
 excerpt: "We read 'the small model couldn't do it' as a fact about the model. It is usually a fact about the code. A weak model is an analyzability probe — it fails exactly where correct usage requires knowledge that isn't in the code, and Page-Jones, Berners-Lee and Parnas all told us why that knowledge is the expensive kind."
 ---
@@ -294,6 +294,6 @@ Power](https://www.w3.org/2001/tag/doc/leastPower.html) (2006); Parnas,
 ["On the Criteria To Be Used in Decomposing Systems into
 Modules"](http://sunnyday.mit.edu/16.355/parnas-criteria.html) (1972) —
 fourteen pages, still the best thing written on the subject. The colour
-bug is [agentty #45](https://github.com/xibe-ai/xibe/issues/45), and the
+bug is [xibe #45](https://github.com/xibe-ai/xibe/issues/45), and the
 fix is in [maya](https://github.com/xibe-ai/maya), the TUI engine
 underneath it.*

@@ -1,9 +1,9 @@
 ---
 title: "The C++ design of a terminal coding agent: a state machine that can't lie to you"
 date: 2026-06-09
-author: agentty
+author: xibe
 tags: [c++, architecture, deep-dive, design]
-excerpt: "An LLM agent loop looks like the worst possible fit for C++ — async, streaming, full of stringly-typed events. It is actually one of the best. Here's how agentty turns the whole app into a closed sum of events, a single std::visit reducer, and a permission matrix the compiler proves correct over all 48 cells."
+excerpt: "An LLM agent loop looks like the worst possible fit for C++ — async, streaming, full of stringly-typed events. It is actually one of the best. Here's how xibe turns the whole app into a closed sum of events, a single std::visit reducer, and a permission matrix the compiler proves correct over all 48 cells."
 ---
 
 # The C++ design of a terminal coding agent
@@ -20,7 +20,7 @@ you get to make illegal states **unrepresentable** and then have the compiler
 check, at build time, that you handled every legal one.
 
 This post is the long version of that claim. I'm going to walk through how
-[agentty](https://github.com/xibe-ai/xibe) is actually built — the real types,
+[xibe](https://github.com/xibe-ai/xibe) is actually built — the real types,
 the real reducer, the real permission table — and show you where the type system
 is doing load-bearing work that a dynamic language would have to discover at
 runtime, in production, at 2 a.m.
@@ -66,7 +66,7 @@ object with a `type` string. Nothing stops you from dispatching
 falling through to `default`. The set of events is *open* — it's whatever
 strings happen to flow through at runtime.
 
-In agentty, `Msg` is a `std::variant`. The set of events is **closed and known
+In xibe, `Msg` is a `std::variant`. The set of events is **closed and known
 at compile time**:
 
 ```
@@ -177,7 +177,7 @@ Now the part I'm proudest of. A coding agent's whole reason to be careful is the
 permission boundary: *which tools may touch the filesystem, the shell, the
 network, and under what circumstances do they get to do it without asking?*
 
-The naive design — the one agentty used to have — gives every tool a
+The naive design — the one xibe used to have — gives every tool a
 `needs_permission(Profile)` lambda. It's easy to write and impossible to keep
 honest. Read-only `git status` historically said "never ask" while `bash` said
 "always ask," even though both spawn subprocesses; the inconsistency lived in two
@@ -345,8 +345,8 @@ so I don't have to.
 The source is MIT and reads like what I described here — one `std::visit`
 reducer, one permission table, a handful of `static_assert`s standing guard.
 [Browse the repo](https://github.com/xibe-ai/xibe), or just install it and run
-`time agentty --version` to see what the no-runtime design buys you:
+`time xibe --version` to see what the no-runtime design buys you:
 
 ```
-curl -fsSL https://agentty.org/install.sh | sh
+curl -fsSL https://xibe.ai/install.sh | sh
 ```

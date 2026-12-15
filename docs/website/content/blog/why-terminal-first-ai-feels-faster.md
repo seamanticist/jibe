@@ -1,7 +1,7 @@
 ---
 title: "Why a terminal UI can out-render a browser: packed cells, SIMD diffing, and zero allocations"
 date: 2026-08-05
-author: agentty
+author: xibe
 tags: [terminal, performance, deep-dive, rendering]
 excerpt: "A terminal frame is a grid of a few thousand cells, not a DOM tree — and that difference in data structure is why a well-built TUI renderer can diff, encode, and flush a frame with zero heap allocations and SIMD-width cell comparisons. Here's the actual rendering pipeline: 64-bit packed cells, open-addressing style interning, AVX/NEON row-skip, and why there's no GC pause waiting to happen."
 ---

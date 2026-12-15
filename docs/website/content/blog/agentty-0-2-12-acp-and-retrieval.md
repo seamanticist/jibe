@@ -1,12 +1,14 @@
 ---
 title: "agentty 0.2.12 — Zed-native ACP parity, a smarter retrieval pipeline, and a hardened composer"
 date: 2026-08-04
-author: agentty
+author: xibe
 tags: [release, acp, retrieval, editor]
 excerpt: "0.2.12 closes the remaining ACP gaps with Zed's native agent (slash commands, model picker, sign-in, line-numbered reads), upgrades retrieval to rag-cpp's measured-best pipeline with a visible retrieval funnel and ~13% fewer tokens per query, and fixes six composer editing bugs including a queued-message data-loss bug."
 ---
 
 # agentty 0.2.12
+
+> agentty is now **xibe**: same program, new name. This post is from the agentty days; the install commands below are current.
 
 A dense release: **ACP shell parity** with Zed's own agent, a **retrieval
 quality upgrade** with a funnel you can actually see, and a **composer
@@ -113,9 +115,9 @@ the README and the [keybindings](/docs/keybindings) page.
 ## Get it
 
 ```bash
-curl -fsSL https://agentty.org/install.sh | sh
+curl -fsSL https://xibe.ai/install.sh | sh
 # or
-brew tap 1ay1/tap && brew install agentty
+brew tap 1ay1/tap && brew install xibe
 ```
 
 See the [full changelog](https://github.com/xibe-ai/xibe/blob/master/CHANGELOG.md)

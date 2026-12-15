@@ -203,7 +203,7 @@ if [ "$BUILD" -eq 1 ]; then
     case ":$PATH:" in
         *":$bindir:"*) ;;
         *) printf '\n\033[1;33m!\033[0m %s\n' "add $bindir to PATH:"
-           printf '    export PATH=\"%s:\$PATH\"\n\n' "$bindir" ;;
+           printf '    export PATH="%s:$PATH"\n\n' "$bindir" ;;
     esac
     link_legacy_name
     ok "run: $BIN_NAME"
@@ -349,7 +349,7 @@ fi
 case ":$PATH:" in
     *":$bindir:"*) ;;
     *) printf '\n\033[1;33m!\033[0m %s\n' "add $bindir to PATH:"
-       printf '    export PATH=\"%s:\$PATH\"\n\n' "$bindir" ;;
+       printf '    export PATH="%s:$PATH"\n\n' "$bindir" ;;
 esac
 
 link_legacy_name

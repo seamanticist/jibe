@@ -1,7 +1,7 @@
 ---
 title: "The sum of simple things should still be simple"
 date: 2026-09-18
-author: agentty
+author: xibe
 tags: [design, simplicity, architecture, deep-dive]
 excerpt: "Simple does not mean small, and it does not mean fewer features. It means one fold. Which gives you a test most codebases fail: if you add up parts everyone agrees are simple and the result is complicated, then at least one of those parts was never simple — you just had not looked at where it touches the others."
 ---

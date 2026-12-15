@@ -1,7 +1,7 @@
 ---
 title: "Implementing the Agent Client Protocol in C++: a codec is a fold, not a ritual"
 date: 2026-06-10
-author: agentty
+author: xibe
 tags: [c++, acp, protocol, deep-dive, design]
 excerpt: "I wrote the first C++ implementation of the Agent Client Protocol — the thing that lets Zed drive Claude Code and Gemini. Most JSON-RPC libraries hand you stringly-typed blobs and a prayer. acp-cpp treats the protocol as what it actually is: a closed algebra of inductive types, where serialization is a fold over the type's shape and the compiler proves you handled every case. Here's the whole design, from the unit type up to the deferred-reply trick that keeps a single-reader transport from deadlocking mid-turn."
 ---
@@ -14,11 +14,11 @@ terminal. It speaks the [Agent Client Protocol](https://agentclientprotocol.com)
 LLM-side process is the *agent*. Streaming text, tool calls, inline diffs,
 permission prompts, session reload: all of it is structured messages on a pipe.
 
-I wanted [agentty](https://github.com/xibe-ai/xibe) — my C++ terminal coding
+I wanted [xibe](https://github.com/xibe-ai/xibe) — my C++ terminal coding
 agent — to live inside Zed too. That meant speaking ACP. The reference
 implementations are Rust and TypeScript; there was no C++ one. So I wrote
 [`acp-cpp`](https://github.com/xibe-ai/acp-cpp), the first C++ implementation of the
-protocol, and then made agentty consume it as a submodule.
+protocol, and then made xibe consume it as a submodule.
 
 This post is about the *library*, not the integration. Because the interesting
 thing isn't "I parsed some JSON." It's the question every protocol library has
@@ -366,7 +366,7 @@ aren't, so there are two thin facades over it:
   calls (`initialize`, `session_new`, `session_prompt`, `session_cancel`, …) and
   takes a `ClientHandlers` record of callbacks for the things the agent calls
   back: `on_session_update`, `on_request_permission`, `fs/*`, `terminal/*`.
-- **`ClientConnection`** — what an *agent* (like agentty) holds. Mirror image:
+- **`ClientConnection`** — what an *agent* (like xibe) holds. Mirror image:
   it exposes the inbound surface and the `session_update` push.
 
 The handler records are products of `std::function`s, and an absent function
@@ -397,7 +397,7 @@ tx.start(conn->engine());
 tx.join();
 ```
 
-That's the entire skeleton agentty fills in — except its `on_session_prompt`
+That's the entire skeleton xibe fills in — except its `on_session_prompt`
 defers via the async path above, drives the real model turn, and streams dozens
 of `session_update` notifications with real tool cards and inline diffs.
 
@@ -431,7 +431,7 @@ declared. Everything after that is just transcription, and the compiler proofrea
 it.
 
 The code is at [github.com/xibe-ai/acp-cpp](https://github.com/xibe-ai/acp-cpp) (Apache
-2.0), and you can watch agentty drive it inside Zed on the
+2.0), and you can watch xibe drive it inside Zed on the
 [ACP docs page](/docs/acp). It's early — the API will move until a few more
 downstream users shake it out — but the protocol coverage is complete, and the
 shape, I think, is right.

@@ -1,7 +1,7 @@
 ---
 title: "C++ is not a programming language"
 date: 2026-11-18
-author: agentty
+author: xibe
 tags: [c++, compilers, philosophy, essay]
 excerpt: "In 1994 a C++ program computed prime numbers without ever compiling. The answers came out in the error messages. Thirty years later, C++26 lets a compiler flag decide whether your safety checks exist. C++ isn't a language for programming computers. It's a configuration format for a compiler, and your app is a side effect."
 ---
@@ -55,7 +55,7 @@ of the intelligence in it is aimed at the processor and how much at the
 compiler. The processor gets loops and arithmetic. The compiler gets the
 cleverness.
 
-agentty is no exception. Its permission matrix is
+xibe is no exception. Its permission matrix is
 [proved by the compiler over all 48 cells](/blog/cpp-design-of-a-terminal-agent),
 and its lock-ordering rules are types that never reach the binary. A whole
 layer of the codebase exists only to make wrong programs fail to build.
@@ -180,7 +180,7 @@ when all of them are combined.
 
 Then look at what surrounds it: a CMake file that configures Ninja, which
 configures the compiler, which reads your C++, which configures the compiler
-some more. We know this one personally. agentty's build reads how much RAM
+some more. We know this one personally. xibe's build reads how much RAM
 your machine has and sizes Ninja's job pools so that configuring the
 configurator doesn't swap your laptop to death.
 
