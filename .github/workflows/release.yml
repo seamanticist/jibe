@@ -892,17 +892,11 @@ jobs:
         run: |
           mkdir -p dist && cd dist
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern '*' --skip-existing || true
-          # The product was called agentty before xibe. A build that predates
-          # the rename updates itself by fetching agentty-<os>-<arch> from the
-          # latest release, so keep publishing the binaries under that name too:
-          # without them every installed copy is stranded on its last version.
-          # Same bytes, listed in SHA256SUMS below like any other asset.
-          for f in xibe-linux-* xibe-macos-* xibe-windows-x86_64.exe; do
-            [ -f "$f" ] || continue
-            old="agentty-${f#xibe-}"
-            cp -f "$f" "$old"
-            gh release upload "$TAG" "$old" --clobber || true
-          done
+          # No agentty-<os>-<arch> copies any more. v0.9.80 was the last release
+          # to carry them: a build from before the rename (<= 0.9.77) updates
+          # itself to the newest of the last 5 releases that has its asset name,
+          # which is v0.9.80, and from there on updates as xibe.
+          rm -f agentty-*
           # Never hash the checksum file itself into itself.
           rm -f SHA256SUMS
           sha256sum -- * > SHA256SUMS
@@ -942,17 +936,8 @@ jobs:
         run: |
           mkdir -p dist && cd dist
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern '*' --skip-existing || true
-          # The product was called agentty before xibe. A build that predates
-          # the rename updates itself by fetching agentty-<os>-<arch> from the
-          # latest release, so keep publishing the binaries under that name too:
-          # without them every installed copy is stranded on its last version.
-          # Same bytes, listed in SHA256SUMS below like any other asset.
-          for f in xibe-linux-* xibe-macos-* xibe-windows-x86_64.exe; do
-            [ -f "$f" ] || continue
-            old="agentty-${f#xibe-}"
-            cp -f "$f" "$old"
-            gh release upload "$TAG" "$old" --clobber || true
-          done
+          # No agentty-* copies (see checksums above).
+          rm -f agentty-*
           # Never hash the checksum file itself into itself.
           rm -f SHA256SUMS
           sha256sum -- * > SHA256SUMS
@@ -1442,9 +1427,8 @@ jobs:
         uses: vedantmgoyal9/winget-releaser@main
         with:
           identifier: xibe.xibe
-          # The winget-pkgs fork (and WINGET_TOKEN) belong to 1ay1. The
-          # default is the repo owner, agentty-org since the move, which has
-          # no fork, so komac failed with "could not resolve agentty-org/winget-pkgs".
+          # The winget-pkgs fork (and WINGET_TOKEN) belong to 1ay1, not the
+          # repo owner (xibe-ai has no fork, and komac fails to resolve one).
           fork-user: 1ay1
           version: ${{ needs.prepare.outputs.version }}
           # Explicit tag: the action's default is
@@ -1648,10 +1632,10 @@ jobs:
   #   3. gh secret set APT_GPG_KEY --repo xibe-ai/xibe < apt-signing.asc
   #   4. Settings → Pages → deploy from branch `apt-repo` (root).
   # Users then:
-  #   curl -fsSL https://1ay1.github.io/agentty/apt/public.key \
+  #   curl -fsSL https://xibe-ai.github.io/xibe/apt/public.key \
   #     | sudo gpg --dearmor -o /usr/share/keyrings/xibe.gpg
   #   echo "deb [signed-by=/usr/share/keyrings/xibe.gpg] \
-  #     https://1ay1.github.io/agentty/apt stable main" \
+  #     https://xibe-ai.github.io/xibe/apt stable main" \
   #     | sudo tee /etc/apt/sources.list.d/xibe.list
   #   sudo apt-get update && sudo apt-get install xibe
   publish-apt-repo:

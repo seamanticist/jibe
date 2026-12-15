@@ -9,7 +9,7 @@ One small native binary. Use the Claude, ChatGPT or Copilot plan you already pay
   <a href="https://github.com/xibe-ai/xibe/releases"><img src="https://img.shields.io/github/downloads/xibe-ai/xibe/total?style=flat-square&color=brightgreen" alt="Downloads" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue?style=flat-square" alt="License" /></a>
   <a href="https://discord.gg/ZEM3CTAJH7"><img src="https://img.shields.io/badge/Discord-join%20chat-5865F2?style=flat-square&logo=discord&logoColor=white" alt="Discord" /></a>
-  <a href="https://web.libera.chat/#agentty"><img src="https://img.shields.io/badge/IRC-%23agentty-0b2b8a?style=flat-square" alt="IRC" /></a>
+  <a href="https://web.libera.chat/#xibe"><img src="https://img.shields.io/badge/IRC-%23xibe-0b2b8a?style=flat-square" alt="IRC" /></a>
 </p>
 
 <p>
@@ -277,7 +277,7 @@ Editing the code? `cmake --preset debug` rebuilds in about 1.7 s after a one-lin
 ## Community
 
 [**Discord**](https://discord.gg/ZEM3CTAJH7) (with a helper bot that answers using xibe itself),
-or [**#agentty on Libera.Chat**](https://web.libera.chat/#agentty) / `#agentty:libera.chat` on Matrix.
+or [**#xibe on Libera.Chat**](https://web.libera.chat/#xibe) / `#xibe:libera.chat` on Matrix.
 
 ## License
 
