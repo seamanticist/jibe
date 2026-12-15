@@ -129,7 +129,7 @@ static_assert(group_of("not_a_tool") == ToolGroup::Other);
 constexpr bool group_equals_its_tools() {
     for (ToolGroup g : kToolGroups) {
         ToolSelection by_group{}, by_tool{};
-        by_group.set_group(g, true);
+        by_group.set_group(g, ToolState::Loaded);
         for (const auto& e : kToolTable)
             if (e.group == g) by_tool.set_tool(e.name, true);
         if (g == ToolGroup::Other) by_tool.set_tool("not_in_the_table", true);
@@ -153,9 +153,9 @@ constexpr bool tool_toggle_round_trips() {
 }
 static_assert(tool_toggle_round_trips());
 
-// proof: exhaustive - == is "advertises the same tools": for every pair of
-// presets, equal selections agree on every listed tool and vice versa.
-// tool_table_well_formed proves enabled(kToolTable[i].name) reads on[i], so
+// proof: exhaustive - == is "offers the same tools the same way": for every
+// pair of presets, equal selections agree on every listed tool and vice versa.
+// tool_table_well_formed proves state_of(kToolTable[i].name) reads state[i], so
 // the per-tool check indexes directly instead of re-searching by name (the
 // name search here alone was ~3M constexpr steps).
 constexpr bool equality_is_same_tools() {
@@ -164,12 +164,69 @@ constexpr bool equality_is_same_tools() {
             if (p == Profile::Custom || q == Profile::Custom) continue;
             const auto a = detail::preset(p)->tools, b = detail::preset(q)->tools;
             bool same = a.other == b.other;
-            for (std::size_t i = 0; i < kToolTable.size(); ++i) same = same && a.on[i] == b.on[i];
+            for (std::size_t i = 0; i < kToolTable.size(); ++i) same = same && a.state[i] == b.state[i];
             if (same != (a == b)) return false;
         }
     return true;
 }
 static_assert(equality_is_same_tools());
+
+// proof: exhaustive over the states - each tool can be set to each state and
+// back, and only that tool moves.
+constexpr bool tool_states_round_trip() {
+    const ToolSelection base{detail::kDraftTools, ToolState::OnDemand};
+    for (ToolState s : kToolStates) {
+        ToolSelection a = base;
+        a.set_state("move", s);
+        if (a.state_of("move") != s || a.enabled("move") != (s != ToolState::Off)
+            || a.loaded("move") != (s == ToolState::Loaded))
+            return false;
+        a.set_state("move", base.state_of("move"));
+        if (!(a == base)) return false;
+        if (parse_tool_state(to_string(s)) != s) return false;
+    }
+    return !parse_tool_state("on demand").has_value();
+}
+static_assert(tool_states_round_trip());
+
+// proof: exhaustive - a preset with tools reaches every native, the rest on
+// demand; one without reaches none. Off is only ever a user's choice.
+constexpr bool presets_reach_all_or_nothing() {
+    for (Profile p : kProfiles) {
+        if (p == Profile::Custom) continue;
+        const ToolSelection t = detail::preset(p)->tools;
+        const bool none = p == Profile::None || p == Profile::Chat;
+        for (ToolState s : t.state)
+            if ((s == ToolState::Off) != none) return false;
+        if ((t.other == ToolState::Off) != none) return false;
+    }
+    return true;
+}
+static_assert(presets_reach_all_or_nothing());
+
+// proof: exhaustive - the wire tool profiles: apply then detect returns the
+// profile from every preset's tools, the presets are distinct, and each
+// Prefill preset's tools are the wire profile it names (chat's are none).
+constexpr bool wire_tool_profiles_round_trip() {
+    for (Profile base : kProfiles)
+        for (WireToolProfile w : kWireToolProfiles) {
+            if (w == WireToolProfile::Custom) continue;
+            const Config c = apply_wire_tool_profile(apply_profile({}, base), w);
+            if (detect_wire_tool_profile(c.tools) != w) return false;
+            if (parse_wire_tool_profile(to_string(w)) != w) return false;
+        }
+    for (Profile p : kProfiles) {
+        if (p == Profile::Custom) continue;
+        const auto w = detect_wire_tool_profile(detail::preset(p)->tools);
+        const auto want = p == Profile::Chat ? Profile::None : p;
+        if (tools_of(w) != want) return false;
+    }
+    return parse_wire_tool_profile("lean") == WireToolProfile::Core
+        && !parse_wire_tool_profile("custom").has_value()
+        && !parse_wire_tool_profile("").has_value()
+        && apply_wire_tool_profile(default_config(), WireToolProfile::Custom) == default_config();
+}
+static_assert(wire_tool_profiles_round_trip());
 
 // proof: by construction - every field is public and owned, so jaal walks it
 // and no opt-in is needed. None is tuple-like, which jaal would treat as opaque.

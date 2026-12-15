@@ -299,7 +299,7 @@ form::Form prefill_form(const pf::Config& cfg, const pn::Prefill* pane, int wind
                  + "which ones: Settings \xe2\x86\x92 Plugins");
     locked();
     std::size_t on = 0;
-    for (bool v : cfg.tools.on) on += v ? 1u : 0u;
+    for (pf::ToolState s : cfg.tools.state) on += s != pf::ToolState::Off ? 1u : 0u;
     std::string tools_help = std::to_string(on) + " / " + std::to_string(pf::kToolTable.size()) + " on";
     if (b) tools_help += " \xc2\xb7 " + tok(pf::tally(*b, cfg).tool_tokens - (cfg.mcp ? b->mcp_tokens : 0));
     f.action(std::string{kToolsRow}, "Wire tools", std::move(tools_help), "Enter: choose");
@@ -314,7 +314,7 @@ form::Form prefill_tools_form(const pf::Config& cfg, const pn::Prefill* pane,
     const auto* b = pane && pane->budget ? &*pane->budget : nullptr;
     form::Builder f{" Prefill \xc2\xb7 Wire tools "};
     std::size_t on = 0;
-    for (bool v : cfg.tools.on) on += v ? 1u : 0u;
+    for (pf::ToolState s : cfg.tools.state) on += s != pf::ToolState::Off ? 1u : 0u;
     std::string sub = std::to_string(on) + " / " + std::to_string(pf::kToolTable.size())
                     + " built-in tools on";
     if (b) sub += " \xc2\xb7 " + tok(pf::tally(*b, cfg).tool_tokens - (cfg.mcp ? b->mcp_tokens : 0));
@@ -330,7 +330,7 @@ form::Form prefill_tools_form(const pf::Config& cfg, const pn::Prefill* pane,
         f.header(g == pf::ToolGroup::Core ? std::string{"Core tools"}
                                           : std::string{pf::to_string(g)});
         if (g == pf::ToolGroup::Other) {
-            f.toggle(std::string{kOtherRow}, "unlisted tools", cfg.tools.other,
+            f.toggle(std::string{kOtherRow}, "unlisted tools", cfg.tools.other != pf::ToolState::Off,
                      (b ? tok(b->other_tool_tokens) + " \xc2\xb7 " : std::string{})
                          + "built-in tools added after this table; none today");
             locked();
@@ -340,7 +340,7 @@ form::Form prefill_tools_form(const pf::Config& cfg, const pn::Prefill* pane,
             const auto& e = pf::kToolTable[i];
             if (e.group != g) continue;
             f.toggle(std::string{kToolPre} + std::string{e.name}, std::string{e.name},
-                     cfg.tools.on[i], b ? tok(b->tool_tokens[i]) : std::string{});
+                     cfg.tools.state[i] != pf::ToolState::Off, b ? tok(b->tool_tokens[i]) : std::string{});
             locked();
         }
     }
@@ -468,7 +468,10 @@ void rebuild(const Model& m, pn::Prefill& o, std::string_view prefer = {}) {
     }
     if (const auto* t = std::get_if<form::field::Toggle>(&f.value)) {
         const std::string_view id{f.id};
-        if (id == kOtherRow) { cfg.tools.other = t->on; return true; }
+        if (id == kOtherRow) {
+            cfg.tools.other = t->on ? pf::ToolState::Loaded : pf::ToolState::Off;
+            return true;
+        }
         if (id.starts_with(kToolPre)) {
             const auto name = id.substr(kToolPre.size());
             if (pf::tool_index(name) < pf::kToolTable.size()) { cfg.tools.set_tool(name, t->on); return true; }

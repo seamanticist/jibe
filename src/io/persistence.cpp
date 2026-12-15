@@ -3223,8 +3223,10 @@ store::Settings load_settings(Io io) {
 namespace {
 // The "prefill" key. A preset is stored by name, so it picks up sections
 // and tools added in later releases; a custom config is stored as what the
-// user turned off, so additions arrive on there too. Unknown names are
-// ignored; anything unreadable falls back to the default (xibe).
+// user turned off or left on demand, so additions arrive loaded. Unknown names
+// are ignored; anything unreadable falls back to the default (full). The
+// on-demand keys are additions an older xibe ignores, reading those tools as
+// loaded.
 [[nodiscard]] prefill::Config prefill_from_json(const json& j) {
     namespace pf = prefill;
     if (!j.is_object()) return pf::default_config();
@@ -3237,7 +3239,7 @@ namespace {
     // Everything on, then the stored offs applied. An object with none of
     // the custom keys is not a custom config: the default.
     if (!j.contains("identity") && !j.contains("sections_off") && !j.contains("tools_off")
-        && !j.contains("other_tools") && !j.contains("mcp"))
+        && !j.contains("tools_on_demand") && !j.contains("other_tools") && !j.contains("mcp"))
         return pf::default_config();
     pf::Config c;
     c.tools = pf::ToolSelection{pf::detail::kAllTools};
@@ -3248,11 +3250,20 @@ namespace {
         for (const auto& v : j["sections_off"])
             if (v.is_string())
                 if (auto s = pf::parse_section(v.get<std::string>())) c.sections.set(*s, false);
-    if (j.contains("tools_off") && j["tools_off"].is_array())
-        for (const auto& v : j["tools_off"])
+    auto set_listed = [&](std::string_view key, pf::ToolState s) {
+        if (!j.contains(key) || !j[key].is_array()) return;
+        for (const auto& v : j[key])
             if (v.is_string() && pf::tool_index(v.get<std::string>()) < pf::kToolTable.size())
-                c.tools.set_tool(v.get<std::string>(), false);
-    c.tools.other = j.value("other_tools", true);
+                c.tools.set_state(v.get<std::string>(), s);
+    };
+    set_listed("tools_on_demand", pf::ToolState::OnDemand);
+    set_listed("tools_off", pf::ToolState::Off);
+    const bool other_on = !j.contains("other_tools") || !j["other_tools"].is_boolean()
+                       || j["other_tools"].get<bool>();
+    const bool other_on_demand = j.contains("other_on_demand") && j["other_on_demand"].is_boolean()
+                              && j["other_on_demand"].get<bool>();
+    c.tools.other = !other_on ? pf::ToolState::Off
+                  : other_on_demand ? pf::ToolState::OnDemand : pf::ToolState::Loaded;
     c.mcp = j.value("mcp", true);
     return c;
 }
@@ -3263,16 +3274,22 @@ namespace {
     const auto p = pf::detect_profile(c);
     if (p == pf::Profile::Full) return nullptr;
     if (p != pf::Profile::Custom) return json{{"profile", std::string{pf::to_string(p)}}};
-    json off_s = json::array(), off_t = json::array();
+    json off_s = json::array(), off_t = json::array(), demand_t = json::array();
     for (pf::Section s : pf::kSections)
         if (!c.sections.has(s)) off_s.push_back(std::string{pf::tag_name(s)});
-    for (std::size_t i = 0; i < pf::kToolTable.size(); ++i)
-        if (!c.tools.on[i]) off_t.push_back(std::string{pf::kToolTable[i].name});
-    return json{{"identity", std::string{pf::to_string(c.identity)}},
-                {"sections_off", std::move(off_s)},
-                {"tools_off", std::move(off_t)},
-                {"other_tools", c.tools.other},
-                {"mcp", c.mcp}};
+    for (std::size_t i = 0; i < pf::kToolTable.size(); ++i) {
+        if (c.tools.state[i] == pf::ToolState::Off) off_t.push_back(std::string{pf::kToolTable[i].name});
+        if (c.tools.state[i] == pf::ToolState::OnDemand) demand_t.push_back(std::string{pf::kToolTable[i].name});
+    }
+    json out{{"identity", std::string{pf::to_string(c.identity)}},
+             {"sections_off", std::move(off_s)},
+             {"tools_off", std::move(off_t)},
+             {"other_tools", c.tools.other != pf::ToolState::Off},
+             {"mcp", c.mcp}};
+    // Written only when used, so a config without on-demand tools reads the same as before.
+    if (!demand_t.empty()) out["tools_on_demand"] = std::move(demand_t);
+    if (c.tools.other == pf::ToolState::OnDemand) out["other_on_demand"] = true;
+    return out;
 }
 
 store::Settings load_settings_from_disk() {

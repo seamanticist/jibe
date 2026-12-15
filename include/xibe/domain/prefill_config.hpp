@@ -1,7 +1,7 @@
 #pragma once
 // xibe::prefill - what an interactive TUI turn sends in front of the user's
-// prompt: the identity line, each policy section, the context blocks, and which
-// native tool groups are advertised.
+// prompt: the identity line, each policy section, the context blocks, and how
+// each native tool rides the wire (loaded, on demand or off).
 //
 // A profile is a named preset over these dials, the same shape as the sandbox
 // posture (sandbox_config.hpp): apply_profile WRITES every dial, and
@@ -172,72 +172,98 @@ inline constexpr std::array kToolTable{
     return i < kToolTable.size() ? kToolTable[i].group : ToolGroup::Other;
 }
 
-// Which native tools are advertised: one bool per tool in kToolTable, plus one
-// shared by every native tool the table does not list yet. Groups are a view
-// over these bools, so a set of advertised tools has exactly one value and the
-// defaulted == is "advertises the same tools". Public for the same reason as
-// Flags; never tuple-like.
+// How a native tool rides a request. Loaded: its schema is on the wire every
+// turn. OnDemand: not advertised, but tool_search finds and loads it. Off:
+// unreachable. Ordered by how much each state offers (subset_of relies on it).
+enum class ToolState : std::uint8_t { Off, OnDemand, Loaded };
+inline constexpr std::array kToolStates{ToolState::Off, ToolState::OnDemand, ToolState::Loaded};
+static_assert(std::to_underlying(ToolState::Loaded) + 1u == kToolStates.size());
+
+// The state of each native tool: one per tool in kToolTable, plus one shared
+// by every native tool the table does not list yet. Groups are a view over
+// these states, so a selection has exactly one value and the defaulted == is
+// "offers the same tools the same way". Public for the same reason as Flags;
+// never tuple-like.
 struct ToolSelection {
-    std::array<bool, kToolTable.size()> on{};
-    bool other = false;
+    std::array<ToolState, kToolTable.size()> state{};
+    ToolState other = ToolState::Off;
 
     constexpr ToolSelection() = default;
-    constexpr explicit ToolSelection(ToolGroupSet groups) noexcept {
-        for (ToolGroup g : kToolGroups) set_group(g, groups.has(g));
+    // The `loaded` groups Loaded, every other tool `rest`.
+    constexpr explicit ToolSelection(ToolGroupSet loaded, ToolState rest = ToolState::Off) noexcept {
+        for (ToolGroup g : kToolGroups) set_group(g, loaded.has(g) ? ToolState::Loaded : rest);
     }
 
+    [[nodiscard]] constexpr ToolState state_of(std::string_view native_name) const noexcept {
+        const auto i = tool_index(native_name);
+        return i < state.size() ? state[i] : other;
+    }
+    // Reachable this request: loaded, or found through tool_search.
     [[nodiscard]] constexpr bool enabled(std::string_view native_name) const noexcept {
+        return state_of(native_name) != ToolState::Off;
+    }
+    [[nodiscard]] constexpr bool loaded(std::string_view native_name) const noexcept {
+        return state_of(native_name) == ToolState::Loaded;
+    }
+
+    // An unlisted tool shares the Other state with every unlisted tool.
+    constexpr void set_state(std::string_view native_name, ToolState s) noexcept {
         const auto i = tool_index(native_name);
-        return i < on.size() ? on[i] : other;
+        if (i < state.size()) state[i] = s;
+        else other = s;
+    }
+    // On is Loaded: what a Reach or a test means by "this tool is there".
+    constexpr void set_tool(std::string_view native_name, bool on) noexcept {
+        set_state(native_name, on ? ToolState::Loaded : ToolState::Off);
     }
 
-    // An unlisted tool shares the Other switch with every unlisted tool.
-    constexpr void set_tool(std::string_view native_name, bool v) noexcept {
-        const auto i = tool_index(native_name);
-        if (i < on.size()) on[i] = v;
-        else other = v;
+    constexpr void set_group(ToolGroup g, ToolState s) noexcept {
+        if (g == ToolGroup::Other) other = s;
+        for (std::size_t i = 0; i < state.size(); ++i)
+            if (kToolTable[i].group == g) state[i] = s;
     }
 
-    constexpr void set_group(ToolGroup g, bool v) noexcept {
-        if (g == ToolGroup::Other) other = v;
-        for (std::size_t i = 0; i < on.size(); ++i)
-            if (kToolTable[i].group == g) on[i] = v;
-    }
-
-    // How many of the group's tools are on, out of how many it has. Other
-    // counts as one tool: the unlisted-tool switch.
-    struct Count { std::size_t on = 0, of = 0; };
+    // How many of the group's tools are in each state, out of how many it
+    // has. Other counts as one tool: the unlisted-tool switch.
+    struct Count { std::size_t loaded = 0, on_demand = 0, of = 0; };
     [[nodiscard]] constexpr Count count(ToolGroup g) const noexcept {
-        if (g == ToolGroup::Other) return {other ? 1u : 0u, 1u};
+        auto add = [](Count& c, ToolState s) {
+            ++c.of;
+            if (s == ToolState::Loaded) ++c.loaded;
+            if (s == ToolState::OnDemand) ++c.on_demand;
+        };
         Count c;
-        for (std::size_t i = 0; i < on.size(); ++i)
-            if (kToolTable[i].group == g) { ++c.of; c.on += on[i] ? 1u : 0u; }
+        if (g == ToolGroup::Other) { add(c, other); return c; }
+        for (std::size_t i = 0; i < state.size(); ++i)
+            if (kToolTable[i].group == g) add(c, state[i]);
         return c;
     }
 
-    // The groups whose every tool is on.
+    // The groups whose every tool is Loaded.
     [[nodiscard]] constexpr ToolGroupSet groups() const noexcept {
         ToolGroupSet out;
         for (ToolGroup g : kToolGroups) {
             const auto c = count(g);
-            out.set(g, c.of > 0 && c.on == c.of);
+            out.set(g, c.of > 0 && c.loaded == c.of);
         }
         return out;
     }
 
-    // True when every group is wholly on or wholly off.
+    // True when every tool of each group is in the same state.
     [[nodiscard]] constexpr bool whole_groups() const noexcept {
         for (ToolGroup g : kToolGroups) {
             const auto c = count(g);
-            if (c.on != 0 && c.on != c.of) return false;
+            const auto off = c.of - c.loaded - c.on_demand;
+            if (c.loaded != c.of && c.on_demand != c.of && off != c.of) return false;
         }
         return true;
     }
 
+    // Offers no tool more than `o` does: every state at most o's.
     [[nodiscard]] constexpr bool subset_of(const ToolSelection& o) const noexcept {
-        for (std::size_t i = 0; i < on.size(); ++i)
-            if (on[i] && !o.on[i]) return false;
-        return !other || o.other;
+        for (std::size_t i = 0; i < state.size(); ++i)
+            if (state[i] > o.state[i]) return false;
+        return other <= o.other;
     }
 
     friend constexpr bool operator==(const ToolSelection&, const ToolSelection&) = default;
@@ -274,10 +300,11 @@ struct Config {
 };
 
 // False when the config puts no tool on the wire, so the prompt can say so.
+// An on-demand tool counts: tool_search rides for it.
 [[nodiscard]] constexpr bool advertises_tools(const Config& c) noexcept {
-    if (c.mcp || c.tools.other) return true;
-    for (bool b : c.tools.on)
-        if (b) return true;
+    if (c.mcp || c.tools.other != ToolState::Off) return true;
+    for (ToolState s : c.tools.state)
+        if (s != ToolState::Off) return true;
     return false;
 }
 
@@ -302,6 +329,7 @@ inline constexpr SectionSet kLocalSections{
     Section::OutputRules, Section::Environment, Section::AgentsMd, Section::ClaudeMd,
 };
 
+inline constexpr ToolGroupSet kCoreTools{ToolGroup::Core};
 inline constexpr ToolGroupSet kDraftTools{ToolGroup::Core, ToolGroup::FsOps};
 inline constexpr ToolGroupSet kRefineTools =
     kDraftTools | ToolGroupSet{ToolGroup::CodeIntel, ToolGroup::Refactor,
@@ -312,20 +340,25 @@ inline constexpr ToolGroupSet kAllTools =
     kBuildTools | ToolGroupSet{ToolGroup::Data, ToolGroup::Web, ToolGroup::Memory,
                                ToolGroup::Agents, ToolGroup::Other};
 
-[[nodiscard]] constexpr Config make(Identity id, SectionSet s, ToolGroupSet t, bool mcp) {
-    return Config{id, s, ToolSelection{t}, mcp};
+// `loaded` groups Loaded, the rest `rest`. A preset with tools puts the rest
+// on demand: tool_search keeps them reachable for a few hundred tokens.
+[[nodiscard]] constexpr Config make(Identity id, SectionSet s, ToolGroupSet loaded,
+                                    ToolState rest, bool mcp) {
+    return Config{id, s, ToolSelection{loaded, rest}, mcp};
 }
 
 // The single definition of what each profile means; nullopt for Custom.
 [[nodiscard]] constexpr std::optional<Config> build_preset(Profile p) {
+    constexpr auto Off = ToolState::Off;
+    constexpr auto OnDemand = ToolState::OnDemand;
     switch (p) {
-        case Profile::None:    return make(Identity::None, {}, {}, false);
-        case Profile::Chat:    return make(Identity::Xibe, kChatSections, {}, false);
-        case Profile::Draft:   return make(Identity::Xibe, kDraftSections, kDraftTools, false);
-        case Profile::Refine:  return make(Identity::Xibe, kRefineSections, kRefineTools, true);
-        case Profile::Build:   return make(Identity::Xibe, kBuildSections, kBuildTools, true);
-        case Profile::Local:   return make(Identity::Compact, kLocalSections, kAllTools, true);
-        case Profile::Full:    return make(Identity::Xibe, kFullSections, kAllTools, true);
+        case Profile::None:    return make(Identity::None, {}, {}, Off, false);
+        case Profile::Chat:    return make(Identity::Xibe, kChatSections, {}, Off, false);
+        case Profile::Draft:   return make(Identity::Xibe, kDraftSections, kDraftTools, OnDemand, false);
+        case Profile::Refine:  return make(Identity::Xibe, kRefineSections, kRefineTools, OnDemand, true);
+        case Profile::Build:   return make(Identity::Xibe, kBuildSections, kBuildTools, OnDemand, true);
+        case Profile::Local:   return make(Identity::Compact, kLocalSections, kCoreTools, OnDemand, true);
+        case Profile::Full:    return make(Identity::Xibe, kFullSections, kAllTools, Off, true);
         case Profile::Custom:  return std::nullopt;
     }
     std::terminate();
@@ -399,6 +432,86 @@ inline constexpr Reach kReachEverything{ToolSelection{detail::kAllTools}, true, 
     if (s == "xibe" || s == "agentty") return Profile::Full;
     for (Profile p : kProfiles)
         if (p != Profile::Custom && to_string(p) == s) return p;
+    return std::nullopt;
+}
+
+// The Wire tools profile: a preset over the tool states alone, derived like
+// Profile and never stored. Each is a Prefill preset's tools: `none` is also
+// chat's, `core` is local's. Custom is reported, never chosen; it stays last.
+enum class WireToolProfile : std::uint8_t { None, Draft, Refine, Build, Core, Full, Custom };
+inline constexpr std::array kWireToolProfiles{
+    WireToolProfile::None, WireToolProfile::Draft, WireToolProfile::Refine,
+    WireToolProfile::Build, WireToolProfile::Core, WireToolProfile::Full,
+    WireToolProfile::Custom,
+};
+static_assert(std::to_underlying(WireToolProfile::Custom) + 1u == kWireToolProfiles.size());
+
+// The Prefill preset whose tools the profile is; nullopt for Custom.
+[[nodiscard]] constexpr std::optional<Profile> tools_of(WireToolProfile w) noexcept {
+    switch (w) {
+        case WireToolProfile::None:   return Profile::None;
+        case WireToolProfile::Draft:  return Profile::Draft;
+        case WireToolProfile::Refine: return Profile::Refine;
+        case WireToolProfile::Build:  return Profile::Build;
+        case WireToolProfile::Core:   return Profile::Local;
+        case WireToolProfile::Full:   return Profile::Full;
+        case WireToolProfile::Custom: return std::nullopt;
+    }
+    std::terminate();
+}
+
+[[nodiscard]] constexpr std::optional<ToolSelection> wire_tools(WireToolProfile w) {
+    if (const auto p = tools_of(w)) return detail::preset(*p)->tools;
+    return std::nullopt;
+}
+
+// Picking one overwrites the tool states only; picking Custom changes nothing.
+[[nodiscard]] constexpr Config apply_wire_tool_profile(Config c, WireToolProfile w) {
+    if (const auto t = wire_tools(w)) c.tools = *t;
+    return c;
+}
+
+// The profile these states ARE, by comparison with the presets; else Custom.
+[[nodiscard]] constexpr WireToolProfile detect_wire_tool_profile(const ToolSelection& t) {
+    for (WireToolProfile w : kWireToolProfiles)
+        if (const auto preset = wire_tools(w); preset && *preset == t) return w;
+    return WireToolProfile::Custom;
+}
+
+[[nodiscard]] constexpr std::string_view to_string(WireToolProfile w) noexcept {
+    switch (w) {
+        case WireToolProfile::None:   return "none";
+        case WireToolProfile::Draft:  return "draft";
+        case WireToolProfile::Refine: return "refine";
+        case WireToolProfile::Build:  return "build";
+        case WireToolProfile::Core:   return "core";
+        case WireToolProfile::Full:   return "full";
+        case WireToolProfile::Custom: return "custom";
+    }
+    std::terminate();
+}
+
+// Parses a preset name (XIBE_WIRE_TOOL_PROFILE). "lean" is core's name before
+// the rename; "custom" and anything unknown do not parse.
+[[nodiscard]] constexpr std::optional<WireToolProfile> parse_wire_tool_profile(std::string_view s) noexcept {
+    if (s == "lean") return WireToolProfile::Core;
+    for (WireToolProfile w : kWireToolProfiles)
+        if (w != WireToolProfile::Custom && to_string(w) == s) return w;
+    return std::nullopt;
+}
+
+[[nodiscard]] constexpr std::string_view to_string(ToolState s) noexcept {
+    switch (s) {
+        case ToolState::Off:      return "off";
+        case ToolState::OnDemand: return "on_demand";
+        case ToolState::Loaded:   return "loaded";
+    }
+    std::terminate();
+}
+
+[[nodiscard]] constexpr std::optional<ToolState> parse_tool_state(std::string_view s) noexcept {
+    for (ToolState t : kToolStates)
+        if (to_string(t) == s) return t;
     return std::nullopt;
 }
 

@@ -139,6 +139,20 @@ TEST_CASE("prefill budget: tools follow the selection") {
     check(edit > 0, "edit has a cost");
     check(pf::tally(b, less).tool_tokens == all - edit, "turning a tool off removes its cost");
 
+    // On demand: the schema leaves the wire, tool_search and the name join it.
+    auto priced = cat;
+    priced.push_back({std::string{pf::kSearchTool}, false, 177});
+    const auto bs = pf::measure(world(), priced);
+    check(bs.search_tokens == 177 && bs.mcp_tokens == 0, "tool_search is priced on its own");
+    auto no_mcp = full;
+    no_mcp.mcp = false;
+    check(pf::tally(bs, no_mcp).tool_tokens == all, "nothing on demand, no MCP: no tool_search");
+    check(pf::tally(bs, full).tool_tokens == all + 177, "MCP on: tool_search at most, like the MCP total");
+    auto demand = no_mcp;
+    demand.tools.set_state("edit", pf::ToolState::OnDemand);
+    const auto d = pf::tally(bs, demand).tool_tokens;
+    check(d > all - edit + 177 && d < all + 177, "edit on demand: tool_search and its name, not its schema");
+
     // The ladder costs more at every rung.
     std::size_t prev = 0;
     for (pf::Profile p : {pf::Profile::Chat, pf::Profile::Draft, pf::Profile::Refine,

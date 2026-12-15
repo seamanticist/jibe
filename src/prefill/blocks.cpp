@@ -293,27 +293,13 @@ static_assert(unchanged(blocks::kCompactIdentity, 0x9cda0fb002cd183eull));
 // ── 4. M1b: what each preset reads ──
 
 // Presets keep their tool groups; each section they turn on reads correctly
-// through its fallbacks. This table is what every preset gets, so a block or
-// preset edit that changes it fails here and is a deliberate choice.
-struct PresetFallback { Profile profile; Section section; std::string_view off; };
-constexpr std::array kPresetFallbacks{
-    PresetFallback{Profile::Draft,  Section::Shell,            "find_definition"},
-    PresetFallback{Profile::Refine, Section::ToolBatching,     "process_poll"},
-    PresetFallback{Profile::Refine, Section::ContextEconomy,   "web_fetch, remember"},
-    PresetFallback{Profile::Build,  Section::ContextEconomy,   "web_fetch, remember"},
-    PresetFallback{Profile::Build,  Section::BigCodebases,     "task"},
-    PresetFallback{Profile::Build,  Section::InHouseLanguages, "skill"},
-};
-
-constexpr std::string joined(const std::vector<std::string_view>& v) {
-    std::string out;
-    for (auto n : v) out += (out.empty() ? "" : ", ") + std::string{n};
-    return out;
-}
+// through its fallbacks. Every preset with tools reaches every native (the rest
+// on demand), so none falls back: each section a preset sends is sent whole. A
+// preset that turns a tool off fails here, a deliberate choice of its text.
 
 // proof: exhaustive - for one section, over every preset that turns it on:
-// it is sent with tool_search on the wire or off (the plan's call), and it
-// falls back exactly as the table says.
+// it is sent with tool_search on the wire or off (the plan's call), and no
+// clause falls back.
 constexpr bool presets_hold(Section s) {
     const auto m = mn::parse_checked(*marked_block(s));
     for (Profile p : kProfiles) {
@@ -322,10 +308,7 @@ constexpr bool presets_hold(Section s) {
         if (!c.sections.has(s)) continue;
         if (!mn::sendable(m, Reach{c.tools, true, true}) || !mn::sendable(m, Reach{c.tools, false, true}))
             return false;
-        std::string_view want;
-        for (const auto& f : kPresetFallbacks)
-            if (f.profile == p && f.section == s) want = f.off;
-        if (joined(mn::fell_back(m, Reach{c.tools, true, true})) != want) return false;
+        if (!mn::fell_back(m, Reach{c.tools, true, true}).empty()) return false;
     }
     return true;
 }
@@ -342,15 +325,6 @@ static_assert(presets_hold(Section::ToolRules));
 static_assert(presets_hold(Section::DoingWork));
 static_assert(presets_hold(Section::OutputRules));
 static_assert(presets_hold(Section::MemoryTools));
-
-// proof: exhaustive - every table row names a preset that turns its section
-// on, so no row is dead (presets_hold checks what the rows say).
-constexpr bool fallback_rows_live() {
-    for (const auto& f : kPresetFallbacks)
-        if (!apply_profile({}, f.profile).sections.has(f.section) || !marked_block(f.section)) return false;
-    return true;
-}
-static_assert(fallback_rows_live());
 
 // ── 5. The engine: evidence: witnesses ──
 
@@ -400,16 +374,23 @@ static_assert(mn::render("@@@task", with({"task"})) == "@task");
 static_assert(mn::needs(mn::parse("@@@task")) == std::vector<std::string_view>{"task"});
 
 // The pane notes, per preset; the local profile's tool-rules loses its
-// tool_search line when no plan sends it.
+// tool_search line when no plan sends it. A tool on demand is reachable, so
+// only one the user turns off shortens a block.
 constexpr std::string note(Section s, const Reach& on) {
     return fixed_note(mn::parse_checked(*marked_block(s)), on);
 }
-static_assert(note(Section::BigCodebases, assumed_reach(apply_profile({}, Profile::Build)))
+constexpr Config without(Profile p, std::string_view tool) {
+    Config c = apply_profile({}, p);
+    c.tools.set_state(tool, ToolState::Off);
+    return c;
+}
+static_assert(note(Section::BigCodebases, assumed_reach(apply_profile({}, Profile::Build))).empty());
+static_assert(note(Section::BigCodebases, assumed_reach(without(Profile::Build, "task")))
               == "`task` off: shorter");
 static_assert(note(Section::BigCodebases, assumed_reach(apply_profile({}, Profile::Full))).empty());
 static_assert(note(Section::ToolRules, Reach{apply_profile({}, Profile::Local).tools, false, true})
               == "`tool_search` off: shorter");
-static_assert(!sends_dynamic(Section::Skills, assumed_reach(apply_profile({}, Profile::Build))));
+static_assert(!sends_dynamic(Section::Skills, assumed_reach(without(Profile::Build, "skill"))));
 
 } // namespace
 } // namespace xibe::prefill

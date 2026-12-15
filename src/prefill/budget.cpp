@@ -7,6 +7,7 @@
 #include "xibe/prefill/blocks/identity.hpp"
 #include "xibe/prefill/sections.hpp"
 #include "xibe/prefill/tool_mentions.hpp"
+#include "xibe/tool/blocks/tool_search.hpp"
 #include "xibe/tool/registry.hpp"
 #include "xibe/tool/tool_plan.hpp"
 
@@ -99,6 +100,7 @@ PrefillBudget measure(const Inputs& in, const std::vector<PricedTool>& catalog,
                              - bytes_of(in, pf::Identity::None, rules);
 
     for (const auto& t : catalog) {
+        if (t.name == pf::kSearchTool) { b.search_tokens += t.tokens; continue; }
         if (!t.native) { b.mcp_tokens += t.tokens; continue; }
         const auto i = pf::tool_index(t.name);
         if (i < b.tool_tokens.size()) b.tool_tokens[i] += t.tokens;
@@ -144,9 +146,19 @@ PrefillTally tally(const PrefillBudget& b, const pf::Config& c) {
     if (sends_smart_mode(c, b.orchestrating)) t.text_bytes += b.smart_mode_bytes;
     if (b.retrieval_notice) t.text_bytes += b.retrieval_notice_bytes;
 
-    for (std::size_t i = 0; i < b.tool_tokens.size(); ++i)
-        if (c.tools.on[i]) t.tool_tokens += b.tool_tokens[i];
-    if (c.tools.other) t.tool_tokens += b.other_tool_tokens;
+    // A loaded tool costs its schema. An on-demand one costs its name in
+    // tool_search's list, and tool_search itself rides for it.
+    std::size_t names_bytes = 0;
+    for (std::size_t i = 0; i < b.tool_tokens.size(); ++i) {
+        if (c.tools.state[i] == pf::ToolState::Loaded) t.tool_tokens += b.tool_tokens[i];
+        if (c.tools.state[i] == pf::ToolState::OnDemand) names_bytes += pf::kToolTable[i].name.size() + 2;
+    }
+    if (c.tools.other == pf::ToolState::Loaded) t.tool_tokens += b.other_tool_tokens;
+    const bool on_demand = names_bytes > 0 || c.tools.other == pf::ToolState::OnDemand;
+    if (on_demand || c.mcp) t.tool_tokens += b.search_tokens;
+    // "\n\n" + the paragraph with its {} filled: the names joined by ", ".
+    if (names_bytes > 0)
+        t.tool_tokens += tokens_of_bytes(tools::blocks::tool_search::kNatives.size() + names_bytes - 2);
     if (c.mcp) t.tool_tokens += b.mcp_tokens;
     return t;
 }

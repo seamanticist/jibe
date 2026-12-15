@@ -64,6 +64,9 @@ struct PrefillBudget {
     std::array<std::size_t, prefill::kToolTable.size()> tool_tokens{};
     std::size_t other_tool_tokens = 0;
     std::size_t mcp_tokens = 0;
+    // tool_search's schema: on the wire when a native is on demand, and at
+    // most when MCP is on (the plan decides whether a plugin tool needs it).
+    std::size_t search_tokens = 0;
 };
 
 // The three parts of the gauge.

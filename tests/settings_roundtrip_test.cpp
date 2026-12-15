@@ -579,6 +579,37 @@ TEST_CASE("settings round-trip: prefill presets, custom configs and the default"
     const auto text = settings_json();
     CHECK(text.find("\"git_rebase\"") != std::string::npos);
     CHECK(text.find("\"custom\"") != std::string::npos);
+    CHECK(text.find("\"web_fetch\"") != std::string::npos);   // build keeps the rest on demand
+
+    // A custom mix with nothing on demand writes no on-demand keys.
+    s.prefill = pf::apply_profile({}, pf::Profile::Full);
+    s.prefill.tools.set_state("git_rebase", pf::ToolState::Off);
+    CHECK(save_and_reload(s).prefill == s.prefill);
+    CHECK(settings_json().find("tools_on_demand") == std::string::npos);
+    CHECK(settings_json().find("other_on_demand") == std::string::npos);
+
+    // Each tool state survives, the unlisted-tools one included.
+    s.prefill = pf::apply_profile({}, pf::Profile::Full);
+    s.prefill.tools.set_state("web_fetch", pf::ToolState::OnDemand);
+    s.prefill.tools.set_state("git_rebase", pf::ToolState::Off);
+    s.prefill.tools.other = pf::ToolState::OnDemand;
+    const auto states = save_and_reload(s);
+    CHECK(states.prefill == s.prefill);
+    CHECK(states.prefill.tools.state_of("web_fetch") == pf::ToolState::OnDemand);
+    CHECK(states.prefill.tools.state_of("git_rebase") == pf::ToolState::Off);
+    CHECK(states.prefill.tools.state_of("read") == pf::ToolState::Loaded);
+}
+
+TEST_CASE("settings load: a custom prefill block saved before tool states reads as loaded") {
+    namespace pf = xibe::prefill;
+    TmpHome home{"prefill-states-old"};
+    std::ofstream(home.dir / "settings.json", std::ios::trunc)
+        << R"({"prefill": {"identity": "xibe", "sections_off": [],
+                           "tools_off": ["edit"], "other_tools": true, "mcp": true}})";
+    const auto c = persistence::load_settings(::xibe::IoAccess::grant()).prefill;
+    CHECK(c.tools.state_of("edit") == pf::ToolState::Off);
+    CHECK(c.tools.state_of("read") == pf::ToolState::Loaded);
+    CHECK(c.tools.other == pf::ToolState::Loaded);
 }
 
 TEST_CASE("settings load: a broken prefill block falls back to the default") {
