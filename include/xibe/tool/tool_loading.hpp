@@ -36,8 +36,9 @@ void install_tui_tools(const prefill::ToolSelection& t);
 // XIBE_WIRE_TOOL_PROFILE (alias XIBE_TOOL_PROFILE): pins the wire tool profile
 // on every path (TUI, ACP, `xibe run`, subagents) for the session. "auto" or
 // unset pins nothing; `invalid` holds a value that names no profile, so a
-// caller can say so. Never written to settings. Read on each call, which only
-// a test can tell apart from reading once.
+// caller can say so. Never written to settings. Read on each call, so the
+// headless paths need no init; the TUI keeps a read-once copy for its pure
+// reducers (prefill::wire_pin), as it does for XIBE_PREFILL_PROFILE.
 struct WireToolPin {
     std::optional<prefill::WireToolProfile> pinned;
     std::string invalid;

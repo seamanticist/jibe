@@ -959,7 +959,7 @@ struct PasteSettingsPaste { std::string text; };   // into a focused text row
 // What the TUI turn sends before the prompt. The token budget is measured on
 // a worker (it reads files and may connect MCP) and arrives as
 // PrefillMeasured; `gen` drops a stale answer.
-struct OpenPrefill { std::string focus; };
+struct OpenPrefill { std::string focus; bool tools = false; };   // tools: open on Wire tools
 struct ClosePrefill {};
 struct PrefillKey { form::keys::Action action; };
 struct PrefillPaste { std::string text; };

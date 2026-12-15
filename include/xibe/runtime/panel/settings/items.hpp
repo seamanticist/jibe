@@ -45,6 +45,7 @@ enum class Action : std::uint8_t {
     OpenPaste,     // General: open Paste (how Ctrl+V reads the clipboard)
     OpenSkillsSettings, // General: open Skills (how many skills the model is shown)
     OpenPrefill,   // General: open Prefill (what the turn sends before the prompt)
+    OpenWireTools, // General: open Prefill on its Wire tools rows
     OpenList,      // General: open another settings list (Item::target)
 
     ToggleChangesStrip, // General: show/hide the persistent "N changes" banner

@@ -292,6 +292,7 @@ TEST_CASE("settings: every row that opens a pane shows the door arrow") {
     CHECK(se::opens_pane(se::Action::OpenWebSearch));
     CHECK(se::opens_pane(se::Action::OpenPaste));
     CHECK(se::opens_pane(se::Action::OpenPrefill));
+    CHECK(se::opens_pane(se::Action::OpenWireTools));
     CHECK(se::opens_pane(se::Action::OpenSkillsSettings));
     CHECK(se::opens_pane(se::Action::OpenList));
 

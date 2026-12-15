@@ -11,6 +11,7 @@
 #include <string_view>
 
 #include "xibe/domain/prefill_config.hpp"
+#include "xibe/tool/tool_loading.hpp"   // WireToolPin
 #include "xibe/util/io.hpp"
 
 namespace xibe::provider { struct Selection; }
@@ -48,6 +49,10 @@ struct PrefillPin {
 };
 [[nodiscard]] const PrefillPin& prefill_pin() noexcept;
 [[nodiscard]] PrefillPin parse_prefill_pin(const char* env_value);
+
+// XIBE_WIRE_TOOL_PROFILE (tools::tool_loading::wire_tool_pin), read once per
+// process like prefill_pin: the TUI's reducers see one value for the session.
+[[nodiscard]] const tools::tool_loading::WireToolPin& wire_pin() noexcept;
 
 // The config a TUI turn uses: the pinned preset when XIBE_PREFILL_PROFILE
 // names one, otherwise the stored config; then the tools of the profile

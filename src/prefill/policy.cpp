@@ -73,12 +73,16 @@ const PrefillPin& prefill_pin() noexcept {
     return pin;
 }
 
+const tools::tool_loading::WireToolPin& wire_pin() noexcept {
+    static const tools::tool_loading::WireToolPin pin = tools::tool_loading::wire_tool_pin();
+    return pin;
+}
+
 prefill::Config effective_prefill(const prefill::Config& stored) {
     prefill::Config c = stored;
     if (const auto& p = prefill_pin().pinned) c = prefill::apply_profile(c, *p);
     // The wire tool pin decides the tools; the prefill pin, the rest.
-    if (const auto w = tools::tool_loading::wire_tool_pin().pinned)
-        c = prefill::apply_wire_tool_profile(c, *w);
+    if (const auto& w = wire_pin().pinned) c = prefill::apply_wire_tool_profile(c, *w);
     return c;
 }
 

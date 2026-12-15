@@ -515,6 +515,28 @@ static_assert(std::to_underlying(WireToolProfile::Custom) + 1u == kWireToolProfi
     return std::nullopt;
 }
 
+// "core · 8 loaded · 37 on demand · 1 off": the profile, then the listed
+// tools by state. The Wire tools rows in Prefill and Settings both show it.
+[[nodiscard]] constexpr std::string wire_tools_summary(const ToolSelection& t) {
+    std::size_t loaded = 0, demand = 0, off = 0;
+    for (ToolState s : t.state) {
+        if (s == ToolState::Loaded) ++loaded;
+        if (s == ToolState::OnDemand) ++demand;
+        if (s == ToolState::Off) ++off;
+    }
+    auto num = [](std::size_t n) {
+        std::string out;
+        do { out.insert(out.begin(), static_cast<char>('0' + n % 10)); n /= 10; } while (n > 0);
+        return out;
+    };
+    constexpr std::string_view dot = " \xc2\xb7 ";
+    std::string out{to_string(detect_wire_tool_profile(t))};
+    out += dot; out += num(loaded); out += " loaded";
+    out += dot; out += num(demand); out += " on demand";
+    out += dot; out += num(off);    out += " off";
+    return out;
+}
+
 [[nodiscard]] constexpr std::string_view to_string(Identity i) noexcept {
     switch (i) {
         case Identity::Xibe: return "xibe";

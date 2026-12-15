@@ -287,4 +287,4 @@ A model on a server you run (loopback or your LAN, over plain HTTP) gets a short
 
 The main turn, [subagents](/docs/subagents) and [`xibe run`](/docs/cli#xibe-run) all get the same prompt. Even so, a small model (around 20B parameters or less) can still give up on a very large request, such as a long spec it must implement in full. Split the request into smaller steps, or use a bigger model.
 
-Local models also get the [lean tool profile](/docs/tools#tool-profiles-small-and-local-models).
+For local models, the `local` Prefill profile carries the [core wire tools](/docs/tools#wire-tools-loaded-on-demand-or-off): the eight core tools loaded and the rest on demand. `xibe run`, ACP and subagents pick it on their own.

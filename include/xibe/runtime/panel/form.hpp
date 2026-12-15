@@ -65,9 +65,14 @@ struct Toggle {
 // parallel so a form never persists a display string, and a relabelled
 // option doesn't silently change the saved value.
 struct Choice {
+    // The colour of the closed value, per option. For options that are
+    // states (loaded / on demand / off); empty ⇒ the plain value colour.
+    enum class Tone : std::uint8_t { Value, Good, Busy, Off };
+
     std::vector<std::string> labels;
     std::vector<std::string> ids;      // may be empty ⇒ ids == labels
     std::vector<std::string> hints;    // optional per-option dim blurb
+    std::vector<Tone>        tones;    // optional, parallel to labels
     int                      index = 0;
 
     [[nodiscard]] int count() const noexcept { return static_cast<int>(labels.size()); }
@@ -78,6 +83,10 @@ struct Choice {
     [[nodiscard]] std::string_view label() const noexcept {
         if (labels.empty()) return {};
         return labels[static_cast<std::size_t>(normalized(index))];
+    }
+    [[nodiscard]] Tone tone() const noexcept {
+        const auto i = static_cast<std::size_t>(normalized(index));
+        return i < tones.size() ? tones[i] : Tone::Value;
     }
     // The STORED value for the current selection.
     [[nodiscard]] std::string_view id() const noexcept {
@@ -403,6 +412,9 @@ public:
     // Text shown by the Secret row just added while it is empty (see
     // field::Secret::placeholder). No-op on any other kind.
     Builder& placeholder(std::string text);
+    // Per-option colours for the Choice row just added (field::Choice::tones).
+    // No-op on any other kind.
+    Builder& tones(std::vector<field::Choice::Tone> t);
 
     // Mark the row just added as locked (e.g. pinned by an env var).
     Builder& lock(std::string reason);

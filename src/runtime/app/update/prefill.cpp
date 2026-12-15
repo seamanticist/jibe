@@ -53,6 +53,7 @@ constexpr std::string_view kToolsRow     = "prefill.tools";
 constexpr std::string_view kMcpRow       = "prefill.mcp";
 constexpr std::string_view kToolPre      = "prefill.tool.";
 constexpr std::string_view kOtherRow     = "prefill.tool_other";
+constexpr std::string_view kWireProfileRow = "prefill.wire_tool_profile";
 constexpr std::string_view kApproveRow   = "prefill.identity_approve";
 constexpr std::string_view kLinePre      = "prefill.identity_line.";
 // Review lines are wrapped here, in code points: the panel would otherwise
@@ -298,9 +299,7 @@ form::Form prefill_form(const pf::Config& cfg, const pn::Prefill* pane, int wind
              (b ? tok(b->mcp_tokens) + " at most \xc2\xb7 " : std::string{})
                  + "which ones: Settings \xe2\x86\x92 Plugins");
     locked();
-    std::size_t on = 0;
-    for (pf::ToolState s : cfg.tools.state) on += s != pf::ToolState::Off ? 1u : 0u;
-    std::string tools_help = std::to_string(on) + " / " + std::to_string(pf::kToolTable.size()) + " on";
+    std::string tools_help = pf::wire_tools_summary(cfg.tools);
     if (b) tools_help += " \xc2\xb7 " + tok(pf::tally(*b, cfg).tool_tokens - (cfg.mcp ? b->mcp_tokens : 0));
     f.action(std::string{kToolsRow}, "Wire tools", std::move(tools_help), "Enter: choose");
     locked();
@@ -308,40 +307,74 @@ form::Form prefill_form(const pf::Config& cfg, const pn::Prefill* pane, int wind
     return f.build();
 }
 
-// The Wire tools view: a heading per group, then a switch per tool under it.
+// The Wire tools view: the wire tool profile, then a heading per group and a
+// loaded / on demand / off choice per tool under it.
 form::Form prefill_tools_form(const pf::Config& cfg, const pn::Prefill* pane,
                               const pf::PrefillPin& pin) {
     const auto* b = pane && pane->budget ? &*pane->budget : nullptr;
     form::Builder f{" Prefill \xc2\xb7 Wire tools "};
-    std::size_t on = 0;
-    for (pf::ToolState s : cfg.tools.state) on += s != pf::ToolState::Off ? 1u : 0u;
-    std::string sub = std::to_string(on) + " / " + std::to_string(pf::kToolTable.size())
-                    + " built-in tools on";
-    if (b) sub += " \xc2\xb7 " + tok(pf::tally(*b, cfg).tool_tokens - (cfg.mcp ? b->mcp_tokens : 0));
-    sub += " \xc2\xb7 off = not advertised; tool_search can still load it"
-           " \xc2\xb7 prompt costs assume tool_search rides \xc2\xb7 Esc: back";
+    const auto tool_cost = [&](const pf::Config& c) {
+        return pf::tally(*b, c).tool_tokens - (c.mcp ? b->mcp_tokens : 0);
+    };
+    std::string sub = pf::wire_tools_summary(cfg.tools);
+    if (b) sub += " \xc2\xb7 " + tok(tool_cost(cfg));
+    sub += " \xc2\xb7 loaded: sent every turn \xc2\xb7 on demand: tool_search finds it"
+           " \xc2\xb7 off: unreachable \xc2\xb7 Esc: back";
     f.subtitle(std::move(sub));
-    const std::string lock = pin.pinned
-        ? "pinned by XIBE_PREFILL_PROFILE=" + std::string{pf::to_string(*pin.pinned)}
-        : std::string{};
+    const auto& wire_pin = pf::wire_pin();
+    if (!wire_pin.invalid.empty())
+        f.error("XIBE_WIRE_TOOL_PROFILE=" + wire_pin.invalid
+                + " names no profile (none, draft, refine, build, core, full); ignored");
+    const std::string lock =
+        wire_pin.pinned ? "pinned by XIBE_WIRE_TOOL_PROFILE=" + std::string{pf::to_string(*wire_pin.pinned)}
+      : pin.pinned      ? "pinned by XIBE_PREFILL_PROFILE=" + std::string{pf::to_string(*pin.pinned)}
+                        : std::string{};
     const auto locked = [&] { if (!lock.empty()) f.lock(lock); };
 
+    // The profile: every preset, with its tool cost when measured. "custom"
+    // is listed only while the states are custom, as in the Prefill profile.
+    constexpr std::array<std::string_view, pf::kWireToolProfiles.size()> kHints{
+        "no built-in tool", "core and file ops loaded, the rest on demand",
+        "+ code intelligence, refactor, verify, plan", "+ git, processes, project docs",
+        "the 8 core tools loaded, the rest on demand", "every built-in tool loaded",
+        "your own mix: pick a profile to overwrite every row below"};
+    const auto current = pf::detect_wire_tool_profile(cfg.tools);
+    std::vector<std::string> labels, ids, hints;
+    for (pf::WireToolProfile w : pf::kWireToolProfiles) {
+        if (w == pf::WireToolProfile::Custom && current != pf::WireToolProfile::Custom) continue;
+        ids.emplace_back(pf::to_string(w));
+        std::string l{pf::to_string(w)};
+        if (b && w != pf::WireToolProfile::Custom) l += "  " + ktok(tool_cost(pf::apply_wire_tool_profile(cfg, w)));
+        labels.push_back(std::move(l));
+        hints.emplace_back(kHints[std::to_underlying(w)]);
+    }
+    f.choice(std::string{kWireProfileRow}, "Wire tools profile", std::move(labels), std::move(ids),
+             pf::to_string(current), "sets every row below \xc2\xb7 \"custom\" once you edit one",
+             std::move(hints));
+    locked();
+    f.spacer();
+
+    using Tone = form::field::Choice::Tone;
+    const auto state_row = [&](std::string id, std::string label, pf::ToolState s, std::string help) {
+        f.choice(std::move(id), std::move(label), {"loaded", "on demand", "off"},
+                 {"loaded", "on_demand", "off"}, pf::to_string(s), std::move(help));
+        f.tones({Tone::Good, Tone::Busy, Tone::Off});
+        locked();
+    };
     for (pf::ToolGroup g : pf::kToolGroups) {
         f.header(g == pf::ToolGroup::Core ? std::string{"Core tools"}
                                           : std::string{pf::to_string(g)});
         if (g == pf::ToolGroup::Other) {
-            f.toggle(std::string{kOtherRow}, "unlisted tools", cfg.tools.other != pf::ToolState::Off,
-                     (b ? tok(b->other_tool_tokens) + " \xc2\xb7 " : std::string{})
-                         + "built-in tools added after this table; none today");
-            locked();
+            state_row(std::string{kOtherRow}, "unlisted tools", cfg.tools.other,
+                      (b ? tok(b->other_tool_tokens) + " \xc2\xb7 " : std::string{})
+                          + "built-in tools added after this table; none today");
             continue;
         }
         for (std::size_t i = 0; i < pf::kToolTable.size(); ++i) {
             const auto& e = pf::kToolTable[i];
             if (e.group != g) continue;
-            f.toggle(std::string{kToolPre} + std::string{e.name}, std::string{e.name},
-                     cfg.tools.state[i] != pf::ToolState::Off, b ? tok(b->tool_tokens[i]) : std::string{});
-            locked();
+            state_row(std::string{kToolPre} + std::string{e.name}, std::string{e.name},
+                      cfg.tools.state[i], b ? tok(b->tool_tokens[i]) + " when loaded" : std::string{});
         }
     }
     return f.build();
@@ -466,15 +499,21 @@ void rebuild(const Model& m, pn::Prefill& o, std::string_view prefer = {}) {
         if (const auto* t = std::get_if<form::field::Toggle>(&f.value)) { cfg.mcp = t->on; return true; }
         return false;
     }
-    if (const auto* t = std::get_if<form::field::Toggle>(&f.value)) {
+    if (f.id == kWireProfileRow) {
+        if (const auto* c = std::get_if<form::field::Choice>(&f.value))
+            if (auto w = pf::parse_wire_tool_profile(c->id())) {
+                cfg = pf::apply_wire_tool_profile(cfg, *w);
+                return true;
+            }
+        return false;   // custom: a no-op by construction
+    }
+    if (const auto* c = std::get_if<form::field::Choice>(&f.value)) {
         const std::string_view id{f.id};
-        if (id == kOtherRow) {
-            cfg.tools.other = t->on ? pf::ToolState::Loaded : pf::ToolState::Off;
-            return true;
-        }
-        if (id.starts_with(kToolPre)) {
+        const auto s = pf::parse_tool_state(c->id());
+        if (s && id == kOtherRow) { cfg.tools.other = *s; return true; }
+        if (s && id.starts_with(kToolPre)) {
             const auto name = id.substr(kToolPre.size());
-            if (pf::tool_index(name) < pf::kToolTable.size()) { cfg.tools.set_tool(name, t->on); return true; }
+            if (pf::tool_index(name) < pf::kToolTable.size()) { cfg.tools.set_state(name, *s); return true; }
         }
     }
     if (std::string_view{f.id}.starts_with(kSectionPre)) {
@@ -491,8 +530,11 @@ Cmd prefill_update(Model& m, msg::PrefillMsg pm) {
     return std::visit(overload{
         [&](OpenPrefill& e) -> Cmd {
             pn::Prefill o;
+            // Settings -> Wire Tools opens straight on the tool rows; Esc
+            // still goes back to the Prefill rows, as from inside.
+            o.tools_view = e.tools;
             rebuild(m, o);
-            (void)form::focus_row(o.form, e.focus);
+            if (!e.focus.empty()) (void)form::focus_row(o.form, e.focus);
             Cmd c = measure(m, o);
             m.ui.panel.descend(std::move(o));
             return c;

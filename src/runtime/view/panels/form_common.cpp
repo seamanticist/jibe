@@ -47,7 +47,15 @@ namespace ff = xibe::form::field;
             return maya::panel::Toggle{v.on};
         }
         else if constexpr (std::is_same_v<T, ff::Choice>) {
-            return maya::panel::Choice{std::string{v.label()}};
+            using MT = maya::panel::Choice::Tone;
+            MT tone = MT::Value;
+            switch (v.tone()) {
+                case ff::Choice::Tone::Good:  tone = MT::Good;  break;
+                case ff::Choice::Tone::Busy:  tone = MT::Busy;  break;
+                case ff::Choice::Tone::Off:   tone = MT::Off;   break;
+                case ff::Choice::Tone::Value: break;
+            }
+            return maya::panel::Choice{std::string{v.label()}, tone};
         }
         else if constexpr (std::is_same_v<T, ff::Number>) {
             // While editing, show exactly what was typed (it may be empty:

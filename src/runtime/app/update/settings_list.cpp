@@ -319,6 +319,9 @@ Cmd settings_list_update(Model& m, msg::SettingsListMsg sm) {
                 case se::Action::OpenPrefill: {
                     return reenter(m, Msg{OpenPrefill{}});
                 }
+                case se::Action::OpenWireTools: {
+                    return reenter(m, Msg{OpenPrefill{{}, true}});
+                }
                 case se::Action::OpenSkillsSettings: {
                     return reenter(m, Msg{OpenSkillsSettings{}});
                 }

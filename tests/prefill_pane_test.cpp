@@ -281,21 +281,34 @@ TEST_CASE("prefill pane: Wire tools opens per-tool rows, Esc comes back") {
     for (const auto& e : pf::kToolTable)
         CHECK(pane_of(m).form.find("prefill.tool." + std::string{e.name}) != nullptr);
     CHECK(pane_of(m).form.find("prefill.profile") == nullptr);
-    // Groups are headings only, and the view opens on the first core tool.
+    // Groups are headings only, and the view opens on the wire tool profile.
     for (pf::ToolGroup g : pf::kToolGroups)
         CHECK(pane_of(m).form.find("prefill.group." + std::string{pf::to_string(g)}) == nullptr);
-    CHECK(pane_of(m).form.fields.front().label == "Core tools");
-    CHECK(pane_of(m).form.focused()->id
-          == "prefill.tool." + std::string{pf::kToolTable.front().name});
+    CHECK(pane_of(m).form.focused()->id == "prefill.wire_tool_profile");
+    CHECK(choice_id(m, "prefill.wire_tool_profile") == "full");
+    CHECK(choice_id(m, "prefill.tool.read") == "loaded");
 
-    // One tool off: saved, and the config is now custom.
+    // A tool cycles loaded -> on demand -> off -> loaded; each step is saved,
+    // and anything but the preset's state reports custom.
     focus_row(m, "prefill.tool.git_rebase");
-    auto [m2, c] = app::update(std::move(m), key(form::keys::Intent::Activate));
-    CHECK(!m2.d.persisted.prefill.tools.enabled("git_rebase"));
+    auto [m2, c] = app::update(std::move(m), key(form::keys::Intent::AdjustUp));
+    CHECK(m2.d.persisted.prefill.tools.state_of("git_rebase") == pf::ToolState::OnDemand);
     CHECK(pf::detect_profile(m2.d.persisted.prefill) == pf::Profile::Custom);
+    CHECK(choice_id(m2, "prefill.wire_tool_profile") == "custom");
     CHECK(fx::count<xibe::SaveSettings>(c) == 1);
-    // Switching it back on restores the preset: full again.
-    auto m3 = send(std::move(m2), key(form::keys::Intent::Activate));
+    m2 = send(std::move(m2), key(form::keys::Intent::AdjustUp));
+    CHECK(m2.d.persisted.prefill.tools.state_of("git_rebase") == pf::ToolState::Off);
+    auto m3 = send(std::move(m2), key(form::keys::Intent::AdjustUp));
+    CHECK(pf::detect_profile(m3.d.persisted.prefill) == pf::Profile::Full);
+
+    // The wire tool profile writes the tool rows only: core leaves every section as it was.
+    m3 = send(std::move(m3), key(form::keys::Intent::MoveFirst));
+    focus_row(m3, "prefill.wire_tool_profile");
+    m3 = send(std::move(m3), key(form::keys::Intent::AdjustDown));   // full -> core
+    CHECK(pf::detect_wire_tool_profile(m3.d.persisted.prefill.tools) == pf::WireToolProfile::Core);
+    CHECK(m3.d.persisted.prefill.sections == pf::default_config().sections);
+    CHECK(choice_id(m3, "prefill.tool.git_rebase") == "on_demand");
+    m3 = send(std::move(m3), key(form::keys::Intent::AdjustUp));     // back to full
     CHECK(pf::detect_profile(m3.d.persisted.prefill) == pf::Profile::Full);
 
     // Esc returns to the main rows, on the Wire tools row; a second Esc closes.
@@ -305,6 +318,25 @@ TEST_CASE("prefill pane: Wire tools opens per-tool rows, Esc comes back") {
     CHECK(pane_of(m3).form.focused()->id == "prefill.tools");
     m3 = send(std::move(m3), key(form::keys::Intent::Close));
     CHECK(m3.ui.panel.get<pn::Prefill>() == nullptr);
+}
+
+TEST_CASE("prefill pane: Settings -> Wire Tools opens the same rows") {
+    Model m;
+    const se::Item* door = nullptr;
+    const auto items = se::items_for(m, se::Category::General);
+    for (const auto& i : items)
+        if (i.action == se::Action::OpenWireTools) door = &i;
+    REQUIRE(door != nullptr);
+    CHECK(door->primary == "Wire Tools");
+    CHECK(door->secondary.starts_with("full \xc2\xb7 46 loaded"));
+    CHECK(se::opens_pane(door->action));
+
+    m = send(std::move(m), Msg{OpenPrefill{{}, true}});
+    REQUIRE(pane_of(m).tools_view);
+    CHECK(pane_of(m).form.focused()->id == "prefill.wire_tool_profile");
+    m = send(std::move(m), key(form::keys::Intent::Close));
+    REQUIRE(m.ui.panel.get<pn::Prefill>() != nullptr);
+    CHECK(!pane_of(m).tools_view);
 }
 
 TEST_CASE("prefill: the local notice is shown once per model, never per turn") {

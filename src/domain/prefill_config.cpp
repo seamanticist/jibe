@@ -228,6 +228,15 @@ constexpr bool wire_tool_profiles_round_trip() {
 }
 static_assert(wire_tool_profiles_round_trip());
 
+// evidence: witnesses - the summary names the profile and counts every listed tool once.
+static_assert(wire_tools_summary(*wire_tools(WireToolProfile::Full))
+              == "full \xc2\xb7 46 loaded \xc2\xb7 0 on demand \xc2\xb7 0 off");
+static_assert(wire_tools_summary(*wire_tools(WireToolProfile::Core))
+              == "core \xc2\xb7 8 loaded \xc2\xb7 38 on demand \xc2\xb7 0 off");
+static_assert(wire_tools_summary(*wire_tools(WireToolProfile::None))
+              == "none \xc2\xb7 0 loaded \xc2\xb7 0 on demand \xc2\xb7 46 off");
+static_assert(kToolTable.size() == 46, "update the summary witnesses with the table");
+
 // proof: by construction - every field is public and owned, so jaal walks it
 // and no opt-in is needed. None is tuple-like, which jaal would treat as opaque.
 static_assert(maya::Sendable<Config>);

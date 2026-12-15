@@ -749,6 +749,13 @@ Builder& Builder::placeholder(std::string text) {
     return *this;
 }
 
+Builder& Builder::tones(std::vector<field::Choice::Tone> t) {
+    if (!form_.fields.empty())
+        if (auto* c = std::get_if<field::Choice>(&form_.fields.back().value))
+            c->tones = std::move(t);
+    return *this;
+}
+
 Builder& Builder::origin(std::string where) {
     if (!form_.fields.empty()) form_.fields.back().origin = std::move(where);
     return *this;

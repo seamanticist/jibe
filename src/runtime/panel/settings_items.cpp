@@ -169,6 +169,18 @@ std::vector<Item> general(const Model& m) {
         i.action    = Action::CycleToolLoading;
         out.push_back(std::move(i));
     }
+    {
+        // How each built-in tool rides the wire: the same rows as Prefill's
+        // Wire tools, one source of truth, reached from here too.
+        Item i;
+        i.primary = "Wire Tools";
+        const auto cfg = prefill::effective_prefill(m.d.persisted.prefill);
+        i.secondary = prefill::wire_tools_summary(cfg.tools);
+        if (prefill::wire_pin().pinned) i.secondary += " \xc2\xb7 pinned by env";
+        i.hint   = "Enter: configure";
+        i.action = Action::OpenWireTools;
+        out.push_back(std::move(i));
+    }
     // Appearance. A pane, not rows: it is grouped and has its own theme
     // browser, neither of which this flat list can hold. The row shows the
     // theme in use so the commonest reason to open it is answered without
