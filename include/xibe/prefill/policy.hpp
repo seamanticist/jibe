@@ -49,8 +49,9 @@ struct PrefillPin {
 [[nodiscard]] const PrefillPin& prefill_pin() noexcept;
 [[nodiscard]] PrefillPin parse_prefill_pin(const char* env_value);
 
-// The config a TUI turn uses: the pinned preset when the env names one,
-// otherwise the stored config.
+// The config a TUI turn uses: the pinned preset when XIBE_PREFILL_PROFILE
+// names one, otherwise the stored config; then the tools of the profile
+// XIBE_WIRE_TOOL_PROFILE pins, when it names one.
 [[nodiscard]] prefill::Config effective_prefill(const prefill::Config& stored);
 
 // True when `selection` gets the compact local-model prompt: an OpenAI-compat

@@ -235,25 +235,6 @@ Cmd meta_update(Model& m, msg::MetaMsg mm) {
                               xibe::app::cmd::load_plugins_async(/*reconnect=*/false));
         },
 
-        [&](CycleToolProfile) -> Cmd {
-            namespace tp = tools::plan;
-            const auto next = [](tp::Profile p) {
-                switch (p) {
-                    case tp::Profile::Auto: return tp::Profile::Lean;
-                    case tp::Profile::Lean: return tp::Profile::Full;
-                    case tp::Profile::Full: return tp::Profile::Auto;
-                }
-                return tp::Profile::Auto;
-            }(tp::profile_from(m.d.persisted.tool_profile));
-            m.d.persisted.tool_profile = std::string{tp::to_string(next)};
-            auto save = save_record(m);
-            auto toast = set_status_toast(m,
-                next == tp::Profile::Lean ? "Tools: lean \xc2\xb7 8 core tools, the rest on demand"
-              : next == tp::Profile::Full ? "Tools: full \xc2\xb7 every tool on the wire"
-                                          : "Tools: auto \xc2\xb7 lean for small and local models");
-            return Cmd::batch(std::move(save), std::move(toast));
-        },
-
         [&](CycleCompactAt) -> Cmd {
             m.d.persisted.compact_at = next_compact_at(m.d.persisted.compact_at);
             auto save = save_record(m);

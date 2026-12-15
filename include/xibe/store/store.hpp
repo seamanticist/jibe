@@ -278,14 +278,9 @@ struct Settings {
     // tools::plan. Empty = auto, and save writes it only when it moved.
     std::string tool_loading;
 
-    // Tool profile: "auto" | "full" | "lean". Lean puts only the core
-    // tools on the wire (tools::plan::kLeanCore) and the rest behind
-    // tool_search; auto picks lean for small and local models. Empty = auto.
-    std::string tool_profile;
-
     // Skill catalog cap (Settings → Skills). nullopt = never set, so the
     // default (skills::kMaxSkills, 64) applies; 0 = unlimited. XIBE_MAX_SKILLS
-    // still overrides this, exactly like XIBE_TOOL_PROFILE does.
+    // still overrides this, exactly like XIBE_WIRE_TOOL_PROFILE pins the tools.
     std::optional<std::size_t> max_skills;
 
     // How Ctrl+V and `xibe paste` read the clipboard (Settings → Paste).

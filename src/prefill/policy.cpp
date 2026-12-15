@@ -8,6 +8,7 @@
 #include "xibe/prefill/blocks/subagent.hpp"
 #include "xibe/prefill/tool_mentions.hpp"
 #include "xibe/provider/selection.hpp"
+#include "xibe/tool/tool_loading.hpp"   // wire_tool_pin
 
 namespace xibe::prefill {
 
@@ -73,8 +74,12 @@ const PrefillPin& prefill_pin() noexcept {
 }
 
 prefill::Config effective_prefill(const prefill::Config& stored) {
-    if (const auto& p = prefill_pin().pinned) return prefill::apply_profile(stored, *p);
-    return stored;
+    prefill::Config c = stored;
+    if (const auto& p = prefill_pin().pinned) c = prefill::apply_profile(c, *p);
+    // The wire tool pin decides the tools; the prefill pin, the rest.
+    if (const auto w = tools::tool_loading::wire_tool_pin().pinned)
+        c = prefill::apply_wire_tool_profile(c, *w);
+    return c;
 }
 
 bool uses_local_prompt(const provider::Selection& selection) {

@@ -131,10 +131,11 @@ struct Host : maya::terminal_host<P> {
     // store_fx.hpp PublishPasteConfig). One atomic swap.
     void handle(PublishPasteConfig e) { clipboard_configure(e.config); }
 
-    // MCP tool loading (#98): one atomic swap the turn workers read.
+    // MCP tool loading (#98): one atomic swap the turn workers read, and the
+    // TUI's tool states the Plugins pane plans with.
     void handle(PublishToolLoading e) {
         tools::tool_loading::install(tools::plan::loading_from(e.mode));
-        tools::tool_loading::install_profile(tools::plan::profile_from(e.profile));
+        tools::tool_loading::install_tui_tools(e.tools);
     }
 
     // The question tool's switch: one atomic store the request builders read.

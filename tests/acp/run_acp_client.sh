@@ -19,11 +19,11 @@ PORT=$(cat "$S/port")
 
 export XIBE_HOME="$S/home"
 export XIBE_NO_PREWARM=1
-# The fake server is on 127.0.0.1, which the auto tool profile treats as a
-# small local model (lean: plugin tools on demand). These scenarios check the
-# ACP plumbing -- that an editor's MCP server reaches the wire at all -- so pin
-# the full profile; tool_loading_wire_test covers lean.
-export XIBE_TOOL_PROFILE=full
+# The fake server is on 127.0.0.1, which a headless path treats as a small
+# local model (the core wire tool profile). These scenarios check the ACP
+# plumbing -- that an editor's MCP server reaches the wire at all -- so pin the
+# full profile; tool_loading_wire_test covers core.
+export XIBE_WIRE_TOOL_PROFILE=full
 # A scratch HOME too: spawning a sandboxed MCP server creates its runner caches
 # (~/.npm, ~/.bun, ...). Keep python's user site so a --user jsonschema stays.
 PYTHONUSERBASE=$(python3 -m site --user-base 2>/dev/null) && export PYTHONUSERBASE

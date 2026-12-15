@@ -22,6 +22,7 @@
 #include <vector>
 
 #include "xibe/domain/conversation.hpp"
+#include "xibe/domain/prefill_config.hpp"
 #include "xibe/domain/search_scope.hpp"
 #include "xibe/tool/registry.hpp"
 
@@ -61,36 +62,24 @@ struct Limits {
     double schema_share = 0.10;
     Discovery discovery = Discovery::ClientSide;
     // False for a model that doesn't search for tools reliably (small local
-    // models): everything that fits is loaded and nothing is on demand.
+    // models): everything that fits is loaded and nothing is on demand,
+    // unless `natives` puts a tool on demand: then tool_search rides anyway.
     bool search_capable = true;
-    // The lean profile, for small and local models: only the core tools
-    // (kLeanCore) ride the wire, with short schemas in the names other
-    // harnesses use; every other tool, native or plugin, is on demand behind
-    // tool_search and loads for the rest of the thread once used. Measured
-    // (xibe mcp-serve, 45 natives): ~14k schema tokens full, ~2k lean.
+    // How each native tool rides: Loaded ones are always on the wire,
+    // OnDemand ones only once tool_search finds them or the thread used them.
+    // Off ones never reach the planner: the caller's pool leaves them out.
     // Small models pick tools worse the more they are offered (RAG-MCP,
-    // arXiv 2505.03275; Less-is-More, arXiv 2411.15399).
-    bool lean = false;
+    // arXiv 2505.03275; Less-is-More, arXiv 2411.15399); the core profile
+    // measured ~14k schema tokens full, ~2k with the rest on demand.
+    prefill::ToolSelection natives = *prefill::wire_tools(prefill::WireToolProfile::Full);
 };
 
-// The tools a lean request always carries: what pi, Codex and leancoder-style
-// minimal harnesses give a model, and enough to read, change, run and find.
-inline constexpr std::string_view kLeanCore[] = {
-    "read", "write", "edit", "apply_patch", "shell", "grep", "glob", "list_dir",
-};
-[[nodiscard]] constexpr bool is_lean_core(std::string_view name) noexcept {
-    for (auto n : kLeanCore) if (n == name) return true;
-    return false;
+// The tools the core profile loads: enough to read, change, run and find, what
+// pi, Codex and leancoder-style minimal harnesses give a model. The Prefill
+// tool table's Core group, so the two cannot drift.
+[[nodiscard]] constexpr bool is_core(std::string_view name) noexcept {
+    return prefill::group_of(name) == prefill::ToolGroup::Core;
 }
-
-// The tool profile setting (Settings → Tool profile, "tool_profile").
-enum class Profile : std::uint8_t {
-    Auto,   // lean for local endpoints, weak or small models, small windows
-    Full,   // every native tool on the wire
-    Lean,   // always lean
-};
-[[nodiscard]] std::string_view to_string(Profile p) noexcept;
-[[nodiscard]] Profile profile_from(std::string_view s) noexcept;   // unknown → Auto
 
 // Tools a thread has loaded, oldest use first. When the hard cap can't take
 // them all, the most recently used ones are kept.
@@ -138,12 +127,12 @@ struct Plan {
 //   search    the tool_search ToolDef, added when anything is on demand
 //
 // Rules, in order:
-//   1. Natives and pinned (always_expose) tools are always loaded.
+//   1. Loaded natives and pinned (always_expose) tools are always loaded.
 //   2. Thread-loaded tools come next, newest first, past the schema budget
 //      but within max_tools; the oldest go back on demand when they don't fit.
-//   3. Auto: the rest load while the schema budget and max_tools allow.
-//      All: the rest load while max_tools allows.
-//      OnDemand: the rest go on demand.
+//   3. Plugins: Auto loads the rest while the schema budget and max_tools
+//      allow, All while max_tools allows, OnDemand none. On-demand natives
+//      stay on demand in every mode.
 //   4. Anything left over is on demand, and tool_search joins the wire.
 // Nothing past max_tools ever goes out, so any number of tools works.
 // Order on the wire is catalog order, never score order, so the tools block

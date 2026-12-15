@@ -119,24 +119,24 @@ TEST_CASE("toolchain cost: no native schema outgrows its share") {
     for (std::size_t i = 0; i < std::min<std::size_t>(rows.size(), 8); ++i)
         std::printf("  %-20s %5zu\n", rows[i].second.c_str(), rows[i].first);
 
-    // Lean exists to be small. Price what it encodes (compact core schemas
-    // plus tool_search), not plan.schema_tokens, which the planner estimates
-    // from the full schemas. Measured 8% of full (1049 of 13778 tokens); the
-    // ceiling is 10%, like the others ~25% over the measurement.
+    // Core exists to be small: the core tools with their own text, and
+    // tool_search for the rest. Price what it encodes, not plan.schema_tokens.
+    // Estimated ~31% of full from the blocks (.research/mcp_blocks/measure.py);
+    // the ceiling is 40%, like the others ~25% over the measurement.
     tl::Request r;
     for (const auto& t : xibe::tools::native_registry())
         if (t.advertise && !xibe::tools::withheld_by_policy(t)) r.pool.push_back(&t);
-    r.limits.lean = true;
-    std::vector<xibe::provider::ToolSpec> lean;
-    const auto p = tl::plan_into(r, lean);
+    r.limits.natives = *xibe::prefill::wire_tools(xibe::prefill::WireToolProfile::Core);
+    std::vector<xibe::provider::ToolSpec> core;
+    const auto p = tl::plan_into(r, core);
     std::size_t sent = 0;
-    for (const auto& s : lean)
+    for (const auto& s : core)
         sent += static_cast<std::size_t>((s.name.size() + s.description.size() + 16
                                           + s.input_schema.dump().size()) * 2 / 7 + 1);
-    std::printf("  lean wire: %zu tools, %zu tokens encoded (%.0f%% of full; planner estimate %zu)\n",
-                lean.size(), sent, 100.0 * static_cast<double>(sent) / static_cast<double>(total),
+    std::printf("  core wire: %zu tools, %zu tokens encoded (%.0f%% of full; planner estimate %zu)\n",
+                core.size(), sent, 100.0 * static_cast<double>(sent) / static_cast<double>(total),
                 p.schema_tokens);
-    check(sent * 10 <= total, "lean's encoded wire costs at most a tenth of the full one");
+    check(sent * 10 <= total * 4, "core's encoded wire costs at most 40% of the full one");
 }
 
 // The prompt teaches a tool by describing it; a model that reaches for the
@@ -155,7 +155,7 @@ TEST_CASE("toolchain discovery: the prompt's words for a tool find it") {
     // the always-loaded core.
     std::vector<ToolDef> searchable;
     for (const auto& t : reg)
-        if (t.advertise && !xibe::tools::withheld_by_policy(t) && !tp::is_lean_core(t.name.value))
+        if (t.advertise && !xibe::tools::withheld_by_policy(t) && !tp::is_core(t.name.value))
             searchable.push_back(t);
 
     std::size_t probes = 0, found_n = 0;
@@ -175,7 +175,7 @@ TEST_CASE("toolchain discovery: the prompt's words for a tool find it") {
             for (auto name : m.guards[g].tools) {
                 // Core tools and tool_search are on the wire whenever the
                 // clause is shown, so nothing searches for them.
-                if (tp::is_lean_core(name) || name == tp::kSearchToolName || words.size() < 40)
+                if (tp::is_core(name) || name == tp::kSearchToolName || words.size() < 40)
                     continue;
                 ++probes;
                 const auto hits = tp::search(searchable, words, 5);
@@ -202,7 +202,9 @@ TEST_CASE("toolchain names: aliases resolve, never shadow, and select: is exact"
     for (const auto& t : reg) names.insert(t.name.value);
 
     // Case variants of every core tool resolve to it (Claude Code's "Read").
-    for (auto n : tp::kLeanCore) {
+    for (const auto& e : xibe::prefill::kToolTable) {
+        if (!tp::is_core(e.name)) continue;
+        const std::string_view n = e.name;
         std::string upper{n};
         upper[0] = static_cast<char>(upper[0] - 'a' + 'A');
         const auto f = xibe::tools::find(upper);
@@ -274,20 +276,20 @@ TEST_CASE("toolchain cache: the encoded tool list is stable and append-only") {
         for (const auto& s : specs) out.push_back(s.name + "\n" + s.description + "\n" + s.input_schema.dump());
         return out;
     };
-    tp::Limits lean;
-    lean.lean = true;
+    tp::Limits core;
+    core.natives = *xibe::prefill::wire_tools(xibe::prefill::WireToolProfile::Core);
     tp::Limits openai;
     openai.max_tools = 128;
-    for (const auto& lim : {lean, openai}) {
-        const auto a = plan({}, lim), b = plan({}, lim);
-        check(a == b, std::string{lim.lean ? "lean" : "openai"} + ": two turns, identical tool bytes");
+    for (const auto* lim : {&core, &openai}) {
+        const auto a = plan({}, *lim), b = plan({}, *lim);
+        check(a == b, std::string{lim == &core ? "core" : "openai"} + ": two turns, identical tool bytes");
     }
-    // Lean: loading an on-demand native adds that one spec and leaves every
+    // Core: loading an on-demand native adds that one spec and leaves every
     // other tool's spec -- tool_search's included -- unchanged and in order.
     // tool_search used to list the still-unloaded tools, so every load
     // rewrote it and everything after it missed the cache.
-    const auto before = plan({}, lean);
-    const auto after = plan({"git_diff"}, lean);
+    const auto before = plan({}, core);
+    const auto after = plan({"git_diff"}, core);
     const auto is_search = [](const std::string& spec) {
         return spec.starts_with(std::string{tp::kSearchToolName} + "\n");
     };
@@ -305,11 +307,11 @@ TEST_CASE("toolchain cache: the encoded tool list is stable and append-only") {
     std::size_t j = 0;
     for (const auto& s : a_rest) if (j < b_rest.size() && s == b_rest[j]) ++j;
     check(j == b_rest.size() && a_rest.size() == b_rest.size() + 1,
-          "lean: a load adds one tool and keeps every other tool's spec unchanged and in order");
+          "core: a load adds one tool and keeps every other tool's spec unchanged and in order");
     check(!b_search.empty() && a_search == b_search,
-          "lean: loading a tool leaves tool_search's own spec byte-identical");
+          "core: loading a tool leaves tool_search's own spec byte-identical");
     std::size_t prefix = 0;
     while (prefix < before.size() && prefix < after.size() && before[prefix] == after[prefix]) ++prefix;
-    std::printf("toolchain cache: loading git_diff on lean keeps %zu of %zu specs as the cached prefix\n",
+    std::printf("toolchain cache: loading git_diff on core keeps %zu of %zu specs as the cached prefix\n",
                 prefix, before.size());
 }

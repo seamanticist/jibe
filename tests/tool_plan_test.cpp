@@ -296,7 +296,7 @@ TEST_CASE("tool plan: loading setting round-trips, unknown means auto") {
     CHECK(tp::loading_from("nonsense") == tp::Loading::Auto);
 }
 
-// ── The lean profile ─────────────────────────────────────────────────────────────
+// ── Tool states: loaded, on demand ───────────────────────────────────────────
 
 namespace {
 std::vector<ToolDef> real_natives() {
@@ -313,29 +313,34 @@ std::unordered_set<std::string> on_wire(const tp::Plan& p) {
         if (!w.deferred) s.insert(w.tool->name.value);
     return s;
 }
+xibe::prefill::ToolSelection core() {
+    return *xibe::prefill::wire_tools(xibe::prefill::WireToolProfile::Core);
+}
 } // namespace
 
-TEST_CASE("tool plan: lean carries the core tools and tool_search, nothing else") {
+TEST_CASE("tool plan: core carries the core tools and tool_search, nothing else") {
     const auto cat = real_natives();
     const auto search = search_tool();
     tp::Limits lim;
-    lim.lean = true;
+    lim.natives = core();
     lim.max_tools = 128;
     const auto p = tp::make_plan(cat, {}, &search, tp::Loading::Auto, lim);
     const auto w = on_wire(p);
-    for (auto n : tp::kLeanCore) CHECK_MESSAGE(w.contains(std::string{n}), n);
+    std::size_t n_core = 0;
+    for (const auto& e : xibe::prefill::kToolTable)
+        if (tp::is_core(e.name)) { ++n_core; CHECK_MESSAGE(w.contains(std::string{e.name}), e.name); }
     CHECK(w.contains(std::string{tp::kSearchToolName}));
     CHECK(!w.contains("git_commit"));
     CHECK(!w.contains("search_structural"));
-    CHECK(w.size() == std::size(tp::kLeanCore) + 1);
+    CHECK(w.size() == n_core + 1);
     CHECK(p.search);
 }
 
-TEST_CASE("tool plan: lean keeps a tool the thread already used") {
+TEST_CASE("tool plan: core keeps a tool the thread already used") {
     const auto cat = real_natives();
     const auto search = search_tool();
     tp::Limits lim;
-    lim.lean = true;
+    lim.natives = core();
     tp::Loaded used;
     used.touch("test");
     const auto w = on_wire(tp::make_plan(cat, used, &search, tp::Loading::Auto, lim));
@@ -343,12 +348,28 @@ TEST_CASE("tool plan: lean keeps a tool the thread already used") {
     CHECK(!w.contains("git_diff"));
 }
 
+TEST_CASE("tool plan: an on-demand native stays on demand in every mode; plugins follow it") {
+    auto cat = real_natives();
+    cat.push_back(ext("gh", "list_prs", "List PRs"));
+    const auto search = search_tool();
+    tp::Limits lim;
+    lim.natives.set_state("web_fetch", xibe::prefill::ToolState::OnDemand);
+    for (auto mode : {tp::Loading::Auto, tp::Loading::All, tp::Loading::OnDemand}) {
+        const auto p = tp::make_plan(cat, {}, &search, mode, lim);
+        const auto w = on_wire(p);
+        CHECK(!w.contains("web_fetch"));
+        CHECK(w.contains("read"));
+        CHECK(p.search);
+        CHECK(w.contains("mcp__gh__list_prs") == (mode != tp::Loading::OnDemand));
+    }
+}
+
 TEST_CASE("tool plan: the scope names what is on demand and what is loaded") {
     const auto cat = real_natives();
     const auto search = search_tool();
     for (const auto discovery : {tp::Discovery::ClientSide, tp::Discovery::DeferredReferences}) {
         tp::Limits lim;
-        lim.lean = true;
+        lim.natives = core();
         lim.discovery = discovery;
         const auto p = tp::make_plan(cat, {}, &search, tp::Loading::Auto, lim);
         const std::unordered_set<std::string> od(p.scope.on_demand.begin(), p.scope.on_demand.end());
@@ -371,11 +392,4 @@ TEST_CASE("tool plan: full is unchanged, every native rides") {
     const auto w = on_wire(tp::make_plan(cat, {}, &search, tp::Loading::Auto, lim));
     CHECK(w.size() == cat.size());
     CHECK(!w.contains(std::string{tp::kSearchToolName}));
-}
-
-TEST_CASE("tool plan: profile setting round-trips, unknown means auto") {
-    for (auto p : {tp::Profile::Auto, tp::Profile::Full, tp::Profile::Lean})
-        CHECK(tp::profile_from(tp::to_string(p)) == p);
-    CHECK(tp::profile_from("") == tp::Profile::Auto);
-    CHECK(tp::profile_from("tiny") == tp::Profile::Auto);
 }

@@ -110,7 +110,7 @@ std::string search(const std::vector<ToolDef>& cat, const std::optional<SearchSc
 
 } // namespace
 
-TEST_CASE("tool loading wire: lean sends compact schemas in common argument names") {
+TEST_CASE("tool loading wire: core sends the core tools as they are, the rest on demand") {
     std::vector<ToolDef> cat;
     for (const char* n : {"read", "write", "edit", "apply_patch", "shell", "grep", "glob",
                           "list_dir", "test", "git_diff"}) {
@@ -126,54 +126,62 @@ TEST_CASE("tool loading wire: lean sends compact schemas in common argument name
     tl::Request r;
     for (const auto& t : cat) r.pool.push_back(&t);
     r.limits = tl::limits_for(sel, 200'000);
-    r.limits.lean = true;
+    r.limits.natives = *xibe::prefill::wire_tools(xibe::prefill::WireToolProfile::Core);
     r.mode = tp::Loading::Auto;
     std::vector<provider::ToolSpec> out;
     (void)tl::plan_into(r, out);
 
-    std::size_t bytes = 0;
     bool saw_edit = false, saw_search = false;
     for (const auto& s : out) {
-        bytes += s.description.size() + s.input_schema.dump().size();
         CHECK(s.name != "git_diff");
+        CHECK(s.name != "test");
         if (s.name == "edit") {
             saw_edit = true;
-            const auto& p = s.input_schema["properties"];
-            CHECK(p.contains("file_path"));
-            CHECK(p.contains("old_string"));
-            CHECK(p.contains("new_string"));
+            CHECK(s.description == std::string(2000, 'x'));   // one text per tool, no lean variant
         }
         if (s.name == "tool_search") {
             saw_search = true;
-            // It names the built-ins left off the wire.
+            // It names the built-ins the profile left on demand.
             CHECK(s.description.find("git_diff") != std::string::npos);
             CHECK(s.description.find("test") != std::string::npos);
         }
     }
     CHECK(saw_edit);
     CHECK(saw_search);
-    // The 8 core schemas plus tool_search stay small.
-    CHECK(bytes < 7'000);
+    CHECK(out.size() == 9);   // the 8 core tools and tool_search
 }
 
-TEST_CASE("tool loading wire: auto goes lean for local servers and small models") {
+TEST_CASE("tool loading wire: headless paths pick core for local servers and small models") {
+    using W = xibe::prefill::WireToolProfile;
     provider::Selection hosted;
     hosted.kind = provider::Kind::Anthropic;
-    CHECK(!tl::auto_lean(hosted, 200'000, "claude-sonnet-4-5"));
-    CHECK(tl::auto_lean(hosted, 32'768, "claude-sonnet-4-5"));   // a small window
+    CHECK(tl::headless_wire_tool_profile(hosted, 200'000, "claude-sonnet-4-5") == W::Full);
+    CHECK(tl::headless_wire_tool_profile(hosted, 32'768, "claude-sonnet-4-5") == W::Core);   // a small window
 
     provider::Selection local;
     local.kind = provider::Kind::OpenAI;
     local.openai_endpoint.host = "127.0.0.1";
     local.openai_endpoint.port = 8080;
     local.openai_endpoint.use_tls = false;
-    CHECK(tl::auto_lean(local, 200'000, "some-model"));
+    CHECK(tl::headless_wire_tool_profile(local, 200'000, "some-model") == W::Core);
 
     provider::Selection api;
     api.kind = provider::Kind::OpenAI;
-    CHECK(tl::auto_lean(api, 200'000, "qwen3-coder:30b"));      // <= 32B by its id
-    CHECK(!tl::auto_lean(api, 200'000, "qwen3-coder:480b"));
-    CHECK(!tl::auto_lean(api, 400'000, "gpt-5"));
+    CHECK(tl::headless_wire_tool_profile(api, 200'000, "qwen3-coder:30b") == W::Core);   // <= 32B by its id
+    CHECK(tl::headless_wire_tool_profile(api, 200'000, "qwen3-coder:480b") == W::Full);
+    CHECK(tl::headless_wire_tool_profile(api, 400'000, "gpt-5") == W::Full);
+}
+
+TEST_CASE("tool loading wire: the env pins any wire tool profile, the old name too") {
+    using W = xibe::prefill::WireToolProfile;
+    CHECK(tl::parse_wire_tool_pin("draft", nullptr).pinned == W::Draft);
+    CHECK(tl::parse_wire_tool_pin(nullptr, "lean").pinned == W::Core);       // XIBE_TOOL_PROFILE=lean
+    CHECK(tl::parse_wire_tool_pin("full", "lean").pinned == W::Full);        // the full name wins
+    CHECK(!tl::parse_wire_tool_pin(nullptr, "auto").pinned);                 // auto pins nothing
+    CHECK(!tl::parse_wire_tool_pin(nullptr, nullptr).pinned);
+    const auto bad = tl::parse_wire_tool_pin("tiny", nullptr);
+    CHECK(!bad.pinned);
+    CHECK(bad.invalid == "tiny");
 }
 
 TEST_CASE("tool loading wire: Anthropic defers, OpenAI omits (#98)") {

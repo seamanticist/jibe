@@ -29,14 +29,28 @@ void seed(Io io);
 [[nodiscard]] plan::Loading current();
 void install(plan::Loading l);
 
-// The tool profile (Settings → Tool profile). XIBE_TOOL_PROFILE=auto|full|lean
-// overrides it for one run (benchmarks, `xibe -p`).
-[[nodiscard]] plan::Profile current_profile();
-void install_profile(plan::Profile p);
-// What Profile::Auto decides: lean for a model the catalog calls weak at
-// tools, a window <= 64k, a server you run, or a model <= 32B by its id.
-[[nodiscard]] bool auto_lean(const provider::Selection& sel, std::size_t context_window,
-                             std::string_view model);
+// The TUI's effective tool states (Settings -> Wire Tools), so the Plugins
+// pane plans as a fresh TUI thread would. The turn itself passes its own.
+void install_tui_tools(const prefill::ToolSelection& t);
+
+// XIBE_WIRE_TOOL_PROFILE (alias XIBE_TOOL_PROFILE): pins the wire tool profile
+// on every path (TUI, ACP, `xibe run`, subagents) for the session. "auto" or
+// unset pins nothing; `invalid` holds a value that names no profile, so a
+// caller can say so. Never written to settings. Read on each call, which only
+// a test can tell apart from reading once.
+struct WireToolPin {
+    std::optional<prefill::WireToolProfile> pinned;
+    std::string invalid;
+};
+[[nodiscard]] WireToolPin wire_tool_pin();
+[[nodiscard]] WireToolPin parse_wire_tool_pin(const char* primary, const char* alias);
+
+// The profile a path without the TUI (ACP, `xibe run`, subagents) uses when
+// nothing pins one: core for a model the catalog calls weak at tools, a
+// window <= 64k, a server you run, or a model <= 32B by its id; else full.
+[[nodiscard]] prefill::WireToolProfile headless_wire_tool_profile(const provider::Selection& sel,
+                                                                  std::size_t context_window,
+                                                                  std::string_view model);
 
 // The tool_search ToolDef. Searches the live catalog when called, within the
 // call's CallContext::search_scope when it has one.
@@ -45,7 +59,7 @@ void install_profile(plan::Profile p);
 // tool_search's body. With a scope, searches only `scope->on_demand`; a
 // select: name that resolves to one of `scope->loaded` is reported as already
 // loaded instead. Without one (no plan behind the call: mcp-serve, or a call
-// run with no turn in flight), every usable tool outside the lean core.
+// run with no turn in flight), every usable tool outside the core.
 [[nodiscard]] ExecResult run_search(const std::vector<ToolDef>& catalog,
                                     const std::optional<SearchScope>& scope,
                                     const nlohmann::json& args);
@@ -53,6 +67,8 @@ void install_profile(plan::Profile p);
 // What a provider + model can take. `anthropic` picks deferred references;
 // `context_window` 0 = unknown. `model` decides whether on-demand loading is
 // used at all: a small model that won't search gets everything that fits.
+// The tool states are the headless path's (pin, else
+// headless_wire_tool_profile); the TUI replaces them with its own.
 [[nodiscard]] plan::Limits limits_for(const provider::Selection& sel,
                                       std::size_t context_window,
                                       std::string_view model = {});

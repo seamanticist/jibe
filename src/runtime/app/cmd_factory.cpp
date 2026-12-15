@@ -1516,6 +1516,9 @@ Cmd launch_stream(Model& m) {
                 tr.loaded = std::move(loaded_tools);
                 tr.limits = tools::tool_loading::limits_for(
                     sel_now, static_cast<std::size_t>(context_max > 0 ? context_max : 0), req.model);
+                // The TUI's own states (Settings -> Wire Tools, or the env pin):
+                // the user picks, so no model-based default applies here.
+                tr.limits.natives = in.prefill.tools;
                 tr.server_instructions = mcp::mcp_server_instructions();
                 tr.mode   = tools::tool_loading::current();
                 auto plan = tools::tool_loading::plan_into(tr, req.tools);

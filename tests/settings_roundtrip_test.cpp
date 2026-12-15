@@ -612,6 +612,34 @@ TEST_CASE("settings load: a custom prefill block saved before tool states reads 
     CHECK(c.tools.other == pf::ToolState::Loaded);
 }
 
+TEST_CASE("settings load: tool_profile lean becomes core's states, then is dropped") {
+    namespace pf = xibe::prefill;
+    TmpHome home{"tool-profile-lean"};
+    const auto io = ::xibe::IoAccess::grant();
+    const auto settings_json = [&] {
+        std::ifstream f(home.dir / "settings.json");
+        return std::string{std::istreambuf_iterator<char>{f}, {}};
+    };
+    // Auto and full keep the states they had.
+    for (const char* kept : {"auto", "full"}) {
+        std::ofstream(home.dir / "settings.json", std::ios::trunc)
+            << R"({"tool_profile": ")" << kept << R"("})";
+        CHECK(persistence::load_settings(io).prefill == pf::default_config());
+    }
+    // Lean over full: the core stays loaded, the rest goes on demand; an off tool stays off.
+    std::ofstream(home.dir / "settings.json", std::ios::trunc)
+        << R"({"tool_profile": "lean", "prefill": {"identity": "xibe", "sections_off": [],
+                                                   "tools_off": ["web_search"], "mcp": true}})";
+    const auto s = persistence::load_settings(io);
+    CHECK(s.prefill.tools.state_of("read") == pf::ToolState::Loaded);
+    CHECK(s.prefill.tools.state_of("git_diff") == pf::ToolState::OnDemand);
+    CHECK(s.prefill.tools.state_of("web_search") == pf::ToolState::Off);
+    // The next save carries the states and drops the old key.
+    const auto back = save_and_reload(s);
+    CHECK(back.prefill == s.prefill);
+    CHECK(settings_json().find("tool_profile") == std::string::npos);
+}
+
 TEST_CASE("settings load: a broken prefill block falls back to the default") {
     namespace pf = xibe::prefill;
     TmpHome home{"prefill-bad"};

@@ -36,14 +36,13 @@ TEST_CASE("every prefill tool-table entry is a native tool") {
     check(stale.empty(), "remove from prefill::kToolTable: " + stale);
 }
 
-// `draft` is built around the lean tool set; the two lists must not drift.
-TEST_CASE("the core group is exactly the lean core") {
-    for (auto n : tools::plan::kLeanCore)
-        check(pf::group_of(n) == pf::ToolGroup::Core, std::string{n} + " is core");
-    std::size_t core = 0;
+// The core group is what the core wire tool profile loads (plan::is_core reads
+// it): the tools minimal harnesses give a model. Changing it is deliberate.
+TEST_CASE("the core group is the eight minimal-harness tools") {
+    std::string core;
     for (const auto& e : pf::kToolTable)
-        if (e.group == pf::ToolGroup::Core) ++core;
-    check(core == std::size(tools::plan::kLeanCore), "no extra core tools");
+        if (tools::plan::is_core(e.name)) core += std::string{e.name} + " ";
+    check(core == "read write edit apply_patch shell grep glob list_dir ", "core: " + core);
 }
 
 // The 64 KiB boundaries of verify_identity. Runtime, not static_assert: a

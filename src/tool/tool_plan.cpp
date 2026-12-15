@@ -26,21 +26,6 @@ Loading loading_from(std::string_view s) noexcept {
     return Loading::Auto;
 }
 
-std::string_view to_string(Profile p) noexcept {
-    switch (p) {
-        case Profile::Auto: return "auto";
-        case Profile::Full: return "full";
-        case Profile::Lean: return "lean";
-    }
-    return "auto";
-}
-
-Profile profile_from(std::string_view s) noexcept {
-    if (s == "full") return Profile::Full;
-    if (s == "lean") return Profile::Lean;
-    return Profile::Auto;
-}
-
 std::size_t schema_tokens(const ToolDef& t) {
     std::size_t bytes = t.name.value.size() + t.description.size() + 16;
     if (!t.input_schema.is_null()) bytes += t.input_schema.dump().size();
@@ -49,13 +34,11 @@ std::size_t schema_tokens(const ToolDef& t) {
 
 namespace {
 
-// Always on the wire: the core toolset, what the user pinned, and the few
+// Always on the wire: the Loaded natives, what the user pinned, and the few
 // broker tools that carry their own always_expose (resources, prompts).
-// Lean narrows "the core toolset" from every native to kLeanCore.
-bool always_loaded(const ToolDef& t, bool lean) {
+bool always_loaded(const ToolDef& t, const prefill::ToolSelection& natives) {
     if (t.always_expose) return true;
-    if (t.origin != ToolOrigin::Native) return false;
-    return !lean || is_lean_core(t.name.value);
+    return t.origin == ToolOrigin::Native && natives.loaded(t.name.value);
 }
 
 } // namespace
@@ -90,9 +73,9 @@ Plan make_plan(const std::vector<ToolDef>& catalog,
         if (catalog[i].origin != ToolOrigin::Native) plugin_tokens += cost;
     };
 
-    // 1. Must-load: natives (the lean core, under lean) and pins.
+    // 1. Must-load: the Loaded natives and pins.
     for (std::size_t i = 0; i < catalog.size(); ++i)
-        if (catalog[i].advertise && always_loaded(catalog[i], limits.lean)) take(i);
+        if (catalog[i].advertise && always_loaded(catalog[i], limits.natives)) take(i);
 
     // With a hard cap, the fill can't know in advance whether something will
     // be left over, so it stops one short when anything was or would be:
@@ -128,14 +111,15 @@ Plan make_plan(const std::vector<ToolDef>& catalog,
     }
 
     // 3. The rest, by mode. Catalog order is the fill order, so the same
-    //    catalog and the same loaded set always give the same wire. Lean
-    //    loads nothing more up front: the rest is what tool_search is for.
-    if (mode != Loading::OnDemand && !limits.lean) {
+    //    catalog and the same loaded set always give the same wire. A native
+    //    left here is on demand by the user's choice: no mode loads it.
+    if (mode != Loading::OnDemand) {
         std::size_t remaining = unloaded();
         for (std::size_t i = 0; i < catalog.size(); ++i) {
             const auto& t = catalog[i];
             if (!t.advertise || load[i]) continue;
             --remaining;   // tools still to consider after this one
+            if (t.origin == ToolOrigin::Native) { skipped = true; continue; }
             const std::size_t cost = schema_tokens(t);
             const bool in_budget = mode == Loading::All || plugin_tokens + cost <= budget;
             if (in_budget && fits_cap(remaining)) {

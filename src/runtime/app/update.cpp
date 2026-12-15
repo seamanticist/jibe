@@ -195,12 +195,12 @@ Cmd publish_derived(Model& m, Cmd c) {
 
     // MCP tool loading (#98), the same way: the turn worker reads the slot.
     Cmd loading_effect = Cmd::none();
+    const auto tui_tools = ::xibe::prefill::effective_prefill(m.d.persisted.prefill).tools;
     if (!m.published_tool_loading || *m.published_tool_loading != m.d.persisted.tool_loading
-        || !m.published_tool_profile || *m.published_tool_profile != m.d.persisted.tool_profile) {
+        || !m.published_tui_tools || !(*m.published_tui_tools == tui_tools)) {
         m.published_tool_loading = m.d.persisted.tool_loading;
-        m.published_tool_profile = m.d.persisted.tool_profile;
-        loading_effect = Cmd(PublishToolLoading{m.d.persisted.tool_loading,
-                                                m.d.persisted.tool_profile});
+        m.published_tui_tools = tui_tools;
+        loading_effect = Cmd(PublishToolLoading{m.d.persisted.tool_loading, tui_tools});
     }
 
     // The question tool's switch, the same way.

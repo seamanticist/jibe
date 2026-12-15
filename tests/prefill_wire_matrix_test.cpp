@@ -89,9 +89,9 @@ std::vector<Shape> shapes() {
     small.context_window = 8192;
     small.max_tools = 128;
     small.search_capable = false;
-    tp::Limits lean = openai;
-    lean.lean = true;
-    return {{"anthropic", anthropic}, {"openai-128", openai}, {"local-8k", small}, {"lean", lean}};
+    tp::Limits core = openai;
+    core.natives = *pf::wire_tools(pf::WireToolProfile::Core);
+    return {{"anthropic", anthropic}, {"openai-128", openai}, {"local-8k", small}, {"core", core}};
 }
 
 struct Built {

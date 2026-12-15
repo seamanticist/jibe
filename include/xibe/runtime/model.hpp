@@ -985,7 +985,7 @@ struct Model {
     std::optional<paste_cfg::Config> published_paste;
     // Same, for MCP tool loading (PublishToolLoading, #98).
     std::optional<std::string> published_tool_loading;
-    std::optional<std::string> published_tool_profile;
+    std::optional<prefill::ToolSelection> published_tui_tools;
     // The skill catalog cap as LAST PUBLISHED (PublishSkillsCap, Settings →
     // Skills). Starts as nullopt, which is also "never set", so an unset
     // setting publishes nothing on the first fold — there is no earlier value

@@ -3485,14 +3485,25 @@ store::Settings load_settings_from_disk() {
         s.questions          = j.value("questions", true);
         if (j.contains("tool_loading") && j["tool_loading"].is_string())
             s.tool_loading = j["tool_loading"].get<std::string>();
-        if (j.contains("tool_profile") && j["tool_profile"].is_string())
-            s.tool_profile = j["tool_profile"].get<std::string>();
         // Skill catalog cap: only an unsigned integer counts. A string, a
         // negative or a float leaves it UNSET, so the shipped default applies
         // instead of a silent 0 (= unlimited).
         if (j.contains("max_skills") && j["max_skills"].is_number_unsigned())
             s.max_skills = j["max_skills"].get<std::size_t>();
         if (j.contains("prefill")) s.prefill = prefill_from_json(j["prefill"]);
+        // "tool_profile" was the lean/full/auto setting the tool states
+        // replaced. Lean is the core tools loaded and the rest on demand, so a
+        // lean user keeps it; auto and full keep their states. Read only here
+        // and never written, so the next save drops it.
+        if (j.contains("tool_profile") && j["tool_profile"].is_string()
+            && j["tool_profile"].get<std::string>() == "lean") {
+            auto& t = s.prefill.tools;
+            for (std::size_t i = 0; i < t.state.size(); ++i)
+                if (t.state[i] == prefill::ToolState::Loaded
+                    && prefill::kToolTable[i].group != prefill::ToolGroup::Core)
+                    t.state[i] = prefill::ToolState::OnDemand;
+            if (t.other == prefill::ToolState::Loaded) t.other = prefill::ToolState::OnDemand;
+        }
 
         // Sandbox policy. Every field falls back to the CURRENT value rather
         // than a literal, so the defaults live in one place (the struct) and a
@@ -4028,8 +4039,6 @@ json settings_document(const store::Settings& s) {
     // MCP tool loading: absent means auto.
     if (!s.tool_loading.empty() && s.tool_loading != "auto")
         j["tool_loading"] = s.tool_loading;
-    if (!s.tool_profile.empty() && s.tool_profile != "auto")
-        j["tool_profile"] = s.tool_profile;
     // Skill catalog cap: absent until the user sets one (0 = unlimited, which
     // IS set, so it is written).
     if (s.max_skills) j["max_skills"] = *s.max_skills;
