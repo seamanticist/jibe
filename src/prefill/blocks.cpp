@@ -406,7 +406,7 @@ constexpr std::string note(Section s, const Reach& on) {
 }
 static_assert(note(Section::BigCodebases, assumed_reach(apply_profile({}, Profile::Build)))
               == "`task` off: shorter");
-static_assert(note(Section::BigCodebases, assumed_reach(apply_profile({}, Profile::Xibe))).empty());
+static_assert(note(Section::BigCodebases, assumed_reach(apply_profile({}, Profile::Full))).empty());
 static_assert(note(Section::ToolRules, Reach{apply_profile({}, Profile::Local).tools, false, true})
               == "`tool_search` off: shorter");
 static_assert(!sends_dynamic(Section::Skills, assumed_reach(apply_profile({}, Profile::Build))));

@@ -3261,7 +3261,7 @@ namespace {
 [[nodiscard]] json prefill_to_json(const prefill::Config& c) {
     namespace pf = prefill;
     const auto p = pf::detect_profile(c);
-    if (p == pf::Profile::Xibe) return nullptr;
+    if (p == pf::Profile::Full) return nullptr;
     if (p != pf::Profile::Custom) return json{{"profile", std::string{pf::to_string(p)}}};
     json off_s = json::array(), off_t = json::array();
     for (pf::Section s : pf::kSections)
@@ -4016,7 +4016,7 @@ json settings_document(const store::Settings& s) {
     // Skill catalog cap: absent until the user sets one (0 = unlimited, which
     // IS set, so it is written).
     if (s.max_skills) j["max_skills"] = *s.max_skills;
-    // Prefill: absent while it is the xibe preset (the default).
+    // Prefill: absent while it is the full preset (the default).
     if (auto pj = prefill_to_json(s.prefill); !pj.is_null()) j["prefill"] = std::move(pj);
 
     // Sandbox policy, written only once the user has edited it. Until then

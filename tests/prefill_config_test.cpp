@@ -14,7 +14,7 @@ namespace pf = xibe::prefill;
 namespace tools = xibe::tools;
 
 // A native tool missing from kToolTable falls into Other, which only `local`
-// and `xibe` carry. That is safe, but it means the table is stale.
+// and `full` carry. That is safe, but it means the table is stale.
 TEST_CASE("every native tool has a prefill group") {
     std::string missing;
     for (const auto& t : tools::native_registry())

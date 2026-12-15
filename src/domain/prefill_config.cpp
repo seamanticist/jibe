@@ -53,7 +53,7 @@ static_assert(presets_distinct());
 // MCP. `none` and `local` are not rungs.
 constexpr bool ladder_is_cumulative() {
     constexpr std::array rungs{Profile::Chat, Profile::Draft, Profile::Refine,
-                               Profile::Build, Profile::Xibe};
+                               Profile::Build, Profile::Full};
     for (std::size_t i = 0; i + 1 < rungs.size(); ++i) {
         const Config lo = *detail::preset(rungs[i]);
         const Config hi = *detail::preset(rungs[i + 1]);
@@ -77,7 +77,7 @@ constexpr bool presets_are_plain() {
 }
 static_assert(presets_are_plain());
 
-static_assert(detect_profile(default_config()) == Profile::Xibe);
+static_assert(detect_profile(default_config()) == Profile::Full);
 
 // proof: exhaustive over the enumerators - names round-trip, which also makes
 // them injective; "custom" is not a preset name.
@@ -92,7 +92,9 @@ constexpr bool names_round_trip() {
 }
 static_assert(names_round_trip());
 static_assert(!parse_profile("custom").has_value());
-static_assert(!parse_profile("").has_value() && !parse_profile("Xibe").has_value());
+static_assert(!parse_profile("").has_value() && !parse_profile("Full").has_value());
+// evidence: witnesses - names saved before the renames still read as full.
+static_assert(parse_profile("xibe") == Profile::Full && parse_profile("agentty") == Profile::Full);
 
 // proof: exhaustive - no section tag is a tag that chat templates emit
 // (Qwen3, Hermes, Qwen3-Coder), which a model could read as template structure.
@@ -187,7 +189,7 @@ constexpr bool edits_report_custom() {
     c.tools.set_tool("web_search", false);
     if (detect_profile(c) != Profile::Custom) return false;
     c.tools.set_tool("web_search", true);
-    if (detect_profile(c) != Profile::Xibe) return false;
+    if (detect_profile(c) != Profile::Full) return false;
 
     c = apply_profile(c, Profile::Draft);
     c.mcp = true;

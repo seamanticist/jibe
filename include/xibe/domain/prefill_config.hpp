@@ -26,7 +26,7 @@ namespace xibe::prefill {
 
 // Ordered by approximate prefill size, so the pane lists them in cost order.
 // Custom is reported, never chosen; it must stay last (see kProfiles).
-enum class Profile : std::uint8_t { None, Chat, Draft, Refine, Build, Local, Xibe, Custom };
+enum class Profile : std::uint8_t { None, Chat, Draft, Refine, Build, Local, Full, Custom };
 
 // Custom reads ~/.xibe/IDENTITY.md (verified and approved elsewhere).
 enum class Identity : std::uint8_t { Xibe, Compact, None, Custom };
@@ -51,7 +51,7 @@ enum class ToolGroup : std::uint8_t {
 // enumerator, so adding one before the end without listing it fails to build.
 inline constexpr std::array kProfiles{
     Profile::None, Profile::Chat, Profile::Draft, Profile::Refine,
-    Profile::Build, Profile::Local, Profile::Xibe, Profile::Custom,
+    Profile::Build, Profile::Local, Profile::Full, Profile::Custom,
 };
 inline constexpr std::array kIdentities{
     Identity::Xibe, Identity::Compact, Identity::None, Identity::Custom,
@@ -294,7 +294,7 @@ inline constexpr SectionSet kRefineSections =
                                 Section::ContextEconomy};
 inline constexpr SectionSet kBuildSections =
     kRefineSections | SectionSet{Section::BigCodebases, Section::InHouseLanguages};
-inline constexpr SectionSet kXibeSections =
+inline constexpr SectionSet kFullSections =
     kBuildSections | SectionSet{Section::MemoryTools, Section::LearnedMemory,
                                 Section::Skills, Section::SmartMode};
 inline constexpr SectionSet kLocalSections{
@@ -325,7 +325,7 @@ inline constexpr ToolGroupSet kAllTools =
         case Profile::Refine:  return make(Identity::Xibe, kRefineSections, kRefineTools, true);
         case Profile::Build:   return make(Identity::Xibe, kBuildSections, kBuildTools, true);
         case Profile::Local:   return make(Identity::Compact, kLocalSections, kAllTools, true);
-        case Profile::Xibe: return make(Identity::Xibe, kXibeSections, kAllTools, true);
+        case Profile::Full:    return make(Identity::Xibe, kFullSections, kAllTools, true);
         case Profile::Custom:  return std::nullopt;
     }
     std::terminate();
@@ -375,7 +375,7 @@ inline constexpr Reach kReachEverything{ToolSelection{detail::kAllTools}, true, 
 
 // What a settings file without a "prefill" key means.
 [[nodiscard]] constexpr Config default_config() {
-    return apply_profile(Config{}, Profile::Xibe);
+    return apply_profile(Config{}, Profile::Full);
 }
 
 [[nodiscard]] constexpr std::string_view to_string(Profile p) noexcept {
@@ -386,7 +386,7 @@ inline constexpr Reach kReachEverything{ToolSelection{detail::kAllTools}, true, 
         case Profile::Refine:  return "refine";
         case Profile::Build:   return "build";
         case Profile::Local:   return "local";
-        case Profile::Xibe: return "xibe";
+        case Profile::Full:    return "full";
         case Profile::Custom:  return "custom";
     }
     std::terminate();
@@ -395,7 +395,8 @@ inline constexpr Reach kReachEverything{ToolSelection{detail::kAllTools}, true, 
 // Parses a preset name (settings, XIBE_PREFILL_PROFILE). "custom" is not a
 // preset, so it does not parse; neither does anything unknown.
 [[nodiscard]] constexpr std::optional<Profile> parse_profile(std::string_view s) noexcept {
-    if (s == "agentty") return Profile::Xibe;   // saved before the rename
+    // Names saved before a rename: the brand stays out of the profile's name.
+    if (s == "xibe" || s == "agentty") return Profile::Full;
     for (Profile p : kProfiles)
         if (p != Profile::Custom && to_string(p) == s) return p;
     return std::nullopt;

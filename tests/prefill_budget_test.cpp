@@ -45,7 +45,7 @@ TEST_CASE("prefill budget: text bytes equal compose() for every preset") {
     }
     // Both memory tiers on and off, sandbox without environment: the two
     // corrections hold off the presets too.
-    pf::Config odd = pf::apply_profile({}, pf::Profile::Xibe);
+    pf::Config odd = pf::apply_profile({}, pf::Profile::Full);
     odd.sections.set(pf::Section::Environment, false);
     odd.sections.set(pf::Section::ClaudeMd, false);
     const auto t = pf::tally(b, odd);
@@ -129,11 +129,11 @@ TEST_CASE("prefill budget: tools follow the selection") {
     std::size_t all = 0;
     for (const auto& t : cat) all += t.tokens;
 
-    const auto xibe = pf::apply_profile({}, pf::Profile::Xibe);
-    check(pf::tally(b, xibe).tool_tokens == all, "xibe prices every advertised native");
+    const auto full = pf::apply_profile({}, pf::Profile::Full);
+    check(pf::tally(b, full).tool_tokens == all, "full prices every advertised native");
     check(pf::tally(b, pf::apply_profile({}, pf::Profile::Chat)).tool_tokens == 0, "chat has no tools");
 
-    auto less = xibe;
+    auto less = full;
     less.tools.set_tool("edit", false);
     const auto edit = b.tool_tokens[pf::tool_index("edit")];
     check(edit > 0, "edit has a cost");
@@ -142,7 +142,7 @@ TEST_CASE("prefill budget: tools follow the selection") {
     // The ladder costs more at every rung.
     std::size_t prev = 0;
     for (pf::Profile p : {pf::Profile::Chat, pf::Profile::Draft, pf::Profile::Refine,
-                          pf::Profile::Build, pf::Profile::Xibe}) {
+                          pf::Profile::Build, pf::Profile::Full}) {
         const auto n = pf::tally(b, pf::apply_profile({}, p)).total_tokens();
         check(n >= prev, std::string{pf::to_string(p)} + " costs at least the rung below");
         prev = n;

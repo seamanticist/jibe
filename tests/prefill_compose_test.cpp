@@ -43,9 +43,9 @@ bool has(const std::string& s, std::string_view needle) {
 
 } // namespace
 
-TEST_CASE("default_system_prompt is compose() over the xibe and lean sets") {
-    check(pf::default_system_prompt(io(), false, kAll) == pf::compose(of(pf::Profile::Xibe), world()),
-          "full prompt == xibe preset");
+TEST_CASE("default_system_prompt is compose() over the full and lean sets") {
+    check(pf::default_system_prompt(io(), false, kAll) == pf::compose(of(pf::Profile::Full), world()),
+          "full prompt == full preset");
     check(pf::default_system_prompt(io(), true, kAll)
               == pf::compose({pf::Identity::Xibe, pf::kLeanSections, {}, false, kAll}, world()),
           "lean prompt == kLeanSections");
@@ -61,7 +61,7 @@ TEST_CASE("each tagged section follows its flag") {
                 S::MemoryTools}) {
         const std::string open = "<" + std::string{pf::tag_name(s)} + ">\n";
         pf::Composition with{pf::Identity::None, pf::SectionSet{s}, {}, false, kAll};
-        pf::Composition without = of(pf::Profile::Xibe);
+        pf::Composition without = of(pf::Profile::Full);
         without.sections = without.sections | of(pf::Profile::Local).sections;
         without.sections.set(s, false);
         check(has(pf::compose(with, world()), open), std::string{pf::tag_name(s)} + " on");
@@ -148,7 +148,7 @@ TEST_CASE("identity variants") {
 TEST_CASE("prompt size follows the ladder") {
     std::size_t prev = 0;
     for (pf::Profile p : {pf::Profile::None, pf::Profile::Chat, pf::Profile::Draft,
-                          pf::Profile::Refine, pf::Profile::Build, pf::Profile::Xibe}) {
+                          pf::Profile::Refine, pf::Profile::Build, pf::Profile::Full}) {
         const auto n = pf::compose(of(p), world()).size();
         check(n >= prev, std::string{pf::to_string(p)} + " >= previous rung");
         prev = n;
@@ -236,7 +236,7 @@ TEST_CASE("smart-mode block and when it is sent") {
 // (the learned-memory intro) is covered too, not only the fixed blocks.
 TEST_CASE("compose names no tool outside Composition::reach") {
     const auto in = world();
-    auto all = of(pf::Profile::Xibe);
+    auto all = of(pf::Profile::Full);
     all.sections = all.sections | of(pf::Profile::Local).sections;
     for (const auto& e : pf::kToolTable) {
         auto c = all;
@@ -263,7 +263,7 @@ TEST_CASE("compose names no tool outside Composition::reach") {
 
 TEST_CASE("compose: a fallback replaces a clause, a missing need drops the block") {
     const auto in = world();
-    auto c = of(pf::Profile::Xibe);
+    auto c = of(pf::Profile::Full);
     const auto full = pf::compose(c, in);
     check(has(full, "fan out parallel `task` explorers"), "task on: the explorer clause");
 
@@ -277,7 +277,7 @@ TEST_CASE("compose: a fallback replaces a clause, a missing need drops the block
     c.reach.natives.set_tool("edit", false);
     check(!has(pf::compose(c, in), "`edit`"), "edit off: no block names it");
 
-    auto bare = of(pf::Profile::Xibe);
+    auto bare = of(pf::Profile::Full);
     bare.reach.natives.set_tool("grep", false);
     check(!has(pf::compose(bare, in), "<search-strategy>"),
           "a block that needs a core tool is not sent without it");

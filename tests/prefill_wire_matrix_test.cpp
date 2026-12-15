@@ -226,7 +226,7 @@ TEST_CASE("wire matrix: any one tool off keeps the prompt and the wire in step")
 // miss; any other load must leave the prompt byte-identical.
 TEST_CASE("wire matrix: a mid-thread load changes the prompt only with tool_search") {
     const auto in = pf::gather(io(), pf::kAllSections);
-    for (pf::Profile p : {pf::Profile::Xibe, pf::Profile::Local}) {
+    for (pf::Profile p : {pf::Profile::Full, pf::Profile::Local}) {
         const auto cfg = pf::apply_profile({}, p);
         for (const auto& shape : shapes()) {
             const auto before = build(cfg, shape, tp::Loading::Auto, in);

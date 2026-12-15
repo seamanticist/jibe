@@ -39,7 +39,7 @@ inline constexpr std::size_t kMaxPinned = 32;
 // shared with retrieval's "is this fact already in the prompt?"
 [[nodiscard]] std::vector<std::string> learned_ids_in_prompt(SectionSet shown);
 
-// The system prompt for the xibe preset (lean = false) or kLeanSections
+// The system prompt for the full preset (lean = false) or kLeanSections
 // with the xibe identity (lean = true, for subagents, which never call the
 // memory tools and do not drive skills). Gathers, then composes. `reach` is
 // what the request's plan lets the model reach (Composition::reach);

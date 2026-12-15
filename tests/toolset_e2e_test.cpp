@@ -953,7 +953,7 @@ int main() {
     // lowered via env, a strong query must produce a fenced context block
     // that names the source and carries the passage; an off-topic query
     // must produce nothing (no unprompted token spend).
-    // The prompt the hits go with: the xibe preset's sections.
+    // The prompt the hits go with: the full preset's sections.
     const auto kShown = prefill::default_config().sections;
     {
         ::setenv("XIBE_RAG_PROACTIVE_MIN", "0.0", 1);
@@ -1121,7 +1121,7 @@ int main() {
     }
 
     // ── proactive retrieval × memory: a fact is left out only when the
-    // prompt shows it. The xibe preset renders <learned-memory>, so the
+    // prompt shows it. The full preset renders <learned-memory>, so the
     // fact is dropped there; the local preset does not, so it is injected.
     // Order matters: an injection marks the fact seen for the session, so the
     // dropped case runs first and a wrong injection there fails both checks.

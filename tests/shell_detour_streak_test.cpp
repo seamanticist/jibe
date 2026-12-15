@@ -77,8 +77,8 @@ TEST_CASE("shell detour reminder agrees with the prompt's batching rule") {
     const auto local = third(pf::Profile::Local);     // <tool-rules>: one at a time
     check(local.find("one call at a time") != std::string::npos, "local: one at a time");
     check(local.find("parallel") == std::string::npos, "local: no batching advice");
-    const auto full = third(pf::Profile::Xibe);    // <tool-batching>
-    check(full.find("run in parallel") != std::string::npos, "xibe: batching advice");
+    const auto full = third(pf::Profile::Full);    // <tool-batching>
+    check(full.find("run in parallel") != std::string::npos, "full: batching advice");
     check(full.find("card") == std::string::npos, "no UI word in a model-facing line");
     const auto chat = third(pf::Profile::Chat);       // neither section
     check(chat.find("parallel") == std::string::npos

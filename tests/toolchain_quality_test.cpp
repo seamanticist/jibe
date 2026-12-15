@@ -89,7 +89,7 @@ TEST_CASE("toolchain cost: each preset stays under its token ceiling") {
     constexpr Ceiling kCeilings[] = {
         {pf::Profile::Chat, 660, 0},         {pf::Profile::Draft, 1650, 5300},
         {pf::Profile::Refine, 3300, 9500},   {pf::Profile::Build, 3800, 13000},
-        {pf::Profile::Local, 1300, 17500},   {pf::Profile::Xibe, 5200, 17500},
+        {pf::Profile::Local, 1300, 17500},   {pf::Profile::Full, 5200, 17500},
     };
     const auto b = pf::measure(bare(), natives());
     std::printf("toolchain cost (tokens):\n");

@@ -215,7 +215,7 @@ form::Form prefill_form(const pf::Config& cfg, const pn::Prefill* pane, int wind
     }
     if (!pin.invalid.empty())
         f.error("XIBE_PREFILL_PROFILE=" + pin.invalid
-                + " names no profile (none, chat, draft, refine, build, local, xibe); ignored");
+                + " names no profile (none, chat, draft, refine, build, local, full); ignored");
 
     const std::string lock = pin.pinned
         ? "pinned by XIBE_PREFILL_PROFILE=" + std::string{pf::to_string(*pin.pinned)}

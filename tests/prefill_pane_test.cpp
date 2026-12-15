@@ -81,12 +81,12 @@ TEST_CASE("prefill pane: the General list has a door that opens it") {
         if (i.action == se::Action::OpenPrefill) door = &i;
     REQUIRE(door != nullptr);
     CHECK(door->primary == "Prefill");
-    CHECK(door->secondary.starts_with("xibe"));
+    CHECK(door->secondary.starts_with("full"));
     CHECK(se::opens_pane(door->action));
 
     m = send(std::move(m), Msg{OpenPrefill{}});
     const auto& f = pane_of(m).form;
-    CHECK(choice_id(m, "prefill.profile") == "xibe");
+    CHECK(choice_id(m, "prefill.profile") == "full");
     for (pf::Section s : pf::kSections) {
         const bool row = f.find("prefill.section." + std::string{pf::tag_name(s)}) != nullptr;
         CHECK(row == !is_format(s));
@@ -144,10 +144,10 @@ TEST_CASE("prefill pane: editing a row reports custom and saves") {
     CHECK(pf::detect_profile(m2.d.persisted.prefill) == pf::Profile::Custom);
     CHECK(choice_id(m2, "prefill.profile") == "custom");
     CHECK(fx::count<xibe::SaveSettings>(cmd) == 1);
-    // Turning it back on is the xibe preset again.
+    // Turning it back on is the full preset again.
     auto m3 = send(std::move(m2), key(form::keys::Intent::Activate));
-    CHECK(pf::detect_profile(m3.d.persisted.prefill) == pf::Profile::Xibe);
-    CHECK(choice_id(m3, "prefill.profile") == "xibe");
+    CHECK(pf::detect_profile(m3.d.persisted.prefill) == pf::Profile::Full);
+    CHECK(choice_id(m3, "prefill.profile") == "full");
 }
 
 // One choice writes both formatting bits, so at most one text is ever sent.
@@ -165,7 +165,7 @@ TEST_CASE("prefill pane: output-formatting is full, compact or off") {
     CHECK(!m.d.persisted.prefill.sections.has(S::OutputRules));
     m = send(std::move(m), key(form::keys::Intent::AdjustUp));
     CHECK(choice_id(m, "prefill.formatting") == "full");
-    CHECK(pf::detect_profile(m.d.persisted.prefill) == pf::Profile::Xibe);
+    CHECK(pf::detect_profile(m.d.persisted.prefill) == pf::Profile::Full);
 }
 
 TEST_CASE("prefill pane: layout - spacer after Profile, compact rows grouped") {
@@ -294,9 +294,9 @@ TEST_CASE("prefill pane: Wire tools opens per-tool rows, Esc comes back") {
     CHECK(!m2.d.persisted.prefill.tools.enabled("git_rebase"));
     CHECK(pf::detect_profile(m2.d.persisted.prefill) == pf::Profile::Custom);
     CHECK(fx::count<xibe::SaveSettings>(c) == 1);
-    // Switching it back on restores the preset: xibe again.
+    // Switching it back on restores the preset: full again.
     auto m3 = send(std::move(m2), key(form::keys::Intent::Activate));
-    CHECK(pf::detect_profile(m3.d.persisted.prefill) == pf::Profile::Xibe);
+    CHECK(pf::detect_profile(m3.d.persisted.prefill) == pf::Profile::Full);
 
     // Esc returns to the main rows, on the Wire tools row; a second Esc closes.
     m3 = send(std::move(m3), key(form::keys::Intent::Close));
