@@ -8,7 +8,7 @@ excerpt: "0.2.0 teaches agentty to speak the Agent Client Protocol, so the same 
 
 # agentty 0.2.0 — run your terminal agent inside Zed
 
-> agentty is now **xibe**: same program, new name. This post is from the agentty days; the install commands below are current.
+> Written before the rename to **xibe** (same program, new name); the install commands below are current.
 
 agentty has always been one thing: a fast, single-binary Claude agent that lives
 in your terminal. **0.2.0** keeps that, and adds a second front door — the

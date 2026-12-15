@@ -12,6 +12,12 @@
 //                                             that predates the rename can
 //                                             update itself to this one
 //   ~/.config/agentty     util/user_root.cpp  the older split-root layout
+//   sealed credentials    io/cred_crypt.cpp   files sealed under the old key
+//                                             context still open; the next
+//                                             save re-seals them as xibe
+//   keystore items        rag/embed_secret,   agentty:<kind>:<id> read when
+//                         tool/web_search_    the xibe: item is absent
+//                         secret
 
 #include <filesystem>
 #include <string_view>
@@ -21,6 +27,16 @@ namespace xibe::util::legacy {
 inline constexpr std::string_view kName      = "agentty";
 inline constexpr std::string_view kDirName   = ".agentty";
 inline constexpr std::string_view kEnvPrefix = "AGENTTY_";
+
+// The context bound into the credential-sealing key derivation, and the seed
+// used when a machine has no id or hostname. Changing either makes every file
+// sealed under the old value unopenable, so a build that predates the rename
+// sealed with these and unseal must keep trying them.
+inline constexpr std::string_view kCredentialsInfo = "agentty-credentials-v1";
+inline constexpr std::string_view kFallbackSeed    = "agentty-fallback-seed";
+
+// OS keystore item names were "agentty:<kind>:<id>" (now "xibe:...").
+inline constexpr std::string_view kKeystorePrefix  = "agentty:";
 
 // A project-local file: ./.xibe/<leaf>, or ./.agentty/<leaf> when only the
 // old one exists (a repo that has not been moved over yet). Read paths use

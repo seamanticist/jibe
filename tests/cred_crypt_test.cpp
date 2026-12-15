@@ -104,6 +104,36 @@ static int case_v2_read_correct_pass(const char* path) {
     return g_fail;
 }
 
+// A file sealed by agentty (xibe's name before the rename: its key
+// derivation was bound to "agentty-credentials-v1"). Every upgrading user has
+// one; 0.9.79 couldn't open it and signed them all out.
+static int case_agentty_sealed() {
+    std::printf("[sealed by agentty, before the rename]\n");
+    auto old = cc::testing::seal_as_agentty(kSecret);
+    CHECK(old.has_value(), "agentty-style seal succeeds");
+    CHECK(cc::looks_sealed(*old), "looks_sealed() true");
+    auto pt = cc::unseal(*old);
+    CHECK(pt.has_value() && *pt == kSecret, "unseal opens an agentty-sealed file");
+    std::string bad = *old;
+    auto ctpos = bad.find("\"ct\":\"");
+    if (ctpos != std::string::npos) { bad[ctpos + 6] = (bad[ctpos + 6] == 'A' ? 'B' : 'A'); }
+    CHECK(!cc::unseal(bad).has_value(), "tampered agentty file still rejected");
+    // What we write now is xibe's: re-sealing the opened file moves it over.
+    auto fresh = cc::seal(*pt);
+    CHECK(fresh.has_value() && cc::unseal(*fresh) == kSecret, "re-sealed as xibe opens");
+    return g_fail;
+}
+
+static int case_agentty_sealed_passphrase() {
+    std::printf("[sealed by agentty with a passphrase]\n");
+    CHECK(cc::passphrase_active(), "passphrase_active() is true");
+    auto old = cc::testing::seal_as_agentty(kSecret);
+    CHECK(old.has_value() && old->find("\"v\":2") != std::string::npos, "agentty v2 envelope");
+    auto pt = cc::unseal(*old);
+    CHECK(pt.has_value() && *pt == kSecret, "unseal opens it with the passphrase");
+    return g_fail;
+}
+
 #if HAVE_FORK
 // Run `fn` in a child that first applies the given env, return its fail count.
 static int run_child(void (*setup)(), int (*fn)()) {
@@ -155,6 +185,8 @@ int main() {
     // Forced-scrypt seal + read-back in a fresh child, then reopen it.
     fails += run_child(setup_scrypt,    case_v2_passphrase);   // overwrites kEnvFile (scrypt)
     fails += run_child_arg(setup_pass,  case_v2_read_correct_pass, kEnvFile);
+    fails += run_child(setup_none,      case_agentty_sealed);
+    fails += run_child(setup_pass,      case_agentty_sealed_passphrase);
 
     unlink(kEnvFile);
     if (fails == 0) { std::printf("\nALL CRED-CRYPT CASES PASSED\n"); return 0; }
@@ -163,6 +195,7 @@ int main() {
 #else
     // No fork: exercise only the machine-only path in-process.
     int f = case_v1_machine_only();
+    f += case_agentty_sealed();
     if (f == 0) { std::printf("\nMACHINE-ONLY CASE PASSED (fork unavailable)\n"); return 0; }
     return 1;
 #endif

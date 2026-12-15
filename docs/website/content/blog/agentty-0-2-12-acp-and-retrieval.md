@@ -8,7 +8,7 @@ excerpt: "0.2.12 closes the remaining ACP gaps with Zed's native agent (slash co
 
 # agentty 0.2.12
 
-> agentty is now **xibe**: same program, new name. This post is from the agentty days; the install commands below are current.
+> Written before the rename to **xibe** (same program, new name); the install commands below are current.
 
 A dense release: **ACP shell parity** with Zed's own agent, a **retrieval
 quality upgrade** with a funnel you can actually see, and a **composer

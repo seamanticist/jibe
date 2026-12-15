@@ -8,7 +8,7 @@ excerpt: "The 0.2.x line took search_docs from a good local RAG to a frontier-gr
 
 # agentty 0.2.9 — a frontier local retrieval engine, in one static binary
 
-> agentty is now **xibe**: same program, new name. This post is from the agentty days; the install commands below are current.
+> Written before the rename to **xibe** (same program, new name); the install commands below are current.
 
 agentty has always shipped `search_docs`: local RAG over your docs, installed
 skills, and learned memory. The 0.2.x line turned that from *good* into

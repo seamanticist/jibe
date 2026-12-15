@@ -6,6 +6,7 @@
 #include "xibe/auth/cred_crypt.hpp"
 #include "xibe/auth/keystore.hpp"
 #include "xibe/io/shared_file.hpp"
+#include "xibe/util/legacy_names.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -49,6 +50,12 @@ void forget(std::string_view service) {
 
 [[nodiscard]] std::string keystore_key(std::string_view service) {
     return "xibe:web_search:" + std::string{service};
+}
+
+// The same item as filed by agentty, before the rename. Read when the xibe
+// one is absent; removed whenever this service's key is replaced or dropped.
+[[nodiscard]] std::string legacy_keystore_key(std::string_view service) {
+    return std::string{util::legacy::kKeystorePrefix} + "web_search:" + std::string{service};
 }
 
 // The sealed file, opened. nullopt when a file IS there but cannot be read
@@ -102,6 +109,9 @@ persistence::Update update_key(Io io, const lock_levels::below_file_lane& cap,
     if (auth::keystore::available()) {
         std::string out;
         if (auth::keystore::retrieve(keystore_key(service), out)
+                == auth::keystore::Status::Ok && !out.empty())
+            return out;
+        if (auth::keystore::retrieve(legacy_keystore_key(service), out)
                 == auth::keystore::Status::Ok && !out.empty())
             return out;
     }
@@ -175,6 +185,7 @@ bool store(Io io, const lock_levels::below_file_lane& cap, std::string_view serv
                == auth::keystore::Status::Ok) {
         // One home for the secret: drop any stale sealed copy.
         (void)update_key(io, cap, std::string{service}, {});
+        (void)auth::keystore::remove(legacy_keystore_key(service));
         return true;
     }
     if (update_key(io, cap, std::string{service}, std::string{key})
@@ -182,8 +193,10 @@ bool store(Io io, const lock_levels::below_file_lane& cap, std::string_view serv
         return false;
     // The keystore is enabled but refused the write: an OLDER copy there would
     // still win over the file (load() asks the keystore first), so drop it.
-    if (auth::keystore::available())
+    if (auth::keystore::available()) {
         (void)auth::keystore::remove(keystore_key(service));
+        (void)auth::keystore::remove(legacy_keystore_key(service));
+    }
     return true;
 }
 
@@ -191,8 +204,10 @@ bool erase(Io io, const lock_levels::below_file_lane& cap, std::string_view serv
     if (service.empty()) return false;
     forget(service);
     bool any = false;
-    if (auth::keystore::available())
+    if (auth::keystore::available()) {
         any = auth::keystore::remove(keystore_key(service)) == auth::keystore::Status::Ok;
+        (void)auth::keystore::remove(legacy_keystore_key(service));
+    }
     if (update_key(io, cap, std::string{service}, {}) == persistence::Update::Written) any = true;
     return any;
 }

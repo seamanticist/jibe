@@ -8,7 +8,7 @@ excerpt: "The 0.2.10/0.2.11 line makes agentty economical by default — auto-co
 
 # agentty 0.2.11 — a cost-aware agent
 
-> agentty is now **xibe**: same program, new name. This post is from the agentty days; the install commands below are current.
+> Written before the rename to **xibe** (same program, new name); the install commands below are current.
 
 Two releases packed into one push: **v0.2.10** shipped a from-scratch-green
 Windows build and per-user MSI install; **v0.2.11** is a session's worth of

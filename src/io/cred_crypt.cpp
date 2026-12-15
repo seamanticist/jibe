@@ -19,6 +19,7 @@
 #include <openssl/rand.h>
 
 #include "xibe/util/base64.hpp"
+#include "xibe/util/legacy_names.hpp"
 
 #if MAYA_OS_WINDOWS
 #  include <windows.h>
@@ -38,6 +39,21 @@ using json = nlohmann::json;
 // be treated as unrecoverable → the user re-runs `xibe login`).
 constexpr std::string_view kInfo = "xibe-credentials-v1";
 
+// What a key derivation is bound to: the context string (HKDF info, also
+// folded into the seed) and the seed used when the machine has neither an id
+// nor a hostname. seal always uses the current one; unseal tries every entry,
+// so a file sealed before the rename (when xibe was agentty, and both strings
+// said so) still opens. The next save re-seals it under the current context.
+struct Context {
+    std::string_view info;
+    std::string_view fallback_seed;
+};
+constexpr Context kCurrent{kInfo, "xibe-fallback-seed"};
+constexpr Context kContexts[] = {
+    kCurrent,
+    {util::legacy::kCredentialsInfo, util::legacy::kFallbackSeed},
+};
+
 // libcrypto's first use would otherwise read and parse openssl.cnf (~0.4 ms
 // on every launch). Nothing here needs it.
 void init_crypto() {
@@ -49,7 +65,7 @@ void init_crypto() {
 // is NOT a secret store — it's key material that stays constant for the
 // same (machine, user) so a file sealed today decrypts tomorrow, but a
 // copy of the file taken to ANOTHER machine (or another user) won't.
-std::string machine_seed() {
+std::string machine_seed(const Context& cx) {
     std::string seed;
 
 #if MAYA_OS_WINDOWS
@@ -89,9 +105,9 @@ std::string machine_seed() {
     seed += std::to_string(static_cast<unsigned long>(::getuid()));
 #endif
 
-    if (seed.empty()) seed = "xibe-fallback-seed";
+    if (seed.empty()) seed = cx.fallback_seed;
     seed += '\x1f';
-    seed.append(kInfo);
+    seed.append(cx.info);
     return seed;
 }
 
@@ -100,6 +116,7 @@ std::string machine_seed() {
 // EVP_KDF is what's guaranteed present in the linked OpenSSL.
 bool derive_key(const std::string& seed,
                 const unsigned char* salt, size_t salt_len,
+                std::string_view info,
                 std::array<unsigned char, 32>& out_key) {
     init_crypto();
     EVP_KDF* kdf = EVP_KDF_fetch(nullptr, "HKDF", nullptr);
@@ -117,7 +134,7 @@ bool derive_key(const std::string& seed,
     params[i++] = OSSL_PARAM_construct_octet_string(
         "salt", const_cast<unsigned char*>(salt), salt_len);
     params[i++] = OSSL_PARAM_construct_octet_string(
-        "info", const_cast<char*>(kInfo.data()), kInfo.size());
+        "info", const_cast<char*>(info.data()), info.size());
     params[i]   = OSSL_PARAM_construct_end();
 
     bool ok = EVP_KDF_derive(ctx, out_key.data(), out_key.size(), params) == 1;
@@ -297,10 +314,11 @@ bool argon2id_derive_params(const std::string& pass,
 // machine-only v1) so seal can stamp the envelope and unseal can reproduce it.
 bool derive_final_key(const unsigned char* salt, size_t salt_len,
                       bool require_passphrase,
+                      const Context& cx,
                       std::array<unsigned char, 32>& out_key,
                       std::string& chosen_kdf) {
     chosen_kdf.clear();
-    std::string seed = machine_seed();
+    std::string seed = machine_seed(cx);
 
     const auto& pass = resolve_passphrase();
     if (pass && !pass->empty()) {
@@ -328,7 +346,7 @@ bool derive_final_key(const unsigned char* salt, size_t salt_len,
         return false;
     }
 
-    bool ok = derive_key(seed, salt, salt_len, out_key);
+    bool ok = derive_key(seed, salt, salt_len, cx.info, out_key);
     OPENSSL_cleanse(seed.data(), seed.size());
     return ok;
 }
@@ -341,19 +359,57 @@ std::string b64(const unsigned char* p, size_t n) {
     return util::base64_encode(p, n);
 }
 
-} // namespace
+// AES-256-GCM open. nullopt when the tag doesn't verify: a tampered file, a
+// different machine, or a key derived under the wrong context.
+std::optional<std::string> open_with(const std::array<unsigned char, 32>& key,
+                                     const std::string& nonce,
+                                     const std::string& ct,
+                                     const std::string& tag) {
+    EVP_CIPHER_CTX* ctx = EVP_CIPHER_CTX_new();
+    if (!ctx) return std::nullopt;
 
-bool looks_sealed(const std::string& s) noexcept {
-    // Cheap structural probe: a sealed file is a JSON object whose first
-    // non-space bytes open a brace and mention our marker. Avoid a full
-    // parse on the hot path (every load).
-    auto pos = s.find_first_not_of(" \t\r\n");
-    if (pos == std::string::npos || s[pos] != '{') return false;
-    return s.find("\"enc\"") != std::string::npos
-        && s.find("aes-256-gcm") != std::string::npos;
+    std::string pt;
+    bool ok = false;
+    do {
+        if (EVP_DecryptInit_ex(ctx, EVP_aes_256_gcm(), nullptr, nullptr, nullptr) != 1)
+            break;
+        if (EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_SET_IVLEN,
+                static_cast<int>(nonce.size()), nullptr) != 1)
+            break;
+        if (EVP_DecryptInit_ex(ctx, nullptr, nullptr, key.data(),
+                reinterpret_cast<const unsigned char*>(nonce.data())) != 1)
+            break;
+
+        pt.resize(ct.size());
+        int outl = 0;
+        if (EVP_DecryptUpdate(ctx,
+                reinterpret_cast<unsigned char*>(pt.data()), &outl,
+                reinterpret_cast<const unsigned char*>(ct.data()),
+                static_cast<int>(ct.size())) != 1)
+            break;
+        int total = outl;
+        // Set the expected tag BEFORE DecryptFinal — that's where GCM
+        // verifies authenticity. A tampered file / wrong machine key
+        // fails here and returns nullopt (no plaintext leaks).
+        if (EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_SET_TAG,
+                static_cast<int>(tag.size()),
+                const_cast<char*>(tag.data())) != 1)
+            break;
+        int finl = 0;
+        if (EVP_DecryptFinal_ex(ctx,
+                reinterpret_cast<unsigned char*>(pt.data()) + total, &finl) != 1)
+            break;   // authentication failed
+        total += finl;
+        pt.resize(static_cast<size_t>(total));
+        ok = true;
+    } while (false);
+
+    EVP_CIPHER_CTX_free(ctx);
+    if (!ok) return std::nullopt;
+    return pt;
 }
 
-std::optional<std::string> seal(const std::string& plaintext) {
+std::optional<std::string> seal_in(const std::string& plaintext, const Context& cx) {
     init_crypto();
     unsigned char salt[16];
     unsigned char nonce[12];
@@ -363,7 +419,7 @@ std::optional<std::string> seal(const std::string& plaintext) {
     std::array<unsigned char, 32> key{};
     std::string chosen_kdf;
     if (!derive_final_key(salt, sizeof(salt), /*require_passphrase=*/false,
-                          key, chosen_kdf))
+                          cx, key, chosen_kdf))
         return std::nullopt;
     const bool used_pass = !chosen_kdf.empty();
 
@@ -434,6 +490,28 @@ std::optional<std::string> seal(const std::string& plaintext) {
     return env.dump();
 }
 
+} // namespace
+
+bool looks_sealed(const std::string& s) noexcept {
+    // Cheap structural probe: a sealed file is a JSON object whose first
+    // non-space bytes open a brace and mention our marker. Avoid a full
+    // parse on the hot path (every load).
+    auto pos = s.find_first_not_of(" \t\r\n");
+    if (pos == std::string::npos || s[pos] != '{') return false;
+    return s.find("\"enc\"") != std::string::npos
+        && s.find("aes-256-gcm") != std::string::npos;
+}
+
+std::optional<std::string> seal(const std::string& plaintext) {
+    return seal_in(plaintext, kCurrent);
+}
+
+namespace testing {
+std::optional<std::string> seal_as_agentty(const std::string& plaintext) {
+    return seal_in(plaintext, kContexts[1]);
+}
+} // namespace testing
+
 std::optional<std::string> unseal(const std::string& envelope) {
     init_crypto();
     json j;
@@ -465,15 +543,16 @@ std::optional<std::string> unseal(const std::string& envelope) {
     const std::string kdf_name = j.value("kdf", "");
     const bool has_pass_kdf = (kdf_name == "scrypt" || kdf_name == "argon2id");
 
-    std::array<unsigned char, 32> key{};
     const auto* salt_p = reinterpret_cast<const unsigned char*>(salt.data());
 
+    // The passphrase factor doesn't depend on the context: derive it once
+    // (it is the expensive, memory-hard part) and fold it into each seed.
+    std::array<unsigned char, 32> pk{};
     if (has_pass_kdf) {
         const auto& pass = resolve_passphrase();
         if (!pass || pass->empty())
             return std::nullopt;   // sealed with a passphrase; none available
 
-        std::array<unsigned char, 32> pk{};
         bool kok = false;
         if (kdf_name == "argon2id") {
             kok = argon2id_derive_params(*pass, salt_p, salt.size(),
@@ -489,62 +568,26 @@ std::optional<std::string> unseal(const std::string& envelope) {
                                        pk);
         }
         if (!kok) return std::nullopt;   // KDF failed / argon2id unsupported here
-
-        std::string seed = machine_seed();
-        seed.push_back('\x1f');
-        seed.append(reinterpret_cast<const char*>(pk.data()), pk.size());
-        OPENSSL_cleanse(pk.data(), pk.size());
-        bool dk = derive_key(seed, salt_p, salt.size(), key);
-        OPENSSL_cleanse(seed.data(), seed.size());
-        if (!dk) return std::nullopt;
-    } else {
-        // Legacy/machine-only envelope: derive from the machine seed alone.
-        if (!derive_key(machine_seed(), salt_p, salt.size(), key))
-            return std::nullopt;
     }
 
-    EVP_CIPHER_CTX* ctx = EVP_CIPHER_CTX_new();
-    if (!ctx) return std::nullopt;
-
-    std::string pt;
-    bool ok = false;
-    do {
-        if (EVP_DecryptInit_ex(ctx, EVP_aes_256_gcm(), nullptr, nullptr, nullptr) != 1)
-            break;
-        if (EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_SET_IVLEN,
-                static_cast<int>(nonce.size()), nullptr) != 1)
-            break;
-        if (EVP_DecryptInit_ex(ctx, nullptr, nullptr, key.data(),
-                reinterpret_cast<const unsigned char*>(nonce.data())) != 1)
-            break;
-
-        pt.resize(ct.size());
-        int outl = 0;
-        if (EVP_DecryptUpdate(ctx,
-                reinterpret_cast<unsigned char*>(pt.data()), &outl,
-                reinterpret_cast<const unsigned char*>(ct.data()),
-                static_cast<int>(ct.size())) != 1)
-            break;
-        int total = outl;
-        // Set the expected tag BEFORE DecryptFinal — that's where GCM
-        // verifies authenticity. A tampered file / wrong machine key
-        // fails here and returns nullopt (no plaintext leaks).
-        if (EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_SET_TAG,
-                static_cast<int>(tag.size()),
-                const_cast<char*>(tag.data())) != 1)
-            break;
-        int finl = 0;
-        if (EVP_DecryptFinal_ex(ctx,
-                reinterpret_cast<unsigned char*>(pt.data()) + total, &finl) != 1)
-            break;   // authentication failed
-        total += finl;
-        pt.resize(static_cast<size_t>(total));
-        ok = true;
-    } while (false);
-
-    EVP_CIPHER_CTX_free(ctx);
-    OPENSSL_cleanse(key.data(), key.size());
-    if (!ok) return std::nullopt;
+    // Current context first (every file this build sealed), then the names
+    // before the rename. GCM's tag tells a wrong context from the right one,
+    // so a miss costs one HKDF and one failed open, never a wrong plaintext.
+    std::optional<std::string> pt;
+    for (const Context& cx : kContexts) {
+        std::string seed = machine_seed(cx);
+        if (has_pass_kdf) {
+            seed.push_back('\x1f');
+            seed.append(reinterpret_cast<const char*>(pk.data()), pk.size());
+        }
+        std::array<unsigned char, 32> key{};
+        const bool dk = derive_key(seed, salt_p, salt.size(), cx.info, key);
+        OPENSSL_cleanse(seed.data(), seed.size());
+        if (dk) pt = open_with(key, nonce, ct, tag);
+        OPENSSL_cleanse(key.data(), key.size());
+        if (pt) break;
+    }
+    OPENSSL_cleanse(pk.data(), pk.size());
     return pt;
 }
 

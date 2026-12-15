@@ -21,6 +21,7 @@
 #include "xibe/auth/cred_crypt.hpp"
 #include "xibe/auth/keystore.hpp"
 #include "xibe/io/shared_file.hpp"
+#include "xibe/util/legacy_names.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -39,6 +40,12 @@ namespace fs = std::filesystem;
 
 [[nodiscard]] std::string keystore_key(const std::string& endpoint) {
     return "xibe:embed:" + endpoint;
+}
+
+// The same item as filed by agentty, before the rename. Read when the xibe
+// one is absent; removed whenever this endpoint's key is replaced or dropped.
+[[nodiscard]] std::string legacy_keystore_key(const std::string& endpoint) {
+    return std::string{util::legacy::kKeystorePrefix} + "embed:" + endpoint;
 }
 
 [[nodiscard]] nlohmann::json parse_all(const std::optional<std::string>& file) {
@@ -90,6 +97,9 @@ std::string load_key(const std::string& endpoint) {
         std::string out;
         if (auth::keystore::retrieve(keystore_key(endpoint), out) == auth::keystore::Status::Ok)
             return out;
+        if (auth::keystore::retrieve(legacy_keystore_key(endpoint), out)
+                == auth::keystore::Status::Ok)
+            return out;
     }
     const auto all = read_all();
     if (auto it = all.find(endpoint); it != all.end() && it->is_string())
@@ -107,6 +117,7 @@ bool store_key(Io io, const lock_levels::below_file_lane& cap, const std::string
         // Belt and braces: drop any stale sealed copy so there is exactly one
         // home for this secret.
         (void)update_key(io, cap, endpoint, {});
+        (void)auth::keystore::remove(legacy_keystore_key(endpoint));
         return true;
     }
     return update_key(io, cap, endpoint, key);
@@ -115,8 +126,10 @@ bool store_key(Io io, const lock_levels::below_file_lane& cap, const std::string
 bool erase_key(Io io, const lock_levels::below_file_lane& cap, const std::string& endpoint) {
     if (endpoint.empty()) return false;
     bool any = false;
-    if (auth::keystore::available())
+    if (auth::keystore::available()) {
         any = auth::keystore::remove(keystore_key(endpoint)) == auth::keystore::Status::Ok;
+        (void)auth::keystore::remove(legacy_keystore_key(endpoint));
+    }
     const bool had = read_all().contains(endpoint);
     if (had) any = update_key(io, cap, endpoint, {}) || any;
     return any;

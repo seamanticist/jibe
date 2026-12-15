@@ -8,7 +8,7 @@ excerpt: "0.3.0 introduces Smart Mode — a role-based execution router that pin
 
 # agentty 0.3.0
 
-> agentty is now **xibe**: same program, new name. This post is from the agentty days; the install commands below are current.
+> Written before the rename to **xibe** (same program, new name); the install commands below are current.
 
 The headline of this release is **[Smart Mode](/docs/smart-mode)** — a
 self-supervised orchestrator that routes each turn to the right model at the

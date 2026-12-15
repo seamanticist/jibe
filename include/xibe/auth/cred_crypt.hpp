@@ -61,11 +61,19 @@ std::optional<std::string> seal(const std::string& plaintext);
 // input isn't a v1 envelope (e.g. a legacy plaintext credentials.json —
 // the caller then tries to parse it directly and re-encrypts on next
 // save), or if authentication fails (tampered / wrong machine / corrupt).
+// Also opens envelopes sealed by agentty (xibe's name before the rename),
+// whose key derivation was bound to the old name.
 std::optional<std::string> unseal(const std::string& envelope);
 
 // True iff `s` looks like a sealed envelope (starts a JSON object with a
 // "v"/"enc" marker). Cheap structural probe used to branch load between
 // the encrypted path and the legacy-plaintext migration path.
 bool looks_sealed(const std::string& s) noexcept;
+
+namespace testing {
+// seal() as a build from before the rename did it. Tests only: nothing
+// writes this format any more, but unseal must keep reading it.
+std::optional<std::string> seal_as_agentty(const std::string& plaintext);
+} // namespace testing
 
 } // namespace xibe::auth::crypt
