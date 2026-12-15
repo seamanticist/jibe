@@ -36,6 +36,9 @@
 #include "xibe/dirs/dirs.hpp"
 #include "xibe/io/http.hpp"
 #include "xibe/io/shared_file.hpp"
+#include <mcp/tools/block_lookup.hpp>
+#include "xibe/tool/blocks/mcp_prompts_get.hpp"
+#include "xibe/tool/blocks/mcp_resources_read.hpp"
 #include "xibe/tool/plugin.hpp"
 #include "xibe/tool/schema.hpp"
 #include "xibe/tool/util/fs_helpers.hpp"
@@ -60,7 +63,9 @@
 #include <fstream>
 #include <future>
 #include <memory>
+#include <span>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <unordered_map>
 #include <unordered_set>
@@ -786,22 +791,26 @@ tools::ToolDef make_tool(PoolHandle pool, const ::mcp::Tool& t,
 // tool for each so the model can list+read resources / render prompts without
 // us needing a tool per URI. They route through the same pool.
 
+namespace res_blk    = ::xibe::tools::blocks::mcp_resources_read;
+namespace prompt_blk = ::xibe::tools::blocks::mcp_prompts_get;
+
+consteval std::string_view arg_text(std::span<const ::mcp::tools::blocks::ArgText> args,
+                                    std::string_view key) {
+    return ::mcp::tools::blocks::text_of(args, key).text;
+}
+
 tools::ToolDef make_read_resource_tool(PoolHandle pool) {
     tools::ToolDef def;
     // Not `mcp_read_resource`: Anthropic's subscription endpoint 400s every
     // request carrying a tool named `mcp_` + letter ("out of extra usage").
     // The `mcp__server__tool` shape every MCP tool uses is fine.
     def.name        = ToolName{"mcp__resources__read"};
-    def.description =
-        "[MCP] Read the contents of an MCP resource by URI. Resources are "
-        "server-provided documents/data (files, DB rows, API docs). Call with "
-        "no args (or {\"list\":true}) to LIST every available resource and its "
-        "URI; call with {\"uri\":\"...\"} to read one. Read-only.";
+    def.description = std::string{res_blk::kDescription};
     def.input_schema = json{
         {"type", "object"},
         {"properties", json{
-            {"uri",  json{{"type", "string"}, {"description", "Resource URI to read. Omit to list all resources."}}},
-            {"list", json{{"type", "boolean"}, {"description", "List all available resources instead of reading."}}},
+            {"uri",  json{{"type", "string"}, {"description", arg_text(res_blk::kArgs, "uri")}}},
+            {"list", json{{"type", "boolean"}, {"description", arg_text(res_blk::kArgs, "list")}}},
         }},
     };
     def.effects = tools::EffectSet{tools::Effect::ReadFs, tools::Effect::Net};
@@ -902,17 +911,13 @@ std::optional<std::string> resolve_prompt_route(
 tools::ToolDef make_get_prompt_tool(PoolHandle pool) {
     tools::ToolDef def;
     def.name        = ToolName{"mcp__prompts__get"};   // see make_read_resource_tool
-    def.description =
-        "[MCP] Render an MCP prompt template provided by a server. Call with no "
-        "args (or {\"list\":true}) to LIST every prompt, its name, and its "
-        "arguments; call with {\"name\":\"...\",\"arguments\":{...}} to render "
-        "one into ready-to-use messages. Read-only.";
+    def.description = std::string{prompt_blk::kDescription};
     def.input_schema = json{
         {"type", "object"},
         {"properties", json{
-            {"name",      json{{"type", "string"}, {"description", "Prompt name to render. Omit to list all prompts."}}},
-            {"arguments", json{{"type", "object"}, {"description", "name→value map for the prompt's template arguments."}}},
-            {"list",      json{{"type", "boolean"}, {"description", "List all available prompts instead of rendering."}}},
+            {"name",      json{{"type", "string"}, {"description", arg_text(prompt_blk::kArgs, "name")}}},
+            {"arguments", json{{"type", "object"}, {"description", arg_text(prompt_blk::kArgs, "arguments")}}},
+            {"list",      json{{"type", "boolean"}, {"description", arg_text(prompt_blk::kArgs, "list")}}},
         }},
     };
     def.effects = tools::EffectSet{tools::Effect::ReadFs, tools::Effect::Net};

@@ -2,14 +2,25 @@
 
 #include "xibe/tool/question_tool.hpp"
 
+#include <format>
+#include <span>
 #include <string>
+#include <string_view>
 
 #include "xibe/domain/question.hpp"
+#include <mcp/tools/block_lookup.hpp>
+#include "xibe/tool/blocks/question.hpp"
 #include "xibe/util/snapshot.hpp"
 
 namespace xibe::tools::question_tool {
 
 namespace {
+namespace blk = blocks::question;
+
+consteval std::string_view arg_text(std::span<const blk::ArgText> args, std::string_view key) {
+    return ::mcp::tools::blocks::text_of(args, key).text;
+}
+
 // Same slot type as web_search_policy: a value replaced whole, read lock-free.
 util::AtomicSnapshot<bool>& slot() {
     static util::AtomicSnapshot<bool> s;
@@ -27,32 +38,16 @@ const ToolDef& def() {
     static const ToolDef d = [] {
         ToolDef t;
         t.name.value = std::string{kName};
-        // When to use it is most of the description. A model that asks about
-        // everything is worse than one that never asks, so the bar is stated
-        // first and the mechanics second.
-        t.description =
-            "Ask the user one or more multiple-choice questions and wait for the "
-            "answers. Use it only when the request is genuinely ambiguous or a "
-            "decision is the user's to make and costly to get wrong (which of two "
-            "designs, whether to delete data, which of several matching files they "
-            "meant). Do not use it for things you can find out yourself by reading "
-            "the code, for confirmation of what you are about to do anyway, or for "
-            "small choices you can make and mention. Ask everything you need in ONE "
-            "call (up to " + std::to_string(question::kMaxQuestions) + " questions). "
-            "Give 2-" + std::to_string(question::kMaxOptions) + " short, distinct "
-            "options per question and mark the one you would choose as recommended; "
-            "the user can always type their own answer instead, so do not add an "
-            "\"Other\" option. The result is the user's answers. If they press Esc "
-            "instead, the turn stops and their next message is the reply.";
+        t.description = std::format(blk::kDescription, question::kMaxQuestions, question::kMaxOptions);
         const nlohmann::json option = {
             {"type", "object"},
             {"properties", {
                 {"label", {{"type", "string"},
-                           {"description", "The choice, 1-5 words."}}},
+                           {"description", arg_text(blk::kOptionArgs, "label")}}},
                 {"description", {{"type", "string"},
-                                 {"description", "What picking it means, one short sentence."}}},
+                                 {"description", arg_text(blk::kOptionArgs, "description")}}},
                 {"recommended", {{"type", "boolean"},
-                                 {"description", "Your suggestion; at most one per question. The picker starts on it."}}},
+                                 {"description", arg_text(blk::kOptionArgs, "recommended")}}},
             }},
             {"required", {"label"}},
         };
@@ -67,14 +62,14 @@ const ToolDef& def() {
                         {"type", "object"},
                         {"properties", {
                             {"question", {{"type", "string"},
-                                          {"description", "The full question, ending in '?'."}}},
+                                          {"description", arg_text(blk::kQuestionArgs, "question")}}},
                             {"header", {{"type", "string"},
-                                        {"description", "A 1-3 word label for it, e.g. \"Database\"."}}},
+                                        {"description", arg_text(blk::kQuestionArgs, "header")}}},
                             {"options", {{"type", "array"},
                                          {"maxItems", question::kMaxOptions},
                                          {"items", option}}},
                             {"multiple", {{"type", "boolean"},
-                                          {"description", "True when more than one option may be chosen."}}},
+                                          {"description", arg_text(blk::kQuestionArgs, "multiple")}}},
                         }},
                         {"required", {"question", "options"}},
                     }},

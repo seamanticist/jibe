@@ -5,9 +5,11 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
+#include <format>
 #include <map>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -17,6 +19,8 @@
 #include "xibe/mcp/client.hpp"
 #include "xibe/domain/prefill_config.hpp"   // Reach, kSearchTool
 #include "xibe/provider/selection.hpp"
+#include <mcp/tools/block_lookup.hpp>
+#include "xibe/tool/blocks/tool_search.hpp"
 #include "xibe/tool/subagent.hpp"
 #include "xibe/util/snapshot.hpp"
 #include "xibe/util/dbglog.hpp"
@@ -25,6 +29,12 @@
 namespace xibe::tools::tool_loading {
 
 namespace {
+
+namespace search_blk = blocks::tool_search;
+
+consteval std::string_view search_text(std::string_view key) {
+    return ::mcp::tools::blocks::text_of(search_blk::kArgs, key).text;
+}
 
 util::AtomicSnapshot<plan::Loading>& slot() {
     static util::AtomicSnapshot<plan::Loading> s;
@@ -283,20 +293,14 @@ const ToolDef& search_tool() {
     static const ToolDef def = [] {
         ToolDef d;
         d.name.value = std::string{plan::kSearchToolName};
-        d.description =
-            "Find and load more tools. Many tools are not loaded yet to save "
-            "context; search by what you want to do (any language, typos are "
-            "fine), a server name, or select:<exact_name>[,<name>] to load known "
-            "names. Loaded tools stay available for the rest of the conversation. "
-            "Search before telling the user a capability is missing.";
+        d.description = std::string{search_blk::kDescription};
         d.input_schema = {
             {"type", "object"},
             {"properties", {
                 {"query", {{"type", "string"},
-                           {"description", "What you need, e.g. \"decompile a function\", "
-                                           "\"slack\", or \"select:mcp__gh__list_prs\"."}}},
+                           {"description", search_text("query")}}},
                 {"limit", {{"type", "integer"},
-                           {"description", "How many tools to load (default 5, max 20)."}}},
+                           {"description", search_text("limit")}}},
             }},
             {"required", {"query"}},
         };
@@ -405,7 +409,7 @@ plan::Plan plan_into(const Request& r, std::vector<provider::ToolSpec>& out) {
             if (auto it = notes.find(srv); it != notes.end()) list += ": " + it->second;
         }
         if (!list.empty())
-            search.description += "\n\nServers with tools to find:" + list;
+            search.description += "\n\n" + std::format(search_blk::kServers, list);
         // Lean: name the built-in tools outside the core, so a small model
         // knows `test`, `git_diff` or `web_fetch` exist and can load one with
         // select:<name> instead of concluding the capability is missing.
@@ -419,12 +423,10 @@ plan::Plan plan_into(const Request& r, std::vector<provider::ToolSpec>& out) {
                     natives += t.name.value;
                 }
             if (!natives.empty())
-                search.description += "\n\nBuilt-in tools you can load with select:<name>: "
-                                    + natives + ".";
+                search.description += "\n\n" + std::format(search_blk::kNatives, natives);
         }
         if (!skipped_note.empty()) {
-            search.description += "\n\nLeft out because their input schema is invalid (the "
-                                  "server needs fixing):" + skipped_note;
+            search.description += "\n\n" + std::format(search_blk::kSkipped, skipped_note);
             skipped_said = true;
         }
         for (auto& w : p.wire)
@@ -441,8 +443,7 @@ plan::Plan plan_into(const Request& r, std::vector<provider::ToolSpec>& out) {
             }
         std::string desc = t.description;
         if (!skipped_said && !skipped_note.empty() && t.origin == ToolOrigin::Mcp) {
-            desc += "\n\n(xibe: some plugin tools were left out because their input schema "
-                    "is invalid:" + skipped_note + ")";
+            desc += "\n\n" + std::format(search_blk::kSkippedOnPlugin, skipped_note);
             skipped_said = true;
         }
         out.push_back({t.name.value, std::move(desc), t.input_schema,

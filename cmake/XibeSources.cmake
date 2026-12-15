@@ -176,6 +176,7 @@ set(XIBE_TOOL_SOURCES
     src/tool/write_lanes.cpp
     src/tool/web_search_policy.cpp
     src/tool/question_tool.cpp
+    src/tool/blocks.cpp
     src/tool/web_search_plan.cpp
     src/tool/web_search_secret.cpp
     src/scope/scope.cpp

@@ -616,13 +616,6 @@ std::vector<ToolDef> build_mcp_tool_defs() {
     install_host_backends(svc);
 
     mt::ToolsetConfig cfg;   // all Tier-1 families on by default
-    // xibe's own steering. The library describes what each tool does;
-    // which tool xibe wants a model to reach for is xibe's call.
-    cfg.description_notes = {
-        {"shell", "Use for builds, tests, git, etc. Do NOT use for file IO — use "
-                  "the write/edit/read tools instead (no cat/echo/sed/heredoc "
-                  "to create or modify files)."},
-    };
     // XIBE_NO_TRANSFORMS=1 sheds the transform/aggregate/structured-data
     // family (extract/aggregate/replace/read_filter/json_query) — ~5 KB of
     // schema off every request — for a minimal or latency-sensitive profile,
