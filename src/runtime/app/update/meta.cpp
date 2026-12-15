@@ -806,17 +806,17 @@ Cmd meta_update(Model& m, msg::MetaMsg mm) {
             // (post-tool sub-turn) or drops cleanly to Idle.
             //
             // kToolWedge is the FLOOR, for calls that declare no deadline. A
-            // call that declares one (shell `timeout` up to 600 s, test
+            // call that declares one (shell `timeout` up to 900 s, test
             // `timeout_seconds`, process_poll `wait_ms`) gets that plus slack
-            // (wedge_cap_for), so it finishes or backgrounds itself on its own
+            // (wedge_cap_for), so it finishes or stops itself on its own
             // terms before this last-resort net ever trips. The real fix for
             // a SPINNING weak-model loop is the doom-loop breaker in
             // kick_pending_tools, not this hung-syscall net.
             constexpr auto kNoRunningGrace = std::chrono::seconds(30);
             constexpr auto kToolWedge      = std::chrono::seconds(330);
             // A call that ASKED for longer gets it, plus slack for the tool's
-            // own wind-down (shell hands a still-running command to a
-            // background session at its deadline and returns). A flat 330 s
+            // own wind-down (shell stops a still-running command at its
+            // deadline, or keeps it as a session if asked). A flat 330 s
             // killed `shell timeout:600` and `test timeout_seconds:1800` mid
             // run and threw their output away -- the net is for a hung
             // syscall, not for a command doing exactly what it was told.

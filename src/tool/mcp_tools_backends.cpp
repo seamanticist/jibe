@@ -28,6 +28,7 @@
 #include "xibe/tool/tool_loading.hpp"
 #include "xibe/tool/tool_plan.hpp"
 #include "xibe/tool/host_call.hpp"
+#include "xibe/tool/mcp_tools_bridge.hpp"   // stop_tool_sessions_of_run
 #include "xibe/tool/tool.hpp"       // tool::DynamicDispatch, ToolUse, Message …
 #include "xibe/tool/util/partial_json.hpp"   // args salvage for truncated tool JSON
 #include "xibe/tool/util/utf8.hpp"           // progress_tail
@@ -2151,6 +2152,12 @@ public:
         static std::atomic<std::uint64_t> subagent_run_seq{0};
         const std::string run_reader = "subagent:" + std::string{type.name} + ":"
             + std::to_string(subagent_run_seq.fetch_add(1, std::memory_order_relaxed));
+        // The run's process sessions end when it returns: a run bounds what it started.
+        struct EndRunSessions {
+            const maya::unlocked* cap;
+            std::string conversation, reader;
+            ~EndRunSessions() { if (cap) stop_tool_sessions_of_run(*cap, conversation, reader); }
+        } const end_run_sessions{ctx.cap.get(), ctx.conversation, run_reader};
         // Transient stream failures (429/529 brown-out, TLS reset, transport
         // hiccup) are RETRIED with backoff instead of aborting the whole
         // subagent — "task fails a lot" was mostly one flaky completion

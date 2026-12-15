@@ -15,6 +15,7 @@
 //   HostServices adapters built here.
 
 #include <memory>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -31,5 +32,11 @@ namespace xibe::tools {
 // tool. Tool order follows the provider's list() order.
 [[nodiscard]] std::vector<ToolDef> build_mcp_tool_defs();
 
+// Stop the process sessions an owner left running, once nothing can poll
+// them: a subagent run's when it returns, an ACP session's when it closes.
+// TUI threads keep theirs until xibe exits.
+void stop_tool_sessions_of_run(const maya::unlocked&, std::string conversation,
+                               std::string reader);
+void stop_tool_sessions_of_conversation(const maya::unlocked&, std::string conversation);
 
 } // namespace xibe::tools

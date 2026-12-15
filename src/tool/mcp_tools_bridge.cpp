@@ -448,9 +448,9 @@ ExecResult decode_result(const std::string& tool_name, ::mcp::cap::Result r) {
 // called from inside a tool body with a signature it fixes, so it can't be
 // handed a capability; it re-states one here, the single reviewed root for
 // mcp-cpp's state callback (tests/lint/allowlist.txt). Sound because the
-// only caller is mcp-cpp tool code, which holds no lock of ours: every
-// xibe lock body is a captureless function over its own value and can't
-// reach a tool body.
+// callers are mcp-cpp tool code, which holds no lock of ours (every xibe
+// lock body is a captureless function over its own value and can't reach a
+// tool body), and stop_tool_sessions_*, which take an unlocked cap.
 //
 // Nothing in ToolState can block or lock when destroyed under this lock: a
 // process entry is a shared_ptr<const Proc>, and the last reference to a
@@ -821,6 +821,7 @@ std::vector<ToolDef> build_mcp_tool_defs() {
             const HostCall host{&ctx, watchable && !before.empty() ? &before : nullptr};
             ::mcp::cap::Request req{tool_name, args};
             req.progress = ctx.progress;
+            req.conversation = ctx.conversation;
             req.reader   = ctx.reader;
             req.commit_trailers = ctx.commit_trailers;
             // What this request can reach, so the shell's tips never send the
@@ -909,6 +910,23 @@ std::vector<ToolDef> build_mcp_tool_defs() {
             return rank(a.name.value) < rank(b.name.value);
         });
     return defs;
+}
+
+// The cap is the caller's proof it holds no lock: GuardedToolState::with
+// roots its own, and the state is a leaf.
+void stop_tool_sessions_of_run(const maya::unlocked&, std::string conversation,
+                               std::string reader) {
+    if (!keep_alive().state) return;
+    mt::stop_sessions(*keep_alive().state, [&](const mt::state::Owner& o) {
+        return o.conversation == conversation && o.reader == reader;
+    });
+}
+
+void stop_tool_sessions_of_conversation(const maya::unlocked&, std::string conversation) {
+    if (!keep_alive().state) return;
+    mt::stop_sessions(*keep_alive().state, [&](const mt::state::Owner& o) {
+        return o.conversation == conversation;
+    });
 }
 
 } // namespace xibe::tools

@@ -51,6 +51,7 @@
 #include "xibe/runtime/msg.hpp"
 #include "xibe/runtime/view/helpers.hpp"
 #include "xibe/tool/policy.hpp"
+#include "xibe/tool/mcp_tools_bridge.hpp"   // stop_tool_sessions_of_conversation
 #include "xibe/tool/registry.hpp"
 #include "xibe/tool/tool_loading.hpp"
 #include "xibe/tool/tool_plan.hpp"
@@ -2411,15 +2412,22 @@ a::ResumeSessionResult AgentServer::on_resume_session(const Cap& cap, const a::R
 // running tools until its next step boundary noticed the session was gone,
 // and session/delete's file removal then raced that turn's saves.
 void AgentServer::drop_session(const Cap& cap, const std::string& sid) {
-    auto toks = sessions_.with(cap, [](Sessions& ss, std::string id) {
-        std::vector<std::shared_ptr<http::CancelToken>> out;
+    struct Dropped {
+        std::vector<std::shared_ptr<http::CancelToken>> toks;
+        std::string thread_id;
+    };
+    auto dropped = sessions_.with(cap, [](Sessions& ss, std::string id) {
+        Dropped out;
         auto it = ss.by_id.find(id);
         if (it == ss.by_id.end()) return out;
-        for (const auto& [rid, tok] : it->second.queued) out.push_back(tok);
+        for (const auto& [rid, tok] : it->second.queued) out.toks.push_back(tok);
+        out.thread_id = it->second.thread.id.value;
         ss.by_id.erase(it);
         return out;
     }, sid);
-    cancel_tokens(cap, std::move(toks));
+    cancel_tokens(cap, std::move(dropped.toks));
+    // Its process sessions end with it, like a subagent run's.
+    if (!dropped.thread_id.empty()) tools::stop_tool_sessions_of_conversation(cap, dropped.thread_id);
 }
 
 void AgentServer::on_close_session(const Cap& cap, const a::CloseSessionParams& p) {
