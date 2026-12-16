@@ -281,6 +281,8 @@ plan::Plan plan_into(const Request& r, std::vector<provider::ToolSpec>& out) {
     std::string skipped_note;
     for (const auto* t : r.pool) {
         if (!t || t->name.value == plan::kSearchToolName) continue;
+        // An Off native is not offered at all, whatever pool the caller built.
+        if (t->origin == ToolOrigin::Native && !r.limits.natives.enabled(t->name.value)) continue;
         if (!t->skipped.empty()) {
             // Say so, so the model can explain a missing tool instead of
             // guessing (Claude Code does the same).
@@ -448,12 +450,17 @@ void annotate(mcp::PluginModel& m) {
 
 static_assert(plan::kSearchToolName == prefill::kSearchTool);
 
+// What the plan offers, loaded or on demand; the pool only says which names are natives.
 prefill::Reach reach_of(const std::vector<const ToolDef*>& pool, const plan::Plan& plan) {
+    std::unordered_set<std::string_view> offered;
+    for (const auto& n : plan.scope.loaded) offered.insert(n);
+    for (const auto& n : plan.scope.on_demand) offered.insert(n);
     prefill::Reach r;
     for (const ToolDef* t : pool)
-        if (t->origin == ToolOrigin::Native) r.natives.set_tool(t->name.value, true);
+        if (t->origin == ToolOrigin::Native && offered.contains(t->name.value))
+            r.natives.set_tool(t->name.value, true);
     r.search = plan.search;
-    r.any = !pool.empty();
+    r.any = !offered.empty();
     return r;
 }
 

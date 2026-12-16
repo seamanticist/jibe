@@ -151,6 +151,45 @@ TEST_CASE("tool loading wire: core sends the core tools as they are, the rest on
     CHECK(out.size() == 9);   // the 8 core tools and tool_search
 }
 
+TEST_CASE("tool loading wire: an Off native is not offered, whatever pool the caller built") {
+    // Headless callers hand plan_into every native; the profile's Off must still hold.
+    std::vector<ToolDef> cat;
+    for (const char* n : {"read", "edit", "test", "git_diff"}) {
+        ToolDef t;
+        t.name.value = n;
+        t.origin = ToolOrigin::Native;
+        t.description = "d";
+        t.input_schema = {{"type", "object"}};
+        cat.push_back(t);
+    }
+    provider::Selection sel;
+    sel.kind = provider::Kind::OpenAI;
+    tl::Request r;
+    for (const auto& t : cat) r.pool.push_back(&t);
+    r.limits = tl::limits_for(sel, 200'000);
+    r.limits.natives = *xibe::prefill::wire_tools(xibe::prefill::WireToolProfile::None);
+    r.mode = tp::Loading::Auto;
+    std::vector<provider::ToolSpec> out;
+    const auto none = tl::plan_into(r, out);
+    CHECK(out.empty());
+    const auto reach = tl::reach_of(r.pool, none);
+    CHECK(!reach.any);
+    CHECK(!reach.search);
+    CHECK(!reach.has("read"));
+
+    // One tool on demand: only it is offered, through tool_search.
+    r.limits.natives.set_state("test", xibe::prefill::ToolState::OnDemand);
+    out.clear();
+    const auto one = tl::plan_into(r, out);
+    REQUIRE(out.size() == 1);
+    CHECK(out[0].name == "tool_search");
+    CHECK(out[0].description.find("git_diff") == std::string::npos);
+    const auto r1 = tl::reach_of(r.pool, one);
+    CHECK(r1.has("test"));
+    CHECK(!r1.has("read"));
+    CHECK(r1.search);
+}
+
 TEST_CASE("tool loading wire: headless paths pick core for local servers and small models") {
     using W = xibe::prefill::WireToolProfile;
     provider::Selection hosted;

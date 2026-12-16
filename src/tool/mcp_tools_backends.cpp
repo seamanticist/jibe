@@ -2152,12 +2152,6 @@ public:
         static std::atomic<std::uint64_t> subagent_run_seq{0};
         const std::string run_reader = "subagent:" + std::string{type.name} + ":"
             + std::to_string(subagent_run_seq.fetch_add(1, std::memory_order_relaxed));
-        // The run's process sessions end when it returns: a run bounds what it started.
-        struct EndRunSessions {
-            const maya::unlocked* cap;
-            std::string conversation, reader;
-            ~EndRunSessions() { if (cap) stop_tool_sessions_of_run(*cap, conversation, reader); }
-        } const end_run_sessions{ctx.cap.get(), ctx.conversation, run_reader};
         // Transient stream failures (429/529 brown-out, TLS reset, transport
         // hiccup) are RETRIED with backoff instead of aborting the whole
         // subagent — "task fails a lot" was mostly one flaky completion
@@ -2221,6 +2215,13 @@ public:
         // destructor latches "done", which is what shutdown_running() waits
         // on. See subagent::RunRegistration.
         const subagent::RunRegistration run_reg;
+        // The run's process sessions end when it returns. Declared after run_reg so
+        // they stop before the run reports done and shutdown stops waiting.
+        struct EndRunSessions {
+            const maya::unlocked* cap;
+            std::string conversation, reader;
+            ~EndRunSessions() { if (cap) stop_tool_sessions_of_run(*cap, conversation, reader); }
+        } const end_run_sessions{ctx.cap.get(), ctx.conversation, run_reader};
         // The context this run's own tool calls get: one level deeper, its
         // own reader, the tighter deadline, and cancelled when either the
         // parent call or this run is.

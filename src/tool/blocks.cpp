@@ -8,15 +8,15 @@
 
 #include <array>
 #include <cstddef>
+#include <iterator>
+#include <utility>
 
 namespace xibe::tools::blocks {
 namespace {
 
 using ::mcp::tools::blocks::laws::args_well_formed;
 using ::mcp::tools::blocks::laws::names_no_other_tool;
-using ::mcp::tools::blocks::laws::self_contained;
 using ::mcp::tools::blocks::laws::sendable;
-using ::mcp::tools::blocks::laws::well_formed;
 
 // No xibe tool shares a name with another xibe tool or an mcp-cpp built-in.
 constexpr bool names_unique() {
@@ -50,20 +50,31 @@ constexpr bool question_items_self_contained() {
 
 static_assert(names_unique(), "a xibe tool block shares a tool name");
 
-// R2: a tool text names no other tool, mcp-cpp's or xibe's.
-static_assert(self_contained(kTools[0], kCatalogue) && self_contained(kTools[1], kCatalogue)
-              && self_contained(kTools[2], kCatalogue) && self_contained(kTools[3], kCatalogue),
-              "a xibe tool block names another tool");
-static_assert(question_items_self_contained(), "block: question's item texts name another tool");
+// Every entry of kTools is well formed and names no other tool, mcp-cpp's or
+// xibe's: a block added there is checked with no other edit. A failure names
+// Lawful<i>, the index into kTools.
+template <std::size_t I>
+struct Lawful {
+    static_assert(::mcp::tools::blocks::laws::lawful(kTools[I], kCatalogue),
+                  "a xibe tool block breaks a law (see Lawful<i>: kTools[i])");
+    static constexpr bool value = true;
+};
+template <std::size_t... I>
+constexpr bool all_lawful(std::index_sequence<I...>) { return (Lawful<I>::value && ...); }
+static_assert(all_lawful(std::make_index_sequence<std::size(kTools)>{}));
 
-static_assert(well_formed(question::kDescription, {}), "block: question");
+static_assert(question_items_self_contained(), "block: question's item texts name another tool");
 static_assert(args_well_formed(question::kQuestionArgs), "block: question, questions[] items");
 static_assert(args_well_formed(question::kOptionArgs), "block: question, options[] items");
-static_assert(well_formed(tool_search::kDescription, tool_search::kArgs), "block: tool_search");
 static_assert(sendable(tool_search::kServers) && sendable(tool_search::kNatives)
               && sendable(tool_search::kSkipped) && sendable(tool_search::kSkippedOnPlugin),
               "block: tool_search, per-request paragraphs");
-static_assert(well_formed(mcp_resources_read::kDescription, mcp_resources_read::kArgs), "block: mcp__resources__read");
-static_assert(well_formed(mcp_prompts_get::kDescription, mcp_prompts_get::kArgs), "block: mcp__prompts__get");
+// The paragraphs' fixed words name no tool; kNatives' slot names on-demand
+// built-ins per request, the one list a tool text carries (computed from reach).
+static_assert(names_no_other_tool(tool_search::kServers, "tool_search", tool_search::kArgs, kCatalogue)
+              && names_no_other_tool(tool_search::kNatives, "tool_search", tool_search::kArgs, kCatalogue)
+              && names_no_other_tool(tool_search::kSkipped, "tool_search", tool_search::kArgs, kCatalogue)
+              && names_no_other_tool(tool_search::kSkippedOnPlugin, "tool_search", tool_search::kArgs, kCatalogue),
+              "block: tool_search, per-request paragraphs name another tool");
 
 } // namespace xibe::tools::blocks

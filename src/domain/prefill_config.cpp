@@ -171,18 +171,24 @@ constexpr bool equality_is_same_tools() {
 }
 static_assert(equality_is_same_tools());
 
-// proof: exhaustive over the states - each tool can be set to each state and
-// back, and only that tool moves.
+// proof: exhaustive - every listed tool and the Other switch, in every state,
+// can be set and set back, and only that tool moves.
 constexpr bool tool_states_round_trip() {
     const ToolSelection base{detail::kDraftTools, ToolState::OnDemand};
     for (ToolState s : kToolStates) {
-        ToolSelection a = base;
-        a.set_state("move", s);
-        if (a.state_of("move") != s || a.enabled("move") != (s != ToolState::Off)
-            || a.loaded("move") != (s == ToolState::Loaded))
-            return false;
-        a.set_state("move", base.state_of("move"));
-        if (!(a == base)) return false;
+        // Every listed tool, then one unlisted name (it moves `other`).
+        for (std::size_t i = 0; i <= kToolTable.size(); ++i) {
+            const std::string_view name = i < kToolTable.size() ? kToolTable[i].name : "not_listed";
+            ToolSelection a = base;
+            a.set_state(name, s);
+            if (a.state_of(name) != s || a.enabled(name) != (s != ToolState::Off)
+                || a.loaded(name) != (s == ToolState::Loaded))
+                return false;
+            for (std::size_t j = 0; j < kToolTable.size(); ++j)
+                if (j != i && a.state[j] != base.state[j]) return false;
+            a.set_state(name, base.state_of(name));
+            if (!(a == base)) return false;
+        }
         if (parse_tool_state(to_string(s)) != s) return false;
     }
     return !parse_tool_state("on demand").has_value();

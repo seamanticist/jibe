@@ -336,7 +336,7 @@ form::Form prefill_tools_form(const pf::Config& cfg, const pn::Prefill* pane,
     constexpr std::array<std::string_view, pf::kWireToolProfiles.size()> kHints{
         "no built-in tool", "core and file ops loaded, the rest on demand",
         "+ code intelligence, refactor, verify, plan", "+ git, processes, project docs",
-        "the 8 core tools loaded, the rest on demand", "every built-in tool loaded",
+        "the core tools loaded, the rest on demand", "every built-in tool loaded",
         "your own mix: pick a profile to overwrite every row below"};
     const auto current = pf::detect_wire_tool_profile(cfg.tools);
     std::vector<std::string> labels, ids, hints;

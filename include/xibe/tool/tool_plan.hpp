@@ -67,7 +67,7 @@ struct Limits {
     bool search_capable = true;
     // How each native tool rides: Loaded ones are always on the wire,
     // OnDemand ones only once tool_search finds them or the thread used them.
-    // Off ones never reach the planner: the caller's pool leaves them out.
+    // Off ones never reach make_plan: plan_into drops them from any pool.
     // Small models pick tools worse the more they are offered (RAG-MCP,
     // arXiv 2505.03275; Less-is-More, arXiv 2411.15399); the core profile
     // measured ~14k schema tokens full, ~2k with the rest on demand.

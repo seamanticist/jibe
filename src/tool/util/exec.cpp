@@ -370,7 +370,7 @@ struct SandboxHooks {
 };
 
 // A background session's complete output, for when the bounded window the
-// model polls has scrolled (process_start / shell's soft timeout ask for it
+// model polls has scrolled (process_start / shell's on_timeout="background" ask for it
 // with ExecRequest::keep_full_log). Lives in $TMPDIR/xibe-proc-<uid>/
 // (0700, owner-checked), one 0600 file per session, capped at 64 MiB with a
 // marker. Opened by the handle BEFORE the pump starts; after that only the
@@ -593,6 +593,12 @@ class JaalSession final : public mt::Session {
             r.uptime  = std::chrono::duration_cast<std::chrono::seconds>(
                 (t.running ? clock_t_::now() : t.ended_at) - core_->started);
             return r;
+        });
+    }
+
+    [[nodiscard]] bool running() override {
+        return maya::thread_root([&](const maya::unlocked& c) {
+            return core_->s.with(c, [](const Stream& s) { return !s.ended; });
         });
     }
 

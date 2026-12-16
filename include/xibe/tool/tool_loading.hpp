@@ -94,8 +94,8 @@ struct Request {
 plan::Plan plan_into(const Request& r, std::vector<provider::ToolSpec>& out);
 
 // What a planned request lets the model reach, as the prefill text sees it:
-// the natives in the pool it planned (loaded or on demand; tool_search reaches
-// the latter) and whether the plan put tool_search on the wire. The prompt is
+// the natives the plan offers (loaded or on demand; tool_search reaches the
+// latter, an Off one is in neither) and whether it put tool_search on the wire. The prompt is
 // composed from this after planning, so it names only tools the request can
 // carry. Natives the table does not list share its `other` switch.
 [[nodiscard]] prefill::Reach reach_of(const std::vector<const ToolDef*>& pool,
