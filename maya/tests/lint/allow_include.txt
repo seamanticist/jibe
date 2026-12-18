@@ -1,0 +1,133 @@
+# Files allowed to use raw concurrency primitives, and which ones.
+#
+# Everything else must go through jaal's safe types: a task or scope instead
+# of std::thread, guarded<T> instead of std::mutex, loop_bound<T> instead of
+# thread_local. See third_party/jaal/docs/concurrency.md §7, and jaal's
+# tests/lint/banlist.cmake for the check itself.
+#
+# WHY THIS FILE EXISTS. jaal runs that check over its OWN tree and xibe
+# runs it over xibe's, which left maya — the layer in between, and the
+# one with by far the most raw primitives — as the only unchecked tree in
+# the chain. maya is where the render caches, the palette publish and the
+# markdown async worker live, so "nobody is watching this layer" was the
+# wrong place for the gap. The primitives below were already deliberate and
+# already correct; this file is what makes them STAY that way, and makes a
+# NEW one an argument rather than an accident.
+#
+# Each entry names the primitives that file may use, so a file allowed
+# std::mutex still cannot sneak in a .detach(). Adding a line is a
+# deliberate act: it says someone checked by hand that the raw primitive IS
+# the implementation of a safe thing, not a shortcut around one.
+#
+# Paths are relative to the scanned root. This file covers include/maya/;
+# the sources have their own list (allowlist.txt), because the banlist runs
+# once per root and keys entries on paths relative to it — a shared file
+# would make every header entry look dead to the src run, and vice versa.
+
+# ── P1. The UI thread owns the world ─────────────────────────────────────
+# maya's actual concurrency model: almost everything happens on the loop
+# thread. These thread_locals are per-thread CACHES and SCRATCH, never a
+# channel between threads — the component cache, layout scratch pools, the
+# scroll registry, hit regions, focus scope, reactive scopes. A second
+# thread touching one gets its own instance, which is the intent: the data
+# is derived, rebuilt on demand, and never shared.
+#
+# jaal's loop_bound<T> is the typed replacement and the right long-term
+# home, but it binds to a running kernel; several of these are read from
+# free functions with no kernel in scope (measurement, layout) and one is a
+# header-only widget. Porting them is a real refactor, not a rename.
+core/render_context.hpp: thread_local
+core/scroll_state.hpp: thread_local
+core/hit.hpp: thread_local
+core/focus.hpp: thread_local
+core/signal.hpp: thread_local
+device/frame_request.hpp: thread_local
+device/overlay_layer.hpp: thread_local
+anim/text_reveal.hpp: thread_local
+style/quantize.hpp: thread_local
+render/canvas.hpp: thread_local
+render/wire_row.hpp: thread_local
+platform/posix/terminal.hpp: thread_local
+platform/macos/terminal.hpp: thread_local
+widget/xibe/markdown/parser_internal.hpp: thread_local
+# viewport fit: recent column plans, keyed by the host's content key and
+# width. Called from layout with no kernel in scope.
+element/grid.hpp: thread_local
+
+# ── P2. Immutable publish behind an atomic ───────────────────────────────
+# The markdown palette and the theme were 35+ plain mutable globals written
+# by the UI thread and read by the markdown render path — which includes the
+# streaming re-parse worker. That was a data race by construction, and
+# live-previewing a theme mid-response was the interaction that hit it.
+#
+# Now the value is IMMUTABLE and published by pointer swap: a reader takes
+# one acquire load and then reads a frozen object nobody will mutate. This
+# is jaal's Frozen/shared discipline, hand-written here because maya's
+# palette predates it and is read from free functions with no kernel. The
+# atomic IS the safe abstraction, not a shortcut past one.
+style/theme.hpp: atomic mutex
+element/element.hpp: atomic thread_local
+core/motion.hpp: atomic thread_local
+core/anim_clock.hpp: atomic
+# call_once: installs the emergency terminate/atexit/signal hooks once per
+# process. The body is sigaction + set_terminate; it takes no lock and waits
+# on nothing, and maya's core can't use jaal::once (tests/seam.sh).
+terminal/terminal.hpp: atomic call_once
+terminal/input.hpp: atomic
+# The look's shape: an index into a constexpr table, published by the UI
+# thread with one relaxed store and read by widget builds (including the
+# markdown worker). The table is immutable; only the index moves, the same
+# publish-by-swap as the theme above. The thread_local is a build-time
+# SCOPE (ShapeScope: a deferred component re-enters the shape it was made
+# under), set and restored on one thread around one build.
+widget/xibe/look.hpp: atomic thread_local
+# The thinking-row style in force: one byte published by the host each
+# frame and read by ActivityIndicator, the same publish-by-swap as the
+# shape slot above (no thread_local: nothing defers a build under it).
+widget/xibe/thinking.hpp: atomic
+
+# ── The markdown async result slot ───────────────────────────────────────
+# The parse itself runs on maya::exec (jaal's pool); markdown.hpp keeps the
+# slot the job publishes into, behind a mutex and a ready flag.
+widget/xibe/markdown.hpp: atomic mutex
+
+# ── P4. Pixel style memo ─────────────────────────────────────────────────
+# ── P4. Pixel style memo ───────────────────────────────────────────────────────────────────────────────
+# The row fill runs on maya::exec (a jaal::scope under maya::run). What's
+# left is a per-thread colour→style memo, so concurrent rows never share it.
+element/pixels.hpp: thread_local
+
+# ── P4b. maya::exec's capability root and fork-join ─────────────────────────────────────────────────────────────────────
+# jaal::thread_root asserts "this thread holds no lock". ~executor_scope runs
+# in maya::run after jaal::run has returned, so nothing is held.
+# parallel_for runs on warm pool workers; the atomics are its index and done
+# counters (fetch_add + wait/notify, no lock), co-owned by the jobs so a late
+# worker never touches a dead frame. The caller's wait (atomic_wait) is for
+# helpers that only run fn and decrement: it is called from a view, which
+# holds no lock, and the helpers take none.
+host/executor.hpp: atomic cap_mint atomic_wait
+# runtime.hpp's test_root(): the program-lifetime root a TEST SUITE hands its
+# test bodies (each a thread root that holds nothing between statements).
+# Product code never calls it; xibe's mint lint scans src/ and include/
+# and would flag a use there. `loop_arm`: arm_loop_for_tests(), the same
+# deal for a test main that drives view code with no kernel.
+runtime.hpp: cap_mint loop_arm
+
+# ── P5. const_cast: memoization behind a const accessor ──────────────────
+# The logical-const pattern — filling a cache slot inside a const getter,
+# where every cache hit returns what a miss would have built. Not a
+# concurrency primitive at all; the banlist flags it because const_cast can
+# also be used to break Frozen, which is a real hazard worth a human read.
+#
+# Each of these mutates a memo (link refs, reveal state, layout cache) under
+# the widget's own mutex or on the loop thread alone. Called out here so a
+# const_cast that DOES break a shared frozen value has to argue for itself.
+platform/io.hpp: const_cast
+widget/input.hpp: const_cast thread_local
+widget/scrollable.hpp: const_cast
+widget/xibe/scrollbar.hpp: const_cast
+widget/tree.hpp: const_cast
+
+# The crash rescue's armed flag: a signal handler may only write a
+# volatile sig_atomic_t (POSIX), so volatile here IS the safe type.
+terminal/shared_tty.hpp: volatile
