@@ -14,7 +14,7 @@
 # need a finished prompt (prefill::subagent_prompt) and the ids a prompt shows
 # (prefill::learned_ids_in_prompt). It is the composition root of the tool
 # layer, not part of its core. Anything else that needs prefill/ belongs there
-# or above (runtime/, acp/).
+# or above (runtime/).
 #
 # Usage: cmake -DROOT=<repo root> -P prefill_layering.cmake
 if(NOT DEFINED ROOT)

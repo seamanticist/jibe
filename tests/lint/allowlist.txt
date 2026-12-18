@@ -25,7 +25,6 @@ runtime/main.cpp: cap_mint
 # The ACP server: the URL-elicitation-complete callback (MCP transport
 # thread), tool progress / update sinks and the elicit relay (tool worker
 # thread) -- all reached from threads that hold no xibe lock.
-acp/server.cpp: cap_mint
 # rpc::Peer's destructor joins its tasks. Peer is joins_on_destroy, so no
 # guarded can own one and it is never destroyed inside a lock body.
 rpc/peer.cpp: cap_mint atomic
@@ -196,9 +195,6 @@ runtime/app/cmd_factory.cpp: atomic
 # run_cli: the signal watcher and the run share one co_owned<Watch>; its
 # flags are atomics because co_owned requires Sync (no plain writable field).
 runtime/run_cli.cpp: atomic
-# acp/server.cpp has NO entry: its tool dispatch moved to pool.submit_isolated
-# and waits on a stop_token (delay_for) instead of the standard async helper
-# plus a 50 ms poll, so it uses none of the banned primitives.
 # The Windows code-block runner ticks a heartbeat title/line while a blocking
 # subprocess call runs. The helper is a maya::scope() nursery spawn now, not a
 # bare std::thread with an unguarded join (same std::terminate-on-throw bug as

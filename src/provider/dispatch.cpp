@@ -18,33 +18,14 @@
 namespace xibe::provider {
 
 namespace {
-// Bound once at startup (main), read from workers: one atomic load, never
-// racing the bind. Readers get a shared, immutable copy.
-maya::published<const AcpAgentHooks>& acp_hooks_cell() {
-    static maya::published<const AcpAgentHooks> s;
-    return s;
-}
-} // namespace
-
-void set_acp_agent_hooks(AcpAgentHooks h) {
-    acp_hooks_cell().publish(std::make_shared<const AcpAgentHooks>(std::move(h)));
-}
-std::shared_ptr<const AcpAgentHooks> acp_agent_hooks() {
-    static const auto none = std::make_shared<const AcpAgentHooks>();
-    auto held = acp_hooks_cell().current();
-    return held ? held : none;
-}
-
-namespace {
 // Human tag for the route taken — which ADAPTER (thin ugly per-provider
 // shim) owns this turn. This is the single most useful fact when a model
 // misbehaves: the same model id can stream through different dialects on
 // different hosts (claude-* over OpenAI-compat on an aggregator, gpt-*
 // over /responses on Copilot but /chat/completions on Azure).
 // Slot rows carry their tag in the registry (slot_tag); only the
-// slot-less arms (ACP / per-call compat) are named here.
+// slot-less arm (per-call compat) are named here.
 [[nodiscard]] std::string_view route_tag(const Selection& sel) noexcept {
-    if (sel.kind == Kind::ExternalAcp)  return "acp";
     if (const auto s = long_lived_slot(sel); s != RouteSlot::None)
         return slot_tag(s);
     if (sel.openai_endpoint.native_api) return "ollama-native";
@@ -78,14 +59,7 @@ StreamResult dispatch_routed(const maya::unlocked& cap, const ProviderRouter& ro
             req.effort.empty() ? "off" : req.effort, req.tools.size(),
             req.json_protocol ? 1 : 0, req.show_reasoning ? 1 : 0,
             req.context_window, req.max_tokens, req.retry_count);
-    // 1) External ACP agent subprocess. Routed through an erased fn (bound in
-    //    main() to stream_external_acp) so dispatch has no dependency on the
-    //    acp TU. The agent id travels on the Selection.
-    if (sel.kind == Kind::ExternalAcp) {
-        return router.external_acp(cap, sel.acp_agent_id, std::move(req), std::move(sink));
-    }
-
-    // 2) Long-lived native provider (Anthropic, ChatGPT/Codex): holds
+    // 1) Long-lived native provider (Anthropic, ChatGPT/Codex): holds
     //    cross-turn OAuth/connection state, constructed once in main(). The
     //    slot is derived from registry data, NOT from a label ladder.
     if (const LongLived slot = long_lived_slot(sel); slot != LongLived::None) {
@@ -105,7 +79,7 @@ StreamResult dispatch_routed(const maya::unlocked& cap, const ProviderRouter& ro
         return fn(cap, std::move(req), std::move(sink));
     }
 
-    // 3) Per-call transport, built fresh from the active Endpoint so a
+    // 2) Per-call transport, built fresh from the active Endpoint so a
     //    host/path/tls change takes effect on the very next turn. Ollama speaks
     //    its native /api/chat NDJSON dialect; every other OpenAI-compatible
     //    endpoint (openai/groq/openrouter/together/cerebras/llama.cpp/custom)
@@ -133,11 +107,6 @@ StreamResult dispatch_stream(const maya::unlocked& cap, const ProviderRouter& ro
     // Every provider's tool calls pass through ONE adapter that turns a
     // leaked `multi_tool_use.parallel` call into the calls it holds
     // (parallel_fanout.hpp), so neither agent loop sees the pseudo tool.
-    // Not for an external ACP agent: it runs its own tools and settles them
-    // by its own ids, so there is nothing to split and holding its calls
-    // would orphan the results it reports.
-    if (sel.kind == Kind::ExternalAcp)
-        return dispatch_routed(cap, router, sel, std::move(req), std::move(sink));
     ParallelFanout fan{std::move(sink)};
     auto r = dispatch_routed(cap, router, sel, std::move(req), fan.sink());
     fan.finish();

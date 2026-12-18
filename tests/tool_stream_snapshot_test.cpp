@@ -74,47 +74,6 @@ TEST_CASE("thinking clock: starts at the block, stops when the turn ends") {
     CHECK(m2.d.current.messages.back().reasoning_ms == 2000);
 }
 
-TEST_CASE("ACP: prose after a tool card continues in a new message, not the finished one") {
-    A::Model m;
-    m.d.selection.kind = A::provider::Kind::ExternalAcp;
-    m.d.selection.acp_agent_id = "devin";
-    m.s.phase = A::phase::Streaming{};
-    A::Message a; a.role = A::Role::Assistant;
-    m.d.current.messages.push_back(std::move(a));
-    m = apply(std::move(m), A::StreamTextDelta{"Let me read it."});
-    m = apply(std::move(m), A::StreamToolUseStart{A::ToolCallId{"t1"}, A::ToolName{"Read File"}});
-    m = apply(std::move(m), A::StreamToolUseEnd{A::ToolCallId{"t1"}});
-    for (const char* d : {"# xibe\n\n", "**An agent", " harness** for", " your terminal."})
-        m = apply(std::move(m), A::StreamTextDelta{d});
-    // A late update for the card above still finds it.
-    m = apply(std::move(m), A::StreamObservedToolResult{A::ToolCallId{"t1"}, false, "file body"});
-    const auto& msgs = m.d.current.messages;
-    REQUIRE(msgs.size() == 2u);
-    CHECK(msgs[0].text == "Let me read it.");
-    CHECK(msgs[0].tool_calls.size() == 1u);
-    CHECK(msgs[0].tool_calls[0].output() == "file body");
-    CHECK(msgs[1].tool_calls.empty());
-    const std::string body = msgs[1].text + msgs[1].streaming_text + msgs[1].pending_stream;
-    CHECK(body == "# xibe\n\n**An agent harness** for your terminal.");
-}
-
-TEST_CASE("ACP: thinking after a tool card opens a new block below it") {
-    A::Model m;
-    m.d.selection.kind = A::provider::Kind::ExternalAcp;
-    m.d.selection.acp_agent_id = "devin";
-    m.s.phase = A::phase::Streaming{};
-    A::Message a; a.role = A::Role::Assistant;
-    m.d.current.messages.push_back(std::move(a));
-    m = apply(std::move(m), A::StreamThinkingDelta{"plan first", {}});
-    m = apply(std::move(m), A::StreamToolUseStart{A::ToolCallId{"t1"}, A::ToolName{"Listed ./"}});
-    m = apply(std::move(m), A::StreamToolUseEnd{A::ToolCallId{"t1"}});
-    m = apply(std::move(m), A::StreamThinkingDelta{"then this", {}});
-    const auto& msgs = m.d.current.messages;
-    REQUIRE(msgs.size() == 2u);
-    CHECK(msgs[0].thinking.find("then this") == std::string::npos);
-    CHECK(msgs[1].thinking.find("then this") != std::string::npos);
-}
-
 TEST_CASE("subagent: Esc settles its in-flight calls, and reads as cancelled, not failed") {
     A::ToolUse tc;
     tc.id = A::ToolCallId{"t"};

@@ -20,9 +20,6 @@ src/runtime/run_cli.cpp
 # where it writes and reads back the scratch file.
 src/runtime/app/cmd_composer_editor.cpp
 
-# The ACP server: its handlers run on the RPC reader, not in a reducer.
-src/acp/server.cpp
-
 # Tool bodies and subagents, on tool workers.
 src/tool/mcp_tools_backends.cpp
 # The sandbox posture, built on the tool worker that spawns a command: under

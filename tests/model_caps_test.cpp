@@ -1075,16 +1075,7 @@ TEST_CASE("caps scope: provider::select publishes the SAME id lookups use") {
     // The ambient caps scope must equal what the rest of the tree calls
     // the provider id (modal.cpp's active_provider_id()), or facts are
     // filed under one key and looked up under another — they can never
-    // be found again. Regression: external ACP agents published the
-    // DEFAULT id ("anthropic") as their scope while every catalog /
-    // recents / fused row was keyed by the agent id.
-    {
-        provider::Selection s;
-        s.kind = provider::Kind::ExternalAcp;
-        s.acp_agent_id = "my-acp-agent";
-        provider::select(::xibe::IoAccess::grant(), s);
-        CHECK(caps_provider_scope() == "my-acp-agent");
-    }
+    // be found again.
     {
         provider::Selection s;
         s.kind = provider::Kind::OpenAI;

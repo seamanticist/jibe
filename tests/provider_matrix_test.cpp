@@ -156,7 +156,6 @@ TEST_CASE("matrix: a provider's declared dialect matches the path it dials") {
                 CHECK(p->path.find("/responses") != std::string_view::npos);
                 break;
             case Wire::AnthropicMessages:
-            case Wire::Acp:
                 // Not dialled over the generic transport; `host` is empty and
                 // this loop skipped it. Reaching here means a row grew a host
                 // without anyone deciding what path that implies.

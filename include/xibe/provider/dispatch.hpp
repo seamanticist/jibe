@@ -1,8 +1,7 @@
 #pragma once
 // xibe::provider — the ONE provider-routing seam.
 //
-// `main.cpp` used to hand-write an if/else ladder (kind == ExternalAcp /
-// OpenAI / is_chatgpt / native_api / else) to pick which concrete transport
+// `main.cpp` used to hand-write an if/else ladder (OpenAI / is_chatgpt / native_api / else) to pick which concrete transport
 // streams a turn. That ladder was the LAST place a native provider's routing
 // lived, uncorrelated with the registry and impossible to unit-test.
 //
@@ -26,13 +25,8 @@
 
 #include <cstdint>
 #include <functional>
-#include <memory>
-#include <optional>
 #include <string>
-#include <vector>
 
-#include "xibe/domain/catalog.hpp"   // ModelInfo
-#include "xibe/util/callback.hpp"    // util::Callback (Sendable + Frozen)
 
 namespace xibe::provider {
 
@@ -56,26 +50,17 @@ using StreamFn = std::function<StreamResult(const maya::unlocked&, Request, Even
 using LongLived = RouteSlot;
 
 // Map a selection to its long-lived slot: the resolved registry row's
-// `.route` field. Row-less selections (custom hosts) and the ACP arm are
-// RouteSlot::None.
+// `.route` field. Row-less selections (custom hosts) are RouteSlot::None.
 [[nodiscard]] LongLived long_lived_slot(const Selection& sel);
 
 // The router: the long-lived providers as erased StreamFns (owned by main() so
-// a captured reference outlives maya::run / the ACP serve loop) plus the ACP
-// arm. Dispatch never names a concrete provider type — it indexes this by the
+// a captured reference outlives maya::run). Dispatch never names a concrete provider type — it indexes this by the
 // descriptor-derived LongLived slot — which is what makes routing unit-testable
 // and keeps the registry free of transport types. Per-call transports
 // (OpenAI-compat / Ollama) are built inside dispatch from the active Endpoint,
 // so they need no slot here.
 struct ProviderRouter {
     StreamFn long_lived[kRouteSlots]{};   // indexed by RouteSlot; [None] unused
-
-    // Kind::ExternalAcp — drive an external ACP agent subprocess. Bound in
-    // main() to stream_external_acp(agent_id, …); erased here so dispatch has
-    // ZERO dependency on the acp translation unit and lives in the provider
-    // objlib every test links. The agent id comes from the Selection.
-    std::function<StreamResult(const maya::unlocked&, const std::string&, Request, EventSink)>
-        external_acp;
 
     // Ergonomic setters so main() reads as data, not array-index noise.
     ProviderRouter& set(LongLived slot, StreamFn fn) {
@@ -88,27 +73,8 @@ struct ProviderRouter {
 // descriptor-indexed. Kept so existing call sites/tests keep compiling.
 using Routes = ProviderRouter;
 
-// The rest of what the app asks of an external ACP agent, beyond a turn:
-// list its models, switch its model, answer its permission question. Same
-// reason as `external_acp` above -- bound once in main() to the adapter, so
-// the runtime and model-list code never link the ACP translation unit.
-// Unbound (tests, a build without ACP): no models, no-op, no-op.
-struct AcpAgentHooks {
-    util::Callback<std::vector<ModelInfo>(const maya::unlocked&, const std::string& agent,
-                                          std::string& current, std::string& error)>
-        list_models;
-    util::Callback<std::optional<std::string>(const maya::unlocked&, const std::string& agent,
-                                              const std::string& model)>
-        set_model;
-    util::Callback<void(const maya::unlocked&, const std::string& ask_id,
-                        const std::string& option_id)>
-        answer;
-};
-void set_acp_agent_hooks(AcpAgentHooks h);
-[[nodiscard]] std::shared_ptr<const AcpAgentHooks> acp_agent_hooks();
-
 // Route ONE turn to the right transport for `sel`. The short-lived
-// OpenAI-compat / Ollama / ACP transports are constructed inside; the two
+// OpenAI-compat / Ollama transports are constructed inside; the two
 // long-lived ones come from `routes`. Adding a native provider adds one arm
 // here (and, if long-lived, one field to Routes). Returns the turn's
 // StreamResult from whichever transport ran it.

@@ -167,7 +167,6 @@ TEST_CASE("every provider that can be selected yields a non-empty catalog") {
     // exactly how the custom-host Copilot bug presented: no models, no error.
     // Every provider with a static seed must show rows before any network.
     for (const auto& p : provider::providers()) {
-        if (p.kind() == provider::Kind::ExternalAcp) continue;  // agent picks
         if (p.is_local) continue;                               // server-driven
         INFO("provider = " << std::string{p.id});
         const auto seed = catalog::bundled(p.id);

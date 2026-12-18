@@ -97,7 +97,7 @@ struct Verdict {
 
 // Is `path` inside xibe's own per-user config (util::trust_roots():
 // ~/.xibe, the approval and credential stores wherever they were moved,
-// $XIBE_MCP_CONFIG, $XIBE_ACP_AGENTS)? Spelled path and resolved path
+// $XIBE_MCP_CONFIG)? Spelled path and resolved path
 // both count, so a symlink in the workspace cannot point a write in there.
 //
 // check_with refuses these under EVERY policy, Allow included. The handoff

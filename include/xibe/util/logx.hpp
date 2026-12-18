@@ -56,7 +56,7 @@
 // file goes is `--log-file`, a flag, because a destination is not a
 // capture policy and a flag is the part that shows up in --help.
 // Retired: XIBE_LOG_FILE and XIBE_DEBUG_LOG (both destinations),
-// plus XIBE_DEBUG_API / XIBE_DEBUG_FILE / XIBE_ACP_TRACE and
+// plus XIBE_DEBUG_API / XIBE_DEBUG_FILE and
 // the four XIBE_*_PROF profilers, all now channels here. The old
 // util::dbglog(where,msg) API still forwards here (General/Error) — the
 // function stayed, only its env var went away. Raw wire bytes are NOT a
@@ -90,7 +90,6 @@ enum class Channel : std::uint8_t {
     Ui,        // reducer/view anomalies
     Rag,       // retrieval engine
     Mcp,       // MCP bridge + plugins
-    Acp,       // ACP server/adapter
     Smart,     // smart-mode routing decisions
     Net,       // sockets, TLS, proxy, prewarm
     Model,     // capability resolution + provider/model heterogeneity:
@@ -111,7 +110,7 @@ inline constexpr std::size_t kChannels =
 
 inline constexpr std::string_view kChannelNames[kChannels] = {
     "general", "wire", "auth", "persist", "tool", "ui",
-    "rag", "mcp", "acp", "smart", "net", "model", "perf",
+    "rag", "mcp", "smart", "net", "model", "perf",
 };
 
 // ── Levels ────────────────────────────────────────────────────────────

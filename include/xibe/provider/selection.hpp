@@ -39,10 +39,6 @@ namespace xibe::provider {
 struct Selection {
     Kind             kind = Kind::Anthropic;
     openai::Endpoint openai_endpoint;   // meaningful only when kind == OpenAI
-    // The external ACP agent's spec id ("claude-agent-acp", "codex-acp", or a
-    // config-defined id). Meaningful only when kind == ExternalAcp; the runtime
-    // hands it to stream_external_acp() to spawn/drive the right subprocess.
-    std::string      acp_agent_id;
 
     // The provider row this selection names, resolved ONCE by parse_selection.
     //
@@ -236,8 +232,7 @@ void prewarm_active_provider(Io);
 // Replaces the `is_chatgpt → OpenAI → Anthropic` ladder that fetch_models()
 // hand-wrote: it dispatches on the same axes as the stream path (the Wire
 // dialect + the oauth_native flag), so the picker and the transport can never
-// disagree about which backend a selection names. ExternalAcp returns empty
-// (an ACP agent picks its own model and exposes no catalog). `auth` is the
+// disagree about which backend a selection names. `auth` is the
 // active credential (used by the Anthropic / OpenAI-compat catalog endpoints;
 // ChatGPT reads its own in-process OAuth creds and ignores it). It fetches
 // over the network (and refreshes OAuth tokens): `unlocked`.

@@ -3,16 +3,16 @@
 // consumed by both the reducer (src/runtime/app/update/picker.cpp) and the view
 // (src/runtime/view/pickers.cpp).
 //
-// Before this, the composite list — built-in presets, then external ACP agents,
-// then saved custom hosts, then the "Custom host…" sentinel — lived implicitly
-// as `n_presets + n_acp + n_custom + 1` arithmetic duplicated in the reducer and
+// Before this, the composite list -- built-in presets, then saved custom
+// hosts, then the "Custom host…" sentinel -- lived implicitly
+// as `n_presets + n_custom + 1` arithmetic duplicated in the reducer and
 // the view. Every index (open-at-active, move, jump, select, render) recomputed
 // the same offsets by hand, and a search filter would have to reproduce that
 // remapping in two places without drifting. That is exactly the class of bug an
 // index-into-a-heterogeneous-list invites.
 //
 // Now the composite list is a value: `build_provider_rows(...)` returns the rows
-// in display order, each tagged with what it IS (a preset, an ACP agent, a saved
+// in display order, each tagged with what it IS (a preset, a saved
 // host, or the new-host sentinel). The cursor is just an index into THIS vector;
 // resolving a selection is `rows[index]`, with no offset math. The search filter
 // is applied where the rows are built, so the reducer and view can never
@@ -25,7 +25,6 @@
 #include <vector>
 
 #include "xibe/provider/registry.hpp"      // ProviderPreset, providers()
-#include "xibe/provider/acp_agents.hpp"     // AcpAgentSpec, enumerate_acp_agents()
 #include "xibe/provider/selection.hpp"      // filter_provider_indices, saved_custom_hosts
 #include "xibe/provider/auth_state.hpp"      // auth_source, AuthSource
 
@@ -36,16 +35,6 @@ namespace xibe::ui {
 struct ProviderRow {
     // A built-in registry provider (anthropic, chatgpt, kimi, groq, …).
     struct Preset { const provider::ProviderPreset* preset; };
-    // A configured external ACP agent subprocess row. `discovered`: a known
-    // agent found on PATH but not configured yet -- an offer; Enter writes
-    // its acp-agents.json entry, then switches to it. `label`/`blurb` are
-    // the friendly names for an offer (a configured row shows its id).
-    struct Acp {
-        provider::AcpAgentSpec agent;
-        bool        discovered = false;
-        std::string label;
-        std::string blurb;
-    };
     // A saved custom OpenAI-compatible host (a Settings.provider_keys spec that
     // is not a built-in preset), switchable without re-entering its key.
     struct CustomHost { std::string spec; };
@@ -59,17 +48,12 @@ struct ProviderRow {
         std::string prefill;
     };
 
-    std::variant<Preset, Acp, CustomHost, NewCustomHost> kind;
+    std::variant<Preset, CustomHost, NewCustomHost> kind;
 
     [[nodiscard]] const provider::ProviderPreset* preset() const {
         if (auto* p = std::get_if<Preset>(&kind)) return p->preset;
         return nullptr;
     }
-    [[nodiscard]] const provider::AcpAgentSpec* acp() const {
-        if (auto* a = std::get_if<Acp>(&kind)) return &a->agent;
-        return nullptr;
-    }
-    [[nodiscard]] const Acp* acp_row() const { return std::get_if<Acp>(&kind); }
     [[nodiscard]] const std::string* custom_host() const {
         if (auto* c = std::get_if<CustomHost>(&kind)) return &c->spec;
         return nullptr;
@@ -212,18 +196,6 @@ struct ProviderRow {
         }
     }
 
-    // ACP agents are not part of the provider text search.
-    if (query.empty()) {
-        for (auto& agent : provider::enumerate_acp_agents())
-            rows.push_back({ProviderRow::Acp{std::move(agent)}});
-    }
-
-    // Agents installed here but not set up: one keypress from usable.
-    if (query.empty())
-        for (auto& d : provider::discover_acp_agents())
-            rows.push_back({ProviderRow::Acp{std::move(d.spec), true, std::move(d.label),
-                                             std::move(d.blurb)}});
-
     // The plain "Custom host…" sentinel is always reachable — unless it is
     // already sitting at the top as a concrete offer.
     if (!offer_host)
@@ -342,34 +314,13 @@ struct SectionedProviderRows {
     };
 
     // YOURS: active first, then the rest of your presets, then saved hosts
-    // and ACP agents (yours by definition -- you configured them).
+    // (yours by definition -- you configured them).
     for (const auto* p : mine) emit({ProviderRow::Preset{p}},
                                     ProviderSection::Yours, false, false);
     for (const auto& spec : saved_custom_hosts)
         if (query.empty() || spec.find(canon) != std::string::npos)
             emit({ProviderRow::CustomHost{spec}},
                  ProviderSection::Yours, false, false);
-    if (query.empty())
-        for (auto& agent : provider::enumerate_acp_agents())
-            emit({ProviderRow::Acp{std::move(agent)}},
-                 ProviderSection::Yours, false, false);
-
-    // Agents installed here but not set up: one keypress from usable. Shown
-    // when browsing, and when the query names them ("devin", "claude").
-    for (auto& d : provider::discover_acp_agents()) {
-        if (!query.empty()) {
-            auto low = [](std::string s) {
-                for (auto& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-                return s;
-            };
-            const std::string q = low(std::string{query});
-            if (low(d.label).find(q) == std::string::npos
-                && low(d.spec.id).find(q) == std::string::npos)
-                continue;
-        }
-        emit({ProviderRow::Acp{std::move(d.spec), true, std::move(d.label), std::move(d.blurb)}},
-             ProviderSection::More, true, false);
-    }
 
     // NOT CONFIGURED: offers, each one action away from being usable.
     for (const auto* p : rest) emit({ProviderRow::Preset{p}},

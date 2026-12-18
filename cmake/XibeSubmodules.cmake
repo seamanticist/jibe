@@ -1,12 +1,12 @@
 # XibeSubmodules.cmake — dependency acquisition phase: the submodule
 # auto-pull helper, FetchContent for maya/json/simdjson/doctest/mimalloc, the
-# acp/mcp/rag add_subdirectory() calls with their per-submodule toggles, and
+# mcp/rag add_subdirectory() calls with their per-submodule toggles, and
 # the nghttp2 imported-target discovery. Included as one contiguous block so
 # ordering (toggles BEFORE add_subdirectory; deps BEFORE the targets that link
 # them) is preserved exactly. include() keeps CMAKE_CURRENT_SOURCE_DIR at the
 # top level, so add_subdirectory() paths resolve from the repository root.
 #
-# Every remaining submodule lives under third_party/ (mcp-cpp, acp-cpp,
+# Every remaining submodule lives under third_party/ (mcp-cpp,
 # rag-cpp, ...); maya and jaal are in-tree at maya/ and jaal/. The
 # helper below takes the BARE name (it keys target names and the per-submodule
 # overrides off it) and resolves the checkout under XIBE_THIRD_PARTY_DIR.
@@ -234,23 +234,11 @@ if(TARGET simdjson)
 endif()
 
 # jsonrpc-cpp — JSON-RPC 2.0 as a passive, header-only library (submodule):
-# the one engine and codec algebra mcp-cpp and acp-cpp share. Added first so
-# both find jsonrpc::jsonrpc already defined. No runtime of any kind; see
+# the engine and codec algebra mcp-cpp uses. Added first so it finds
+# jsonrpc::jsonrpc already defined. No runtime of any kind; see
 # docs/PROTOCOL_LIBRARIES.md.
 set(JSONRPC_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 add_subdirectory(third_party/jsonrpc-cpp)
-
-# acp-cpp — header-only Agent Client Protocol library (submodule). Provides
-# the wire algebra + JSON-RPC engine + stdio transport for `xibe acp`.
-# Tests/examples off; it reuses the nlohmann_json target already populated
-# above (its own FetchContent_MakeAvailable is a no-op when already present).
-set(ACP_BUILD_TESTS    OFF CACHE BOOL "" FORCE)
-set(ACP_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
-add_subdirectory(third_party/acp-cpp)
-xibe_pull_submodule_latest(acp-cpp main acp)
-if(TARGET acp)
-    set_target_properties(acp PROPERTIES SYSTEM TRUE)
-endif()
 
 # mcp-cpp — the Model Context Protocol library (submodule), and now the SOLE
 # source of xibe's local tool implementations. xibe's entire tool set
@@ -290,7 +278,7 @@ endif()
 
 # ── claybin — the in-process sandbox backend ───────────────────
 #
-# A REQUIRED submodule, on the same footing as maya, acp-cpp, mcp-cpp and
+# A REQUIRED submodule, on the same footing as mcp-cpp and
 # rag-cpp: always present, always compiled, no feature toggle.
 #
 # It used to be an option (XIBE_CLAYBIN, and for a while defaulted OFF),

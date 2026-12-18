@@ -7,7 +7,7 @@
 #
 # Requires (set by the root before include): XIBE_SHARED_OBJECTS,
 # XIBE_HAS_RAGCPP, XIBE_HAS_MIMALLOC, XIBE_MCP, and the imported
-# targets (maya::maya, mcp::*, acp::acp, doctest::doctest, OpenSSL, …).
+# targets (maya::maya, mcp::*, doctest::doctest, OpenSSL, …).
 
 include(XibeTestRegistry)
 
@@ -15,7 +15,7 @@ include(XibeTestRegistry)
 # Pure/logic tests that link the shared object set once. Each was migrated off
 # a per-exe build; see git history for the per-test rationale comments.
 set(_XIBE_CONSOLIDATED
-    error_class_test accounts_registry_test acp_agents_test acp_integration_test
+    error_class_test accounts_registry_test
     custom_host_key_prompt_test dispatch_route_test provider_keys_seal_test
     strip_disk_e2e_test
     model_label_test cache_anchor_test composer_edit_test paste_settings_test hooks_gate_test
@@ -554,7 +554,6 @@ if(MAYA_TARGET_POSIX)
     xibe_fold_test(reveal_scrollback_test   TIMEOUT 180 UNIX_LIBS util)
     xibe_fold_test(scrollback_oracle_test   TIMEOUT 600 UNIX_LIBS util)
 endif()
-xibe_fold_test(external_acp_backend_test TIMEOUT 60)
 xibe_fold_test(md_shape_sweep           TIMEOUT 120)
 xibe_fold_test(reasoning_stall_sweep    TIMEOUT 120
                   FIXTURE tests/fixtures/reasoning_burst_shape.jsonl)
@@ -605,9 +604,7 @@ xibe_fold_test(checkpoint_test TIMEOUT 60)
 xibe_fold_test(settings_add_effect_test TIMEOUT 30)
 
 # Build the one binary: union of every folded test's extra objs/libs.
-xibe_finalize_fold(
-    OBJS $<TARGET_OBJECTS:xibe_acp_obj>
-    LIBS acp::acp)
+xibe_finalize_fold()
 
 # stats_visual — dump every stats tab in real ANSI, for a human to LOOK at.
 # NO_TEST on purpose: its output is colour and layout, and a test asserting
@@ -970,8 +967,7 @@ set_tests_properties(logx_rotation_test PROPERTIES TIMEOUT 30
 # sanitizer lane: it skips without XIBE_USE_KEYSTORE and a keyring, which
 # CI has neither of, and its full link made that lane compile all of xibe
 # under ASan (~390 files) until the runner was killed.
-xibe_test(keystore_test MODE standalone
-    OBJS $<TARGET_OBJECTS:xibe_acp_obj> LIBS acp::acp)
+xibe_test(keystore_test MODE standalone)
 if(MAYA_TARGET_WINDOWS AND TARGET keystore_test)
     target_link_libraries(keystore_test PRIVATE advapi32)   # CredReadW & co
 endif()
@@ -1086,11 +1082,6 @@ if(NOT MAYA_TARGET_WINDOWS)
     add_test(NAME config_move_test
              COMMAND sh ${CMAKE_SOURCE_DIR}/tests/config_move_test.sh $<TARGET_FILE:xibe>)
     set_tests_properties(config_move_test PROPERTIES TIMEOUT 60)
-    # `xibe acp` driven like Zed / JetBrains drive it, every message
-    # checked against the official ACP v1 schema (tests/acp/schema/v1).
-    add_test(NAME acp_client_test
-             COMMAND sh ${CMAKE_SOURCE_DIR}/tests/acp/run_acp_client.sh $<TARGET_FILE:xibe>)
-    set_tests_properties(acp_client_test PROPERTIES TIMEOUT 180)
     # `xibe run` the way a script uses it: exit codes, --json, -o,
     # --max-turns, --timeout, and Ctrl-C/SIGTERM killing the tool tree.
     add_test(NAME run_cli_test

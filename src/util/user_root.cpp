@@ -382,7 +382,7 @@ std::vector<fs::path> trust_roots() {
         }
     }
     // Config files trusted by being named, wherever they are.
-    for (const char* env : {"XIBE_MCP_CONFIG", "XIBE_ACP_AGENTS"})
+    for (const char* env : {"XIBE_MCP_CONFIG"})
         if (const char* v = std::getenv(env); v && *v) add(fs::path{v});
     return out;
 }

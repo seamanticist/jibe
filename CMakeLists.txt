@@ -472,19 +472,6 @@ xibe_objlib(xibe_diff_obj      ${XIBE_DIFF_SOURCES})
 xibe_objlib(xibe_rag_obj       ${XIBE_RAG_SOURCES})
 xibe_objlib(xibe_tool_obj      ${XIBE_TOOL_SOURCES})
 xibe_objlib(xibe_runtime_obj   ${XIBE_RUNTIME_NOMAIN_SOURCES})
-# ACP glue is only needed by the exe + acp_integration_test. It also
-# needs the acp::acp include dir (acp/acp.hpp) on top of the standard set.
-xibe_objlib(xibe_acp_obj       ${XIBE_ACP_SOURCES})
-target_link_libraries(xibe_acp_obj PRIVATE acp::acp)
-# src/acp/server.cpp opens `namespace xibe::acp` (the ACP SERVER). Batched
-# into a unity TU with its siblings (which use the GLOBAL `::acp` via bare
-# `acp::`), that name would rebind to xibe::acp and break. Keep this one
-# file out of unity batching — the rest of the objlib still batches.
-if(XIBE_UNITY_BUILD)
-    set_source_files_properties(src/acp/server.cpp PROPERTIES
-        SKIP_UNITY_BUILD_INCLUSION ON)
-endif()
-
 # MCP glue — only built when XIBE_MCP is on. Confines the heavy mcp-cpp
 # template instantiation to these two TUs; everything else just sees the
 # light xibe-facing header. Added to the shared object set below so the
@@ -498,7 +485,7 @@ if(XIBE_MCP)
 endif()
 
 # The shared object set every "full" test (and the exe) consumes — the
-# whole runtime minus main.cpp and minus the ACP glue.
+# whole runtime minus main.cpp.
 set(XIBE_SHARED_OBJECTS
     $<TARGET_OBJECTS:xibe_io_obj>
     $<TARGET_OBJECTS:xibe_workspace_obj>
@@ -520,7 +507,6 @@ add_executable(xibe
     src/runtime/main.cpp
     src/runtime/run_cli.cpp
     ${XIBE_SHARED_OBJECTS}
-    $<TARGET_OBJECTS:xibe_acp_obj>
 )
 
 target_include_directories(xibe PRIVATE include)
@@ -542,7 +528,6 @@ else()
 endif()
 target_link_libraries(xibe PRIVATE
     maya::app
-    acp::acp
     nlohmann_json::nlohmann_json
     simdjson::simdjson
     nghttp2::nghttp2

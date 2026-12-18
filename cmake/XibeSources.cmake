@@ -112,32 +112,17 @@ set(XIBE_PROVIDER_SOURCES
     src/provider/credentials.cpp
     src/provider/auth_state.cpp
     # The ONE provider-routing seam — dispatch_stream(). Provider-agnostic
-    # (type-erased Routes, incl. the ACP arm), so it has no acp-TU dependency
-    # and lives in the provider objlib every test links. main.cpp binds the
+    # (type-erased Routes), so it lives in the provider objlib every test links. main.cpp binds the
     # long-lived + external routes; dispatch just routes on the Selection.
     src/provider/dispatch.cpp
     src/provider/parallel_fanout.cpp
-    # ACP agent launch registry (config loader). Pure nlohmann/json, no acp-cpp
-    # dep, and referenced by selection.cpp (is_acp_agent_id) — so it lives in
-    # the provider objlib every test links, NOT in xibe_acp_obj.
-    src/provider/acp_agents.cpp
-)
-
-# ACP (Agent Client Protocol) — lets xibe run as a headless agent
-# subprocess that Zed (or any ACP client) drives over JSON-RPC on stdio.
-# The wire protocol/engine/transport live in the acp-cpp submodule (linked
-# as acp::acp); server.cpp is the xibe-specific glue (turn loop + tools).
-set(XIBE_ACP_SOURCES
-    src/acp/server.cpp
-    src/provider/external_acp_backend.cpp
-    src/provider/acp_provider_adapter.cpp
 )
 
 # MCP (Model Context Protocol) client glue — spawns external MCP servers and
 # exposes their tools as xibe ToolDefs. The heavy mcp-cpp templates are
 # confined to these TUs (linked as mcp::mcp). Only compiled when XIBE_MCP.
 set(XIBE_MCP_SOURCES
-    # The JSON-RPC peer both MCP and ACP run on. Here, in the objects every
+    # The JSON-RPC peer MCP runs on. Here, in the objects every
     # binary links, because MCP connections use it.
     src/rpc/peer.cpp
     src/mcp/bridge.cpp

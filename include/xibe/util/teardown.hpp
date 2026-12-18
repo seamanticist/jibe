@@ -10,7 +10,6 @@
 //     join_workspace_prewarm();
 //     join_workspace_symbols_prewarm();
 //     persistence::flush_pending_saves();
-//     provider::release_acp_agents();
 //     ...
 //
 // A list like that is correct exactly until someone adds a subsystem and

@@ -131,12 +131,6 @@ TEST_CASE("long lived slot derivation") {
     // call from the Endpoint, so dispatch falls through to the transport path.
     CHECK(provider::long_lived_slot(provider::parse_selection("groq"))
           == provider::LongLived::None);
-
-    // An ACP subprocess is neither long-lived slot — it takes the ACP arm.
-    provider::Selection acp;
-    acp.kind = provider::Kind::ExternalAcp;
-    acp.acp_agent_id = "claude-agent-acp";
-    CHECK(provider::long_lived_slot(acp) == provider::LongLived::None);
 }
 
 // The prewarm ROUTING table, locked as a pure function (no socket opened).
@@ -183,14 +177,6 @@ TEST_CASE("prewarm target table") {
         s.openai_endpoint.host  = "localhost";
         s.openai_endpoint.port  = 11434;
         s.openai_endpoint.use_tls = false;
-        auto t = provider::prewarm_target(s);
-        CHECK(!t.should_warm());
-    }
-    // ACP subprocess → no HTTP layer.
-    {
-        provider::Selection s;
-        s.kind = provider::Kind::ExternalAcp;
-        s.acp_agent_id = "claude-agent-acp";
         auto t = provider::prewarm_target(s);
         CHECK(!t.should_warm());
     }

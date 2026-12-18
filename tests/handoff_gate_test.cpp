@@ -470,7 +470,7 @@ TEST_CASE("handoff: xibe's own config is refused under EVERY policy") {
     // the sandbox is. settings.json holds the policy; mcp.json and hooks.json
     // there run without an approval prompt; state/ is the approval store.
     for (const char* leaf : {"settings.json", "mcp.json", "hooks.json",
-                             "acp-agents.json", "state/mcp_approvals.json"}) {
+                             "state/mcp_approvals.json"}) {
         const auto p = (own.dir / leaf).string();
         INFO(p);
         for (auto pol : {Policy::Allow, Policy::Warn, Policy::Refuse}) {

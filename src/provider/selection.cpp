@@ -15,8 +15,6 @@
 #include "xibe/provider/auth_state.hpp"   // auth_source
 #include "xibe/domain/bundled_catalog.hpp"
 #include "xibe/provider/openai/transport.hpp"   // is_local_endpoint
-#include "xibe/provider/acp_agents.hpp"
-#include "xibe/provider/dispatch.hpp"      // acp_agent_hooks
 #include "xibe/provider/anthropic/transport.hpp"
 #include "xibe/provider/chatgpt/provider.hpp"
 #include "xibe/provider/copilot/provider.hpp"
@@ -107,17 +105,8 @@ Selection parse_selection(std::string_view spec) {
         s.kind = Kind::Anthropic;
         return s;
     }
-    // External ACP agent: only an explicitly configured launchable id routes
-    // here. There are no privileged built-ins.
-    if ((p && p->kind() == Kind::ExternalAcp)
-        || (!p && !spec.empty() && is_acp_agent_id(spec))) {
-        s.kind         = Kind::ExternalAcp;
-        s.acp_agent_id = std::string{spec};
-        return s;
-    }
-    // A removed/stale ACP selection must not fall through to Endpoint::from_spec
-    // and be interpreted as an OpenAI hostname. Fall back to the native default
-    // until the user explicitly configures that agent again.
+    // A stale ACP selection from an older config must not fall through to
+    // Endpoint::from_spec and be interpreted as an OpenAI hostname.
     if (!p && spec.ends_with("-acp")) {
         s.kind = Kind::Anthropic;
         return s;
@@ -199,22 +188,18 @@ void select(Io, Selection s) {
     //
     // The value MUST match what the rest of the tree calls the provider id
     // (modal.cpp's active_provider_id(), which every catalog/recents/fused
-    // row is keyed by): OpenAI-family → the endpoint label, external ACP →
-    // the agent id, everything else → the default id. Collapsing ACP onto
-    // the default id (as this did) filed its capability facts under
-    // "anthropic/..." while every lookup asked for "<agent-id>/...", so an
-    // ACP agent's learned effort ladder could never be found again.
+    // row is keyed by): OpenAI-family → the endpoint label, everything else →
+    // the default id.
     set_caps_provider_scope(
-        s.kind == Kind::OpenAI      ? s.openai_endpoint.label
-      : s.kind == Kind::ExternalAcp ? s.acp_agent_id
-                                    : std::string{default_provider_id()});
+        s.kind == Kind::OpenAI ? s.openai_endpoint.label
+                               : std::string{default_provider_id()});
     // Record WHICH backend every subsequent turn will use. select() is the one
     // seam both the startup path and every later provider switch pass through,
     // so one line here means a log can always answer "which provider/endpoint
     // was active when this broke" — the question that cost the most time on
     // the custom-host and Copilot reports, because the answer was invisible.
     // Endpoint columns are meaningful ONLY for the OpenAI-family wire —
-    // Anthropic and ACP leave openai_endpoint at its struct defaults, and
+    // Anthropic leaves openai_endpoint at its struct defaults, and
     // printing those (host=api.openai.com for an Anthropic turn) actively
     // misleads whoever reads the log.
     const bool http_wire = s.kind == Kind::OpenAI;
@@ -222,17 +207,14 @@ void select(Io, Selection s) {
     // provider/endpoint was active" is the second question on every report,
     // and a handful of lines per session is a fair price for always having it.
     AGT_LOG(Wire, Warn, "provider.select",
-            "provider={} kind={} endpoint={} agent={}",
+            "provider={} kind={} endpoint={}",
             s.provider_id().empty()
                 ? (s.openai_endpoint.label.empty() ? std::string{"custom"}
                                                    : s.openai_endpoint.label)
                 : std::string{s.provider_id()},
-            s.kind == Kind::Anthropic      ? "anthropic"
-          : s.kind == Kind::ExternalAcp    ? "acp"
-                                           : "openai",
+            s.kind == Kind::Anthropic ? "anthropic" : "openai",
             http_wire ? s.openai_endpoint.host + s.openai_endpoint.path
-                      : std::string{"-"},
-            s.kind == Kind::ExternalAcp ? s.acp_agent_id : std::string{"-"});
+                      : std::string{"-"});
 
     g_active().publish(std::make_shared<const Selection>(std::move(s)));
 }
@@ -245,7 +227,6 @@ Selection active() {
 
 std::string Selection::catalog_id() const {
     if (kind == Kind::OpenAI)      return openai_endpoint.label;
-    if (kind == Kind::ExternalAcp) return acp_agent_id;
     return std::string{default_provider_id()};
 }
 
@@ -258,11 +239,6 @@ bool runs_locally(const Selection& s) {
 
 std::string provider_display_name(const Selection& s) {
     if (s.kind == Kind::Anthropic) return "Anthropic";
-    if (s.kind == Kind::ExternalAcp) {
-        // No hardcoded registry rows for ACP agents (Zed-style: config-driven),
-        // so the display name is just the agent id the user selected.
-        return s.acp_agent_id.empty() ? std::string{"ACP agent"} : s.acp_agent_id;
-    }
     // OpenAI-family: map the endpoint label ("groq", "ollama", …) to its
     // registry display name; fall back to the raw label for a custom host.
     const std::string& lbl = s.openai_endpoint.label;
@@ -310,9 +286,6 @@ std::string provider_display_name(const Selection& s) {
 }
 
 PrewarmTarget prewarm_target(const Selection& s) {
-    // ACP subprocess: no HTTP layer to warm.
-    if (s.kind == Kind::ExternalAcp) return {};
-
     // Registry-driven fixed host. The two backends that don't dial their
     // Endpoint carry a `prewarm_host` on their preset row: Anthropic
     // (transport hardcodes api.anthropic.com) and ChatGPT (talks to
@@ -381,18 +354,6 @@ std::vector<ModelInfo> list_models_impl(Io io, const maya::unlocked& cap, const 
     // overwrites — so a Copilot-backed custom host matched nothing, fell
     // through to the generic /v1/models GET (Copilot serves /models), and the
     // picker came up empty with no error.
-    if (sel.kind == Kind::ExternalAcp) {
-        // The agent's own model choices (its "model" config option), when it
-        // offers any. Empty = the agent picks, which is a fine answer.
-        const auto hooks = acp_agent_hooks();
-        if (!hooks->list_models) return {};
-        std::string current;
-        auto models = hooks->list_models(cap, sel.acp_agent_id, current, error);
-        // The agent's current pick first: what the picker lands on.
-        std::stable_partition(models.begin(), models.end(),
-                              [&](const ModelInfo& mi) { return mi.id.value == current; });
-        return models;
-    }
     if (sel.is_copilot()) return copilot::list_models(io, cap);
     if (sel.is_kimi())    return kimi::list_models(io, cap);
     if (sel.is_chatgpt()) return chatgpt::list_models(io, cap);

@@ -30,8 +30,6 @@
 #include "xibe/prefill/policy.hpp"
 #include "xibe/prefill/identity_file.hpp"
 #include "xibe/provider/selection.hpp"
-#include "xibe/provider/acp_agents.hpp"   // add_acp_agent
-#include "xibe/provider/dispatch.hpp"     // acp_agent_hooks
 #include "xibe/provider/credentials.hpp"
 #include "xibe/provider/openai/transport.hpp"
 #include "xibe/util/logx.hpp"
@@ -1356,9 +1354,6 @@ Cmd launch_stream(Model& m) {
                 || (orchestrate && turn_profile.effort == Effort::None));
         req.reasoning_off = routed_caps.reasoning_off;
         req.session_key   = std::move(session_key);
-        // Someone is watching this turn: a delegated agent's permission
-        // questions go to them (AcpPermissionAsk). Compaction is mechanical.
-        req.interactive_asks = !compacting;
 
         // Wire payload diverges on compaction kickoff:
         //   normal turn  → wire_messages_for(thread) substitutes any
@@ -2909,29 +2904,12 @@ Cmd probe_model_window(const Model& m, std::string model_id) {
         std::move(model_id), sel, detail::active_provider_id(m));
 }
 
-Cmd answer_acp_permission(std::string ask_id, std::string option_id) {
-    // The reply writes to the agent's pipe: never on the UI thread.
-    return cmd::io_task([](Io, const maya::unlocked& cap, maya::Sink<Msg>, std::stop_token,
-                           std::string ask, std::string option) {
-        if (const auto hooks = provider::acp_agent_hooks(); hooks->answer)
-            hooks->answer(cap, ask, option);
-    }, std::move(ask_id), std::move(option_id));
-}
-
 Cmd undo_git_review(ToolCallId id, std::vector<std::string> paths) {
     return cmd::io_task([](Io, const maya::unlocked&, maya::Sink<Msg> out, std::stop_token,
                            ToolCallId id, std::vector<std::string> paths) {
         auto r = tools::util::handoff::undo_git_files(std::move(paths));
         out.send(Msg{GitReviewUndone{std::move(id), std::move(r.removed), std::move(r.failed)}});
     }, std::move(id), std::move(paths));
-}
-
-Cmd add_acp_agent(provider::AcpAgentSpec spec, std::string label) {
-    return cmd::io_task([](Io io, const maya::unlocked&, maya::Sink<Msg> out, std::stop_token,
-                           provider::AcpAgentSpec spec, std::string label) {
-        std::string err = provider::add_acp_agent(io, spec);
-        out.send(Msg{AcpAgentAdded{spec.id, std::move(label), std::move(err)}});
-    }, std::move(spec), std::move(label));
 }
 
 Cmd fetch_models_for(std::string spec) {

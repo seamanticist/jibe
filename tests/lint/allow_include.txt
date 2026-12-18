@@ -49,7 +49,6 @@ xibe/rag/vector_cache.hpp: atomic
 xibe/domain/smart_mode.hpp: const_cast
 
 # ── ACP: a separate process mode, no jaal loop ───────────────────────────
-xibe/acp/server.hpp: atomic
 
 # ── Process plumbing ─────────────────────────────────────────────────────
 # child_process: the child's stop/reap/close-stdin claim and the stdin

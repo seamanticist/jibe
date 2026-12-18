@@ -15,7 +15,6 @@
 #include "xibe/runtime/app/deps.hpp"
 #include "xibe/provider/registry.hpp"
 #include "xibe/provider/auth_state.hpp"
-#include "xibe/provider/acp_agents.hpp"
 #include "xibe/provider/selection.hpp"
 #include "xibe/auth/vault.hpp"
 #include "xibe/provider/credentials.hpp"
@@ -116,14 +115,12 @@ Cmd providers_update(Model& m, msg::ProvidersMsg pm) {
             const auto fresh = plain_rows(fresh_s);
             const auto& sel = m.d.selection;
             const std::string active_label =
-                sel.kind == provider::Kind::ExternalAcp ? sel.acp_agent_id
-                : sel.kind == provider::Kind::OpenAI    ? sel.openai_endpoint.label
+                sel.kind == provider::Kind::OpenAI ? sel.openai_endpoint.label
                 : std::string{provider::default_provider_id()};
             int idx = 0;
             for (int i = 0; i < static_cast<int>(fresh.size()); ++i) {
                 const auto& row = fresh[static_cast<std::size_t>(i)];
                 if (const auto* pr = row.preset(); pr && pr->id == active_label) { idx = i; break; }
-                if (const auto* ag = row.acp();    ag && ag->id == active_label) { idx = i; break; }
                 if (const auto* ch = row.custom_host(); ch && *ch == active_label) { idx = i; break; }
             }
             // A hop REPLACES the picker we came from; opening cold DESCENDS
@@ -197,15 +194,6 @@ Cmd providers_update(Model& m, msg::ProvidersMsg pm) {
             if (!p->query.empty()) p->query.pop_back();
             p->index = 0;
             return Cmd::none();
-        },
-        [&](AcpAgentAdded& e) -> Cmd {
-            if (!e.error.empty())
-                return set_status_toast(m, "couldn't set up " + e.label + ": " + e.error,
-                                        std::chrono::seconds{8});
-            // Saved; the config cache sees the new mtime, so parse_selection
-            // now routes the id to the agent. Switch exactly as a configured
-            // row does (opens the model picker when the agent offers models).
-            return commit_provider_switch(m, e.id, e.label);
         },
         [&](ProvidersToggleAll) -> Cmd {
             auto* p = m.ui.panel.get<pn::Providers>();
@@ -348,19 +336,6 @@ Cmd providers_update(Model& m, msg::ProvidersMsg pm) {
                 ch.origin = ui::login::origin::Providers{};  // Esc = one step back
                 m.ui.login = std::move(ch);
                 return Cmd::none();
-            }
-
-            // An external ACP agent row: xibe drives the agent subprocess,
-            // which does its OWN auth — no key resolution here. A discovered
-            // (installed, not configured) agent is written to acp-agents.json
-            // first, off the UI thread; AcpAgentAdded then switches to it.
-            if (const auto* acp_row = chosen.acp_row(); acp_row && acp_row->discovered) {
-                m.s.status = "setting up " + acp_row->label + "\xe2\x80\xa6";
-                m.s.status_until = m.now + std::chrono::seconds{5};
-                return cmd::add_acp_agent(acp_row->agent, acp_row->label);
-            }
-            if (const provider::AcpAgentSpec* agent = chosen.acp()) {
-                return commit_provider_switch(m, agent->id, agent->id);
             }
 
             // A saved custom OpenAI-compatible host row: the spec string is the

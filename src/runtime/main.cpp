@@ -87,7 +87,6 @@
 #include "xibe/runtime/mem.hpp"        // tune_allocator
 #include "xibe/util/startup_trace.hpp"
 
-#include "xibe/acp/server.hpp"
 #include "xibe/version.hpp"
 #include "xibe/airgap/airgap.hpp"
 #include "xibe/util/logx.hpp"   // flight recorder dump in crash handler
@@ -125,7 +124,6 @@
 #include "xibe/provider/kimi/provider.hpp"
 #include "xibe/provider/openai/provider.hpp"
 #include "xibe/provider/ollama/provider.hpp"
-#include "xibe/provider/acp_provider_adapter.hpp"
 #include "xibe/provider/dispatch.hpp"
 #include "xibe/provider/selection.hpp"
 #include "xibe/provider/credentials.hpp"
@@ -685,7 +683,6 @@ void print_usage() {
         entry("  status", "Show current auth status", kCmdGutter),
         entry("  airgap", "Launch xibe on an air-gapped host via SSH tunnel "
                           "(`xibe airgap --help` for details)", kCmdGutter),
-        entry("  acp", "Run as an ACP agent over stdio (for Zed et al.)", kCmdGutter),
         entry("  paste [cmd]", "Clipboard tools (richpaste). `paste setup` once on your "
                              "laptop makes Ctrl+V images work over ssh; `paste` prints "
                              "the clipboard, `paste doctor` explains the route, "
@@ -774,10 +771,6 @@ void print_usage() {
                                       "as the model writes them, `tool` per tool call "
                                       "(tool, ms, ok, err, args_sha). stdout keeps the "
                                       "answer, so both can be captured.", kOptGutter),
-        entry("  -p, --profile MODE", "ACP permission tier (Zed shows the prompts): "
-                                      "ask (default: prompt write/exec/net), minimal "
-                                      "(also prompt reads), write (never prompt reads).",
-              kOptGutter),
         entry("      --provider P", "LLM backend. anthropic (default, OAuth/Pro/Max) or an "
                                     "OpenAI-compatible one: openai | codex | groq | "
                                     "openrouter | together | cerebras | deepseek | xai | "
@@ -832,7 +825,6 @@ struct Args {
     // Beats the saved setting and the environment, like every other flag:
     // what the user typed this run is not second-guessed.
     std::string cli_lang;
-    std::string cli_profile;   // "write" | "ask" | "minimal"; ACP only
     std::string cli_provider;  // "anthropic" | "openai" | "ollama" | "llama.cpp" | host[:port]
     std::string cli_auth_header; // custom auth header NAME (e.g. "X-API-Key")
     std::string cli_bench_root;  // rag-bench: docs root override (positional)
@@ -869,7 +861,7 @@ Args parse_args(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
         if (a == "login" || a == "logout" || a == "status" || a == "help"
-         || a == "acp" || a == "skills" || a == "mcp-serve"
+         || a == "skills" || a == "mcp-serve"
          || a == "diagnostics") {
             out.subcommand = std::move(a);
         } else if (a == "config") {
@@ -1063,8 +1055,6 @@ Args parse_args(int argc, char** argv) {
             // here and the end of parsing may log. Setting it now is
             // what guarantees the override lands before the file opens.
             ::xibe::logx::set_log_path(argv[++i]);
-        } else if ((a == "-p" || a == "--profile") && i + 1 < argc) {
-            out.cli_profile = argv[++i];
         } else if (a == "--provider" && i + 1 < argc) {
             out.cli_provider = argv[++i];
         } else if (a == "--auth-header" && i + 1 < argc) {
@@ -1254,7 +1244,7 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
     install_crash_handler();
 
     // XIBE_FORCE_EFFORT and XIBE_MAX_OUTPUT_TOKENS into the capability
-    // registry, once, for every mode (TUI, run, acp). The domain does not
+    // registry, once, for every mode (TUI, run). The domain does not
     // read the environment.
     set_effort_force(parse_effort_force(std::getenv("XIBE_FORCE_EFFORT")));
     set_max_output_override(parse_max_output(std::getenv("XIBE_MAX_OUTPUT_TOKENS")));
@@ -1418,7 +1408,7 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
 
     // The skill catalog cap (Settings → Skills) is installed ONCE, here: before
     // every subcommand that can read the catalog (`skills` prints the cap and
-    // names the knob in force; `skill`, `mcp-serve`, `acp` and the headless
+    // names the knob in force; `skill`, `mcp-serve` and the headless
     // path build catalogs too). Seeding only in the headless block below left
     // `skills` on the default, so it reported a cap and a fix that were not
     // the user's. Deliberately AFTER the three returns above: seed_cap reads
@@ -1533,7 +1523,7 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
         clipboard_configure(persistence::load_settings(::xibe::IoAccess::grant()).paste);
         return airgap::cmd_airgap(args.airgap_argc, args.airgap_argv);
     }
-    // From here on this is a session (TUI, run, acp, mcp-serve), and it
+    // From here on this is a session (TUI, run, mcp-serve), and it
     // writes the store. Held to exit so `xibe config move` waits for us.
     const auto store_lock = util::hold_store_shared();
     startup::mark("store lock");
@@ -1547,10 +1537,10 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
     startup::mark("creds resolved");
 
     // Persist -m as the new default, but only for the interactive TUI. A
-    // headless `run`, `acp` or `mcp-serve` takes -m for that process only;
+    // headless `run` or `mcp-serve` takes -m for that process only;
     // saving it would change the model the TUI opens on.
     const bool interactive = args.subcommand.empty();
-    if (!args.cli_model.empty() && args.subcommand != "acp") {
+    if (!args.cli_model.empty()) {
         if (interactive) {
             auto s = persistence::load_settings(::xibe::IoAccess::grant());
             s.model_id = ModelId{args.cli_model};
@@ -1842,7 +1832,7 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
     if (provider_spec.empty()) {
         auto s = persistence::load_settings(::xibe::IoAccess::grant());
         provider_spec = s.provider;          // empty → anthropic
-    } else if (args.subcommand != "acp") {
+    } else {
         // Canonicalise BEFORE the spec becomes a settings key: two spellings
         // of the same endpoint (trailing slash, stray whitespace) must not
         // split provider_keys / provider_models / picker rows. Same
@@ -1890,7 +1880,7 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
     startup::mark("provider selected");
 
     // What hosts taught us in past sessions (fields they 400'd, effort sets,
-    // reasoning echo). The TUI's init() loads these too; `run`, ACP and
+    // reasoning echo). The TUI's init() loads these too; `run` and
     // subagents need them as well or every run pays the same 400 again.
     {
         const auto learned = persistence::load_settings(IoAccess::grant());
@@ -1993,27 +1983,11 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
                                        provider::EventSink s) {
                            return kimi_provider->stream(c, std::move(r), std::move(s));
                        });
-            router.external_acp = [](const maya::unlocked& c, const std::string& agent_id,
-                                     provider::Request r, provider::EventSink s) {
-                return provider::stream_external_acp(c, agent_id, std::move(r),
-                                                     std::move(s));
-            };
             return router;
         };
 
-    // The rest of what the app asks of an ACP agent (its models, a model
-    // switch, a permission answer). Bound HERE, at startup: the model picker
-    // asks for the agent's models before any turn has run, and binding it
-    // inside build_router (per turn) left that first ask unanswered -- the
-    // picker said "the agent picks its own model" and the turn was blocked.
-    provider::set_acp_agent_hooks({
-        .list_models = &provider::list_acp_agent_models,
-        .set_model   = &provider::set_acp_agent_model,
-        .answer      = &provider::answer_acp_permission,
-    });
-
     // Both seams run on a turn worker (the TUI's turn task, a subagent, an
-    // ACP turn), which holds no lock and passes its `unlocked` in.
+    // headless run), which holds no lock and passes its `unlocked` in.
     std::function<provider::StreamResult(const maya::unlocked&, provider::Request,
                                          provider::EventSink)> stream_fn =
         [build_router](const maya::unlocked& c, provider::Request req, provider::EventSink sink) {
@@ -2094,7 +2068,7 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
 
     // ── Wire the subagent (`task` tool) seam ────────────────────
     // Process-global config the `task` tool reads to spin up an isolated
-    // sub-agent loop. Resolve the model the same way the TUI / ACP paths
+    // sub-agent loop. Resolve the model the same way the TUI path
     // do (-m override → saved setting → built-in default). The stream fn
     // is the SAME provider dispatch Deps::stream uses (routes on
     // provider::active() at call time), so subagents work on Anthropic,
@@ -2107,8 +2081,8 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
           :                                 std::string{"claude-opus-4-5"};
         // Smart Mode config, resolved the same way init() does. The TUI
         // re-pushes this from init() once the Model exists (and again on any
-        // overlay edit / catalog load), but `xibe run` and `xibe acp`
-        // never build a Model — without this they delegated with a
+        // overlay edit / catalog load), but `xibe run`
+        // never builds a Model — without this it delegated with a
         // default-constructed RoleConfig, i.e. Smart Mode silently off and
         // every pinned role slot ignored. Headless runs are exactly where
         // role routing matters most (they are all delegation).
@@ -2130,8 +2104,8 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
         // The model CATALOG, for the same reason and with the same history.
         //
         // The TUI pushes this from init() and again on every catalog load
-        // (set_candidates in init.cpp / models.cpp), but `xibe run` and
-        // `xibe acp` never build a Model — so they ran with an EMPTY
+        // (set_candidates in init.cpp / models.cpp), but `xibe run`
+        // never builds a Model — so it ran with an EMPTY
         // candidate list, and everything that reads it silently degraded:
         //
         //   • context_window resolved to 0 on every headless turn, so the
@@ -2156,12 +2130,11 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
         // bundled floor and ModelsLoaded pushes the live catalog the moment
         // it lands, both through set_candidates — so fetching here too would
         // put a synchronous network round trip in front of the first frame
-        // to produce a list that is about to be replaced. `xibe run` and
-        // `xibe acp` have no such refresh, which is exactly why they need
+        // to produce a list that is about to be replaced. `xibe run`
+        // has no such refresh, which is exactly why they need
         // it now.
         std::vector<ModelInfo> sa_candidates;
         const bool headless = args.subcommand == "run"
-                           || args.subcommand == "acp"
                            || args.subcommand == "mcp-serve";
         if (headless) {
             // No Model to publish the web_search policy: load it from settings.
@@ -2375,7 +2348,7 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
             return 2;
         }
         // Slash names work here too: `xibe run "/review src/x.cpp"`, a
-        // skill, or an MCP prompt, resolved the same way as the TUI and ACP.
+        // skill, or an MCP prompt, resolved the same way as the TUI.
         if (prompt.starts_with('/')) {
             const Io io = IoAccess::grant();
             if (auto expanded = slash::expand_checked(io, prompt, slash::discover(io))) {
@@ -2396,77 +2369,6 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
         return code;
     }
 
-    // ── ACP mode: run as a headless agent over stdio (Zed et al.) ───────
-    // No maya, no terminal UI. stdin/stdout carry newline-delimited
-    // JSON-RPC; all diagnostics go to stderr so the protocol channel stays
-    // clean. Reuses the same provider/tools/sandbox wired above.
-    if (args.subcommand == "acp") {
-        auto settings = persistence::load_settings(::xibe::IoAccess::grant());
-        // -m wins for this subprocess WITHOUT persisting to settings (an ACP
-        // agent shouldn't clobber the TUI's saved model). Otherwise fall back
-        // to the saved model, then the built-in default.
-        std::string model_id =
-            !args.cli_model.empty()    ? args.cli_model
-          : !settings.model_id.empty() ? settings.model_id.value
-          :                              std::string{"claude-opus-4-5"};
-
-        // Prewarm TLS/DNS to the ACTIVE provider's host so the first prompt
-        // reuses the SSL session + connection cache instead of paying the
-        // ~150–300 ms handshake. Uniform for Anthropic and ChatGPT/Codex
-        // alike. The TUI does the same before launching maya.
-        provider::prewarm_active_provider(::xibe::IoAccess::grant());
-
-        // Permission profile gates which tools trigger a Zed approval prompt.
-        // Default Ask: prompt for write/exec/net, auto-run reads. `minimal`
-        // also prompts for reads; `write` never prompts for reads.
-        Profile profile = Profile::Ask;
-        if      (args.cli_profile == "write")   profile = Profile::Write;
-        else if (args.cli_profile == "minimal") profile = Profile::Minimal;
-        else if (args.cli_profile == "ask" || args.cli_profile.empty())
-                                                profile = Profile::Ask;
-        else {
-            std::fprintf(stderr,
-                "xibe: --profile must be write, ask, or minimal (got '%s')\n",
-                args.cli_profile.c_str());
-            return 2;
-        }
-
-        // Raw read(2)/write(2) on stdin(0)/stdout(1). Flush any buffered C++
-        // stream output first so it can't interleave with the raw writes.
-        std::cout.flush();
-#if MAYA_OS_WINDOWS
-        // On Windows fds 0/1 default to TEXT mode, which would translate every
-        // '\n' the JSON-RPC framing emits into "\r\n" and mangle the wire.
-        _setmode(_fileno(stdin),  _O_BINARY);
-        _setmode(_fileno(stdout), _O_BINARY);
-#endif
-        auto server = maya::co_owned<xibe::acp::AgentServer>::make(
-            xibe::rpc::fd_channel(0, 1),
-            [stream_fn](const maya::unlocked& c, provider::Request r, provider::EventSink s) {
-                (void)stream_fn(c, std::move(r), std::move(s));
-            },
-            provider_auth,
-            std::move(model_id),
-            profile,
-            xibe::acp::AgentServer::Extras{
-                // Lets a session pick a model on any signed-in provider, not
-                // just the active one (Zed's model dropdown lists them all).
-                .stream_to = [stream_to_fn](const maya::unlocked& c, const std::string& pid,
-                                            provider::Request r, provider::EventSink s) {
-                    (void)stream_to_fn(c, pid, std::move(r), std::move(s));
-                },
-                // After the editor runs `xibe login` for us, `authenticate`
-                // re-reads the store with this.
-                .reauth = [provider_spec] {
-                    return provider::credentials::resolve(IoAccess::grant(), provider_spec);
-                }});
-        std::fprintf(stderr, "xibe: ACP agent ready on stdio (profile=%s)\n",
-                     std::string(to_string(profile)).c_str());
-        int rc = server->serve(cap);
-        persistence::flush_pending_saves(::xibe::IoAccess::grant(), cap);
-        return rc;
-    }
-
     // Pre-warm TLS to the ACTIVE provider's host on a detached background
     // thread. The first prompt the user types will reuse the SSL session + DNS
     // + connection cache, skipping ~150–300 ms of first-byte handshake.
@@ -2483,7 +2385,7 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
     // scrollback gate. Redirect stderr to a per-session log so every
     // subsystem's diagnostics (MCP, providers, sandbox) are preserved but
     // never touch the screen. Opt out with XIBE_NO_STDERR_REDIRECT=1
-    // (e.g. when debugging startup). ACP / mcp-serve / run keep stderr as
+    // (e.g. when debugging startup). mcp-serve / run keep stderr as
     // their diagnostic channel and are handled above, before this point.
     //
     // SKIPPED under Wine: freopen() on the inherited stderr handle crashes
@@ -2649,9 +2551,6 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
     // a final save_thread() right before maya returns; this blocks
     // until that (and any earlier-still-queued) write lands on disk.
     persistence::flush_pending_saves(::xibe::IoAccess::grant(), cap);
-    // Tear down any cached external ACP agent subprocesses (bounded even for a
-    // wedged agent via ExternalAcpBackend's teardown watchdog).
-    provider::release_acp_agents(cap);
 
     // Everything ABOVE this line is a subsystem main() happens to know about;
     // the registry below covers everything that registered ITSELF when it

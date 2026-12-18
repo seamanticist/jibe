@@ -103,13 +103,11 @@ maya::Element model_badge_config(const Model& m, std::string trailing) {
     // Answered from the Model (the settings record + AuthView), so the
     // view reads no credential files.
     // A custom host has no row, so provider_id() is "" and would be checked
-    // as Anthropic. Ask about the host's own spec instead. ACP agents run
-    // their own auth, so they are never "signed out" here.
+    // as Anthropic. Ask about the host's own spec instead.
     const bool custom_host = active_sel.kind == provider::Kind::OpenAI
                           && active_sel.provider_id().empty();
     const bool authed =
-        active_sel.kind == provider::Kind::ExternalAcp
-        || provider::signed_in(custom_host ? active_sel.catalog_id()
+        provider::signed_in(custom_host ? active_sel.catalog_id()
                                            : std::string{active_sel.provider_id()},
                                m.d.persisted, m.d.auth);
     if (!authed) {
@@ -164,14 +162,8 @@ maya::Element model_badge_config(const Model& m, std::string trailing) {
         // provider changed but the model didn't", the exact complaint from
         // entering a local host: the chip said Ollama with nothing after it.
         //
-        // An ACP agent picks its own model and never reports one, so a bare
-        // chip is the whole truth there. A hosted/local backend mid-fetch is
-        // DIFFERENT: a model is coming, and saying so turns a blank that
-        // looks broken into a state that looks in progress.
-        if (active_sel.kind == provider::Kind::ExternalAcp) {
-            chip.state = Chip::State::ProviderOnly;
-            return Chip{std::move(chip)}.build();
-        }
+        // A hosted/local backend mid-fetch: a model is coming, and saying so
+        // turns a blank that looks broken into a state that looks in progress.
         chip.state = Chip::State::NoModel;
         chip.note  = m.s.models_loading ? "loading models\xe2\x80\xa6"
                                         : "no model \xc2\xb7 ^/ to pick";

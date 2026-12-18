@@ -14,10 +14,6 @@ namespace xibe::prefill {
 
 std::string system_prompt_for(Io io, const provider::Selection& selection,
                               const prefill::Reach& reach, std::string_view pin_key) {
-    // An ACP backend is a delegated agent, not a model wire transport. Its
-    // session owns instructions; provider::Request.system_prompt is ignored.
-    if (selection.kind == provider::Kind::ExternalAcp) return {};
-
     // ChatGPT/Codex carries a localhost:0 sentinel Endpoint because its
     // long-lived transport does not use the generic endpoint at all. Its
     // registry capability must win before localhost detection.
@@ -53,7 +49,6 @@ std::string system_prompt_for(Io io, const provider::Selection& selection,
                               std::string_view custom_identity,
                               const prefill::Reach& reach,
                               std::string_view pin_key) {
-    if (selection.kind == provider::Kind::ExternalAcp) return {};
     const Composition c{config.identity, config.sections, custom_identity,
                         !prefill::advertises_tools(config), reach};
     return with_overlay(compose(c, gather_pinned(io, c.sections, pin_key)),

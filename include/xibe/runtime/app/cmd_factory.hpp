@@ -19,7 +19,6 @@
 #include "xibe/runtime/msg.hpp"
 #include "xibe/io/http.hpp"   // http::CancelTokenPtr (run_tool)
 #include "xibe/provider/selection.hpp"  // provider::Selection (fetch_models)
-#include "xibe/provider/acp_agents.hpp" // provider::AcpAgentSpec (add_acp_agent)
 #include "xibe/tool/plugin.hpp"         // plugin::ServerSpec (edit_plugin)
 
 namespace xibe::app::cmd {
@@ -269,16 +268,9 @@ struct LoopBreak {
 // fan-out). Dispatches FusedCatalogLoaded{spec, models, ok}.
 [[nodiscard]] Cmd fetch_models_for(std::string spec);
 
-// Send the user's answer to a delegated agent's permission question
-// (AcpPermissionAsk). `option_id` empty = cancel. Off the UI thread.
-[[nodiscard]] Cmd answer_acp_permission(std::string ask_id, std::string option_id);
-
 // The git review card's Undo: delete exactly `paths` (files a shell call
 // created inside a git dir) off the UI thread; dispatches GitReviewUndone.
 [[nodiscard]] Cmd undo_git_review(ToolCallId id, std::vector<std::string> paths);
-
-// Write a discovered ACP agent to acp-agents.json; dispatches AcpAgentAdded.
-[[nodiscard]] Cmd add_acp_agent(::xibe::provider::AcpAgentSpec spec, std::string label);
 
 // Re-measure the live context window of `model_id` on the active provider
 // when it is a local OpenAI-compatible endpoint (llama.cpp router, LM Studio,

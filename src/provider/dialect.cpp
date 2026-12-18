@@ -131,7 +131,7 @@ Dialect dialect_for(std::string_view provider_id, std::string_view model) noexce
     // Rows on a non-OpenAI dialect answer structurally: Anthropic speaks
     // Messages, ACP is a subprocess, Ollama's native API is its own protocol.
     if (row) {
-        if (row->wire == Wire::AnthropicMessages || row->wire == Wire::Acp)
+        if (row->wire == Wire::AnthropicMessages)
             return Dialect::Native;
         if (row->native_api) return Dialect::Native;
         // A row whose DEFAULT is Responses has no second dialect to choose
@@ -189,7 +189,6 @@ bool streams_reasoning_text(std::string_view provider_id,
     if (!row) return true;   // unknown/custom host: assume yes, as before.
 
     if (row->wire == Wire::AnthropicMessages) return true;
-    if (row->wire == Wire::Acp) return false;
 
     // The ONE authority: ask where the turn will actually be sent, then
     // answer for THAT dialect. This is the join that used to be a second

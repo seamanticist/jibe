@@ -20,7 +20,7 @@
 #   )
 #     - consolidated → source appended to the xibe_tests doctest binary (no exe).
 #     - standalone   → own EXCLUDE_FROM_ALL exe with the FULL shared-object link
-#                      recipe applied once (forkers / PTY / fuzzers / benches / acp / mcp).
+#                      recipe applied once (forkers / PTY / fuzzers / benches / mcp).
 #     - raw          → caller defines the add_executable + add_test itself
 #                      (narrow-source sanitizer tests that must NOT link the full
 #                      shared set); we only record it in the aggregates/labels.
@@ -214,7 +214,7 @@ endfunction()
 #   xibe_fold_test(<name> [TIMEOUT n] [LABELS ..] [ARGS] [UNIX_LIBS ..])
 # records the test; xibe_finalize_fold() builds the single binary + the
 # per-test ctest entries. Extra link libs/objs the fold needs (mcp::mcp,
-# acp::acp, xibe_acp_obj) are added once on the binary in XibeTests.cmake.
+# ) are added once on the binary in XibeTests.cmake.
 define_property(DIRECTORY PROPERTY XIBE_FOLD_NAMES
     BRIEF_DOCS "folded standalone test names" FULL_DOCS "XibeTestRegistry")
 
@@ -314,16 +314,12 @@ function(xibe_finalize_tests)
     add_executable(xibe_tests EXCLUDE_FROM_ALL
         ${CMAKE_SOURCE_DIR}/tests/test_main.cpp
         ${_srcs}
-        ${XIBE_SHARED_OBJECTS}
-        $<TARGET_OBJECTS:xibe_acp_obj>)   # acp_integration_test needs AgentServer
+        ${XIBE_SHARED_OBJECTS})
     _xibe_test_link_full(xibe_tests)
     # No module scanning: it makes every TU uncacheable by ccache. This binary
     # holds ~90 test TUs, so it is where the hit rate matters most.
     set_target_properties(xibe_tests PROPERTIES CXX_SCAN_FOR_MODULES OFF)
     target_link_libraries(xibe_tests PRIVATE doctest::doctest)
-    if(TARGET acp::acp)
-        target_link_libraries(xibe_tests PRIVATE acp::acp)
-    endif()
     # Test binaries are never shipped, so they don't need LTO — and GCC's
     # -flto=auto re-partitions the whole shared object set's dynamic-init
     # sequence, which surfaced a latent static-init/codegen hazard that CRASHED

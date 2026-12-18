@@ -56,7 +56,6 @@ enum class Wire : std::uint8_t {
     AnthropicMessages,  // Anthropic /v1/messages SSE.
     OpenAIResponses,    // OpenAI /responses SSE (Codex/ChatGPT + api.openai.com).
     OpenAIChat,         // OpenAI /chat/completions SSE + Ollama /api/chat NDJSON.
-    Acp,                // external ACP agent subprocess (no HTTP dialect).
 };
 
 // Is the concrete Provider long-lived (owns refreshed tokens / a warm pool, so
@@ -67,16 +66,15 @@ enum class Lifetime : std::uint8_t {
 };
 
 // `Kind` is retained as a COARSE, derived view of `Wire` for the handful of
-// call sites that only care "Anthropic vs OpenAI-family vs ACP subprocess".
+// call sites that only care "Anthropic vs OpenAI-family".
 // It is no longer stored on a row — it is a pure function of Wire — so it can
 // never drift from the dialect. New code should prefer `Wire` + capability
 // fields; `Kind` stays only to keep the migration mechanical.
-enum class Kind : std::uint8_t { Anthropic, OpenAI, ExternalAcp };
+enum class Kind : std::uint8_t { Anthropic, OpenAI };
 
 [[nodiscard]] constexpr Kind kind_of(Wire w) noexcept {
     switch (w) {
         case Wire::AnthropicMessages: return Kind::Anthropic;
-        case Wire::Acp:               return Kind::ExternalAcp;
         case Wire::OpenAIResponses:
         case Wire::OpenAIChat:        return Kind::OpenAI;
     }
@@ -645,8 +643,8 @@ namespace detail {
         }
         if (p.path.empty() || p.models_path.empty()) return false;
         if (p.port == 0) return false;
-        // Anthropic/ACP are never reached over the OpenAI-compat transport.
-        if (p.wire == Wire::AnthropicMessages || p.wire == Wire::Acp)
+        // Anthropic is never reached over the OpenAI-compat transport.
+        if (p.wire == Wire::AnthropicMessages)
             return false;
         if (p.native_api) continue;   // Ollama's /api/chat is its own shape.
         if (p.wire == Wire::OpenAIChat

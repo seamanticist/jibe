@@ -1292,48 +1292,7 @@ Cmd stream_update(Model& m, msg::StreamMsg sm) {
         auto& calls = m.d.current.messages.back().tool_calls;
         auto it = std::ranges::find(calls, id, &ToolUse::id);
         if (it != calls.end()) return &*it;
-        // A delegated (ACP) agent's run spans several assistant messages
-        // (prose after a card starts a new one), and its updates can arrive
-        // for a card already above. Its ids are unique per session, so walk
-        // back through this run's assistant messages.
-        if (m.d.selection.kind != provider::Kind::ExternalAcp) return nullptr;
-        auto& msgs = m.d.current.messages;
-        for (std::size_t i = msgs.size() - 1; i-- > m.ui.frozen_through;) {
-            if (msgs[i].role != Role::Assistant) break;
-            auto& cs = msgs[i].tool_calls;
-            if (auto j = std::ranges::find(cs, id, &ToolUse::id); j != cs.end()) return &*j;
-        }
         return nullptr;
-    };
-
-    // A delegated (ACP) agent streams thinking, prose, tool calls, then more
-    // thinking and prose, all in ONE stream; native providers start a new
-    // message per tool round. Output after a card must not land in the
-    // card's message: its markdown and its reasoning block were finished
-    // when the card appeared, so later deltas render one fragment per line,
-    // above the card. Close that message and continue in a fresh one -- the
-    // same shape a native tool round produces.
-    auto continue_after_acp_card = [&] {
-        if (m.d.selection.kind != provider::Kind::ExternalAcp
-            || m.d.current.messages.empty()
-            || m.d.current.messages.back().role != Role::Assistant
-            || m.d.current.messages.back().tool_calls.empty())
-            return;
-        auto& prev = m.d.current.messages.back();
-        if (!prev.pending_stream.empty()) {
-            prev.streaming_text += prev.pending_stream;
-            prev.pending_stream.clear();
-        }
-        if (!prev.streaming_text.empty()) {
-            if (prev.text.empty()) prev.text = std::move(prev.streaming_text);
-            else                   prev.text += std::move(prev.streaming_text);
-            std::string{}.swap(prev.streaming_text);
-        }
-        seal_thinking(m, m.now);
-        Message next;
-        next.role = Role::Assistant;
-        next.timestamp = prev.timestamp;
-        m.d.current.messages.push_back(std::move(next));
     };
 
     return std::visit(overload{
@@ -1452,7 +1411,6 @@ Cmd stream_update(Model& m, msg::StreamMsg sm) {
                 }
                 return Cmd::none();
             }
-            continue_after_acp_card();
             if (!m.d.current.messages.empty()
                 && m.d.current.messages.back().role == Role::Assistant) {
                 // Append to the smoothing buffer rather than directly to
@@ -1829,60 +1787,6 @@ Cmd stream_update(Model& m, msg::StreamMsg sm) {
             resync_live_tool_viewer(m);
             return Cmd::none();
         },
-        [&](AcpPermissionAsk& e) -> Cmd {
-            // A delegated agent wants to run one of its own tool calls and
-            // waits for the answer. Raise the SAME permission card xibe's
-            // own tools use, anchored to the agent's card (made here if the
-            // agent asked before announcing it), so y / a / n and Esc read
-            // the same. The answer goes back through answer_agent_ask.
-            auto* a = active_ctx(m.s.phase);
-            if (!a || m.d.current.messages.empty()
-                || m.d.current.messages.back().role != Role::Assistant) {
-                // No live turn to show it in: decline, the agent stops.
-                return cmd::answer_acp_permission(e.ask_id, {});
-            }
-            a->last_event_at = m.now;
-            const ToolCallId tid = e.tool_id.empty() ? ToolCallId{e.ask_id} : e.tool_id;
-            ToolUse* tc = find_streaming_tool(tid);
-            if (!tc) {
-                seal_thinking(m, m.now);
-                ToolUse fresh;
-                fresh.id   = tid;
-                fresh.name = ToolName{e.title.empty() ? e.kind : e.title};
-                fresh.args = json::object();
-                fresh.status = ToolUse::Pending{m.now};
-                m.d.current.messages.back().tool_calls.push_back(std::move(fresh));
-                tc = &m.d.current.messages.back().tool_calls.back();
-            }
-            PendingPermission::AgentAsk ask;
-            ask.ask_id = e.ask_id;
-            ask.title  = e.title;
-            ask.kind   = e.kind;
-            for (const auto& o : e.options) {
-                if (o.kind == "allow_once"    && ask.allow_once.empty())   ask.allow_once   = o.id;
-                if (o.kind == "allow_always"  && ask.allow_always.empty()) ask.allow_always = o.id;
-                if (o.kind == "reject_once"   && ask.reject_once.empty())  ask.reject_once  = o.id;
-            }
-            if (ask.reject_once.empty())
-                for (const auto& o : e.options)
-                    if (o.kind == "reject_always") { ask.reject_once = o.id; break; }
-            // A second question while one is open (an agent asking in
-            // parallel): this one waits its turn -- answer the newer one
-            // Cancelled rather than replace what the user is reading.
-            if (m.d.pending_permission)
-                return cmd::answer_acp_permission(e.ask_id, {});
-            PendingPermission pp;
-            pp.id        = tc->id;
-            pp.tool_name = tc->name;
-            pp.reason    = (e.title.empty() ? std::string{"The agent"} : e.title)
-                         + " \xe2\x80\x94 asked by "
-                         + provider::provider_display_name(m.d.selection);
-            pp.agent     = std::move(ask);
-            m.d.pending_permission = std::move(pp);
-            if (auto ctx = take_active_ctx(std::move(m.s.phase)); ctx)
-                m.s.phase = phase::AwaitingPermission{std::move(*ctx)};
-            return Cmd::none();
-        },
         [&](StreamThinkingDelta& e) -> Cmd {
             // Adaptive-thinking block delta. Two shapes arrive: a
             // `thinking_delta` carries reasoning text (usually empty under
@@ -1900,7 +1804,7 @@ Cmd stream_update(Model& m, msg::StreamMsg sm) {
                 a->transient_retries = 0;
                 // The model has started: it is reasoning. Every transport
                 // routes reasoning here (Anthropic, chat-completions fields and
-                // <think> tags, Responses, Ollama, ACP), shown or hidden, so
+                // <think> tags, Responses, Ollama), shown or hidden, so
                 // the status bar stops saying "waiting for the first token".
                 if (a->first_reasoning_at.time_since_epoch().count() == 0)
                     a->first_reasoning_at = m.now;
@@ -1909,10 +1813,6 @@ Cmd stream_update(Model& m, msg::StreamMsg sm) {
             // Captured for replay only — never rendered, and there's no
             // assistant placeholder to attach to during compaction.
             if (m.s.compacting) return Cmd::none();
-            // A delegated agent thinking again after a tool card: that's a
-            // new reasoning block, below the card -- not more of the closed
-            // one above it.
-            if (!e.text.empty()) continue_after_acp_card();
             if (!m.d.current.messages.empty()
                 && m.d.current.messages.back().role == Role::Assistant) {
                 auto& msg = m.d.current.messages.back();
@@ -2155,15 +2055,6 @@ Cmd stream_update(Model& m, msg::StreamMsg sm) {
             // The cache was last touched when this response ENDED; the idle
             // gap the next request is judged by starts here.
             m.s.cache_last_at = m.now;
-            // A delegated agent's question still on screen when its turn
-            // ends: the agent already moved on (the backend answered it
-            // Cancelled), so the card is stale.
-            if (m.d.pending_permission && m.d.pending_permission->agent) {
-                m.d.pending_permission.reset();
-                if (m.s.is_awaiting_permission())
-                    if (auto ctx = take_active_ctx(std::move(m.s.phase)); ctx)
-                        m.s.phase = phase::Streaming{std::move(*ctx)};
-            }
             // Which model just ran: the compaction model for a compaction
             // turn (finalize_turn clears the flag, so read it first).
             std::string ran_model = m.d.model_id.value;
@@ -2234,8 +2125,6 @@ Cmd stream_update(Model& m, msg::StreamMsg sm) {
         },
         [&](StreamError& e) -> Cmd {
             seal_thinking(m, m.now);
-            if (m.d.pending_permission && m.d.pending_permission->agent)
-                m.d.pending_permission.reset();   // stale: see StreamFinished
             // THE seam where a failure becomes something the user sees.
             // Logged with the classification that drives what happens next
             // (retry vs surface vs drop to Idle), so a "why did it give up?"

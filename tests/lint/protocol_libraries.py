@@ -2,9 +2,9 @@
 """The libraries xibe vendors hold no runtime (docs/PROTOCOL_LIBRARIES.md).
 
   submodule_purity  R1-R5 over each library's src/ and include/, no allowlist
-  no_duplication    R7: mcp-cpp and acp-cpp don't copy jsonrpc-cpp or each other
+  no_duplication    R7: mcp-cpp doesn't copy jsonrpc-cpp
   jsonrpc_leaf      jsonrpc-cpp includes only std, nlohmann and itself; in
-                    xibe only the rpc/mcp/acp integration modules include it
+                    xibe only the rpc/mcp integration modules include it
   spawn_via_jaal    xibe starts no process by hand: no fork, exec*,
                     posix_spawn, popen, system or waitpid outside _WIN32
                     branches (jaal has no Windows backend yet)
@@ -20,7 +20,7 @@ import os
 import re
 import sys
 
-LIBS = ["mcp-cpp", "acp-cpp", "rag-cpp", "jsonrpc-cpp", "claybin"]
+LIBS = ["mcp-cpp", "rag-cpp", "jsonrpc-cpp", "claybin"]
 EXTS = (".cpp", ".hpp", ".h", ".c", ".mm", ".cc")
 
 
@@ -67,7 +67,7 @@ FILE_IO = re.compile(
     r"|(^|[;{(,=!&|?:]|\breturn)\s*(fopen|open|creat|unlink|mkdir|rmdir|fsync|opendir)\s*\("
     r"|(^|[^\w])::(open|unlink|mkdir|rmdir|fsync)\s*\("
     r"|\bCreateFile[AW]?\b|\bFindFirstFile|#\s*include\s*<fstream>")
-FILE_IO_LIBS = {"mcp-cpp", "acp-cpp", "jsonrpc-cpp"}
+FILE_IO_LIBS = {"mcp-cpp", "jsonrpc-cpp"}
 
 # claybin's job is to fork/exec into a jail, handing the guest an environment:
 # R5's process rule (and passing environ to exec) is its purpose.
@@ -161,7 +161,7 @@ def purity(root):
     return hits
 
 
-# Names jsonrpc-cpp owns; mcp-cpp and acp-cpp must use them, not redefine them.
+# Names jsonrpc-cpp owns; mcp-cpp must use them, not redefine them.
 CORE_NAMES = ["Engine", "RpcEngine", "Codec", "RpcError", "Newtype", "RequestId",
               "Router", "LineSplitter", "Message", "Phantom", "StaticString"]
 DUP_WINDOW = 12   # identical normalised lines in a row that count as a copy
@@ -172,7 +172,7 @@ def normalise(code):
     out = []
     for line in code.split("\n"):
         s = re.sub(r"\s+", " ", line).strip()
-        s = re.sub(r"\b(jsonrpc|mcp|acp)::", "", s)
+        s = re.sub(r"\b(jsonrpc|mcp)::", "", s)
         if not s or s in ("{", "}", "};", "public:", "private:", "protected:") \
                 or s.startswith(("#include", "#pragma", "namespace ", "} // namespace", "using ")):
             continue
@@ -184,7 +184,7 @@ def duplication(root):
     hits = []
     redefine = re.compile(r"\b(struct|class|using|enum\s+class|concept)\s+(" + "|".join(CORE_NAMES) + r")\b")
     windows = {}   # hash of DUP_WINDOW lines -> (lib, rel, line)
-    for lib in ["jsonrpc-cpp", "mcp-cpp", "acp-cpp"]:
+    for lib in ["jsonrpc-cpp", "mcp-cpp"]:
         for path in lib_files(root, lib, ("include",) if lib == "jsonrpc-cpp" else ("src", "include")):
             rel = relpath(path, os.path.join(root, "third_party"))
             code = strip(open(path, encoding="utf-8", errors="replace").read())
@@ -205,14 +205,13 @@ def duplication(root):
                     hits.append(f"{rel}: {DUP_WINDOW} lines match {prev[1]}: {chunk[0][:60]}")
                     break   # one report per file is enough
                 windows.setdefault(key, (lib, rel))
-    print("no_duplication: jsonrpc-cpp, mcp-cpp, acp-cpp")
+    print("no_duplication: jsonrpc-cpp, mcp-cpp")
     return hits
 
 
 # xibe modules that integrate a JSON-RPC library (docs/PROTOCOL_LIBRARIES.md §6).
 JSONRPC_USERS = ("src/rpc/", "include/xibe/rpc/", "src/mcp/", "include/xibe/mcp/",
-                 "src/acp/", "include/xibe/acp/", "src/provider/external_acp",
-                 "include/xibe/provider/external_acp", "src/tool/mcp_")
+                 "src/tool/mcp_")
 
 
 # Standard headers jsonrpc-cpp may use: no threads, futures or io. <chrono> is
@@ -252,8 +251,8 @@ def jsonrpc_leaf(root):
                 for no, line in enumerate(open(path, encoding="utf-8", errors="replace").read().split("\n"), 1):
                     m = inc.match(line)
                     if m and m.group(1).startswith("jsonrpc/"):
-                        hits.append(f"{rel}:{no}: includes {m.group(1)} outside the rpc/mcp/acp modules")
-    print("jsonrpc_leaf: jsonrpc-cpp is a leaf; xibe uses it only in rpc/mcp/acp")
+                        hits.append(f"{rel}:{no}: includes {m.group(1)} outside the rpc/mcp modules")
+    print("jsonrpc_leaf: jsonrpc-cpp is a leaf; xibe uses it only in rpc/mcp")
     return hits
 
 
