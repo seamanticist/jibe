@@ -1,0 +1,101 @@
+# Files allowed to use raw concurrency primitives, and which ones.
+# Each is jaal's own implementation of a safe type: the raw primitive is
+# what the safe type is built from. Anything not listed here must go
+# through the safe types. See tests/lint/banlist.cmake.
+
+# Sink is defined here; sink_access is its private minting key.
+core/sink.hpp: sink_access
+# sync.hpp names std::atomic only to recognise it as a Sync field.
+core/sync.hpp: atomic
+# Task map builds a forwarding sink for the mapped task.
+# `cap_mint`: a task body that takes `const unlocked&` gets a fresh one.
+core/fx.hpp: sink_access cap_mint
+# Stream map builds a forwarding sink for the mapped stream, the same way.
+core/stream.hpp: sink_access
+# The kernel mints each stream run's generation-gated sink. `atomic`: a
+# lock-free "a task failed" flag, so an idle step doesn't take a lock.
+#
+# (`sink_access` dropped: the kernel reaches the mailbox's sink through
+# inbox_.sink()/sink_from(), which is mailbox.hpp's grant, not a private
+# backdoor of its own.)
+# `cap_mint`: the loop thread and task threads start holding no lock.
+# `loop_arm`: the kernel arms its own loop thread (kernel/loop.hpp).
+kernel/kernel.hpp: atomic cap_mint loop_arm
+# given<P> runs tasks inline and mints a sink into a local vector for them.
+host/given.hpp: sink_access
+
+# The mailbox IS the lock around the message queue; it mints sinks to itself.
+# `thread`: it records std::thread::id of the loop (no thread is created)
+# so a full blocking mailbox refuses a loop-thread post instead of
+# deadlocking on a drain only the loop can do.
+# `atomic`: a lock-free "maybe non-empty" hint so an idle drain skips the lock.
+#
+# (`thread` dropped: the mailbox only names std::thread::ID, it never spawns
+# one. The banlist's `thread` pattern matches a spawn, so the grant was
+# always unused — it just went unreported until the rot check was wired up.)
+kernel/mailbox.hpp: mutex sink_access atomic condvar
+# loop_key is defined here.
+#
+# `thread_local`: the armed-loop-identity depth. "Am I on a loop thread?" is
+# per-thread BY DEFINITION, so this is the one correct representation — a
+# shared atomic could not answer the question for the thread that is asking.
+# It is a DEPTH rather than a bool so a kernel started inside another kernel's
+# fold (a child program, a nested run in a test) doesn't disarm the outer one
+# on the way out, and loop_identity is RAII so an exception escaping a fold
+# still disarms (a leaked identity would let a pool thread pass the check
+# later, once the kernel is gone).
+#
+# This is what makes loop_bound<T> usable at all: before it, a token could
+# only come from the kernel, the kernel passed one to nothing, and the count
+# of loop_bound<T> in jaal + maya + xibe was zero. See concurrency.md §4.5.
+# `loop_arm`: arm_key_access and for_tests() are defined here.
+kernel/loop.hpp: loop_key thread_local loop_arm
+# The worker pool: threads, the job queue lock, and detached isolated threads.
+# `future`: job_result wraps the promise's future behind get(unlocked).
+kernel/pool.hpp: thread detach mutex cap_mint future condvar
+# scope: joins every helper thread; `observed` is an atomic flag per helper.
+kernel/scope.hpp: thread atomic cap_mint
+# strays: one process-wide counter of threads a shutdown gave up on.
+kernel/strays.hpp: atomic
+# The "who waits on this thread" set that lets a mailbox refuse a post
+# that would deadlock (a scope helper sending to the loop that joins it).
+# Same as mailbox.hpp: it names std::thread::id, it never spawns a thread.
+kernel/waits.hpp: thread_local
+# lock_order.hpp: per-thread record of held guarded locks and running jobs.
+kernel/lock_order.hpp: thread_local
+# cell<T>: the leaf lock's shared_mutex (its body can reach no other lock).
+kernel/cell.hpp: mutex
+# guarded<T>: the shared_mutex it wraps.
+kernel/guarded.hpp: mutex cap_mint condvar
+# delay_for: condition_variable_any needs a Lockable to wait on, so the mutex
+# is a formality rather than a guard — nothing else can reach it, it is never
+# contended, and the shared state it "protects" is the stop_token. The whole
+# point of the function is that subsystems stop declaring one of these (plus a
+# condition variable and a stop flag) just to express a duration.
+kernel/delay.hpp: mutex condvar
+# stop_group: the count, the closed flag and the cv that wakes stop_and_wait
+# when the last member leaves. It IS the registry hosts used to hand-roll.
+kernel/stop_group.hpp: mutex condvar
+# published<T>: std::atomic<std::shared_ptr<T>> IS the implementation of the
+# swap-the-current-object slot (one atomic load per reader, no lock).
+kernel/published.hpp: atomic mutex
+# waits_for: jaal's unlocked-gated forms of the std waits. The raw spellings
+# live here so nothing else needs them.
+kernel/waits_for.hpp: atomic call_once future
+
+# The signal handler's test hook is an atomic (the only thing a handler
+# may touch). Declared here so tests and the .cpp agree on it.
+platform/posix/signals.hpp: atomic
+
+# Lock capabilities (core/capability.hpp) are minted only where jaal KNOWS
+# what the thread holds: the definition of cap_access / thread_root itself,
+# a thread's entry, a lock body, and the host-side terminal callers below.
+# thread_local: the held-rank backstop (detail::cap::held_top) that catches
+# a capability minted where it was a lie.
+core/capability.hpp: cap_mint thread_local
+# replay: its event log is a guarded; host-side callers hold no jaal lock.
+kernel/replay.hpp: cap_mint
+# executor: the pool adapter's shutdown runs on a host thread holding nothing.
+kernel/executor.hpp: cap_mint
+# headless: the waker and the idle wait run on threads holding no jaal lock.
+host/headless.hpp: cap_mint

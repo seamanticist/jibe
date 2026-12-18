@@ -1,0 +1,31 @@
+# Files in src/ allowed raw concurrency primitives, and which ones.
+# See tests/lint/banlist.cmake.
+
+# The POSIX signal handler may only touch lock-free atomics (per
+# [support.signal]); the loop-side install/uninstall bookkeeping is under a
+# mutex that the handler never takes.
+platform/posix/signals.cpp: mutex atomic
+# The exit watcher (Linux without pidfd_open): one detached thread per child,
+# blocked in waitid(WNOWAIT) on that pid. Detached because joining it from
+# ~posix_process could hang on a child that won't die; it owns only fds it
+# was handed and ends when the child does.
+platform/posix/process.cpp: thread detach
+
+# Same shape on Windows: the console control handler runs on a thread
+# Windows creates and touches only atomics; install/uninstall use a mutex.
+# std::thread appears only as this_thread::yield in the teardown wait.
+platform/windows/console_signals.cpp: mutex atomic
+
+# The wait_reactor keeps ONE process-wide, refcounted timer-resolution
+# request (timeBeginPeriod/timeEndPeriod): a lock-free counter raised by the
+# first live reactor and lowered by the last. It's an OS-resource refcount
+# across reactor lifetimes, not app data, so an atomic is the right tool
+# rather than a message loop.
+platform/windows/wait_reactor.cpp: atomic
+
+# The display clock's compositor waiter: one OS thread (CreateThread) blocked
+# in the DWM/D3DKMT vblank wait, publishing the latest frame time, the
+# smoothed period and a frame counter for the owner to read. It never touches
+# the owner's data or takes a lock; three single-word atomics are the whole
+# interface, the same shape as the console control handler above.
+platform/windows/display_clock.cpp: atomic

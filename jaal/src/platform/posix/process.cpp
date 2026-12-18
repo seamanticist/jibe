@@ -1,0 +1,626 @@
+// src/platform/posix/process.cpp — fork, exec, and an exit you can watch.
+//
+// The child half of a fork is a hostile place: between fork() and exec()
+// only async-signal-safe calls are legal, there is no allocation, and a
+// failure has nowhere to report to. So the child does the minimum, in a
+// fixed order, and reports failure through a close-on-exec pipe: if exec
+// succeeds the pipe closes empty, and if it fails the child writes errno and
+// _exit()s. The parent reads that pipe to tell "never ran" from "ran and
+// failed", which is a distinction the caller can act on and a bare exit code
+// cannot express.
+
+#include <jaal/meta/target.hpp>
+#include "jaal/platform/posix/process.hpp"
+
+#include <cerrno>
+#include <csignal>
+#include <cstdint>
+#include <cstring>
+#include <thread>
+#include <vector>
+
+#include <fcntl.h>
+#include <poll.h>
+#include <sys/socket.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+#if JAAL_OS_LINUX
+#  include <sys/syscall.h>
+#endif
+
+// POSIX requires the program to declare environ itself; glibc leaks it from
+// <unistd.h> under _GNU_SOURCE, macOS and the BSDs do not.
+extern "C" char** environ;
+
+namespace jaal::platform {
+namespace {
+
+/// In the forked child: close every fd above stderr except `a` and `b`
+/// (-1 for none). Async-signal-safe. close_range where the kernel has it,
+/// a bounded loop otherwise.
+void close_fds_above_stderr(int a, int b) noexcept {
+    if (a > b) { const int t = a; a = b; b = t; }   // a <= b; -1 sorts first
+#if JAAL_OS_LINUX && defined(SYS_close_range)
+    unsigned lo = 3;
+    bool ok = true;
+    for (int k : {a, b}) {
+        if (k < static_cast<int>(lo)) continue;
+        if (static_cast<unsigned>(k) > lo)
+            ok = ok && ::syscall(SYS_close_range, lo, static_cast<unsigned>(k) - 1, 0u) == 0;
+        lo = static_cast<unsigned>(k) + 1;
+    }
+    ok = ok && ::syscall(SYS_close_range, lo, ~0u, 0u) == 0;
+    if (ok) return;
+#endif
+    const long top_l = ::sysconf(_SC_OPEN_MAX);
+    const int  top   = top_l > 0 && top_l < (1 << 16) ? static_cast<int>(top_l) : (1 << 16);
+    for (int fd = 3; fd < top; ++fd)
+        if (fd != a && fd != b) ::close(fd);
+}
+
+/// A pipe as two owned ends, so a half-built spawn cannot leak one.
+struct pipe_pair {
+    native_handle r = invalid_handle;
+    native_handle w = invalid_handle;
+
+    [[nodiscard]] bool open(bool cloexec) {
+        int fds[2];
+#if JAAL_OS_LINUX
+        if (::pipe2(fds, cloexec ? O_CLOEXEC : 0) != 0) return false;
+#else
+        if (::pipe(fds) != 0) return false;
+        if (cloexec) {
+            ::fcntl(fds[0], F_SETFD, FD_CLOEXEC);
+            ::fcntl(fds[1], F_SETFD, FD_CLOEXEC);
+        }
+#endif
+        r = fds[0];
+        w = fds[1];
+        return true;
+    }
+    void close_read()  { if (is_valid(r)) { close_handle(r); r = invalid_handle; } }
+    void close_write() { if (is_valid(w)) { close_handle(w); w = invalid_handle; } }
+    void close_both()  { close_read(); close_write(); }
+};
+
+#if JAAL_OS_LINUX
+/// In the forked child: every disposition back to the default, async-signal-
+/// safe. Linux takes the kernel call directly, because glibc's signal() and
+/// sigaction() refuse the signals NPTL reserves for itself (32, 33): a
+/// container runtime that hands those over ignored -- seen on GitHub's
+/// containers -- left every child of ours with them ignored too.
+void default_every_signal() noexcept {
+    struct kernel_sigaction {
+        void (*handler)(int);
+        unsigned long flags;
+        void (*restorer)();
+        unsigned long mask;
+    };
+    for (int sig = 1; sig < 65; ++sig) {
+        if (sig == SIGKILL || sig == SIGSTOP) continue;
+        kernel_sigaction sa{};
+        sa.handler = SIG_DFL;
+        ::syscall(SYS_rt_sigaction, sig, &sa, nullptr, sizeof sa.mask);
+    }
+}
+#else
+void default_every_signal() noexcept {
+    for (int sig = 1; sig < NSIG; ++sig)
+        if (sig != SIGKILL && sig != SIGSTOP) ::signal(sig, SIG_DFL);
+}
+#endif
+
+#if JAAL_OS_LINUX
+[[nodiscard]] int open_pidfd(::pid_t pid) {
+    return static_cast<int>(::syscall(SYS_pidfd_open, pid, 0u));
+}
+
+/// Signal through the pidfd. Names THIS child: no pid-reuse race, and no
+/// dependence on what a pid means in whatever namespace it came from.
+[[nodiscard]] bool signal_via_pidfd(int pidfd, int sig) {
+    if (pidfd < 0) return false;
+    return ::syscall(SYS_pidfd_send_signal, pidfd, sig, nullptr, 0u) == 0;
+}
+#endif
+
+/// The exit as a handle, exactly: the LEADER's exit, not "every process
+/// that inherited a pipe let go". Linux uses a pidfd when it has one; every
+/// other POSIX system (and Linux without pidfd_open: kernel < 5.3, seccomp)
+/// uses this, the one portable design. (Off Linux it replaced a "death pipe"
+/// the child inherited, which a backgrounded grandchild -- `(sleep 20 &)` --
+/// held open: the exit handle then fired only when the grandchild died, and
+/// every caller waited out its deadline.)
+///
+/// A thread blocks in waitid(WNOWAIT) on this one pid and then writes a
+/// byte to a pipe. That keeps every property a pidfd has:
+///   * exact: waitid names the leader, so a grandchild still holding the
+///     output pipe can't hold the exit back
+///   * level-triggered: nobody reads the byte, so it stays readable
+///   * WNOWAIT leaves the child waitable, so reap() still gets the status;
+///     reap() only calls waitpid once the event fired, so the pid can't be
+///     freed and reused while the watcher still waits on it
+///
+/// Ownership of the reap: the process object reaps, unless it is destroyed
+/// first. Either way it tells the watcher through `gone`: a byte means "I
+/// reaped it", EOF means "I let go, you reap it". So exactly one side calls
+/// waitpid, and only after the exit, so the pid is never freed under a
+/// watcher still waiting on it.
+///
+/// Returns our read end and the "gone" write end, or {-1,-1}.
+struct exit_watch { int ev = -1; int gone = -1; };
+/// A channel for the watcher that can NEVER raise SIGPIPE: a socketpair,
+/// written with send(MSG_NOSIGNAL) where the OS has it (Linux) and with
+/// SO_NOSIGPIPE set on the socket where it has that instead (macOS, BSDs).
+/// A plain pipe raises SIGPIPE on a write after its reader closed (the owner
+/// destroyed first); blocking the signal in the writing thread does not
+/// help on macOS -- a thread-pending SIGPIPE left when the detached thread
+/// ends is re-delivered to the PROCESS, which then dies at its next fork.
+[[nodiscard]] bool quiet_channel(int fds[2]) {
+#if JAAL_OS_LINUX
+    if (::socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, fds) != 0) return false;
+#else
+    if (::socketpair(AF_UNIX, SOCK_STREAM, 0, fds) != 0) return false;
+    for (int i = 0; i < 2; ++i) {
+        ::fcntl(fds[i], F_SETFD, FD_CLOEXEC);
+        const int one = 1;
+        (void)::setsockopt(fds[i], SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof one);
+    }
+#endif
+    return true;
+}
+/// One byte down a quiet channel: EPIPE, never a signal.
+void quiet_write(int fd) {
+    const char one = 1;
+#if JAAL_OS_LINUX
+    while (::send(fd, &one, 1, MSG_NOSIGNAL) < 0 && errno == EINTR) {}
+#else
+    while (::write(fd, &one, 1) < 0 && errno == EINTR) {}
+#endif
+}
+[[nodiscard]] exit_watch start_exit_watcher(::pid_t pid) {
+    exit_watch w;
+    int ev[2] = {-1, -1}, gone[2] = {-1, -1};
+    if (!quiet_channel(ev)) return w;
+    if (!quiet_channel(gone)) { ::close(ev[0]); ::close(ev[1]); return w; }
+    ::fcntl(ev[0], F_SETFL, O_NONBLOCK);
+    try {
+        // Detached on purpose: it ends when the child does, and a destructor
+        // that joined it could hang on a child that won't die.
+        std::thread([pid, ev_theirs = ev[1], gone_r = gone[0]] {
+            siginfo_t si{};
+            while (::waitid(P_PID, static_cast<id_t>(pid), &si, WEXITED | WNOWAIT) < 0
+                   && errno == EINTR) {}
+            // Fired on ECHILD too: whatever happened, nobody can wait for it
+            // now, and a handle that never fires is the bug this replaces.
+            quiet_write(ev_theirs);
+            ::close(ev_theirs);
+            // Now the owner may reap. If it already let go, nobody will:
+            // the zombie is ours to collect. Wait for the owner to decide.
+            pollfd pfd{gone_r, POLLIN, 0};
+            while (::poll(&pfd, 1, -1) < 0 && errno == EINTR) {}
+            char b = 0;
+            const auto n = ::read(gone_r, &b, 1);
+            ::close(gone_r);
+            if (n == 0) {   // EOF: owner destroyed without reaping
+                int st = 0;
+                while (::waitpid(pid, &st, 0) < 0 && errno == EINTR) {}
+            }               // a byte: the owner reaped it
+        }).detach();
+    } catch (...) {
+        for (int fd : {ev[0], ev[1], gone[0], gone[1]}) ::close(fd);
+        return w;
+    }
+    w.ev = ev[0];
+    w.gone = gone[1];
+    return w;
+}
+
+/// Has the watcher seen the exit? Non-blocking.
+[[nodiscard]] bool watcher_fired(int fd) {
+    pollfd pfd{fd, POLLIN, 0};
+    return ::poll(&pfd, 1, 0) > 0 && (pfd.revents & POLLIN);
+}
+
+/// Write all of `n` bytes, retrying EINTR. Async-signal-safe: no allocation,
+/// no stdio.
+void write_all(int fd, const void* buf, std::size_t n) {
+    const auto* p = static_cast<const char*>(buf);
+    while (n > 0) {
+        const auto w = ::write(fd, p, n);
+        if (w > 0) { p += w; n -= static_cast<std::size_t>(w); continue; }
+        if (w < 0 && errno == EINTR) continue;
+        return;
+    }
+}
+
+}  // namespace
+
+struct posix_process::impl {
+    ::pid_t pid = -1;
+
+    pipe_pair out;       ///< child stdout (we hold the read end)
+    pipe_pair err;       ///< child stderr
+    pipe_pair in;        ///< child stdin (we hold the write end)
+
+    native_handle pidfd = invalid_handle;   ///< Linux: the exit as a pidfd
+    /// Without a pidfd (every other POSIX system; old Linux): the pipe the
+    /// exit watcher writes, and the pipe that tells it who reaps (a byte:
+    /// we did; EOF: it must).
+    native_handle exit_ev   = invalid_handle;
+    native_handle exit_gone = invalid_handle;
+
+    bool        merged     = false;
+    /// Only meaningful for an adopted child, where the caller asserts it.
+    /// For one we forked we ASK instead -- see leads_own_group().
+    bool        claimed_group = false;
+    bool        adopted       = false;
+    bool        reaped     = false;
+    bool        exit_exact = false;
+    exit_status status{};
+
+    ~impl() {
+        out.close_both();
+        err.close_both();
+        in.close_both();
+        // A child we never reaped would become a zombie held by this
+        // process for its lifetime. Best effort: ask it to go, then reap
+        // without blocking. We do NOT wait — a destructor that can hang is
+        // worse than a zombie. The pidfd is closed only after: signalling a
+        // closed fd number could hit whatever another thread opened there.
+        if (pid > 0 && !reaped) {
+            if (leads_own_group()) ::kill(-pid, SIGKILL);
+#if JAAL_OS_LINUX
+            if (!signal_via_pidfd(pidfd, SIGKILL)) ::kill(pid, SIGKILL);
+#else
+            ::kill(pid, SIGKILL);
+#endif
+            // A watcher waits on this pid with WNOWAIT and reaps it itself
+            // once we let go (the exit_gone EOF below), so we must not: a
+            // reap here would free the number while it still waits on it.
+            int st = 0;
+            if (!is_valid(exit_gone)) ::waitpid(pid, &st, WNOHANG);
+        }
+        if (is_valid(pidfd)) close_handle(pidfd);
+        if (is_valid(exit_ev)) close_handle(exit_ev);
+        // Last: EOF on this hands any unreaped zombie to the watcher.
+        if (is_valid(exit_gone)) close_handle(exit_gone);
+    }
+
+    /// Asked, not remembered: setsid() fails when the caller already leads a
+    /// group, so storing the request would claim a group we may not lead and
+    /// kill(-pid) would signal a stranger.
+    [[nodiscard]] bool leads_own_group() const {
+        if (pid <= 0) return false;
+        if (adopted) return claimed_group;   // we did not fork it; take the word
+        return ::getpgid(pid) == pid;
+    }
+
+    [[nodiscard]] native_handle exit_fd() const {
+        if (is_valid(pidfd)) return pidfd;
+        return exit_ev;
+    }
+
+    /// Make the exit watchable, exactly: the pidfd where Linux gives one,
+    /// else the watcher (every other POSIX system). False only when neither
+    /// could be had.
+    [[nodiscard]] bool watch_exit(int given_pidfd) {
+#if JAAL_OS_LINUX
+        pidfd = given_pidfd >= 0 ? given_pidfd : open_pidfd(pid);
+#else
+        if (given_pidfd >= 0) close_handle(given_pidfd);   // no pidfds here
+#endif
+        if (!is_valid(pidfd)) {
+            const auto w = start_exit_watcher(pid);
+            exit_ev   = w.ev;
+            exit_gone = w.gone;
+        }
+        // Both mean "the leader ended", not "the tree let go".
+        exit_exact = is_valid(pidfd) || is_valid(exit_ev);
+        return exit_exact;
+    }
+
+    /// We reaped it: tell the watcher, so it doesn't reap a reused pid.
+    void reaped_by_us() {
+        if (!is_valid(exit_gone)) return;
+        quiet_write(exit_gone);
+        close_handle(exit_gone);
+        exit_gone = invalid_handle;
+    }
+};
+
+posix_process::posix_process() : p_(std::make_unique<impl>()) {}
+posix_process::posix_process(posix_process&&) noexcept            = default;
+posix_process& posix_process::operator=(posix_process&&) noexcept = default;
+posix_process::~posix_process()                                   = default;
+
+result<posix_process> posix_process::spawn(const process_spec& spec) {
+    if (spec.argv.empty())
+        return std::unexpected(error::make(std::errc::invalid_argument,
+                                           "posix_process: empty argv"));
+
+    posix_process self;
+    auto& s = *self.p_;
+    s.merged = spec.merge_stderr;
+
+    const bool want_out = spec.stdout_to == stream_to::pipe;
+    const bool want_err = spec.stderr_to == stream_to::pipe && !s.merged;
+    const bool want_in  = spec.stdin_from == stream_to::pipe;
+
+    // Our ends are close-on-exec so the child never inherits them; the
+    // child's ends are dup2'd into place and therefore survive deliberately.
+    if (want_out && !s.out.open(true))
+        return std::unexpected(error::from_errno(errno, "posix_process: pipe"));
+    if (want_err && !s.err.open(true))
+        return std::unexpected(error::from_errno(errno, "posix_process: pipe"));
+    if (want_in && !s.in.open(true))
+        return std::unexpected(error::from_errno(errno, "posix_process: pipe"));
+
+    // The exec-failure channel: closed-empty on success, carries errno on
+    // failure. CLOEXEC is what makes "closed empty" mean "exec happened".
+    pipe_pair report;
+    if (!report.open(true))
+        return std::unexpected(error::from_errno(errno, "posix_process: pipe"));
+
+
+    // Build argv/envp BEFORE fork: the child cannot allocate. Mutable
+    // copies rather than casting away const on the caller's strings --
+    // execvp takes char* for historical reasons, not because it writes.
+    std::vector<std::string> argv_store(spec.argv.begin(), spec.argv.end());
+    std::vector<char*> argv;
+    argv.reserve(argv_store.size() + 1);
+    for (auto& a : argv_store) argv.push_back(a.data());
+    argv.push_back(nullptr);
+
+    std::vector<std::string> env_store;
+    std::vector<char*>       envp;
+    if (!spec.env.empty() || spec.env_is_complete) {
+        if (!spec.env_is_complete)
+            for (char** e = environ; e && *e; ++e) env_store.emplace_back(*e);
+        for (const auto& [k, v] : spec.env) env_store.push_back(k + "=" + v);
+        envp.reserve(env_store.size() + 1);
+        for (auto& e : env_store) envp.push_back(e.data());
+        envp.push_back(nullptr);
+    }
+
+    const char* cwd = spec.cwd.empty() ? nullptr : spec.cwd.c_str();
+
+    const ::pid_t pid = ::fork();
+    if (pid < 0) {
+        report.close_both();
+        return std::unexpected(error::from_errno(errno, "posix_process: fork"));
+    }
+
+    if (pid == 0) {
+        // ── child: async-signal-safe only from here ──────────────────────
+        const auto die = [&](int e) {
+            write_all(report.w, &e, sizeof e);
+            ::_exit(127);
+        };
+
+        if (spec.new_session && ::setsid() < 0) { /* not fatal */ }
+        if (cwd && ::chdir(cwd) != 0) die(errno);
+
+        const int devnull = ::open("/dev/null", O_RDWR | O_CLOEXEC);
+
+        if (want_in)                       { if (::dup2(s.in.r, 0) < 0) die(errno); }
+        else if (spec.stdin_from == stream_to::null && devnull >= 0)
+                                           { ::dup2(devnull, 0); }
+
+        if (want_out)                      { if (::dup2(s.out.w, 1) < 0) die(errno); }
+        else if (spec.stdout_to == stream_to::null && devnull >= 0)
+                                           { ::dup2(devnull, 1); }
+
+        if (s.merged && want_out)          { if (::dup2(1, 2) < 0) die(errno); }
+        else if (want_err)                 { if (::dup2(s.err.w, 2) < 0) die(errno); }
+        else if (spec.stderr_to == stream_to::null && devnull >= 0)
+                                           { ::dup2(devnull, 2); }
+
+        // Default every signal and clear the mask. exec keeps SIG_IGN and the
+        // blocked set, and a host's threads routinely block or ignore signals
+        // (SIGPIPE, SIGINT while a foreground command runs). Inheriting them
+        // makes a child that Ctrl-C cannot stop, or one that writes into a
+        // closed pipe forever instead of dying.
+        default_every_signal();
+        {
+            sigset_t none;
+            sigemptyset(&none);
+            ::sigprocmask(SIG_SETMASK, &none, nullptr);
+        }
+
+        // Close everything above stderr. A descriptor the parent opened
+        // without O_CLOEXEC (a log, a credential store, another library's
+        // socket) would otherwise reach the program. One is kept: the report
+        // pipe (close-on-exec, so a failed exec can still say why).
+        {
+            close_fds_above_stderr(report.w, -1);
+        }
+
+        if (envp.empty()) ::execvp(argv[0], argv.data());
+        else {
+#if JAAL_OS_LINUX
+            ::execvpe(argv[0], argv.data(), envp.data());
+#else
+            // No execvpe off glibc. Swapping environ is a single pointer
+            // store -- async-signal-safe -- and execvp both searches PATH
+            // and hands the new environment to the program. PATH lookup
+            // then uses the child's PATH, same as execvpe on glibc.
+            environ = envp.data();
+            ::execvp(argv[0], argv.data());
+#endif
+        }
+        die(errno);
+    }
+
+    // ── parent ──────────────────────────────────────────────────────────
+    s.pid = pid;
+    report.close_write();          // so our read sees EOF when exec succeeds
+    s.out.close_write();
+    s.err.close_write();
+    s.in.close_read();
+
+    // Did exec happen? Empty ⇒ yes. errno ⇒ it never ran.
+    int child_errno = 0;
+    for (;;) {
+        const auto n = ::read(report.r, &child_errno, sizeof child_errno);
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) child_errno = 0;   // EOF: exec succeeded
+        break;
+    }
+    report.close_read();
+
+    if (child_errno != 0) {
+        int st = 0;
+        ::waitpid(pid, &st, 0);        // it already _exit()ed; no hang
+        s.reaped = true;
+        s.pid    = -1;
+        return std::unexpected(error::from_errno(child_errno,
+                                                 "posix_process: exec"));
+    }
+
+    // Only now, with exec confirmed: a watcher started earlier would race
+    // the failed-exec reap above for the same pid.
+    const bool watched = s.watch_exit(-1);
+    if (!watched) {
+        // Never hand back a child whose exit can't be observed: every caller
+        // would wait for it until a deadline, or forever. ~impl kills it.
+        return std::unexpected(error::make(
+            std::errc::resource_unavailable_try_again,
+            "posix_process: no way to watch the child's exit"));
+    }
+
+    // Non-blocking reads: a drain must never block past what is there.
+    if (is_valid(s.out.r)) ::fcntl(s.out.r, F_SETFL, O_NONBLOCK);
+    if (is_valid(s.err.r)) ::fcntl(s.err.r, F_SETFL, O_NONBLOCK);
+
+    return self;
+}
+
+result<posix_process> posix_process::adopt(adopted_child c) {
+    if (c.pid <= 0) {
+        // Close what we were handed anyway: the caller passed ownership, and
+        // leaking on the error path is how a refusal becomes a leak.
+        for (int fd : {c.pidfd, c.stdout_fd, c.stderr_fd, c.stdin_fd})
+            if (fd >= 0) close_handle(fd);
+        return std::unexpected(error::make(std::errc::invalid_argument,
+                                           "posix_process::adopt: no pid"));
+    }
+
+    posix_process self;
+    auto& s = *self.p_;
+    s.pid           = c.pid;
+    s.merged        = c.merged;
+    s.claimed_group = c.leads_own_group;
+    s.adopted       = true;
+    s.out.r  = c.stdout_fd;
+    s.err.r  = c.merged ? invalid_handle : c.stderr_fd;
+    s.in.w   = c.stdin_fd;
+
+    // Prefer the spawner's pidfd (Linux); open one, or start a watcher.
+    // All three name THIS child and survive pid reuse, which matters more
+    // here than for our own fork(): an adopted pid came from code we did not
+    // write. (The watcher works because a spawner that forks or clones hands
+    // us its own child, which waitid can wait for.)
+    const bool watched = s.watch_exit(c.pidfd);
+
+    if (!watched) {
+        // No watchable exit (no pidfd, and no thread for a watcher). Refuse
+        // rather than hand back a
+        // process whose exit_handle() never fires -- a caller waiting on it
+        // would hang forever, which is worse than a clear failure here.
+        return std::unexpected(error::make(
+            std::errc::not_supported,
+            "posix_process::adopt: the exit is not watchable"));
+    }
+
+    if (is_valid(s.out.r)) ::fcntl(s.out.r, F_SETFL, O_NONBLOCK);
+    if (is_valid(s.err.r)) ::fcntl(s.err.r, F_SETFL, O_NONBLOCK);
+    return self;
+}
+
+borrowed_handle posix_process::exit_handle() const {
+    return borrowed_handle{p_->exit_fd()};
+}
+
+std::optional<borrowed_handle> posix_process::stdout_handle() const {
+    if (!is_valid(p_->out.r)) return std::nullopt;
+    return borrowed_handle{p_->out.r};
+}
+
+std::optional<borrowed_handle> posix_process::stderr_handle() const {
+    if (p_->merged || !is_valid(p_->err.r)) return std::nullopt;
+    return borrowed_handle{p_->err.r};
+}
+
+std::optional<borrowed_handle> posix_process::stdin_handle() const {
+    if (!is_valid(p_->in.w)) return std::nullopt;
+    return borrowed_handle{p_->in.w};
+}
+
+void posix_process::close_stdin() noexcept { p_->in.close_write(); }
+
+result<void> posix_process::stop(stop_mode mode, stop_scope scope) {
+    if (p_->pid <= 0 || p_->reaped) return {};   // already gone: not an error
+    const int sig = (mode == stop_mode::graceful) ? SIGTERM : SIGKILL;
+
+    // Signalling does not require anyone to be draining: a full pipe blocks
+    // the CHILD's write, not our kill.
+    // The group, but only when we KNOW the pid leads one here. For an
+    // adopted child from a PID namespace the number means something else on
+    // this host, and kill(-n) would signal a stranger.
+    if (scope == stop_scope::tree && p_->leads_own_group()) {
+        if (::kill(-p_->pid, sig) == 0) return {};
+        if (errno != ESRCH)
+            return std::unexpected(error::from_errno(errno, "posix_process: killpg"));
+    }
+#if JAAL_OS_LINUX
+    // Preferred for the leader: unambiguous, and correct across namespaces.
+    if (signal_via_pidfd(p_->pidfd, sig)) return {};
+#endif
+    if (::kill(p_->pid, sig) != 0 && errno != ESRCH)
+        return std::unexpected(error::from_errno(errno, "posix_process: kill"));
+    return {};
+}
+
+result<exit_status> posix_process::reap() {
+    if (p_->reaped) return p_->status;
+    if (p_->pid <= 0)
+        return std::unexpected(error::make(std::errc::no_such_process,
+                                           "posix_process: nothing to reap"));
+    int st = 0;
+    // With a watcher, the pid may only be reaped once it has seen the exit:
+    // reaping first frees the pid while the watcher still waits on it, and a
+    // new process could take the number. Before that, the child is running.
+    // Once it fired, waitid(WNOWAIT) has already seen the child waitable, so
+    // the reap below cannot miss it (the old death pipe fired BEFORE that and
+    // needed a blocking reap). A pidfd likewise fires only once waitable.
+    if (!is_valid(p_->pidfd) && is_valid(p_->exit_ev) && !watcher_fired(p_->exit_ev))
+        return std::unexpected(error::make(std::errc::operation_would_block,
+                                           "posix_process: still running"));
+    const int flags = WNOHANG;
+    for (;;) {
+        const auto r = ::waitpid(p_->pid, &st, flags);
+        if (r < 0 && errno == EINTR) continue;
+        if (r == 0)
+            return std::unexpected(error::make(std::errc::operation_would_block,
+                                               "posix_process: still running"));
+        if (r < 0)
+            return std::unexpected(error::from_errno(errno, "posix_process: waitpid"));
+        break;
+    }
+    if (WIFEXITED(st))
+        p_->status = exit_status{exit_status::kind::exited, WEXITSTATUS(st)};
+    else if (WIFSIGNALED(st))
+        p_->status = exit_status{exit_status::kind::signalled, WTERMSIG(st)};
+    p_->reaped = true;
+    p_->reaped_by_us();
+    return p_->status;
+}
+
+bool posix_process::tree_is_exact() const noexcept { return false; }
+bool posix_process::exit_is_exact() const noexcept { return p_->exit_exact; }
+std::uint64_t posix_process::id() const noexcept {
+    return static_cast<std::uint64_t>(p_->pid);
+}
+
+}  // namespace jaal::platform
