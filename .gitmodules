@@ -8,8 +8,8 @@
 	branch = main
 [submodule "mcp-cpp"]
 	path = third_party/mcp-cpp
-	url = https://github.com/xibe-ai/mcp-cpp.git
-	branch = master
+	url = https://github.com/sail3r/mcp-cpp.git
+	branch = tool-blocks
 [submodule "rag-cpp"]
 	path = third_party/rag-cpp
 	url = https://github.com/xibe-ai/rag-cpp.git
