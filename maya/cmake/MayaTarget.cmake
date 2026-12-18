@@ -20,9 +20,9 @@
 include_guard(GLOBAL)
 include(CheckCXXSourceCompiles)
 
-# The jaal tree maya builds on: its own submodule, unless a project above
+# The jaal tree maya builds on: ../jaal in the jibe tree, unless a project above
 # shares one (an app on both maya and another jaal library builds jaal once).
-get_filename_component(_maya_own_jaal "${CMAKE_CURRENT_LIST_DIR}/../third_party/jaal" ABSOLUTE)
+get_filename_component(_maya_own_jaal "${CMAKE_CURRENT_LIST_DIR}/../../jaal" ABSOLUTE)
 set(MAYA_JAAL_DIR "${_maya_own_jaal}" CACHE PATH "The jaal source tree maya builds on")
 
 set(_MAYA_TARGET_INCLUDES

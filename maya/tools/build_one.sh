@@ -9,7 +9,7 @@ NAME=$1
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 SDK=/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.4.sdk
 mkdir -p /tmp/mayabin
-c++ -I"$ROOT/include" -I"$ROOT/third_party/jaal/include" \
+c++ -I"$ROOT/include" -I"$ROOT/../jaal/include" \
     -O3 -DNDEBUG -std=c++2c -arch arm64 -isysroot "$SDK" \
     "$ROOT/examples/$NAME.cpp" \
     "$ROOT/build-app/libmaya.a" "$ROOT/build-app/third_party/jaal/libjaal.a" \

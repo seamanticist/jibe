@@ -9,10 +9,10 @@
 # xibe → maya → jaal, strictly. SELF=ON is maya checking itself (it may
 # also include core/target.hpp by a relative path, and test JAAL_*).
 
-set(_jaal ${CMAKE_CURRENT_LIST_DIR}/../../third_party/jaal)
+set(_jaal ${CMAKE_CURRENT_LIST_DIR}/../../../jaal)
 get_filename_component(_jaal ${_jaal} ABSOLUTE)
 if(NOT EXISTS ${_jaal}/tests/lint/one_os.cmake)
-    message(FATAL_ERROR "one_os: maya's third_party/jaal is missing")
+    message(FATAL_ERROR "one_os: ../jaal (beside maya/) is missing")
 endif()
 if(SELF)
     set(_derived "JAAL|MAYA")

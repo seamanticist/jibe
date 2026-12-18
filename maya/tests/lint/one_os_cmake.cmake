@@ -7,7 +7,7 @@
 # APPLE / UNIX / CMAKE_SYSTEM_NAME. jaal's lint, so the rule is one rule;
 # through maya, so a project above maya never names jaal.
 
-get_filename_component(_jaal ${CMAKE_CURRENT_LIST_DIR}/../../third_party/jaal ABSOLUTE)
+get_filename_component(_jaal ${CMAKE_CURRENT_LIST_DIR}/../../../jaal ABSOLUTE)
 execute_process(
     COMMAND ${CMAKE_COMMAND} "-DFILES=${FILES}" "-DALLOW=${ALLOW}"
             -P ${_jaal}/tests/lint/one_os_cmake.cmake

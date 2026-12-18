@@ -289,10 +289,10 @@ set(MAYA_LIB_SOURCES
 # target.hpp) instead of re-deriving it from _WIN32 / __APPLE__. So jaal is
 # added first, and `maya` links jaal::target -- that header alone, no
 # runtime, no C++26. maya::app (further down) links the whole of jaal.
-option(MAYA_BUILD_APP "Build maya::app (needs C++26 and third_party/jaal)" ON)
+option(MAYA_BUILD_APP "Build maya::app (needs C++26 and ../jaal)" ON)
 if(NOT EXISTS ${MAYA_JAAL_DIR}/include/jaal/meta/target.hpp)
-    message(FATAL_ERROR "maya: ${MAYA_JAAL_DIR} is empty. Run: "
-                        "git submodule update --init third_party/jaal (or set MAYA_JAAL_DIR)")
+    message(FATAL_ERROR "maya: ${MAYA_JAAL_DIR} is empty. "
+                        "jaal/ is expected beside maya/ (or set MAYA_JAAL_DIR)")
 endif()
 if(MAYA_BUILD_APP)
     if(NOT TARGET jaal::jaal)   # a project above may have added the shared jaal already
@@ -507,7 +507,7 @@ else()
 endif()
 
 # ── maya::app: maya on jaal ─────────────────────────────────────────────
-# jaal (third_party/jaal) is the runtime; maya is the view layer and the
+# jaal (../jaal) is the runtime; maya is the view layer and the
 # terminal device. The `maya` library knows nothing of jaal; `maya::app`
 # (maya + jaal + <maya/host/run.hpp>) is what a program links. jaal needs C++26.
 # docs/internals/design.md. (MAYA_BUILD_APP and the jaal subdirectory are
@@ -516,7 +516,7 @@ if(MAYA_BUILD_APP)
     # A CMake older than the compiler (CMake 3.31 with AppleClang 21) doesn't
     # LIST cxx_std_26 even though the compiler takes -std=c++2c, so asking
     # CMake is the wrong test: probe the flag itself. jaal's own build does
-    # the same (third_party/jaal/CMakeLists.txt, JAAL_STD_FLAG).
+    # the same (../jaal/CMakeLists.txt, JAAL_STD_FLAG).
     set(MAYA_APP_STD_FLAG "")
     if(NOT MSVC AND NOT "cxx_std_26" IN_LIST CMAKE_CXX_COMPILE_FEATURES)
         include(CheckCXXCompilerFlag)
@@ -528,7 +528,7 @@ if(MAYA_BUILD_APP)
         endif()
         set(MAYA_APP_STD_FLAG "-std=c++2c")
     endif()
-    # third_party/jaal was added above, before the view library.
+    # ../jaal was added above, before the view library.
     add_library(maya_app INTERFACE)
     add_library(maya::app ALIAS maya_app)
     set_target_properties(maya_app PROPERTIES EXPORT_NAME app)

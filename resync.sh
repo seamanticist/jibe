@@ -2,7 +2,7 @@
 # resync.sh — pull every in-tree submodule to its tracking branch, then rebuild.
 #
 # Normal builds deliberately DO NOT touch the submodules (so an unchanged
-# third_party/maya / mcp-cpp / rag-cpp / acp-cpp never triggers a needless
+# third_party/mcp-cpp / rag-cpp / acp-cpp never triggers a needless
 # recompile of the ~64 TUs that include their headers). Run THIS when you
 # actually want the latest submodule code:
 #
@@ -45,7 +45,7 @@ if [ ! -d "$BUILD_DIR" ]; then
   exit 1
 fi
 
-echo ">> syncing submodules (third_party/{maya,mcp-cpp,acp-cpp,rag-cpp,claybin,richpaste}) …"
+echo ">> syncing submodules (third_party/{mcp-cpp,acp-cpp,rag-cpp,claybin,richpaste}) …"
 "$REPO_ROOT/scripts/build.sh" -B "$BUILD_DIR" -- --target submodules_sync -j "$JOBS"
 
 echo ">> incremental rebuild (-j$JOBS) …"

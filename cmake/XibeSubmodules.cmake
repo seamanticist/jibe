@@ -4,10 +4,10 @@
 # the nghttp2 imported-target discovery. Included as one contiguous block so
 # ordering (toggles BEFORE add_subdirectory; deps BEFORE the targets that link
 # them) is preserved exactly. include() keeps CMAKE_CURRENT_SOURCE_DIR at the
-# top level, so add_subdirectory(third_party/maya) etc. resolve as before.
+# top level, so add_subdirectory() paths resolve from the repository root.
 #
-# Every in-tree submodule lives under third_party/ (maya, mcp-cpp, acp-cpp,
-# rag-cpp — and maya carries jaal at third_party/maya/third_party/jaal). The
+# Every remaining submodule lives under third_party/ (mcp-cpp, acp-cpp,
+# rag-cpp, ...); maya and jaal are in-tree at maya/ and jaal/. The
 # helper below takes the BARE name (it keys target names and the per-submodule
 # overrides off it) and resolves the checkout under XIBE_THIRD_PARTY_DIR.
 set(XIBE_THIRD_PARTY_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party")
@@ -129,21 +129,8 @@ function(xibe_pull_submodule_latest sub branch lib)
     endif()
 endfunction()
 
-# Prefer the in-tree submodule when present; only fall back to fetch.
-if(EXISTS "${XIBE_THIRD_PARTY_DIR}/maya/CMakeLists.txt")
-    add_subdirectory(third_party/maya)
-    # Called unconditionally so maya joins the on-demand `submodules_sync`
-    # target; per-build auto-pull stays gated inside the function.
-    xibe_pull_submodule_latest(maya master maya)
-else()
-    FetchContent_Declare(
-        maya
-        GIT_REPOSITORY https://github.com/xibe-ai/maya.git
-        GIT_TAG        master
-        GIT_SHALLOW    TRUE
-    )
-    FetchContent_MakeAvailable(maya)
-endif()
+# maya and jaal live in-tree (maya/, jaal/); maya finds jaal at ../jaal.
+add_subdirectory(maya)
 
 set(JSON_BuildTests OFF CACHE INTERNAL "")
 # FIND_PACKAGE_ARGS makes MakeAvailable try find_package() FIRST and only

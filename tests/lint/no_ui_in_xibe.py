@@ -35,7 +35,7 @@ Comments and string literals are stripped first, so prose about the DSL is
 fine and a log message saying "text(" is not a violation.
 
 There is NO allowlist. A file that needs to draw something needs a maya
-widget for it (third_party/maya/include/maya/widget/xibe/).
+widget for it (maya/include/maya/widget/xibe/).
 
   python3 tests/lint/no_ui_in_xibe.py <repo_root>   # exit 1 on violations
 """
@@ -237,7 +237,7 @@ if violations:
     files = sorted({v[0] for v in violations})
     print(f"no_ui_in_xibe: {len(violations)} UI construction(s) in {len(files)} file(s).")
     print("xibe fills widget Configs; maya draws. Move the drawing into a maya")
-    print("widget under third_party/maya/include/maya/widget/xibe/.\n")
+    print("widget under maya/include/maya/widget/xibe/.\n")
     if "--summary" in sys.argv:
         from collections import Counter
         for f, k in Counter(v[0] for v in violations).most_common():

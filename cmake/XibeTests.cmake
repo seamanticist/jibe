@@ -1177,7 +1177,7 @@ xibe_add_ctest(reveal_stream_gate_reasoning COMMAND
 # through jaal (a task instead of a thread, guarded<T> instead of a mutex,
 # loop_bound<T> instead of a thread_local).
 #
-# This is jaal's own check (third_party/maya/third_party/jaal/tests/lint/banlist.cmake)
+# This is jaal's own check (jaal/tests/lint/banlist.cmake)
 # pointed at xibe. jaal runs it over ITS tree, which says nothing about a
 # consumer: xibe could spawn a bare thread beside the loop or park
 # reducer state in a thread_local and jaal would never notice. Two roots
@@ -1185,7 +1185,7 @@ xibe_add_ctest(reveal_stream_gate_reasoning COMMAND
 #
 # Cost: a file read, no compile. Adding an entry is the deliberate act — it
 # is a claim that someone checked the use by hand.
-set(_BANLIST ${CMAKE_SOURCE_DIR}/third_party/maya/third_party/jaal/tests/lint/banlist.cmake)
+set(_BANLIST ${CMAKE_SOURCE_DIR}/jaal/tests/lint/banlist.cmake)
 if(EXISTS ${_BANLIST})
     add_test(NAME concurrency_banlist_src
              COMMAND ${CMAKE_COMMAND}
@@ -1204,8 +1204,8 @@ if(EXISTS ${_BANLIST})
     # run in maya's and jaal's own builds too, but xibe doesn't build
     # those, so without these a new raw primitive in maya or jaal would go
     # unseen here.
-    set(_MAYA ${CMAKE_SOURCE_DIR}/third_party/maya)
-    set(_JAAL ${_MAYA}/third_party/jaal)
+    set(_MAYA ${CMAKE_SOURCE_DIR}/maya)
+    set(_JAAL ${CMAKE_SOURCE_DIR}/jaal)
     foreach(_bl
             "maya_src|${_MAYA}/src|${_MAYA}/tests/lint/allowlist.txt"
             "maya_include|${_MAYA}/include/maya|${_MAYA}/tests/lint/allow_include.txt"
@@ -1237,11 +1237,11 @@ set_tests_properties(layering PROPERTIES LABELS static)
 # `ctest -L static` checks the whole hierarchy: maya names nothing above it
 # and only maya/host/ touches jaal; jaal names nothing above it.
 add_test(NAME layering_maya
-         COMMAND ${CMAKE_COMMAND} -DROOT=${CMAKE_SOURCE_DIR}/third_party/maya
-                 -P ${CMAKE_SOURCE_DIR}/third_party/maya/tests/lint/layering.cmake)
+         COMMAND ${CMAKE_COMMAND} -DROOT=${CMAKE_SOURCE_DIR}/maya
+                 -P ${CMAKE_SOURCE_DIR}/maya/tests/lint/layering.cmake)
 add_test(NAME layering_jaal
-         COMMAND ${CMAKE_COMMAND} -DROOT=${CMAKE_SOURCE_DIR}/third_party/maya/third_party/jaal
-                 -P ${CMAKE_SOURCE_DIR}/third_party/maya/third_party/jaal/tests/lint/layering.cmake)
+         COMMAND ${CMAKE_COMMAND} -DROOT=${CMAKE_SOURCE_DIR}/jaal
+                 -P ${CMAKE_SOURCE_DIR}/jaal/tests/lint/layering.cmake)
 set_tests_properties(layering_maya layering_jaal PROPERTIES LABELS static TIMEOUT 120)
 # one_os: the platform is decided once, by jaal, and reaches xibe only as
 # maya's re-export (maya/core/target.hpp: MAYA_OS_* / MAYA_CC_* /
@@ -1251,7 +1251,7 @@ set_tests_properties(layering_maya layering_jaal PROPERTIES LABELS static TIMEOU
 add_test(NAME one_os
          COMMAND ${CMAKE_COMMAND}
                  "-DROOTS=${CMAKE_SOURCE_DIR}/src;${CMAKE_SOURCE_DIR}/include;${CMAKE_SOURCE_DIR}/tests;${CMAKE_SOURCE_DIR}/tools"
-                 -P ${CMAKE_SOURCE_DIR}/third_party/maya/tests/lint/one_os.cmake)
+                 -P ${CMAKE_SOURCE_DIR}/maya/tests/lint/one_os.cmake)
 set_tests_properties(one_os PROPERTIES LABELS static TIMEOUT 60)
 # ...and the build asks the headers too (cmake/XibeTarget.cmake:
 # MAYA_TARGET_*): no if(WIN32 / APPLE / UNIX / CMAKE_SYSTEM_NAME) anywhere.
@@ -1259,13 +1259,13 @@ file(GLOB _xibe_cmake_files ${CMAKE_SOURCE_DIR}/cmake/*.cmake)
 add_test(NAME one_os_cmake
          COMMAND ${CMAKE_COMMAND}
                  "-DFILES=${CMAKE_SOURCE_DIR}/CMakeLists.txt;${_xibe_cmake_files}"
-                 -P ${CMAKE_SOURCE_DIR}/third_party/maya/tests/lint/one_os_cmake.cmake)
+                 -P ${CMAKE_SOURCE_DIR}/maya/tests/lint/one_os_cmake.cmake)
 set_tests_properties(one_os_cmake PROPERTIES LABELS static TIMEOUT 60)
 # maya's seam.sh: only host/ and the re-export headers touch jaal, no
 # detached threads, one SIGWINCH owner. Nothing ran it, so it went stale.
 add_test(NAME maya_seam
-         COMMAND sh ${CMAKE_SOURCE_DIR}/third_party/maya/tests/seam.sh
-         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/third_party/maya)
+         COMMAND sh ${CMAKE_SOURCE_DIR}/maya/tests/seam.sh
+         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/maya)
 set_tests_properties(maya_seam PROPERTIES LABELS static TIMEOUT 60)
 # The libraries xibe vendors hold no runtime, keep one copy of the JSON-RPC
 # core, and jsonrpc-cpp stays a leaf (docs/PROTOCOL_LIBRARIES.md §7).

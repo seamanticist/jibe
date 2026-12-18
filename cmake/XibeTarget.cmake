@@ -17,25 +17,6 @@
 
 include_guard(GLOBAL)
 
-set(_xibe_maya_target ${CMAKE_SOURCE_DIR}/third_party/maya/cmake/MayaTarget.cmake)
-if(NOT EXISTS ${_xibe_maya_target})
-    # No in-tree maya (a tarball without submodules): fetch the source now,
-    # once, so the platform can be asked before anything else is configured.
-    # XibeSubmodules.cmake then uses this checkout instead of cloning again.
-    include(FetchContent)
-    set(_xibe_maya_src ${CMAKE_BINARY_DIR}/_deps/maya-src)
-    if(NOT EXISTS ${_xibe_maya_src}/cmake/MayaTarget.cmake)
-        FetchContent_Populate(xibe_maya_early QUIET
-            GIT_REPOSITORY https://github.com/xibe-ai/maya.git
-            GIT_TAG        master
-            GIT_SHALLOW    TRUE
-            SOURCE_DIR     ${_xibe_maya_src}
-            BINARY_DIR     ${CMAKE_BINARY_DIR}/_deps/maya-early-build
-            SUBBUILD_DIR   ${CMAKE_BINARY_DIR}/_deps/maya-early-subbuild)
-    endif()
-    set(FETCHCONTENT_SOURCE_DIR_MAYA ${_xibe_maya_src} CACHE PATH
-        "maya checkout (fetched early by XibeTarget.cmake)" FORCE)
-    set(_xibe_maya_target ${_xibe_maya_src}/cmake/MayaTarget.cmake)
-endif()
+set(_xibe_maya_target ${CMAKE_SOURCE_DIR}/maya/cmake/MayaTarget.cmake)
 include(${_xibe_maya_target})
 maya_target_facts()
