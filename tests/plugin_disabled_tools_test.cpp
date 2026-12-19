@@ -90,7 +90,6 @@ int main() {
     // correct whether or not the harness pins XIBE_HOME.
     ::setenv("XIBE_HOME", (tmp / ".xibe").c_str(), 1);
     ::setenv("HOME", tmp.c_str(), 1);
-    ::unsetenv("USERPROFILE");
 
     const fs::path cfg = tmp / ".xibe" / "mcp.json";
     {

@@ -47,7 +47,6 @@ TEST_CASE("settings defaults + persistence round-trip") {
     // Settings/user-scope paths resolve via util::user_root()
     // ($XIBE_HOME, else $HOME/.xibe) — keep both in the sandbox.
     ::unsetenv("XIBE_HOME");   // fall back to $HOME/.xibe
-    ::unsetenv("USERPROFILE");   // data_dir() prefers this on Windows; clear it
 
     const auto settings_json = tmp / ".xibe" / "settings.json";
 
@@ -137,7 +136,6 @@ TEST_CASE("settings rows harden bad input") {
     // Settings/user-scope paths resolve via util::user_root()
     // ($XIBE_HOME, else $HOME/.xibe) — keep both in the sandbox.
     ::unsetenv("XIBE_HOME");   // fall back to $HOME/.xibe
-    ::unsetenv("USERPROFILE");
 
     // create_starter: a ':'-namespaced command becomes a SUBDIRECTORY tree
     // (git:fixup -> commands/git/fixup.md), matching the loader and never

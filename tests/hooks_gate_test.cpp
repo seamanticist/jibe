@@ -368,10 +368,8 @@ TEST_CASE("hooks_gate") {
     fs::create_directories(home);
     fs::current_path(sandbox);
     // User-scope config resolves via util::user_root() ($XIBE_HOME, else
-    // home_dir()/.xibe, where home_dir() is $HOME then $USERPROFILE) —
-    // point ALL of them at this test's home so the files written under
-    // home/.xibe are the ones the loader reads. Setting only USERPROFILE
-    // on Windows lost to an inherited $HOME (MSYS2, Git Bash shells).
+    // home_dir()/.xibe): point both at this test's home so the files written
+    // under home/.xibe are the ones the loader reads.
     ::setenv("HOME", home.string().c_str(), 1);
     ::unsetenv("XIBE_HOME");   // fall back to home_dir()/.xibe
     // Hooks run through the sandbox, whose mode and workspace are process-wide

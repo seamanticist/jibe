@@ -74,7 +74,6 @@ void isolate_config_dir() {
                 + "_" + std::to_string(seq.fetch_add(1)));
     fs::create_directories(dir);
     ::setenv("XIBE_HOME", dir.string().c_str(), 1);
-    ::setenv("XIBE_USE_KEYSTORE", "0", 1);
 }
 
 store::Settings g_settings;

@@ -57,7 +57,6 @@ TEST_CASE("transcript bound") {
     fs::remove_all(tmp);
     fs::create_directories(tmp);
     ::setenv("HOME", tmp.c_str(), 1);
-    ::unsetenv("USERPROFILE");
 
     // ── 1+2+3: a huge thread is capped, recency-biased, per-msg clipped ──
     {

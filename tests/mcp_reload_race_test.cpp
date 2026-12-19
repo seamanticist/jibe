@@ -73,7 +73,6 @@ TEST_CASE("mcp reload race") {
     // mcp.json is looked up under util::user_root() ($XIBE_HOME,
     // else $HOME/.xibe); keep both pointing at this sandbox.
     ::unsetenv("XIBE_HOME");   // fall back to $HOME/.xibe
-    ::unsetenv("USERPROFILE");
 
     const fs::path server = write_fake_server(tmp);
     // mcp.json under $HOME/.xibe so mcp_config_present() finds it. We use a
@@ -190,7 +189,6 @@ TEST_CASE("mcp destroy during handshake") {
     fs::remove_all(tmp);
     fs::create_directories(tmp / ".xibe");
     ::setenv("HOME", tmp.c_str(), 1);
-    ::unsetenv("USERPROFILE");
 
     const fs::path server = write_slow_server(tmp);
     {

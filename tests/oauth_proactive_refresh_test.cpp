@@ -47,7 +47,6 @@ void isolate_config_dir() {
                ("xibe_proactive_" + std::to_string(now_ms()));
     fs::create_directories(dir);
     ::setenv("XIBE_HOME", dir.string().c_str(), 1);
-    ::setenv("XIBE_USE_KEYSTORE", "0", 1);
 }
 
 } // namespace

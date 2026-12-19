@@ -50,25 +50,21 @@ namespace {
 // nothing leaves the temp dir.
 struct TmpHome {
     fs::path    dir;
-    std::string old_home, old_keystore, old_exa;
-    bool        had_home = false, had_ks = false, had_exa = false;
+    std::string old_home, old_exa;
+    bool        had_home = false, had_exa = false;
     TmpHome() {
         dir = fs::temp_directory_path()
             / ("xibe_web_search_secret_test_" + std::to_string(::getpid()));
         fs::remove_all(dir);
         fs::create_directories(dir / "home");
         if (const char* h = ::getenv("XIBE_HOME")) { had_home = true; old_home = h; }
-        if (const char* k = ::getenv("XIBE_USE_KEYSTORE")) { had_ks = true; old_keystore = k; }
         if (const char* e = ::getenv("XIBE_WEB_SEARCH_KEY_EXA_API")) { had_exa = true; old_exa = e; }
         ::setenv("XIBE_HOME", (dir / "home").c_str(), 1);
-        ::setenv("XIBE_USE_KEYSTORE", "0", 1);
         ::unsetenv("XIBE_WEB_SEARCH_KEY_EXA_API");
     }
     ~TmpHome() {
         if (had_home) ::setenv("XIBE_HOME", old_home.c_str(), 1);
         else          ::unsetenv("XIBE_HOME");
-        if (had_ks) ::setenv("XIBE_USE_KEYSTORE", old_keystore.c_str(), 1);
-        else        ::unsetenv("XIBE_USE_KEYSTORE");
         if (had_exa) ::setenv("XIBE_WEB_SEARCH_KEY_EXA_API", old_exa.c_str(), 1);
         else         ::unsetenv("XIBE_WEB_SEARCH_KEY_EXA_API");
         std::error_code ec;

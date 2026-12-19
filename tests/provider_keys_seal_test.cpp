@@ -37,9 +37,6 @@ struct TmpHome {
         had_home = h != nullptr;
         if (had_home) old_home = h;
         ::setenv("XIBE_HOME", (dir / "home").c_str(), 1);
-        // Hermetic: an enabled OS keystore would hold the envelope outside
-        // the sandbox; the tests assert on the FILE, so force it off.
-        ::setenv("XIBE_USE_KEYSTORE", "0", 1);
     }
     ~TmpHome() {
         if (had_home) ::setenv("XIBE_HOME", old_home.c_str(), 1);

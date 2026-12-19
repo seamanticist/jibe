@@ -405,24 +405,20 @@ namespace {
 
 struct KeyHome {
     std::filesystem::path dir;
-    std::string old_home, old_ks;
-    bool had_home = false, had_ks = false;
+    std::string old_home;
+    bool had_home = false;
     KeyHome() {
         dir = std::filesystem::temp_directory_path()
             / ("xibe_wt_keys_" + std::to_string(::getpid()));
         std::filesystem::remove_all(dir);
         std::filesystem::create_directories(dir / "home");
         if (const char* h = ::getenv("XIBE_HOME")) { had_home = true; old_home = h; }
-        if (const char* k = ::getenv("XIBE_USE_KEYSTORE")) { had_ks = true; old_ks = k; }
         ::setenv("XIBE_HOME", (dir / "home").c_str(), 1);
-        ::setenv("XIBE_USE_KEYSTORE", "0", 1);
         ::unsetenv("XIBE_WEB_SEARCH_KEY_EXA_API");
     }
     ~KeyHome() {
         if (had_home) ::setenv("XIBE_HOME", old_home.c_str(), 1);
         else          ::unsetenv("XIBE_HOME");
-        if (had_ks) ::setenv("XIBE_USE_KEYSTORE", old_ks.c_str(), 1);
-        else        ::unsetenv("XIBE_USE_KEYSTORE");
         std::error_code ec;
         std::filesystem::remove_all(dir, ec);
     }

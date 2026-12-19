@@ -96,7 +96,7 @@ inline constexpr std::size_t kPromptRecordCap  = 400;          // clip any one r
 // lazily on the first `append` — this function is pure and never
 // touches the filesystem.
 //
-//   User    $HOME/.xibe/memory.jsonl    (or %USERPROFILE% on Windows)
+//   User    $HOME/.xibe/memory.jsonl
 //   Project <workspace_root>/.xibe/memory.jsonl
 //
 // Returns an empty path if the relevant base directory can't be

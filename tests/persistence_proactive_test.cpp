@@ -30,7 +30,6 @@ TEST_CASE("persistence proactive") {
     fs::remove_all(tmp);
     fs::create_directories(tmp);
     ::setenv("HOME", tmp.c_str(), 1);
-    ::unsetenv("USERPROFILE");   // data_dir() prefers this on Windows; clear it
 
     Thread t;
     t.id    = persistence::new_id();
@@ -139,7 +138,6 @@ TEST_CASE("persistence: a tool in flight does not fail log verification") {
     fs::remove_all(tmp);
     fs::create_directories(tmp);
     ::setenv("HOME", tmp.c_str(), 1);
-    ::unsetenv("USERPROFILE");
 
     Thread t;
     t.id    = persistence::new_id();

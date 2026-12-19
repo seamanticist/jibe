@@ -87,7 +87,6 @@ int main() {
     fs::create_directories(tmp / ".xibe");
     ::setenv("XIBE_HOME", (tmp / ".xibe").c_str(), 1);
     ::setenv("HOME", tmp.c_str(), 1);
-    ::unsetenv("USERPROFILE");
     {
         std::ofstream f(tmp / ".xibe" / "mcp.json");
         f << R"({"mcpServers":{"demo":{"command":")" << date_server.string() << R"("}}})";

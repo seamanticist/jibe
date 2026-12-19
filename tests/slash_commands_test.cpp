@@ -143,8 +143,7 @@ TEST_CASE("slash commands") {
     const fs::path home = sandbox / "home";
     fs::create_directories(home);
     fs::current_path(sandbox);
-    // home_dir() reads $HOME first, then $USERPROFILE: set both so an
-    // inherited $HOME (MSYS2/Git Bash) can't win, and clear XIBE_HOME.
+    // home_dir() reads $HOME; set it and clear XIBE_HOME.
     ::setenv("HOME", home.string().c_str(), 1);
     ::unsetenv("XIBE_HOME");
 

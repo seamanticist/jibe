@@ -33,10 +33,6 @@ fs::path normalize_path(std::string_view s) {
     // getpwnam_r for that and the model's never seen it work.)
     std::string expanded;
     if (!s.empty() && s.front() == '~' && (s.size() == 1 || s[1] == '/')) {
-        // Home root via the unified resolver ($HOME on POSIX/MSYS2,
-        // $USERPROFILE on native Windows) — a bare getenv("HOME") left `~/…`
-        // unexpanded on native Windows (HOME usually unset), turning the arg
-        // into `<project_root>/~/…` and failing the tool with NotFound.
         const fs::path home = xibe::util::home_dir();
         if (!home.empty()) {
             expanded = home.string();

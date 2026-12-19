@@ -263,15 +263,6 @@ constexpr const char* kHomeToolSubdirs[] = {
     "/.gitconfig", "/.config/git",
 };
 
-// Windows' names for the same three lists, resolved at posture build time:
-// the toolchain and shell live under the system root and Program Files, and
-// the user profile is where the credential hygiene still bites (a Windows
-// .ssh is at %USERPROFILE%\\.ssh, .aws at %USERPROFILE%\\.aws, just like
-// posix). claybin's windows compiler takes NATIVE paths; these are native.
-
-// Back into the per-platform arm the shared read set interrupted.
-
-
 // The read set, handed to claybin as DATA rather than restated in its backend.
 //
 // This function is what keeps the two backends honest. Both consume
@@ -460,10 +451,8 @@ void relax_wx_for_jit(claybin_backend::Posture& p, std::string_view cmd) {
     // Minimal deliberately omits the home toolchain dirs: for a
     // self-contained repo, anything under the home directory is suspicious.
     // HostReadable is the convenient answer other agents take, named
-    // honestly -- it is still confined by the appcontainer token's DACLs and
-    // by the mask list, but your other projects are readable by an approved
-    // command. On Windows the lists are native paths (kSystemReadRootsWin etc.);
-    // the home env var is USERPROFILE there and HOME nowhere else.
+    // honestly -- it is still confined by the mask list, but your other
+    // projects are readable by an approved command.
     for (const char* r : kSystemReadRoots) p.system_read_roots.emplace_back(r);
     // /usr/lib32 (and Debian's /usr/lib/i386-linux-gnu) are already under
     // the read-only /usr bind. Separate top-level multilib roots are optional.
@@ -533,9 +522,7 @@ void relax_wx_for_jit(claybin_backend::Posture& p, std::string_view cmd) {
     // The pane can ADD masks, never remove these.
     //
     // The LIST is shared with the bwrap path (sandbox_cfg::mask_paths), so
-    // the backends cannot disagree about what is covered. On Windows the home
-    // prefix differs (%USERPROFILE% instead of $HOME); the list is POSIX
-    // vocabulary, so each platform prefixes its own home onto the same names.
+    // the backends cannot disagree about what is covered.
     {
         const char* home = std::getenv("HOME");
         auto masks = sandbox_cfg::mask_paths(cfg, p.workspace,

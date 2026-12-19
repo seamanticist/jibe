@@ -46,8 +46,6 @@ std::string normalize_path_candidate(std::string_view in) {
     std::string s;
     s.reserve(in.size());
     if (in.size() >= 2 && in[0] == '~' && in[1] == '/') {
-        // Unified home root ($HOME on POSIX/MSYS2, $USERPROFILE on native
-        // Windows) so a dropped `~/…` path expands on every platform.
         const fs::path home = xibe::util::home_dir();
         if (!home.empty()) {
             s.append(home.string());

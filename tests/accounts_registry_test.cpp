@@ -30,9 +30,6 @@ TEST_CASE("accounts registry list/upsert/get/remove/set_active") {
     fs::create_directories(root);
     ::setenv("XIBE_HOME", root.c_str(), 1);
     ::setenv("HOME", root.c_str(), 1);
-    // Keystore is opt-in (XIBE_USE_KEYSTORE); leaving it unset keeps the
-    // pure file/crypt path, which is what we want to exercise here.
-    ::unsetenv("XIBE_USE_KEYSTORE");
 
     // Empty registry.
     CHECK(acc::list(::xibe::IoAccess::grant()).empty(), "fresh registry lists nothing");
@@ -105,7 +102,6 @@ TEST_CASE("accounts registry: concurrent processes never lose an account") {
     fs::create_directories(root);
     ::setenv("XIBE_HOME", root.c_str(), 1);
     ::setenv("HOME", root.c_str(), 1);
-    ::unsetenv("XIBE_USE_KEYSTORE");
 
     constexpr int kWriters = 6;
     constexpr int kEach    = 8;

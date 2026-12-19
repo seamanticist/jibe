@@ -11,7 +11,7 @@
 // an unreachable embed host so it falls back to BM25-only).
 //
 // Sandboxing discipline (learned the hard way — acp_integration_test once
-// polluted the developer's real ~/.xibe/threads): HOME/USERPROFILE are
+// polluted the developer's real ~/.xibe/threads): HOME is
 // redirected to the temp dir BEFORE any xibe code runs, so remember/
 // forget/wipe_memory land in the sandbox, never in the user's real store.
 
@@ -127,7 +127,6 @@ int main() {
     root = fs::canonical(root);
 
     ::setenv("HOME",        root.c_str(), 1);
-    ::setenv("USERPROFILE", root.c_str(), 1);
     // search_docs: unreachable embed host → instant connect-refused →
     // BM25-only fallback, no 3 s Ollama probe stall, no network.
     ::setenv("XIBE_OLLAMA_HOST", "127.0.0.1:1", 1);
