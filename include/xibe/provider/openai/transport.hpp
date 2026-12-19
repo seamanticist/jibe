@@ -327,16 +327,12 @@ struct HostProbe {
 // header is `authorization: Bearer <key>` unless `endpoint.auth_header_name`
 // is set, in which case the key goes out raw under that name. Exposed for
 // tests.
-// "user" when the newest message is one the user typed, else "agent".
-// Copilot's x-initiator: only user turns are billed as premium requests.
-[[nodiscard]] std::string initiator_for(const std::vector<Message>& msgs);
-
 [[nodiscard]] http::Headers build_request_headers(const AuthHeader& auth,
                                                   const Endpoint& endpoint);
 
 // Adds the conversation's session header when there is a conversation, so
 // a routing gateway keeps it on the backend that served it last (#118).
-// Sent on the chat and Responses streams. Which header, and what value:
+// Sent on the chat stream. Which header, and what value:
 //   name  = user override for this host > name learned from the host's own
 //           "missing x-..." error > the row's session_header > x-session-id
 //   value = for a hosted preset, an opaque id derived from (thread, host):

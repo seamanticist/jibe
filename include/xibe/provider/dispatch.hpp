@@ -1,13 +1,13 @@
 #pragma once
 // xibe::provider — the ONE provider-routing seam.
 //
-// `main.cpp` used to hand-write an if/else ladder (OpenAI / is_chatgpt / native_api / else) to pick which concrete transport
+// `main.cpp` used to hand-write an if/else ladder (OpenAI / native_api / else) to pick which concrete transport
 // streams a turn. That ladder was the LAST place a native provider's routing
 // lived, uncorrelated with the registry and impossible to unit-test.
 //
 // This is now that single routing point, and it is provider-AGNOSTIC: it
 // names no concrete transport type. The long-lived native providers
-// (Anthropic + ChatGPT — they hold connection / OAuth-token state, so they
+// (Anthropic + Kimi — they hold connection / OAuth-token state, so they
 // outlive individual turns) are handed in as type-erased `StreamFn`s bound
 // once in main(); the short-lived OpenAI-compat / Ollama transports are cheap
 // value types built per call from the active `Endpoint`. Because the seam is

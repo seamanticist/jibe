@@ -177,8 +177,6 @@ void migrate_legacy_config(const fs::path& root) {
     // the files they guard.
     for (const char* name : {"credentials.json", "credentials.json.lock",
                              "accounts.json",
-                             "codex_credentials.json", "codex_credentials.json.lock",
-                             "copilot_credentials.json", "copilot_credentials.json.lock",
                              "kimi_credentials.json", "kimi_credentials.json.lock",
                              "kimi_device_id"})
         migrate_file(legacy / name, creds);

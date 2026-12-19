@@ -321,21 +321,21 @@ struct LoopBreak {
 // stream, and "no refresh token stored" fails it with a sign-in hint.
 [[nodiscard]] Cmd refresh_oauth_for_401();
 
-// Allocate a process-unique identity for a ChatGPT login attempt. Async
+// Allocate a process-unique identity for a login attempt. Async
 // progress/completion must carry it so an abandoned attempt cannot mutate a
 // newer login modal.
-[[nodiscard]] std::uint64_t next_codex_login_attempt_id() noexcept;
+[[nodiscard]] std::uint64_t next_login_attempt_id() noexcept;
 
 // Connect-probe a custom host off the UI thread: dial its model list
 // (configured path → /v1/models → Ollama /api/tags), detect the dialect,
-// dispatch HostProbed. Shares next_codex_login_attempt_id() so a stale
+// dispatch HostProbed. Shares next_login_attempt_id() so a stale
 // probe result (user Esc'd / resubmitted) is dropped by the reducer. The
 // worker resolves the host's saved key itself.
 [[nodiscard]] Cmd probe_host_async(std::string spec, std::uint64_t attempt_id);
 
 // The login workers are SUBSCRIPTIONS, not Cmds.
 //
-// Both block-poll a provider for up to 900 s while the user signs in, and
+// They block-poll a provider for up to 900 s while the user signs in, and
 // both must stop the moment the user presses Esc. That is precisely what a
 // keyed source is for: subscribe() returns one while the modal is up, and
 // jaal fires the body's stop_token when the key stops being returned — so
@@ -346,9 +346,7 @@ struct LoopBreak {
 // jaal also drops messages from a stopped generation, so a late result can
 // never land in a model that moved on. attempt_id stays anyway — it is what
 // the reducers match on, and it costs nothing.
-[[nodiscard]] Sub codex_login_sub(std::uint64_t attempt_id);
-
-// Provider-generic device flow (GitHub Copilot, Kimi, …). `provider` is the
+// Provider-generic device flow (Kimi, …). `provider` is the
 // registry id, `provider_label` the display name for the success toast.
 // Dispatches DeviceCodeReady then DeviceLoginDone.
 [[nodiscard]] Sub device_login_sub(

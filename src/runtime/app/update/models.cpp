@@ -19,8 +19,6 @@
 
 #include "xibe/runtime/app/cmd_factory.hpp"
 #include "xibe/runtime/app/deps.hpp"
-#include "xibe/provider/chatgpt/responses.hpp"
-#include "xibe/provider/copilot/copilot_oauth.hpp"
 #include "xibe/provider/kimi/kimi_oauth.hpp"
 #include "xibe/provider/registry.hpp"
 #include "xibe/provider/auth_state.hpp"
@@ -508,7 +506,7 @@ Cmd open_login_for(Model& m, const std::string& provider_id,
                     const std::string& label, ui::login::Origin origin) {
     const provider::ProviderPreset* p = provider::preset_for(provider_id);
     if (p && p->oauth_native) {
-        // ChatGPT/Copilot/Kimi: OAuth device/browser flow via the method menu
+        // Kimi: OAuth device flow via the method menu
         // scoped to this provider.
         ui::login::Picking pk;
         pk.provider = provider_id;

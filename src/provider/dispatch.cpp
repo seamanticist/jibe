@@ -21,8 +21,7 @@ namespace {
 // Human tag for the route taken — which ADAPTER (thin ugly per-provider
 // shim) owns this turn. This is the single most useful fact when a model
 // misbehaves: the same model id can stream through different dialects on
-// different hosts (claude-* over OpenAI-compat on an aggregator, gpt-*
-// over /responses on Copilot but /chat/completions on Azure).
+// different hosts (claude-* over OpenAI-compat on an aggregator).
 // Slot rows carry their tag in the registry (slot_tag); only the
 // slot-less arm (per-call compat) are named here.
 [[nodiscard]] std::string_view route_tag(const Selection& sel) noexcept {
@@ -59,7 +58,7 @@ StreamResult dispatch_routed(const maya::unlocked& cap, const ProviderRouter& ro
             req.effort.empty() ? "off" : req.effort, req.tools.size(),
             req.json_protocol ? 1 : 0, req.show_reasoning ? 1 : 0,
             req.context_window, req.max_tokens, req.retry_count);
-    // 1) Long-lived native provider (Anthropic, ChatGPT/Codex): holds
+    // 1) Long-lived native provider (Anthropic, Kimi): holds
     //    cross-turn OAuth/connection state, constructed once in main(). The
     //    slot is derived from registry data, NOT from a label ladder.
     if (const LongLived slot = long_lived_slot(sel); slot != LongLived::None) {

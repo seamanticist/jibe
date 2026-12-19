@@ -50,10 +50,7 @@ src/provider/dispatch.cpp
 src/provider/anthropic/transport.cpp
 src/provider/openai/transport.cpp
 src/provider/ollama/transport.cpp
-src/provider/responses/codec.cpp
 src/provider/kimi/provider.cpp
-src/provider/chatgpt/codex_oauth.cpp
-src/provider/copilot/copilot_oauth.cpp
 src/provider/kimi/kimi_oauth.cpp
 src/mcp/bridge.cpp
 src/mcp/http_server.cpp

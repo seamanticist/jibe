@@ -138,15 +138,6 @@ TEST_CASE("openrouter: effort as `reasoning`, plus a sticky session") {
     CHECK(b["session_id"] == "thread-42");
 }
 
-TEST_CASE("copilot: only a typed message is a user turn") {
-    Message tool_round; tool_round.role = Role::Assistant;
-    CHECK(oa::initiator_for({user("fix it")}) == "user");
-    CHECK(oa::initiator_for({user("fix it"), tool_round}) == "agent",
-          "a tool-result round is the agent's, not a new premium request");
-    Message note; note.role = Role::User; note.text = "summary"; note.is_compact_summary = true;
-    CHECK(oa::initiator_for({note}) == "agent");
-}
-
 TEST_CASE("gemini: a tool call's thought signature comes off the stream") {
     const std::string sse =
         R"(data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function",)"

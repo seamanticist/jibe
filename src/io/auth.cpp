@@ -9,8 +9,6 @@
 // OAuth config lives with the provider it belongs to; `using` lets the
 // existing OAuthConfig:: references below stay short.
 #include "xibe/provider/anthropic/oauth.hpp"
-#include "xibe/provider/chatgpt/codex_oauth.hpp"
-#include "xibe/provider/copilot/copilot_oauth.hpp"
 // Pasted-key routing: the registry owns the prefix table, credentials:: does
 // the per-provider store write, persistence sets the active provider. Same
 // three that io/account_switch.cpp in this objlib already reaches for, so no
@@ -339,7 +337,7 @@ std::optional<Credentials> load_credentials(Io) {
 // credentials file's (mtime, size). A stat is ~1us and invalidates correctly on
 // login, logout (file removed), token refresh, and cross-process changes, since
 // save_credentials always (re)writes the encrypted file even when the keystore
-// is enabled. Mirrors provider::copilot::signed_in().
+// is enabled.
 bool anthropic_signed_in(Io io) {
     struct Cache {
         bool           ok = false;
@@ -1015,19 +1013,10 @@ int cmd_login(Io io, const maya::unlocked& cap) {
     // obvious — pick a different option to add/replace, `xibe logout`
     // to drop one.
     {
-        namespace codex = provider::chatgpt;
         bool any = false;
         std::error_code ec;
         if (fs::exists(credentials_path(), ec)) {
             std::cout << "Currently signed in: claude.ai / Anthropic\n";
-            any = true;
-        }
-        if (codex::load_codex_credentials()) {
-            std::cout << "Currently signed in: ChatGPT / Codex\n";
-            any = true;
-        }
-        if (provider::copilot::signed_in()) {
-            std::cout << "Currently signed in: GitHub Copilot\n";
             any = true;
         }
         if (any) std::cout << "\n";
@@ -1035,79 +1024,10 @@ int cmd_login(Io io, const maya::unlocked& cap) {
     std::cout << "xibe — sign in (bring your own model)\n\n"
               << "  1) Paste an API key (Anthropic sk-ant-..., or any provider)\n"
               << "  2) OAuth via claude.ai (Pro/Max subscription)\n"
-              << "  3) OAuth via ChatGPT (Codex / Plus / Pro)\n"
-              << "  4) OAuth via GitHub Copilot (Individual / Business / Enterprise)\n"
-              << "\nChoice [1/2/3/4]: " << std::flush;
+              << "\nChoice [1/2]: " << std::flush;
     std::string choice;
     std::getline(std::cin, choice);
     for (auto& c : choice) c = (char)std::tolower((unsigned char)c);
-
-    // GitHub Copilot OAuth — GitHub's device flow (works everywhere, SSH
-    // included): show a code, the user enters it at github.com/login/device.
-    if (choice == "4" || choice == "copilot" || choice == "github") {
-        std::cout << "\nRequesting a GitHub device code\xE2\x80\xA6\n" << std::flush;
-        auto r = provider::copilot::login(
-            cap, 900,
-            [](const provider::copilot::DeviceCode& dc) {
-                std::cout << "\nOpen this link in a browser on any device:\n  "
-                          << dc.verification_uri
-                          << "\n\nEnter this one-time code (expires in "
-                          << (dc.expires_in / 60) << " minutes):\n  "
-                          << dc.user_code
-                          << "\n\nNote: GitHub will label the app \"GitHub "
-                             "Copilot Plugin\" on the consent page. That is "
-                             "expected \xE2\x80\x94 xibe signs in as VS "
-                             "Code's Copilot client because the API's model "
-                             "allowlist is keyed to that identity (see "
-                             "docs/design/copilot-provider.md)."
-                          << "\n\nWaiting for approval\xE2\x80\xA6\n" << std::flush;
-                open_browser(dc.verification_uri);
-            },
-            /*cancelled=*/std::stop_token{});
-        if (!r) {
-            std::cerr << "GitHub Copilot sign-in failed: " << r.error().render() << "\n";
-            return 1;
-        }
-        signed_in("Signed in to GitHub Copilot. Saved to "
-                  + provider::copilot::credentials_path().string(),
-                  "Run xibe with `--provider copilot` to use it.");
-        return 0;
-    }
-
-    // ChatGPT OAuth. SSH sessions automatically use OpenAI's device-code
-    // flow; local sessions keep the browser + loopback callback.
-    if (choice == "3" || choice == "chatgpt" || choice == "codex"
-        || choice == "openai") {
-        const bool device_auth = provider::chatgpt::codex_device_auth_preferred();
-        if (device_auth) {
-            std::cout << "\nRequesting a ChatGPT device code for this SSH session…\n"
-                      << std::flush;
-        } else {
-            std::cout << "\nOpening browser to sign in to ChatGPT…\n"
-                      << "(a local page on http://localhost:1455 will confirm)\n\n"
-                      << std::flush;
-        }
-        auto r = provider::chatgpt::codex_login(
-            io, cap, 900, [](const provider::chatgpt::CodexDeviceCode& code) {
-                std::cout << "\nOpen this link in a browser on any device:\n  "
-                          << code.verification_url
-                          << "\n\nEnter this one-time code (expires in 15 minutes):\n  "
-                          << code.user_code
-                          << "\n\nWaiting for approval…\n" << std::flush;
-            });
-        if (!r) {
-            std::cerr << "ChatGPT sign-in failed: " << r.error().render() << "\n";
-            return 1;
-        }
-        if (!provider::chatgpt::save_codex_credentials(cap, *r)) {
-            std::cerr << "ChatGPT sign-in succeeded but credentials could not be saved.\n";
-            return 1;
-        }
-        signed_in("Signed in to ChatGPT. Saved to "
-                  + provider::chatgpt::codex_credentials_path().string(),
-                  "Run xibe with `--provider chatgpt` to use it.");
-        return 0;
-    }
 
     // Default (empty / "1" / "api" / "key") is the API-key path; OAuth is
     // the explicit "2"/"oauth" opt-in. Dispatch is on the string, not on
@@ -1204,10 +1124,8 @@ int cmd_login(Io io, const maya::unlocked& cap) {
     return 0;
 }
 
-int cmd_logout(Io io, const maya::unlocked& cap) {
-    namespace codex = provider::chatgpt;
-    // One entry per signed-in account. Scales to N providers without the
-    // 2-way special case (which didn't cover Copilot).
+int cmd_logout(Io io, const maya::unlocked&) {
+    // One entry per signed-in account, so it scales to N providers.
     struct Account {
         std::string label;
         std::string path;
@@ -1220,12 +1138,6 @@ int cmd_logout(Io io, const maya::unlocked& cap) {
     if (fs::exists(p, ec))
         accounts.push_back({"claude.ai / Anthropic", p.string(),
                             [io] { return clear_credentials(io); }});
-    if (codex::load_codex_credentials())
-        accounts.push_back({"ChatGPT / Codex", codex::codex_credentials_path().string(),
-                            [&cap] { return codex::clear_codex_credentials(cap); }});
-    if (provider::copilot::signed_in())
-        accounts.push_back({"GitHub Copilot", provider::copilot::credentials_path().string(),
-                            [io, &cap] { return provider::copilot::clear_credentials(io, cap); }});
 
     if (accounts.empty()) { std::cout << "No saved credentials.\n"; return 0; }
 
@@ -1264,7 +1176,7 @@ int cmd_logout(Io io, const maya::unlocked& cap) {
     return rc;
 }
 
-int cmd_status(Io io, const maya::unlocked& cap) {
+int cmd_status(Io io, const maya::unlocked&) {
     std::cout << "Credentials file: " << credentials_path().string() << "\n";
     using namespace xibe::util;
     if (env::get_or_null<env::Var::AnthropicApiKey>()) {
@@ -1305,64 +1217,6 @@ int cmd_status(Io io, const maya::unlocked& cap) {
         std::cout << "\n";
     }
 
-    // ── ChatGPT / Codex OAuth (separate store) ──────────────────────────
-    {
-        namespace codex = provider::chatgpt;
-        std::cout << "\nChatGPT (Codex) file: "
-                  << codex::codex_credentials_path().string() << "\n";
-        if (auto cc = codex::load_codex_credentials()) {
-            std::cout << "Signed in via ChatGPT OAuth\n";
-            if (!cc->account_id.empty())
-                std::cout << "Account id: " << cc->account_id << "\n";
-            if (cc->expires_at_ms) {
-                auto remaining_s = (cc->expires_at_ms - now_ms()) / 1000;
-                if (remaining_s <= 0)
-                    std::cout << "Token: expired (auto-refreshes on next use)\n";
-                else
-                    std::cout << "Token expires in " << remaining_s << "s\n";
-            }
-            std::cout << "Refresh token: "
-                      << (cc->refresh_token.empty() ? "(none)" : "present")
-                      << "\n";
-        } else {
-            std::cout << "ChatGPT: (not signed in — `xibe login` → 3)\n";
-        }
-    }
-
-    // ── GitHub Copilot OAuth (separate store) ───────────────────────
-    {
-        std::cout << "\nGitHub Copilot file: "
-                  << provider::copilot::credentials_path().string() << "\n";
-        if (provider::copilot::signed_in()) {
-            std::cout << "Signed in via GitHub Copilot OAuth\n";
-            // Probe the proxy token so status reflects real usability + host.
-            if (auto t = provider::copilot::fresh_token(cap)) {
-                if (!t->chat_enabled)
-                    std::cout << "Chat: NOT entitled on this account\n";
-                else if (t->quota_exhausted)
-                    std::cout << "Chat: quota exhausted (free tier)\n";
-                else
-                    std::cout << "Chat: available\n";
-                if (!t->sku.empty())
-                    std::cout << "Plan (sku): " << t->sku << "\n";
-                if (!t->endpoint_api.empty())
-                    std::cout << "Inference host: " << t->endpoint_api << "\n";
-                if (t->expires_at_ms) {
-                    auto remaining_s = (t->expires_at_ms - now_ms()) / 1000;
-                    std::cout << "Session token "
-                              << (remaining_s <= 0
-                                    ? std::string{"stale (auto-refreshes on next use)"}
-                                    : "refreshes in " + std::to_string(remaining_s) + "s")
-                              << "\n";
-                }
-            } else {
-                std::cout << "Session token: could not exchange — the GitHub sign-"
-                             "in may be revoked or lack a Copilot subscription\n";
-            }
-        } else {
-            std::cout << "GitHub Copilot: (not signed in — `xibe login` → 4)\n";
-        }
-    }
     return 0;
 }
 

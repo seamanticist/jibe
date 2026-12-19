@@ -154,7 +154,6 @@ using Cmd = maya::Cmd<Msg,
     // ── xibe's own: credentials ───────────────────────────────
     install_auth,
     save_credentials,
-    save_codex_credentials,
     load_auth_view,
     account_op
 >;

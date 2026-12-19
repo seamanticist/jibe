@@ -6,7 +6,7 @@
 //
 // Design: xibe already has one "active" credential store per provider
 //   - Anthropic  : credentials.json (auth::save/load/clear_credentials)
-//   - ChatGPT    : the Codex encrypted store (provider::chatgpt::*_codex_*)
+//   - Kimi       : its OAuth token file (provider::kimi)
 //   - OpenAI-fam : Settings.provider_keys[endpoint-label]
 //
 // This module layers a REGISTRY (accounts.json, encrypted at rest with the
@@ -34,12 +34,12 @@ namespace xibe::auth::accounts {
 // One saved account. `secret` is the provider-specific credential blob,
 // serialized exactly as that provider's active store would write it:
 //   - "anthropic" → the credentials.json body (method/access_token/…)
-//   - "chatgpt"   → the Codex credential JSON
+//   - "kimi"      → the Kimi token file JSON
 //   - openai ids  → the raw API key string
 // The registry treats it opaquely; only the provider-specific adapter in
 // account_switch.cpp knows how to install it.
 struct Account {
-    std::string  provider;      // canonical provider id ("anthropic", "chatgpt", "openai", …)
+    std::string  provider;      // canonical provider id ("anthropic", "kimi", "groq", …)
     std::string  label;         // user-facing name ("work", "personal", an email, …)
     std::string  secret;        // opaque credential blob (see above)
     std::int64_t saved_at_ms = 0;

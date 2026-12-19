@@ -37,8 +37,6 @@
 #include "xibe/runtime/view/thread/turn/agent_timeline/tool_args.hpp"
 #include "xibe/runtime/view/thread/turn/agent_timeline/tool_body_preview.hpp"
 #include "xibe/provider/registry.hpp"
-#include "xibe/provider/chatgpt/responses.hpp"
-#include "xibe/provider/copilot/copilot_oauth.hpp"
 #include "xibe/provider/kimi/kimi_oauth.hpp"
 #include "xibe/runtime/provider_rows.hpp"
 #include "xibe/runtime/fused_models.hpp"

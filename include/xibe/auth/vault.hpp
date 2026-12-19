@@ -49,7 +49,7 @@ namespace xibe::auth::vault {
 // How a provider's ACTIVE credential is stored.
 enum class Kind : std::uint8_t {
     AnthropicFile,   // credentials.json (OAuth or x-api-key), sealed
-    OAuthFile,       // provider-owned token file (ChatGPT/Copilot/Kimi)
+    OAuthFile,       // provider-owned token file (Kimi)
     SettingsKey,     // Settings.provider_keys[id] — hosted keys + custom hosts
     None,            // local/no-auth backends (Ollama): nothing to store
 };

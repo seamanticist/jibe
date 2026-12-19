@@ -862,14 +862,8 @@ static void render_all_panels(int cols) {
     }
     { Model m; m.ui.login = lg::OAuthExchanging{}; show("login \xc2\xb7 exchanging", m); }
     {
-        Model m; lg::ChatGptWaiting s; s.device_auth = true;
-        s.authorize_url = "https://auth.openai.com/codex/device"; s.user_code = "ABCD-1234";
-        m.ui.login = std::move(s);
-        show("login \xc2\xb7 chatgpt device", m);
-    }
-    {
-        Model m; lg::DeviceWaiting s; s.provider = "copilot"; s.provider_label = "GitHub Copilot";
-        s.authorize_url = "https://github.com/login/device"; s.user_code = "WXYZ-9876";
+        Model m; lg::DeviceWaiting s; s.provider = "kimi"; s.provider_label = "Kimi";
+        s.authorize_url = "https://www.kimi.com/code/authorize_device"; s.user_code = "WXYZ-9876";
         m.ui.login = std::move(s);
         show("login \xc2\xb7 device code", m);
     }

@@ -50,7 +50,7 @@ inline constexpr std::string_view kGerman = R"JSON({
   "appearance.prose_width":  { "text": "Textbreite" },
   "appearance.compact":      { "text": "Kompakte Züge" },
   "appearance.thread_preview": { "text": "Thread-Vorschau" },
-  "appearance.foreign_sessions": { "text": "Codex- & Claude-Sitzungen" },
+  "appearance.foreign_sessions": { "text": "Claude-Code-Sitzungen" },
   "appearance.motion":       { "text": "Animation" },
   "appearance.content":      { "text": "Inhalt" },
   "appearance.syntax":       { "text": "Syntaxhervorhebung" },

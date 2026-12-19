@@ -6,9 +6,6 @@
 #include "xibe/auth/accounts.hpp"          // derive_current_label
 #include "xibe/io/persistence.hpp"         // load/save_settings
 #include "xibe/provider/credentials.hpp"   // central resolve()
-#include "xibe/provider/chatgpt/codex_oauth.hpp"
-#include "xibe/provider/chatgpt/responses.hpp"
-#include "xibe/provider/copilot/copilot_oauth.hpp"
 #include "xibe/provider/kimi/kimi_oauth.hpp"
 
 namespace xibe::auth::vault {
@@ -61,39 +58,6 @@ constexpr Desc kAnthropic{
     },
 };
 
-constexpr Desc kChatGpt{
-    .id           = "chatgpt",
-    .kind         = Kind::OAuthFile,
-    .is_signed_in = [](Io /*io*/, const std::string&) {
-        return provider::chatgpt::responses_available();
-    },
-    .clear = [](Io /*io*/, const maya::unlocked& cap, const std::string&) {
-        (void)provider::chatgpt::clear_codex_credentials(cap);
-    },
-    .resolve      = resolve_central,   // empty: the transport owns the token
-    .current_label = label_from_registry,
-    .after_activate = [](Io /*io*/, const maya::below<maya::leaf>& cap, const std::string&) {
-        if (auto c = provider::chatgpt::load_codex_credentials())
-            provider::chatgpt::save_codex_credentials(cap, *c);
-    },
-};
-
-constexpr Desc kCopilot{
-    .id           = "copilot",
-    .kind         = Kind::OAuthFile,
-    .is_signed_in = [](Io /*io*/, const std::string&) {
-        return provider::copilot::signed_in();
-    },
-    .clear = [](Io io, const maya::unlocked& cap, const std::string&) {
-        (void)provider::copilot::clear_credentials(io, cap);
-    },
-    .resolve      = resolve_central,
-    .current_label = label_from_registry,
-    .after_activate = [](Io /*io*/, const maya::below<maya::leaf>&, const std::string&) {
-        provider::copilot::invalidate_cached_token();
-    },
-};
-
 constexpr Desc kKimi{
     .id           = "kimi",
     .kind         = Kind::OAuthFile,
@@ -126,8 +90,6 @@ constexpr Desc kSettingsKey{
 
 const Desc& of(std::string_view provider_id) {
     if (provider_id.empty() || provider_id == "anthropic") return kAnthropic;
-    if (provider_id == "chatgpt" || provider_id == "codex-cli") return kChatGpt;
-    if (provider_id == "copilot") return kCopilot;
     if (provider_id == "kimi")    return kKimi;
     return kSettingsKey;   // hosted keys + custom hosts, uniformly
 }

@@ -1,5 +1,5 @@
 #pragma once
-// xibe::foreign — conversations from other agents (Codex, Claude Code).
+// xibe::foreign — conversations from other agents (Claude Code).
 //
 // Their session files are read live and never written. A session shows in
 // the ^J picker as a row; opening it turns it into a normal xibe thread
@@ -37,8 +37,7 @@ struct ParseOptions {
     bool images = true;         // false: skip decoding images (header scans)
 };
 
-// Pure parsers over a whole .jsonl file's text.
-[[nodiscard]] Parsed parse_codex(std::string_view jsonl, ParseOptions = {});
+// Pure parser over a whole .jsonl file's text.
 [[nodiscard]] Parsed parse_claude(std::string_view jsonl, ParseOptions = {});
 
 // A parsed session as an xibe thread: stable id, provenance and the
@@ -46,7 +45,7 @@ struct ParseOptions {
 [[nodiscard]] Thread to_thread(Source, Parsed, const std::filesystem::path& file,
                                std::uint64_t size, std::int64_t mtime);
 
-// Where each tool keeps its sessions ($CODEX_HOME, $CLAUDE_CONFIG_DIR).
+// Where each tool keeps its sessions ($CLAUDE_CONFIG_DIR).
 [[nodiscard]] std::filesystem::path sessions_root(Source, const std::filesystem::path& home);
 
 // Every user session on this machine. Pass the last scan back in: a file

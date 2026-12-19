@@ -35,9 +35,7 @@ namespace xibe::provider {
 
 // ── The two orthogonal axes of a provider ────────────────────────────────
 //
-// `Kind` used to conflate them into one enum, which is why "is this ChatGPT?"
-// had to be re-derived as `kind == OpenAI && label == "chatgpt"` at six sites.
-// They are separated here:
+// `Kind` used to conflate them into one enum. They are separated here:
 //
 //   Wire     — the on-the-wire DIALECT (which serializer/parser a turn uses).
 //              This is the ONLY thing the transport layer branches on.
@@ -45,7 +43,7 @@ namespace xibe::provider {
 //              whole process (it holds connection / OAuth-token state) or is a
 //              cheap value rebuilt per call from the active Endpoint.
 //
-// Provider IDENTITY ("chatgpt" vs "groq") is never an enum — it is the row's
+// Provider IDENTITY ("kimi" vs "groq") is never an enum — it is the row's
 // `id`. Anything that used to switch on identity now reads a capability field
 // off the row (see ProviderDescriptor), so adding a provider is adding a row.
 
@@ -54,7 +52,6 @@ namespace xibe::provider {
 // is special only if it needs a NEW dialect.
 enum class Wire : std::uint8_t {
     AnthropicMessages,  // Anthropic /v1/messages SSE.
-    OpenAIResponses,    // OpenAI /responses SSE (Codex/ChatGPT + api.openai.com).
     OpenAIChat,         // OpenAI /chat/completions SSE + Ollama /api/chat NDJSON.
 };
 
@@ -75,7 +72,6 @@ enum class Kind : std::uint8_t { Anthropic, OpenAI };
 [[nodiscard]] constexpr Kind kind_of(Wire w) noexcept {
     switch (w) {
         case Wire::AnthropicMessages: return Kind::Anthropic;
-        case Wire::OpenAIResponses:
         case Wire::OpenAIChat:        return Kind::OpenAI;
     }
     return Kind::OpenAI;
@@ -93,21 +89,19 @@ enum class AuthStyle : std::uint8_t {
 // provider holds cross-turn state (refreshed OAuth tokens / a warm
 // transport), so it is constructed ONCE in main() and reused; dispatch
 // indexes the router by this value. `None` = served by a per-call transport
-// (the generic OpenAI-compat/Ollama builder) or the ACP arm.
+// (the generic OpenAI-compat/Ollama builder).
 //
 // This lives ON THE ROW — not in an if-chain inside dispatch — so routing is
 // a data lookup and the static_asserts below can PROVE the table coherent:
 // adding an OAuth-native provider without a slot, or a slot without the
 // long-lived lifetime, is a compile error, not a field bug.
-enum class RouteSlot : std::uint8_t { None, Anthropic, ChatGpt, Copilot, Kimi };
-inline constexpr std::size_t kRouteSlots = 5;
+enum class RouteSlot : std::uint8_t { None, Anthropic, Kimi };
+inline constexpr std::size_t kRouteSlots = 3;
 
 // Log/diagnostic tag for a slot — the `route=` value in dispatch.turn.
 [[nodiscard]] constexpr std::string_view slot_tag(RouteSlot s) noexcept {
     switch (s) {
         case RouteSlot::Anthropic: return "anthropic-messages";
-        case RouteSlot::ChatGpt:   return "chatgpt-responses";
-        case RouteSlot::Copilot:   return "copilot";
         case RouteSlot::Kimi:      return "kimi";
         case RouteSlot::None:      return "";
     }
@@ -130,7 +124,7 @@ struct ProviderDescriptor {
     AuthStyle        auth;
     // TRUE only for a backend that runs on this machine (Ollama, a custom
     // localhost host). NOT "needs no API key" — that is AuthStyle::None, and
-    // conflating the two is why ChatGPT once claimed to be local. Read by the
+    // conflating the two misfiles OAuth-only hosts as local. Read by the
     // credential layer to skip key resolution and by the picker to skip the
     // key prompt.
     bool             is_local;
@@ -167,17 +161,16 @@ struct ProviderDescriptor {
     // The FIXED host to open a warm TLS connection to before the first turn,
     // when it is NOT derivable from the runtime Endpoint. Two backends need
     // this: Anthropic (the transport hardcodes api.anthropic.com; no Endpoint
-    // is dialled) and ChatGPT (talks to chatgpt.com/backend-api/codex while
-    // its Endpoint carries a sentinel port 0). Empty for every other row:
-    // hosted OpenAI-compat backends prewarm their own Endpoint host, and
-    // local / ACP backends have nothing worth warming. This makes
+    // is dialled) and Kimi. Empty for every other row: hosted OpenAI-compat
+    // backends prewarm their own Endpoint host, and local backends have
+    // nothing worth warming. This makes
     // prewarm_active_provider a data lookup instead of a hand-written switch.
     std::string_view prewarm_host;
 
     // OAuth-native: the backend authenticates by "sign in with <provider>"
     // (its own OAuth flow, tokens auto-refreshed in-process) rather than a
     // bearer API key, AND it rides a DEDICATED long-lived transport instead of
-    // the generic OpenAI-compat one. Today only ChatGPT/Codex sets this
+    // the generic OpenAI-compat one. Today only Kimi sets this
     // (Anthropic OAuth speaks AnthropicMessages, so it never needs the flag to
     // be routed). "This endpoint is special" is a DATUM on the row, read at the
     // routing/prewarm/login sites — a second such provider just sets the flag.
@@ -186,46 +179,18 @@ struct ProviderDescriptor {
     // ── Wire endpoint (the HTTP facts) ───────────────────────────────
     // Where this provider is actually dialled. These used to live in a
     // 14-arm if-chain inside Endpoint::from_spec, RE-STATING host/path
-    // facts that were already half-present on this row. Two sources of
-    // truth drifted exactly as you'd expect: the `openai` row claimed
-    // Wire::OpenAIResponses while the transport dialled
-    // /v1/chat/completions, which silently made the reasoning-text UI
-    // promise something the wire never delivers.
-    //
-    // Keeping them HERE, one column over from `wire`, makes that class of
-    // drift unrepresentable: a row that says Responses but points at
-    // /chat/completions is now a visible contradiction on a single line,
-    // and a static_assert below rejects it at compile time.
+    // facts that were already half-present on this row. Keeping them HERE,
+    // one column over from `wire`, lets a static_assert below reject a row
+    // whose dialect and path disagree.
     //
     // Empty `host` means "not dialled over the generic OpenAI-compat
-    // transport": Anthropic (own transport, hardcoded host), ChatGPT
-    // (dedicated OAuth transport) and ACP (subprocess, no HTTP) leave
-    // these blank and are routed by `wire` / `oauth_native` instead.
+    // transport": Anthropic (own transport, hardcoded host) leaves these
+    // blank and is routed by `wire` instead.
     std::string_view host;          // "api.groq.com"; "" = not HTTP-dialled.
     std::string_view path;          // completions path, e.g. "/v1/chat/completions".
     std::string_view models_path;   // model-list path, e.g. "/v1/models".
     std::uint16_t    port = 443;
     bool             use_tls = true;
-
-    // ── The SECOND dialect (optional) ────────────────────────────────
-    // A host is not always ONE dialect. `wire`/`path` above is the row's
-    // DEFAULT; this is the Responses path on the SAME host, when it has
-    // one. Empty = this host speaks its default dialect only.
-    //
-    // Why this column has to exist: OpenAI's own docs now say that from
-    // GPT-5.4 on, Chat Completions does NOT support tool calling with a
-    // reasoning_effort other than `none` — and GPT-6-class models drop
-    // chat function-calling entirely. So for a reasoning agent the
-    // dialect is not a style preference, it is the difference between a
-    // working turn and a 400. A host therefore needs to advertise BOTH
-    // paths and let the per-model predicate choose.
-    //
-    // Copilot proved the shape before it was a column: its row says
-    // OpenAIChat while `prefers_responses_dialect()` quietly re-routed
-    // gpt-5* and mai-code-* to /responses — the row was lying again, just
-    // in a function instead of a field. With this column the lie has
-    // somewhere true to live, and `endpoints_consistent()` checks it.
-    std::string_view responses_path;   // "" = no Responses endpoint here.
 
     // ── App attribution (optional) ───────────────────────────────────
     // Some aggregators ask a client to NAME ITSELF, and give the user
@@ -245,7 +210,7 @@ struct ProviderDescriptor {
     //
     // This is deliberately NOT a general "static headers" escape hatch:
     // Endpoint::extra_headers already plays that role for per-request
-    // protocol junk (Copilot's editor block, Kimi's device ids). This column
+    // protocol junk (Kimi's device ids). This column
     // is narrower on purpose — it answers "who is calling", so it holds a
     // URL and a display name and nothing else, and the values come from the
     // ONE place xibe states its own identity (identity.hpp).
@@ -283,31 +248,12 @@ struct ProviderDescriptor {
     // ── Auth capabilities (what the LOGIN flow needs to know) ───────
     // These four used to be ~26 provider-name string compares scattered
     // through login.cpp / modal.cpp / pickers.cpp — exactly the
-    // `if anthropic {} else if copilot {}` chain the registry exists to
+    // `if anthropic {} else if kimi {}` chain the registry exists to
     // delete. Each is the CAPABILITY the branch was really testing, so a
     // new OAuth provider becomes a row edit rather than a grep.
 
-    // Runs a device/browser OAuth flow (no key prompt). Copilot and Kimi
-    // share the generic launcher; ChatGPT has its own because the Codex
-    // flow negotiates device-vs-browser at runtime (see oauth_native).
+    // Runs a device OAuth flow (no key prompt). Kimi uses it.
     bool device_login = false;
-
-    // Does this row use the bespoke ChatGPT/Codex login flow?
-    //
-    // A PREDICATE rather than a raw flag test, because the obvious test is
-    // wrong and was wrong at two call sites. `oauth_native` reads as "the
-    // Codex one" but actually means "authenticates by sign-in and rides its
-    // own long-lived transport" — true of Copilot and Kimi as well, which is
-    // exactly how credentials.cpp uses it. So `if (p->oauth_native)` sent
-    // every device-flow provider into the ChatGPT browser flow: picking
-    // "GitHub Copilot" opened the OpenAI sign-in panel.
-    //
-    // The two flags are not independent — device_login is the more specific
-    // claim and wins — so the relationship belongs here, once, instead of
-    // being re-derived (and mis-ordered) by each caller.
-    [[nodiscard]] constexpr bool codex_login() const noexcept {
-        return oauth_native && !device_login;
-    }
 
     // The login modal offers a CHOICE of method (OAuth subscription vs
     // API key). Only Anthropic does today: everything else is either
@@ -332,9 +278,6 @@ struct ProviderDescriptor {
     // the first available", which is right for local backends and for any
     // provider whose line-up is server-driven.
     //
-    // A static default belongs on the row; a DERIVED one does not — ChatGPT
-    // reads its cached catalog and Copilot's line-up varies by tier, so those
-    // stay in code with the reason written down at the call site.
     std::string_view default_model;
 
     // The long-lived routing slot serving this row (see RouteSlot above).
@@ -350,7 +293,7 @@ struct ProviderDescriptor {
     }
 
     // Coarse Kind view, derived from `wire` so it can never drift. Kept for
-    // the call sites that only need Anthropic-vs-OpenAI-family-vs-ACP.
+    // the call sites that only need Anthropic-vs-OpenAI-family.
     [[nodiscard]] constexpr Kind kind() const noexcept { return kind_of(wire); }
 };
 
@@ -366,7 +309,7 @@ using ProviderPreset = ProviderDescriptor;
 // To add a provider: append ONE row here. The endpoint columns below are the
 // only place its host/path live — Endpoint::from_spec is a lookup over this
 // table, so there is no second arm to keep in sync.
-inline constexpr std::array<ProviderDescriptor, 16> kProviders{{
+inline constexpr std::array<ProviderDescriptor, 13> kProviders{{
     {.id = "anthropic", .label = "Anthropic",
      .blurb = "Claude — OAuth (Pro/Max) or API key",
      // Own transport (not the OpenAI-compat one): no endpoint columns.
@@ -382,57 +325,6 @@ inline constexpr std::array<ProviderDescriptor, 16> kProviders{{
      .method_menu = true, .oauth_proactive_refresh = true,
      .default_model = "claude-opus-4-5",
      .route = RouteSlot::Anthropic},
-
-    {.id = "openai", .label = "OpenAI", .blurb = "GPT / Codex — api.openai.com",
-     // DEFAULT is Chat Completions; `responses_path` below carries the second
-     // dialect. The row once claimed Wire::OpenAIResponses while dialling
-     // /v1/chat/completions — the label was decorative (nothing dispatched on
-     // it) so the lie went unnoticed and made the reasoning-text UI
-     // over-promise. Wire and path must agree; the SECOND path is now a
-     // column of its own rather than a fib in the first one.
-     .wire = Wire::OpenAIChat, .lifetime = Lifetime::PerCall,
-     .auth = AuthStyle::ApiKey,
-     .auth_env = {"OPENAI_API_KEY", "CODEX_API_KEY", ""},
-     .host = "api.openai.com", .path = "/v1/chat/completions",
-     .models_path = "/v1/models",
-     // Reasoning models are routed here by dialect_for(). Not cosmetic:
-     // GPT-5.4+ rejects tool calls on chat with a real reasoning effort.
-     .responses_path = "/v1/responses",
-     // The field's home: documented on Chat Completions and Responses.
-     .accepts_prompt_cache_key = true,
-     .default_model = "gpt-4o"},
-
-    {.id = "chatgpt", .label = "ChatGPT",
-     .blurb = "Sign in with ChatGPT — Codex models, no API key",
-     // Genuinely Responses — but over its OWN OAuth transport
-     // (/backend-api/codex/responses), not the compat one, so no endpoint
-     // columns. is_local stays FALSE: chatgpt.com is a remote host, and
-     // "needs no API key" is what AuthStyle::None already says.
-     // No default_model: the cached catalog picks.
-     .wire = Wire::OpenAIResponses, .lifetime = Lifetime::LongLived,
-     .auth = AuthStyle::None,
-     .prewarm_host = "chatgpt.com", .oauth_native = true,
-     .token_in_transport = true,
-     .route = RouteSlot::ChatGpt},
-
-    {.id = "copilot", .label = "GitHub Copilot",
-     .blurb = "Sign in with GitHub — Copilot models, no API key",
-     // gpt-4o runs on every Copilot tier; the async fetch replaces it with
-     // the account's real line-up (incl. Auto) shortly after the switch.
-     .wire = Wire::OpenAIChat, .lifetime = Lifetime::LongLived,
-     .auth = AuthStyle::None,
-     .prewarm_host = "api.githubcopilot.com", .oauth_native = true,
-     .host = "api.githubcopilot.com", .path = "/chat/completions",
-     .models_path = "/models",
-     // Copilot was ALWAYS mixed — gpt-5*/mai-code-* only work on /responses.
-     // That fact used to live solely inside prefers_responses_dialect();
-     // now the endpoint it implies is on the row where it can be checked.
-     // (The live host is overridden per-session from endpoints.api; this is
-     // the path, which is stable across Individual/Business/Enterprise.)
-     .responses_path = "/responses",
-     .device_login = true, .token_in_transport = true,
-     .default_model = "gpt-4o",
-     .route = RouteSlot::Copilot},
 
     {.id = "kimi", .label = "Kimi",
      .blurb = "Sign in with Kimi — Kimi K2 models, no API key",
@@ -463,9 +355,6 @@ inline constexpr std::array<ProviderDescriptor, 16> kProviders{{
      .key_prefixes = {"sk-or-v1-", "sk-or-"},
      .host = "openrouter.ai", .path = "/api/v1/chat/completions",
      .models_path = "/api/v1/models",
-     // OpenRouter shipped an OpenAI-compatible Responses endpoint; upstream
-     // reasoning models behind it need the same routing as first-party.
-     .responses_path = "/api/v1/responses",
      // Name ourselves: OpenRouter credits attributed requests to an app page
      // and some models only serve a recognised harness. Issue #74.
      .attribution = true,
@@ -606,13 +495,8 @@ inline constexpr std::array<ProviderDescriptor, 16> kProviders{{
 }
 
 // ── Compile-time invariants ─────────────────────────────────────────────
-// These are what make the single source of truth actually HOLD. The
-// `openai` row previously claimed Wire::OpenAIResponses while the
-// transport dialled /v1/chat/completions; nothing dispatched on the enum,
-// so the contradiction survived review and silently taught the UI to
-// promise reasoning text the wire never sends. Now the dialect and the
-// path live on one row, and disagreeing is a BUILD ERROR rather than a
-// bug someone notices months later.
+// These are what make the single source of truth actually HOLD: the dialect
+// and the path live on one row, and disagreeing is a BUILD ERROR.
 namespace detail {
 
 [[nodiscard]] constexpr bool ends_with(std::string_view s,
@@ -624,8 +508,8 @@ namespace detail {
     for (const auto& p : kProviders) {
         // Attribution names xibe to a HOST, so it only means something on a
         // row we actually dial over HTTP. Checked BEFORE the http_dialled()
-        // bail below, because the rows that would get this wrong (the chatgpt
-        // / acp sentinels) are exactly the ones that bail.
+        // bail below, because the rows that would get this wrong are exactly
+        // the ones that bail.
         if (p.attribution && !p.http_dialled()) return false;
         // A session header names a header on a host we dial, and must be
         // one the runtime learner would also accept (x-, lowercase).
@@ -649,22 +533,6 @@ namespace detail {
         if (p.native_api) continue;   // Ollama's /api/chat is its own shape.
         if (p.wire == Wire::OpenAIChat
             && !ends_with(p.path, "/chat/completions")) return false;
-        if (p.wire == Wire::OpenAIResponses
-            && !ends_with(p.path, "/responses")) return false;
-        // The second dialect gets the SAME treatment as the first: if a row
-        // advertises a Responses path it must actually end in /responses,
-        // and it must not duplicate the primary path (a row claiming both
-        // dialects on one URL is the drift this column exists to kill).
-        if (!p.responses_path.empty()) {
-            if (!ends_with(p.responses_path, "/responses")) return false;
-            if (p.responses_path == p.path) return false;
-            // Only meaningful on a host we actually dial over HTTP.
-            if (p.host.empty()) return false;
-        }
-        // A row whose DEFAULT is already Responses must not also carry a
-        // secondary Responses path — there'd be two answers to one question.
-        if (p.wire == Wire::OpenAIResponses && !p.responses_path.empty())
-            return false;
     }
     return true;
 }
@@ -783,33 +651,10 @@ static_assert(detail::auth_caps_consistent(),
               "provider row: auth capability flags contradict the row's "
               "AuthStyle (see ProviderDescriptor's auth capability block)");
 
-// Can this wire DIALECT carry reasoning TEXT back to us, for THIS model?
-//
-// A model reasoning and a model letting you SEE it are different things.
-// OpenAI's Chat Completions dialect does not transmit reasoning text for
-// the GPT-5 family: the tokens are generated and billed, but the response
-// carries no reasoning_content / summary — that is exclusive to the
-// Responses API. Anthropic Messages streams thinking blocks natively, and
-// many OpenAI-COMPAT servers (DeepSeek-R1, Mistral, vLLM, OpenRouter) do
-// populate reasoning_content on the Chat dialect, which is why the
-// transport parses it unconditionally.
-//
-// `model` matters because a provider is not necessarily ONE dialect.
-// GitHub Copilot serves the same account over both: gpt-5* and mai-code-*
-// stream over the Responses API (where reasoning summaries DO come back —
-// measured), while claude-* and gpt-4.x are chat-only (where they do not).
-// Passing an empty model asks the coarser question "could ANY model on this
-// provider show reasoning", which is what a provider-level row wants.
-[[nodiscard]] bool wire_streams_reasoning_text(
-        std::string_view provider_id, std::string_view model = {}) noexcept;
-
 // The attribution headers for a provider row, or empty when the row doesn't
 // ask for them.
 //
-// ONE builder, so the chat path and the Responses path cannot disagree about
-// who xibe is. Both dialects dial the same host and both are credited to
-// the same app page, so a second spelling of these two headers is a bug
-// waiting for the day one of them is edited.
+// ONE builder, so every transport that dials the row names xibe the same way.
 //
 // Header names, from openrouter.ai/docs/app-attribution:
 //   HTTP-Referer  REQUIRED. The app URL, and the primary key for rankings.

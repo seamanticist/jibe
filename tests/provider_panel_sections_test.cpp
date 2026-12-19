@@ -621,7 +621,7 @@ TEST_CASE("model picker: an unused Ollama failure isn't a warning") {
     };
 
     Model m;
-    m.d.selection = provider::parse_selection("openai");
+    m.d.selection = provider::parse_selection("groq");
     m.ui.panel.descend(pn::Models{});
     m.d.provider_catalogs = {failed("ollama", "Ollama")};
     CHECK_FALSE(has(render_models(m), "Ollama"));

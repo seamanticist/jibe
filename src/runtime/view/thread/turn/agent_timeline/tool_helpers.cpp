@@ -70,7 +70,6 @@ std::string tool_display_name(const std::string& n) {
     if (n == "tool_search")         return "Tool Search";
     if (n == "mcp__resources__read") return "MCP Resource";
     if (n == "mcp__prompts__get")    return "MCP Prompt";
-    if (n == "codex_script")         return "Codex Script";
     // MCP tools arrive as `mcp__<server>__<tool>`. Show the tool, then the
     // server it came from: "Search Issues · github", not "Mcp Github
     // Search Issues".

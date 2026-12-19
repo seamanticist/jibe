@@ -147,7 +147,6 @@ TEST_CASE("body: prompt_cache_key only where the row opts in (#93)") {
     };
 
     // Resolved exactly as the picker/CLI resolve a provider id.
-    CHECK(with_key(oa::Endpoint::from_spec("openai"))["prompt_cache_key"] == "thread-abc");
     CHECK(with_key(oa::Endpoint::from_spec("openrouter"))["prompt_cache_key"] == "thread-abc");
 
     // The two hosts from the issue, plus every other strict compat row.
@@ -163,7 +162,7 @@ TEST_CASE("body: prompt_cache_key only where the row opts in (#93)") {
     CHECK(!with_key(local()).contains("prompt_cache_key"));
 
     // No session key: no field, even where it is accepted.
-    CHECK(!oa::build_request_body(base(oa::Endpoint::from_spec("openai")))
+    CHECK(!oa::build_request_body(base(oa::Endpoint::from_spec("openrouter")))
                .contains("prompt_cache_key"));
 }
 
@@ -344,7 +343,7 @@ TEST_CASE("body: a quick call asks a custom host not to think") {
 
 TEST_CASE("body: a quick call never sends chat_template_kwargs to a preset") {
     // Hosted schemas are strict; an unknown field is a 400.
-    auto req = base(oa::Endpoint::from_spec("openai"));
+    auto req = base(oa::Endpoint::from_spec("groq"));
     req.quick = true;
     CHECK(!oa::build_request_body(req).contains("chat_template_kwargs"));
 }

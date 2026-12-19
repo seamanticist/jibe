@@ -16,8 +16,6 @@
 #include "xibe/domain/bundled_catalog.hpp"
 #include "xibe/provider/openai/transport.hpp"   // is_local_endpoint
 #include "xibe/provider/anthropic/transport.hpp"
-#include "xibe/provider/chatgpt/provider.hpp"
-#include "xibe/provider/copilot/provider.hpp"
 #include "xibe/provider/kimi/provider.hpp"
 #include "xibe/provider/openai/transport.hpp"
 #include "xibe/runtime/fuzzy.hpp"
@@ -98,7 +96,7 @@ Selection parse_selection(std::string_view spec) {
     // Bind the row ONCE, here, on every path out of this function. Downstream
     // predicates then read identity off the row instead of re-deriving it from
     // `openai_endpoint.label` — a display string the custom-host flow
-    // overwrites, which is how a Copilot-backed custom provider used to lose
+    // overwrites, which is how an OAuth-backed custom provider used to lose
     // its identity and fall through to the generic /v1/models fetch.
     s.row = p;
     if (p && p->kind() == Kind::Anthropic) {
@@ -119,9 +117,8 @@ Selection parse_selection(std::string_view spec) {
     //
     // "Custom host" specs (raw `host[:port]`, or a full URL) have no registry
     // row — preset_for() only matches canonical ids. So a user who added
-    // `api.githubcopilot.com` as a custom provider got the GENERIC OpenAI
-    // defaults: /v1/models instead of Copilot's /models, and none of the
-    // OAuth session handling. The picker showed no models at all, with no
+    // `api.kimi.com` as a custom provider got the GENERIC OpenAI defaults:
+    // the wrong models path, and none of the OAuth session handling. The picker showed no models at all, with no
     // error, because an empty catalog and a failed fetch look identical.
     //
     // Match on HOST, which is the one part of a custom spec that is not a
@@ -288,10 +285,9 @@ std::string provider_display_name(const Selection& s) {
 PrewarmTarget prewarm_target(const Selection& s) {
     // Registry-driven fixed host. The two backends that don't dial their
     // Endpoint carry a `prewarm_host` on their preset row: Anthropic
-    // (transport hardcodes api.anthropic.com) and ChatGPT (talks to
-    // chatgpt.com while its Endpoint port is the 0 sentinel). We look the row
-    // up by the id the Selection resolves to — "anthropic" for the Anthropic
-    // kind, else the OpenAI endpoint label ("chatgpt", "groq", …).
+    // (transport hardcodes api.anthropic.com) and Kimi. We look the row up by
+    // the id the Selection resolves to — "anthropic" for the Anthropic kind,
+    // else the OpenAI endpoint label ("kimi", "groq", …).
     const std::string_view id =
         s.kind == Kind::Anthropic ? std::string_view{"anthropic"}
                                   : std::string_view{s.openai_endpoint.label};
@@ -345,18 +341,10 @@ namespace {
 std::vector<ModelInfo> list_models_impl(Io io, const maya::unlocked& cap, const Selection& sel,
                                         const auth::AuthHeader& auth, std::string& error) {
     error.clear();
-    // Dispatch on the CARRIED provider id, not on a re-derived label. The
-    // three OAuth-native backends fetch their own catalogs because their
-    // endpoints expose metadata the generic parser discards (Copilot's
-    // policy/tier, ChatGPT's account line-up, Kimi's coding models).
-    //
-    // This used to compare `openai_endpoint.label`, which the custom-host flow
-    // overwrites — so a Copilot-backed custom host matched nothing, fell
-    // through to the generic /v1/models GET (Copilot serves /models), and the
-    // picker came up empty with no error.
-    if (sel.is_copilot()) return copilot::list_models(io, cap);
+    // Dispatch on the CARRIED provider id, not on a re-derived label (which
+    // the custom-host flow overwrites). Kimi fetches its own catalog because
+    // its endpoint exposes coding models the generic parser discards.
     if (sel.is_kimi())    return kimi::list_models(io, cap);
-    if (sel.is_chatgpt()) return chatgpt::list_models(io, cap);
     if (sel.kind == Kind::Anthropic) return anthropic::list_models(io, auth);
 
     auto models = openai::list_models(io, auth, sel.openai_endpoint, false, error);

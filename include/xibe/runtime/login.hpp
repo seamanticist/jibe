@@ -87,36 +87,20 @@ struct OAuthExchanging {
     bool as_new_account = false;
 };
 
-// Native ChatGPT (Codex) login is in flight. Local sessions wait for the
-// port-1455 browser callback. SSH sessions use device authorization and this
-// same state is updated with the URL + one-time code as soon as OpenAI issues
-// them.
-//
-// HOLDING THIS STATE IS WHAT RUNS THE WORKER: subscribe() returns a stream
-// keyed on attempt_id while it is set, so leaving this state (Esc, success,
-// a newer attempt) is what cancels the poll loop. There is no cancel flag —
-// there was one, and it became dead when the worker moved to a stop_token,
-// which is how Esc came to leak a thread polling for another 900 s.
-struct ChatGptWaiting {
-    std::uint64_t                      attempt_id = 0;
-    bool                               device_auth = false;
-    std::string                        authorize_url;
-    std::string                        user_code;
-};
-
-// A native OAuth **device-flow** login is in flight (GitHub Copilot, Kimi, or
-// any future device-flow provider). The provider always issues a one-time code
+// A native OAuth **device-flow** login is in flight (Kimi, or any future
+// device-flow provider). The provider always issues a one-time code
 // (device flow only), so the modal shows the verification URL + code as soon as
 // the DeviceCodeReady message lands. `provider` is the canonical registry id
-// ("copilot", "kimi") — it drives the panel title, the completion dispatch, and
+// ("kimi") — it drives the panel title, the completion dispatch, and
 // the account label. One state for every device-flow provider so the panel,
 // key-handling, and copy shortcuts are written once.
 //
-// As with ChatGptWaiting, holding this state is what runs the worker — see
-// the note there.
+// HOLDING THIS STATE IS WHAT RUNS THE WORKER: subscribe() returns a stream
+// keyed on attempt_id while it is set, so leaving this state (Esc, success,
+// a newer attempt) is what cancels the poll loop.
 struct DeviceWaiting {
-    std::string                        provider;      // "copilot" | "kimi" | …
-    std::string                        provider_label; // "GitHub Copilot" | "Kimi"
+    std::string                        provider;      // "kimi" | …
+    std::string                        provider_label; // "Kimi"
     std::uint64_t                      attempt_id = 0;
     std::string                        authorize_url;  // BARE url shown in the panel (has a code field)
     std::string                        browser_url;     // pre-filled url auto-opened + copied by `u`
@@ -178,8 +162,8 @@ struct AccountRow {
 // provider so the user can switch who they're signed in as — or add a new
 // one / remove one — without ever leaving xibe. Selecting a row that
 // isn't the active one swaps that account's credential into the live store;
-// last row is always "+ Add another account…". ChatGPT launches its native
-// OAuth flow directly; Anthropic stays scoped to its API-key/OAuth choices.
+// last row is always "+ Add another account…". Anthropic stays scoped to its
+// API-key/OAuth choices.
 struct AccountList {
     std::string             provider;       // provider these rows belong to
     std::string             provider_label; // display name for the header
@@ -189,7 +173,7 @@ struct AccountList {
 };
 
 using State = std::variant<Closed, Picking, OAuthCode, OAuthExchanging,
-                           ChatGptWaiting, DeviceWaiting, ApiKeyInput, CustomHostInput,
+                           DeviceWaiting, ApiKeyInput, CustomHostInput,
                            HostProbing, AccountList, Failed>;
 
 [[nodiscard]] inline bool is_open(const State& s) noexcept {

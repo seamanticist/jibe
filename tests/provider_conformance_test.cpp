@@ -2,11 +2,9 @@
 //
 // ── Why this file exists ─────────────────────────────────────────────────
 //
-// Four of the bugs that reached users were the same bug wearing different
+// Several bugs that reached users were the same bug wearing different
 // clothes, and each was found by hand, in one dialect, after someone hit it:
 //
-//   • Responses dropped `function_call_arguments.done` → Copilot tool calls
-//     dispatched with `{}` ("[invalid args] pattern required").
 //   • Chat blindly concatenated `delta.tool_calls[].arguments`, so a
 //     coalescing proxy produced `{"a":1}{"a":1}` — same symptom, different
 //     dialect, found only because we went looking after fixing the first.
@@ -30,7 +28,6 @@
 #include "agtest.hpp"
 
 #include "xibe/provider/anthropic/transport.hpp"
-#include "xibe/provider/chatgpt/responses.hpp"
 #include "xibe/provider/ollama/transport.hpp"
 #include "xibe/provider/openai/transport.hpp"
 #include "xibe/provider/stream_scaffold.hpp"
@@ -84,31 +81,6 @@ Decoded decode(const std::vector<Msg>& msgs) {
 }
 
 // ── The dialects ─────────────────────────────────────────────────────────
-
-struct Responses {
-    static constexpr const char* id = "openai-responses";
-    static bool supports(Style) { return true; }
-    static Decoded run(const std::string& name, const std::string& args, Style st) {
-        const std::string esc = json(args).dump();
-        std::vector<std::string> sse{
-            R"({"type":"response.output_item.added","item":{"type":"function_call",)"
-            R"("id":"fc_1","call_id":"call_1","name":")" + name + R"("}})"};
-        if (st != Style::Snapshot) {
-            const auto mid = args.size() / 2;
-            for (const auto& part : {args.substr(0, mid), args.substr(mid)})
-                sse.push_back(
-                    R"({"type":"response.function_call_arguments.delta",)"
-                    R"("item_id":"fc_1","delta":)" + json(part).dump() + "}");
-        }
-        if (st != Style::Fragments)
-            sse.push_back(R"({"type":"response.function_call_arguments.done",)"
-                          R"("item_id":"fc_1","arguments":)" + esc + "}");
-        sse.push_back(R"({"type":"response.output_item.done","item":)"
-                      R"({"type":"function_call","id":"fc_1"}})");
-        sse.push_back(R"({"type":"response.completed","response":{"usage":{}}})");
-        return decode(provider::chatgpt::parse_sse_for_test(sse));
-    }
-};
 
 struct Chat {
     static constexpr const char* id = "openai-chat";
@@ -308,7 +280,6 @@ void check_contract() {
 
 } // namespace
 
-TEST_CASE("conformance: openai-responses")   { check_contract<Responses>(); }
 TEST_CASE("conformance: openai-chat")        { check_contract<Chat>(); }
 TEST_CASE("conformance: anthropic-messages") { check_contract<AnthropicMessages>(); }
 TEST_CASE("conformance: ollama-native")      { check_contract<OllamaNative>(); }
@@ -321,7 +292,6 @@ TEST_CASE("conformance: an empty argument object survives every dialect") {
     const auto empty = [](const std::string& a) {
         return !a.empty() && json::parse(a).is_object() && json::parse(a).empty();
     };
-    CHECK(empty(Responses::run("repo_map", "{}", Style::Snapshot).args));
     CHECK(empty(Chat::run("repo_map", "{}", Style::Snapshot).args));
     CHECK(empty(AnthropicMessages::run("repo_map", "{}", Style::Fragments).args));
     CHECK(empty(OllamaNative::run("repo_map", "{}", Style::Snapshot).args));
@@ -471,14 +441,6 @@ Seen chat(bool show) {
         sse, {}, false, false, show));
 }
 
-Seen responses(bool show) {
-    const std::vector<std::string> sse{
-        R"({"type":"response.reasoning_summary_text.delta","delta":"pondering"})",
-        R"({"type":"response.output_text.delta","delta":"answer"})",
-        R"({"type":"response.completed","response":{"usage":{}}})"};
-    return collect(provider::chatgpt::parse_sse_for_test(sse, show));
-}
-
 Seen ollama(bool show) {
     const std::string nd =
         R"({"message":{"role":"assistant","thinking":"pondering"},"done":false})" "\n"
@@ -496,7 +458,6 @@ TEST_CASE("conformance: hiding reasoning hides it on every dialect") {
     // and some hosts 400 without it, #117). Not showing it is the view's
     // job (ui::reasoning_shown), not the decoder's.
     for (const Case c : {Case{"openai-chat",      &reasoning::chat,      true},
-                         Case{"openai-responses", &reasoning::responses, false},
                          Case{"ollama-native",    &reasoning::ollama,    false}}) {
         INFO("dialect = " << std::string{c.id});
 
@@ -547,30 +508,11 @@ TEST_CASE("conformance: hiding reasoning never disturbs the answer") {
 // by Chat, Anthropic and Ollama but silently dropped by Responses —
 // found by writing this test, not by a report.
 //
-// Only Responses exposes a pure body builder today; the other three
-// assemble their body inside the stream function, so a behavioural
-// assertion cannot reach them. Rather than skip them, check the SOURCE
+// The dialects assemble their body inside the stream function, so a
+// behavioural assertion cannot reach them. Rather than skip them, check the SOURCE
 // for the field being read at all. Coarse on purpose: it cannot prove
 // the value is used correctly, but it does prove nobody deleted the only
 // line that looks at it.
-
-TEST_CASE("conformance: max_tokens reaches the wire on the responses dialect") {
-    provider::Request req;
-    req.model = "gpt-5.4";
-    Message u; u.role = Role::User; u.text = "hi";
-    req.messages.push_back(u);
-
-    // Set: the cap appears, under this dialect's spelling.
-    req.max_tokens = 4096;
-    const json capped = provider::chatgpt::build_body_for_test(req);
-    REQUIRE(capped.contains("max_output_tokens"));
-    CHECK(capped["max_output_tokens"] == 4096);
-
-    // Unset: the field is omitted entirely. 0 means "no opinion", and the
-    // server's default beats a number we invented.
-    req.max_tokens = 0;
-    CHECK(!provider::chatgpt::build_body_for_test(req).contains("max_output_tokens"));
-}
 
 TEST_CASE("conformance: every dialect reads every promised request field") {
     // The structural half. One row per (dialect, field) with the token
@@ -594,18 +536,13 @@ TEST_CASE("conformance: every dialect reads every promised request field") {
          "strictly below it."},
         {"ollama/transport.cpp",    "max_tokens", "req.max_tokens",
          "Ollama spells it options.num_predict."},
-        {"responses/codec.cpp",     "max_tokens", "req.max_tokens",
-         "Responses spells it max_output_tokens. Was MISSING until this "
-         "test was written — the promise was kept by 3 of 4."},
 
         // effort — the reasoning tier, and the SSOT for whether reasoning
-        // is requested at all (see docs/COPILOT_RESPONSES.md §6.1).
+        // is requested at all.
         {"openai/transport.cpp",    "effort", "req.effort",
          "reasoning_effort, with capability discovery on rejection."},
         {"ollama/transport.cpp",    "effort", "req.effort",
          "maps onto the native think parameter."},
-        {"responses/codec.cpp",     "effort", "req.effort",
-         "reasoning.effort; empty tier omits the whole reasoning object."},
         {"anthropic/transport.cpp", "effort", "req.effort",
          "gates extended thinking and sizes budget_tokens."},
 
@@ -614,8 +551,6 @@ TEST_CASE("conformance: every dialect reads every promised request field") {
          "filters reasoning_content at decode."},
         {"ollama/transport.cpp",    "show_reasoning", "req.show_reasoning",
          "gates swallowed <think> spans."},
-        {"responses/codec.cpp",     "show_reasoning", "req.show_reasoning",
-         "gates reasoning_summary_text deltas."},
     };
 
     const std::filesystem::path root{XIBE_SRC_ROOT};

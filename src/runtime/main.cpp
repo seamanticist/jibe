@@ -119,8 +119,6 @@
 #include "xibe/tool/util/utf8.hpp"  // window_title's UTF-8 scrub
 #include "xibe/util/user_root.hpp"   // user_logs_dir (stderr.log home)
 #include "xibe/provider/anthropic/provider.hpp"
-#include "xibe/provider/chatgpt/provider.hpp"
-#include "xibe/provider/copilot/provider.hpp"
 #include "xibe/provider/kimi/provider.hpp"
 #include "xibe/provider/openai/provider.hpp"
 #include "xibe/provider/ollama/provider.hpp"
@@ -772,7 +770,7 @@ void print_usage() {
                                       "(tool, ms, ok, err, args_sha). stdout keeps the "
                                       "answer, so both can be captured.", kOptGutter),
         entry("      --provider P", "LLM backend. anthropic (default, OAuth/Pro/Max) or an "
-                                    "OpenAI-compatible one: openai | codex | groq | "
+                                    "OpenAI-compatible one: groq | "
                                     "openrouter | together | cerebras | deepseek | xai | "
                                     "mistral | gemini | fireworks | ollama | llama.cpp, or "
                                     "a raw host[:port] for any other OpenAI-compatible "
@@ -780,12 +778,9 @@ void print_usage() {
                                     "provider-specific *_API_KEY) / -k for the key; local "
                                     "backends need no key. Persisted like -m. (Switch live "
                                     "in-app with Ctrl-P \u2014 the picker has a "
-                                    "\"Custom host\u2026\" entry too.) chatgpt talks to ChatGPT "
-                                    "natively via the reverse-engineered OAuth login "
-                                    "(`xibe login` \u2192 ChatGPT); no Codex binary is "
-                                    "needed. copilot and kimi sign in the same way via "
-                                    "their device-flow OAuth (`xibe login` \u2192 GitHub "
-                                    "Copilot / Kimi) \u2014 no API key needed. Note: hosted "
+                                    "\"Custom host\u2026\" entry too.) kimi signs in via "
+                                    "its device-flow OAuth (`xibe login` \u2192 Kimi) "
+                                    "\u2014 no API key needed. Note: hosted "
                                     "Claude output is watermarked per the EU AI Act "
                                     "(invisible, no opt-out, set server-side). "
                                     "Local/open-weight backends (ollama, llama.cpp) carry "
@@ -1929,10 +1924,6 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
     // The cost is one allocation per provider at startup.
     auto anthropic_provider =
         std::make_shared<provider::anthropic::AnthropicProvider>();
-    auto chatgpt_provider =
-        std::make_shared<provider::chatgpt::ChatGptProvider>();
-    auto copilot_provider =
-        std::make_shared<provider::copilot::CopilotProvider>();
     auto kimi_provider = std::make_shared<provider::kimi::KimiProvider>();
     io::FsStore                            store{::xibe::IoAccess::grant()};
     startup::mark("providers built");
@@ -1948,7 +1939,7 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
     // (provider/dispatch.cpp) is the ONE routing point — it reads
     // provider::active() AT CALL TIME so the picker can live-switch the
     // backend mid-session and the next request targets it, with no seam
-    // rebuild. The two long-lived native providers are captured BY VALUE as
+    // rebuild. The long-lived native providers are captured BY VALUE as
     // shared_ptr (see above: a detached subagent may outlive main, and a
     // reference capture made that a use-after-free); short-lived
     // OpenAI-compat / Ollama transports are built per call inside dispatch
@@ -1959,24 +1950,14 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
     // routes to whatever provider is active, and `stream_to_fn` routes to a
     // NAMED one (a Smart Mode role pinned on another endpoint). Both must
     // offer the identical set of transports, so they build from one place
-    // rather than each spelling out the four arms.
+    // rather than each spelling out the arms.
     auto build_router =
-        [anthropic_provider, chatgpt_provider, copilot_provider, kimi_provider] {
+        [anthropic_provider, kimi_provider] {
             provider::ProviderRouter router;
             router.set(provider::LongLived::Anthropic,
                        [anthropic_provider](const maya::unlocked& c, provider::Request r,
                                             provider::EventSink s) {
                            return anthropic_provider->stream(c, std::move(r), std::move(s));
-                       })
-                  .set(provider::LongLived::ChatGpt,
-                       [chatgpt_provider](const maya::unlocked& c, provider::Request r,
-                                          provider::EventSink s) {
-                           return chatgpt_provider->stream(c, std::move(r), std::move(s));
-                       })
-                  .set(provider::LongLived::Copilot,
-                       [copilot_provider](const maya::unlocked& c, provider::Request r,
-                                          provider::EventSink s) {
-                           return copilot_provider->stream(c, std::move(r), std::move(s));
                        })
                   .set(provider::LongLived::Kimi,
                        [kimi_provider](const maya::unlocked& c, provider::Request r,
@@ -2372,7 +2353,7 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
     // Pre-warm TLS to the ACTIVE provider's host on a detached background
     // thread. The first prompt the user types will reuse the SSL session + DNS
     // + connection cache, skipping ~150–300 ms of first-byte handshake.
-    // Uniform: whether the user launched on Claude or ChatGPT/Codex, the
+    // Uniform: whether the user launched on Claude or Kimi, the
     // active backend gets the head start — no provider is privileged.
     provider::prewarm_active_provider(::xibe::IoAccess::grant());
     startup::mark("prewarm queued");

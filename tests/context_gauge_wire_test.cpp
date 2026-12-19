@@ -23,7 +23,6 @@
 #include "xibe/runtime/app/update.hpp"
 #include "xibe/store/store.hpp"
 #include "xibe/provider/openai/transport.hpp"
-#include "xibe/provider/responses/responses.hpp"
 #include "xibe/provider/anthropic/transport.hpp"
 #include "xibe/provider/selection.hpp"
 #include "xibe/runtime/app/update/internal.hpp"
@@ -81,18 +80,6 @@ TEST_CASE("gauge: OpenAI chat usage with a warm cache is the prompt, not prompt 
         "\"prompt_tokens_details\":{\"cached_tokens\":32000}}}\n\n"
         "data: [DONE]\n\n";
     CHECK(gauge_after(provider::openai::parse_sse_for_test(sse)) == 33000);
-}
-
-TEST_CASE("gauge: Responses (ChatGPT/Codex) usage with a warm cache is the prompt") {
-    install_stub_deps();
-    // Strata's serve/responses.py response.completed usage.
-    const std::vector<std::string> sse = {
-        R"({"type":"response.output_text.delta","delta":"ok"})",
-        R"({"type":"response.completed","response":{"status":"completed",)"
-        R"("usage":{"input_tokens":33000,"input_tokens_details":{"cached_tokens":32000},)"
-        R"("output_tokens":2,"total_tokens":33002}}})",
-    };
-    CHECK(gauge_after(provider::responses::parse_sse_for_test(sse)) == 33000);
 }
 
 TEST_CASE("gauge: Anthropic usage keeps adding the cache, which it reports beside input") {

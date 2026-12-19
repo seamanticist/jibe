@@ -42,7 +42,7 @@ TEST_CASE("login: the worker runs only while the modal is waiting") {
 
     // Entering the waiting state asks for one more source: the poll loop.
     m.ui.login = ui::login::DeviceWaiting{
-        .provider = "copilot", .provider_label = "GitHub Copilot",
+        .provider = "kimi", .provider_label = "Kimi",
         .attempt_id = 1,
     };
     CHECK_MESSAGE(leaves(app::subscribe(m)) == idle + 1,
@@ -56,30 +56,19 @@ TEST_CASE("login: the worker runs only while the modal is waiting") {
                   "otherwise it keeps polling the provider for 900 s");
 }
 
-TEST_CASE("login: ChatGPT waiting subscribes its own worker") {
-    Model m;
-    const int idle = leaves(app::subscribe(m));
-
-    m.ui.login = ui::login::ChatGptWaiting{.attempt_id = 1};
-    CHECK(leaves(app::subscribe(m)) == idle + 1);
-
-    auto [m2, _] = app::update(std::move(m), Msg{CloseLogin{}});
-    CHECK(leaves(app::subscribe(m2)) == idle);
-}
-
 // The key is what gives the source its identity. A new attempt must produce
 // a DIFFERENT key, or jaal would keep the old worker running and the new
 // attempt would never start.
 TEST_CASE("login: each attempt is a distinct subscription") {
     Model m;
     m.ui.login = ui::login::DeviceWaiting{
-        .provider = "copilot", .provider_label = "GitHub Copilot",
+        .provider = "kimi", .provider_label = "Kimi",
         .attempt_id = 1,
     };
     const auto first = app::subs_key(m);
 
     m.ui.login = ui::login::DeviceWaiting{
-        .provider = "copilot", .provider_label = "GitHub Copilot",
+        .provider = "kimi", .provider_label = "Kimi",
         .attempt_id = 2,
     };
     CHECK_MESSAGE(!(first == app::subs_key(m)),
@@ -92,7 +81,7 @@ TEST_CASE("login: each attempt is a distinct subscription") {
 TEST_CASE("login: the worker survives an animating turn") {
     Model m;
     m.ui.login = ui::login::DeviceWaiting{
-        .provider = "copilot", .provider_label = "GitHub Copilot",
+        .provider = "kimi", .provider_label = "Kimi",
         .attempt_id = 1,
     };
     const int quiet = leaves(app::subscribe(m));
@@ -108,14 +97,14 @@ TEST_CASE("login: the worker survives an animating turn") {
 TEST_CASE("login: a stale attempt's result is ignored") {
     Model m;
     m.ui.login = ui::login::DeviceWaiting{
-        .provider = "copilot", .provider_label = "GitHub Copilot",
+        .provider = "kimi", .provider_label = "Kimi",
         .attempt_id = 2,                        // the CURRENT attempt
     };
 
     auto [m2, _] = app::update(std::move(m),
                                Msg{DeviceLoginDone{
-                                   .provider = "copilot",
-                                   .provider_label = "GitHub Copilot",
+                                   .provider = "kimi",
+                                   .provider_label = "Kimi",
                                    .attempt_id = 1,       // STALE
                                    .error = std::nullopt,
                                }});

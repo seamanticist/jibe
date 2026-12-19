@@ -14,7 +14,7 @@
 #include "xibe/runtime/panel/top.hpp"
 #include "xibe/runtime/panel/nav.hpp"
 #include "xibe/runtime/app/update/internal.hpp"
-#include "xibe/runtime/app/cmd_factory.hpp"   // device_login_sub / codex_login_sub
+#include "xibe/runtime/app/cmd_factory.hpp"   // device_login_sub
 #include "xibe/runtime/slash.hpp"            // the composer's `/` menu
 
 namespace pn = xibe::ui::panel;
@@ -707,7 +707,7 @@ std::optional<Msg> on_thread_list(const KeyEvent& ev, bool renaming) {
     s.extra   = [](const KeyEvent& e) -> std::optional<Msg> {
         if (const auto* sk = std::get_if<SpecialKey>(&e.key)) {
             switch (*sk) {
-                // Tab: all → this folder → Codex & Claude → all. Shift+Tab back.
+                // Tab: all → this folder → Claude Code → all. Shift+Tab back.
                 case SpecialKey::Tab:     return Msg{ThreadListScopeToggle{e.mods.shift ? -1 : +1}};
                 case SpecialKey::BackTab: return Msg{ThreadListScopeToggle{-1}};
                 // Shift+↑↓ jump to the top / bottom (for keyboards without Home/End).
@@ -1003,7 +1003,6 @@ std::optional<Msg> on_login(const ui::login::State& state, const KeyEvent& ev) {
     }
 
     if (std::holds_alternative<OAuthExchanging>(state)
-        || std::holds_alternative<ChatGptWaiting>(state)
         || std::holds_alternative<HostProbing>(state)) {
         // Awaiting an async result (HTTP exchange / loopback callback /
         // host probe). No keys accepted besides Esc (handled above).
@@ -1780,8 +1779,6 @@ Sub subscribe(const Model& m) {
     if (const auto* dw = std::get_if<ui::login::DeviceWaiting>(&m.ui.login))
         login_sub = cmd::device_login_sub(dw->provider, dw->provider_label,
                                           dw->attempt_id);
-    else if (const auto* cw = std::get_if<ui::login::ChatGptWaiting>(&m.ui.login))
-        login_sub = cmd::codex_login_sub(cw->attempt_id);
 
     // Tick drives every time-based animation. THREE gates must agree on
     // WHAT is animating, and animation_demand (subscribe.hpp) is now the
@@ -1806,8 +1803,6 @@ SubsKey subs_key(const Model& m) noexcept {
     // while another overlay is on top.
     if (const auto* dw = std::get_if<ui::login::DeviceWaiting>(&m.ui.login))
         k.login_worker = {dw->attempt_id, dw->provider};
-    else if (const auto* cw = std::get_if<ui::login::ChatGptWaiting>(&m.ui.login))
-        k.login_worker = {cw->attempt_id, std::string{"codex"}};
 
     return k;
 }

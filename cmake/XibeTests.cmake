@@ -26,8 +26,8 @@ set(_XIBE_CONSOLIDATED
     smart_tuning_settings_test smart_routing_card_test settings_nav_test settings_search_general_test settings_rows_input_test
     slash_menu_test
     effort_auto_test settings_multiproc_test
-    wire_shared_test complexity_test copilot_token_test kimi_token_test
-    chatgpt_bundled_models_test settings_default_test
+    wire_shared_test complexity_test kimi_token_test
+    settings_default_test
     turn_provenance_test subagent_pin_test
     program_hooks_test login_cancel_test subs_key_test reducer_effects_test
     sim_turn_test view_purity_test
@@ -58,16 +58,16 @@ set(_XIBE_CONSOLIDATED
     exec_policy_test
     subprocess_group_kill_test
     plugins_in_model_test tool_stream_snapshot_test tool_timeline_adapter_test
-    anthropic_sse_golden_test codex_login_flow_test mcp_reload_race_test
+    anthropic_sse_golden_test mcp_reload_race_test
     persistence_proactive_test proactive_deferred_test rag_adapter_test rag_vector_cache_test
     retrieved_context_test
     scheduler_path_test tool_result_budget_test tool_wedge_liveness_test
     transcript_bound_test turn_settle_test stream_clock_test stream_turn_identity_test url_parse_test midrun_seam_test midrun_wire_test
-    codex_responses_test doom_loop_test visual_hash_coverage_test
+    doom_loop_test visual_hash_coverage_test
     wire_fragmentation_test wire_supersede_test provider_identity_test provider_conformance_test
     provider_matrix_test tool_call_identity_test attribution_discipline_test
-    empty_tool_args_test responses_log_test reasoning_ssot_test
-    copilot_item_id_test wire_audit_test
+    empty_tool_args_test
+    wire_audit_test
     login_routing_test tool_advertisement_test gateway_context_window_test
     smart_settings_roundtrip_test sandbox_parity_test context_ladder_test
     sandbox_win_posture_test netproxy_allowlist_test sandbox_preset_roundtrip_test update_release_window_test
@@ -77,8 +77,7 @@ set(_XIBE_CONSOLIDATED
     openai_request_body_test context_window_robustness_test
     command_palette_test compaction_threshold_test fsm_test model_caps_test
     config_inventory_test mcp_import_test capped_read_test foreign_sessions_test
-    foreign_open_test stream_epilogue_test stream_recovery_test codex_auth_test openrouter_test
-    dialect_test
+    foreign_open_test stream_epilogue_test stream_recovery_test openrouter_test
     embed_backend_test form_test embed_form_test escape_guarantee_test
     theme_discipline_test
     key_routing_test
@@ -756,7 +755,7 @@ target_compile_definitions(settings_cache_race_test PRIVATE XIBE_MCP=0)
 add_test(NAME settings_cache_race_test COMMAND settings_cache_race_test)
 set_tests_properties(settings_cache_race_test PROPERTIES TIMEOUT 120 LABELS "race")
 
-# util::GenCache (the Copilot/Kimi model-list cache): header only.
+# util::GenCache (the Kimi model-list cache): header only.
 xibe_test(gen_cache_race_test MODE raw LABELS race)
 add_executable(gen_cache_race_test EXCLUDE_FROM_ALL tests/gen_cache_race_test.cpp)
 target_include_directories(gen_cache_race_test PRIVATE include

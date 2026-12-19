@@ -1,4 +1,4 @@
-// foreign/sessions.cpp — read Codex and Claude Code sessions as threads.
+// foreign/sessions.cpp — read Claude Code sessions as threads.
 //
 // Both tools write one JSON object per line. Unknown lines and fields are
 // skipped, never fatal: neither format is documented, and both change.
@@ -106,19 +106,6 @@ Clock::time_point parse_time(std::string_view s) {
     return it != j.end() && it->is_array() ? &*it : nullptr;
 }
 
-// A data: URL image → ImageContent. nullopt for remote URLs or junk.
-std::optional<ImageContent> data_url_image(std::string_view url) {
-    if (!url.starts_with("data:")) return std::nullopt;
-    const auto semi = url.find(';');
-    const auto comma = url.find(',');
-    if (semi == std::string_view::npos || comma == std::string_view::npos || semi > comma)
-        return std::nullopt;
-    if (url.substr(semi, comma - semi) != ";base64") return std::nullopt;
-    std::string raw = util::base64_decode(url.substr(comma + 1));
-    if (raw.empty()) return std::nullopt;
-    return ImageContent{std::string{url.substr(5, semi - 5)}, std::move(raw)};
-}
-
 // Lines that are scaffolding the tool injects, not something the user typed.
 [[nodiscard]] bool injected_user_text(std::string_view t) {
     while (!t.empty() && (t.front() == ' ' || t.front() == '\n')) t.remove_prefix(1);
@@ -176,573 +163,7 @@ void mark_unfinished(std::vector<Message>& msgs) {
                 set_output(tc, "(no result recorded in the original session)", true);
 }
 
-// ── Codex ────────────────────────────────────────────────────────────────
-
-// Codex's code-mode wraps tool calls in a JS script:
-//   const r = await tools.exec_command({"cmd":"…","workdir":"…"});
-//   const patch = "*** Begin Patch…"; await tools.apply_patch(patch);
-// Pull the first call's name and its JSON argument back out.
-struct ScriptCall {
-    std::string name;
-    json        args;
-    int         count = 0;   // tool calls in the script
-};
-
-// A JS string literal starting at `i` (on the quote) → its value.
-std::optional<std::string> js_string(std::string_view s, std::size_t& i) {
-    const char q = s[i];
-    if (q != '"' && q != '\'' && q != '`') return std::nullopt;
-    if (q == '"') {
-        // A JSON string is a JS string; let nlohmann decode the escapes.
-        std::size_t j = i + 1;
-        while (j < s.size() && s[j] != '"') j += s[j] == '\\' ? 2 : 1;
-        if (j >= s.size()) return std::nullopt;
-        json v = json::parse(s.substr(i, j - i + 1), nullptr, false);
-        i = j + 1;
-        if (!v.is_string()) return std::nullopt;
-        return v.get<std::string>();
-    }
-    std::string out;
-    std::size_t j = i + 1;
-    for (; j < s.size() && s[j] != q; ++j) {
-        if (s[j] == '\\' && j + 1 < s.size()) {
-            const char c = s[++j];
-            out += c == 'n' ? '\n' : c == 't' ? '\t' : c;
-        } else {
-            out += s[j];
-        }
-    }
-    if (j >= s.size()) return std::nullopt;
-    i = j + 1;
-    return out;
-}
-
-// The balanced {...} or [...] starting at `i`, skipping strings.
-std::string_view balanced(std::string_view s, std::size_t i) {
-    const char open = s[i], close = open == '{' ? '}' : ']';
-    int depth = 0;
-    for (std::size_t j = i; j < s.size(); ++j) {
-        const char c = s[j];
-        if (c == '"' || c == '\'' || c == '`') {
-            const char q = c;
-            for (++j; j < s.size() && s[j] != q; ++j) if (s[j] == '\\') ++j;
-            continue;
-        }
-        if (c == open) ++depth;
-        else if (c == close && --depth == 0) return s.substr(i, j - i + 1);
-    }
-    return {};
-}
-
-// JS object/array literal → JSON: quotes bare keys, drops trailing commas,
-// and fills shorthand properties (`{ plan }`) from `consts`.
-json js_object(std::string_view lit,
-               const std::map<std::string, json, std::less<>>* consts = nullptr) {
-    json v = json::parse(lit, nullptr, false);
-    if (!v.is_discarded()) return v;
-    std::string out;
-    out.reserve(lit.size() + 32);
-    for (std::size_t i = 0; i < lit.size(); ++i) {
-        const char c = lit[i];
-        if (c == '"' || c == '\'') {
-            std::size_t j = i;
-            auto s = js_string(lit, j);
-            if (!s) return json{};
-            out += json(*s).dump();
-            i = j - 1;
-            continue;
-        }
-        if ((std::isalpha(static_cast<unsigned char>(c)) || c == '_')
-            && !out.empty() && (out.back() == '{' || out.back() == ',' || out.back() == ' '
-                                || out.back() == '\n')) {
-            std::size_t j = i;
-            while (j < lit.size() && (std::isalnum(static_cast<unsigned char>(lit[j])) || lit[j] == '_')) ++j;
-            std::size_t k = j;
-            while (k < lit.size() && lit[k] == ' ') ++k;
-            const std::string_view word = lit.substr(i, j - i);
-            if (k < lit.size() && lit[k] == ':') {
-                out += '"';
-                out.append(word);
-                out += '"';
-                i = j - 1;
-                continue;
-            }
-            // Shorthand property: `plan` means `plan: plan`.
-            if (consts && k < lit.size() && (lit[k] == ',' || lit[k] == '}')) {
-                std::size_t b = out.size();
-                while (b > 0 && (out[b - 1] == ' ' || out[b - 1] == '\n')) --b;
-                if (b > 0 && (out[b - 1] == '{' || out[b - 1] == ',')) {
-                    if (auto f = consts->find(word); f != consts->end()) {
-                        out += json(std::string{word}).dump();
-                        out += ':';
-                        out += f->second.dump();
-                        i = j - 1;
-                        continue;
-                    }
-                }
-            }
-        }
-        out += c;
-    }
-    // Trailing commas are legal JS, not JSON.
-    std::string clean;
-    for (std::size_t i = 0; i < out.size(); ++i) {
-        if (out[i] == ',') {
-            std::size_t k = i + 1;
-            while (k < out.size() && (out[k] == ' ' || out[k] == '\n')) ++k;
-            if (k < out.size() && (out[k] == '}' || out[k] == ']')) continue;
-        }
-        clean += out[i];
-    }
-    return json::parse(clean, nullptr, false);
-}
-
-ScriptCall parse_script(std::string_view src) {
-    ScriptCall sc;
-    // Named string/array consts the call may refer to (`patch`, `plan`).
-    std::map<std::string, json, std::less<>> consts;
-    for (std::size_t p = 0; (p = src.find("const ", p)) != std::string_view::npos;) {
-        p += 6;
-        std::size_t e = p;
-        while (e < src.size() && (std::isalnum(static_cast<unsigned char>(src[e])) || src[e] == '_')) ++e;
-        std::string name{src.substr(p, e - p)};
-        while (e < src.size() && (src[e] == ' ' || src[e] == '=')) ++e;
-        if (e >= src.size()) break;
-        if (src[e] == '"' || src[e] == '\'' || src[e] == '`') {
-            if (auto v = js_string(src, e)) consts[name] = *v;
-        } else if (src[e] == '[' || src[e] == '{') {
-            if (auto lit = balanced(src, e); !lit.empty()) consts[name] = js_object(lit);
-        }
-    }
-    for (std::size_t p = 0; (p = src.find("tools.", p)) != std::string_view::npos;) {
-        p += 6;
-        std::size_t e = p;
-        while (e < src.size() && (std::isalnum(static_cast<unsigned char>(src[e])) || src[e] == '_')) ++e;
-        if (e >= src.size() || src[e] != '(') continue;
-        ++sc.count;
-        if (sc.count > 1) continue;
-        sc.name.assign(src.substr(p, e - p));
-        std::size_t a = e + 1;
-        while (a < src.size() && src[a] == ' ') ++a;
-        if (a < src.size() && (src[a] == '{' || src[a] == '[')) {
-            if (auto lit = balanced(src, a); !lit.empty()) sc.args = js_object(lit, &consts);
-        } else if (a < src.size() && (src[a] == '"' || src[a] == '\'' || src[a] == '`')) {
-            if (auto v = js_string(src, a)) sc.args = *v;
-        } else {
-            std::size_t b = a;
-            while (b < src.size() && (std::isalnum(static_cast<unsigned char>(src[b])) || src[b] == '_')) ++b;
-            if (auto it = consts.find(src.substr(a, b - a)); it != consts.end()) sc.args = it->second;
-        }
-    }
-    return sc;
-}
-
-// "*** Update File: /x/y.cpp" — the first file a Codex patch touches.
-std::string patch_first_path(std::string_view patch) {
-    for (std::string_view tag : {"*** Update File: ", "*** Add File: ", "*** Delete File: "}) {
-        if (auto p = patch.find(tag); p != std::string_view::npos) {
-            p += tag.size();
-            const auto e = patch.find('\n', p);
-            return std::string{patch.substr(p, e == std::string_view::npos ? e : e - p)};
-        }
-    }
-    return {};
-}
-
-// Codex tool → xibe tool name + args, so the timeline renders it with
-// xibe's own cards. Unknown tools keep their name and arguments.
-void map_codex_tool(std::string& name, json& args) {
-    if (name == "exec_command" || name == "shell" || name == "local_shell") {
-        json a = json::object();
-        std::string cmd;
-        if (args.is_object()) {
-            if (auto c = args.find("cmd"); c != args.end()) {
-                if (c->is_string()) cmd = c->get<std::string>();
-                else if (c->is_array()) for (const auto& p : *c)
-                    if (p.is_string()) cmd += (cmd.empty() ? "" : " ") + p.get<std::string>();
-            }
-            if (cmd.empty())
-                if (auto c = args.find("command"); c != args.end()) {
-                    if (c->is_string()) cmd = c->get<std::string>();
-                    else if (c->is_array()) {
-                        // ["bash","-lc","…"] → the script itself.
-                        std::vector<std::string> parts;
-                        for (const auto& p : *c) if (p.is_string()) parts.push_back(p.get<std::string>());
-                        if (parts.size() == 3 && (parts[1] == "-lc" || parts[1] == "-c")) cmd = parts[2];
-                        else for (const auto& p : parts) cmd += (cmd.empty() ? "" : " ") + p;
-                    }
-                }
-            if (auto w = str(args, "workdir"); !w.empty()) a["cd"] = w;
-        }
-        a["command"] = cmd;
-        name = "shell";
-        args = std::move(a);
-        return;
-    }
-    if (name == "apply_patch") {
-        const std::string patch = args.is_string() ? args.get<std::string>()
-                                 : str(args, "input").empty() ? str(args, "patch")
-                                                              : str(args, "input");
-        args = json{{"path", patch_first_path(patch)}, {"patch", patch}};
-        return;
-    }
-    if (name == "update_plan") {
-        json todos = json::array();
-        const json* plan = args.is_array() ? &args : arr(args, "plan");
-        if (plan)
-            for (const auto& s : *plan)
-                if (s.is_object())
-                    todos.push_back({{"content", str(s, "step")},
-                                     {"status", str(s, "status")}});
-        name = "todo";
-        args = json{{"todos", std::move(todos)}};
-        return;
-    }
-    if (name == "view_image") {
-        name = "read";
-        args = json{{"path", str(args, "path")}};
-        return;
-    }
-    if (name == "web__run" || name == "web_search") {
-        std::string q;
-        if (const json* sq = arr(args, "search_query"); sq && !sq->empty())
-            q = str((*sq)[0], "q");
-        if (q.empty()) q = str(args, "query");
-        name = "web_search";
-        args = json{{"query", q}};
-        return;
-    }
-}
-
-// Codex output: a string, or [{type:input_text,text}, {type:input_image}].
-std::string codex_output_text(const json& o, std::vector<ImageContent>* images) {
-    if (o.is_string()) return o.get<std::string>();
-    std::string out;
-    if (o.is_array())
-        for (const auto& part : o) {
-            const std::string t = str(part, "type");
-            if (t == "input_text" || t == "output_text" || t == "text") out += str(part, "text");
-            else if (t == "input_image" && images)
-                if (auto img = data_url_image(str(part, "image_url"))) images->push_back(std::move(*img));
-        }
-    else if (o.is_object()) out = str(o, "content").empty() ? o.dump() : str(o, "content");
-    return out;
-}
-
-// Drop Codex's script header ("Script completed\nWall time 1.2 seconds\n
-// Output:\n"), keeping the wall time.
-std::string strip_script_header(std::string s, bool& failed, std::chrono::milliseconds& took) {
-    if (s.starts_with("Script failed")) failed = true;
-    if (s.starts_with("Script ")) {
-        if (auto w = s.find("Wall time "); w != std::string::npos && w < 80) {
-            const double secs = std::strtod(s.c_str() + w + 10, nullptr);
-            if (secs > 0 && secs < 86400 * 7)
-                took = std::chrono::milliseconds{static_cast<long long>(secs * 1000.0)};
-        }
-        if (auto p = s.find("Output:\n"); p != std::string::npos && p < 200) s.erase(0, p + 8);
-    }
-    return s;
-}
-
 }  // namespace
-
-Parsed parse_codex(std::string_view text, ParseOptions opt) {
-    Parsed out;
-    std::vector<Message>& msgs = out.messages;
-    std::unordered_map<std::string, std::pair<std::size_t, std::size_t>> by_call;   // call → (msg, tool)
-    std::string reasoning;   // summary text waiting for the next assistant message
-    std::string model;
-    std::optional<Message::Telemetry> pending_usage;
-    std::optional<std::pair<std::size_t, std::size_t>> pending_patch;   // (msg, tool)
-    std::string patch_diff;
-
-    auto assistant = [&]() -> Message& {
-        // Calls and text from one model turn share a message until the
-        // user speaks or a tool result arrives.
-        if (msgs.empty() || msgs.back().role != Role::Assistant
-            || std::ranges::any_of(msgs.back().tool_calls, [](const ToolUse& t) { return t.is_terminal(); })) {
-            Message m;
-            m.role = Role::Assistant;
-            if (!model.empty()) m.served_model = ModelId{model};
-            msgs.push_back(std::move(m));
-        }
-        return msgs.back();
-    };
-    auto take_reasoning = [&](Message& m) {
-        if (reasoning.empty()) return;
-        if (!m.thinking.empty()) m.thinking += "\n\n";
-        m.thinking += std::move(reasoning);
-        reasoning.clear();
-    };
-
-    std::size_t pos = 0;
-    while (pos < text.size()) {
-        std::size_t nl = text.find('\n', pos);
-        if (nl == std::string_view::npos) nl = text.size();
-        const std::string_view line = text.substr(pos, nl - pos);
-        pos = nl + 1;
-        if (line.empty()) continue;
-        json d = json::parse(line, nullptr, false);
-        if (!d.is_object()) continue;
-        const std::string type = str(d, "type");
-        const json* p = obj(d, "payload");
-        if (!p) continue;
-        const auto ts = parse_time(str(d, "timestamp"));
-        if (ts != Clock::time_point{}) {
-            if (out.started == Clock::time_point{}) out.started = ts;
-            out.updated = ts;
-        }
-
-        if (type == "session_meta") {
-            out.session_id = str(*p, "id");
-            if (out.session_id.empty()) out.session_id = str(*p, "session_id");
-            out.cwd = str(*p, "cwd");
-            // Runs started by other programs through `codex exec` or the app
-            // server are not the user's conversations.
-            const std::string orig = str(*p, "originator");
-            if (orig == "codex_exec" || orig == "codex_sdk_ts" || orig == "codex_sdk_py") out.skip = true;
-            if (const json* src = obj(*p, "source"); src && src->contains("subagent")) out.skip = true;
-            continue;
-        }
-        if (type == "turn_context") {
-            if (auto mdl = str(*p, "model"); !mdl.empty()) model = mdl;
-            continue;
-        }
-        if (type == "compacted") {
-            // Codex's own summary of everything before this point. Keep the
-            // turns on screen; tell the model to use the summary instead.
-            std::string summary = str(*p, "message");
-            if (summary.empty())
-                if (const json* rh = arr(*p, "replacement_history"))
-                    for (const auto& r : *rh)
-                        if (str(r, "type") == "compaction_summary" || str(r, "type") == "summary")
-                            summary += codex_output_text(r.value("content", json{}), nullptr);
-            if (!summary.empty() && !msgs.empty()) {
-                Thread::CompactionRecord rec;
-                rec.up_to_index = msgs.size();
-                rec.summary     = std::move(summary);
-                rec.created_at  = ts;
-                out.compactions.push_back(std::move(rec));
-            }
-            continue;
-        }
-        if (type == "event_msg") {
-            const std::string et = str(*p, "type");
-            if (et == "patch_apply_end") {
-                // The diff Codex actually applied. It follows the patch call;
-                // render it the way xibe's own edit output looks.
-                std::string diff;
-                if (const json* ch = obj(*p, "changes"))
-                    for (auto f = ch->begin(); f != ch->end(); ++f) {
-                        diff += "--- " + f.key() + "\n+++ " + f.key() + "\n";
-                        diff += str(*f, "unified_diff");
-                        if (!diff.ends_with('\n')) diff += '\n';
-                    }
-                const bool ok = p->value("success", true);
-                std::string first_file;
-                if (const json* ch = obj(*p, "changes"); ch && !ch->empty()) first_file = ch->begin().key();
-                // Newest apply_patch touching that file, else just the newest.
-                auto is_patch = [](const ToolUse& x) { return x.name.value == "apply_patch"; };
-                ToolUse* hit = nullptr;
-                std::size_t hit_m = 0, hit_t = 0;
-                for (std::size_t mi = msgs.size(); mi-- > 0 && !hit;) {
-                    auto& tcs = msgs[mi].tool_calls;
-                    for (std::size_t ti = tcs.size(); ti-- > 0;) {
-                        if (!is_patch(tcs[ti])) continue;
-                        const auto patch = str(tcs[ti].args, "patch");
-                        if (first_file.empty() || patch.find(first_file) != std::string::npos) {
-                            hit = &tcs[ti]; hit_m = mi; hit_t = ti;
-                            break;
-                        }
-                    }
-                }
-                if (hit && ok && !diff.empty()) {
-                    const std::string fenced = "```diff\n" + diff + "```";
-                    if (hit->is_done()) {
-                        // Its output line came first: swap in the real diff.
-                        set_output(*hit, fenced, false);
-                    } else {
-                        pending_patch = {hit_m, hit_t};
-                        patch_diff = fenced;
-                    }
-                }
-                continue;
-            }
-            if (et == "token_count") {
-                if (const json* info = obj(*p, "info"))
-                    if (const json* last = obj(*info, "last_token_usage")) {
-                        Message::Telemetry t;
-                        auto u32 = [&](const char* k) {
-                            auto it = last->find(k);
-                            return it != last->end() && it->is_number_unsigned()
-                                       ? static_cast<std::uint32_t>(std::min<std::uint64_t>(it->get<std::uint64_t>(), UINT32_MAX))
-                                       : 0u;
-                        };
-                        const std::uint32_t cached = u32("cached_input_tokens");
-                        const std::uint32_t input  = u32("input_tokens");
-                        t.cache_read       = cached;
-                        t.input_tokens     = input > cached ? input - cached : 0;
-                        t.output_tokens    = u32("output_tokens");
-                        t.reasoning_tokens = u32("reasoning_output_tokens");
-                        pending_usage = t;
-                    }
-            } else if (et == "task_complete" || et == "turn_aborted") {
-                // The usage of a turn belongs to its last reply.
-                for (auto it = msgs.rbegin(); it != msgs.rend(); ++it)
-                    if (it->role == Role::Assistant) {
-                        if (pending_usage) it->telemetry = pending_usage;
-                        if (et == "turn_aborted" && it->text.empty() && it->tool_calls.empty())
-                            it->text = "(interrupted)";
-                        break;
-                    }
-                pending_usage.reset();
-            }
-            continue;
-        }
-        if (type != "response_item") continue;
-
-        const std::string it = str(*p, "type");
-        if (it == "message") {
-            const std::string role = str(*p, "role");
-            if (role != "user" && role != "assistant") continue;   // developer/system
-            std::string body;
-            std::vector<ImageContent> images;
-            if (const json* content = arr(*p, "content"))
-                for (const auto& c : *content) {
-                    const std::string ct = str(c, "type");
-                    if (ct == "input_text" || ct == "output_text" || ct == "text") {
-                        if (!body.empty() && !body.ends_with('\n')) body += '\n';
-                        body += str(c, "text");
-                    } else if (ct == "input_image" && opt.images) {
-                        if (auto img = data_url_image(str(c, "image_url"))) images.push_back(std::move(*img));
-                    }
-                }
-            if (role == "user") {
-                if (injected_user_text(body)) continue;
-                // Codex writes the image tag before the text it labels.
-                if (auto a = body.find("<image name="); a != std::string::npos)
-                    if (auto b = body.find("</image>", a); b != std::string::npos)
-                        body.erase(a, b + 8 - a);
-                Message m;
-                m.role = Role::User;
-                m.text = std::move(body);
-                m.images = std::move(images);
-                if (ts != Clock::time_point{}) m.timestamp = ts;
-                if (m.text.empty() && m.images.empty()) continue;
-                msgs.push_back(std::move(m));
-            } else {
-                Message& m = assistant();
-                take_reasoning(m);
-                if (!m.text.empty()) m.text += "\n\n";
-                m.text += body;
-                if (ts != Clock::time_point{}) m.timestamp = ts;
-            }
-            continue;
-        }
-        if (it == "reasoning") {
-            // Only the readable summary. encrypted_content only works for the
-            // account and model that made it.
-            if (const json* sum = arr(*p, "summary"))
-                for (const auto& s : *sum) {
-                    const std::string t = str(s, "text");
-                    if (t.empty()) continue;
-                    if (!reasoning.empty()) reasoning += "\n\n";
-                    reasoning += t;
-                }
-            continue;
-        }
-        if (it == "function_call" || it == "custom_tool_call" || it == "local_shell_call") {
-            std::string name = str(*p, "name");
-            json args;
-            const std::string call_id = str(*p, "call_id");
-            if (it == "custom_tool_call") {
-                const std::string input = str(*p, "input");
-                if (name == "exec") {
-                    // Code mode: unwrap the script to the call inside it.
-                    ScriptCall sc = parse_script(input);
-                    if (sc.count == 1 && !sc.name.empty()) {
-                        name = sc.name;
-                        args = std::move(sc.args);
-                    } else {
-                        // A script with several calls, or none (Codex reading
-                        // its own tool list): show the script itself.
-                        name = "codex_script";
-                        args = json{{"script", input}};
-                    }
-                } else {
-                    args = name == "apply_patch" ? json(input) : json{{"input", input}};
-                }
-            } else if (it == "local_shell_call") {
-                name = "shell";
-                if (const json* act = obj(*p, "action")) args = *act;
-            } else {
-                args = json::parse(str(*p, "arguments"), nullptr, false);
-                if (args.is_discarded()) args = json{{"arguments", str(*p, "arguments")}};
-            }
-            // `wait` polls a yielded exec; its output belongs to that call.
-            if (name == "wait") {
-                by_call[call_id] = {SIZE_MAX, 0};
-                continue;
-            }
-            map_codex_tool(name, args);
-            Message& m = assistant();
-            take_reasoning(m);
-            m.tool_calls.push_back(done_tool(call_id.empty() ? "codex_" + std::to_string(m.tool_calls.size()) : call_id,
-                                             name, std::move(args), {}, false));
-            // Re-open as pending until its output line arrives.
-            m.tool_calls.back().status = ToolUse::Pending{};
-            by_call[call_id] = {msgs.size() - 1, m.tool_calls.size() - 1};
-            continue;
-        }
-        if (it == "function_call_output" || it == "custom_tool_call_output" || it == "local_shell_call_output") {
-            const std::string call_id = str(*p, "call_id");
-            std::vector<ImageContent> images;
-            bool failed = false;
-            std::chrono::milliseconds took{0};
-            std::string output = codex_output_text(p->value("output", json{}), opt.images ? &images : nullptr);
-            output = strip_script_header(std::move(output), failed, took);
-            auto found = by_call.find(call_id);
-            if (found == by_call.end()) continue;
-            if (found->second.first == SIZE_MAX) {
-                // A `wait` result: append to the newest still-running call.
-                for (auto m = msgs.rbegin(); m != msgs.rend(); ++m) {
-                    bool hit = false;
-                    for (auto t = m->tool_calls.rbegin(); t != m->tool_calls.rend(); ++t)
-                        if (t->is_done() && t->output().find("Script running") != std::string::npos) {
-                            // The poll's wall time is the rest of the run.
-                            const auto before = std::chrono::duration_cast<std::chrono::milliseconds>(
-                                std::get<ToolUse::Done>(t->status).finished_at
-                                - std::get<ToolUse::Done>(t->status).started_at);
-                            set_output(*t, std::move(output), failed, {}, before + took);
-                            hit = true;
-                            break;
-                        }
-                    if (hit) break;
-                }
-                continue;
-            }
-            auto& [mi, ti] = found->second;
-            if (mi >= msgs.size() || ti >= msgs[mi].tool_calls.size()) continue;
-            // A patch whose applied diff was already seen keeps that diff as
-            // its output; Codex's own reply here is just "Success".
-            if (pending_patch && pending_patch->first == mi && pending_patch->second == ti
-                && !patch_diff.empty() && !failed) {
-                output = std::move(patch_diff);
-                pending_patch.reset();
-            }
-            set_output(msgs[mi].tool_calls[ti], std::move(output), failed, std::move(images), took);
-            continue;
-        }
-    }
-    // Trailing reasoning with no reply after it.
-    if (!reasoning.empty() && !msgs.empty() && msgs.back().role == Role::Assistant)
-        take_reasoning(msgs.back());
-    if (pending_usage)
-        for (auto it = msgs.rbegin(); it != msgs.rend(); ++it)
-            if (it->role == Role::Assistant) { it->telemetry = pending_usage; break; }
-    mark_unfinished(msgs);
-    return out;
-}
 
 // ── Claude Code ──────────────────────────────────────────────────────────
 
@@ -1078,11 +499,7 @@ Thread to_thread(Source src, Parsed p, const fs::path& file, std::uint64_t size,
     return t;
 }
 
-fs::path sessions_root(Source s, const fs::path& home) {
-    if (s == Source::Codex) {
-        if (const char* c = std::getenv("CODEX_HOME"); c && *c) return fs::path{c} / "sessions";
-        return home.empty() ? fs::path{} : home / ".codex" / "sessions";
-    }
+fs::path sessions_root(Source, const fs::path& home) {
     if (const char* c = std::getenv("CLAUDE_CONFIG_DIR"); c && *c) return fs::path{c} / "projects";
     return home.empty() ? fs::path{} : home / ".claude" / "projects";
 }
@@ -1113,8 +530,7 @@ Header read_header(Source src, const fs::path& file, std::uint64_t size, std::in
     Header h;
     auto text = slurp(file);
     if (!text) { h.skip = true; return h; }
-    Parsed p = src == Source::Codex ? parse_codex(*text, {.images = false})
-                                    : parse_claude(*text, {.images = false});
+    Parsed p = parse_claude(*text, {.images = false});
     h.skip = p.skip || p.messages.empty()
           || std::ranges::none_of(p.messages, [](const Message& m) { return m.typed_by_user(); });
     Thread t = to_thread(src, std::move(p), file, size, mtime);
@@ -1137,12 +553,12 @@ Scan list_sessions(Io, const Scan& previous) {
     for (const auto& s : previous.skipped) seen_skip.emplace(s.path, &s);
 
     Scan out;
-    for (Source src : {Source::Codex, Source::ClaudeCode}) {
+    for (Source src : {Source::ClaudeCode}) {
         const fs::path root = sessions_root(src, home);
         std::error_code ec;
         if (root.empty() || !fs::is_directory(root, ec)) continue;
-        // Codex nests by date (YYYY/MM/DD); Claude Code by project dir.
-        const int leaf_depth = src == Source::Codex ? 3 : 1;
+        // Claude Code nests by project dir.
+        const int leaf_depth = 1;
         for (auto it = fs::recursive_directory_iterator(root, fs::directory_options::skip_permission_denied, ec);
              !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
             if (it.depth() >= leaf_depth) it.disable_recursion_pending();
@@ -1186,7 +602,7 @@ std::optional<Thread> read_session(Io, const Thread::Import& im) {
     if (ec) return std::nullopt;
     auto text = slurp(file);
     if (!text) return std::nullopt;
-    Parsed p = *src == Source::Codex ? parse_codex(*text) : parse_claude(*text);
+    Parsed p = parse_claude(*text);
     if (p.messages.empty()) return std::nullopt;
     return to_thread(*src, std::move(p), file, size, mtime_secs(file));
 }
@@ -1198,14 +614,14 @@ int cli(Io io, const std::vector<std::string>& argv) {
             dump = ::xibe::util::parse_num<int>(argv[i + 1]).value_or(-1);
         else if (argv[i] == "-h" || argv[i] == "--help") {
             std::printf("usage: xibe sessions [--dump N]\n\n"
-                        "Codex and Claude Code sessions on this machine, newest first.\n"
+                        "Claude Code sessions on this machine, newest first.\n"
                         "Open them from ^J in xibe to continue them there.\n");
             return 0;
         }
     }
     const Scan s = list_sessions(io, {});
     if (s.sessions.empty()) {
-        std::printf("no Codex or Claude Code sessions found\n");
+        std::printf("no Claude Code sessions found\n");
         return 0;
     }
     if (dump < 0) {

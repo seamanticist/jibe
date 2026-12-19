@@ -163,8 +163,6 @@ workspace/files.cpp: atomic
 workspace/checkpoint.cpp: atomic
 
 # ── Providers: transports and their shared state ─────────────────────────
-provider/chatgpt/responses.cpp: thread_local
-provider/copilot/copilot_oauth.cpp: atomic
 provider/kimi/kimi_oauth.cpp: atomic
 
 # ── MCP and RAG: their own servers and index workers ─────────────────────
@@ -237,9 +235,6 @@ runtime/run_cli.cpp: atomic
 # ~WorkerGroup joins it). Runs on the exiting thread after main; nothing in
 # the file calls exit() from a lock body, so no xibe lock is held there.
 io/persistence.cpp: atomic cap_mint
-# codex_oauth: the login listener's wake fds + in-flight count, touched by
-# the cancel callback on whichever thread requests the stop.
-provider/chatgpt/codex_oauth.cpp: atomic
 # registry: the MCP connect phase and the reload running/pending word;
 # registry() is read from views, lock bodies and tool workers alike.
 tool/registry.cpp: atomic

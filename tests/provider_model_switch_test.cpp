@@ -2021,19 +2021,19 @@ TEST_CASE("fused picker gives a non-active saved custom host a mergeable catalog
 }
 
 // ── One enumeration: adoption cannot produce a duplicate ─────────────────
-// "api.githubcopilot.com" is a provider_keys entry with no preset SPEC, but
-// parse_selection() adopts it onto the copilot ROW so the Copilot endpoint
-// and auth apply. saved_custom_hosts() used to test the raw spec, so the
-// host came back as "custom" AS WELL AS being a preset — and every consumer
-// listed it twice. The provider picker showed two "GitHub Copilot" rows, and
+// "api.kimi.com" is a provider_keys entry with no preset SPEC, but
+// parse_selection() adopts it onto the kimi ROW so the Kimi endpoint and
+// auth apply. saved_custom_hosts() used to test the raw spec, so the host
+// came back as "custom" AS WELL AS being a preset — and every consumer
+// listed it twice. The provider picker showed two rows for one backend, and
 // once the fused picker gained custom-host catalogs it grew a second catalog
 // and duplicate models with it.
 //
 // The test is on the RESOLVED id now. These pin that, at both consumers.
 TEST_CASE("an adopted host is not also a custom host") {
     store::Settings s;
-    s.provider_keys["api.githubcopilot.com"] = "tok";
-    s.provider_keys["api.my-gw.com"]         = "k";   // genuinely custom
+    s.provider_keys["api.kimi.com"]  = "tok";
+    s.provider_keys["api.my-gw.com"] = "k";   // genuinely custom
 
     const auto hosts = provider::saved_custom_hosts(s.provider_keys);
     CHECK(hosts.size() == 1, "only the genuine custom host is 'custom'");
@@ -2041,17 +2041,17 @@ TEST_CASE("an adopted host is not also a custom host") {
 
     // The provider picker lists it once, as the preset it resolves to.
     const auto rows = ui::build_provider_rows(hosts, "");
-    int copilot_rows = 0, gw_rows = 0;
+    int kimi_rows = 0, gw_rows = 0;
     for (const auto& r : rows) {
         if (auto* p = std::get_if<ui::ProviderRow::Preset>(&r.kind))
-            if (std::string_view{p->preset->id} == "copilot") ++copilot_rows;
+            if (std::string_view{p->preset->id} == "kimi") ++kimi_rows;
         if (auto* c = std::get_if<ui::ProviderRow::CustomHost>(&r.kind)) {
-            if (provider::parse_selection(c->spec).provider_id() == "copilot")
-                ++copilot_rows;
+            if (provider::parse_selection(c->spec).provider_id() == "kimi")
+                ++kimi_rows;
             if (c->spec == "api.my-gw.com") ++gw_rows;
         }
     }
-    CHECK(copilot_rows == 1, "provider picker shows Copilot exactly once");
+    CHECK(kimi_rows == 1, "provider picker shows Kimi exactly once");
     CHECK(gw_rows == 1, "the genuine custom host still gets its row");
 }
 
@@ -2060,7 +2060,7 @@ TEST_CASE("an adopted host is not also a custom host") {
 // "we forgot to enumerate X" unrepresentable rather than merely fixed.
 TEST_CASE("catalog_sources enumerates presets and custom hosts, once each") {
     store::Settings s;
-    s.provider_keys["api.githubcopilot.com"] = "tok";   // adopted → copilot
+    s.provider_keys["api.kimi.com"]          = "tok";   // adopted → kimi
     s.provider_keys["api.my-gw.com"]         = "k";     // genuine custom
     s.provider_keys["localhost:11434"]       = "x";     // local endpoint
     // Regression (issue #30): a FULL-URL custom host with a multi-segment
@@ -2075,8 +2075,8 @@ TEST_CASE("catalog_sources enumerates presets and custom hosts, once each") {
         for (const auto& c : srcs) if (c.id == id) ++n;
         return n;
     };
-    CHECK(count_id("copilot") == 1, "adopted host does not double the preset");
-    CHECK(count_id("api.githubcopilot.com") == 0, "adopted spec is not its own source");
+    CHECK(count_id("kimi") == 1, "adopted host does not double the preset");
+    CHECK(count_id("api.kimi.com") == 0, "adopted spec is not its own source");
     CHECK(count_id("api.my-gw.com") == 1, "a custom gateway is a source");
     CHECK(count_id("localhost:11434") == 1, "a LOCAL endpoint is a source too");
     CHECK(count_id("https://api.z.ai/api/coding/paas/v4") == 1,
@@ -2206,11 +2206,10 @@ TEST_CASE("accounts: list from the view, removal promotes the newest other") {
 // Recalls are saved under the canonical id; a legacy spec must still find them.
 TEST_CASE("model recall: legacy provider spellings find the saved model") {
     xibe::store::Settings s;
-    s.provider_models["openai"] = "gpt-5.4";
-    CHECK(app::detail::model_for_provider(s, "openai") == "gpt-5.4");
-    CHECK(app::detail::model_for_provider(s, "codex") == "gpt-5.4");
+    s.provider_models["groq"] = "llama-4";
+    CHECK(app::detail::model_for_provider(s, "groq") == "llama-4");
     // An entry an older build saved under the raw spec still counts.
     xibe::store::Settings old;
-    old.provider_models["codex"] = "gpt-5.4-mini";
-    CHECK(app::detail::model_for_provider(old, "codex") == "gpt-5.4-mini");
+    old.provider_models["api.groq.com"] = "llama-4-mini";
+    CHECK(app::detail::model_for_provider(old, "api.groq.com") == "llama-4-mini");
 }

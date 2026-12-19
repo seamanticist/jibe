@@ -37,7 +37,7 @@ inline constexpr std::string_view kSpanish = R"JSON({
   "appearance.prose_width":  { "text": "Ancho del texto" },
   "appearance.compact":      { "text": "Turnos compactos" },
   "appearance.thread_preview": { "text": "Vista previa del hilo" },
-  "appearance.foreign_sessions": { "text": "Sesiones de Codex y Claude" },
+  "appearance.foreign_sessions": { "text": "Sesiones de Claude Code" },
   "appearance.motion":       { "text": "Movimiento" },
   "appearance.content":      { "text": "Contenido" },
   "appearance.syntax":       { "text": "Resaltado de sintaxis" },

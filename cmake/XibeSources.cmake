@@ -90,25 +90,11 @@ set(XIBE_PROVIDER_SOURCES
     src/provider/anthropic/transport.cpp
     src/provider/anthropic/sse.cpp
     src/provider/anthropic/wire_body.cpp
-    src/provider/chatgpt/provider.cpp
-    src/provider/chatgpt/codex_oauth.cpp
-    src/provider/chatgpt/responses.cpp
-    # The OpenAI Responses-API dialect, shared by every host that speaks it
-    # (ChatGPT/Codex today, GitHub Copilot next). Extracted from
-    # chatgpt/responses.cpp — see responses/responses.hpp for the contract.
-    src/provider/responses/codec.cpp
-    src/provider/copilot/provider.cpp
-    src/provider/copilot/copilot_oauth.cpp
     src/provider/kimi/provider.cpp
     src/provider/kimi/kimi_oauth.cpp
     src/provider/openai/transport.cpp
-    src/provider/openai/responses_site.cpp
     src/provider/ollama/transport.cpp
     src/provider/selection.cpp
-    # Registry predicates that need a provider's own knowledge (the
-    # model-aware reasoning-text answer consults Copilot's dialect table).
-    src/provider/registry.cpp
-    src/provider/dialect.cpp
     src/provider/credentials.cpp
     src/provider/auth_state.cpp
     # The ONE provider-routing seam — dispatch_stream(). Provider-agnostic

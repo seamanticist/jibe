@@ -3,7 +3,7 @@
 // layer. Every subsystem that needs a provider's auth (the stream seam, the
 // switch funnel, the account manager UI) goes through here, so there is ONE
 // resolver and ONE account model for every provider — Anthropic (OAuth or
-// key), the OpenAI-family hosted keys, ChatGPT / Copilot / Kimi (OAuth), a
+// key), the OpenAI-family hosted keys, Kimi (OAuth), a
 // user-added custom host, and local servers (Ollama / llama.cpp, no auth).
 //
 // Design (mirrors Anthropic's account-manager flow, made uniform):
@@ -21,7 +21,7 @@
 //
 // This header declares the seam; the implementation lives in
 // src/provider/credentials.cpp and delegates storage to auth::* (Anthropic),
-// the provider oauth modules (chatgpt/copilot/kimi), and Settings.provider_keys
+// the provider oauth modules (kimi), and Settings.provider_keys
 // (hosted keys + custom hosts) via the accounts registry.
 
 #include <optional>
@@ -39,7 +39,7 @@ namespace xibe::provider::credentials {
 // How a provider takes a NEW account — drives the account-manager "add" flow.
 enum class AddMethod : std::uint8_t {
     ApiKey,       // paste a bearer/API key (hosted OpenAI-family, custom host).
-    OAuthDevice,  // browser/device OAuth (Anthropic, ChatGPT, Copilot, Kimi).
+    OAuthDevice,  // browser/device OAuth (Anthropic, Kimi).
     None,         // local server (Ollama / llama.cpp) — no account.
 };
 

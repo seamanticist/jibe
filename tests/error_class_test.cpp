@@ -507,9 +507,9 @@ TEST_CASE("learned rejected field is omitted from the next body (#93)") {
     using xibe::provider::OptionalField;
     using xibe::provider::bit;
 
-    // OpenAI opts in to prompt_cache_key, so the first body carries it...
+    // OpenRouter opts in to prompt_cache_key, so the first body carries it...
     oa::Request r;
-    r.endpoint    = oa::Endpoint::from_spec("openai");
+    r.endpoint    = oa::Endpoint::from_spec("openrouter");
     r.model       = "gpt-4o";
     r.max_tokens  = 64;
     r.session_key = "thread-1";
@@ -528,8 +528,8 @@ TEST_CASE("learned rejected field is omitted from the next body (#93)") {
     CHECK(xibe::rejected_fields_for(host)
           == (bit(OptionalField::PromptCacheKey) | bit(OptionalField::StreamOptions)));
 
-    // Another host is unaffected.
-    r.endpoint = oa::Endpoint::from_spec("openrouter");
+    // Another host is unaffected: same opted-in row, different host.
+    r.endpoint.host = "eu.openrouter.ai";
     CHECK(oa::build_request_body(r).contains("prompt_cache_key"));
 
     xibe::set_rejected_fields({});   // reset global state

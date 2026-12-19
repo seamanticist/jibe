@@ -48,10 +48,8 @@ struct Endpoint {
     std::string auth_header_name;
 
     // Extra static request headers injected verbatim on EVERY request to this
-    // endpoint (after the auth header). GitHub Copilot needs its editor-
-    // identification block (Copilot-Integration-Id / Editor-Version / …) on
-    // every call or the proxy returns 400/403. Empty for the plain OpenAI
-    // family. Names should be lowercase (header names are case-insensitive and
+    // endpoint (after the auth header). Kimi sends its device ids here.
+    // Empty for the plain OpenAI family. Names should be lowercase (header names are case-insensitive and
     // the rest of xibe sends lowercase).
     std::vector<std::pair<std::string, std::string>> extra_headers;
 

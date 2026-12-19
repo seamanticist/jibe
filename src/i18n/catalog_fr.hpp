@@ -43,7 +43,7 @@ inline constexpr std::string_view kFrench = R"JSON({
   "appearance.prose_width":  { "text": "Largeur du texte" },
   "appearance.compact":      { "text": "Tours compacts" },
   "appearance.thread_preview": { "text": "Aperçu du fil" },
-  "appearance.foreign_sessions": { "text": "Sessions Codex et Claude" },
+  "appearance.foreign_sessions": { "text": "Sessions Claude Code" },
   "appearance.motion":       { "text": "Animation" },
   "appearance.content":      { "text": "Contenu" },
   "appearance.syntax":       { "text": "Coloration syntaxique" },

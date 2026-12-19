@@ -124,7 +124,7 @@ Element thread_list_panel(const Model& m) {
     cfg.header_rule = false;   // accent headings stand apart from their rows
     // The title names the scope in force; the Tab hint names the next one.
     const std::string here_name = workspace_name(m.env.cwd);
-    const std::string scope_name = picker->only_foreign ? std::string{"Codex & Claude"}
+    const std::string scope_name = picker->only_foreign ? std::string{"Claude Code"}
                                  : all ? std::string{"all"} : here_name;
     cfg.title      = " Threads \xc2\xb7 " + scope_name + " ";
     cfg.accent     = info;
@@ -276,14 +276,14 @@ Element thread_list_panel(const Model& m) {
         {ui::mark::updown, "move", 5},        // ↑↓
         {"Home/End", "jump", 2},
     };
-    // Tab steps all → this folder → Codex & Claude, skipping empty ones;
+    // Tab steps all → this folder → Claude Code, skipping empty ones;
     // the hint names where it goes next.
     {
         std::vector<std::string> ring{"all"};
         if (here > 0) ring.push_back("this folder");
-        if (n_foreign > 0) ring.push_back("Codex & Claude");
+        if (n_foreign > 0) ring.push_back("Claude Code");
         if (ring.size() > 1) {
-            const std::string now = picker->only_foreign ? "Codex & Claude"
+            const std::string now = picker->only_foreign ? "Claude Code"
                                   : all ? "all" : "this folder";
             auto it = std::ranges::find(ring, now);
             const std::size_t i = it == ring.end() ? 0 : static_cast<std::size_t>(it - ring.begin());

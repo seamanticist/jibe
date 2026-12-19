@@ -38,8 +38,6 @@
 
 #include "xibe/auth/auth.hpp"
 #include "xibe/io/clipboard.hpp"   // ClipboardItem
-#include "xibe/provider/chatgpt/codex_oauth.hpp"
-#include "xibe/provider/copilot/copilot_oauth.hpp"
 #include "xibe/provider/kimi/kimi_oauth.hpp"
 #include "xibe/prefill/budget.hpp"
 #include "xibe/runtime/panel/fork.hpp"
@@ -687,7 +685,7 @@ struct ThreadListMove { int delta; };
 // Absolute-jump nav for long thread histories. See ModelsJump.
 struct ThreadListJump  { enum class Where { Home, End, PageUp, PageDown }; Where where; };
 struct ThreadListSelect {};
-// Tab / Shift+Tab: step the scope all → this folder → Codex & Claude → all.
+// Tab / Shift+Tab: step the scope all → this folder → Claude Code → all.
 struct ThreadListScopeToggle { int delta = +1; };
 // ← → scroll the peek a turn at a time; Shift jumps to the first / latest.
 struct ThreadPeekScroll { int delta; bool to_end = false; };
@@ -1107,7 +1105,7 @@ struct AccountSelect {};
 // was the active one, the newest remaining account for the provider becomes
 // active; if it was the last, the switcher falls back to Picking.
 struct AccountRemove {};
-struct LoginPickMethod  { char32_t key; };          // '1' = ApiKey, '2' = OAuth, '3' = ChatGPT
+struct LoginPickMethod  { char32_t key; };          // '1' = ApiKey, '2' = OAuth
 struct LoginCharInput   { char32_t ch; };
 struct LoginBackspace   {};
 struct LoginDelete      {};
@@ -1144,30 +1142,12 @@ struct LoginOAuthMinted {
     std::string                 authorize_url;
     std::string                 error;
 };
-// The SSH/device flow dispatches this as soon as OpenAI allocates the
-// one-time code, while the same worker continues polling for approval.
-struct CodexDeviceCodeReady {
-    std::uint64_t attempt_id = 0;
-    std::string verification_url;
-    std::string user_code;
-};
-
-// Final result of the native ChatGPT OAuth login. The flow is either the
-// local loopback callback or SSH-friendly device authorization; both return
-// the same credential shape. The reducer persists it only after matching the
-// active attempt id.
-struct CodexLoginDone {
-    std::uint64_t attempt_id = 0;
-    std::expected<xibe::provider::chatgpt::CodexCredentials,
-                  xibe::auth::OAuthError> result;
-};
-
-// Native OAuth **device-flow** login (GitHub Copilot, Kimi, or any future
-// device-flow provider) — the sibling of the Codex pair, but PROVIDER-GENERIC.
+// Native OAuth **device-flow** login (Kimi, or any future device-flow
+// provider), PROVIDER-GENERIC.
 // The worker dispatches DeviceCodeReady as soon as the provider issues the
 // one-time code (so the modal can show it) and DeviceLoginDone when the user
 // approves (or the flow fails/times out). `provider` is the canonical registry
-// id ("copilot", "kimi"). The worker persists the token itself before
+// id ("kimi"). The worker persists the token itself before
 // dispatching DeviceLoginDone, so the reducer only needs success-or-error —
 // hence `error` (nullopt = success) rather than a provider-specific token type.
 struct DeviceCodeReady {
@@ -1179,7 +1159,7 @@ struct DeviceCodeReady {
 };
 struct DeviceLoginDone {
     std::string                 provider;
-    std::string                 provider_label;   // "GitHub Copilot" | "Kimi"
+    std::string                 provider_label;   // "Kimi"
     std::uint64_t               attempt_id = 0;
     std::optional<std::string>  error;             // nullopt = signed in OK
 };
@@ -1704,7 +1684,7 @@ using LoginMsg = std::variant<
     LoginPaste, LoginCursorLeft, LoginCursorRight,
     LoginCursorHome, LoginCursorEnd, LoginSubmit,
     LoginCopyAuthUrl, LoginCopyCode, LoginOpenBrowserAgain,
-    LoginExchanged, LoginOAuthMinted, CodexDeviceCodeReady, CodexLoginDone,
+    LoginExchanged, LoginOAuthMinted,
     DeviceCodeReady, DeviceLoginDone, TokenRefreshed, OAuthRefreshNotDue,
     AuthViewLoaded, HostProbed>;
 

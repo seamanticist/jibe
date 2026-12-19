@@ -49,8 +49,6 @@
 #include <simdjson.h>
 
 #include "xibe/provider/debug.hpp"   // wire dump → logx `wire` channel
-#include "xibe/provider/dialect.hpp"  // chat-vs-Responses routing (SSOT)
-#include "xibe/provider/openai/responses_site.hpp"
 #include "xibe/provider/registry.hpp" // endpoint columns: from_spec's SSOT
 #include "xibe/provider/error_class.hpp" // OptionalField: learned rejections (#93)
 #include "xibe/provider/stream_epilogue.hpp"
@@ -1813,40 +1811,14 @@ Endpoint Endpoint::from_spec(std::string_view spec) {
     auto eq = [](std::string_view a, const char* b) {
         return a == std::string_view{b};
     };
-    if (eq(spec, "codex")) {
-        // "codex" is a LEGACY ALIAS: it used to be its own "Codex API" picker
-        // row, but that was byte-identical to `openai` (same host, same
-        // /v1/chat/completions, same bearer auth — only the key env var
-        // differed). The row was dropped and CODEX_API_KEY folded into the
-        // `openai` preset's auth_env; the spec still resolves here so
-        // `--provider codex` and persisted configs keep working. The genuinely
-        // distinct Codex path is `chatgpt` (Responses API over ChatGPT OAuth).
-        // Resolved through the registry so it can't drift from `openai`.
-        spec = "openai";
-    }
-    // Empty spec = the default OpenAI-family host, resolved through the
-    // registry like every other preset (no second copy of its host/path).
-    if (spec.empty()) spec = "openai";
-    if (eq(spec, "chatgpt") || eq(spec, "codex-cli")) {
-        // The native ChatGPT path never dials this endpoint: main.cpp
-        // dispatches this label to chatgpt::ChatGptProvider. Keep a
-        // local-shaped sentinel so generic OpenAI-family selection
-        // invariants stay true. The label is canonicalised to "chatgpt";
-        // "codex-cli" is still accepted as a legacy spec (persisted configs,
-        // `--provider codex-cli`) but normalises to the same endpoint.
-        return Endpoint{"localhost", 0, "/", "/", false, "chatgpt"};
-    }
-    // NOTE `copilot` resolves from its registry row below. The native
-    // Copilot path (copilot::CopilotProvider) overrides the host at request
-    // time from the token exchange's `endpoints.api` (Individual/Business/
-    // Enterprise all differ); the row is the sentinel + label.
+    // Empty spec = the default OpenAI-family host: the local Ollama row,
+    // resolved through the registry like every other preset.
+    if (spec.empty()) spec = "ollama";
 
     // ── Preset rows: ONE lookup over the provider registry ──────────────
     // This used to be a 14-arm if-chain that re-stated host/path facts the
-    // registry row already half-carried. The two drifted (the `openai` row
-    // claimed Wire::OpenAIResponses while this function dialled
-    // /v1/chat/completions), so the endpoint columns now live on the row and
-    // this is a pure projection of them. Adding a provider touches the table
+    // registry row already half-carried, so the endpoint columns now live on
+    // the row and this is a pure projection of them. Adding a provider touches the table
     // only — there is no arm here to forget.
     if (const auto* row = provider::preset_for(spec);
         row && row->http_dialled()) {
@@ -1855,9 +1827,8 @@ Endpoint Endpoint::from_spec(std::string_view spec) {
                     std::string{row->id}};
         ep.native_api = row->native_api;
         ep.prompt_cache_key = row->accepts_prompt_cache_key;
-        // Name ourselves when the row asks for it (OpenRouter today). Same
-        // builder the Responses path uses, so both dialects are credited to
-        // one app page. Rides extra_headers, which build_request_headers
+        // Name ourselves when the row asks for it (OpenRouter today). Rides
+        // extra_headers, which build_request_headers
         // already appends on both the chat and the models calls.
         ep.extra_headers = provider::attribution_headers(row);
         return ep;
@@ -2203,16 +2174,6 @@ json build_messages(const Thread& t, std::uint8_t reasoning_echo) {
 }
 
 // ── Header builder ───────────────────────────────────────────────────────────
-// "user" when the newest message is one the user typed, else "agent" (a tool
-// result round, a subagent, a compaction).
-std::string initiator_for(const std::vector<Message>& msgs) {
-    for (auto it = msgs.rbegin(); it != msgs.rend(); ++it) {
-        if (it->role == Role::Assistant) return "agent";
-        if (it->typed_by_user()) return "user";
-    }
-    return "agent";
-}
-
 http::Headers build_request_headers(const AuthHeader& auth,
                                     const Endpoint& endpoint) {
     http::Headers h;
@@ -2256,8 +2217,7 @@ http::Headers build_request_headers(const AuthHeader& auth,
         // here.)
         h.push_back({"authorization", "Bearer " + key});
     }
-    // Endpoint-specific static headers (e.g. Copilot's editor-identification
-    // block). Appended last so they can't be clobbered by the defaults above.
+    // Endpoint-specific static headers (e.g. Kimi's device ids). Appended last so they can't be clobbered by the defaults above.
     for (const auto& kv : endpoint.extra_headers)
         h.push_back({kv.first, kv.second});
     return h;
@@ -2431,66 +2391,13 @@ void set_memory_salvage_intent(StreamCtx& ctx, const Request& req) {
 
 // ── Streaming entry point ────────────────────────────────────────────────────
 provider::StreamResult run_stream_sync(Request req, EventSink sink, http::CancelTokenPtr cancel) {
-    // ── Dialect fork ─────────────────────────────────────────────────────
-    // This is the ONE chokepoint every OpenAI-family turn passes through
-    // (Copilot and Kimi delegate here too), so the chat-vs-Responses choice
-    // belongs here rather than duplicated in each caller.
-    //
-    // It is not an optimisation. Per OpenAI's reasoning guide, Chat
-    // Completions rejects tool calling for GPT-5.4+ at any reasoning_effort
-    // other than `none`, and GPT-6-class models drop chat function calling
-    // entirely — xibe always sends tools, so for those models this fork is
-    // the difference between a working turn and a 400. dialect_for() owns the
-    // decision (see provider/dialect.hpp) and self-corrects from live 404s.
-    //
-    // Deliberately AFTER nothing and BEFORE the auth check: the Responses
-    // path does its own credential resolution with its own host-phrased
-    // error, so falling through to the chat check first would report the
-    // wrong endpoint in the message.
-    if (dialect_for(req.endpoint.label, req.model) == Dialect::Responses) {
-        openai::ResponsesEndpoint rep;
-        if (responses_endpoint_for(req.endpoint.label, rep)) {
-            // responses_endpoint_for() already resolved both of these from the
-            // row. Re-assert them from the LIVE endpoint anyway: the native
-            // Copilot path rewrites host and headers at request time from its
-            // token exchange, so the runtime endpoint is a superset of what
-            // the static row knows. For a plain row (OpenRouter) the two are
-            // identical and this is a no-op.
-            rep.provider_id   = req.endpoint.label;
-            if (!req.endpoint.extra_headers.empty())
-                rep.extra_headers = req.endpoint.extra_headers;
-            // openai::Request and provider::Request are distinct types (the
-            // former carries chat-only fields like weak_model/native_api), so
-            // project across explicitly rather than assuming layout overlap.
-            provider::Request rreq;
-            rreq.model          = std::move(req.model);
-            rreq.system_prompt  = std::move(req.system_prompt);
-            rreq.messages       = std::move(req.messages);
-            rreq.tools          = std::move(req.tools);
-            rreq.max_tokens     = req.max_tokens;
-            rreq.context_window = req.context_window;
-            rreq.auth           = std::move(req.auth);
-            rreq.retry_count    = req.retry_count;
-            rreq.cancel         = std::move(cancel);
-            rreq.effort         = req.effort;
-            rreq.show_reasoning = req.show_reasoning;
-            rreq.no_reasoning   = req.no_reasoning;
-            rreq.reasoning_off  = req.reasoning_off;
-            rreq.session_key    = req.session_key;
-            rreq.affinity_key   = req.affinity_key;
-            return stream_responses(rep, std::move(rreq), std::move(sink));
-        }
-        // Row advertises no /responses (a custom host, or the user overrode
-        // the endpoint). Fall through to chat: a degraded turn beats none.
-    }
-
     // Only a known hosted provider is sure to need a key. A custom host may
     // not (a RunPod or tunnelled llama.cpp is TLS and keyless), so send it
     // and let the server answer; a 401 then says what to do.
     const bool custom_host = provider::preset_for(req.endpoint.label) == nullptr;
     if (req.endpoint.use_tls && is_empty(req.auth) && !custom_host) {
         sink(StreamError{"not authenticated — set the provider's API key "
-                         "(e.g. OPENAI_API_KEY) or run 'xibe login'"});
+                         "(e.g. GROQ_API_KEY) or run 'xibe login'"});
         return provider::StreamResult::failed("not authenticated");
     }
 
@@ -2544,11 +2451,6 @@ provider::StreamResult run_stream_sync(Request req, EventSink sink, http::Cancel
     append_session_header(hreq.headers,
                           req.affinity_key.empty() ? req.session_key : req.affinity_key,
                           req.endpoint.host, req.endpoint.port, req.endpoint.label);
-    // Copilot bills a premium request per USER-initiated turn. Tool-result
-    // rounds and subagent calls are the agent's, and say so, or every tool
-    // round costs a premium request. Same rule as Zed and VS Code.
-    if (req.endpoint.label == "copilot")
-        hreq.headers.push_back({"x-initiator", initiator_for(req.messages)});
     http::append_sse_no_buffer(hreq.headers);
     hreq.body    = std::move(body_str);
 

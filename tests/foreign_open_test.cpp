@@ -1,4 +1,4 @@
-// foreign_open_test — continuing a Codex / Claude Code session from ^J.
+// foreign_open_test — continuing a Claude Code session from ^J.
 //
 //   1. Sessions found on disk show as picker rows next to xibe's threads,
 //      newest first, and a native reload keeps them.
@@ -53,24 +53,26 @@ void install_stub_deps() {
     });
 }
 
-std::string codex_session(const char* id, int turns) {
-    std::string s = std::string{R"({"timestamp":"2026-07-27T13:00:00.000Z","type":"session_meta","payload":{"id":")"}
-                  + id + R"(","cwd":"/proj","originator":"codex-tui"}})" + "\n";
+std::string claude_session(const char* id, int turns) {
+    std::string s;
+    const std::string sid = id;
     for (int i = 0; i < turns; ++i) {
-        s += R"({"timestamp":"2026-07-27T13:00:0)" + std::to_string(i + 1)
-           + R"(.000Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"q)"
-           + std::to_string(i) + R"("}]}})" + "\n";
-        s += R"({"timestamp":"2026-07-27T13:00:0)" + std::to_string(i + 1)
-           + R"(.500Z","type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"a)"
-           + std::to_string(i) + R"("}]}})" + "\n";
+        const std::string n = std::to_string(i);
+        const std::string parent = i == 0 ? "null" : "\"a" + std::to_string(i - 1) + "\"";
+        s += R"({"parentUuid":)" + parent + R"(,"isSidechain":false,"type":"user","message":{"role":"user","content":"q)"
+           + n + R"("},"uuid":"u)" + n + R"(","timestamp":"2026-07-27T13:00:0)" + std::to_string(i + 1)
+           + R"(.000Z","cwd":"/proj","sessionId":")" + sid + R"(","entrypoint":"cli"})" + "\n";
+        s += R"({"parentUuid":"u)" + n + R"(","isSidechain":false,"type":"assistant","message":{"id":"m)" + n
+           + R"(","role":"assistant","content":[{"type":"text","text":"a)" + n + R"("}]},"uuid":"a)" + n
+           + R"(","timestamp":"2026-07-27T13:00:0)" + std::to_string(i + 1) + R"(.500Z","sessionId":")" + sid + R"("})" + "\n";
     }
     return s;
 }
 
 fs::path write_session(const fs::path& home, const std::string& body) {
-    const fs::path dir = home / ".codex" / "sessions" / "2026" / "07" / "27";
+    const fs::path dir = home / ".claude" / "projects" / "-proj";
     fs::create_directories(dir);
-    const fs::path f = dir / "rollout-2026-07-27T13-00-00-s1.jsonl";
+    const fs::path f = dir / "s1.jsonl";
     std::ofstream(f, std::ios::binary) << body;
     return f;
 }
@@ -93,23 +95,21 @@ void drive(Model& m, msg::ThreadListMsg msg) {
 }
 
 struct HomeGuard {
-    std::string saved_home, saved_codex;
-    bool had_home = false, had_codex = false;
+    std::string saved_home, saved_claude;
+    bool had_home = false, had_claude = false;
     fs::path dir;
     explicit HomeGuard(const char* leaf) {
         if (const char* h = std::getenv("HOME")) { had_home = true; saved_home = h; }
-        if (const char* c = std::getenv("CODEX_HOME")) { had_codex = true; saved_codex = c; }
+        if (const char* c = std::getenv("CLAUDE_CONFIG_DIR")) { had_claude = true; saved_claude = c; }
         dir = fs::temp_directory_path() / leaf;
         fs::remove_all(dir);
         fs::create_directories(dir);
         ::setenv("HOME", dir.string().c_str(), 1);
-        ::unsetenv("CODEX_HOME");
-        ::setenv("CLAUDE_CONFIG_DIR", (dir / "no-claude").string().c_str(), 1);
+        ::unsetenv("CLAUDE_CONFIG_DIR");
     }
     ~HomeGuard() {
         if (had_home) ::setenv("HOME", saved_home.c_str(), 1); else ::unsetenv("HOME");
-        if (had_codex) ::setenv("CODEX_HOME", saved_codex.c_str(), 1);
-        ::unsetenv("CLAUDE_CONFIG_DIR");
+        if (had_claude) ::setenv("CLAUDE_CONFIG_DIR", saved_claude.c_str(), 1);
         std::error_code ec;
         fs::remove_all(dir, ec);
     }
@@ -120,7 +120,7 @@ struct HomeGuard {
 TEST_CASE("foreign sessions: listed in ^J, opened, refreshed, and hideable") {
     install_stub_deps();
     HomeGuard home{"xibe_foreign_open"};
-    const fs::path file = write_session(home.dir, codex_session("s1", 2));
+    const fs::path file = write_session(home.dir, claude_session("s1", 2));
 
     Model m;
     m.d.current.id = ThreadId{"native-current"};
@@ -131,7 +131,7 @@ TEST_CASE("foreign sessions: listed in ^J, opened, refreshed, and hideable") {
     // 1. Opening the picker scans other tools' sessions too.
     drive(m, OpenThreadList{});
     REQUIRE(m.d.foreign.sessions.size() == 1);
-    const ThreadId sid = fg::thread_id_for(fg::Source::Codex, "s1");
+    const ThreadId sid = fg::thread_id_for(fg::Source::ClaudeCode, "s1");
     auto row = std::ranges::find(m.d.threads, sid, &Thread::id);
     REQUIRE(row != m.d.threads.end());
     CHECK(row->foreign_only);
@@ -141,7 +141,7 @@ TEST_CASE("foreign sessions: listed in ^J, opened, refreshed, and hideable") {
     drive(m, ThreadsLoaded{{native}});
     CHECK(std::ranges::find(m.d.threads, sid, &Thread::id) != m.d.threads.end());
 
-    // Tab cycles all → Codex & Claude → all (no threads in this folder, so
+    // Tab cycles all → Claude Code → all (no threads in this folder, so
     // that step is skipped); Shift+Tab goes back.
     {
         auto* pp = m.ui.panel.get<pn::ThreadList>();
@@ -190,8 +190,8 @@ TEST_CASE("foreign sessions: listed in ^J, opened, refreshed, and hideable") {
     mine.messages.push_back(a);
     CHECK(ui::import_seam_index(mine) == 4);
 
-    // 3. More said in Codex after the import: re-read, keep xibe's turns.
-    std::ofstream(file, std::ios::binary | std::ios::trunc) << codex_session("s1", 3);
+    // 3. More said in Claude Code after the import: re-read, keep xibe's turns.
+    std::ofstream(file, std::ios::binary | std::ios::trunc) << claude_session("s1", 3);
     g_stored = mine;               // what's on disk for this thread
     g_saved.clear();
     m.d.current = Thread{};        // the user moved on to another thread
@@ -203,14 +203,14 @@ TEST_CASE("foreign sessions: listed in ^J, opened, refreshed, and hideable") {
     p->index = 0;
     drive(m, ThreadListSelect{});
     REQUIRE(m.d.current.id == sid);
-    REQUIRE(m.d.current.messages.size() == 8, "6 from Codex + 2 from xibe");
-    CHECK(m.d.current.messages[5].text == "a2", "Codex's new turn is in");
+    REQUIRE(m.d.current.messages.size() == 8, "6 from Claude Code + 2 from xibe");
+    CHECK(m.d.current.messages[5].text == "a2", "Claude Code's new turn is in");
     CHECK(m.d.current.messages[6].text == "mine", "xibe's turns follow");
     CHECK(m.d.current.imported->messages == 6);
     CHECK(ui::import_seam_index(m.d.current) == 6);
 
     // 5. Off in Appearance: the placeholder rows go.
-    Thread other = fg::to_thread(fg::Source::Codex, fg::Parsed{.session_id = "other"},
+    Thread other = fg::to_thread(fg::Source::ClaudeCode, fg::Parsed{.session_id = "other"},
                                  "/x.jsonl", 1, 1);
     other.foreign_only = true;
     m.d.foreign.sessions.push_back(other);

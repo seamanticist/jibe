@@ -152,9 +152,6 @@ TEST_CASE("matrix: a provider's declared dialect matches the path it dials") {
             case Wire::OpenAIChat:
                 CHECK(p->path.find("/chat/completions") != std::string_view::npos);
                 break;
-            case Wire::OpenAIResponses:
-                CHECK(p->path.find("/responses") != std::string_view::npos);
-                break;
             case Wire::AnthropicMessages:
                 // Not dialled over the generic transport; `host` is empty and
                 // this loop skipped it. Reaching here means a row grew a host
@@ -181,23 +178,6 @@ TEST_CASE("matrix: a native-protocol provider is local and un-keyed") {
         CHECK(p->path.find("/chat/completions") == std::string_view::npos);
     }
 }
-
-TEST_CASE("matrix: a second dialect, when present, is on the same host") {
-    // The Responses column is the SAME host's other path, not a different
-    // backend. A row that points its second dialect elsewhere would silently
-    // send credentials for host A to host B.
-    for (const auto* p : all_rows()) {
-        if (p->responses_path.empty()) continue;
-        CAPTURE(p->id);
-        CHECK(http_dialled(*p));
-        CHECK(p->responses_path.find("/responses") != std::string_view::npos);
-        // And it must differ from the default path, or the column is a no-op
-        // that makes dialect_for() look like it has a choice when it doesn't.
-        CHECK(p->responses_path != p->path);
-    }
-}
-
-// ── 3. Auth ──────────────────────────────────────────────────────────────
 
 TEST_CASE("matrix: a key-authenticated provider names its env vars") {
     // A remote row with AuthStyle::ApiKey and no env var can only be

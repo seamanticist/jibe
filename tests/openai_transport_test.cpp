@@ -1062,32 +1062,12 @@ TEST_CASE("endpoints are a projection of the provider registry (SSOT)") {
     }
 }
 
-TEST_CASE("non-HTTP providers keep their sentinel endpoints") {
-    // Anthropic, ChatGPT and ACP are NOT reached over the OpenAI-compat
-    // transport (own transport / OAuth Responses path / subprocess). They
-    // deliberately carry no endpoint columns, so from_spec must not invent
-    // one for them — the label still has to route correctly.
-    auto chatgpt = oai::Endpoint::from_spec("chatgpt");
-    CHECK(chatgpt.label == "chatgpt");
-    // Legacy spec canonicalises to the same label.
-    CHECK(oai::Endpoint::from_spec("codex-cli").label == "chatgpt");
-}
-
-TEST_CASE("legacy codex alias resolves to the openai row, not a copy") {
-    // `codex` was once its own picker row, byte-identical to `openai`. It is
-    // now an alias that RESOLVES THROUGH the registry rather than restating
-    // the host — so it cannot drift from `openai` the way it could when both
-    // were hardcoded literals.
-    auto codex  = oai::Endpoint::from_spec("codex");
-    auto openai = oai::Endpoint::from_spec("openai");
-    CHECK(codex.host == openai.host);
-    CHECK(codex.path == openai.path);
-    CHECK(codex.models_path == openai.models_path);
-    CHECK(codex.label == openai.label);
-    // And the empty spec means "the default host" — same row again.
-    auto empty = oai::Endpoint::from_spec("");
-    CHECK(empty.host == openai.host);
-    CHECK(empty.path == openai.path);
+TEST_CASE("the empty spec resolves to the local ollama row") {
+    auto empty  = oai::Endpoint::from_spec("");
+    auto ollama = oai::Endpoint::from_spec("ollama");
+    CHECK(empty.host == ollama.host);
+    CHECK(empty.path == ollama.path);
+    CHECK(empty.label == ollama.label);
 }
 
 TEST_CASE("attribution: openrouter names xibe on the chat dialect") {
@@ -1379,13 +1359,8 @@ TEST_CASE("test_endpoint_presets") {
     // silently dial the wrong place.
     for (const auto& p : xibe::provider::providers()) {
         if (p.kind() != xibe::provider::Kind::OpenAI) continue;
-        // Skip rows that are NOT reached over the OpenAI-compat transport.
-        // ChatGPT is Kind::OpenAI but rides its own OAuth transport
-        // (/backend-api/codex/responses) and carries no endpoint columns, so
-        // asserting host/port/TLS on it tests nothing. This used to be masked
-        // by that row claiming is_local=true as a stand-in for "needs no API
-        // key"; http_dialled() is the honest predicate, and the registry
-        // already exposes it.
+        // Skip rows that are NOT reached over the OpenAI-compat transport;
+        // http_dialled() is the honest predicate.
         if (!p.http_dialled()) continue;
         auto ep = oai::Endpoint::from_spec(p.id);
         CHECK(!ep.host.empty());

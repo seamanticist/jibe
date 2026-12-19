@@ -143,7 +143,7 @@ namespace xibe::capkey {
 //   2. dev_env0 == xibe row's primary env    (GEMINI_API_KEY → gemini;
 //      env names are the de-facto global provider identity: every SDK,
 //      including models.dev itself, keys credentials on them)
-//   3. xibe row's endpoint host ⊆ dev_api    (api.githubcopilot.com)
+//   3. xibe row's endpoint host ⊆ dev_api    (api.kimi.com)
 // No match → "" (caller namespaces the record as foreign; see dev_scope).
 [[nodiscard]] inline std::string resolve_dev_provider(
         std::string_view dev_id,

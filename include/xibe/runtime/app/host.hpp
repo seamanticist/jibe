@@ -25,7 +25,6 @@
 #include "xibe/io/persistence.hpp"
 #include "xibe/provider/credentials.hpp"
 #include "xibe/provider/auth_state.hpp"
-#include "xibe/provider/chatgpt/codex_oauth.hpp"   // SaveCodexCredentials
 #include "xibe/auth/vault.hpp"
 #include "xibe/runtime/app/deps.hpp"
 #include "xibe/runtime/app/file_fx.hpp"          // WriteFile's target
@@ -195,18 +194,6 @@ struct Host : maya::terminal_host<P> {
                 label = base + " " + std::to_string(n);
         with_unlocked([&](const maya::unlocked& cap) {
             acc::snapshot_active(io_, cap, provider, label);
-        });
-    }
-
-    // The ChatGPT login's credential write (see store_fx.hpp). Loop thread,
-    // between steps: `unlocked`. A failure is logged; the provider switch
-    // that follows finds no credentials and the next turn reports
-    // "not signed in", which is the same state the user would see.
-    void handle(SaveCodexCredentials e) {
-        with_unlocked([&](const maya::unlocked& cap) {
-            if (!provider::chatgpt::save_codex_credentials(cap, e.creds))
-                AGT_LOG(Auth, Warn, "codex.save",
-                        "signed in, but encrypted credentials could not be saved");
         });
     }
 

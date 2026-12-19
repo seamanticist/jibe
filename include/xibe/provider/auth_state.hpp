@@ -6,7 +6,7 @@
 // The fused cross-provider model picker needs to split every provider into
 // "authed → show its models" vs "un-authed → show a single sign-in offer".
 // Each provider authenticates differently (Anthropic OAuth-or-key on disk,
-// ChatGPT/Copilot/Kimi in-process OAuth predicates, hosted OpenAI-family a
+// Kimi in-process OAuth predicates, hosted OpenAI-family a
 // bearer key from env or Settings.provider_keys, local backends none), so a
 // single dispatch point keeps the picker, the badge, and the login gate from
 // drifting — the registry-as-SSOT discipline.

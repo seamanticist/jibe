@@ -46,7 +46,7 @@ struct Selection {
     // the custom-host flow. Identity used to be re-derived on every query by
     // comparing `openai_endpoint.label` against a literal — but pointing a
     // provider at a custom base URL OVERWRITES that label, so the identity was
-    // destroyed and a Copilot-backed custom host silently degraded to the
+    // destroyed and an OAuth-backed custom host silently degraded to the
     // generic OpenAI path (empty model list, no error).
     //
     // Carrying the row makes identity a value, not a derivation. Points into
@@ -55,7 +55,7 @@ struct Selection {
     // registry identity.
     const ProviderPreset* row = nullptr;
 
-    // This selection's provider id ("copilot", "kimi", …), or "" for an
+    // This selection's provider id ("groq", "kimi", …), or "" for an
     // unrecognised custom host. THE identity accessor — prefer it to any
     // is_X() predicate at new call sites.
     [[nodiscard]] std::string_view provider_id() const noexcept {
@@ -63,7 +63,7 @@ struct Selection {
     }
 
     // Rides a dedicated long-lived transport with its own OAuth store
-    // (ChatGPT/Codex, Copilot, Kimi) rather than the generic key-authed
+    // (Kimi) rather than the generic key-authed
     // OpenAI path. A new such provider becomes true by setting one row flag.
     [[nodiscard]] bool is_oauth_native() const noexcept {
         return row && row->oauth_native;
@@ -71,9 +71,7 @@ struct Selection {
 
     // Identity by registry id — the row's immutable primary key. NOT the
     // display label, which the custom-host flow overwrites.
-    [[nodiscard]] bool is_copilot() const noexcept { return provider_id() == "copilot"; }
     [[nodiscard]] bool is_kimi()    const noexcept { return provider_id() == "kimi"; }
-    [[nodiscard]] bool is_chatgpt() const noexcept { return provider_id() == "chatgpt"; }
 
     // Structural equality. `row` compares by POINTER, which is exact: it
     // always points into the static kProviders table, so two selections of
@@ -198,7 +196,7 @@ struct PrewarmTarget {
 };
 
 // Resolve the prewarm target for a selection. Registry-driven: a preset row's
-// `prewarm_host` (Anthropic → api.anthropic.com, ChatGPT → chatgpt.com) wins;
+// `prewarm_host` (Anthropic → api.anthropic.com, Kimi → api.kimi.com) wins;
 // otherwise the OpenAI-compat Endpoint's own host is used, skipped for local /
 // no-TLS / port-0 endpoints. Passed a Selection explicitly so tests can drive
 // it; prewarm_active_provider() calls it on active().
@@ -207,8 +205,8 @@ struct PrewarmTarget {
 // Open a TCP+TLS connection to the ACTIVE provider's host on a detached
 // background thread, parking it in the http client's pool so the first real
 // request skips the cold handshake. Uniform across native backends — Anthropic
-// and ChatGPT/Codex (and any hosted OpenAI-family endpoint) get the same head
-// start. Locals (Ollama / llama.cpp) and ACP subprocesses are no-ops.
+// and any hosted OpenAI-family endpoint get the same head start. Locals
+// (Ollama / llama.cpp) are no-ops.
 // Idempotent per (host,port); safe to call fire-and-forget from any thread.
 // A thin wrapper over prewarm_target(active()) — the routing lives there.
 void prewarm_active_provider(Io);
@@ -229,12 +227,11 @@ void prewarm_active_provider(Io);
     std::string_view saved_key = {});
 
 // Fetch the model catalog for a selection — the ONE model-list router.
-// Replaces the `is_chatgpt → OpenAI → Anthropic` ladder that fetch_models()
-// hand-wrote: it dispatches on the same axes as the stream path (the Wire
+// It dispatches on the same axes as the stream path (the Wire
 // dialect + the oauth_native flag), so the picker and the transport can never
 // disagree about which backend a selection names. `auth` is the
 // active credential (used by the Anthropic / OpenAI-compat catalog endpoints;
-// ChatGPT reads its own in-process OAuth creds and ignores it). It fetches
+// Kimi reads its own in-process OAuth creds and ignores it). It fetches
 // over the network (and refreshes OAuth tokens): `unlocked`.
 [[nodiscard]] std::vector<ModelInfo> list_models_for(Io io, const maya::unlocked& cap,
     const Selection& sel, const auth::AuthHeader& auth);
@@ -279,13 +276,13 @@ struct FilteredProviders {
 //
 // ADOPTION is why the test is on the RESOLVED id, not the raw spec.
 // parse_selection() folds a spec that names a known backend onto that
-// backend's row: "api.githubcopilot.com" resolves to provider_id "copilot",
-// which is what makes the Copilot endpoint/auth apply instead of the generic
-// /v1/models path (see provider_identity_test). But `preset_for(spec)` asks a
+// backend's row: "api.kimi.com" resolves to provider_id "kimi", which is what
+// makes the Kimi endpoint/auth apply instead of the generic /v1/models path
+// (see provider_identity_test). But `preset_for(spec)` asks a
 // DIFFERENT question — "is this string a preset id?" — and answers nullptr
 // for that host, so it used to come back as a "custom" host as well as being
 // a preset. Every consumer then listed it twice: the provider picker showed
-// two "GitHub Copilot" rows, and once the fused picker gained custom-host
+// two rows for one backend, and once the fused picker gained custom-host
 // catalogs it grew a duplicate catalog and duplicate models with it.
 //
 // Ask the question that matters: does this spec RESOLVE to a preset row? If

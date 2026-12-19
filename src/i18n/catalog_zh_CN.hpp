@@ -57,7 +57,7 @@ inline constexpr std::string_view kChineseSimplified = R"JSON({
   "appearance.prose_width":  { "text": "正文宽度" },
   "appearance.compact":      { "text": "紧凑对话" },
   "appearance.thread_preview": { "text": "对话预览" },
-  "appearance.foreign_sessions": { "text": "Codex 与 Claude 会话" },
+  "appearance.foreign_sessions": { "text": "Claude Code 会话" },
   "appearance.motion":       { "text": "动画" },
   "appearance.content":      { "text": "内容" },
   "appearance.syntax":       { "text": "语法高亮" },

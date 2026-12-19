@@ -21,7 +21,6 @@
 #include "xibe/auth/auth.hpp"
 #include "xibe/auth/accounts.hpp"
 #include "xibe/io/clipboard.hpp"
-#include "xibe/provider/chatgpt/codex_oauth.hpp"
 #include "xibe/provider/registry.hpp"
 #include "xibe/provider/selection.hpp"
 #include "xibe/provider/credentials.hpp"
@@ -73,7 +72,7 @@ Cmd launch_device_login(Model& m, std::string provider, std::string label) {
     m.ui.login = login::DeviceWaiting{
         .provider = std::move(provider),
         .provider_label = std::move(label),
-        .attempt_id = cmd::next_codex_login_attempt_id(),
+        .attempt_id = cmd::next_login_attempt_id(),
     };
     return Cmd::none();
 }
@@ -432,9 +431,8 @@ Cmd sign_out(Model& m) {
 
 namespace {
 
-// Canonical registry id for the active provider's accounts. Anthropic,
-// ChatGPT, and GitHub Copilot have file-backed credential stores the account
-// layer can snapshot; OpenAI-family keys already switch per-endpoint via the
+// Canonical registry id for the active provider's accounts. Anthropic and
+// Kimi have file-backed credential stores the account layer can snapshot; OpenAI-family keys already switch per-endpoint via the
 // picker.
 std::string account_provider_id(const provider::Selection& sel) {
     if (const auto id = sel.provider_id(); !id.empty()) return std::string{id};
@@ -445,14 +443,12 @@ std::string account_provider_id(const provider::Selection& sel) {
     if (sel.kind == provider::Kind::OpenAI) {
         const std::string label = sel.openai_endpoint.label;
         // Keyless local servers (ollama/llama.cpp) have no account to manage.
-        // `is_local` now means exactly "runs on this machine", so the old
-        // `&& !oauth_native` guard (which existed only because ChatGPT
-        // mislabelled itself local) is gone.
+        // `is_local` means exactly "runs on this machine".
         const auto* p = provider::preset_for(label);
         if (p && p->is_local) return {};
         return label;
     }
-    return {};   // no account switching for this provider (local/ACP)
+    return {};   // no account switching for this provider (local)
 }
 
 // The account rows for `provider`, from the Model's AuthView. A live login
@@ -536,8 +532,8 @@ Cmd account_select(Model& m) {
     const int add_row = static_cast<int>(al->rows.size());
 
     // Trailing "+ Add another account…" row. Keep the continuation scoped
-    // to the provider the user was managing: ChatGPT and Copilot each have
-    // one native OAuth method, while Anthropic offers its API-key/OAuth choices.
+    // to the provider the user was managing: Kimi has one native OAuth method,
+    // while Anthropic offers its API-key/OAuth choices.
     if (al->cursor >= add_row) {
         const std::string provider = al->provider;
         // UNIFORM add-account routing: the credential layer says HOW this
@@ -562,34 +558,11 @@ Cmd account_select(Model& m) {
             break;   // handled below (provider-specific launch)
         }
         // OAuth login, routed off REGISTRY CAPABILITIES rather than provider
-        // names. Order matters, and it is the SPECIFIC flag first:
-        //
-        //   device_login  — shares the generic device-code launcher
-        //                   (Copilot, Kimi).
-        //   oauth_native  — "backend authenticates by sign-in and rides its own
-        //                   long-lived transport". That is TRUE of Copilot and
-        //                   Kimi as well as ChatGPT (credentials.cpp reads it
-        //                   exactly that way), so it does NOT identify the
-        //                   Codex flow on its own.
-        //
-        // Checking oauth_native first made every device-flow provider launch
-        // the ChatGPT/Codex browser flow: picking "GitHub Copilot" or "Kimi"
-        // from the provider picker opened the OpenAI sign-in panel. The flag's
-        // own comment claimed "today only ChatGPT sets this", which stopped
-        // being true when Copilot and Kimi were added, and this branch trusted
-        // the comment rather than the rows.
+        // names: a device-login row shares the generic device-code launcher.
         const auto* prow = provider::preset_for(provider);
         if (prow && prow->device_login)
             return launch_device_login(m, provider,
                                        std::string{prow->label});
-        if (prow && prow->codex_login()) {
-            // State only — subscribe() runs the worker, keyed on attempt_id.
-            m.ui.login = login::ChatGptWaiting{
-                .attempt_id = cmd::next_codex_login_attempt_id(),
-                .device_auth = provider::chatgpt::codex_device_auth_preferred(),
-            };
-            return Cmd::none();
-        }
         // Otherwise: the method menu (OAuth subscription vs API key).
         m.ui.login = login::Picking{
             .provider = provider,
@@ -655,7 +628,7 @@ Cmd account_select(Model& m) {
     Cmd refresh_cmd = Cmd::none();
     // UNIFORM: install the live header for the now-active account through the
     // central resolver. Anthropic/custom-host resolve a real header; the
-    // oauth-native transports (ChatGPT/Copilot/Kimi) read their token from the
+    // oauth-native transport (Kimi) reads their token from the
     // just-swapped store on the next turn, so resolve() returns empty and that
     // empty CLEARS the cached header — exactly the "force a fresh read" the old
     // per-provider branch did. The host resolves it after this fold.
@@ -801,18 +774,6 @@ Cmd login_pick_method(Model& m, char32_t key) {
         return Cmd::none();
     }
     if (key == U'3' && !anthropic_only) {
-        // Native ChatGPT OAuth. Local terminals use the browser + loopback
-        // callback; SSH terminals automatically use OpenAI device auth and
-        // receive a one-time code through CodexDeviceCodeReady.
-        //
-        // State only — subscribe() runs the worker, keyed on attempt_id.
-        m.ui.login = login::ChatGptWaiting{
-            .attempt_id = cmd::next_codex_login_attempt_id(),
-            .device_auth = provider::chatgpt::codex_device_auth_preferred(),
-        };
-        return Cmd::none();
-    }
-    if (key == U'4' && !anthropic_only) {
         // Custom OpenAI-compatible host (llama.cpp, vLLM, LM Studio,
         // or any remote server). Reuses the same CustomHostInput flow
         // that the provider picker's "Custom host…" row opens — the
@@ -828,11 +789,7 @@ Cmd login_pick_method(Model& m, char32_t key) {
         }
         return Cmd::none();
     }
-    if (key == U'5' && !anthropic_only) {
-        // Native GitHub Copilot OAuth (device flow).
-        return launch_device_login(m, "copilot", "GitHub Copilot");
-    }
-    if (key == U'6' && !anthropic_only) {
+    if (key == U'4' && !anthropic_only) {
         // Native Kimi OAuth (device flow).
         return launch_device_login(m, "kimi", "Kimi");
     }
@@ -1020,7 +977,7 @@ Cmd login_submit(Model& m) {
         // the spec restored and the reason named. No more committing blind
         // to a dead endpoint and discovering it at the first prompt.
         {
-            const auto attempt_id = cmd::next_codex_login_attempt_id();
+            const auto attempt_id = cmd::next_login_attempt_id();
             auto origin = std::move(ch->origin);
             m.ui.login = login::HostProbing{
                 .spec = spec, .attempt_id = attempt_id,
@@ -1043,7 +1000,7 @@ Cmd login_submit(Model& m) {
             if (!provider.empty() && !provider::preset_for(provider)
                 && !api->key_required
                 && provider::parse_selection(provider).kind == provider::Kind::OpenAI) {
-                const auto attempt_id = cmd::next_codex_login_attempt_id();
+                const auto attempt_id = cmd::next_login_attempt_id();
                 m.ui.login = login::HostProbing{
                     .spec = provider, .attempt_id = attempt_id,
                     .origin = login::origin::HostInput{provider}};
@@ -1155,7 +1112,7 @@ Cmd login_submit(Model& m) {
         // Anthropic OAuth logins are content-indistinguishable anyway
         // (no email/subject on the wire) — so collapsing them onto one
         // "OAuth login" slot is honest, not lossy. Multi-account with
-        // real identity is served by API keys / ChatGPT.
+        // real identity is served by API keys.
         m.ui.login = login::OAuthExchanging{/*as_new_account=*/false};
         return cmd::oauth_exchange(auth::OAuthCode{std::move(code_raw)},
                                 std::move(verifier), std::move(state));
@@ -1226,43 +1183,6 @@ Cmd login_exchanged(Model& m, auth::TokenResult result) {
     }}, as_new);
 }
 
-Cmd login_codex_device_code_ready(Model& m, std::uint64_t attempt_id,
-                                   std::string verification_url,
-                                   std::string user_code) {
-    auto* waiting = std::get_if<login::ChatGptWaiting>(&m.ui.login);
-    if (!waiting || waiting->attempt_id != attempt_id)
-        return Cmd::none();
-    waiting->device_auth = true;
-    waiting->authorize_url = std::move(verification_url);
-    waiting->user_code = std::move(user_code);
-    return Cmd::none();
-}
-
-Cmd login_codex_done(Model& m, std::uint64_t attempt_id,
-    std::expected<provider::chatgpt::CodexCredentials, auth::OAuthError> result)
-{
-    auto* waiting = std::get_if<login::ChatGptWaiting>(&m.ui.login);
-    if (!waiting || waiting->attempt_id != attempt_id)
-        return Cmd::none();
-    // No cancel to trip: every arm below leaves ChatGptWaiting, which drops
-    // the stream's key and stops the worker.
-    if (!result) {
-        m.ui.login = login::Failed{result.error().render()};
-        return Cmd::none();
-    }
-    // Persistence happens only after the attempt identity check above. An
-    // abandoned or superseded worker can therefore neither switch provider
-    // nor overwrite the active credential store. The write itself is an
-    // effect the host runs (encrypted file IO under the creds lock can't run
-    // in a reducer); it is batched BEFORE the switch, and effects in a batch
-    // run in order, so the switch sees the saved credentials.
-    m.ui.login = login::Closed{};
-    m.s.status = "signed in to ChatGPT";
-    m.s.status_until = m.now + std::chrono::seconds{4};
-    return Cmd::batch(Cmd(SaveCodexCredentials{std::move(*result)}),
-                      commit_provider_switch(m, "chatgpt", "ChatGPT"));
-}
-
 Cmd login_device_code_ready(Model& m, std::string provider,
                              std::uint64_t attempt_id,
                              std::string verification_url,
@@ -1289,7 +1209,7 @@ Cmd login_device_done(Model& m, std::string provider, std::string provider_label
     if (!waiting || waiting->provider != provider
                  || waiting->attempt_id != attempt_id)
         return Cmd::none();
-    // No cancel to trip — see login_codex_done.
+    // No cancel to trip: leaving DeviceWaiting drops the stream's key.
     if (error) {
         m.ui.login = login::Failed{std::move(*error)};
         return Cmd::none();
@@ -1465,14 +1385,6 @@ Cmd login_update(Model& m, msg::LoginMsg lm) {
             oc.authorize_url = e.authorize_url;
             m.ui.login = std::move(oc);
             return cmd::open_browser_async(std::move(e.authorize_url));
-        },
-        [&](CodexDeviceCodeReady& e) -> Cmd {
-            return login_codex_device_code_ready(m, e.attempt_id,
-                std::move(e.verification_url), std::move(e.user_code));
-        },
-        [&](CodexLoginDone& e)      -> Cmd {
-            return login_codex_done(m, e.attempt_id,
-                                    std::move(e.result));
         },
         [&](DeviceCodeReady& e) -> Cmd {
             return login_device_code_ready(m, std::move(e.provider),

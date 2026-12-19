@@ -363,7 +363,7 @@ Cmd providers_update(Model& m, msg::ProvidersMsg pm) {
             const auto& preset = *chosen.preset();
             // Enter on an ACCOUNT-CAPABLE provider opens its account manager
             // DIRECTLY — UNIFORM across every provider that has accounts (OAuth:
-            // Anthropic/ChatGPT/Copilot/Kimi; hosted API key: Mistral/Groq/…;
+            // Anthropic/Kimi; hosted API key: Mistral/Groq/…;
             // custom hosts), whether or not it's the active provider. No
             // switch-first (that popped the model picker); OpenAccounts targets
             // this provider by id and builds its list from a parsed Selection.
@@ -406,28 +406,13 @@ Cmd providers_update(Model& m, msg::ProvidersMsg pm) {
             // than switching to a backend that would fail on the first turn.
             //
             // Routed off registry capabilities + the auth vault, not provider
-            // names. The SPECIFIC flag is tested first: `device_login` marks
-            // the providers that share the device-code launcher (Copilot,
-            // Kimi), while `oauth_native` only means "authenticates by sign-in
-            // and rides its own long-lived transport" — which is true of those
-            // two as well, so it cannot identify the Codex flow by itself.
-            // Testing it first sent Copilot and Kimi into the ChatGPT browser
-            // flow, i.e. picking either opened the OpenAI sign-in panel.
-            // vault::signed_in answers "has this provider a live token" for
+            // names. vault::signed_in answers "has this provider a live token" for
             // every OAuth row through one table.
             if (preset.token_in_transport
                 && !provider::signed_in(spec, m.d.persisted, m.d.auth)) {
                 // State only — subscribe() runs the worker, keyed on the
                 // attempt, so leaving the state cancels it.
-                const auto attempt_id = cmd::next_codex_login_attempt_id();
-                if (preset.codex_login()) {
-                    m.ui.login = ui::login::ChatGptWaiting{
-                        .attempt_id = attempt_id,
-                        .device_auth =
-                            provider::chatgpt::codex_device_auth_preferred(),
-                    };
-                    return Cmd::none();
-                }
+                const auto attempt_id = cmd::next_login_attempt_id();
                 m.ui.login = ui::login::DeviceWaiting{
                     .provider = std::string{spec},
                     .provider_label = std::string{preset.label},

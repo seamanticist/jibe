@@ -23,8 +23,6 @@
 #include "xibe/domain/retrieved_context.hpp"
 #include "xibe/io/http.hpp"
 #include "xibe/util/update.hpp"
-#include "xibe/provider/chatgpt/provider.hpp"
-#include "xibe/provider/chatgpt/codex_oauth.hpp"
 #include "xibe/provider/kimi/kimi_oauth.hpp"
 #include "xibe/prefill/compose.hpp"          // smart_mode_block
 #include "xibe/prefill/policy.hpp"
@@ -2816,8 +2814,7 @@ Cmd fetch_models(provider::Selection sel,
                 if (sel.kind == provider::Kind::OpenAI)
                     (void)provider::openai::endpoint_speaks_native(io, sel.openai_endpoint);
                 // ONE model-list router (provider/selection.cpp), dispatched
-                // on the same axes as the stream path. No
-                // is_chatgpt/OpenAI/Anthropic ladder here — a new provider
+                // on the same axes as the stream path; a new provider
                 // inherits its catalog from its row.
                 std::string err;
                 auto models = provider::list_models_for(io, cap, sel, auth, err);
@@ -3441,7 +3438,7 @@ Cmd load_thread_async(ThreadId id, std::optional<Thread> prefetched, LogStamp st
         }, std::move(id), std::move(prefetched), stamp);
 }
 
-std::uint64_t next_codex_login_attempt_id() noexcept {
+std::uint64_t next_login_attempt_id() noexcept {
     static std::atomic_uint64_t next{0};
     return next.fetch_add(1, std::memory_order_relaxed) + 1;
 }
@@ -3577,26 +3574,8 @@ Sub device_login_sub(std::string provider, std::string provider_label,
             // device-code sink, cancel-probe) but its own DeviceCode type;
             // map it to the generic dispatch. login() persists the token on
             // success, so we only forward success-or-error to the reducer.
-            //
-            // This is one of the few provider branches that legitimately
-            // survives the registry migration: the two arms call DIFFERENT
-            // functions returning DIFFERENT types, and each renders its code
-            // URL differently (GitHub shows a bare URL + code; Kimi wants the
-            // pre-filled ?user_code= link so an SSH user can paste one thing).
-            // A registry flag can say "this provider does device login" — it
-            // cannot erase a type difference. Erasing it would need a
-            // DeviceLoginFn seam on the row, which is worth doing at three
-            // providers, not two.
             std::optional<std::string> err;
-            if (provider == "copilot") {
-                auto r = provider::copilot::login(cap, 900,
-                    [&](const provider::copilot::DeviceCode& c) {
-                        // GitHub returns one URL (github.com/login/device); the
-                        // user types the code there.
-                        emit_code(c.verification_uri, c.verification_uri, c.user_code);
-                    }, cancelled);
-                if (!r) err = r.error().render();
-            } else if (provider == "kimi") {
+            if (provider == "kimi") {
                 auto r = provider::kimi::login(cap, 900,
                     [&](const provider::kimi::DeviceCode& c) {
                         // Show + open the PRE-FILLED url (…?user_code=XXXX) so
@@ -3620,46 +3599,6 @@ Sub device_login_sub(std::string provider, std::string provider_label,
         }
     },
         std::move(provider), std::move(provider_label), attempt_id);
-}
-
-Sub codex_login_sub(std::uint64_t attempt_id) {
-    // Same shape as device_login_sub: a keyed stream, so Esc stops it. Either
-    // OAuth mode blocks while the user signs in.
-    return cmd::io_stream(
-        "login/codex/" + std::to_string(attempt_id),
-        [](Io io, const maya::unlocked& cap, maya::Sink<Msg> out, std::stop_token stop,
-           std::uint64_t attempt_id) {
-        const std::stop_token cancelled = stop;
-        try {
-            auto r = provider::chatgpt::codex_login(
-                io, cap, 900, [attempt_id, out](
-                         const provider::chatgpt::CodexDeviceCode& code) {
-                    out.send(Msg{CodexDeviceCodeReady{
-                        .attempt_id = attempt_id,
-                        .verification_url = code.verification_url,
-                        .user_code = code.user_code,
-                    }});
-                }, cancelled);
-            out.send(Msg{CodexLoginDone{
-                .attempt_id = attempt_id,
-                .result = std::move(r),
-            }});
-        } catch (const std::exception& e) {
-            out.send(Msg{CodexLoginDone{
-                .attempt_id = attempt_id,
-                .result = std::unexpected(auth::OAuthError{
-                    auth::OAuthErrorKind::Network,
-                    std::string{"ChatGPT login threw: "} + e.what()}),
-            }});
-        } catch (...) {
-            out.send(Msg{CodexLoginDone{
-                .attempt_id = attempt_id,
-                .result = std::unexpected(auth::OAuthError{
-                    auth::OAuthErrorKind::Network,
-                    "ChatGPT login threw: unknown exception"}),
-            }});
-        }
-    }, attempt_id);
 }
 
 namespace {

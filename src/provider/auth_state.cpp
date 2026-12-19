@@ -8,8 +8,6 @@
 #include "xibe/auth/auth.hpp"
 #include "xibe/auth/vault.hpp"
 #include "xibe/auth/accounts.hpp"
-#include "xibe/provider/chatgpt/responses.hpp"
-#include "xibe/provider/copilot/copilot_oauth.hpp"
 #include "xibe/provider/kimi/kimi_oauth.hpp"
 
 namespace xibe::provider {

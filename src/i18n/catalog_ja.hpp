@@ -46,7 +46,7 @@ inline constexpr std::string_view kJapanese = R"JSON({
   "appearance.prose_width":  { "text": "本文の幅" },
   "appearance.compact":      { "text": "コンパクト表示" },
   "appearance.thread_preview": { "text": "スレッドのプレビュー" },
-  "appearance.foreign_sessions": { "text": "Codex と Claude のセッション" },
+  "appearance.foreign_sessions": { "text": "Claude Code のセッション" },
   "appearance.motion":       { "text": "アニメーション" },
   "appearance.content":      { "text": "内容" },
   "appearance.syntax":       { "text": "構文強調" },

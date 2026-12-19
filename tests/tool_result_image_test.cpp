@@ -12,7 +12,6 @@
 #include "xibe/provider/ollama/transport.hpp"
 #include "xibe/provider/openai/transport.hpp"
 #include "xibe/provider/provider.hpp"
-#include "xibe/provider/responses/responses.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -75,7 +74,6 @@ bool json_has_image(const nlohmann::json& j) {
 TEST_CASE("tool_result image on every wire dialect") {
     namespace ap  = xibe::provider::anthropic;
     namespace oll = xibe::provider::ollama;
-    namespace rsp = xibe::provider::responses;
 
     const ImageContent img = png();
 
@@ -93,26 +91,6 @@ TEST_CASE("tool_result image on every wire dialect") {
         check(!tr.is_null(), "anthropic: tool_result emitted");
         check(tr["content"].is_array(), "anthropic: image tool_result is an array");
         check(json_has_image(tr["content"]), "anthropic: image block present");
-    }
-
-    // ── OpenAI Responses (ChatGPT/Codex + hosted OpenAI) ────────────────
-    {
-        xibe::provider::Request req;
-        req.messages = tool_image_messages(img, "[image pic.png]");
-        auto input = rsp::build_input(req);
-        // The function_call_output for our call must carry the image.
-        bool found = false;
-        for (const auto& item : input) {
-            if (item.value("type", "") == "function_call_output"
-                && item.value("call_id", "") == "toolu_img") {
-                found = true;
-                check(item["output"].is_array(),
-                      "responses: image tool output is a content array");
-                check(json_has_image(item["output"]),
-                      "responses: input_image part present");
-            }
-        }
-        check(found, "responses: function_call_output for the call emitted");
     }
 
     // ── ollama / OpenAI-chat (native role:\"tool\") ─────────────────────

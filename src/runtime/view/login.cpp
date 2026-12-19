@@ -80,17 +80,13 @@ Blocks picking_blocks(std::string_view provider, bool failed, std::string_view f
     b.push_back(LP::option("2) ", "OAuth via claude.ai", "use your Claude Pro / Max subscription"));
     b.push_back(LP::gap());
     if (!anthropic_only) {
-        b.push_back(LP::option("3) ", "Sign in with ChatGPT", "use your ChatGPT Plus / Pro (GPT-5 Codex)"));
-        b.push_back(LP::gap());
-        b.push_back(LP::option("4) ", "Custom OpenAI-compatible host", {},
+        b.push_back(LP::option("3) ", "Custom OpenAI-compatible host", {},
                                "  \xe2\x80\x94 llama.cpp, vLLM, LM Studio, Ollama"));
         b.push_back(LP::gap());
-        b.push_back(LP::option("5) ", "Sign in with GitHub Copilot", "use your GitHub Copilot subscription"));
-        b.push_back(LP::gap());
-        b.push_back(LP::option("6) ", "Sign in with Kimi", "use your Kimi plan (K2 models)"));
+        b.push_back(LP::option("4) ", "Sign in with Kimi", "use your Kimi plan (K2 models)"));
         b.push_back(LP::gap());
     }
-    b.push_back(LP::hints({{anthropic_only ? "1/2" : "1\xe2\x80\x93" "6", "choose"}, {"Esc", "close"}}));
+    b.push_back(LP::hints({{anthropic_only ? "1/2" : "1\xe2\x80\x93" "4", "choose"}, {"Esc", "close"}}));
     return b;
 }
 
@@ -143,46 +139,6 @@ Blocks oauth_exchanging() {
     return {LP::title("Exchanging authorization code\xE2\x80\xA6"), LP::gap(),
             LP::prose("Talking to platform.claude.com — this should take a second."),
             LP::gap(), LP::hints({{"Esc", "cancel"}})};
-}
-
-Blocks chatgpt_waiting(const login::ChatGptWaiting& s) {
-    Blocks b;
-    if (s.device_auth) {
-        b.push_back(LP::title(s.user_code.empty() ? "Requesting ChatGPT device code\xE2\x80\xA6"
-                                                  : "Sign in to ChatGPT"));
-        b.push_back(LP::gap());
-        if (s.user_code.empty()) {
-            b.push_back(LP::prose("This SSH session uses device authorization. Waiting for "
-                                  "OpenAI to issue a one-time code\xE2\x80\xA6"));
-        } else {
-            b.push_back(LP::prose("Open this link in a browser on any device:"));
-            b.push_back(LP::gap());
-            b.push_back(LP::url(s.authorize_url));
-            b.push_back(LP::gap());
-            b.push_back(LP::prose("Then enter this one-time code:"));
-            b.push_back(LP::title(s.user_code));
-            b.push_back(LP::gap());
-            b.push_back(LP::prose("The code expires in 15 minutes. Continue only because you "
-                                  "started this login in xibe."));
-        }
-    } else {
-        b.push_back(LP::title("Waiting for ChatGPT\xE2\x80\xA6"));
-        b.push_back(LP::gap());
-        b.push_back(LP::prose(
-            "A browser tab has opened at chatgpt.com \xE2\x80\x94 authorize xibe "
-            "there. The sign-in completes automatically over a local callback "
-            "(http://localhost:1455); you don't need to paste anything."));
-        b.push_back(LP::gap());
-        if (!s.authorize_url.empty()) {
-            b.push_back(LP::prose("Browser didn't open? Visit this URL manually:"));
-            b.push_back(LP::gap());
-            b.push_back(LP::url(s.authorize_url));
-            b.push_back(LP::gap());
-        }
-    }
-    b.push_back(LP::gap());
-    b.push_back(LP::hints({{"Esc", "cancel"}}));
-    return b;
 }
 
 Blocks device_waiting(const login::DeviceWaiting& s) {
@@ -376,8 +332,6 @@ maya::Element login_modal(const Model& m) {
             return oauth_code(s);
         } else if constexpr (std::same_as<T, login::OAuthExchanging>) {
             return prose(oauth_exchanging());
-        } else if constexpr (std::same_as<T, login::ChatGptWaiting>) {
-            return prose(chatgpt_waiting(s));
         } else if constexpr (std::same_as<T, login::DeviceWaiting>) {
             return prose(device_waiting(s));
         } else if constexpr (std::same_as<T, login::ApiKeyInput>) {

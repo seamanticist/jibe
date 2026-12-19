@@ -1,7 +1,7 @@
 // xibe::provider::credentials — implementation. See credentials.hpp for the
 // design. Storage backends per provider:
 //   • Anthropic          → auth::credentials.json (OAuth or x-api-key).
-//   • ChatGPT/Copilot/Kimi (oauth_native) → their own credential files, read at
+//   • Kimi (oauth_native) → their own credential files, read at
 //     REQUEST time by their transports; resolve() returns an empty AuthHeader
 //     (the transport supplies the token). We still expose account mgmt via the
 //     accounts registry, which snapshots those files.
@@ -16,8 +16,6 @@
 
 #include "xibe/provider/registry.hpp"
 #include "xibe/provider/selection.hpp"
-#include "xibe/provider/chatgpt/codex_oauth.hpp"
-#include "xibe/provider/copilot/copilot_oauth.hpp"
 #include "xibe/provider/kimi/kimi_oauth.hpp"
 #include "xibe/io/persistence.hpp"
 
@@ -60,7 +58,7 @@ auth::AuthHeader resolve(Io io, std::string_view provider_id) {
             return auth::make_auth_header(*c);
         return auth::AuthHeader{};   // not signed in
     }
-    // oauth_native (ChatGPT/Copilot/Kimi): the transport reads the live token /
+    // oauth_native (Kimi): the transport reads the live token /
     // needs no header from here. Checked BEFORE is_local because those rows
     // carry is_local=true (no network key) yet are OAuth, not local servers.
     if (is_oauth_native(provider_id))
@@ -98,8 +96,8 @@ bool needs_login(Io io, std::string_view provider_id) {
 }
 
 AddMethod add_method(std::string_view provider_id) {
-    // oauth_native FIRST: ChatGPT/Copilot/Kimi carry is_local=true (they need
-    // no network API key) but are OAuth providers, not keyless local servers.
+    // oauth_native FIRST: an OAuth provider needs no API key but is not a
+    // keyless local server.
     if (is_anthropic(provider_id) || is_oauth_native(provider_id))
         return AddMethod::OAuthDevice;
     if (is_local(provider_id)) return AddMethod::None;
@@ -133,8 +131,6 @@ bool remove(Io io, const maya::unlocked& cap, std::string_view provider_id,
 void clear_active(Io io, const maya::unlocked& cap, std::string_view provider_id) {
     const std::string id{provider_id};
     if (is_anthropic(id))          { auth::clear_credentials(io); return; }
-    if (id == "chatgpt")           { chatgpt::clear_codex_credentials(cap); return; }
-    if (id == "copilot")           { copilot::clear_credentials(io, cap); return; }
     if (id == "kimi")              { kimi::clear_credentials(io, cap); return; }
     // Hosted key / custom host: the credential IS provider_keys[id].
     auto s = persistence::load_settings(io);

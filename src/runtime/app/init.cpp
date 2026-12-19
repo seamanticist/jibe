@@ -12,8 +12,6 @@
 #include "xibe/domain/bundled_catalog.hpp"
 #include "xibe/provider/selection.hpp"
 #include "xibe/provider/auth_state.hpp"
-#include "xibe/provider/chatgpt/responses.hpp"
-#include "xibe/provider/copilot/copilot_oauth.hpp"
 #include "xibe/provider/kimi/kimi_oauth.hpp"
 #include "xibe/provider/openai/transport.hpp"
 #include "xibe/workspace/files.hpp"
@@ -398,20 +396,10 @@ std::pair<Model, Cmd> init(const LaunchFlags& flags) {
             m.ui.login = ui::login::Picking{};
     }
 
-    // Codex (ChatGPT) is a first-class provider too: if it's the active
-    // backend and no ChatGPT credential is saved, land the user directly on
-    // the sign-in modal — exactly like Anthropic — rather than failing on the
-    // first send. The modal's option 3 runs the native loopback OAuth.
+    // An OAuth provider launched with no credential yet lands on the sign-in
+    // modal — exactly like Anthropic — rather than failing on the first send.
     {
         const auto& sel = m.d.selection;
-        const bool codex_active = sel.is_chatgpt();
-        if (codex_active && !provider::chatgpt::responses_available())
-            m.ui.login = ui::login::Picking{};
-        // Same courtesy for GitHub Copilot: launched with --provider copilot
-        // but no GitHub credential yet → open the sign-in modal instead of
-        // failing on the first send.
-        if (sel.is_copilot() && !provider::copilot::signed_in())
-            m.ui.login = ui::login::Picking{.provider = "copilot"};
         if (sel.is_kimi() && !provider::kimi::signed_in())
             m.ui.login = ui::login::Picking{.provider = "kimi"};
     }
@@ -572,33 +560,6 @@ std::pair<Model, Cmd> init(const LaunchFlags& flags) {
         cmds.push_back(Cmd::task_isolated(
             [](maya::Sink<Msg>, std::stop_token) { auth::prewarm_anthropic(); }));
 
-    // Copilot's first turn is the "weirdly hangs for a second" case: the
-    // turn's stream worker blocks on fresh_token() (ghu_ -> proxy-token
-    // exchange, a cold TLS round-trip to api.github.com) and then
-    // auto_session() (another cold round-trip to /models/session) before the
-    // first token streams. (Never the reducer: every caller is a worker, and
-    // both single-flight under a lock whose network calls are capped at 30 s.)
-    // Both cache their result, so priming them here — off the
-    // reducer thread, while the user is still typing — means the first real
-    // submit finds a warm proxy token + Auto session instead of paying two
-    // serial handshakes on the turn's critical path. Guarded to the copilot
-    // provider; fresh_token()/auto_session() single-flight internally.
-    if (m.d.selection.is_copilot())
-        cmds.push_back(Cmd::task_isolated(
-            [](const maya::unlocked& cap, maya::Sink<Msg>, std::stop_token) {
-                const auto t0 = std::chrono::steady_clock::now();
-                auto ms = [&]{ return std::chrono::duration<double,std::milli>(
-                    std::chrono::steady_clock::now() - t0).count(); };
-                AGT_LOG(Perf, Debug, "prewarm.copilot", "fire=1");
-                if (!provider::copilot::signed_in()) {
-                    AGT_LOG(Perf, Debug, "prewarm.copilot", "skip=not_signed_in");
-                    return;
-                }
-                (void)provider::copilot::fresh_token(cap);
-                AGT_LOG(Perf, Debug, "prewarm.copilot", "stage=token_done ms={:.1f}", ms());
-                (void)provider::copilot::auto_session(cap);
-                AGT_LOG(Perf, Debug, "prewarm.copilot", "stage=session_done ms={:.1f}", ms());
-            }));
 
     // Reclaim blobs no thread references any more (deleted threads,
     // replaced outputs). Once a day at most, 24 h grace so a save in

@@ -26,12 +26,11 @@
 #include "xibe/io/persistence.hpp"   // title_from_first_message (pure)
 #include "xibe/domain/retrieved_context.hpp"   // seen_keys: the proactive dedup
 #include "xibe/prefill/policy.hpp"   // effective_prefill: the sections this turn's prompt shows
-#include "xibe/provider/chatgpt/provider.hpp"
-#include "xibe/provider/copilot/provider.hpp"
 #include "xibe/provider/registry.hpp"
 #include "xibe/provider/selection.hpp"
 #include "xibe/provider/auth_state.hpp"   // auth_source, AuthSource
 #include "xibe/store/store.hpp"
+#include "xibe/util/logx.hpp"
 #include "xibe/tool/mcp_tools_backends.hpp"
 #include "xibe/tool/skills.hpp"
 #include "xibe/tool/subagent.hpp"
@@ -803,57 +802,19 @@ bool entitlement_record_blocked(store::Settings& s,
 std::string model_for_provider(const store::Settings& s,
                                std::string_view raw_spec) {
     // Recalls are saved under the canonical id (catalog_id), so look them
-    // up the same way: "codex" saves as "openai", "codex-cli" as "chatgpt".
+    // up the same way.
     const std::string canon =
         raw_spec.empty() ? std::string{}
                          : provider::parse_selection(raw_spec).catalog_id();
     const std::string_view spec = canon.empty() ? raw_spec : std::string_view{canon};
-    const bool is_chatgpt =
-        spec == "codex" || spec == "chatgpt" || spec == "codex-cli";
-    const bool is_copilot = spec == "copilot";
-
     // 1) Recall the model the user last used on this provider. Older builds
     //    keyed it by the raw spec; try that too.
     auto it = s.provider_models.find(std::string{spec});
     if (it == s.provider_models.end() || it->second.empty())
         it = s.provider_models.find(std::string{raw_spec});
-    if (it != s.provider_models.end() && !it->second.empty()) {
-        // ChatGPT's line-up is server-driven and changes over time: a slug the
-        // account no longer offers (e.g. the retired `gpt-5.1-codex`) is
-        // rejected on the very first turn. Only honour a recalled ChatGPT slug
-        // if the LIVE catalog still lists it; otherwise fall through to the
-        // account's current default so we never restore a dead model.
-        if (!is_chatgpt && !is_copilot) return it->second;
-        // Copilot: trust the recalled slug WITHOUT a network round-trip — this
-        // runs on the UI thread during a provider switch, and hitting the live
-        // catalog here is what made selecting Copilot lag. The async
-        // fetch_models refetch corrects a stale slug a moment later.
-        if (is_copilot) return it->second;
-        // ChatGPT: validate the recall against the CACHED catalog only — the
-        // same UI-thread rule as Copilot. list_models() would block on a
-        // catalog HTTP fetch when the cache is cold (offline switch = full
-        // timeout freeze). Cold cache ⇒ trust the recall; the async refetch
-        // corrects a stale slug the moment ModelsLoaded lands.
-        {
-            auto cached = provider::chatgpt::list_models_cached();
-            if (cached.empty()) return it->second;
-            for (const auto& mi : cached)
-                if (mi.id.value == it->second) return it->second;
-        }
-        // recalled slug is stale — drop through to default_model() below.
-    }
+    if (it != s.provider_models.end() && !it->second.empty()) return it->second;
 
     // 2) No recall — fall back to a sane built-in default per provider.
-    //
-    // DERIVED defaults first: ChatGPT's line-up is server-driven and changes
-    // over time (gpt-5.4, not the stale gpt-5.1-codex we once hardcoded), so
-    // it resolves from the CACHED catalog — never the network, this runs on
-    // the UI thread during a switch. A cold cache returns empty and the
-    // ModelsLoaded refetch auto-selects the account's real default.
-    if (is_chatgpt) {
-        auto cached = provider::chatgpt::list_models_cached();
-        return cached.empty() ? std::string{} : cached.front().id.value;
-    }
     // STATIC defaults come off the registry row. Empty (local backends,
     // aggregators) means "let the refetch auto-select the first available".
     if (const auto* row = provider::preset_for(spec.empty() ? "anthropic" : spec))
@@ -981,11 +942,11 @@ commit_provider_switch(Model& m, std::string_view spec,
         m.d.model_id    = ModelId{next};
         m.s.context_max = resolved_context_max(m, detail::active_provider_id(m));
     } else {
-        // No model resolvable for the new backend yet (ChatGPT catalog not
+        // No model resolvable for the new backend yet (catalog not
         // reached, Ollama, …). CLEAR the model id — carrying the OUTGOING
         // provider's model here would make persist_settings (step 5) file a
         // cross-provider stale model under the new provider's id (the bug that
-        // wrote `codex → claude-opus-*`). An empty id is skipped by
+        // filed `kimi → claude-opus-*`). An empty id is skipped by
         // persist_settings and ModelsLoaded auto-selects the first available.
         m.d.model_id = ModelId{""};
     }
@@ -1039,7 +1000,7 @@ commit_provider_switch(Model& m, std::string_view spec,
     // Open the model picker immediately so the user sees "Loading models…"
     // the instant they switch, instead of an empty thread until they think
     // to hit /model. Done HERE, in the one shared switch helper, so EVERY
-    // entry point (provider picker, custom host, api-key/chatgpt/copilot
+    // entry point (provider picker, custom host, api-key/kimi
     // login) gets it uniformly — not just the two login-modal paths the
     // feature originally patched. External ACP agents that offer a model
     // choice (a "model" config option, e.g. Devin's SWE-2) get the picker

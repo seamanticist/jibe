@@ -43,7 +43,7 @@ TEST_CASE("subs_key: the login worker is part of the key") {
     Model m;
     const auto idle = app::subs_key(m);
     m.ui.login = ui::login::DeviceWaiting{
-        .provider = "copilot", .provider_label = "GitHub Copilot",
+        .provider = "kimi", .provider_label = "Kimi",
         .attempt_id = 1,
     };
     CHECK_MESSAGE(!(idle == app::subs_key(m)),

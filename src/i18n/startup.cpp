@@ -51,7 +51,7 @@ constexpr std::string_view kEnglish = R"JSON({
   "appearance.prose_width":  { "text": "Prose width",         "width_hint": 11 },
   "appearance.compact":      { "text": "Compact turns",       "width_hint": 13 },
   "appearance.thread_preview": { "text": "Thread preview", "width_hint": 14 },
-  "appearance.foreign_sessions": { "text": "Codex & Claude sessions", "width_hint": 23 },
+  "appearance.foreign_sessions": { "text": "Claude Code sessions", "width_hint": 23 },
   "appearance.motion":       { "text": "Motion",              "width_hint": 6 },
   "appearance.content":      { "text": "Content",             "width_hint": 7 },
   "appearance.syntax":       { "text": "Syntax highlighting", "width_hint": 19 },

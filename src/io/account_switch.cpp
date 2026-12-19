@@ -24,8 +24,6 @@
 #include "xibe/io/persistence.hpp"       // load/save_settings (custom hosts)
 #include "xibe/io/shared_file.hpp"
 #include "xibe/provider/registry.hpp"      // preset_for (custom-host detect)
-#include "xibe/provider/chatgpt/codex_oauth.hpp"
-#include "xibe/provider/copilot/copilot_oauth.hpp"
 #include "xibe/provider/kimi/kimi_oauth.hpp"
 #include "xibe/util/dbglog.hpp"
 
@@ -36,8 +34,6 @@ namespace {
 using json = nlohmann::json;
 namespace fs = std::filesystem;
 namespace crypt = xibe::auth::crypt;
-namespace chatgpt = xibe::provider::chatgpt;
-namespace copilot = xibe::provider::copilot;
 namespace kimi = xibe::provider::kimi;
 
 // Read a file whole; nullopt when missing/empty.
@@ -71,8 +67,7 @@ std::optional<std::string> body_of(const std::string& blob) {
 // entry — so the four file-backed providers (and empty→anthropic) are NOT
 // custom hosts; everything else non-empty is treated as a spec.
 bool is_custom_host_provider(const std::string& p) {
-    return !p.empty() && p != "anthropic" && p != "chatgpt"
-        && p != "copilot" && p != "kimi";
+    return !p.empty() && p != "anthropic" && p != "kimi";
 }
 
 // ── One backend per provider ────────────────────────────────────────────────
@@ -123,30 +118,6 @@ Backend backend_for(const std::string& provider) {
         b.after_activate = [](Io io, const maya::below<maya::leaf>&) {
             if (auto c = xibe::auth::load_credentials(io))
                 xibe::auth::save_credentials(io, *c);   // re-seal to keystore
-        };
-    } else if (provider == "chatgpt") {
-        b.file = chatgpt::codex_credentials_path();
-        b.label_body = [](const json& j) -> std::string {
-            std::string acct = j.value("account_id", "");
-            return acct.empty() ? "ChatGPT" : "ChatGPT " + acct.substr(0, 8);
-        };
-        b.after_activate = [](Io, const maya::below<maya::leaf>& cap) {
-            if (auto c = chatgpt::load_codex_credentials())
-                chatgpt::save_codex_credentials(cap, *c);
-        };
-    } else if (provider == "copilot") {
-        b.file = copilot::credentials_path();
-        b.label_body = [](const json& j) -> std::string {
-            std::string sku;
-            if (j.contains("proxy") && j["proxy"].is_object())
-                sku = j["proxy"].value("sku", "");
-            std::string gh = j.value("github_token", "");
-            std::string tag = gh.size() >= 8 ? gh.substr(gh.size() - 4) : "";
-            std::string base = sku.empty() ? "Copilot" : "Copilot (" + sku + ")";
-            return tag.empty() ? base : base + " \xe2\x80\xa6" + tag;
-        };
-        b.after_activate = [](Io, const maya::below<maya::leaf>&) {
-            copilot::invalidate_cached_token();
         };
     } else if (provider == "kimi") {
         b.file = kimi::credentials_path();

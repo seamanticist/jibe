@@ -989,9 +989,9 @@ TEST_CASE("capkey: one provider namespace (identity-anchored dev mapping)") {
     // so it does NOT match via env… but "togetherai" ↔ TOGETHER_API_KEY does.
     CHECK(resolve_dev_provider("togetherai", "TOGETHER_API_KEY", "")
           == "together");
-    // Anchor 3: api host (github-copilot pins api.githubcopilot.com).
-    CHECK(resolve_dev_provider("github-copilot", "GITHUB_TOKEN",
-                               "https://api.githubcopilot.com") == "copilot");
+    // Anchor 3: api host (kimi-for-coding pins api.kimi.com).
+    CHECK(resolve_dev_provider("kimi-for-coding", "KIMI_API_KEY",
+                               "https://api.kimi.com/coding/v1") == "kimi");
     // Unknown aggregators land in the inert foreign namespace.
     CHECK(dev_scope("requesty", "REQUESTY_API_KEY", "https://api.requesty.ai")
           == "dev:requesty");
@@ -1091,55 +1091,6 @@ TEST_CASE("caps scope: provider::select publishes the SAME id lookups use") {
     }
 }
 
-TEST_CASE("wire dialect reasoning-text transmissibility") {
-    using provider::wire_streams_reasoning_text;
-    // Copilot is MIXED, so the answer is per MODEL — measured against a live
-    // Auto session against api.individual.githubcopilot.com:
-    //   gpt-5-mini / mai-code-*  stream over the Responses API, which DOES
-    //                            return reasoning summary text
-    //   claude-* / gpt-4.x       are chat-only, which returns none
-    // xibe routes the first group over /responses precisely so the
-    // thinking is visible, so the picker may honestly say "✦ shown" there
-    // while saying "n/a on this API" one row below.
-    CHECK(wire_streams_reasoning_text("copilot", "gpt-5-mini"));
-    CHECK(wire_streams_reasoning_text("copilot", "mai-code-1.1-flash"));
-    CHECK(!wire_streams_reasoning_text("copilot", "claude-haiku-4.5"));
-    CHECK(!wire_streams_reasoning_text("copilot", "gpt-4.1"));
-    // No model named ⇒ the coarse provider-level question ("could ANY model
-    // here show reasoning?"), which for Copilot is now yes.
-    CHECK(wire_streams_reasoning_text("copilot"));
-    // xibe's `openai` row DEFAULTS to api.openai.com/v1/chat/completions,
-    // but the row now also advertises /v1/responses, so — exactly like
-    // Copilot above — the answer became per MODEL rather than per row.
-    //
-    // This assertion used to be a flat `!...("openai")`. That was right when
-    // the row could ONLY dial chat (and before that it was wrong for the
-    // opposite reason: the row was mislabelled Wire::OpenAIResponses and the
-    // dialect-only predicate answered "yes" by accident). Now the honest
-    // answer is split:
-    //   gpt-4o     → chat, no reasoning on the wire
-    //   gpt-5+     → routed to /responses precisely so thinking is visible
-    CHECK(!wire_streams_reasoning_text("openai", "gpt-4o"));
-    CHECK(wire_streams_reasoning_text("openai", "gpt-5"));
-    // GPT-5.4+ is not merely preferred on Responses — chat REJECTS tool calls
-    // at any real reasoning effort, so an agent turn must go there.
-    CHECK(wire_streams_reasoning_text("openai", "gpt-5.4"));
-    // No model named ⇒ the coarse provider-level question, which for openai
-    // is now yes for the same reason it is yes for Copilot: SOME model here
-    // can show reasoning. (The picker asks this before a model is chosen.)
-    CHECK(wire_streams_reasoning_text("openai"));
-    CHECK(wire_streams_reasoning_text("chatgpt"));
-    // Anthropic streams thinking blocks natively.
-    CHECK(wire_streams_reasoning_text("anthropic"));
-    // OpenAI-COMPAT servers on the SAME dialect DO populate
-    // reasoning_content (DeepSeek-R1, Mistral, OpenRouter, vLLM) — the
-    // rule is per-host, not per-dialect.
-    CHECK(wire_streams_reasoning_text("mistral"));
-    CHECK(wire_streams_reasoning_text("openrouter"));
-    // Unknown / custom host: assume yes rather than hiding a real feature.
-    CHECK(wire_streams_reasoning_text("localhost:8080"));
-}
-
 // ── the runaway step cap applies to models we cannot vouch for ───────────
 //
 // The cap (25 tool turns with no text answer) is the last backstop against
@@ -1196,9 +1147,9 @@ TEST_CASE("provider rows know which backends are local") {
     REQUIRE(anthropic != nullptr);
     CHECK(!anthropic->is_local);
 
-    const auto* openai = provider::preset_for("openai");
-    REQUIRE(openai != nullptr);
-    CHECK(!openai->is_local);
+    const auto* groq = provider::preset_for("groq");
+    REQUIRE(groq != nullptr);
+    CHECK(!groq->is_local);
 }
 
 // ── Dotted version ids (GitHub Copilot's /models spelling) ──────────────

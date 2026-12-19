@@ -328,9 +328,6 @@ const std::vector<Axis>& visual_axes() {
         {"login modal opens", [](Model& m) {
             m.ui.login = xibe::ui::login::Picking{};
         }},
-        {"login chatgpt waiting", [](Model& m) {
-            m.ui.login = xibe::ui::login::ChatGptWaiting{};
-        }},
         {"settings_list opens (Plugins)", [](Model& m) {
             xibe::settings::ListOpen o;
             o.concern = xibe::settings::Category::Plugins;

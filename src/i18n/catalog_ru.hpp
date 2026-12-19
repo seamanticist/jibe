@@ -52,7 +52,7 @@ inline constexpr std::string_view kRussian = R"JSON({
   "appearance.prose_width":  { "text": "Ширина текста" },
   "appearance.compact":      { "text": "Компактно" },
   "appearance.thread_preview": { "text": "Предпросмотр диалога" },
-  "appearance.foreign_sessions": { "text": "Сессии Codex и Claude" },
+  "appearance.foreign_sessions": { "text": "Сессии Claude Code" },
   "appearance.motion":       { "text": "Анимация" },
   "appearance.content":      { "text": "Содержимое" },
   "appearance.syntax":       { "text": "Подсветка синтаксиса" },

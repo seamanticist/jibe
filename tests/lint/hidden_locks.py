@@ -28,7 +28,6 @@ RULES = {
         {
             "src/util/logx.cpp",           # only while a dup2 swap is in flight
             "src/workspace/symbols.cpp",   # a scheduler seam, not a wait
-            "src/provider/chatgpt/codex_oauth.cpp",  # a cancel's shutdown() call
             "include/xibe/util/child_process.hpp",  # a stop/reap syscall
         },
     ),
