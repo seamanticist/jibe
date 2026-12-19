@@ -17,7 +17,6 @@
 
 #include <maya/terminal/ansi.hpp>
 #include <maya/terminal/scrollback.hpp>
-#include <maya/terminal/tmux.hpp>
 
 #include "xibe/util/home_dir.hpp"
 #include "xibe/util/user_root.hpp"
@@ -81,8 +80,7 @@ bool detect_remote() noexcept {
 // How much history a replay prints is the Scrollback setting
 // (scrollback_replay_limits). These are the launch facts around it:
 // XIBE_REPLAY_ROWS (0 = replay off, N = exactly N rows) beats the
-// setting, and tmux's history-limit caps it, since tmux drops anything
-// past that anyway. Other terminals don't report theirs.
+// setting.
 void read_replay_caps(Model::Env& e) noexcept {
     e.replay_rows_override = -1;
     e.replay_max_bytes = std::numeric_limits<std::size_t>::max();
@@ -92,8 +90,7 @@ void read_replay_caps(Model::Env& e) noexcept {
         if (end && *end == '\0' && n >= 0)
             e.replay_rows_override = static_cast<int>(std::min<long>(n, std::numeric_limits<int>::max()));
     }
-    e.terminal_history_rows = maya::tmux::history_limit();
-    // Env + the tmux probe above only: no files, no spawns.
+    // Env only: no files, no spawns.
     const auto fast = maya::terminal::scrollback_fast();
     e.auto_scrollback_rows = fast.unlimited ? std::numeric_limits<int>::max() : fast.rows;
 }

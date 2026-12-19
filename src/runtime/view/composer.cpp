@@ -14,7 +14,6 @@
 #include "xibe/runtime/view/status_bar/model_badge.hpp"
 #include "xibe/provider/selection.hpp"
 #include <maya/core/anim_clock.hpp>
-#include <maya/terminal/tmux.hpp>
 #include <maya/core/motion.hpp>   // anim::keep_animating_after (typing-window lapse wake)
 #include <maya/widget/xibe/line.hpp>
 #include "xibe/runtime/view/look.hpp"
@@ -234,16 +233,7 @@ bool composer_uses_hardware_caret(const Model& m) noexcept {
         && !agent_active
         && (ui::panel::top(m) == ui::panel::Kind::None
             || ui::panel::top(m) == ui::panel::Kind::Question)   // the answer box
-        && m.ui.terminal_focused
-        // Inside tmux, only claim the hardware caret when tmux will
-        // actually FORWARD the cursor-style escape (its `cstyle`
-        // feature). Without it our DECSCUSR is swallowed and the caret
-        // silently reverts to whatever shape the outer terminal had —
-        // the painted fallback is honest about that instead. Outside
-        // tmux has_feature() is false for everything, so the check is
-        // scoped to the tmux case only.
-        && (!maya::tmux::active()
-            || maya::tmux::has_feature(maya::tmux::Feature::CursorStyle));
+        && m.ui.terminal_focused;
 }
 
 maya::Composer::Config composer_config(const Model& m) {

@@ -274,21 +274,6 @@ private:
 [[nodiscard]] std::string hyperlink_end();
 [[nodiscard]] std::string set_clipboard(std::string_view base64_data);
 
-// Wrap a control sequence in tmux's DCS passthrough envelope
-// (ESC P tmux ; <payload, inner ESCs doubled> ESC \) so tmux forwards it to
-// the OUTER terminal instead of swallowing it.  Returns `seq` unchanged when
-// not inside tmux, so callers can wrap unconditionally.  Needs tmux
-// `allow-passthrough on` (default since tmux 3.4).
-[[nodiscard]] std::string wrap_for_tmux(std::string_view seq);
-
-// Is a tmux/screen anywhere between us and the real terminal? Covers BOTH
-// tmux on this host ($TMUX set) AND tmux on the LOCAL side of an ssh
-// session, where $TMUX doesn't survive sshd but tmux's rewritten TERM
-// (tmux-*/screen-*) does. Any OSC emitted in either topology traverses
-// tmux and needs the DCS passthrough envelope + speculative dual-dialect
-// clipboard send.
-[[nodiscard]] bool tmux_in_path();
-
 // ============================================================================
 // Terminal capability hints
 // ============================================================================

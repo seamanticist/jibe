@@ -965,9 +965,6 @@ std::pair<int, std::size_t> scrollback_replay_limits(const Model& m) {
         rows = ui_prefs::scrollback_rows(level);
         if (rows == 0) rows = kAll;   // Full
     }
-    // Rows past what tmux keeps are dropped by it anyway.
-    if (m.env.terminal_history_rows > 0 && rows > m.env.terminal_history_rows)
-        rows = m.env.terminal_history_rows;
     return {rows, m.env.replay_max_bytes};
 }
 

@@ -227,7 +227,6 @@ set(MAYA_LIB_SOURCES
     src/element/builder.cpp
     src/element/text.cpp
     src/terminal/ansi.cpp
-    src/terminal/tmux.cpp
     src/terminal/scrollback.cpp
     src/terminal/input.cpp
     src/terminal/writer.cpp
@@ -956,7 +955,7 @@ set_tests_properties(
         endif()
 
         set(_maya_posix_tests test_inline_frame test_composer_caret_shrink
-            test_tmux_capabilities test_fresh_oversized_scrollback
+            test_fresh_oversized_scrollback
             test_scrollback_replay test_placed test_tty_modes
             test_suspend_scrollback)
         if(NOT MAYA_TARGET_APPLE)

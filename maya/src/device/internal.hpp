@@ -23,7 +23,6 @@
 #include "maya/platform/select.hpp"
 #include "maya/platform/thread.hpp"
 #include "maya/terminal/ansi.hpp"
-#include "maya/terminal/tmux.hpp"
 #include "maya/render/grid_emit.hpp"
 
 namespace maya::detail {

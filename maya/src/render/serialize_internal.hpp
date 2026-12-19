@@ -7,7 +7,6 @@
 #include "maya/render/diff.hpp"  // for detail::encode_utf8
 // simd::bulk_eq / find_first_diff come from canvas.hpp → core/simd.hpp
 #include "maya/terminal/ansi.hpp"
-#include "maya/terminal/tmux.hpp"
 
 #include <algorithm>
 #include <cstdint>

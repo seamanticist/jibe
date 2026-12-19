@@ -141,8 +141,7 @@ TEST_CASE("appearance: a change is persisted, not just held") {
 }
 
 // The Scrollback row picks how many rows a replay prints. Auto (default)
-// is the terminal's own length; XIBE_REPLAY_ROWS beats every level;
-// tmux's history-limit caps them.
+// is the terminal's own length; XIBE_REPLAY_ROWS beats every level.
 TEST_CASE("appearance: scrollback sets the replay row cap") {
     install_stub_deps();
     Model m = opened();
@@ -180,11 +179,6 @@ TEST_CASE("appearance: scrollback sets the replay row cap") {
     CHECK(app::detail::scrollback_replay_limits(m).first == std::numeric_limits<int>::max());
     m.d.ui().scrollback = ui_prefs::Scrollback::Tiny;
     CHECK(app::detail::scrollback_replay_limits(m).first == 1'000);
-
-    // tmux drops rows past its history-limit, so never print more.
-    m.d.ui().scrollback = ui_prefs::Scrollback::Full;
-    m.env.terminal_history_rows = 2'000;
-    CHECK(app::detail::scrollback_replay_limits(m).first == 2'000);
 
     // The env override wins over every level.
     m.env.replay_rows_override = 0;

@@ -1,7 +1,7 @@
 // src/terminal/scrollback.cpp — see include/maya/terminal/scrollback.hpp.
 //
 // Defaults and config keys are taken from each project's source:
-//   tmux history-limit (live) · zellij scroll_buffer_size 10000 ·
+//   zellij scroll_buffer_size 10000 ·
 //   screen defscrollback 100 · kitty scrollback_lines 2000 (negative =
 //   unlimited) · WezTerm scrollback_lines 3500 · Alacritty
 //   [scrolling] history 10000 · foot [scrollback] lines 1000 · Ghostty
@@ -24,7 +24,6 @@
 #include <sstream>
 #include <string_view>
 
-#include "maya/terminal/tmux.hpp"
 
 #if MAYA_OS_WINDOWS
 #  ifndef WIN32_LEAN_AND_MEAN
@@ -427,8 +426,6 @@ Scrollback detect_scrollback(const ScrollbackInputs& in) {
     const Ctx c{in};
 
     // 1. Multiplexers keep their own scrollback; that is what's scrolled.
-    if (in.tmux_history > 0) return known(in.tmux_history, "tmux");
-    if (!c.env("TMUX").empty()) return fallback(2000, "tmux default");
     if (!c.env("ZELLIJ").empty()) {
         if (in.read_config) if (auto z = zellij(c)) return *z;
         return fallback(10000, "zellij default");
@@ -573,7 +570,6 @@ Scrollback scrollback_fast() noexcept {
         ScrollbackInputs in;
         in.env = real_env;
         in.read_config = false;
-        in.tmux_history = tmux::history_limit();   // already probed, cached
         return detect_scrollback(in);
     } catch (...) { return {}; }
 }
@@ -587,7 +583,6 @@ Scrollback scrollback_full() noexcept {
             in.env = real_env;
             in.read_file = real_file;
             in.ask = real_ask;
-            in.tmux_history = tmux::history_limit();
             return detect_scrollback(in);
         } catch (...) { return Scrollback{}; }
     }();

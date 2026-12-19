@@ -37,7 +37,6 @@
 
 #include <maya/screen.hpp>
 #include <maya/core/anim_clock.hpp>
-#include <maya/terminal/tmux.hpp>   // reset_cache_for_test — the probe is one-shot
 
 #include "xibe/runtime/app/update.hpp"
 #include "xibe/runtime/msg.hpp"
@@ -251,45 +250,8 @@ int main() {
     // would violate) aborts loudly instead of soft-recovering.
     setenv("MAYA_GATE_ABORT", "1", 1);
     setenv("MAYA_NO_SYNC", "1", 1);   // no synchronized-output wrapper — unsynced wire
-    // Force the hardware-caret path: under tmux the composer falls back
-    // to the painted caret (tmux copy-mode ghosts a live cursor), so
-    // the hardware-caret assertions below require a tmux-free env.
-    // The tmux fallback itself is covered by the painted-mode run
-    // (XIBE_PAINTED_CARET=1) which shares the composer's painted
-    // path.
-    unsetenv("TMUX");
     setenv("TERM", "xterm-256color", 1);
     setlocale(LC_ALL, "C.UTF-8");
-
-    // tmux presence is toggled through the FAKE probe seam, never by
-    // setting $TMUX alone. Two reasons, both of which bit this test:
-    //
-    //   1. maya's tmux probe is ONE-SHOT and cached per process. Setting
-    //      $TMUX after the first composer_config() call changes nothing,
-    //      because the probe already answered "not in tmux" and froze.
-    //      Every tmux assertion below was silently running tmux-FREE.
-    //   2. Without MAYA_TMUX_FAKE the probe shells out to the developer's
-    //      REAL tmux server, so the result depends on whose machine and
-    //      whose config is loaded — green on a box whose termfeatures
-    //      advertise cstyle, red on a box without a server. A capability
-    //      test must not ask the developer's environment for the answer.
-    //
-    // The feature list mirrors what a modern tmux reports; cstyle is the
-    // one the caret gate actually consults (DECSCUSR shaping).
-    auto set_tmux = [](bool on) {
-        if (on) {
-            setenv("TMUX", "/tmp/tmux-0/default,1,0", 1);
-            setenv("MAYA_TMUX_FAKE", "1", 1);
-            setenv("MAYA_TMUX_FEATURES",
-                   "ccolour,clipboard,cstyle,extkeys,focus,RGB,sync", 1);
-        } else {
-            unsetenv("TMUX");
-            unsetenv("MAYA_TMUX_FAKE");
-            unsetenv("MAYA_TMUX_FEATURES");
-        }
-        maya::tmux::reset_cache_for_test();   // re-probe under the new env
-    };
-    set_tmux(false);
 
     // ── Gate unit-check ─────────────────────────────────────
     // The composer only shows the hardware caret when it is safe. Each
@@ -306,27 +268,12 @@ int main() {
         g.ui.terminal_focused = true;
         g.s.phase = xibe::phase::Idle{};
 
-        // Base case (tmux-free, focused, idle): hardware caret ON.
-        set_tmux(false);
+        // Base case (focused, idle): hardware caret ON.
         if (!xibe::ui::composer_config(g).hardware_caret) {
             std::fprintf(stderr, "FAIL(gate): hardware caret off in the "
-                         "safe base case (tmux-free, focused, idle)\n");
+                         "safe base case (focused, idle)\n");
             return 1;
         }
-        // tmux + idle: caret ON. The copy-mode ghost is a streaming-
-        // plus-scroll problem; an idle screen is static, so tmux's
-        // copy-mode cursor tracks a stable position and never lands on
-        // shifting content. (Earlier this was force-hidden under tmux,
-        // leaving the common idle state caret-LESS — "tmux doesn't have
-        // the hardware caret.") The right-margin park handles the
-        // streaming-scroll case; idle no longer pays for it.
-        set_tmux(true);
-        if (!xibe::ui::composer_config(g).hardware_caret) {
-            std::fprintf(stderr, "FAIL(gate): hardware caret OFF under tmux "
-                         "while idle — idle is static, no copy-mode ghost\n");
-            return 1;
-        }
-        set_tmux(false);
         // Unfocused terminal: off (no blinking bar in an inactive pane).
         g.ui.terminal_focused = false;
         if (xibe::ui::composer_config(g).hardware_caret) {
@@ -335,29 +282,23 @@ int main() {
             return 1;
         }
         g.ui.terminal_focused = true;
-        // tmux + streaming with no recent edit: still OFF (rows scroll;
-        // a reading user scrolled up must not have a caret re-aimed onto
-        // thread content — the ghost the right-margin park mitigates but
-        // doesn't fully remove while the screen is moving). Verify the
-        // gate holds under tmux specifically, not just tmux-free.
-        set_tmux(true);
+        // Streaming with no recent edit: OFF (rows scroll; a reading user
+        // scrolled up must not have a caret re-aimed onto thread content).
         g.s.phase = xibe::phase::Streaming{xibe::phase::Active{}};
         g.ui.composer.last_edit_ms = maya::anim::default_clock().now_ms();
         maya::testing::advance_anim_clock_ms(10'000);   // 10 s later
         if (xibe::ui::composer_config(g).hardware_caret) {
             std::fprintf(stderr, "FAIL(gate): hardware caret ON while "
-                         "streaming with no recent edit (under tmux)\n");
+                         "streaming with no recent edit\n");
             return 1;
         }
-        set_tmux(false);
         // …and a RECENT edit during streaming does NOT bring it back:
         // composer_uses_hardware_caret() drops the hardware caret for the
         // whole duration of an on-screen animation (a live stream repaints
         // at ~30 fps, and the caret's per-frame ?25l→move→?25h dance makes
         // cursor-animating terminals replay their fade every frame — a
         // visible flicker). The painted block caret is used instead, so
-        // typing a queued message mid-stream stays flicker-free. tmux-free
-        // for this one so an outer `env TMUX=…` can't mask it.
+        // typing a queued message mid-stream stays flicker-free.
         // (Behaviour set by f7ced849 — the recent-typing exception was
         // deliberately removed.)
         g.ui.composer.last_edit_ms = maya::anim::default_clock().now_ms();
@@ -368,7 +309,7 @@ int main() {
                          "actively typing)\n");
             return 1;
         }
-        std::fprintf(stderr, "PASS(gate): caret on when idle (incl. tmux); "
+        std::fprintf(stderr, "PASS(gate): caret on when idle; "
                      "painted (off) while streaming, even when typing; "
                      "off when unfocused.\n");
     }

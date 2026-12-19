@@ -24,7 +24,6 @@ void expect(bool ok, const std::string& what) {
 
 struct Fake {
     std::map<std::string, std::string> env, files, answers;
-    int tmux = 0;
     bool read_config = true;
 
     Scrollback run() const {
@@ -32,7 +31,6 @@ struct Fake {
         in.env = [this](const char* k) { auto it = env.find(k); return it == env.end() ? std::string{} : it->second; };
         in.read_file = [this](const std::string& p) { auto it = files.find(p); return it == files.end() ? std::string{} : it->second; };
         in.ask = [this](const char* q) { auto it = answers.find(q); return it == answers.end() ? std::string{} : it->second; };
-        in.tmux_history = tmux;
         in.read_config = read_config;
         return maya::terminal::detect_scrollback(in);
     }
@@ -51,9 +49,6 @@ void check(const char* name, const Fake& f, int rows, bool exact, bool unlimited
 
 int main() {
     std::printf("--- multiplexers win ---\n");
-    { auto f = base(); f.env["TMUX"] = "x"; f.env["KITTY_WINDOW_ID"] = "1"; f.tmux = 100000;
-      check("tmux history-limit", f, 100000, true); }
-    { auto f = base(); f.env["TMUX"] = "x"; check("tmux, probe failed", f, 2000, false); }
     { auto f = base(); f.env["ZELLIJ"] = "0"; f.files["/h/.config/zellij/config.kdl"] = "// x\nscroll_buffer_size 50000\n";
       check("zellij config", f, 50000, true); }
     { auto f = base(); f.env["ZELLIJ"] = "0"; check("zellij default", f, 10000, false); }

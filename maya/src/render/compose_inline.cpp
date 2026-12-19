@@ -288,9 +288,9 @@ void close_frame(std::string& out, bool synchronized_output,
     }
     if (caret_on_screen(hint, content_rows, term_h)) {
         emit_caret_epilogue(out, hint, state, content_rows, term_h, width);
-        out += tmux::sync_end();
+        out += ansi::sync_end;
     } else {
-        out += tmux::sync_end();
+        out += ansi::sync_end;
         emit_caret_epilogue(out, hint, state, content_rows, term_h, width);
     }
 }
@@ -469,10 +469,10 @@ compose_inline_frame_impl(const Canvas& canvas,
         // the wrapping is defensive against a future caller that
         // passes a prefix with carried state.)
         if (!reset_prefix.empty()) {
-            if (synchronized_output) out += tmux::sync_begin();
+            if (synchronized_output) out += ansi::sync_start;
             out += reset_prefix;
             out += ansi::hide_cursor;
-            if (synchronized_output) out += tmux::sync_end();
+            if (synchronized_output) out += ansi::sync_end;
             state.cursor_hidden_ = true;
             state.cursor_shown_ = false;
             state.cursor_row_offset_ = 0;
@@ -542,7 +542,7 @@ compose_inline_frame_impl(const Canvas& canvas,
     // hide_cursor is re-asserted here too (see the rationale at the
     // early-return above), inside the sync wrapper so it applies
     // atomically with the rest of the frame body.
-    if (synchronized_output) out += tmux::sync_begin();
+    if (synchronized_output) out += ansi::sync_start;
     // reset_prefix (e.g. HardReset's \x1b[2J\x1b[3J\x1b[H wipe) goes
     // FIRST, inside the sync wrapper, so the destructive clear and the
     // full repaint that follows are presented as a single atomic frame.

@@ -984,10 +984,8 @@ struct Model {
         // Scrollback replay limits (maya/render/scrollback_replay.hpp). The
         // Scrollback setting picks how many rows; these are launch facts
         // around it. replay_rows_override: XIBE_REPLAY_ROWS (-1 = unset,
-        // 0 = replay off). terminal_history_rows: what the terminal keeps,
-        // when it says (tmux's history-limit); 0 = unknown.
+        // 0 = replay off).
         int         replay_rows_override = -1;
-        int         terminal_history_rows = 0;
         // Scrollback=Auto before the startup probe answers: env only (the
         // terminal's documented default). 0 = unknown.
         int         auto_scrollback_rows = 0;

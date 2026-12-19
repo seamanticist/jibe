@@ -1,12 +1,11 @@
 // Tests for ANSI escape sequence generation and StyleApplier
 #include <maya/core/target.hpp>
 #include <maya/maya.hpp>
-#include <maya/terminal/tmux.hpp>
 // NDEBUG guard: CMake builds tests in Release (-O3 -DNDEBUG), which strips
 // assert(). Undefine it here so this file's runtime asserts actually fire.
 #undef NDEBUG
 #include "agtest.hpp"
-#include <cstdlib>   // setenv / unsetenv (tmux sync-detection test)
+#include <cstdlib>   // setenv / unsetenv (sync-detection test)
 #include <print>
 #if MAYA_OS_WINDOWS
 #ifndef WIN32_LEAN_AND_MEAN
@@ -14,7 +13,7 @@
 #endif
 #include <windows.h>
 namespace {
-// The tmux sync-detection test fabricates an environment per case. POSIX
+// The sync-detection test fabricates an environment per case. POSIX
 // setenv/unsetenv; the CRT's _putenv_s has the same contract (name, value,
 // replace) and an empty value drops the variable for getenv.
 void set_env(const char* k, const char* v, int) noexcept { (void)_putenv_s(k, v); }
@@ -261,149 +260,38 @@ TEST_CASE("style applier transition to empty on same") {
 }
 
 // ============================================================================
-// env_supports_synchronized_output — multiplexer (tmux/screen) robustness
+// env_supports_synchronized_output: overrides and multiplexers
 // ============================================================================
-// Under tmux ALL of the outer terminal's identifying env vars are stripped;
-// the detector must lean on what SURVIVES the pane: tmux's own version
-// (TERM_PROGRAM=tmux + TERM_PROGRAM_VERSION) and COLORTERM. A modern tmux
-// (≥ 3.4) forwards synchronized output, so it must NOT be blanket-disabled.
-TEST_CASE("sync detect tmux") {
-    std::println("--- test_sync_detect_tmux ---");
-
-    // Wipe every var the detector consults so each case is hermetic.
+TEST_CASE("sync detect overrides and multiplexers") {
+    std::println("--- test_sync_detect ---");
     auto clear_env = [] {
         for (const char* v : {"MAYA_FORCE_SYNC", "MAYA_NO_SYNC", "TERM_PROGRAM",
                               "TERM_PROGRAM_VERSION", "KITTY_WINDOW_ID",
                               "ALACRITTY_LOG", "ALACRITTY_WINDOW_ID",
                               "GHOSTTY_RESOURCES_DIR", "WEZTERM_EXECUTABLE",
                               "WT_SESSION", "KONSOLE_VERSION", "VTE_VERSION",
-                              "TERM", "COLORTERM", "TMUX",
-                              "MAYA_TMUX_FEATURES", "MAYA_TMUX_PASSTHROUGH",
-                              "MAYA_TMUX_GET_CLIPBOARD"})
+                              "TERM", "COLORTERM", "TMUX"})
             unset_env(v);
-        // Inside tmux the sync answer now comes from maya::tmux, which
-        // probes the LIVE server. Force the fabricated-env path so these
-        // cases never depend on the developer's own tmux config, and drop
-        // the memoised probe between cases.
-        set_env("MAYA_TMUX_FAKE", "1", 1);
-        maya::tmux::reset_cache_for_test();
     };
 
-    // Modern tmux (3.4+) reporting its own version → sync supported.
+    // A multiplexer hides the outer terminal and is not supported: no sync.
     clear_env();
-    set_env("TMUX", "/tmp/tmux-1000/default,1,0", 1);
     set_env("TERM", "tmux-256color", 1);
-    set_env("TERM_PROGRAM", "tmux", 1);
-    set_env("TERM_PROGRAM_VERSION", "3.7b", 1);
-    set_env("MAYA_TMUX_PASSTHROUGH", "1", 1);
-    maya::tmux::reset_cache_for_test();
-    assert(ansi::env_supports_synchronized_output()
-           && "tmux 3.7 with passthrough must report sync-capable");
-
-    // tmux 3.4 exactly is the cutoff → supported.
-    set_env("TERM_PROGRAM_VERSION", "3.4", 1);
-    assert(ansi::env_supports_synchronized_output()
-           && "tmux 3.4 with passthrough must report sync-capable");
-
-    // Old tmux (3.2) with no truecolor signal → not supported.
-    clear_env();
-    set_env("TMUX", "/tmp/tmux-1000/default,1,0", 1);
-    set_env("TERM", "tmux-256color", 1);
-    set_env("TERM_PROGRAM", "tmux", 1);
-    set_env("TERM_PROGRAM_VERSION", "3.2a", 1);
-    // NEW CONTRACT: inside tmux the version is irrelevant — what matters
-    // is whether tmux will FORWARD the markers (allow-passthrough). A raw
-    // CSI ?2026 is swallowed by tmux regardless of its version, so
-    // "passthrough off" is the only correct "no sync" answer.
-    assert(!ansi::env_supports_synchronized_output()
-           && "tmux without passthrough must NOT report sync-capable");
-    set_env("MAYA_TMUX_PASSTHROUGH", "1", 1);
-    maya::tmux::reset_cache_for_test();
-    assert(ansi::env_supports_synchronized_output()
-           && "tmux WITH passthrough must report sync-capable");
-    unset_env("MAYA_TMUX_PASSTHROUGH");
-    maya::tmux::reset_cache_for_test();
-
-    // Old/unknown-version multiplexer but COLORTERM=truecolor survives
-    // (modern outer terminal) → treat as supported.
-    clear_env();
-    set_env("TMUX", "/tmp/tmux-1000/default,1,0", 1);
-    set_env("TERM", "screen-256color", 1);
     set_env("COLORTERM", "truecolor", 1);
-    // Under the new contract COLORTERM can't rescue a multiplexer that
-    // won't forward the markers — passthrough is the deciding fact.
-    set_env("MAYA_TMUX_PASSTHROUGH", "1", 1);
-    maya::tmux::reset_cache_for_test();
-    assert(ansi::env_supports_synchronized_output()
-           && "multiplexer WITH passthrough must report sync-capable");
-
-    // GNU screen, no version, no truecolor → not supported (screen never
-    // forwards 2026).
+    assert(!ansi::env_supports_synchronized_output() && "tmux pane: no sync");
     clear_env();
     set_env("TERM", "screen", 1);
-    assert(!ansi::env_supports_synchronized_output()
-           && "bare GNU screen must NOT report sync-capable");
+    assert(!ansi::env_supports_synchronized_output() && "GNU screen: no sync");
 
-    // Explicit override still wins inside a multiplexer.
+    // The overrides win either way.
+    set_env("MAYA_FORCE_SYNC", "1", 1);
+    assert(ansi::env_supports_synchronized_output() && "MAYA_FORCE_SYNC forces it on");
     clear_env();
-    set_env("TMUX", "/tmp/tmux-1000/default,1,0", 1);
-    set_env("TERM", "tmux-256color", 1);
-    set_env("TERM_PROGRAM", "tmux", 1);
-    set_env("TERM_PROGRAM_VERSION", "3.7b", 1);
+    set_env("KITTY_WINDOW_ID", "1", 1);
+    assert(ansi::env_supports_synchronized_output() && "kitty supports sync");
     set_env("MAYA_NO_SYNC", "1", 1);
-    assert(!ansi::env_supports_synchronized_output()
-           && "MAYA_NO_SYNC must override even a sync-capable tmux");
-    unset_env("MAYA_NO_SYNC");
+    assert(!ansi::env_supports_synchronized_output() && "MAYA_NO_SYNC forces it off");
 
     clear_env();
     std::println("PASS\n");
 }
-
-// ============================================================================
-// tmux clipboard passthrough (image paste under tmux)
-// ============================================================================
-
-TEST_CASE("wrap_for_tmux wraps only inside tmux, doubling ESCs") {
-    std::println("--- test_wrap_for_tmux ---");
-
-    // Not in tmux: sequence returned unchanged.
-    //
-    // Clearing $TMUX alone is NOT enough to be "outside tmux", and this
-    // assertion failed for anyone running the suite from inside tmux:
-    // presence is also inferred from a tmux-*/screen-* $TERM (the
-    // ssh-from-local-tmux topology), which survives unsetenv("TMUX") as
-    // "tmux-256color". The probe also memoises its answer, so a stale
-    // verdict outlives the env change. Clear BOTH signals and reset the
-    // cache so the case tests the branch it names on every host.
-    unset_env("TMUX");
-    set_env("TERM", "xterm-256color", 1);
-    unset_env("MAYA_TMUX_FAKE");
-    tmux::reset_cache_for_test();
-    const std::string seq = "\x1b]5522;type=read;Zm9v\x1b\\";
-    assert(ansi::wrap_for_tmux(seq) == seq
-           && "outside tmux wrap_for_tmux must be a no-op");
-
-    // In tmux: wrapped in ESC P tmux ; … ESC \ with every inner ESC DOUBLED.
-    set_env("TMUX", "/tmp/tmux-1000/default,1,0", 1);
-    tmux::reset_cache_for_test();
-    const std::string wrapped = ansi::wrap_for_tmux(seq);
-    // Must start with the DCS passthrough intro and end with ST.
-    assert(wrapped.rfind("\x1bPtmux;", 0) == 0
-           && "tmux wrap must start with ESC P tmux ;");
-    assert(wrapped.size() >= 2
-           && wrapped[wrapped.size() - 2] == '\x1b'
-           && wrapped[wrapped.size() - 1] == '\\'
-           && "tmux wrap must end with ST (ESC \\)");
-    // Every ESC from the ORIGINAL payload is doubled. The original seq has 2
-    // ESCs (the OSC intro and its ST); the wrapper adds its own intro ESC and
-    // a trailing ST ESC. Count ESCs: wrapper_intro(1) + doubled_payload(2*2=4)
-    // + trailing_ST(1) = 6.
-    std::size_t escs = 0;
-    for (char c : wrapped) if (c == '\x1b') ++escs;
-    assert(escs == 6 && "payload ESCs must be doubled inside the tmux wrapper");
-
-    unset_env("TMUX");
-    std::println("PASS\n");
-}
-
-

@@ -10,7 +10,6 @@
 #include "maya/style/color.hpp"
 #include "maya/style/style.hpp"
 #include "maya/style/theme.hpp"   // theme::live(), to resolve slots before emitting
-#include "maya/terminal/tmux.hpp"
 
 namespace maya {
 namespace ansi {
@@ -288,45 +287,6 @@ void StyleApplier::append_param(std::string& params, std::string_view p) {
     return std::format("\x1b]52;c;{}\x07", base64_data);
 }
 
-// Is a tmux (or screen) ANYWHERE between us and the real terminal? Two
-// topologies, one answer:
-//   • tmux on THIS host (xibe runs inside it)      → $TMUX is set.
-//   • tmux on the LOCAL side of an ssh session        → $TMUX is NOT set
-//     (it lives in the laptop's env, which sshd doesn't forward) — but
-//     TERM survives ssh verbatim, and tmux always sets it to
-//     tmux-*/screen-*. That TERM reaching us across ssh is the tell.
-// Either way any OSC we emit passes through tmux, which swallows unknown
-// sequences unless DCS-wrapped — so both cases need the passthrough
-// envelope and the speculative dual-dialect clipboard send. (GNU screen
-// matches the TERM heuristic too; it ignores the tmux-format DCS, which
-// degrades to a harmless no-reply.)
-[[nodiscard]] bool tmux_in_path() {
-    // Single source of truth: maya::tmux owns presence detection (and the
-    // feature/passthrough probes built on it). Kept as a thin alias so the
-    // many existing call sites don't have to change.
-    return ::maya::tmux::active();
-}
-
-// Wrap a control sequence in tmux's passthrough envelope so tmux forwards it
-// to the OUTER terminal verbatim instead of swallowing it as unknown.  tmux's
-// format is:  ESC P tmux ; <payload, every inner ESC DOUBLED>, then ESC-backslash
-// The ESC-doubling is mandatory: tmux un-doubles on the way out, so a single
-// ESC inside the payload would prematurely terminate the DCS.  Returns the
-// sequence UNCHANGED when no tmux is in the path (see tmux_in_path — covers
-// BOTH tmux-on-this-host and tmux-on-the-local-side-of-ssh), so callers can
-// wrap unconditionally.  Requires `set -g allow-passthrough on|all`:
-// contrary to a common belief that 3.4 enabled it, the option DEFAULTS TO
-// OFF (verified on tmux 3.7 with a stock `-f /dev/null` server), so a
-// caller that needs the bytes to actually ARRIVE must consult
-// maya::tmux::passthrough_allowed().  When off, tmux drops the whole DCS
-// and the request simply gets no reply — the host already tolerates that.
-[[nodiscard]] std::string wrap_for_tmux(std::string_view seq) {
-    // Single implementation lives in maya::tmux::wrap (same envelope:
-    // \ePtmux; + ESC-doubled body + \e\\); this stays as the historical
-    // spelling for existing callers.
-    return ::maya::tmux::wrap(seq);
-}
-
 
 // ============================================================================
 // env_supports_synchronized_output — env-var heuristic for DEC mode 2026
@@ -357,8 +317,8 @@ bool contains(const std::string& s, std::string_view needle) {
     if (::maya::theme::terminal_is_dumb()) return false;
 
     // Explicit override — for users on terminals not in the positive
-    // list below (custom builds, niche ones, or behind ssh / tmux
-    // without identification env passthrough).  Modern terminals
+    // list below (custom builds, niche ones, or behind ssh without
+    // identification env passthrough).  Modern terminals
     // silently ignore unknown private CSIs, so a misconfigured FORCE
     // is a no-op rather than a corrupt-output hazard.
     if (auto v = env_str("MAYA_FORCE_SYNC");
@@ -369,20 +329,6 @@ bool contains(const std::string& s, std::string_view needle) {
         !v.empty() && v != "0" && v != "false" && v != "no") {
         return false;
     }
-
-    // ── Inside tmux, ASK tmux; don't sniff the environment ──────────
-    // tmux strips the outer terminal's fingerprints (KITTY_WINDOW_ID,
-    // TERM_PROGRAM, …) and rewrites $TERM to tmux-256color, so every
-    // heuristic below answers "unknown" and we'd disable sync for a
-    // perfectly capable terminal. Worse, a RAW `CSI ?2026h` is SWALLOWED
-    // by tmux (measured, tmux 3.7): the frame body still renders, just
-    // un-synced — i.e. tearing with none of the benefit.
-    //
-    // So inside tmux the answer is exactly "can maya::tmux produce
-    // markers that will ARRIVE": passthrough-wrapped ones when
-    // allow-passthrough is on|all, otherwise nothing at all. The
-    // renderer takes its actual bytes from maya::tmux::sync_begin/end.
-    if (::maya::tmux::active()) return ::maya::tmux::sync_available();
 
     // Explicit non-supporters first — short-circuits the positive list
     // and prevents a stray $TERM=xterm-256color from misleading us on
@@ -433,55 +379,7 @@ bool contains(const std::string& s, std::string_view needle) {
     if (contains(term, "foot"))     return true;
     if (contains(term, "rio"))      return true;
 
-    // tmux/screen sit between us and the host terminal, so ALL of the
-    // outer terminal's identifying env vars (KITTY_WINDOW_ID, GHOSTTY_*,
-    // VTE_VERSION, …) are STRIPPED inside a pane — the env heuristic above
-    // is structurally blind here. The blanket "assume no" that used to live
-    // here mis-fires on the common modern case (tmux 3.4+ under a
-    // sync-capable terminal), leaving apps to needlessly throttle animation
-    // to avoid a tearing that never happens.
-    //
-    // What DOES survive the multiplexer, and lets us answer honestly:
-    //
-    //  1. tmux publishes its OWN version as TERM_PROGRAM=tmux +
-    //     TERM_PROGRAM_VERSION (e.g. "3.7b"). tmux 3.4 (2024) is where
-    //     synchronized-output passthrough became reliable and on by default
-    //     for capable terminals. So a modern tmux is a positive signal —
-    //     mirrors the iTerm version check above.
-    //  2. COLORTERM=truecolor/24bit is forwarded by tmux and ssh, and only
-    //     modern terminals set it; it's a strong "the outer terminal is
-    //     recent" tell. On its own that's suggestive, not proof, so we only
-    //     lean on it together with being inside a multiplexer.
-    //
-    // Emitting CSI ?2026h/l is harmless when unsupported (tmux forwards or
-    // drops the private mode; the outer terminal no-ops an unknown one), so
-    // the downside of a false-positive here is nil — worst case an app keeps
-    // its normal cadence on a terminal that happens to tear slightly, which
-    // is exactly the pre-tmux default for every unrecognised terminal.
-    const bool in_multiplexer =
-        !env_str("TMUX").empty()
-        || contains(term, "tmux") || term == "screen"
-        || contains(term, "screen-") || contains(term, "screen.");
-    if (in_multiplexer) {
-        // tmux reporting its own version via TERM_PROGRAM_VERSION.
-        if (term_program == "tmux") {
-            auto ver = env_str("TERM_PROGRAM_VERSION");
-            int major = 0, minor = 0;
-            // Versions look like "3.7b" / "3.4" / "next-3.5"; skip any
-            // leading non-digits, then read MAJOR.MINOR.
-            const char* p = ver.c_str();
-            while (*p && (*p < '0' || *p > '9')) ++p;
-            if (std::sscanf(p, "%d.%d", &major, &minor) >= 1)
-                return (major > 3) || (major == 3 && minor >= 4);
-        }
-        // No usable tmux version (older tmux, or GNU screen): fall back to
-        // the truecolor tell. A pane advertising COLORTERM=truecolor is
-        // almost certainly a recent terminal + recent multiplexer.
-        const auto colorterm = env_str("COLORTERM");
-        if (colorterm == "truecolor" || colorterm == "24bit") return true;
-        return false;
-    }
-
+    // A multiplexer (tmux, screen) hides the outer terminal; it is not supported, so no sync.
     return false;
 }
 
