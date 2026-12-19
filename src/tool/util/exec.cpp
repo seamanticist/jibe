@@ -93,7 +93,7 @@ sandbox_spawner(const std::vector<std::string>& argv, const std::string& cwd,
                 const handoff::TrustedSnapshot* trusted = nullptr,
                 std::vector<std::pair<std::string, std::string>> env = {}) {
     namespace sb = xibe::tools::util::sandbox;
-    if (sb::is_active() && sb::detected_backend() == sb::Backend::Mudbin) {
+    if (sb::is_active()) {
         // `trusted` is the dispatcher's, alive for the whole call; the spawn
         // runs inside that call (start_child), never later.
         return [argv, cwd, extra_roots, trusted, env = std::move(env)](int out_fd, int err_fd,

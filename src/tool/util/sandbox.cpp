@@ -78,21 +78,9 @@ namespace {
 // call afterwards. Atomics aren't strictly needed (set once, never
 // flipped after main has handed off to maya), but they cost nothing
 // and document the read-many lifecycle.
-std::atomic<Mode>    g_mode{Mode::Auto};
-std::atomic<Backend> g_backend{Backend::None};
-
-// Which Linux backend to prefer when both could work.
-//
-// mudbin is the default. The fallback below means this is a PREFERENCE and
-// not a requirement -- a host that cannot build mudbin's walls still gets
-// bwrap, never None.
-//
-// It used to be bwrap, on the reasoning that a decade of upstream hardening
-// beat days and that an upgrade should not silently move anyone's boundary.
-// The measurement retired that argument: xibe's bwrap path emits no
-// --seccomp, no cgroup limits and no landlock, so against mudbin it is
-// strictly weaker on syscall.filter (none vs strong), all three resource caps
-// (none vs strong), filesystem.exec (binds vs landlock) and brokering (none vs
+std::atomic<Mode> g_mode{Mode::Auto};
+// init() found mudbin usable and the shipped posture compiled.
+std::atomic<bool> g_confines{false};
 
 // The user's saved sandbox policy. Written ONCE, at startup, then frozen.
 //
@@ -132,62 +120,22 @@ maya::published<const std::string> g_posture_error;
 maya::published<const std::vector<DegradedWall>> g_posture_degraded;
 maya::published<const std::string> g_degraded_reason;
 
-// Only the macOS sandbox-exec backend needs the "can we run this binary?"
-// probe: Linux asks bwrap for a real namespace instead (see below), and the
-// Windows/unsupported branch just hard-codes Backend::None.
-
-
-// A GENUINE minimal-sandbox probe. `bwrap --version` (the old check via
-// can_invoke) only proved the BINARY EXISTS — it never creates a namespace, so
-// it passed on hosts where bwrap is installed but unprivileged user namespaces
-// are BLOCKED: Ubuntu 24.04's AppArmor `userns` restriction, RHEL/hardened
-// `kernel.unprivileged_userns_clone=0` or `user.max_user_namespaces=0`, and
-// many container/CI hosts. There every REAL command then died with
-//     bwrap: setting up uid map: Permission denied
-// while xibe happily reported "sandbox: active (bwrap)" — GitHub issue #21.
-//
-// So we run the SAME namespace unshares a real command uses against a trivial
-// /bin/true and require it to actually start AND exit 0. This makes the probe
-// a faithful predictor of run_wrapped(): if it can't build the namespace here,
-// it can't build it for the shell either, and we report no backend so Auto
-// degrades to unsandboxed and On surfaces a clear, actionable error instead of
-// letting every command fail.
-
-[[nodiscard]] Backend probe() {
-    // One Linux engine. available() is a faithful predictor of spawn() --
+[[nodiscard]] bool probe() {
+    // available() is a faithful predictor of spawn() --
     // probe_host() forks and attempts the uid_map write rather than reading
     // sysctls -- so "usable" means it will work, not that the kernel
     // advertises the feature.
     //
-    // Its floor is landlock OR seccomp, neither of which needs a user
-    // namespace. That is what makes one engine enough: the Ubuntu 24.04 case
-    // that motivated a second backend (an AppArmor profile denying the
-    // uid_map write, which killed bwrap outright) still gets the filesystem
-    // boundary and the syscall filter here. The wall report says per
-    // capability what a given host did not reach, so a reduced posture is
-    // visible rather than silent.
-    if (mudbin_backend::available()) return Backend::Mudbin;
-    return Backend::None;
+    // The wall report says per capability what a given host did not reach,
+    // so a reduced posture is visible rather than silent.
+    return mudbin_backend::available();
 }
 
-// Build the bwrap argv prefix. Workspace gets read-write bound to
-// itself; system dirs are bound read-only so the shell can find
-// /bin/sh, libc, /etc/resolv.conf, etc.; /tmp is a fresh tmpfs (no
-// leakage into / from the host /tmp); /proc and /dev are minimal;
-// network namespace is shared (so `git push` / `npm install` / `curl`
-// keep working — sandboxing those would break legitimate agent flows
-// users expect to work).
-//
 // The intent is "bash can do anything WITHIN your workspace, plus
 // network, plus read system libs — but it cannot mutate /etc,
 // /home/<other-projects>, ~/.ssh, /opt, etc." That's the threat model
 // we're actually defending against: a compromised or sloppy model
 // running `rm -rf ~` or `cat ~/.ssh/id_rsa` after one user approval.
-//
-// `--die-with-parent` ensures the sandbox dies if xibe dies — no
-// detached zombies. `--unshare-pid` gives the child a clean PID
-// namespace so kills work cleanly. `--new-session` so the child can't
-// steal the controlling tty.
 // ---------------------------------------------------------------------------
 // THE READ SET.
 //
@@ -779,19 +727,13 @@ void relax_wx_for_jit(mudbin_backend::Posture& p, std::string_view cmd) {
     opts.stdin_data = std::move(stdin_data);
     opts.split_stderr = split_stderr;
 
-    if (detected_backend() == Backend::Mudbin) {
+    if (is_active()) {
         // mudbin is a library, so there is no argv prefix to build. It forks,
         // applies the plan, and execs itself -- but only the SPAWN; the
         // supervise loop (poll, progress, idle deadline, SIGTERM/SIGKILL, reap)
         // stays in Subprocess::run, shared with every other path.
         //
-        // Identical on both platforms, which is the whole return on keeping
-        // the supervise loop out of the backend: Linux hands back a pidfd and
-        // a seccomp-notify fd, macOS hands back neither, and the runner needs
-        // no branch to tell them apart -- the sentinel values already say so.
-        //
-        // `command` still carries the shell string so the runner's logging and
-        // error messages read the same for both backends.
+        // `command` still carries the shell string for the runner's logging.
         opts.command = SubprocessOptions::Shell{std::string{cmd}};
         std::string shell_cmd{cmd};
         opts.spawner = [shell_cmd](const SubprocessOptions&, int out_fd, int err_fd,
@@ -830,7 +772,7 @@ void relax_wx_for_jit(mudbin_backend::Posture& p, std::string_view cmd) {
     opts.max_bytes   = max_bytes;
     opts.timeout     = timeout;
 
-    if (detected_backend() == Backend::Mudbin) {
+    if (is_active()) {
         opts.command = SubprocessOptions::Argv{user_argv};
         std::vector<std::string> argv = user_argv;
         opts.spawner = [argv](const SubprocessOptions&, int out_fd, int err_fd,
@@ -853,14 +795,14 @@ void relax_wx_for_jit(mudbin_backend::Posture& p, std::string_view cmd) {
 
 bool init(Mode requested) {
     g_mode.store(requested, std::memory_order_release);
-    auto found = (requested == Mode::Off) ? Backend::None : probe();
-    // "A backend exists" is not "the posture we ship compiles here". A host
+    bool found = requested != Mode::Off && probe();
+    // "mudbin is usable" is not "the posture we ship compiles here". A host
     // that can build SOME wall but refuses THIS policy (a mask that cannot be
     // expressed, a network promise that cannot be kept) used to report
     // `sandbox: active` and then fail every command. Compile the real
     // posture once, now: a refusal is a startup fact, stated in the banner,
     // and under On it stops startup with the reason.
-    if (found == Backend::Mudbin) {
+    if (found) {
         const auto rep = mudbin_backend::describe(build_mudbin_posture());
         g_posture_error.publish(std::make_shared<const std::string>(rep.ok ? "" : rep.detail));
         std::vector<DegradedWall> degraded;
@@ -880,19 +822,18 @@ bool init(Mode requested) {
         g_degraded_reason.publish(std::make_shared<const std::string>(std::move(reason)));
         g_posture_degraded.publish(
             std::make_shared<const std::vector<DegradedWall>>(std::move(degraded)));
-        if (!rep.ok) found = Backend::None;
+        if (!rep.ok) found = false;
     }
-    g_backend.store(found, std::memory_order_release);
-    if (requested == Mode::On && found == Backend::None) {
-        // Strict mode + no backend = init failure. Caller decides
+    g_confines.store(found, std::memory_order_release);
+    if (requested == Mode::On && !found) {
+        // Strict mode + no sandbox = init failure. Caller decides
         // whether to abort startup or downgrade silently.
         return false;
     }
     return true;
 }
 
-Mode    requested_mode()   noexcept { return g_mode.load(std::memory_order_acquire); }
-Backend detected_backend() noexcept { return g_backend.load(std::memory_order_acquire); }
+Mode requested_mode() noexcept { return g_mode.load(std::memory_order_acquire); }
 
 
 void set_config(const sandbox_cfg::Config& cfg) {
@@ -997,20 +938,9 @@ sandbox_cfg::Config config() {
     return *config_snapshot();
 }
 
-bool config_enforceable() noexcept {
-    const auto cfg = config_snapshot();
-    // Nothing configured ⇒ nothing to ignore. A default config is exactly the
-    // posture the bwrap argv already builds, so both backends "enforce" it.
-    if (!cfg->configured) return true;
-    // Off is not a failure to enforce, it is a choice not to sandbox, which
-    // the banner already reports on its own.
-    if (requested_mode() == Mode::Off) return true;
-    return detected_backend() == Backend::Mudbin;
-}
-
 bool is_active() noexcept {
     return requested_mode() != Mode::Off
-        && detected_backend() != Backend::None;
+        && g_confines.load(std::memory_order_acquire);
 }
 
 bool workspace_is_home() {
@@ -1077,14 +1007,9 @@ std::string degraded_meaning(const DegradedWall& w) {
 
 std::string describe_state() {
     auto m = requested_mode();
-    auto b = detected_backend();
     if (m == Mode::Off) return "sandbox: off";
-    const char* tag = nullptr;
-    switch (b) {
-        case Backend::Mudbin:     tag = "mudbin";      break;
-        case Backend::None:        tag = nullptr;        break;
-    }
-    if (tag) {
+    if (is_active()) {
+        constexpr const char* tag = "mudbin";
         // --workspace / rw-binds the whole filesystem: still wrapped,
         // but no filesystem containment. Be honest about it.
         std::error_code wec;
@@ -1492,13 +1417,6 @@ struct DriverLookup {
     cache.store(std::move(next));
     return out;
 }
-
-[[nodiscard]] SubprocessResult git_refused(std::string why) {
-    SubprocessResult r;
-    r.started = false;
-    r.start_error = std::move(why);
-    return r;
-}
 }  // namespace
 
 SubprocessResult run_git_confined(const std::string& repo_root,
@@ -1536,23 +1454,16 @@ SubprocessResult run_git_confined(const std::string& repo_root,
     SubprocessOptions opts;
     opts.max_bytes = max_bytes;
     opts.timeout   = timeout;
-    if (detected_backend() == Backend::Mudbin) {
-        opts.command = SubprocessOptions::Argv{git};
-        // `trusted` is the caller's, alive for this call; the spawn runs inside it.
-        opts.spawner = [git, env, root = repo_root, box, trusted](const SubprocessOptions&,
-                                                             int out_fd, int err_fd, int in_fd)
-                -> SubprocessOptions::SpawnedChild {
-            return adopt_spawn(mudbin_backend::spawn_argv(
-                command_posture(join_argv(git), root, {}, trusted, box),
-                git, out_fd, err_fd, env, in_fd));
-        };
-        return Subprocess::run(std::move(opts));
-    }
-    (void)trusted;
-    // Active but nothing can wrap it: refuse rather than run the repo's
-    // config on the host, the same rule run_wrapped follows.
-    return git_refused("sandbox is active but cannot confine xibe's git; "
-                       "refusing to run it unconfined");
+    opts.command = SubprocessOptions::Argv{git};
+    // `trusted` is the caller's, alive for this call; the spawn runs inside it.
+    opts.spawner = [git, env, root = repo_root, box, trusted](const SubprocessOptions&,
+                                                         int out_fd, int err_fd, int in_fd)
+            -> SubprocessOptions::SpawnedChild {
+        return adopt_spawn(mudbin_backend::spawn_argv(
+            command_posture(join_argv(git), root, {}, trusted, box),
+            git, out_fd, err_fd, env, in_fd));
+    };
+    return Subprocess::run(std::move(opts));
 }
 
 mudbin_backend::SpawnResult spawn_in_sandbox(
@@ -1561,7 +1472,7 @@ mudbin_backend::SpawnResult spawn_in_sandbox(
         const handoff::TrustedSnapshot* trusted,
         const std::vector<std::pair<std::string, std::string>>& env,
         int err_fd, int in_fd) {
-    if (detected_backend() == Backend::Mudbin) {
+    if (is_active()) {
         return mudbin_backend::spawn_argv(
             command_posture(join_argv(argv), cwd, extra_roots, trusted), argv, out_fd,
             err_fd >= 0 ? err_fd : out_fd, env, in_fd);
@@ -1656,7 +1567,7 @@ spawn_long_lived(Role role, const std::vector<std::string>& argv,
     if (argv.empty()) return std::unexpected(std::string{"empty argv"});
     // Off is the user's choice: spawn plainly, as before.
     if (requested_mode() == Mode::Off) return std::optional<LongLived>{};
-    if (!is_active() || detected_backend() != Backend::Mudbin) {
+    if (!is_active()) {
         // Auto on a host with no usable sandbox: the banner already says
         // commands run unsandboxed, and the same goes for servers. On never
         // reaches here (init refused to start).

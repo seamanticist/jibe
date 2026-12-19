@@ -168,14 +168,12 @@ void lock_row(form::Form& f, std::string_view id, std::string_view reason) {
 
 }  // namespace
 
-EngineStatus engine_status(const sandbox_cfg::Config& cfg, const HostFacts& facts) {
-    const bool wants_mudbin = cfg.backend == sandbox_cfg::LinuxBackend::Mudbin;
+EngineStatus engine_status(const HostFacts& facts) {
     // Host refusal outranks the comparison: if mudbin cannot start here,
     // "applies on restart" would be a promise nothing can keep.
-    if (wants_mudbin && !facts.mudbin_available) return EngineStatus::CannotStart;
-    if (!facts.sandbox_active) return EngineStatus::AppliesOnRestart;
-    return cfg.backend == facts.running ? EngineStatus::InForce
-                                        : EngineStatus::AppliesOnRestart;
+    if (!facts.mudbin_available) return EngineStatus::CannotStart;
+    return facts.sandbox_active ? EngineStatus::InForce
+                                : EngineStatus::AppliesOnRestart;
 }
 
 bool restart_pending(const sandbox_cfg::Config& rows, const sandbox_cfg::Config& running) {
@@ -184,8 +182,7 @@ bool restart_pending(const sandbox_cfg::Config& rows, const sandbox_cfg::Config&
     return !(a == b);
 }
 
-std::string restart_outcome(const sandbox_cfg::Config& cfg,
-                            const HostFacts& facts,
+std::string restart_outcome(const HostFacts& facts,
                             const Preview& preview) {
     // Ordered worst-first, because the footer shows ONE line and the user
     // needs the thing that most invalidates the promise. A policy that will
@@ -201,7 +198,7 @@ std::string restart_outcome(const sandbox_cfg::Config& cfg,
     //    may be on a different machine tomorrow, and the config is portable)
     //    but the promise has to name the fallback rather than imply the walls
     //    below will be up.
-    if (engine_status(cfg, facts) == EngineStatus::CannotStart)
+    if (engine_status(facts) == EngineStatus::CannotStart)
         return "mudbin cannot start on this host \xc2\xb7 commands will run "
                "unconfined";
 
@@ -249,27 +246,15 @@ form::Form build_sandbox_form(const sandbox_cfg::Config& cfg,
     const std::string why_locked{"mudbin cannot start on this host"};
 
     // The subtitle is the one-line answer to "what am I protected by RIGHT
-    // NOW", which is the question the pane exists for -- and the question it
-    // got wrong.
-    //
-    // It is built from `facts` alone and never from the selected engine. The
-    // old version used `on_mudbin && mudbin_available`, so moving the row to
-    // mudbin instantly repainted this to claim seccomp + landlock + cgroup2
-    // on a process still running bwrap, which cannot change mid-session
-    // because the policy is sealed at startup. That is the "sandbox: active
-    // while nothing is enforced" failure this entire pane was built after.
-    //
-    // When the selection and reality disagree, the disagreement is stated
-    // here rather than resolved in favour of either one: the user needs both
-    // facts, and which is which.
+    // NOW", which is the question the pane exists for. It is built from
+    // `facts` alone: the policy is sealed at startup, so the rows are a
+    // forecast for the next launch, never a statement about this one.
     form.subtitle = describe_running(facts);
-    switch (engine_status(cfg, facts)) {
+    switch (engine_status(facts)) {
         case EngineStatus::InForce:
-            break;   // selection matches reality; nothing to disclaim
+            break;
         case EngineStatus::AppliesOnRestart:
-            form.subtitle += "  \xc2\xb7  selected: ";
-            form.subtitle += sandbox_cfg::to_string(cfg.backend);
-            form.subtitle += " (applies on restart)";
+            form.subtitle += "  \xc2\xb7  rows apply on restart";
             break;
         case EngineStatus::CannotStart:
             form.subtitle += "  \xc2\xb7  mudbin cannot start here";
@@ -622,9 +607,6 @@ sandbox_cfg::Config read_sandbox_form(const form::Form& f,
             if (const auto* n = std::get_if<form::field::Number>(&fld->value)) return form::number_value(*n);
         return fallback;
     };
-
-    // One engine, so nothing to read back for it.
-    cfg.backend = sandbox_cfg::LinuxBackend::Mudbin;
 
     cfg.fs_scope = static_cast<sandbox_cfg::FsScope>(
         choice_of(kSbFsScope, static_cast<int>(base.fs_scope)));

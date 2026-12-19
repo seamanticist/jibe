@@ -441,8 +441,7 @@ sees no behavior change.
   when the host can't build a wall, startup says so). Linux has one engine:
   bwrap was removed. Workspace + system libs + network are reachable;
   `~/.ssh`, `/etc`, and other projects are read-only. An approved `bash` call
-  still can't `cat ~/.ssh/id_rsa`. `--sandbox auto|on|off`,
-  `--sandbox-backend mudbin`.
+  still can't `cat ~/.ssh/id_rsa`. `--sandbox auto|on|off`.
 - **TLS pinning.** Certificates are pinned on the real upstreams, end-to-end,
   including through the airgap SOCKS tunnel.
 - **Atomic writes.** Every persisted file is `write` + `fsync` + `rename` (or

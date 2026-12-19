@@ -164,24 +164,8 @@ struct Preview {
 // while it runs, and a mode that silently weakens a boundary is worse than no
 // mode. It has to be loud, and it cannot be the default.
 
-// What the host can do, and what is ACTUALLY enforcing right now.
-//
-// ── Why this is a struct and not three parameters ────────────────────
-//
-// Because conflating two of these shipped the worst bug this pane has had.
-// `build_sandbox_form` used to take `mudbin_available` and nothing else, so
-// the only facts in scope were the SELECTED engine and whether the host COULD
-// run it. The subtitle was built from those two -- and therefore announced
-// "mudbin \xc2\xb7 landlock abi 10 \xc2\xb7 seccomp \xc2\xb7 cgroup2" the instant you moved the
-// row, on a process that was still running bwrap and could not change.
-//
-// That is issue #21 exactly, re-entered through the front door: a pane built
-// to stop "sandbox: active" from meaning nothing, claiming walls that were not
-// up. The missing fact was never computed anywhere the view could see it --
-// `SandboxPane::backend` held it and had no reader at all.
-//
-// So the running engine is a NAMED FIELD next to the capability probe, and
-// every caller has to supply it. There is no overload that omits it.
+// What the host can do, and what is ACTUALLY enforcing right now. The pane
+// reads reality from here and never from its own rows.
 struct HostFacts {
     // Can mudbin start here? A real probe (it forks and attempts the uid_map
     // write), not a guess.
@@ -195,14 +179,8 @@ struct HostFacts {
     // sockets.
     bool ipc_scoped = false;
 
-    // What is enforcing RIGHT NOW. Sealed at startup and immutable for the
-    // life of the process -- which is the whole reason it has to be separate
-    // from the selection: the row can change, this cannot.
-    sandbox_cfg::LinuxBackend running = sandbox_cfg::LinuxBackend::Mudbin;
-
-    // False when there is no backend at all (probe failed, or --sandbox off).
-    // `running` is meaningless then, and the subtitle must say so rather than
-    // naming an engine that is not confining anything.
+    // Is mudbin confining commands now? False when the probe failed, the
+    // posture was refused, or --sandbox off. Sealed at startup.
     bool sandbox_active = false;
 
     // The user passed `--sandbox off`.
@@ -376,11 +354,6 @@ struct SandboxPane {
     // silently discard every list edit on the next repaint.
     sandbox_cfg::Config working;
 
-    // Which backend is actually in use, for the header line. A pane that
-    // offers per-port network while running under bwrap would be lying, so
-    // the rows that need mudbin are marked unavailable rather than hidden --
-    // hiding them would make the limitation invisible.
-    std::string backend;        // "mudbin" | "none"
     bool mudbin_available = false;
 
     // The host as measured, captured by the REDUCER at open and on every
@@ -419,20 +392,19 @@ struct SandboxPane {
 // failure twice (kSbMode, and the subtitle). Spelling the states out means the
 // view cannot accidentally describe a boundary that is not up.
 enum class EngineStatus : std::uint8_t {
-    // The selected engine IS the running one. Only in this state may anything
+    // The sandbox is confining commands now. Only in this state may anything
     // on screen speak in the present tense.
     InForce,
-    // The selection differs from what is running. A save takes effect at the
-    // next launch; the walls described below are a FORECAST.
+    // Nothing is confining now (--sandbox off, or the posture was refused). A
+    // save takes effect at the next launch; the walls below are a FORECAST.
     AppliesOnRestart,
-    // mudbin is selected and the host refused it. Saving is still legitimate
+    // The host refuses mudbin. Saving is still legitimate
     // (the user may be on a different machine tomorrow) but nothing here will
     // be enforced by it.
     CannotStart,
 };
 
-[[nodiscard]] EngineStatus engine_status(const sandbox_cfg::Config& cfg,
-                                         const HostFacts& facts);
+[[nodiscard]] EngineStatus engine_status(const HostFacts& facts);
 
 // Will this config actually work on the next launch?
 //
@@ -450,14 +422,13 @@ enum class EngineStatus : std::uint8_t {
 // Three things can make a restart NOT deliver what the rows describe:
 //   1. the policy does not compile at all (mudbin refuses rather than
 //      degrading, so this is a hard no)
-//   2. the selected engine cannot start on this host
+//   2. mudbin cannot start on this host
 //   3. it compiles and starts, but some capability silently comes out weaker
 //      than asked -- the `unenforceable` list
 //
 // Returns empty when the restart really will deliver the policy as described.
 // A non-empty string is what the footer must say INSTEAD of a bare promise.
-[[nodiscard]] std::string restart_outcome(const sandbox_cfg::Config& cfg,
-                                          const HostFacts& facts,
+[[nodiscard]] std::string restart_outcome(const HostFacts& facts,
                                           const Preview& preview);
 
 // Do the rows ask for a boundary other than `running`, the sealed one? The

@@ -1,10 +1,8 @@
 #pragma once
-// xibe::tools::util::sandbox::mudbin_backend — the library-based sandbox
-// backend, alongside the bwrap one.
+// xibe::tools::util::sandbox::mudbin_backend — the sandbox engine.
 //
 // Header kept free of mudbin's own headers so the rest of xibe does not
-// need mudbin's include path, and so a build with XIBE_HAVE_MUDBIN off
-// compiles this file away entirely.
+// need mudbin's include path.
 //
 // The interface is deliberately narrow: a Posture (what to bind, what to cap)
 // in, a pid out. Everything about SUPERVISING the child -- poll, drain, idle
@@ -12,11 +10,6 @@
 // does it correctly for both the sandboxed and unsandboxed paths. A sandbox
 // backend that also owned the supervise loop would be two implementations of
 // the hard part.
-//
-// Platform note: on Windows the two int handle fields of SpawnResult carry
-// HANDLEs, not descriptors -- `pidfd` is the child's PROCESS handle (the
-// waitable exit; jaal's windows_process::adopt consumes it), and `kill_tree`
-// closes in on the JOB handle (KILL_ON_JOB_CLOSE = the tree kill).
 
 #include <maya/core/target.hpp>
 #include <cstdint>

@@ -355,54 +355,6 @@ TEST_CASE("sandbox: the kernel-isolation gap says whose fault it is") {
     CHECK(report_with(false).find("no kvm") != std::string::npos);
 }
 
-TEST_CASE("sandbox: mudbin is the default, and bwrap is still the fallback") {
-    // The default flipped to mudbin because the difference is MEASURED, not
-    // argued: xibe's bwrap path emits no --seccomp, no cgroup limits and no
-    // landlock, so mudbin is strictly stronger on syscall.filter, all three
-    // resource caps, filesystem.exec and brokering. There is no capability
-    // where bwrap wins (tests/sandbox_audit.cpp prints the report).
-    //
-    // What this case actually guards is the OTHER half -- the reason bwrap was
-    // kept rather than deleted. The two engines fail on DIFFERENT hosts:
-    // bwrap dies where unprivileged userns is denied (Ubuntu 24.04 AppArmor),
-    // and mudbin needs landlock + seccomp + cgroup2, which a RHEL kernel
-    // older than 5.13 does not have. Delete bwrap and that second host does
-    // not get mudbin -- it gets Backend::None. Trading a weaker sandbox for
-    // NO sandbox is the issue #21 failure in a new hat, so the fallback is a
-    // security property and belongs under test.
-    ag::reset_config_for_test();
-
-    // An untouched config asks for mudbin.
-    const sandbox_cfg::Config fresh;
-    CHECK(fresh.backend == sandbox_cfg::LinuxBackend::Mudbin);
-
-    // And the engine actually selected is never None on a host that can run
-    // EITHER backend. This is the fallback: whichever engine the preference
-    // names, a usable host must still end up sandboxed.
-    (void)ag::init(ag::Mode::Auto);
-    if (ag::is_active())
-        CHECK(ag::detected_backend() != ag::Backend::None);
-}
-
-TEST_CASE("sandbox: asking for mudbin on a host that refuses it yields bwrap, not None") {
-    // The fallback DIRECTION, which is the whole reason flipping the default
-    // is safe. Opting into (or now, defaulting to) the newer backend must
-    // never cost someone their sandbox: a host where mudbin cannot build its
-    // walls has to land on bwrap rather than on nothing.
-    //
-    // Checked through the public surface rather than by forcing the probe,
-    // because the probe is a real fork+uid_map attempt and faking it would
-    // test the fake.
-    ag::reset_config_for_test();
-    (void)ag::init(ag::Mode::Auto);
-
-    if (ag::is_active()) {
-        const auto b = ag::detected_backend();
-        // The one engine. Never None while active.
-        CHECK(b == ag::Backend::Mudbin);
-    }
-}
-
 TEST_CASE("sandbox: the model is TOLD it is sandboxed") {
     // A model that does not know it is sandboxed misdiagnoses every wall it
     // hits: EPERM becomes "your proxy is blocking this", a blocked connect
@@ -656,7 +608,6 @@ TEST_CASE("sandbox: a mudbin guest runs inside its own cgroup") {
     if (mud::cgroup::probe().availability != mud::cgroup::Availability::delegated)
         return;   // nothing to attach to on this host; see above
     if (!ag::init(ag::Mode::On) || !ag::is_active()) return;
-    if (ag::detected_backend() != ag::Backend::Mudbin) return;
 
     std::ifstream self("/proc/self/cgroup");
     std::string ours((std::istreambuf_iterator<char>(self)),

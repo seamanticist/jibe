@@ -291,31 +291,6 @@ inline constexpr const char* kAlwaysMaskedNames[] = {
     "*.pem",     // SUFFIX: the original one, now spelled explicitly
 };
 
-// Which Linux engine applies the policy.
-//
-// The Linux engine. One value, kept as an enum rather than dropped outright
-// so the saved config stays self-describing and a second engine (a Windows
-// one, say) has somewhere to land.
-//
-// bwrap was the other value. It went because the argument for keeping it did
-// not survive the code: it said mudbin needs landlock, so an old kernel
-// would be left with nothing -- but mudbin's floor is `landlock || seccomp`,
-// and seccomp predates (3.5) the unprivileged user namespaces bwrap requires
-// (3.8). Every host that could run bwrap has mudbin.
-enum class LinuxBackend : std::uint8_t {
-    // The in-process library: namespaces where available, plus a seccomp
-    // filter, landlock and cgroup2 limits -- i.e. everything the pane's
-    // other rows describe, which is why the policy vocabulary is its.
-    Mudbin,
-};
-
-[[nodiscard]] constexpr const char* to_string(LinuxBackend b) noexcept {
-    switch (b) {
-        case LinuxBackend::Mudbin: return "mudbin";
-    }
-    return "mudbin";
-}
-
 // A named posture: the whole policy as one decision.
 //
 // ── Why this exists ────────────────────────────────────────────────
@@ -394,16 +369,6 @@ enum class Posture : std::uint8_t {
 }
 
 struct Config {
-    // ── Engine ────────────────────────────────────────────────────────
-    // First field because it gates the meaning of most of the others. The
-    // pane renders it first and locks the rows the chosen backend cannot
-    // enforce, rather than accepting a setting that does nothing.
-    //
-    // Defaults to mudbin: it is strictly stronger on every measured
-    // capability, and a host that cannot run it falls back to bwrap rather
-    // than to nothing.
-    LinuxBackend backend = LinuxBackend::Mudbin;
-
     // ── Filesystem ───────────────────────────────────────────────────
     FsScope fs_scope = FsScope::Toolchain;
 
@@ -620,14 +585,10 @@ struct Config {
 // Write a posture's values over a config, preserving the parts that are the
 // USER's rather than the posture's.
 //
-// What survives: the path lists (read/write/deny) and the engine. A posture is
+// What survives: the path lists (read/write/deny). A posture is
 // a statement about how tight the walls are, not about which extra dependency
 // directory this particular project needs -- wiping someone's `read_paths`
 // because they tried Hardened would make the presets hostile to use.
-//
-// What a posture does NOT touch is `backend`. Picking Hardened on a host where
-// mudbin is unavailable must not silently switch engines; the pane locks that
-// row and reports it, which is the honest answer.
 [[nodiscard]] Config apply_posture(const Config& base, Posture p);
 
 // Which posture this config IS, or Custom.

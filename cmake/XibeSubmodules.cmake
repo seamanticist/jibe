@@ -246,25 +246,10 @@ if(NOT TARGET maya::maya)
     add_library(maya::maya ALIAS maya)
 endif()
 
-# ── mudbin — the in-process sandbox backend ───────────────────
+# ── mudbin — the in-process sandbox engine ────────────────────
 #
-# A REQUIRED submodule, on the same footing as mcp-cpp:
-# always present, always compiled, no feature toggle.
-#
-# It used to be an option (XIBE_MUDBIN, and for a while defaulted OFF),
-# and that was a mistake worth naming. An optional backend is a backend that
-# does not exist: with the flag off, the whole mudbin dispatch path was dead
-# code in the binary people actually run, the Sandbox pane rendered "build
-# with -DXIBE_MUDBIN=ON", the policy it saved had no engine to enforce it,
-# and --sandbox-backend=mudbin was refused. Two compile-time answers to the
-# same question also meant two configurations to test and an ODR hazard if
-# the define ever reached some objlibs and not others.
-#
-# So it is not a build-time choice any more. WHICH backend confines a command
-# is a RUNTIME choice -- the Sandbox pane, or --sandbox-backend -- and both
-# backends are always there to choose between. bwrap remains the default
-# because it is what users already have and has a decade of hardening behind
-# it; mudbin is one setting away.
+# A REQUIRED submodule: always present, always compiled, no feature toggle.
+# An optional sandbox is one the shipped binary may not have.
 
 if(EXISTS "${XIBE_THIRD_PARTY_DIR}/mudbin/CMakeLists.txt")
     # mudbin's own suite is thorough and runs in its own CI; xibe needs

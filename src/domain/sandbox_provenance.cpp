@@ -886,10 +886,10 @@ constexpr std::string_view kGitGuardHardened[] = {
     Config c = base;
     c.configured = true;
 
-    // Deliberately NOT touched: backend, read_paths, write_paths, deny_paths,
+    // Deliberately NOT touched: read_paths, write_paths, deny_paths,
     // env_keep.
-    // A posture is a statement about how tight the walls are; the engine and
-    // the user's project-specific path list are not the posture's business.
+    // A posture is a statement about how tight the walls are; the user's
+    // project-specific path list is not the posture's business.
     // See the header.
 
     switch (p) {

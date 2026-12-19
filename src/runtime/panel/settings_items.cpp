@@ -15,7 +15,7 @@
 #include "xibe/tool/commands.hpp"
 #include "xibe/tool/hooks.hpp"
 #include "xibe/tool/skills.hpp"   // current_cap/installed_cap for the Skills row
-#include "xibe/tool/util/sandbox.hpp"   // is_active/describe_state/config_enforceable
+#include "xibe/tool/util/sandbox.hpp"   // is_active/describe_state
 #include "xibe/prefill/policy.hpp"   // prefill_pin, effective_prefill
 
 #include "xibe/runtime/fuzzy.hpp"      // settings search scoring
@@ -178,10 +178,8 @@ std::vector<Item> general(const Model& m) {
 
     // Sandbox. Also a pane: it carries a live wall report and a dozen
     // grouped rows. The secondary line is the one thing worth saying from out
-    // here -- which backend is actually enforcing, because that decides
-    // whether the rows inside do anything at all. Only mudbin can apply this
-    // policy, so a bwrap session gets told before it opens the pane and
-    // configures something inert.
+    // here -- whether the sandbox is enforcing, because that decides whether
+    // the rows inside do anything at all.
     {
         Item i;
         i.primary = "Sandbox";
@@ -193,10 +191,8 @@ std::vector<Item> general(const Model& m) {
         if (const auto c = st.find(": "); c != std::string::npos) st = st.substr(c + 2);
         if (!sb::is_active()) {
             i.secondary = st + " \xc2\xb7 commands run unconfined";
-        } else if (sb::config_enforceable()) {
-            i.secondary = st + " \xc2\xb7 files, network, syscalls, limits";
         } else {
-            i.secondary = st + " \xc2\xb7 saved policy not enforced (needs mudbin)";
+            i.secondary = st + " \xc2\xb7 files, network, syscalls, limits";
         }
         i.hint      = "Enter: configure";
         i.action    = Action::OpenSandbox;

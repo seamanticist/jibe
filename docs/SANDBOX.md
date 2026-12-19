@@ -81,9 +81,6 @@ mudbin.
 If mudbin can't start on a host, the pane says so and commands run
 unconfined; `--sandbox on` refuses to start instead.
 
-`--sandbox-backend bwrap` still parses and runs mudbin, so old scripts keep
-working. The pane has no Backend row.
-
 ### mudbin on macOS
 
 Same engine, same policy, a different set of walls underneath. mudbin's

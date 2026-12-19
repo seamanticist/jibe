@@ -3,9 +3,7 @@
 //
 // This is where a Posture (what sandbox.cpp decided from the user's config)
 // becomes a mudbin policy, gets compiled against THIS host, and is spawned:
-// spawn_argv / spawn_shell run the shell tool, diagnostics, git, hooks and
-// ACP terminals. mudbin is the only engine; `--sandbox-backend bwrap` is
-// accepted for old scripts and runs mudbin too.
+// spawn_argv / spawn_shell run the shell tool, diagnostics, git and hooks.
 //
 // What it builds, per host:
 //   - with namespaces: a fresh mount tree (masks are empty mounts), a private

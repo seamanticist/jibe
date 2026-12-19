@@ -65,7 +65,6 @@ const char* name(sb::Posture p) {
 std::string diff(const sb::Config& a, const sb::Config& b) {
     std::string d;
     auto f = [&](const char* n, bool same) { if (!same) d += std::string{" "} + n; };
-    f("backend", a.backend == b.backend);
     f("fs_scope", a.fs_scope == b.fs_scope);
     f("read_paths", a.read_paths == b.read_paths);
     f("write_paths", a.write_paths == b.write_paths);

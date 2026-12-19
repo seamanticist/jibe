@@ -84,13 +84,8 @@ namespace sb = xibe::tools::util::sandbox;
     return sb::mudbin_backend::landlock_abi();   // 0 = absent, probed once
 }
 
-// Everything the pane needs to know about reality, in one place.
-//
-// The `running` field is the one that was missing and caused the subtitle to
-// lie: it comes from `sb::detected_backend()`, the engine actually confining
-// commands in THIS process, which the seal makes immutable. It is not derived
-// from the config and must never be -- the config is what the user wants, this
-// is what they have.
+// Everything the pane needs to know about reality, in one place. Never derived
+// from the config: the config is what the user wants, this is what they have.
 [[nodiscard]] pn::HostFacts host_facts_here() {
     pn::HostFacts f;
     f.mudbin_available = mudbin_here();
@@ -99,7 +94,6 @@ namespace sb = xibe::tools::util::sandbox;
     f.ipc_scoped = f.landlock_abi >= 6;
     f.sandbox_active = sb::is_active();
     f.mode_off = sb::requested_mode() == sb::Mode::Off;
-    f.running = sandbox_cfg::LinuxBackend::Mudbin;
     f.workspace_is_home = sb::workspace_is_home();
     f.handoff_truncated = tools::util::handoff::last_snapshot_truncated();
     f.large_hook_dir = tools::util::handoff::last_snapshot_large_hook_dir();
@@ -124,12 +118,12 @@ void reprice(pn::Sandbox& o) {
     // The status decides the TENSE of every annotation: walls for an engine
     // that is not running are a forecast and have to read as one.
     pn::annotate_sandbox_form(o.pane.form, o.pane.preview, cfg,
-                              pn::engine_status(cfg, o.pane.facts));
+                              pn::engine_status(o.pane.facts));
     pn::annotate_host_risks(o.pane.form, o.pane.facts);
     // And the answer to "will this actually work when I restart". Computed
     // HERE, with the preview that was just built from the same cfg, so the
     // verdict and the walls it is judging cannot disagree.
-    o.pane.restart_note = pn::restart_outcome(cfg, o.pane.facts, o.pane.preview);
+    o.pane.restart_note = pn::restart_outcome(o.pane.facts, o.pane.preview);
     // Against the SEALED policy, which is what this process enforces; it
     // clears by itself when the rows return to it.
     o.pane.restart_pending = pn::restart_pending(cfg, sb::config());
@@ -163,11 +157,6 @@ Cmd sandbox_update(Model& m, msg::SandboxMsg sm) {
             const auto facts = host_facts_here();
             o.pane.facts = facts;
             o.pane.mudbin_available = facts.mudbin_available;
-            // Kept for anything that wants the running engine as a string.
-            // Note the FORM no longer derives its subtitle from the selection
-            // -- it asks `facts` -- which is what stopped the header claiming
-            // seccomp on a bwrap process.
-            o.pane.backend = facts.sandbox_active ? "mudbin" : "none";
 
             // Seeded from the SAVED policy (m.d.persisted), not the live one.
             //

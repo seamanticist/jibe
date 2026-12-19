@@ -355,7 +355,7 @@ Each platform compiles the same policy into what it has. On Linux: namespaces, L
 | macOS | **mudbin** | seatbelt from your compiled policy, plus rlimits | `sandbox-exec`, one fixed profile |
 | Windows | **mudbin** | AppContainer, restricted token, job object, mitigation policies | **none, by design** |
 
-**Linux.** mudbin replaced bwrap. Both build file read/write walls, but only mudbin adds a syscall filter, memory/CPU/process limits, runtime `ptrace` and `kill` decisions, and the filtering proxy. `--sandbox-backend bwrap` still parses for old scripts, says what it did, and runs mudbin.
+**Linux.** mudbin replaced bwrap. Both build file read/write walls, but only mudbin adds a syscall filter, memory/CPU/process limits, runtime `ptrace` and `kill` decisions, and the filtering proxy.
 
 **macOS.** Both engines use seatbelt. mudbin calls `sandbox_init` with a profile compiled from *your* policy; `sandbox-exec` runs one fixed profile.
 
@@ -383,10 +383,5 @@ Two things no seatbelt profile can do: `launchctl print` (read-only) always work
 On macOS the fallback works both ways, so a Mac missing `sandbox-exec` still gets mudbin, which talks to the kernel directly.
 
 **Windows.** There is no weaker engine and no `bwrap`. The probe either proves it can build a wall (an AppContainer or a job object) and mudbin runs, or the startup line says `sandbox: unavailable, running unsandboxed` and commands run unconfined. Windows Sandbox (the Hyper-V VM) wasn't chosen: it is a whole-OS VM with seconds of boot time, no piped stdout and no per-command exit codes.
-
-```sh
-xibe --sandbox-backend mudbin   # default everywhere
-xibe --sandbox-backend bwrap     # accepted for old scripts; bwrap is gone
-```
 
 Technical detail, the full threat model, and how to verify all of this on your machine: [`docs/SANDBOX.md`](https://github.com/xibe-ai/xibe/blob/master/docs/SANDBOX.md).

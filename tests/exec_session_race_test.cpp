@@ -32,7 +32,6 @@
 
 #if !defined(EXEC_RACE_REAL_SANDBOX)
 namespace xibe::tools::util::sandbox {
-Backend detected_backend() noexcept { return Backend::None; }
 bool is_active() noexcept { return false; }
 mudbin_backend::SpawnResult spawn_in_sandbox(const std::vector<std::string>&, std::string_view,
                                               int, const std::vector<std::string>&,

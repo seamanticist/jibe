@@ -583,10 +583,6 @@ void print_usage() {
                                       "MODE = auto "
                                       "(default: use if available), on (require backend; "
                                       "fail otherwise), off (disable wrapping).", kOptGutter),
-        entry("      --sandbox-backend B", "Sandbox implementation: mudbin, the only "
-                                            "engine (seccomp + landlock + cgroup2). "
-                                            "`bwrap` is accepted and runs mudbin.",
-              kOptGutter),
         entry("      --log-file PATH", "Write the diagnostic log here instead of "
                                        "~/.xibe/logs/xibe.log (or "
                                        "$XIBE_LOGS_DIR, to move just the logs off "
@@ -643,9 +639,6 @@ struct Args {
     std::string cli_model;
     std::string cli_workspace;
     std::string cli_sandbox;   // "auto" | "on" | "off"; empty = auto default
-    // Only "mudbin" means anything now; "bwrap" still parses and runs
-    // mudbin with a note. Linux only.
-    std::string cli_sandbox_backend;
     // UI language for THIS run, as a BCP-47 tag ("de", "pt-BR", "zh-CN").
     // Beats the saved setting and the environment, like every other flag:
     // what the user typed this run is not second-guessed.
@@ -819,8 +812,6 @@ Args parse_args(int argc, char** argv) {
             out.cli_workspace = argv[++i];
         } else if (a == "--sandbox" && i + 1 < argc) {
             out.cli_sandbox = argv[++i];
-        } else if (a == "--sandbox-backend" && i + 1 < argc) {
-            out.cli_sandbox_backend = argv[++i];
         } else if (a == "--lang" && i + 1 < argc) {
             out.cli_lang = argv[++i];
         } else if (a == "--events" && i + 1 < argc) {
@@ -1256,11 +1247,6 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
         // Loaded here rather than threaded down: this block runs once at
         // startup, load_settings() is cached, and passing it through the two
         // intervening scopes would be more plumbing than the one read costs.
-        //
-        // ORDER: set_config() also applies the policy's own backend choice,
-        // so it has to run BEFORE the CLI flag or an explicit
-        // --sandbox-backend would be silently overwritten by the saved one.
-        // A flag the user typed this run beats a setting they saved once.
         {
             auto sb = persistence::load_settings(::xibe::IoAccess::grant()).sandbox;
             // `run --no-network`: no network for any command this run spawns.
@@ -1272,23 +1258,6 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
             tools::util::sandbox::set_config(sb);
         }
 
-        // --sandbox-backend is retained but no longer selects anything:
-        // mudbin is the only Linux engine. Kept rather than rejected so a
-        // script or alias carrying `--sandbox-backend=bwrap` keeps working;
-        // it says what it did instead of silently ignoring the flag.
-        if (!args.cli_sandbox_backend.empty()) {
-            if (args.cli_sandbox_backend == "bwrap") {
-                std::fprintf(stderr,
-                    "xibe: bwrap has been removed; using mudbin, which is "
-                    "stronger on every measured capability (seccomp, landlock, "
-                    "cgroup2) and available wherever bwrap was.\n");
-            } else if (args.cli_sandbox_backend != "mudbin") {
-                std::fprintf(stderr,
-                    "xibe: --sandbox-backend only accepts 'mudbin' (got '%s')\n",
-                    args.cli_sandbox_backend.c_str());
-                return 2;
-            }
-        }
         bool ok = tools::util::sandbox::init(mode);
         if (!ok) {
             std::fprintf(stderr,
@@ -1296,12 +1265,10 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
                 tools::util::sandbox::describe_state().c_str());
             return 2;
         }
-        // Only mudbin can take the network away from a shell command. Without
-        // it --no-network would be a promise nobody keeps, so refuse.
+        // Without an active sandbox --no-network would be a promise nobody
+        // keeps, so refuse.
         if (args.subcommand == "run" && args.cli_run_no_network
-            && !(tools::util::sandbox::is_active()
-                 && tools::util::sandbox::detected_backend()
-                        == tools::util::sandbox::Backend::Mudbin)) {
+            && !tools::util::sandbox::is_active()) {
             std::fprintf(stderr,
                 "xibe run: --no-network needs the mudbin sandbox, which isn't active (%s)\n",
                 tools::util::sandbox::describe_state().c_str());
@@ -1423,19 +1390,6 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
                          tools::util::sandbox::describe_state().c_str(),
                          tools::util::sandbox::is_active()
                              ? " \xc2\xb7 turn it off entirely with --sandbox off" : "");
-        }
-
-        // And say it plainly when the saved policy is not the thing running.
-        // The pane can save a syscall profile, port rules and cgroup caps,
-        // and only mudbin speaks that language — under bwrap those rows are
-        // inert. Staying quiet here would leave the user believing in a wall
-        // that isn't there, which is the one failure mode a sandbox must not
-        // have.
-        if (!tools::util::sandbox::config_enforceable()) {
-            std::fprintf(stderr,
-                "xibe: a saved sandbox policy exists but the active backend "
-                "cannot enforce it — only mudbin can. Pass "
-                "--sandbox-backend mudbin to apply it.\n");
         }
     }
 

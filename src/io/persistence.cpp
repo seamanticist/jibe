@@ -3467,18 +3467,6 @@ store::Settings load_settings_from_disk() {
             const auto& b = j["sandbox"];
             auto& c = s.sandbox;
             c.configured   = b.value("configured", true);  // present ⇒ user-set
-            // The engine. Clamped rather than cast blind: a hand-edited
-            // settings.json is a supported input, and an out-of-range value
-            // here would pick a backend that does not exist.
-            {
-                // One backend now. A file written when bwrap existed carries
-                // its old ordinal; read it as mudbin rather than refusing to
-                // load, and the next save writes the current value. Read-old,
-                // write-new, never write-old -- the same shape as the
-                // entitlements migration above.
-                (void)b.value("backend", 0);
-                c.backend = sandbox_cfg::LinuxBackend::Mudbin;
-            }
             // A wrong-typed value keeps the default instead of throwing: a
             // throw here ends the whole load and drops every later section.
             auto get = [&b](const char* k, auto def) {
@@ -3933,7 +3921,6 @@ json settings_document(const store::Settings& s) {
         const auto& c = s.sandbox;
         json sb = {
             {"configured",   true},
-            {"backend",      static_cast<int>(c.backend)},
             {"fs_scope",     static_cast<int>(c.fs_scope)},
             {"net_mode",     static_cast<int>(c.net_mode)},
             {"syscall_mode", static_cast<int>(c.syscall_mode)},

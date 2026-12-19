@@ -12,17 +12,8 @@
 //
 // This module wraps the shell command in an OS-native sandbox so even
 // an approved bash call is constrained to the workspace + system libs
-// + network. Backends:
-//
-//   Linux   — mudbin (vendored library, no binary to install): user
-//             namespaces where available, plus landlock, seccomp-bpf and
-//             cgroup2. Needs no root and no package.
-//   macOS   — sandbox-exec (built in since 10.5). Apple deprecated
-//             the public docs but the binary still works on 14+ and
-//             takes a Scheme-style profile.
-//   Windows — no-op. AppContainer + Job Objects are the right
-//             primitives but the surface is large enough that getting
-//             it right deserves its own milestone. Documented gap.
+// + network. The engine is mudbin (vendored library, no binary to install):
+// user namespaces where available, plus landlock, seccomp-bpf and cgroup2.
 //
 // The module is opt-in via `--sandbox=on` / opt-out via `--sandbox=off`
 // / smart-default `--sandbox=auto` (use if available, warn otherwise).
@@ -59,34 +50,6 @@ enum class Mode : std::uint8_t {
     Auto,   // wrap if backend available, fall through with warning otherwise
     On,     // wrap if available, fail at startup if backend missing
 };
-
-enum class Backend : std::uint8_t {
-    None,         // no backend detected / sandbox disabled
-    Mudbin,      // in-process via the mudbin library
-};
-
-// There is ONE Linux engine, and it is mudbin.
-//
-// bwrap used to be a second, selectable backend. It was removed, and the
-// argument for keeping it turned out not to survive the code it described.
-// That argument was: the two engines fail on DIFFERENT hosts, so dropping
-// bwrap trades a weaker sandbox for no sandbox on kernels without landlock
-// (old RHEL). But mudbin's availability floor is `landlock_abi > 0 ||
-// seccomp` -- either one is enough -- and seccomp-bpf landed in Linux 3.5
-// while the unprivileged user namespaces bwrap REQUIRES landed in 3.8. So
-// every host that could run bwrap has seccomp, and therefore has mudbin.
-// The host the argument was defending does not exist.
-//
-// What mudbin gives that the bwrap path never did, measured rather than
-// argued (tests/sandbox_audit.cpp):
-//
-//     syscall.filter         seccomp-bpf        vs bwrap NONE
-//     resource.mem/cpu/pids  cgroup2            vs bwrap NONE
-//     filesystem.exec        landlock           vs bwrap partial
-//     ptrace/kill broker     seccomp-notify     vs bwrap NONE
-//
-// There was no capability where bwrap won, which is why it was the fallback
-// rather than the default, and why nothing is lost by its going.
 
 // Install the user's saved sandbox policy. Call ONCE, at startup, before
 // init(): the policy decides what the probe should be checking, so a config
@@ -152,34 +115,16 @@ void reset_config_for_test() noexcept;
 // is the posture mudbin builds when nobody has tightened anything.
 [[nodiscard]] std::shared_ptr<const sandbox_cfg::Config> config_snapshot() noexcept;
 
-// Whether the ACTIVE backend can actually enforce the saved policy.
-//
-// Only mudbin can. The policy's vocabulary -- a syscall profile, per-port
-// network rules, W^X, cgroup2 caps, deny-under-grant path masks -- is
-// mudbin's; macOS sandbox-exec has no spelling for most of it, and Windows
-// has no backend at all. So off Linux the pane is configuring something
-// inert.
-//
-// That has to be SAID rather than silently tolerated: a security control the
-// user believes they set and that is not running is worse than one they know
-// they don't have. main.cpp warns at startup and the pane shows it inline.
-// Returns true when there is no policy to enforce (nobody configured one),
-// because then there is nothing being ignored.
-[[nodiscard]] bool config_enforceable() noexcept;
-
 // Set the requested mode (from --sandbox CLI flag) and probe the
-// system for a usable backend. Idempotent; the result is cached.
-// Returns false when mode == On and no backend was found — caller
-// (main.cpp) should fail loud rather than silently dropping isolation.
+// host for mudbin. Idempotent; the result is cached.
+// Returns false when mode == On and mudbin cannot confine the shipped
+// posture here; main.cpp fails loud rather than dropping isolation.
 [[nodiscard]] bool init(Mode requested);
 
-[[nodiscard]] Mode    requested_mode() noexcept;
-[[nodiscard]] Backend detected_backend() noexcept;
+[[nodiscard]] Mode requested_mode() noexcept;
 
-// True when sandbox is both requested AND a backend is available —
-// i.e. when wrap_shell_command will actually wrap. Used for status
-// banners and for skipping wrap on shorter paths (none yet, but the
-// flag is the obvious one to query).
+// True when the sandbox is both requested AND mudbin can confine the shipped
+// posture here, i.e. when commands are actually wrapped.
 [[nodiscard]] bool is_active() noexcept;
 
 // A failed command's output that looks like the sandbox refused it, and the

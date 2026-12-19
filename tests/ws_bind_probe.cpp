@@ -111,8 +111,6 @@ int main(int argc, char** argv) {
     std::printf("  net_mode       %s\n", net_name(live.net_mode));
     std::printf("  memory_mb      %d\n", live.memory_mb);
     std::printf("  state          %s\n", sb::describe_state().c_str());
-    std::printf("  enforceable    %s\n",
-                sb::config_enforceable() ? "yes" : "NO (backend cannot apply it)");
 
     const bool match = live.net_mode == saved.net_mode
                     && live.memory_mb == saved.memory_mb
