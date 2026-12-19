@@ -6,7 +6,7 @@ nav_order: 45
 slug: skill-install
 ---
 
-This page covers installing skills with `jibe skill add`, and the checks jibe runs when you do. Most skills are plain instructions ("here's our house style") and need none of this: just drop them in a skills folder, as described in [Agent Skills](/docs/skills). The steps here matter for skills that tell the agent to run programs, reach the network, or write files that outlive the turn.
+This page covers installing skills with `jibe skill add`, and the checks jibe runs when you do. Most skills are plain instructions ("here's our house style") and need none of this: just drop them in a skills folder, as described in [Agent Skills](skills.md). The steps here matter for skills that tell the agent to run programs, reach the network, or write files that outlive the turn.
 
 ## The commands
 
@@ -238,7 +238,7 @@ Put a `SKILL.md` in a repo, declare what it does, and tell people to clone it an
 
 ## Limits
 
-- **A skill is instructions, not sandboxed code.** `effects:` tells you what the author *said*. It doesn't enforce anything. What actually limits a tool run is the [sandbox](/docs/sandboxing) and the permission profile.
+- **A skill is instructions, not sandboxed code.** `effects:` tells you what the author *said*. It doesn't enforce anything. What actually limits a tool run is the [sandbox](sandboxing.md) and the permission profile.
 - **Screening can be evaded.** See the warning above.
 - **Skills cost context.** Every skill takes a slot in the catalog (`Settings → Skills`, default 64; `0` = unlimited) and tokens on every turn. Install what you use.
 - **There's no "trust all skills" switch**, anywhere. It would become step one of every install guide.

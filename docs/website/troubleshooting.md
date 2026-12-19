@@ -37,25 +37,13 @@ W net  http.stream_hangup: host=api.anthropic.com:443 reused=1 idle_ms=61402 sta
 
 ### I get certificate or TLS verification errors
 
-You are probably behind a proxy that re-encrypts traffic. Install the proxy's CA into the system trust store. See [Corporate Proxies](/docs/proxies). As a last resort, `JIBE_INSECURE=1` skips verification. Don't use it on shared setups.
-
-### Air-gap mode can't connect
-
-- Check that *both* ends have OpenSSH 7.6 or newer.
-- Put jibe on the remote `PATH`, or pass `--remote-jibe PATH`.
-- Run `--setup` once so your credentials are copied to the remote.
-
-See [SSH Air-gap](/docs/airgap).
+You are probably behind a proxy that re-encrypts traffic. Install the proxy's CA into the system trust store. See [Corporate Proxies](proxies.md). As a last resort, `JIBE_INSECURE=1` skips verification. Don't use it on shared setups.
 
 ## Sign-in and models
 
 ### jibe ignores my API key or login
 
 Run `jibe status` to see which source jibe uses. The order is `--key` > `ANTHROPIC_API_KEY` > `CLAUDE_CODE_OAUTH_TOKEN` > on-disk credentials. An env var hides the credentials file.
-
-### The ChatGPT model list is empty
-
-ChatGPT sends fewer models, or none, to Codex CLI versions it considers old. Set `JIBE_CODEX_CLIENT_VERSION` to a newer Codex CLI version in plain `x.y.z` form, until jibe is updated. See [Environment](/docs/environment).
 
 ### I get `HTTP 429` or “quota exceeded”
 
@@ -66,7 +54,7 @@ jibe looks at how long the provider says to wait:
 
 The wait comes from the `Retry-After` header, or from the error body. Google Gemini uses the body (`"retryDelay": "6043s"`, “Please retry in 1h40m”).
 
-To continue, wait for the reset, add billing or credit, or switch model (`^/`) or provider (`^P`). On Gemini's free tier, `limit: 0` means that model gets no free requests. See [Providers › Google Gemini](/docs/providers#google-gemini).
+To continue, wait for the reset, add billing or credit, or switch model (`^/`) or provider (`^P`). On Gemini's free tier, `limit: 0` means that model gets no free requests. See [Providers › Google Gemini](providers.md#google-gemini).
 
 ### I get `HTTP 503`, “overloaded” or “service unavailable”
 
@@ -87,7 +75,7 @@ The provider rejected an image: the model has no vision, the format isn't suppor
 - **The chat template rejects the request.** Some models (gemma, gpt-oss) reject jibe's system prompt or tools. jibe shows the server's message. Run `JIBE_LOG=wire=trace` to see the request and the rejection.
 - **It is slow, not stuck.** A big model can read the prompt silently for minutes. The phase chip says *“processing…”*, and the idle timeout for local endpoints is 10 minutes. Press `Esc` to cancel.
 
-See [Providers › Custom hosts](/docs/providers#custom-hosts).
+See [Providers › Custom hosts](providers.md#custom-hosts).
 
 ### A run stopped because the model kept repeating a tool call
 
@@ -95,48 +83,23 @@ The same tool call repeated with no progress first gets a note appended to its r
 
 ### A local model says “I can't do all of that in one reply”
 
-Small models sometimes refuse a big task. jibe's local prompt tells them to work step by step (see [Providers › The prompt local models get](/docs/providers#the-prompt-local-models-get)), but a ~20B model can still give up on a long spec. Ask for one part at a time, or use a bigger model.
+Small models sometimes refuse a big task. jibe's local prompt tells them to work step by step (see [Providers › The prompt local models get](providers.md#the-prompt-local-models-get)), but a ~20B model can still give up on a long spec. Ask for one part at a time, or use a bigger model.
 
 ## Tools and commands
 
 ### A command says Permission denied, or a tool is blocked
 
-The sandbox may be blocking it. Change the sandbox in Settings → Sandbox, or start one run with `jibe --sandbox off`. See [Sandboxing](/docs/sandboxing).
+The sandbox may be blocking it. Change the sandbox in Settings → Sandbox, or start one run with `jibe --sandbox off`. See [Sandboxing](sandboxing.md).
 
-### Search (search_code / search_docs) finds the wrong thing or nothing
+### Ctrl+V doesn't paste my image
 
-Run `jibe diagnostics` and read the `retrieval (embeddings)` section.
-
-- `probe: ok`: search by meaning is on. If a result is still wrong, describe what the code does, or let the model `grep` for an exact name.
-- `probe: FAILED`: search is keyword-only. Start Ollama and pull a model: `ollama pull qwen3-embedding:0.6b`.
-- `invalid: host …`: a typo in the Retrieval settings (for example `127.0.0`). Fix it in `/settings` → *Proactive retrieval (RAG)*.
-
-`search_docs` finds nothing when there is no docs folder. Put docs in `./docs`, or set `JIBE_DOCS_DIR`. The first search in a repo is slower because it builds the index. See [Retrieval](/docs/retrieval#if-results-look-wrong).
-
-### Ctrl+V pastes text instead of my image
-
-Run `jibe paste doctor` in the same pane. It shows the settings in effect, every route it can see, and what a paste returns now.
-
-Over **ssh**, the clipboard is on your laptop, not the server. Run this **once on the laptop**, then reconnect. It works in every terminal, tmux included:
-
-```bash
-jibe paste setup
-```
-
-Without it, jibe asks the terminal. Only **kitty** sends images back (OSC 5522). Other terminals send text only (OSC 52), so the paste arrives as text. On kitty, allow clipboard reads on the laptop and restart kitty:
-
-```conf
-# ~/.config/kitty/kitty.conf   (on the machine kitty runs on)
-clipboard_control write-clipboard write-primary read-clipboard read-primary
-```
-
-Inside tmux, also run `tmux set -g allow-passthrough on`. Check Settings → Paste too: a route turned off there (or by an `JIBE_PASTE_*` variable) is skipped. See [Clipboard & Images](/docs/clipboard).
+Images and copied files are read from the Wayland clipboard with `wl-paste`, so `wl-clipboard` must be installed and `WAYLAND_DISPLAY` set. Over ssh there is no Wayland session on the server, so only text arrives, through your terminal's own paste.
 
 ## The app itself
 
 ### jibe seems stuck after Esc
 
-This is fixed in current builds (a cancelled worker could clear a new turn's cancel token). Update to the latest release. If it still happens, restart jibe and file a bug with your `git rev-parse HEAD` or release version.
+If it happens, restart jibe and file a bug with your `git rev-parse HEAD`.
 
 Starting a new thread (`^N`) or switching threads during a reply stops that reply and its tools. Nothing from it lands in the thread you switched to.
 
@@ -151,7 +114,7 @@ You pressed Enter while a thread was loading or a checkpoint rewind was running.
 - Conversations are usually the largest. Move them with `jibe config move threads /some/big/disk` (then add the `export` line it prints), or expire old ones with `JIBE_THREADS_KEEP_DAYS=90`.
 - `jibe config clean` lists files older versions left behind.
 
-See [Storage](/docs/storage).
+See [Storage](storage.md).
 
 ### The screen looks garbled
 
@@ -168,7 +131,7 @@ JIBE_LOG=debug jibe --log-file /tmp/jibe.log
 - `jibe diagnostics` writes a redacted bundle (build info, provider, log tail) you can attach.
 - If jibe crashed, stderr already has a backtrace and the last ~256 events (the flight recorder).
 
-See [Logging & diagnostics](/docs/logging#reporting-a-bug).
+See [Logging & diagnostics](logging.md#reporting-a-bug).
 
 :::note
 Something not covered here? [Open an issue](https://github.com/seamanticist/jibe/issues) with `$TERM`, your emulator, the version, and a screenshot or paste of the relevant part.

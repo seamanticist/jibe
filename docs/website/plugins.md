@@ -8,7 +8,7 @@ slug: plugins
 
 This page shows how to add a plugin: an [MCP](https://modelcontextprotocol.io) server that gives jibe new tools. Add a Playwright server and the model can drive a browser. Add a Postgres server and it can query your database. No rebuild needed.
 
-The quickest way is [[Ctrl+K]] → **Plugins** → [[a]], or `jibe plugin add` from a shell. For the protocol, OAuth and serving jibe's own tools, see [MCP Server](/docs/mcp). To write your own server, see [Build a Plugin](/docs/build-a-plugin).
+The quickest way is [[Ctrl+K]] → **Plugins** → [[a]], or `jibe plugin add` from a shell. For the protocol, OAuth and serving jibe's own tools, see [MCP Server](mcp.md). To write your own server, see [Build a Plugin](build-a-plugin.md).
 
 The TUI and the `mcp.json` file edit the same config. Use the **TUI** for common jobs (add, enable, disable, remove, approve). **Edit `mcp.json`** when you need env vars, headers, per-tool filters or timeouts.
 
@@ -119,7 +119,7 @@ The top-level key is `mcpServers` (the `servers` spelling is also read). Each en
 }
 ```
 
-Use `"type": "sse"` for a Server-Sent-Events endpoint. HTTP/SSE servers spawn no local command, so they're never trust-gated. If the server needs OAuth rather than a static header, omit `headers` and authorize once with `jibe mcp-login acme` (see [Authorizing an OAuth-gated server](/docs/mcp#authorizing-an-oauth-gated-server)).
+Use `"type": "sse"` for a Server-Sent-Events endpoint. HTTP/SSE servers spawn no local command, so they're never trust-gated. If the server needs OAuth rather than a static header, omit `headers` and authorize once with `jibe mcp-login acme` (see [Authorizing an OAuth-gated server](mcp.md#authorizing-an-oauth-gated-server)).
 
 ### Every field
 
@@ -132,7 +132,7 @@ Use `"type": "sse"` for a Server-Sent-Events endpoint. HTTP/SSE servers spawn no
 | `url` | http/sse | the server endpoint. |
 | `headers` | http/sse | extra HTTP headers on every request — e.g. a static bearer token or tenant id. |
 | `disabled` | all | `true` keeps a server configured but off, without deleting it (what the picker's disable toggle writes). |
-| `trustAnnotations` | all | default `false` — a server's read-only tool *hints* can't silently weaken your [permission checks](/docs/sandboxing); set `true` only for a server you trust to self-declare effects. |
+| `trustAnnotations` | all | default `false` — a server's read-only tool *hints* can't silently weaken your [permission checks](sandboxing.md); set `true` only for a server you trust to self-declare effects. |
 | `tools.include` | all | allow-list: advertise only these tools (omit to advertise all). |
 | `tools.exclude` | all | deny-list: hide these tools (applied after `include`). The picker's per-tool toggle edits this set. |
 | `tools.pin` | all | always load these tools, never on demand (see [how tools load](#how-tools-load)). [[p]] in the picker edits this set. |
@@ -142,7 +142,7 @@ Use `"type": "sse"` for a Server-Sent-Events endpoint. HTTP/SSE servers spawn no
 
 Unknown keys are ignored and kept, so a config shared with Claude Desktop, Cursor or VS Code works as it is. They all read the same `mcpServers` shape. Tools get namespaced names (`mcp__playwright__browser_click`) that can't clash with native tools, and `tools/list_changed` updates apply without a restart.
 
-Already have servers set up in another tool? Copy them with `jibe mcp import`. See [Importing from other tools](/docs/mcp#importing-from-other-tools).
+Already have servers set up in another tool? Copy them with `jibe mcp import`. See [Importing from other tools](mcp.md#importing-from-other-tools).
 
 ## Trust
 
@@ -151,7 +151,7 @@ A **project** `mcp.json` can come inside a repo you cloned, and a stdio server i
 - In the picker: [[Enter]] on the *trust & enable* row.
 - From a shell: `jibe plugin approve <name> --project`.
 
-Your own `~/.jibe` servers and remote HTTP/SSE servers never need approval. Why: [Plugin Trust](/docs/plugin-trust).
+Your own `~/.jibe` servers and remote HTTP/SSE servers never need approval. Why: [Plugin Trust](plugin-trust.md).
 
 `JIBE_MCP_ALLOW_PROJECT=1` trusts every server in a project config at once. That's fine for a repo you fully control, not for a fresh clone.
 
@@ -159,7 +159,7 @@ Your own `~/.jibe` servers and remote HTTP/SSE servers never need approval. Why:
 
 Every enabled plugin tool is always **callable**. What changes is whether its schema is sent with every request (**loaded**) or found by the model when it needs it (**on demand**).
 
-- **Always loaded:** jibe's own tools set to **loaded** in [Wire tools](/docs/tools#wire-tools-loaded-on-demand-or-off) (all of them by default; the core eight under the `core` profile, which `jibe run`, ACP and subagents use for small and local models), pinned tools (`tools.pin`), and any tool the conversation has already used or found.
+- **Always loaded:** jibe's own tools set to **loaded** in [Wire tools](tools.md#wire-tools-loaded-on-demand-or-off) (all of them by default; the core eight under the `core` profile, which `jibe run`, ACP and subagents use for small and local models), pinned tools (`tools.pin`), and any tool the conversation has already used or found.
 - **Loaded if it fits:** the other plugin tools, while their schemas take up to 10% of the model's context and the provider's limit allows (OpenAI-style providers take at most 128 tools per request).
 - **On demand:** the rest, and the built-ins set to **on demand**. The model gets a `tool_search` tool, finds what it needs by describing the task (any language, typos are fine, or `select:<name>`), and a found tool stays loaded for the rest of the conversation.
 
@@ -179,14 +179,13 @@ The Plugins picker (also `/tools`) shows how many tools are loaded and on demand
 
 ## Safety
 
-- Plugin tools follow the same [permission profile](/docs/sandboxing) as native tools. A plugin tool that writes still asks for approval on `Ask`/`Minimal`.
+- Plugin tools follow the same [permission profile](sandboxing.md) as native tools. A plugin tool that writes still asks for approval on `Ask`/`Minimal`.
 - When jibe runs as an MCP server itself (`jibe mcp-serve`), it **never passes on** your plugins. This avoids leaking credentials and proxy loops.
 - Different servers run at the same time. A crashed server reconnects on its next call, so the session keeps going.
 
 ## Related
 
-- [Plugin Trust](/docs/plugin-trust) — why project servers need approval, and how content-hash trust works.
-- [Build a Plugin](/docs/build-a-plugin) — write your own MCP server (Python & C++ walkthroughs + the protocol).
-- [MCP Server](/docs/mcp) — the full protocol: serving jibe's tools, resources, OAuth, ACP pass-through.
-- [Retrieval](/docs/retrieval) — fold a plugin's MCP **resources** into `search_docs` with `JIBE_RAG_MCP=1`.
-- [Sandboxing & permissions](/docs/sandboxing) — how tool calls are gated.
+- [Plugin Trust](plugin-trust.md) — why project servers need approval, and how content-hash trust works.
+- [Build a Plugin](build-a-plugin.md) — write your own MCP server (Python & C++ walkthroughs + the protocol).
+- [MCP Server](mcp.md) — the full protocol: serving jibe's tools, resources, OAuth, ACP pass-through.
+- [Sandboxing & permissions](sandboxing.md) — how tool calls are gated.

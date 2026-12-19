@@ -112,7 +112,7 @@ So jibe shows these agents instead of blocking them. A project-defined agent get
 
 ## Related
 
-- [Plugins](/docs/plugins): adding and managing plugins, and how tools load.
-- [Subagents](/docs/subagents): the task tool and agent personas.
-- [MCP](/docs/mcp): the protocol, and using or serving MCP.
-- [Sandboxing](/docs/sandboxing): the gate on the other execution path, `bash`.
+- [Plugins](plugins.md): adding and managing plugins, and how tools load.
+- [Subagents](subagents.md): the task tool and agent personas.
+- [MCP](mcp.md): the protocol, and using or serving MCP.
+- [Sandboxing](sandboxing.md): the gate on the other execution path, `bash`.

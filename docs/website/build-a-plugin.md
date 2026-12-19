@@ -6,7 +6,7 @@ nav_order: 36
 slug: build-a-plugin
 ---
 
-This page shows how to write your own [plugin](/docs/plugins): an [MCP](https://modelcontextprotocol.io) server, a small program that offers **tools** the model can call. jibe starts it, lists its tools, and calls them for the model. You'll see a quick Python version first, then a C++ one, then what goes over the wire. To add an existing server instead, see [Plugins](/docs/plugins).
+This page shows how to write your own [plugin](plugins.md): an [MCP](https://modelcontextprotocol.io) server, a small program that offers **tools** the model can call. jibe starts it, lists its tools, and calls them for the model. You'll see a quick Python version first, then a C++ one, then what goes over the wire. To add an existing server instead, see [Plugins](plugins.md).
 
 Two runnable examples in the mcp-cpp repo are used throughout:
 
@@ -162,7 +162,7 @@ Both flows land in `~/.jibe/mcp.json` — the standard [`mcpServers`](https://mo
 You can hand-edit this file directly — jibe preserves every key it doesn't
 own, writes atomically (a crash never truncates it), and refuses to touch a file
 it can't parse (so a typo won't destroy your config). See
-[Plugins](/docs/plugins) for per-server policy (`disabled`, `tools.include`/
+[Plugins](plugins.md) for per-server policy (`disabled`, `tools.include`/
 `exclude`, timeouts, `trustAnnotations`) and HTTP/OAuth servers.
 
 ## The protocol, in one exchange
@@ -204,13 +204,13 @@ to the model as a tool error it can react to.
 - **Write tool names and descriptions people would search for.** A big server's
   tools may be on demand, found by the model with `tool_search`, which matches
   names, descriptions and argument names. Say what the tool does in plain
-  words. See [how tools load](/docs/plugins#how-tools-load).
+  words. See [how tools load](plugins.md#how-tools-load).
 - **Log to stderr, never stdout.** stdout is the JSON-RPC channel; a stray
   `print` there corrupts the protocol. (jibe captures stderr to
   `~/.jibe/stderr.log`.)
 
 ## Related
 
-- [Plugins](/docs/plugins) — adding, toggling, and configuring servers.
-- [MCP Server](/docs/mcp) — jibe as an MCP server (the other direction), OAuth, resources.
-- [Tools](/docs/tools) — the native toolset your plugin sits alongside.
+- [Plugins](plugins.md) — adding, toggling, and configuring servers.
+- [MCP Server](mcp.md) — jibe as an MCP server (the other direction), OAuth, resources.
+- [Tools](tools.md) — the native toolset your plugin sits alongside.

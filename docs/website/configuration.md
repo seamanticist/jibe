@@ -17,12 +17,11 @@ Your settings live in `~/.jibe/settings.json` (under `$JIBE_HOME` if you set it)
 | Provider and model (`--provider`, `-m`/`--model`) | [[Ctrl+P]] / [[Ctrl+/]] |
 | Reasoning effort, favourite models | the model picker ([[Ctrl+/]]) |
 | Permission profile | [[S-Tab]] |
-| Compaction depth | [[Ctrl+K]] → *Compaction depth* (see [Providers](/docs/providers#1m-context-models) for when to raise it on a 1M-context model) |
-| Appearance (theme, colours, density, shape, thinking animation…) | [[Ctrl+K]] → **Appearance** ([details](/docs/interface#appearance), [every animation](/docs/interface#thinking-animation)) |
+| Compaction depth | [[Ctrl+K]] → *Compaction depth* (see [Providers](providers.md#1m-context-models) for when to raise it on a 1M-context model) |
+| Appearance (theme, colours, density, shape, thinking animation…) | [[Ctrl+K]] → **Appearance** ([details](interface.md#appearance), [every animation](interface.md#thinking-animation)) |
 | Smart Mode toggles | [[Ctrl+S]] |
-| Wire tools (loaded, on demand or off, per built-in tool; saved with `"prefill"`) | [[Ctrl+K]] → Settings → Wire Tools, or `JIBE_WIRE_TOOL_PROFILE` for a session ([details](/docs/tools#wire-tools-loaded-on-demand-or-off)) |
+| Wire tools (loaded, on demand or off, per built-in tool; saved with `"prefill"`) | [[Ctrl+K]] → Settings → Wire Tools, or `JIBE_WIRE_TOOL_PROFILE` for a session ([details](tools.md#wire-tools-loaded-on-demand-or-off)) |
 | Web search (`"web_search"`) | [[Ctrl+K]] → Settings → Web Search ([below](#web-search)) |
-| Paste (`"paste"`) | Settings → Paste, or `jibe paste config` ([below](#paste)) |
 | Prefill (`"prefill"`: none, chat, draft, refine, build, local, full, or a custom mix) | Settings → **Prefill**: what each TUI turn sends before your prompt, with its token cost. `JIBE_PREFILL_PROFILE` pins a profile for one run and locks the pane. The prompt never names a tool the turn cannot use: a row says "shorter" when a sentence about a tool you turned off is reworded, and "not sent" when the block needs it. A custom identity is `~/.jibe/IDENTITY.md`, used once approved in the pane. With a model on a server you run (Ollama, a LAN custom host) and any profile but `local`, jibe says once per model switch that `local` usually performs best; it never changes the setting. Ollama `-cloud` models are not counted as local |
 | Automatic thread names (`"auto_title"`) | Settings → **Chat names** |
 
@@ -32,58 +31,33 @@ To use a different project folder without `cd`, see [Choosing a workspace](#choo
 
 The most commonly used ones are below. For the **complete** list — every
 variable jibe reads, grouped by subsystem — see
-**[Environment variables](/docs/environment)**.
+**[Environment variables](environment.md)**.
 
 | Variable | Effect |
 |---|---|
 | `ANTHROPIC_API_KEY` | Claude API key used when no -k flag is passed. Second-highest priority in credential resolution. |
 | `CLAUDE_CODE_OAUTH_TOKEN` | OAuth token from the env (reuses Claude Code's token) — below API key but above on-disk creds. No refresh token. |
-| `OPENAI_API_KEY` | Key for --provider openai, and the fallback key for every other OpenAI-compatible provider. |
-| `GROQ_API_KEY / OPENROUTER_API_KEY / TOGETHER_API_KEY / CEREBRAS_API_KEY / DEEPSEEK_API_KEY / GEMINI_API_KEY / XAI_API_KEY / MISTRAL_API_KEY / FIREWORKS_API_KEY` | Provider-specific keys, checked before `OPENAI_API_KEY` for that provider. Gemini also accepts `GOOGLE_API_KEY`. Kimi/ChatGPT/Copilot use `jibe login` (OAuth), not a key. Ollama needs none. |
-| `JIBE_SOCKS_PROXY` | Route all TCP through this SOCKS5 proxy host:port (set automatically by airgap mode). |
+| `OPENAI_API_KEY` | Key for a custom OpenAI-compatible host, and the fallback key for every other OpenAI-compatible provider. |
+| `GROQ_API_KEY / OPENROUTER_API_KEY / TOGETHER_API_KEY / CEREBRAS_API_KEY / DEEPSEEK_API_KEY / GEMINI_API_KEY / XAI_API_KEY / MISTRAL_API_KEY / FIREWORKS_API_KEY` | Provider-specific keys, checked before `OPENAI_API_KEY` for that provider. Gemini also accepts `GOOGLE_API_KEY`. Kimi signs in from the app, not with a key. Ollama needs none. |
+| `JIBE_SOCKS_PROXY` | Route all TCP through this SOCKS5 proxy host:port. |
 | `JIBE_API_HOST` | Override the API host (host[:port]) — dial a different upstream, keeping normal TLS chain verification (and any `JIBE_TLS_PINS` you set). |
 | `JIBE_OAUTH_HOST` | Override the OAuth host (host[:port]). |
 | `JIBE_INSECURE` | Set to 1 to skip TLS peer verification. Last-resort only — never ship it. |
 | `JIBE_TLS_PINS` | Opt-in public-key pinning: comma-separated base64 SHA-256 SPKI hashes; the handshake fails closed if the leaf cert's key matches none. Off by default. Include a backup pin so cert rotation can't lock you out. |
-| `JIBE_USE_KEYSTORE` | Set to 1 to store credentials in the OS secret store (Linux libsecret / macOS Keychain / Windows Credential Manager) in addition to the file. Falls back to the file when no backend is present. |
 | `JIBE_ENCRYPT_PASSPHRASE` | Set to 1 to encrypt the credentials file at rest with a passphrase (prompted on the tty, echo off). Sealed with AES-256-GCM under an Argon2id (or scrypt) key. |
 | `JIBE_PASSPHRASE` | Supply the at-rest encryption passphrase non-interactively (CI/scripts) instead of the tty prompt. |
 | `JIBE_KDF` | Set to `scrypt` to force the portable scrypt KDF instead of the default Argon2id for at-rest encryption. |
-| `JIBE_AIRGAP_SSH` | Extra flags injected into the ssh invocation for airgap (laptop side). |
 | `JIBE_MCP_CONFIG` | Explicit path to an mcp.json, overriding the project/user lookup. |
-| `JIBE_MCP_ALLOW_PROJECT` | Blanket-trust a project-local .jibe/mcp.json so its stdio servers connect (gated off by default). Alternative to per-file [content-hash approval](/docs/plugin-trust). |
-| `JIBE_DOCS_DIR` | Folder of documents to index for the search_docs [retrieval](/docs/retrieval) tool. Auto-discovers `./docs` then `./.jibe/knowledge` when unset. Even with no docs, `search_docs` still searches your installed **skills** and **learned memory**. |
-| `JIBE_EMBED_MODEL / JIBE_OLLAMA_HOST` | Embedding model + Ollama host (`host:port`, default `127.0.0.1:11434`) for the meaning half of hybrid search. On Auto the model is `qwen3-embedding:0.6b` when pulled, else `nomic-embed-text`. No reachable embedder → search stays keyword-only (BM25) and says so in its result header. |
-| `JIBE_RAG_SKILLS / JIBE_RAG_MEMORY` | Fold installed skills / learned memory into the search_docs corpus. **On by default**; set `=0` to disable. |
-| `JIBE_RAG_MCP` | Fold connected MCP `resources/*` into the search_docs corpus. Off unless truthy **and** an MCP config is present. |
-| `JIBE_RAG_DENSE_WEIGHT / JIBE_RAG_BM25_WEIGHT` | Fusion weights for the dense (embedding) vs lexical (BM25) lists. Default `1.0` each. Fusion is convex (TM2C2), which keeps score magnitude. |
-| `JIBE_RAG_CONTEXTUAL` | Anthropic **Contextual Retrieval**: situate each chunk in its document before indexing so a fragment that lost its heading still ranks. **On by default** (deterministic extractive fallback — no model, index-time cost only); `=0` disables. |
-| `JIBE_RAG_PRF` | Pseudo-relevance-feedback (RM3-lite) query expansion: harvest the most discriminative terms from the top BM25 hits and fuse a second, down-weighted probe. **On by default** (deterministic, sub-ms); `=0` disables. |
-| `JIBE_RAG_MMR / JIBE_RAG_MMR_LAMBDA` | MMR diversification: drop near-duplicate passages so the model sees distinct information. **On by default**; `_LAMBDA` trades relevance vs diversity (default `0.5`); `JIBE_RAG_MMR=0` disables. |
-| `JIBE_RAG_STITCH` | Parent-document stitch: after ranking, fold each surviving chunk back into its adjacent siblings so the model reads the hit in context. **On by default** (in-memory, no network); `=0` disables. |
-| `JIBE_RAG_GRAPH` | GraphRAG **local multi-hop expansion**: seed with hybrid, walk the document graph (links + shared-entity edges) and fuse in supporting passages a flat index misses. **On by default** (deterministic, in-memory); `=0` disables. |
-| `JIBE_RAG_CORRECT` | **CRAG** corrective grading: a model-free retrieval evaluator drops passages graded irrelevant and yields a calibrated confidence in `[0,1]` — the signal the proactive-injection gate reads. **On by default**; `=0` disables. |
-| `JIBE_RAG_OUTPUT_BYTES` | Aggregate body budget across all returned passages (default `12288` ≈ 3k tokens). Clamped 2 KiB – 64 KiB. |
-| `JIBE_RAG_RELEVANCE_FLOOR` | **Token frugality:** drop tail passages scoring below `frac × top` before spending any tokens on them — the model ignores the low-confidence tail anyway. The best hit is always kept. Default `0.30`; `0` keeps every hit. |
-| `JIBE_RAG_BUDGET_GAMMA` | **Token frugality:** water-filling budget split — allocate bytes ∝ `score^gamma` (with a per-passage floor) instead of an even total/n split, so confident passages get room to be complete and marginal ones get a tight excerpt. Default `1.5`; higher concentrates budget on the head. |
-| `JIBE_RAG_CONF_BUDGET_FLOOR` | **Token frugality:** scale the *total* budget by CRAG confidence — a barely-passing retrieval injects a cheap block, a slam-dunk gets full room. Linear ramp from this floor fraction at low confidence to 100% at full confidence. Default `0.45`. |
-| `JIBE_RAG_EXTRACTIVE` | **Token frugality:** model-free LLMLingua-style extractive compression for prose — keep the highest query-overlap sentences within budget and drop the filler *between* them (code/config keep a contiguous line-window). **On by default**; `=0` forces the line-window path. |
-| `JIBE_RAG_PROACTIVE_BYTES` | **Token frugality:** independent, tighter cap on the *unprompted* proactive `<retrieved-context>` block (spent without the user asking). Default `6144` ≈ 1.5k tokens; clamped 1 KiB – 32 KiB. |
-| `JIBE_RAG_MEASURE` | Set `=1` so `jibe rag-bench` also runs its queries through the real retrieval output path and reports bytes/estimated-tokens per query plus a machine-readable `MEASURE` line — diff two runs with a lever toggled to quantify its saving. Measurement only; **off by default**. |
-| `JIBE_RAG_EXPAND / JIBE_RAG_HYDE / JIBE_RAG_GEN_MODEL` | LLM-assisted recall: **multi-query / RAG-Fusion** (`_EXPAND`) and **HyDE** (`_HYDE`), both opt-in (`=1`), powered by a small **local** Ollama model (`_GEN_MODEL`, default `qwen2.5:0.5b`) on the same Ollama used for embeddings. If Ollama is unreachable they silently no-op and plain hybrid still runs; they are also skipped on the latency-sensitive proactive pre-turn path. |
-| `JIBE_RAG_PERSIST` | Keep indexes on disk (`<project>/.jibe/cache/`) so a later session opens warm and only changed files are re-indexed. **On by default**; `=0` disables. |
-| `JIBE_RAG_LEARN` | The **learning loop**: fold each passage's Beta-smoothed win-rate (`.jibe/rag_feedback.tsv`) back into ranking as a bounded (±15%) nudge, so passages that repeatedly prove useful **in this workspace** edge ahead of near-tied ones. A `read` of a path retrieval just surfaced counts as a win; unseen paths are untouched (neutral). **Off by default**; `=1` enables (delete the TSV to forget). |
-| `JIBE_RAG_TRACE` | Fold rag-cpp's per-stage trace into the retrieval `mode` string shown on the tool card. **On by default**; `=0` gives a one-line header. |
-| `JIBE_RAG_PROACTIVE / JIBE_RAG_PROACTIVE_MIN` | Pre-turn auto-retrieval that injects a `<retrieved-context>` block when a query looks knowledge-shaped. **Off by default** (explicit opt-in — the `search_docs` tool is usually more economical); `=1` enables for the session, or turn it on persistently in `/settings` → *Proactive retrieval (RAG)*. `_MIN` is the CRAG-calibrated confidence bar to inject (default `0.35`). |
+| `JIBE_MCP_ALLOW_PROJECT` | Blanket-trust a project-local .jibe/mcp.json so its stdio servers connect (gated off by default). Alternative to per-file [content-hash approval](plugin-trust.md). |
 | `BM25_USE_STEMMER / BM25_HEADING_BOOST` | Lexical tuning. Porter stemming ("run/runs/running" match) is **on by default**; set `BM25_USE_STEMMER=0` to disable (e.g. a code-symbol corpus). `BM25_HEADING_BOOST` (default 3) is how many times a chunk's heading breadcrumb is folded into its BM25 tokens — heading matches out-score body matches; 1 disables the boost. |
-| `JIBE_LOG` | **The** diagnostic knob — one log, every subsystem. RUST_LOG-style filter: `trace`, `debug`, `wire=trace`, `warn,auth=debug`, `off`. Channels: `wire` (raw request/response bytes, untruncated, tagged by dialect), `auth`, `persist`, `tool`, `ui`, `rag`, `mcp`, `acp`, `smart`, `net`, `general`. **Release builds keep warnings + errors by default** (~2 lines per healthy session), so `jibe diagnostics` produces a useful bug report with no setup; non-release builds capture everything. When a model "ignores tools", sends empty tool arguments, or a turn fails in a way that looks like model quality, `JIBE_LOG=wire=trace` shows the actual bytes instead of leaving you to guess. The file holds your conversation (prompts, file contents, tool results); request headers are not logged, so API keys stay out of it. See **[Logging & diagnostics](/docs/logging)**. |
+| `JIBE_LOG` | **The** diagnostic knob — one log, every subsystem. RUST_LOG-style filter: `trace`, `debug`, `wire=trace`, `warn,auth=debug`, `off`. Channels: `wire` (raw request/response bytes, untruncated, tagged by dialect), `auth`, `persist`, `tool`, `ui`, `mcp`, `smart`, `net`, `model`, `perf`, `general`. **Release builds keep warnings + errors by default** (~2 lines per healthy session), so `jibe diagnostics` produces a useful bug report with no setup; debug builds capture everything. When a model "ignores tools", sends empty tool arguments, or a turn fails in a way that looks like model quality, `JIBE_LOG=wire=trace` shows the actual bytes instead of leaving you to guess. The file holds your conversation (prompts, file contents, tool results); request headers are not logged, so API keys stay out of it. See **[Logging & diagnostics](logging.md)**. |
 | `JIBE_LOG_BODIES` | Include payloads (wire bodies, tool args) in the log. Off by default; these carry user data. The log destination is the `--log-file` flag, not a variable. |
 | `JIBE_SMART_MODE` | Session pin for the Smart Mode master switch: `1` forces on, `0` forces off, for that process only. Never persisted (safe for CI / benchmarks). Unset = your saved setting governs. |
 | `JIBE_SMART_NO_INTERNAL` | Escape hatch: keep engine-internal calls (compaction summary, thread title) on the main model instead of the Utility slot. For bisecting a routing bug — Smart Mode's three behaviours are otherwise one switch. |
 | `JIBE_SMART_NO_ORCHESTRATE` | Escape hatch: run the main turn on the selected model instead of the Strategic slot, and drop the delegation directive. |
 | `JIBE_SMART_NO_SUBAGENTS` | Escape hatch: resolve each `task` worker's model with the tier auto-router instead of by its role. |
 | `JIBE_NO_TRANSFORMS` | Set to 1 to drop the transform/aggregate/structured-data tool family (`extract`, `aggregate`, `replace`, `read_filter`, `json_query`) — trims ~5 KB of tool schema off every request for a minimal or latency-sensitive profile, **without** losing `grep`/`read`/`edit`. On (family present) by default. |
-| `JIBE_TRACE_TOOLS` | Older spelling of `jibe run --events jsonl`; `=1` selects the same stream. Prefer the flag — it appears in `--help`. Emits JSON lines to **stderr** (turns, reasoning, answer text and one per tool call), so the stdout answer stays clean and a harness can capture both. See [jibe run](/docs/cli#jibe-run). |
+| `JIBE_TRACE_TOOLS` | Older spelling of `jibe run --events jsonl`; `=1` selects the same stream. Prefer the flag — it appears in `--help`. Emits JSON lines to **stderr** (turns, reasoning, answer text and one per tool call), so the stdout answer stays clean and a harness can capture both. See [jibe run](cli.md#jibe-run). |
 | `SSL_CERT_FILE / SSL_CERT_DIR / CURL_CA_BUNDLE` | Override the TLS root store jibe trusts (standard OpenSSL vars). |
 
 ### Smart Mode tuning
@@ -102,7 +76,7 @@ Which Smart Mode features run is set in the [[Ctrl+S]] overlay and saved to `set
 
 | Variable | Meaning |
 |----------|---------|
-| `JIBE_WEB_SEARCH` | `auto` (default), `on`, or `off`. `auto` advertises `web_search` and leaves the result count to the model, as jibe did before the Web Search pane. `on` applies your `JIBE_WEB_SEARCH_COUNT` and `_MAX`. `off` removes `web_search` from every request, from the tool list `jibe mcp-serve` offers to other MCP clients, and refuses any call to it (a replayed thread, a call injected by an ACP client). `0`/`false`/`no` mean `off`; `1`/`true`/`yes` mean `auto` (search available, the model picks the count). |
+| `JIBE_WEB_SEARCH` | `auto` (default), `on`, or `off`. `auto` advertises `web_search` and leaves the result count to the model, as jibe did before the Web Search pane. `on` applies your `JIBE_WEB_SEARCH_COUNT` and `_MAX`. `off` removes `web_search` from every request, from the tool list `jibe mcp-serve` offers to other MCP clients, and refuses any call to it (a replayed thread, say). `0`/`false`/`no` mean `off`; `1`/`true`/`yes` mean `auto` (search available, the model picks the count). |
 | `JIBE_WEB_SEARCH_COUNT` | Results when the model does not say how many. Applies only in `on`. Default `10`; range 1–20. |
 | `JIBE_WEB_SEARCH_MAX` | Most results the model may ask for in one search; a larger request is clamped, and `0` or a negative count becomes `1`. Applies only in `on`. Default `20`; range 1–50. A search returns at most one result page from the service that answers, and each service caps it: 10 on Serply, 20 on Brave, Tavily, Serper and Perplexity, 30 on DuckDuckGo, 100 on Firecrawl and Exa. A larger request is cut to that cap. |
 | `JIBE_WEB_SEARCH_EXCLUDE` | Domains never to return, space- or comma-separated (`pinterest.com w3schools.com`). Pasted URLs and `www.` are reduced to the host. Sent as `-site:` operators to Brave, DuckDuckGo, Serper and Serply, and as the service's own domain filter to Tavily, Firecrawl, Exa and Perplexity, so an excluded site never comes back and its slot goes to another result. Up to 20 sites go in the filter; any beyond that are added to the query as `-site:`. |
@@ -114,40 +88,18 @@ Which Smart Mode features run is set in the [[Ctrl+S]] overlay and saved to `set
 
 The **Free** services need no account, card or key, but they are best effort: Brave Free and DuckDuckGo Free read a public results page, and Tavily Free and Firecrawl Free use the vendors' key-less tiers. Any of them can be blocked, rate-limited or withdrawn without notice. In particular, many networks are served a captcha by DuckDuckGo and Brave answers `429` after a burst of roughly ten searches. The report from a failed search names each service and why it did not answer (blocked, rate limited, quota used up, key refused, unreadable reply) rather than a bare error.
 
-The **API key** services are the vendors' documented interfaces and do not depend on a page layout. Paste a key into the row under the slot that uses it and press Enter. It is stored encrypted (the OS keystore when `JIBE_USE_KEYSTORE` is set, otherwise a machine-bound sealed file) and is never written to `settings.json`; the row then reads `✓ key saved` and stays locked until *Remove key* forgets it. A key from `JIBE_WEB_SEARCH_KEY_<SERVICE>` reads `● key from` the variable and is locked for as long as it is set. A keyed service chosen with no key is reported as such in the search result and the next slot is tried.
+The **API key** services are the vendors' documented interfaces and do not depend on a page layout. Paste a key into the row under the slot that uses it and press Enter. It is stored encrypted in a machine-bound sealed file and is never written to `settings.json`; the row then reads `✓ key saved` and stays locked until *Remove key* forgets it. A key from `JIBE_WEB_SEARCH_KEY_<SERVICE>` reads `● key from` the variable and is locked for as long as it is set. A keyed service chosen with no key is reported as such in the search result and the next slot is tried.
 
 Each service offers up to seven extra settings which appear under its slot, and none for a service that has none. Most are a list to pick from: freshness, region, safe search, spell correction, exact phrases, sort order, and so on. Two are typed: Brave API's *Goggle* takes the `https://` URL of a hosted Goggle (a rules file on GitHub, GitLab or a Gist, registered at [search.brave.com/goggles/create](https://search.brave.com/goggles/create)) that re-ranks Brave's results, and Firecrawl's *Location* takes a place such as `San Francisco,California,United States`. A typed value is saved when you leave the row, and only if it is one the service accepts; otherwise the row goes back to what was saved. Empty the row to clear it. Settings are saved per service in `settings.json` under `web_search.dials`, so a choice survives moving the service between slots. Some only take effect together with another: Tavily's *Country* applies with the General topic, its *Safe search* not with the fast depths, and *Language match* only when a language is set. Serply's *Country* defaults to United States: with no country, Serply answers from whichever region is free, and the results can change country from one search to the next.
 
 Kagi, Mojeek and Linkup are not offered yet: their request and response formats could not be verified against documentation or a real reply.
-
-### Paste
-
-How [[Ctrl+V]] and `jibe paste` read the clipboard. Three places set the same rows, saved to `settings.json` under `"paste"` (only rows moved off their default are written):
-
-- **Settings → Paste** in the app (`/settings`, then *Paste*). A change applies to the next paste.
-- **`jibe paste config`** in a shell: `jibe paste config set max_mb 64`, `… get terminal`, `… reset all`. With no arguments it lists every row, its value, and where that value comes from.
-- **A variable**, below. It wins over `settings.json` for that run only, locks its row in the pane (naming the variable), and is never written to disk.
-
-| Key | Variable | Default | Meaning |
-|-----|----------|---------|---------|
-| `forwards` | `JIBE_PASTE_FORWARDS` | `true` | Over ssh, read the laptop's clipboard through the forwarded agent (needs `jibe paste setup` on the laptop). |
-| `display` | `JIBE_PASTE_DISPLAY` | `true` | Read this machine's own clipboard (Wayland, X11, macOS pasteboard, Windows). |
-| `terminal` | `JIBE_PASTE_TERMINAL` | `auto` | Ask the terminal when nothing else answered. `auto` asks it what it supports (OSC 5522 for images, else OSC 52 for text); `osc5522` and `osc52` force one for terminals that misreport; `off` never asks. |
-| `server_display` | `JIBE_PASTE_SERVER_CLIPBOARD` | `false` | Over ssh, fall back to the *server's* own clipboard. Off because that isn't the clipboard you copied into. |
-| `decode_text` | `JIBE_PASTE_DECODE_TEXT` | `true` | Turn a pasted `richpaste:1:` line back into the image or file it carries. Off: it pastes as text. |
-| `max_mb` | `JIBE_PASTE_MAX_MB` | `32` | Largest paste read, in MB (1–1024). Bigger clipboard contents are refused. |
-| `inline_kb` | `JIBE_PASTE_INLINE_KB` | `256` | A copied text file up to this size (KB, 0–4096) goes into the message as its text. Bigger ones, and every binary file, are saved and their path is typed in. `0` always saves. |
-| `save_dir` | `JIBE_PASTE_SAVE_DIR` | (empty) | Where pasted files are saved. Empty: `~/.jibe/paste/pasted` (`$JIBE_HOME/paste/pasted`). |
-| `socket` | `JIBE_PASTE_SOCKET` | (empty) | Ask only this agent socket (a relay, a test) instead of finding the forwarded ones. |
-
-Booleans take `true`/`false`, `1`/`0`, `on`/`off`, `yes`/`no`. Numbers out of range are clamped; a `terminal` value that isn't one of the four is refused. The full guide, with every route and what to do when one fails: [Clipboard & Images](/docs/clipboard).
 
 ## On-disk paths
 
 jibe keeps everything in two places: `~/.jibe` for you, and
 `<project>/.jibe` for each repo. `jibe config` shows the real paths and
 sizes on your machine. The full map, with what every file is and how long it
-stays, is in [Storage](/docs/storage).
+stays, is in [Storage](storage.md).
 
 ```
 ~/.jibe/                       ($JIBE_HOME)
@@ -160,8 +112,6 @@ stays, is in [Storage](/docs/storage).
   memory.jsonl
 
 <project>/.jibe/               ($JIBE_PROJECT_DIR)
-  cache/   search indexes, rebuildable       $JIBE_RAG_DIR
-  state/   search feedback                   $JIBE_PROJECT_STATE_DIR
   memory.jsonl  mcp.json  skills/
 ```
 
@@ -183,12 +133,11 @@ copy before removing anything).
 `jibe config clean` lists files older versions left behind, and
 `--yes` deletes them.
 
-Credentials are plaintext JSON by default, optionally sealed with AES-256-GCM
-(`JIBE_ENCRYPT_PASSPHRASE`) or kept in the OS keystore
-(`JIBE_USE_KEYSTORE`). See [Authentication](/docs/authentication).
+Credentials are sealed files under `credentials/`; `JIBE_ENCRYPT_PASSPHRASE`
+adds a passphrase. See [Authentication](authentication.md).
 
 A project `mcp.json` that starts processes only runs after you approve its
-exact bytes ([Plugin Trust](/docs/plugin-trust)). Approvals live in your
+exact bytes ([Plugin Trust](plugin-trust.md)). Approvals live in your
 `state/`, so a repo can't approve itself.
 
 ## Memory scope
@@ -209,21 +158,20 @@ jibe appends up to three user-authored guidance files to the system prompt (each
 - `<project>/CLAUDE.md` and `<project>/.claude/CLAUDE.md` — project tier; when both exist they're joined, `./CLAUDE.md` first.
 - `<project>/CLAUDE.local.md` — local tier (gitignore it for personal notes).
 
-Moving over from Claude Code or Codex? [Coming from Codex or Claude Code](/docs/switching) covers your instructions, skills, MCP servers and past conversations in one place.
+Moving over from Claude Code? [Coming from Claude Code](switching.md) covers your instructions, skills, MCP servers and past conversations in one place.
 
 ## AGENTS.md guidance
 
-jibe also reads the [AGENTS.md](https://agents.md) open standard — stewarded by the [Agentic AI Foundation](https://aaif.io) under the Linux Foundation — for project-scoped agent guidance. Think of AGENTS.md as a README for agents: a dedicated, predictable place to provide build steps, test commands, and code-style conventions to AI coding agents. Over 60k open-source projects ship one.
+jibe also reads [AGENTS.md](https://agents.md), the cross-tool standard for agent guidance: build steps, test commands and code-style conventions.
 
 jibe resolves AGENTS.md in three tiers (lowest precedence → highest):
 
 ### Global scope (~/.jibe/AGENTS.md)
 
-Not part of the published spec (which is project-scoped only), but a pragmatic extension that major tools like Codex (`~/.codex/AGENTS.md`) and OpenCode (`~/.config/opencode/AGENTS.md`) implement. jibe checks three candidates in priority order — the first non-empty file wins:
+Not part of the published spec (which is project-scoped only), but a pragmatic extension that other agent tools implement too. jibe checks two candidates in priority order — the first non-empty file wins:
 
 1. `~/.jibe/AGENTS.md` — jibe-specific global guidance (highest priority).
 2. `~/.agents/AGENTS.md` — shared global guidance for any agent tool.
-3. `~/.codex/AGENTS.md` — Codex's global file (`$CODEX_HOME/AGENTS.md` if set), so Codex users don't need to copy it.
 
 When present, the content is injected as an `<agents-md-global>` block **before** the project-level block, so project guidance overrides global. Capped at 64 KiB.
 
@@ -248,7 +196,7 @@ The walk starts from the agent's **cwd** (`project_root()`), not from the direct
 When AGENTS.md files are present, jibe injects them as separate blocks in the system prompt (low → high precedence):
 
 ```
-<agents-md-global>    ← ~/.jibe, ~/.agents or ~/.codex AGENTS.md (optional)
+<agents-md-global>    ← ~/.jibe or ~/.agents AGENTS.md (optional)
 <agents-md>           ← <workspace_root>/AGENTS.md (project root)
 <agents-md-package>   ← nearest nested AGENTS.md (monorepo walk, optional)
 ```
@@ -257,7 +205,7 @@ All three tiers are elided when their content is missing or empty, so adding AGE
 
 ### Coexistence with CLAUDE.md
 
-AGENTS.md is the cross-tool public standard (works with Codex, Cursor, Jules, Aider, opencode, and many others — see the [full list](https://agents.md)), while CLAUDE.md remains jibe's personal/team memory hierarchy. A repo can ship AGENTS.md for cross-agent conventions and individual users can keep CLAUDE.md / CLAUDE.local.md for their own notes; both are injected, AGENTS.md first.
+AGENTS.md is the cross-tool public standard (see the [list of tools](https://agents.md)), while CLAUDE.md remains jibe's personal/team memory hierarchy. A repo can ship AGENTS.md for cross-agent conventions and individual users can keep CLAUDE.md / CLAUDE.local.md for their own notes; both are injected, AGENTS.md first.
 
 > **`AGENTS.md` is not the same as jibe's subagents.** Despite the similar name, `AGENTS.md` is a *document* — project guidance injected into the system prompt. It is unrelated to jibe's **subagents** (the delegate personas in `.jibe/agents/*.md` that the `task` tool spawns, shown in the command palette's *Subagents* entry). One is a project rulebook read into the prompt; the other defines *who* you can delegate to. AGENTS.md also does **not** apply to subagents — they run on a lean prompt that excludes both AGENTS.md and CLAUDE.md memory.
 
@@ -276,5 +224,5 @@ jibe --workspace /          # opt out of the boundary entirely
 
 ## TLS trust store
 
-jibe picks up the system trust store at startup. Behind a TLS-terminating corporate proxy, install the proxy's CA into the system store (`update-ca-certificates` / `update-ca-trust`). See [Corporate Proxies](/docs/proxies).
+jibe picks up the system trust store at startup. Behind a TLS-terminating corporate proxy, install the proxy's CA into the system store (`update-ca-certificates` / `update-ca-trust`). See [Corporate Proxies](proxies.md).
 

@@ -31,7 +31,7 @@ These work from the main screen.
 | Key | Action |
 |---|---|
 | [[Ctrl+K]] | Command palette |
-| [[Ctrl+J]] | Thread list (opens at the current thread). Includes your [Codex and Claude Code sessions](/docs/switching) |
+| [[Ctrl+J]] | Thread list (opens at the current thread). Includes your [Claude Code sessions](switching.md) |
 | [[Ctrl+N]] | New thread |
 | [[Alt+←/→]] | Switch to the next thread (← newer, → older) |
 | [[Ctrl+←/→]] | Same, but only on an empty composer with no turn running |
@@ -103,7 +103,7 @@ Undo groups a run of typing into one step, so one [[Ctrl+Z]] after a paste gets 
 
 Delete-to-end is [[Alt+K]], not the usual readline [[Ctrl+K]], because [[Ctrl+K]] always opens the palette.
 
-Some terminals take [[Ctrl+V]] for their own paste (Windows Terminal does). [[Alt+V]] works in every terminal. A terminal's own paste (an empty bracketed paste, or a pasted `richpaste:1:` line) also lands as the image or file. Over **ssh**, run `jibe paste setup` once on your laptop and [[Ctrl+V]] reads the laptop's clipboard. See [Clipboard & Images](/docs/clipboard); each route can be turned on or off in Settings → Paste.
+[[Ctrl+V]] and [[Alt+V]] read images and copied files from the Wayland clipboard (needs `wl-clipboard`); use [[Alt+V]] where the terminal keeps [[Ctrl+V]] for its own paste. Text pastes go through the terminal as usual.
 
 ### History & queue
 
@@ -132,9 +132,9 @@ The composer placeholder shows `press ↑ to edit queued — type to queue anoth
 | [[↑]] / [[↓]] | Move |
 | [[Home]] / [[End]], or [[Shift+↑]] / [[Shift+↓]] | Jump to the top / bottom |
 | [[PgUp]] / [[PgDn]] | Move a page |
-| [[Tab]] / [[S-Tab]] | Cycle the list: all → this folder → Codex & Claude. Empty lists are skipped |
+| [[Tab]] / [[S-Tab]] | Cycle the list: all → this folder → Claude Code. Empty lists are skipped |
 | [[←]] / [[→]] | Scroll the preview one turn; [[Shift+←]] / [[Shift+→]] go to the first / latest |
-| [[Enter]] | Open. On a Codex or Claude Code session, import it and continue here |
+| [[Enter]] | Open. On a Claude Code session, import it and continue here |
 | [[Ctrl+R]] | Rename the highlighted thread |
 | [[Ctrl+D]] | Delete it (press twice; any other key cancels) |
 | [[Ctrl+N]] | Start a new thread |
@@ -190,5 +190,5 @@ On the result screen, [[Ctrl+A]] / [[a]] attaches the output to your next messag
 
 Some actions have no key. Open them from the command palette ([[Ctrl+K]]):
 
-- **Rewind to checkpoint** opens a picker with a diff preview over every checkpointed turn (git repo, no turn running). See [Checkpoints & rewind](/docs/threads#checkpoints-rewind).
-- **Fork thread** starts a fresh thread from the current one with almost no context; the old transcript is read only when needed. Use it when the context window is full. See [Forking a Thread](/docs/fork).
+- **Rewind to checkpoint** opens a picker with a diff preview over every checkpointed turn (git repo, no turn running). See [Checkpoints & rewind](threads.md#checkpoints-rewind).
+- **Fork thread** starts a fresh thread from the current one with almost no context; the old transcript is read only when needed. Use it when the context window is full. See [Forking a Thread](fork.md).

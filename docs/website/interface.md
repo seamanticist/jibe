@@ -12,7 +12,7 @@ This page explains what you see on the jibe screen and how to change how it look
 
 Your conversation scrolls in your terminal's normal scrollback: your messages, the assistant's replies and every tool call, in order. Queued messages show as preview rows above the composer and look the same as sent messages.
 
-Inside a git repo, a message that saved a worktree snapshot has a small `· ↺ checkpoint` tag in its meta line. That is a restore point you can [rewind to](/docs/threads#checkpoints-rewind) from the command palette.
+Inside a git repo, a message that saved a worktree snapshot has a small `· ↺ checkpoint` tag in its meta line. That is a restore point you can [rewind to](threads.md#checkpoints-rewind) from the command palette.
 
 ## The composer
 
@@ -22,7 +22,7 @@ The input box at the bottom. Type and press [[Enter]] to send.
 - [[Ctrl+E]] opens the prompt in your editor (`$JIBE_EDITOR`, else `$EDITOR`) for long prompts.
 - If you type while a turn is running, your message is **queued** and sent when the turn ends. A `❚ N queued` chip shows how many are waiting. On an empty composer, [[↑]] brings every queued message back into the box for editing.
 - [[@]] [mentions a file](clip:file-mention), [[#]] picks a symbol, and [[/]] at the start of a line opens [the slash commands](clip:slash-commands). That's the same fuzzy list as [the command palette](clip:command-palette) on [[Ctrl+K]], with entries like *Compact context*, *Switch provider* and *New thread*.
-- To attach a PNG, JPEG, GIF or WebP, drop the image file's path in or press [[Ctrl+V]]. [[Ctrl+V]] also pastes copied files (small text files as their text, others saved and their path typed in). Over ssh, run `jibe paste setup` once on your laptop. See [Clipboard & Images](/docs/clipboard).
+- To attach a PNG, JPEG, GIF or WebP, drop the image file's path in or press [[Ctrl+V]]. [[Ctrl+V]] also pastes copied files (small text files as their text, others saved and their path typed in). [[Ctrl+V]] reads the Wayland clipboard through `wl-clipboard`.
 
 ## Run code blocks (Ctrl+G)
 
@@ -32,7 +32,7 @@ When a reply gives you shell commands in a code block, you don't need to copy th
 2. Press [[Enter]] or the block's number to run it **on your real terminal**. jibe steps aside, so `sudo` password prompts work and output shows live. [[Ctrl+C]] stops the command, not jibe.
 3. When it finishes, a result card lets you attach the output to your next message as a collapsed chip ([[a]]), copy it ([[y]]), or throw it away ([[Esc]]).
 
-A short toast reminds you of [[Ctrl+G]] while commands are on screen. Each block runs in the right shell: `sh`/`bash` blocks through `/bin/sh` on Linux/macOS, `powershell`/`cmd` blocks natively on Windows.
+A short toast reminds you of [[Ctrl+G]] while commands are on screen. Shell blocks run through `/bin/sh`.
 
 ## Threads & quick-cycle
 
@@ -40,7 +40,7 @@ Every conversation is saved as a thread. [[Ctrl+J]] opens the thread list at the
 
 To switch to the next thread without opening the list, press [[Alt+←/→]] (or [[Ctrl+←/→]] on an empty composer). [[←]] is newer, [[→]] is older. A "thread k/N · title" toast shows where you are. This only works when no turn is running.
 
-When a thread fills the context window, use **Fork thread** from the palette ([[Ctrl+K]]). It opens a fresh thread with a **⑃ Forked** card and almost no context; the old transcript is read only when needed. See [Forking a Thread](/docs/fork).
+When a thread fills the context window, use **Fork thread** from the palette ([[Ctrl+K]]). It opens a fresh thread with a **⑃ Forked** card and almost no context; the old transcript is read only when needed. See [Forking a Thread](fork.md).
 
 ## Reading the model picker
 
@@ -69,7 +69,7 @@ Colour is never the only signal. A model that can't call tools gets **`· chat o
 
 The reference column shows the context window, then two fixed slots: **★** favourite ([[Ctrl+F]]) and **✦** reasoning-capable. The slots stay in place so rows line up.
 
-`auto` in the context column means jibe couldn't find the model's window size and uses a default. This is rare: the size usually comes from the gateway, a probe, or models.dev. If you run a private gateway with an unknown model id, set [`JIBE_MAX_CONTEXT_TOKENS`](/docs/environment).
+`auto` in the context column means jibe couldn't find the model's window size and uses a default. This is rare: the size usually comes from the gateway, a probe, or models.dev. If you run a private gateway with an unknown model id, set [`JIBE_MAX_CONTEXT_TOKENS`](environment.md).
 
 ## Reading the provider picker
 
@@ -122,7 +122,7 @@ Text is shown [at a steady pace](clip:smooth-streaming), so a reply that arrives
 | [Prose width](clip:prose-width) | 0–200 columns (0 = no cap) |
 | [Compact turns](clip:compact-turns) | on / off |
 | Thread preview | [on](clip:thread-list) / [off](clip:thread-preview-off): the card above the [[Ctrl+J]] list showing the highlighted thread |
-| Codex & Claude sessions | on / off: list [those sessions](/docs/switching) in [[Ctrl+J]] |
+| Claude Code sessions | on / off: list [those sessions](switching.md) in [[Ctrl+J]] |
 | Motion | [full](clip:smooth-streaming) / reduced / [off](clip:motion-off) |
 | Scrollback | auto / tiny / small / big / full: how much history is redrawn on open and resize ([below](#scrollback)) |
 | Syntax highlighting | [on](clip:syntax-on) / [off](clip:syntax-off) |

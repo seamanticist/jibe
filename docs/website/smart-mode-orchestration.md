@@ -6,7 +6,7 @@ nav_order: 63
 slug: smart-mode-orchestration
 ---
 
-With Smart Mode on, the main turn acts as a **lead** that keeps the decisions and hands mechanical work to cheaper **subagents**. This page explains how that delegation works and how to read the 🧠 routing card that shows each decision. For the overview, see [Smart Mode](/docs/smart-mode).
+With Smart Mode on, the main turn acts as a **lead** that keeps the decisions and hands mechanical work to cheaper **subagents**. This page explains how that delegation works and how to read the 🧠 routing card that shows each decision. For the overview, see [Smart Mode](smart-mode.md).
 
 ## The routing card
 
@@ -22,13 +22,13 @@ Each orchestrated turn shows its routing decision as a card in the transcript, j
 |------|---------|
 | `→ claude-opus-4-5` | the model the turn was sent to |
 | `effort high` | the reasoning effort it was given |
-| `complex` | the [complexity tier](/docs/smart-mode-routing#complexity-scaled-effort) |
+| `complex` | the [complexity tier](smart-mode-routing.md#complexity-scaled-effort) |
 | `medium → high` | effort moved from your baseline to this value (shown only when it moved) |
 | `correction` / `continuation` / `payload` | why the tier was raised above the prompt text's own score |
-| `session +1` | the [session correction](/docs/smart-mode-routing#the-cascade-correction) currently applied |
+| `session +1` | the [session correction](smart-mode-routing.md#the-cascade-correction) currently applied |
 | `● orchestrate ● subagents` | which parts are active |
 
-The actual delegations appear below the card as ordinary `task` [tool cards](/docs/tools), so you can watch each worker run and read its report. The card is display-only: it is never sent to the model and never saved to the thread.
+The actual delegations appear below the card as ordinary `task` [tool cards](tools.md), so you can watch each worker run and read its report. The card is display-only: it is never sent to the model and never saved to the thread.
 
 :::tip
 Read the 🧠 card and the `task` cards together: *what* jibe decided, then *how* it ran. Each turn's header also names the model that actually served it.

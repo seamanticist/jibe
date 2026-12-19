@@ -1,27 +1,25 @@
 ---
 title: Providers & Models
-description: Run jibe on Claude, ChatGPT, GitHub Copilot, Kimi, DeepSeek, Gemini, Grok, Mistral, Groq, Ollama, or any OpenAI-compatible endpoint.
+description: Run jibe on Claude, Kimi, DeepSeek, Gemini, Grok, Mistral, Groq, Ollama, or any OpenAI-compatible endpoint.
 nav_section: Getting Started
 nav_order: 40
 slug: providers
 ---
 
-jibe works with Anthropic, local Ollama, and any OpenAI-compatible backend. This page shows how to connect each one. Most people sign in with a subscription they already have, or paste one API key.
+jibe works with Anthropic, local Ollama, and any OpenAI-compatible backend. This page shows how to connect each one.
 
 ## Pick a provider
 
 | What you have | What to do |
 |---|---|
 | Claude Pro/Max | `jibe login` → **OAuth via claude.ai** |
-| ChatGPT Plus/Pro | `jibe login` → **Sign in with ChatGPT** |
-| GitHub Copilot | `jibe login` → **Sign in with GitHub Copilot**, then `jibe --provider copilot` |
-| A Kimi plan | `jibe login` → **Sign in with Kimi**, then `jibe --provider kimi` |
-| An API key (Anthropic, OpenAI, DeepSeek, Gemini, Grok, Mistral, Groq, OpenRouter, …) | set the key's env variable, then `jibe --provider <id>` ([table](#supported-providers)) |
+| A Kimi plan | `/login` → **Sign in with Kimi**, then `jibe --provider kimi` |
+| An API key (Anthropic, DeepSeek, Gemini, Grok, Mistral, Groq, OpenRouter, …) | set the key's env variable, then `jibe --provider <id>` ([table](#supported-providers)) |
 | Your own server (llama.cpp, vLLM, LM Studio, a gateway) | `jibe --provider host:port` ([custom hosts](#custom-hosts)) |
 | Nothing, and you want to stay local | install Ollama, then `jibe --provider ollama` ([local models](#local-models-ollama)) |
 
 ```bash
-jibe login                                     # sign in with a subscription
+jibe login                                     # Claude: API key or Pro/Max
 jibe --provider kimi                           # Kimi K2 via your Kimi plan
 jibe --provider deepseek -m deepseek-v4-pro    # DeepSeek (DEEPSEEK_API_KEY)
 jibe --provider gemini -m gemini-2.5-pro       # Google Gemini (GEMINI_API_KEY)
@@ -43,10 +41,7 @@ Press `^P` to switch provider and `^/` to switch model. There is no restart and 
 | ID | Backend | Key |
 |---|---|---|
 | `anthropic` | Claude: API key or Pro/Max OAuth | `jibe login` → Claude |
-| `chatgpt` | Codex models: Sign in with ChatGPT (Plus/Pro) | `jibe login` → ChatGPT |
-| `copilot` | GitHub Copilot models: Sign in with GitHub | `jibe login` → GitHub Copilot |
-| `kimi` | Kimi K2 models: Sign in with Kimi | `jibe login` → Kimi |
-| `openai` | GPT / o-series on `api.openai.com` | `OPENAI_API_KEY` |
+| `kimi` | Kimi K2 models: Sign in with Kimi | `/login` → Kimi |
 | `deepseek` | DeepSeek V4 (chat + reasoner) on `api.deepseek.com` | `DEEPSEEK_API_KEY` |
 | `gemini` | Google Gemini via the OpenAI-compatible API | `GEMINI_API_KEY` |
 | `xai` | xAI Grok models on `api.x.ai` | `XAI_API_KEY` |
@@ -70,38 +65,16 @@ export GROQ_API_KEY=gsk_…
 jibe --provider groq -m llama-3.3-70b
 
 # or a one-off, never written to disk:
-jibe --provider openai -k sk-… -m gpt-4o
+jibe --provider https://api.openai.com -k sk-… -m gpt-4o
 ```
 
-See [Authentication](/docs/authentication) for every sign-in option and where credentials are stored.
-
-## Sign in with GitHub Copilot
-
-With a GitHub Copilot subscription (Individual, Business or Enterprise) you can use its models (GPT-4o, o-series, Claude, Gemini and more) with **no API key**.
-
-```bash
-jibe login          # choose "Sign in with GitHub Copilot"
-jibe --provider copilot
-```
-
-1. jibe shows a one-time code and opens `github.com/login/device`.
-2. Enter the code in any browser (this works over SSH too).
-3. The model list is fetched live from your account, so you see exactly what your plan offers.
-
-jibe stores a long-lived GitHub token, encrypted, at `~/.jibe/credentials/copilot_credentials.json`. It swaps it for the short-lived Copilot token and refreshes during the session, so long runs don't drop. `jibe status` shows your plan, entitlement and inference host. `jibe logout` → GitHub Copilot signs out.
-
-:::note
-Each Copilot plan uses a different host. jibe picks the right one; there is nothing to configure. On the free Copilot tier, jibe shows a clear "chat quota exhausted" message instead of a raw error.
-:::
+See [Authentication](authentication.md) for every sign-in option and where credentials are stored.
 
 ## Sign in with Kimi
 
 With a [Kimi](https://www.kimi.com) plan you can run jibe on Kimi's K2 models with **no API key**.
 
-```bash
-jibe login          # choose "Sign in with Kimi"
-jibe --provider kimi
-```
+Type `/login` in the composer and choose **Sign in with Kimi**, then switch with [[Ctrl+P]] or start with `jibe --provider kimi`.
 
 Sign-in uses Kimi's OAuth device flow (RFC 8628):
 
@@ -109,7 +82,7 @@ Sign-in uses Kimi's OAuth device flow (RFC 8628):
 2. Over SSH, press [[c]] to copy the **code** and [[u]] to copy the **URL**. Both go through OSC 52, so they land on your local clipboard. Paste them in any browser. [[o]] opens the browser again.
 3. jibe polls in the background and switches over once you approve.
 
-The token is stored encrypted at `~/.jibe/credentials/kimi_credentials.json` and refreshed automatically. The picker row shows your sign-in state (`⚠ sign in with Kimi` / `✓ signed in`). Press [[Enter]] on the active Kimi row to open the **account manager**, where you can switch, add or remove Kimi accounts. `jibe status` shows the active account; `jibe logout` → Kimi signs out.
+The token is stored encrypted at `~/.jibe/credentials/kimi_credentials.json` and refreshed automatically. The picker row shows your sign-in state (`⚠ sign in with Kimi` / `✓ signed in`). Press [[Enter]] on the active Kimi row to open the **account manager**, where you can switch, add or remove Kimi accounts. `jibe status` shows the active account.
 
 :::tip
 Kimi uses an OpenAI-compatible endpoint, so tool calls, streaming and reasoning work as on any other provider. To use a raw platform API key instead of the subscription, use a custom host: `jibe --provider https://api.moonshot.ai -k <key> -m kimi-k2-0905-preview`.
@@ -222,10 +195,10 @@ jibe --provider https://ollama.com/v1#work
 jibe --provider https://ollama.com/v1#personal
 ```
 
-The `#name` is a local label only and is never sent to the server. Claude, ChatGPT, Copilot and Kimi have their own in-app account manager instead; `#name` is for API-key custom hosts.
+The `#name` is a local label only and is never sent to the server. Claude and Kimi have their own in-app account manager instead; `#name` is for API-key custom hosts.
 
 :::tip Debugging a custom host
-Set `JIBE_LOG=wire=trace` to see the exact request path, status and response your server returned. See **[Logging & diagnostics](/docs/logging)**. The usual problems are a missing `/v1` (404) and a model id that doesn't match what `/v1/models` reports.
+Set `JIBE_LOG=wire=trace` to see the exact request path, status and response your server returned. See **[Logging & diagnostics](logging.md)**. The usual problems are a missing `/v1` (404) and a model id that doesn't match what `/v1/models` reports.
 :::
 
 ### Known working endpoints
@@ -250,7 +223,7 @@ Auto-compaction still fires at 200K by default, because every request re-reads t
 
 The 1M row is not offered with a raw API key. The beta depends on account tier, and a lower tier rejects requests over 200K with a 400.
 
-When even 1M fills up, you can [fork](/docs/fork) the thread into a fresh one with almost no context (the parent transcript is read on demand) instead of compacting in place.
+When even 1M fills up, you can [fork](fork.md) the thread into a fresh one with almost no context (the parent transcript is read on demand) instead of compacting in place.
 
 ## Local model details
 
@@ -273,7 +246,7 @@ If prompts fail at once (not after a long think), jibe tells you why instead of 
 - **Retries that get nowhere**: after 6 attempts with no model output, jibe stops with *"giving up after 6 failed attempts with no model output — check the server/model"*.
 - **A stale saved model**: if the saved model id isn't in the host's live `/v1/models` list, jibe stops with *"model X isn't served by this host — pick one (^/)"* instead of failing every prompt with a 400.
 
-When in doubt, `JIBE_LOG=wire=trace jibe` shows the exact request and response. See **[Logging & diagnostics](/docs/logging)**.
+When in doubt, `JIBE_LOG=wire=trace jibe` shows the exact request and response. See **[Logging & diagnostics](logging.md)**.
 
 ### The prompt local models get
 
@@ -285,6 +258,6 @@ A model on a server you run (loopback or your LAN, over plain HTTP) gets a short
 - only say a file changed when a tool reported it
 - verify a change once, and when it passes, stop and summarise
 
-The main turn, [subagents](/docs/subagents) and [`jibe run`](/docs/cli#jibe-run) all get the same prompt. Even so, a small model (around 20B parameters or less) can still give up on a very large request, such as a long spec it must implement in full. Split the request into smaller steps, or use a bigger model.
+The main turn, [subagents](subagents.md) and [`jibe run`](cli.md#jibe-run) all get the same prompt. Even so, a small model (around 20B parameters or less) can still give up on a very large request, such as a long spec it must implement in full. Split the request into smaller steps, or use a bigger model.
 
-For local models, the `local` Prefill profile carries the [core wire tools](/docs/tools#wire-tools-loaded-on-demand-or-off): the eight core tools loaded and the rest on demand. `jibe run`, ACP and subagents pick it on their own.
+For local models, the `local` Prefill profile carries the [core wire tools](tools.md#wire-tools-loaded-on-demand-or-off): the eight core tools loaded and the rest on demand. `jibe run`, ACP and subagents pick it on their own.

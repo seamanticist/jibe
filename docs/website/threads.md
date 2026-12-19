@@ -18,7 +18,7 @@ In the thread list ([[Ctrl+J]]):
 | [[↑]] / [[↓]] | Move |
 | [[Home]] / [[End]], or [[Shift+↑]] / [[Shift+↓]] | Jump to the top / bottom |
 | [[PgUp]] / [[PgDn]] | Move a page |
-| [[Tab]] / [[S-Tab]] | Cycle the list: all → this folder → Codex & Claude (empty ones are skipped) |
+| [[Tab]] / [[S-Tab]] | Cycle the list: all → this folder → Claude Code (empty ones are skipped) |
 | [[←]] / [[→]] | Scroll the preview a turn at a time; with Shift, to the first / latest |
 | [[Enter]] | Open |
 | [[Ctrl+R]] | Rename |
@@ -40,17 +40,17 @@ The panel title says which list you're on, and the hint row says where [[Tab]] g
 export JIBE_THREADS_KEEP_DAYS=90
 ```
 
-Once a day, threads with no activity for that long are deleted. A thread open in a running jibe is never touched. See [Storage](/docs/storage) for everything else jibe keeps on disk.
+Once a day, threads with no activity for that long are deleted. A thread open in a running jibe is never touched. See [Storage](storage.md) for everything else jibe keeps on disk.
 
-**Scripts.** Headless runs are threads too. `jibe run --save "…"` keeps the run as a thread (it shows up in [[Ctrl+J]]), and `jibe run --resume <id>` or `--resume last` continues one. See [jibe run](/docs/cli#jibe-run).
+**Scripts.** Headless runs are threads too. `jibe run --save "…"` keeps the run as a thread (it shows up in [[Ctrl+J]]), and `jibe run --resume <id>` or `--resume last` continues one. See [jibe run](cli.md#jibe-run).
 
-## Conversations from Codex and Claude Code
+## Conversations from Claude Code
 
-The thread list also shows your Codex and Claude Code sessions, marked `↗` with the tool's name on the right. [[Enter]] on one brings it in as an jibe thread you can keep talking in, on any model. A `→ continued in jibe` line marks where jibe took over. Opening it again later picks up anything you said in the other tool since. See **[Coming from Codex or Claude Code](/docs/switching)** for details.
+The thread list also shows your Claude Code sessions, marked `↗`. [[Enter]] on one brings it in as a jibe thread you can keep talking in, on any model. A `→ continued in jibe` line marks where jibe took over. Opening it again later picks up anything you said in the other tool since. See **[Coming from Codex or Claude Code](switching.md)** for details.
 
 ## Forking a thread
 
-When a conversation fills the context window, press [[Ctrl+K]] and pick **Fork thread**. You get a fresh thread with almost no context. The old transcript is saved to disk and the fork reads it only when it needs to, so forking costs about the same few tokens however long the old thread was. The original thread is left as it was. See **[Forking a Thread](/docs/fork)**.
+When a conversation fills the context window, press [[Ctrl+K]] and pick **Fork thread**. You get a fresh thread with almost no context. The old transcript is saved to disk and the fork reads it only when it needs to, so forking costs about the same few tokens however long the old thread was. The original thread is left as it was. See **[Forking a Thread](fork.md)**.
 
 ## Checkpoints & rewind
 
@@ -83,8 +83,8 @@ Threads aren't tied to a project. The folder is flat, so [[Ctrl+J]] lists every 
 
 ## Atomic writes
 
-Thread and credential files are written safely: jibe writes a temp file, calls `fsync`/`_commit`, then `rename`s it into place (`MoveFileExW` on Windows). A crash mid-write can't leave a half-written thread.
+Thread and credential files are written safely: jibe writes a temp file, calls `fsync`, then `rename`s it into place. A crash mid-write can't leave a half-written thread.
 
 ## Credentials
 
-Logins are stored separately in `~/.jibe/credentials/credentials.json` (mode `0600`). See [Authentication](/docs/authentication).
+Logins are stored separately in `~/.jibe/credentials/credentials.json` (mode `0600`). See [Authentication](authentication.md).

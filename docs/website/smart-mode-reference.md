@@ -6,7 +6,7 @@ nav_order: 64
 slug: smart-mode-reference
 ---
 
-Every Smart Mode setting in one place: the [[Ctrl+S]] overlay, the `settings.json` keys, the environment variables, and the rules Smart Mode always follows. For a plain introduction, start with [Smart Mode](/docs/smart-mode).
+Every Smart Mode setting in one place: the [[Ctrl+S]] overlay, the `settings.json` keys, the environment variables, and the rules Smart Mode always follows. For a plain introduction, start with [Smart Mode](smart-mode.md).
 
 ## The overlay ([[Ctrl+S]])
 
@@ -48,7 +48,7 @@ Older files may still contain `route_internal`, `orchestrate`, `route_subagents`
 
 ## Nothing is stored per workspace
 
-Smart Mode keeps **no on-disk state**. The only feedback it uses is the session correction (see [Roles & Routing](/docs/smart-mode-routing#the-cascade-correction)). It lives in memory, is capped by `JIBE_SMART_BIAS_CLAMP`, and resets when you start a new thread or exit.
+Smart Mode keeps **no on-disk state**. The only feedback it uses is the session correction (see [Roles & Routing](smart-mode-routing.md#the-cascade-correction)). It lives in memory, is capped by `JIBE_SMART_BIAS_CLAMP`, and resets when you start a new thread or exit.
 
 Older builds wrote `.jibe/routing_memory.tsv` and `.jibe/decompositions.jsonl`. Nothing reads them now. `jibe config clean` lists and removes leftover `routing_memory.tsv` files, or you can delete them yourself.
 
@@ -56,7 +56,7 @@ Older builds wrote `.jibe/routing_memory.tsv` and `.jibe/decompositions.jsonl`. 
 
 ### Policy tuning
 
-These override the advanced rows. Values are clamped to a safe range; unset uses the saved or shipped value. Full detail: [Configuration › Smart Mode tuning](/docs/configuration#smart-mode-tuning).
+These override the advanced rows. Values are clamped to a safe range; unset uses the saved or shipped value. Full detail: [Configuration › Smart Mode tuning](configuration.md#smart-mode-tuning).
 
 | Variable | Controls |
 |----------|----------|

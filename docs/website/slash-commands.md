@@ -8,7 +8,7 @@ slug: slash-commands
 
 A slash command is a saved prompt you run from the composer as `/name [arguments]`. To make one, drop a Markdown file in `.jibe/commands/`. When you submit, the file's text (with your arguments filled in) replaces what you typed, and the turn runs as if you'd written it all. Use it for tasks you ask for often, like "review this file for security issues" or "write a commit message for the staged diff".
 
-The [command palette](/docs/keybindings) ([[Ctrl+K]]) is different: it runs app *actions* like New Thread. The common actions can be typed as `/name` too (see below).
+The [command palette](keybindings.md) ([[Ctrl+K]]) is different: it runs app *actions* like New Thread. The common actions can be typed as `/name` too (see below).
 
 ## Authoring a command
 
@@ -52,7 +52,7 @@ The menu lists everything you can run by name, in this order:
 
 - built-in actions: `/new`, `/compact`, `/model`, `/rename <title>`, `/fork`, `/rewind`, `/review`, `/threads`, `/settings`, `/tools`, `/login`, `/quit`
 - your commands (this page)
-- [skills](/docs/skills): `/name task` loads the skill and runs the task with it
+- [skills](skills.md): `/name task` loads the skill and runs the task with it
 - MCP server prompts: `/name args`, filled in from the prompt's arguments
 
 A name taken by an earlier group wins, so a command file called `new.md` doesn't replace `/new`.
@@ -68,7 +68,7 @@ Keys while it's open:
 
 Enter never runs a guess. If the name you typed isn't a known one, the menu closes by itself and the text is sent as a normal message, so starting a message with a path like `/etc/hosts` works.
 
-The same names work over [ACP](/docs/acp) and with `jibe run "/name args"`.
+The same names work with `jibe run "/name args"`.
 
 ## Namespacing
 
@@ -99,6 +99,6 @@ Type `/` to see them all. Settings → **Slash commands** also lists every comma
 
 ## Related
 
-- [Skills](/docs/skills) — model-invoked capability packs (same lenient Markdown + frontmatter format, different purpose: the *model* pulls a skill in; *you* fire a slash command).
-- [Subagents](/docs/subagents) — delegate a whole task to an isolated agent.
-- [Keybindings](/docs/keybindings) — the command palette for app actions.
+- [Skills](skills.md) — model-invoked capability packs (same lenient Markdown + frontmatter format, different purpose: the *model* pulls a skill in; *you* fire a slash command).
+- [Subagents](subagents.md) — delegate a whole task to an isolated agent.
+- [Keybindings](keybindings.md) — the command palette for app actions.

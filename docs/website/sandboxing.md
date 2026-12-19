@@ -6,7 +6,7 @@ nav_order: 20
 slug: sandboxing
 ---
 
-Every shell command the agent runs goes into a sandbox, enforced by your operating system's kernel. Your project folder stays writable. Your keys, cloud credentials and `.env` files are hidden from the command.
+Every shell command the agent runs goes into a sandbox, enforced by the Linux kernel. Your project folder stays writable. Your keys, cloud credentials and `.env` files are hidden from the command.
 
 You don't have to configure anything. This page explains what the sandbox does and how to change it.
 
@@ -34,8 +34,6 @@ jibe prints `active` only after it has actually built a test sandbox and the ker
 
 Approving a command doesn't give it more access. The approval profile you pick with [[Shift+Tab]] (Write, Ask, Minimal) only decides whether jibe asks you first. Every command still runs inside the sandbox.
 
-On macOS, opening apps, Finder or URLs (`open .`, `osascript`) needs system services the sandbox blocks. It fails with errors like `No application knows how to open URL` or `Unable to find application named 'Finder'`. Run it in your own terminal, or restart with `--sandbox off`.
-
 To loosen the sandbox, open **Settings → Sandbox**. There you can:
 
 - pick a looser preset, such as `permissive` (see [presets](#pick-a-posture-not-28-switches))
@@ -55,10 +53,6 @@ A program that ignores `https_proxy` gets *no* network inside the sandbox, becau
 :::
 
 The pane also shows every wall, what enforces it, and anything it *can't* enforce on your machine.
-
-:::caution
-On **Windows** the pane previews through mudbin's Windows compiler, so the footer and per-row walls match what commands get (filesystem `partial` via appcontainer+DACL, memory and process caps `strong` via the job object).
-:::
 
 ## Pick a posture, not 28 switches
 
@@ -82,14 +76,14 @@ In every mode with network, a command that can read your files can also send the
 **Read and write**
 
 - your project folder
-- a private, empty `/tmp` that vanishes when the command ends (on macOS, your per-user temp and cache folders under `/var/folders`, where `$TMPDIR` points)
+- a private, empty `/tmp` that vanishes when the command ends
 
 **Read only**
 
 - system libraries and binaries (`/usr`, `/bin`, `/lib`) so builds work
 - your language toolchains: `~/.cargo/bin`, `~/.rustup`, `~/go/bin`, `~/.nvm`, `~/.pyenv`, `~/.rbenv`, `~/.asdf`, `~/.bun/bin`, `~/.deno/bin`, `~/.dotnet`, `~/.sdkman`, `~/.local/bin`
 - your git config: `~/.gitconfig` and `~/.config/git` (git won't run without them). Your git *credentials* stay masked.
-- a short allow-list of `/etc`: DNS config, CA certificates, your git identity. The rest of `/etc` isn't visible. On macOS, also the Xcode / Command Line Tools folders and the timezone database.
+- a short allow-list of `/etc`: DNS config, CA certificates, your git identity. The rest of `/etc` isn't visible.
 
 **Masked (reads as empty)**
 
@@ -153,7 +147,7 @@ A secret in your shell's environment is one no file mask can see, so commands ge
 
 | Scope | Passes | Used by |
 | --- | --- | --- |
-| `essential` | a fixed list: `PATH`, `HOME`, `USER`, `LOGNAME`, `SHELL`, `LANG`, `TZ`, `LC_*`, `TMPDIR`, the `XDG_*_HOME` dirs, and the variables your OS needs to start a process (`PATHEXT`, `SYSTEMROOT` and friends on Windows) | `hardened`, `airgapped` |
+| `essential` | a fixed list: `PATH`, `HOME`, `USER`, `LOGNAME`, `SHELL`, `LANG`, `TZ`, `LC_*`, `TMPDIR`, the `XDG_*_HOME` dirs | `hardened`, `airgapped` |
 | `toolchain` | `essential`, plus what builds read to find a compiler, a library, an activated environment or a trust store: `CC`, `CXX`, `CFLAGS`, `LDFLAGS`, `LD_LIBRARY_PATH`, `MAKEFLAGS`, `VIRTUAL_ENV`, `JAVA_HOME`, `GEM_HOME`, `SSL_CERT_FILE`, Go's variables, `CI`, `NO_COLOR`, MSVC's `INCLUDE`/`LIB` on Windows, Xcode and Homebrew on macOS; and whole families by prefix: `CARGO_`, `RUSTUP_`, `RUST*`, `PYTHON*`, `PIP_`, `UV_`, `POETRY_`, `CONDA_`, `NODE_`, `npm_config_`, `YARN_`, `CMAKE_`, `PKG_CONFIG*`, `CCACHE_`, `MAVEN_`, `GRADLE_`, `ANDROID_`, `NVM_`, `PYENV_`, `ASDF_`, `BUN_`, `DENO_`, `DOTNET_` and more. A name in a family that looks secret (`CARGO_REGISTRY_TOKEN`, `npm_config__authToken`, `CONAN_PASSWORD`, `*_KEY`) is still dropped, and so is any value with a password in a URL (`PIP_INDEX_URL=https://user:pw@host`) | **the default**, `balanced` |
 | `host` | everything except desktop and session sockets, and the model provider keys | `permissive` |
 
@@ -276,7 +270,7 @@ Restoring a checkpoint can't bring back a file that is read-only in the sandbox 
 - **Secrets deeper than the scan depth,** or inside a skipped folder like `node_modules`.
 - **Credential files with unusual names.** A secret in `config.local.yaml` doesn't look like a secret.
 - **Kernel bugs.** The command shares your kernel. A kernel flaw defeats any sandbox of this kind. That is what the pane means by kernel isolation `none`.
-- **A host that can't build a wall.** On Linux, a kernel without Landlock (older than 5.13) leaves no engine. On Windows, a failed AppContainer probe (policy software, token shape) leaves none either. `--sandbox on` fails loudly; `--sandbox auto` prints what you actually got.
+- **A host that can't build a wall.** mudbin needs Landlock ABI 11, which arrived in Linux 7.3. On an older kernel there is no sandbox: `--sandbox on` refuses to start, and `--sandbox auto` runs unconfined and says so.
 
 ## The model knows it's sandboxed
 
@@ -309,7 +303,7 @@ Both apply to that run only. Your saved sandbox setting is untouched.
 jibe --sandbox on
 ```
 
-If your machine blocks a feature jibe needs, `--sandbox auto` runs unsandboxed and prints why, and `--sandbox on` refuses to start. On Linux, on a host that blocks unprivileged user namespaces, you can allow them: an AppArmor profile for `/usr/bin/bwrap` containing `userns,`, or `sudo sysctl -w kernel.unprivileged_userns_clone=1`. (mudbin's default path doesn't need user namespaces, which is why it's tried first.) On macOS there's nothing to enable: seatbelt is always present.
+If your machine lacks something jibe needs, `--sandbox auto` runs unsandboxed and prints why, and `--sandbox on` refuses to start. A host that blocks unprivileged user namespaces (Ubuntu's AppArmor default, most containers) still gets the Landlock and seccomp walls; the pane names the walls it lost.
 
 :::warn
 Running with `--workspace /` makes your whole filesystem the project folder, so there's nothing left to contain. jibe reports the sandbox as degraded. Keep the workspace scoped to your project.
@@ -334,54 +328,13 @@ A sandbox limits the damage. It doesn't replace reading what the agent proposes.
 
 ## What the walls actually are
 
-The sandbox is several mechanisms, each closing a different way out. Linux has all of them:
+The sandbox is several mechanisms, each closing a different way out. 
 
 - **A private view of the filesystem.** The command gets its own *mount namespace*. Your project is there, system libraries are there read-only, and `~/.ssh` is an empty file. It isn't hidden by convention; it isn't in that view.
 - **A list of allowed syscalls.** A program asks the kernel to do things (open a file, start a process, send a packet) through **syscalls**. A *seccomp filter* lists which are allowed. The default profile blocks the ones used to escape a sandbox (`ptrace`, `mount`, `unshare`) and allows what a compiler needs. Sockets are limited to Unix, IPv4 and IPv6; netlink, vsock, raw and packet sockets are refused.
-- **File rules the kernel checks.** *Landlock* (Linux 5.13+) lets a program permanently drop its own file access. It applies to that process and everything it starts, so a build script that starts a shell that starts Python is still confined.
+- **File rules the kernel checks.** *Landlock* lets a program permanently drop its own file access. It applies to that process and everything it starts, so a build script that starts a shell that starts Python is still confined.
 - **Resource ceilings.** *cgroups* cap memory, CPU and process count. A runaway build hits a limit instead of taking your laptop down.
 - **No new privileges.** The `no_new_privs` flag stops a program from gaining permissions through a setuid binary.
 - **A detached terminal session.** Without it, a command could push fake keystrokes into your terminal (the `TIOCSTI` trick) and make your shell run them after jibe exits.
-
-:::note
-Each platform compiles the same policy into what it has. On Linux: namespaces, Landlock, seccomp and cgroup2 at full strength. On macOS: seatbelt plus rlimits. A seatbelt profile can't be dropped by `exec`, which matches `no_new_privs`. Resource ceilings become POSIX rlimits, which are weaker than cgroups (they count *per process*, not per process tree). There is **no syscall filter** on macOS, so jibe reports it as `none`. On Windows: an AppContainer, a restricted token, a job object and process mitigation policies. Memory, CPU and process caps are as strong as cgroup2. Filesystem and exec walls are `partial`, because Windows enforces ACLs per object, not per path prefix. There is no syscall filter either (mitigation policies are a fixed menu of hardening switches, not a programmable filter).
-:::
-
-## Which backend, and why
-
-| Platform | Engine | What it puts up | Fallback |
-| --- | --- | --- | --- |
-| Linux | **mudbin** | namespaces, Landlock, seccomp, cgroup2 | none (one Linux engine) |
-| macOS | **mudbin** | seatbelt from your compiled policy, plus rlimits | `sandbox-exec`, one fixed profile |
-| Windows | **mudbin** | AppContainer, restricted token, job object, mitigation policies | **none, by design** |
-
-**Linux.** mudbin replaced bwrap. Both build file read/write walls, but only mudbin adds a syscall filter, memory/CPU/process limits, runtime `ptrace` and `kill` decisions, and the filtering proxy.
-
-**macOS.** Both engines use seatbelt. mudbin calls `sandbox_init` with a profile compiled from *your* policy; `sandbox-exec` runs one fixed profile.
-
-| Capability | mudbin | sandbox-exec |
-| --- | --- | --- |
-| file read/write/exec walls | yes | yes, but fixed |
-| network through the filtering proxy | **yes** | **no** (open) |
-| your **Settings → Sandbox** choices apply | **yes** | **no** |
-| extra readable / masked paths | **yes** | **no** |
-| per-capability guarantee report | **yes** | **no** |
-| memory / CPU / process limits | **partial** (rlimits) | **no** |
-| syscall filter | no (platform has none) | no |
-
-The rlimits count *per process*, not per process tree: four children under a 1 GB cap can use 4 GB together. So memory and CPU report `partial`, and the process limit reports `advisory`, because macOS counts it per *user account*, not per sandbox.
-
-What mudbin's macOS profile closes that a simple seatbelt profile leaves open (each has a test that runs on every build):
-
-- **Your clipboard and keychains.** macOS system services run outside any sandbox. A profile that allows all of them lets a command read the clipboard (`pbpaste`) and list your keychains. jibe allows only the few real tools need.
-- **The map of your disk.** A file's *metadata* (does `~/.ssh/id_ed25519` exist, how big is it) leaks even when its contents are walled off. A command can only look up the folders on the way to what it was granted.
-- **The network.** A command can reach one place: jibe's proxy, on a private port on `127.0.0.1`. No LAN, no other local services, no DNS of its own.
-- **Apple's own tools still work.** `/usr/bin/git`, `cc` and `python3` are launchers that load the real tool from Xcode and write a cache to your per-user temp folder. Both are allowed.
-
-Two things no seatbelt profile can do: `launchctl print` (read-only) always works, because it uses a channel every process is born with; and setuid programs like `/bin/ps` refuse to run inside any sandbox on macOS.
-
-On macOS the fallback works both ways, so a Mac missing `sandbox-exec` still gets mudbin, which talks to the kernel directly.
-
-**Windows.** There is no weaker engine and no `bwrap`. The probe either proves it can build a wall (an AppContainer or a job object) and mudbin runs, or the startup line says `sandbox: unavailable, running unsandboxed` and commands run unconfined. Windows Sandbox (the Hyper-V VM) wasn't chosen: it is a whole-OS VM with seconds of boot time, no piped stdout and no per-command exit codes.
 
 Technical detail, the full threat model, and how to verify all of this on your machine: [`docs/SANDBOX.md`](https://github.com/seamanticist/jibe/blob/master/docs/SANDBOX.md).

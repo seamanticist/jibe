@@ -13,9 +13,9 @@ This page lists every jibe subcommand and flag. Start with the five commands bel
 ```bash
 jibe                                # start in the current folder
 jibe -m claude-opus-4-5             # pick a model
-jibe --provider openai -m gpt-4o    # use another backend
+jibe --provider deepseek            # use another backend
 jibe run "add a --dry-run flag"     # one prompt, answer on stdout, no UI
-jibe login                          # sign in (works over SSH)
+jibe login                          # sign in from a shell
 jibe --sandbox off                  # turn off the OS sandbox for bash
 ```
 
@@ -24,7 +24,6 @@ More examples:
 ```bash
 jibe -w ~/code/project              # work in another folder
 jibe --provider kimi                # sign in with Kimi (no API key)
-jibe --provider deepseek -m deepseek-v4-pro   # DeepSeek (DEEPSEEK_API_KEY)
 jibe --provider ollama              # local model, no key, no cloud
 jibe -k sk-ant-…                    # key for this session only, never saved
 jibe --sandbox on                   # refuse to run bash without a sandbox
@@ -35,33 +34,27 @@ jibe --sandbox on                   # refuse to run bash without a sandbox
 | Command | What it does |
 |---|---|
 | `jibe` | Start an interactive thread in the workspace. |
-| `jibe login` | Sign in without the UI. Works over SSH. |
+| `jibe login` | Paste an API key or sign in with Claude Pro/Max, without the UI. |
 | `jibe logout` | Delete saved credentials. |
 | `jibe status` | Show which auth source jibe will use. |
 | `jibe run [prompt]` | Run one prompt with tools and print only the answer. For scripts and CI. See [below](#jibe-run). |
-| `jibe airgap user@host` | Run the agent on a remote host through an SSH SOCKS tunnel. See [Air-gap flags](#air-gap-flags). |
-| `jibe acp` | Run headless as an [Agent Client Protocol](/docs/acp) agent for Zed (JSON-RPC over stdio). |
-| `jibe sessions` | List Codex and Claude Code sessions jibe can continue, newest first. `--dump N` shows how session `N` reads as an jibe thread. Open them with [[Ctrl+J]]. See [Coming from Codex or Claude Code](/docs/switching). |
-| `jibe paste …` | Clipboard tools. See [jibe paste](#jibe-paste). |
-| `jibe mcp-serve` | Serve jibe's native tools over [MCP](/docs/mcp) (stdio). Point any MCP client at it. |
+| `jibe sessions` | List Claude Code sessions jibe can continue, newest first. `--dump N` shows how session `N` reads as a jibe thread. Open them with [[Ctrl+J]]. See [Coming from Claude Code](switching.md). |
+| `jibe mcp-serve` | Serve jibe's native tools over [MCP](mcp.md) (stdio). Point any MCP client at it. |
 | `jibe mcp-login <server> [--metadata <url>] [--client-id <id>]` | Authorize an OAuth-gated MCP server from `mcp.json` (OAuth 2.1 + PKCE in your browser). `--metadata` and `--client-id` override discovery. |
 | `jibe mcp-logout <server>` | Delete a stored MCP server token. |
 | `jibe mcp-status` | List configured MCP servers and whether each is authorized. |
-| `jibe mcp import [--from junie\|claude\|cursor\|vscode\|codex]` | Copy another tool's MCP servers into `~/.jibe/mcp.json`. With no `--from`, list what each tool offers. `--dry-run` (or `-n`) shows the change; `--force` replaces a server jibe already has. See [MCP](/docs/mcp#importing-from-other-tools). |
-| `jibe plugin add\|list\|remove\|approve` | Manage [plugins](/docs/plugins). A plugin is an MCP server in any language. Example: `jibe plugin add today --python today.py`. Other sources: `--uvx pkg`, `--npx pkg`, `--http <url>`, `-- cmd args`. `--project` targets the repo config. Plugins never run until you approve them. |
-| `jibe skill add\|list\|remove\|approve` | Manage installed [Agent Skills](/docs/skills). |
-| `jibe skills` | List discovered [Agent Skills](/docs/skills) with spec-lint warnings. Exits 1 on warnings, so CI can use it. |
-| `jibe hooks [list]` | Show configured lifecycle [hooks](/docs/hooks) and whether they are approved. |
+| `jibe mcp import [--from junie\|claude\|cursor\|vscode\|codex]` | Copy another tool's MCP servers into `~/.jibe/mcp.json`. With no `--from`, list what each tool offers. `--dry-run` (or `-n`) shows the change; `--force` replaces a server jibe already has. See [MCP](mcp.md#importing-from-other-tools). |
+| `jibe plugin add\|list\|remove\|approve` | Manage [plugins](plugins.md). A plugin is an MCP server in any language. Example: `jibe plugin add today --python today.py`. Other sources: `--uvx pkg`, `--npx pkg`, `--http <url>`, `-- cmd args`. `--project` targets the repo config. Plugins never run until you approve them. |
+| `jibe skill add\|list\|remove\|approve` | Manage installed [Agent Skills](skills.md). |
+| `jibe skills` | List discovered [Agent Skills](skills.md) with spec-lint warnings. Exits 1 on warnings, so CI can use it. |
+| `jibe hooks [list]` | Show configured lifecycle [hooks](hooks.md) and whether they are approved. |
 | `jibe hooks approve` | Inspect and approve the active hooks file. Hooks never run unapproved; any change needs approval again. |
-| `jibe diagnostics` | Write a redacted bug-report bundle (build info, provider, log tail) to `~/.jibe/logs/jibe-diagnostics.txt`. See [Logging](/docs/logging#reporting-a-bug). |
-| `jibe config` | Show every folder jibe reads or writes, where it is, and its size. `jibe config <name>` (e.g. `threads`, `mcp`) shows one. See [Storage](/docs/storage). |
+| `jibe diagnostics` | Write a redacted bug-report bundle (build info, provider, log tail) to `~/.jibe/logs/jibe-diagnostics.txt`. See [Logging](logging.md#reporting-a-bug). |
+| `jibe config` | Show every folder jibe reads or writes, where it is, and its size. `jibe config <name>` (e.g. `threads`, `mcp`) shows one. See [Storage](storage.md). |
 | `jibe config env` | Show every storage variable and its value. |
 | `jibe config move <dir> <path>` | Move a folder's data, then print the `export` line to add. It refuses while jibe runs and checks the copy. `default` moves it back. |
 | `jibe config doctor` | Check that folders are usable, secrets are private, and storage variables are valid. Exits 1 if something needs fixing. |
 | `jibe config clean [--yes]` | List files that older versions left behind. `--yes` deletes them. |
-| `jibe rag-bench [dir]` | Benchmark [`search_docs` retrieval](/docs/retrieval#measuring-retrieval) on your own files: recall@k, MRR and nDCG per pipeline stage. Uses the auto-found docs folder unless you pass a directory. |
-| `jibe rag-eval <cases.json>` | Run a judged evaluation of `search_code` against your cases file. |
-| `jibe update [--check]` | Update jibe to the latest release. `--check` only reports whether an update exists. |
 | `jibe version`, `--version`, `-V` | Print `jibe <version>` and exit. |
 | `jibe help`, `--help`, `-h` | Print usage and exit. |
 
@@ -76,14 +69,13 @@ jibe --help
 | Flag | Effect |
 |---|---|
 | `-m`, `--model <id>` | Model id for the session, e.g. `claude-opus-4-5`. Saved for next time. |
-| `--provider <p>` | LLM backend. `anthropic` is the default. Other choices are OpenAI-compatible: `openai` · `chatgpt` · `codex` · `copilot` · `kimi` · `deepseek` · `gemini` · `xai` · `mistral` · `groq` · `openrouter` · `together` · `cerebras` · `fireworks` · `ollama` · `llama.cpp`. You can also pass a raw `host:port`, or a full URL `https://host/path` for a server with a path prefix. Saved like `-m`. Switch live with `^P`. See [Providers & Models](/docs/providers). |
+| `--provider <p>` | LLM backend. `anthropic` is the default. Other choices are OpenAI-compatible: `kimi` · `deepseek` · `gemini` · `xai` · `mistral` · `groq` · `openrouter` · `together` · `cerebras` · `fireworks` · `ollama` · `llama.cpp`. You can also pass a raw `host:port`, or a full URL `https://host/path` for a server with a path prefix. Saved like `-m`. Switch live with `^P`. See [Providers & Models](providers.md). |
 | `-k`, `--key <key>` | API key for this session only. Never written to disk. |
 | `--auth-header <name>` | For OpenAI-compatible gateways that don't accept `Authorization: Bearer` (e.g. `X-API-Key`). The key from `-k` or `OPENAI_API_KEY` is sent raw under this header name. This session only. Default: Bearer. |
 | `-w`, `--workspace <dir>` | Limit file tools to this folder (default: the current folder). Tools refuse paths outside it. `--workspace /` turns the limit off. |
-| `--sandbox <mode>` | Run `bash` and `diagnostics` inside an OS sandbox (mudbin; macOS falls back to sandbox-exec). `auto` (default) uses it if available. `on` refuses to run without it. `off` turns it off. |
-| `-p`, `--profile <mode>` | ACP permission tier (Zed shows the prompts). `ask` (default) prompts for write, exec and network. `minimal` also prompts for reads. `write` never prompts. |
+| `--sandbox <mode>` | Run `bash` and `diagnostics` inside an OS sandbox ([mudbin](sandboxing.md); needs Linux 7.3). `auto` (default) uses it if available. `on` refuses to run without it. `off` turns it off. |
 | `--lang <code>` | UI language for this run. Beats `ui.lang` in settings.json and the `LC_ALL` / `LC_MESSAGES` / `LANGUAGE` / `LANG` variables. Falls back to English. |
-| `--log-file <path>` | Write the diagnostic log here instead of `~/.jibe/logs/jibe.log` (or `$JIBE_LOGS_DIR`). `JIBE_LOG` sets what gets logged (default: warnings and errors), e.g. `JIBE_LOG=debug` or `JIBE_LOG=wire=trace`. See [Logging](/docs/logging). |
+| `--log-file <path>` | Write the diagnostic log here instead of `~/.jibe/logs/jibe.log` (or `$JIBE_LOGS_DIR`). `JIBE_LOG` sets what gets logged (default: warnings and errors), e.g. `JIBE_LOG=debug` or `JIBE_LOG=wire=trace`. See [Logging](logging.md). |
 | `--events jsonl` | `jibe run` only. Streams events to stderr. See [Events](#events). |
 | `-V`, `--version` | Print the jibe version and exit. |
 | `-h`, `--help` | Print usage and exit. |
@@ -105,7 +97,7 @@ With no prompt, or with `-`, the prompt is read from stdin.
 
 | Flag | Effect |
 |---|---|
-| `--agent <type>` | Role: `general` (default), `explorer`, `reviewer`, `tester`, `coder`, or one of your own [subagents](/docs/subagents). |
+| `--agent <type>` | Role: `general` (default), `explorer`, `reviewer`, `tester`, `coder`, or one of your own [subagents](subagents.md). |
 | `--json` | Print one JSON object: `status`, `result`, `error`, `model`, `turns`, `tool_calls`, `tool_errors`, `usage` (tokens, plus `last_input_tokens` and `context_window`), `duration_ms`. |
 | `-o`, `--output <file>` | Write the answer (or the JSON) to a file instead of stdout. |
 | `--max-turns <n>` | Stop after `n` model turns. Default 80, or 32 for read-only roles. |
@@ -156,7 +148,7 @@ jq -r 'select(.ev=="reasoning") | .text' events.jsonl
 
 ## Command palette and slash names
 
-Type `/` at the start of the composer to get a menu of everything you can run by name: built-in actions (`/new`, `/compact`, `/model`, `/rename`, `/fork`, `/rewind`, `/review`, `/threads`, `/settings`, `/tools`, `/login`, `/quit`), your own commands, skills and MCP prompts. See [Slash Commands](/docs/slash-commands).
+Type `/` at the start of the composer to get a menu of everything you can run by name: built-in actions (`/new`, `/compact`, `/model`, `/rename`, `/fork`, `/rewind`, `/review`, `/threads`, `/settings`, `/tools`, `/login`, `/quit`), your own commands, skills and MCP prompts. See [Slash Commands](slash-commands.md).
 
 `^K` opens the fuzzy command palette with every action:
 
@@ -166,41 +158,9 @@ Type `/` at the start of the composer to get a menu of everything you can run by
 | Compact context | Replace the history with a structured summary to free up the context window. It runs on the cheapest capable model of the active provider, so it costs a fraction of a normal turn. |
 | Review changes | Open the diff review pane (also `^R`). |
 | Accept all / Reject all changes | Apply or discard every pending hunk. |
-| Rewind to checkpoint | Go back to an earlier turn's worktree snapshot through a diff-preview picker. Needs a git repo and an idle session. See [Checkpoints](/docs/threads#checkpoints-rewind). |
+| Rewind to checkpoint | Go back to an earlier turn's worktree snapshot through a diff-preview picker. Needs a git repo and an idle session. See [Checkpoints](threads.md#checkpoints-rewind). |
 | Cycle profile | Write → Ask → Minimal (also `S-Tab`). |
 | Open model picker / Switch provider | Change the model (`^/`) or the backend (`^P`). |
 | Open threads / Open plan | Browse saved conversations (`^J`) or view the todo plan (`^T`). |
 | Run code block | Run a fenced block from the last reply (`^G`). |
 | Login / Quit | Sign in, or exit jibe. |
-
-## Air-gap flags
-
-Flags for `jibe airgap`:
-
-```run
-jibe airgap --help
-```
-
-| Flag | Effect |
-|---|---|
-| `--setup` | Copy credentials to the remote on the first run. |
-| `--acp` | Print a ready-to-paste Zed `agent_servers` config that tunnels `jibe acp` over ssh stdio. Flags after it go to the remote agent. See [Zed / ACP](/docs/acp#jibe-in-zed-on-an-air-gapped-remote). |
-| `--clipboard-relay` | Forward this machine's clipboard agent for this session, so Ctrl+V on the remote pastes images and files. Not needed after `jibe paste setup`. |
-| `--remote-jibe <path>` | Path to jibe on the remote, if it isn't on `PATH`. |
-
-## jibe paste
-
-The clipboard commands. Ctrl+V in the composer uses the same reader and settings. Full guide: [Clipboard & Images](/docs/clipboard).
-
-| Command | What it does |
-|---|---|
-| `jibe paste [-o DIR]` | Print text, or save images and files (into `DIR`, else the save folder) and print their paths. Works locally and over ssh. Exits 1 when nothing could be read. |
-| `jibe paste doctor` | Show the settings in effect, state folder, agent, display, ssh, forwarded sockets, and the result of a real paste. Exits 1 if that paste fails. |
-| `jibe paste setup` | Run once on the machine you type on. Adds (or updates) the ssh hook block at the top of `~/.ssh/config` and starts the agent, so Ctrl+V over ssh reads that machine's clipboard. |
-| `jibe paste agent` | Run the clipboard agent in the foreground (`setup` starts it in the background). |
-| `jibe paste config [get\|set\|reset]` | The paste settings: `config set <key> <value>`, `config get <key>`, `config reset <key\|all>`. Same rows as Settings → Paste. See [Configuration → Paste](/docs/configuration#paste). |
-| `jibe paste howto` | One-time macOS and Windows snippets that turn the clipboard into a `richpaste:1:` line, for terminals that never pass the clipboard on. |
-| `jibe paste page` | Print the web page that does the same in any browser (also at [xibe.ai/paste](https://xibe.ai/paste)). |
-| `jibe paste encode FILE` | Print `FILE` as one `richpaste:1:` line. |
-| `jibe paste decode [DIR]` | Read such lines on stdin and save the files they carry. |
-| `jibe paste help` | List all paste commands. |

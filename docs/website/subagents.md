@@ -57,7 +57,7 @@ issue with the file and line and a safer rewrite.
 The file name (without `.md`) is the type name you pass as `agent_type`. Search roots, project first: `.jibe/agents`, `.agents/agents`, `.claude/agents`, then the same three under your home directory. **Built-ins always win** — a `general.md` can't silently replace the built-in `general`. Files are picked up live (no restart); up to 32 custom agents, 32 KiB each.
 
 :::note
-A persona defined in a **project** `.jibe/agents/` can ride in on a cloned repo, and its role prompt steers a subagent that wields real (sandboxed) tools. That's a lower risk than a plugin — an agent names no command, its tools stay gated, and it runs only when invoked — so it isn't blocked, just **surfaced**: the task card tags a project-defined agent as `project agent` so an injected persona is never invisible. Built-in and your own `~/.jibe` agents show no tag. See [Plugin Trust](/docs/plugin-trust#a-related-case-project-defined-agents).
+A persona defined in a **project** `.jibe/agents/` can ride in on a cloned repo, and its role prompt steers a subagent that wields real (sandboxed) tools. That's a lower risk than a plugin — an agent names no command, its tools stay gated, and it runs only when invoked — so it isn't blocked, just **surfaced**: the task card tags a project-defined agent as `project agent` so an injected persona is never invisible. Built-in and your own `~/.jibe` agents show no tag. See [Plugin Trust](plugin-trust.md#a-related-case-project-defined-agents).
 :::
 
 A project agent's `model` and `effort` apply only once you have approved that file, so a cloned repo can't pick an expensive model for you.
@@ -83,25 +83,25 @@ A project agent's `model` and `effort` apply only once you have approved that fi
 - **Thinks like your turn.** A subagent without a configured effort reasons as hard as the turn that started it.
 - **Prompt-cached.** The heavy shared prefix (system prompt + tool schemas + accumulated results) is cached across the subagent's turns, so a long investigation doesn't re-pay for its prefix every turn.
 - **Gated twice.** A role only sees the tools it's allowed, and a call to any other tool is refused when it arrives, so a read-only role can't write even if the model names a tool it wasn't offered.
-- **Same prompt rules as the main turn.** On a model you run yourself (a local or LAN server), a subagent gets the short local-model prompt the main turn uses, with its "do the work with tools, don't refuse a big task" rules. See [Providers › The prompt local models get](/docs/providers#the-prompt-local-models-get).
+- **Same prompt rules as the main turn.** On a model you run yourself (a local or LAN server), a subagent gets the short local-model prompt the main turn uses, with its "do the work with tools, don't refuse a big task" rules. See [Providers › The prompt local models get](providers.md#the-prompt-local-models-get).
 - **Rate limits.** A short rate limit is retried up to 3 times, waiting what the provider asks for (at most 30 s). If the provider says to wait more than 15 minutes, that's a quota, and the subagent stops and reports it instead of waiting.
 
-`jibe run` is this same loop with your prompt as the task, so everything here applies to it too. See [jibe run](/docs/cli#jibe-run).
+`jibe run` is this same loop with your prompt as the task, so everything here applies to it too. See [jibe run](cli.md#jibe-run).
 
 ## Which model a subagent runs on
 
-The first of these that applies wins (the same order Claude Code and Zed use):
+The first of these that applies wins (the same order Claude Code uses):
 
 1. a `model` the `task` call names, when you asked for one in the conversation ("review this with opus");
 2. the agent file's `model:` (`inherit` = your current model);
 3. Settings → Subagents for that agent type;
 4. Settings → Subagents → **every subagent**;
-5. the automatic choice: read-only roles (`explorer`, `reviewer`) run **one tier below** your model, write roles keep your model. With [Smart Mode](/docs/smart-mode) subagent routing on, each role uses your pinned role slots instead (explorer → Utility, reviewer → Strategic, coder/tester/general → Implementation).
+5. the automatic choice: read-only roles (`explorer`, `reviewer`) run **one tier below** your model, write roles keep your model. With [Smart Mode](smart-mode.md) subagent routing on, each role uses your pinned role slots instead (explorer → Utility, reviewer → Strategic, coder/tester/general → Implementation).
 
 A model that isn't available on your provider is an error that names the ones that are; jibe never quietly swaps in another.
 
 ## Related
 
-- [Smart Mode](/docs/smart-mode) — role-based routing that decides which model each subagent runs on.
-- [Tools](/docs/tools) — the tools a subagent can be allowed.
-- [Sandboxing & permissions](/docs/sandboxing) — how read-only enforcement and tool gating work.
+- [Smart Mode](smart-mode.md) — role-based routing that decides which model each subagent runs on.
+- [Tools](tools.md) — the tools a subagent can be allowed.
+- [Sandboxing & permissions](sandboxing.md) — how read-only enforcement and tool gating work.

@@ -214,5 +214,5 @@ A hook runs any code it names, with your permissions, inside the workspace sandb
 
 ## Related
 
-- [Sandboxing & permissions](/docs/sandboxing): the sandbox hooks run in, and the permission profiles.
-- [Tools](/docs/tools): the tool names you can match on.
+- [Sandboxing & permissions](sandboxing.md): the sandbox hooks run in, and the permission profiles.
+- [Tools](tools.md): the tool names you can match on.

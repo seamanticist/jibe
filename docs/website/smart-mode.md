@@ -54,6 +54,6 @@ Savings come from running routine work on cheaper models. Fast and flagship mode
 
 ## More detail
 
-- **[Roles & Routing](/docs/smart-mode-routing)**: auto-fill, effort tiers, the classifier, session correction.
-- **[Orchestration](/docs/smart-mode-orchestration)**: how the lead delegates, and the 🧠 routing card.
-- **[Reference](/docs/smart-mode-reference)**: overlay rows, `settings.json` keys, env variables, constraints, [design](/docs/smart-mode-reference#design-rationale).
+- **[Roles & Routing](smart-mode-routing.md)**: auto-fill, effort tiers, the classifier, session correction.
+- **[Orchestration](smart-mode-orchestration.md)**: how the lead delegates, and the 🧠 routing card.
+- **[Reference](smart-mode-reference.md)**: overlay rows, `settings.json` keys, env variables, constraints, [design](smart-mode-reference.md#design-rationale).

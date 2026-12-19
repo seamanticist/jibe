@@ -16,7 +16,7 @@ Behind a proxy that re-encrypts traffic (Zscaler, Bluecoat, mitmproxy), install 
 
 ## SOCKS proxies
 
-SOCKS does not terminate TLS. jibe checks certificates exactly as it does on a direct connection. This is also why [air-gap mode](/docs/airgap) is safe over an untrusted network.
+SOCKS does not terminate TLS. jibe checks certificates exactly as it does on a direct connection.
 
 :::note
 jibe only uses its own `JIBE_SOCKS_PROXY=host:port` variable. It does **not** read `HTTP_PROXY`, `HTTPS_PROXY` or `NO_PROXY`, so a stray shell export can't reroute your API traffic. Air-gap mode sets the variable for you.
@@ -44,7 +44,7 @@ Some endpoint-security gateways keep the connection open but hold back model eve
 - count HTTP/2 control traffic as a sign the connection is alive, with a hard deadline still in place,
 - fall back to incremental TLS HTTP/1.1 streaming when a gateway removes `h2` from ALPN.
 
-If you see that exact 120-second error, update jibe. Replies may still arrive in bursts when company policy forces buffering. jibe can't make a gateway release bytes it holds back. The request keeps going instead of being cancelled, as long as the connection stays up.
+If you see that exact 120-second error, rebuild jibe from a current checkout. Replies may still arrive in bursts when company policy forces buffering. jibe can't make a gateway release bytes it holds back. The request keeps going instead of being cancelled, as long as the connection stays up.
 
 ## Last resort: turn off verification
 

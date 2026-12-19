@@ -1,6 +1,6 @@
 ---
 title: Logging & diagnostics
-description: One log, one switch. Leveled channels, raw wire bytes, a crash-time flight recorder, and everything captured by default in non-release builds.
+description: One log, one switch. Leveled channels, raw wire bytes, a crash-time flight recorder, and everything captured by default in Debug builds.
 nav_section: Advanced
 nav_order: 55
 slug: logging
@@ -17,7 +17,7 @@ about two lines. So when something breaks, just run `jibe diagnostics`: the
 failure is already in the file. Raw wire bytes and per-event detail still need
 `JIBE_LOG`.
 
-Non-release builds capture everything at `trace` with no variable set.
+Debug builds capture everything at `trace` with no variable set.
 :::
 
 ## See the log
@@ -70,7 +70,7 @@ It writes `~/.jibe/logs/jibe-diagnostics.txt` (mode `0600`). The file holds:
 - your version, OS, architecture and build type;
 - the `startup` and `provider.select` lines, read back from the log, so they
   describe the run that failed, not the collector;
-- retrieval, storage and log-file status;
+- storage and log-file status;
 - recent warnings and errors from the in-memory flight recorder;
 - the last 4000 lines of the log.
 
@@ -103,7 +103,7 @@ If jibe crashed, also attach its stderr (backtrace and flight recorder).
 
 | Setting | What it does | Default |
 |---------|--------------|---------|
-| `JIBE_LOG` | What to capture: a level, plus optional `channel=level` overrides | `warn` in release builds, `trace` otherwise |
+| `JIBE_LOG` | What to capture: a level, plus optional `channel=level` overrides | `warn` in Release builds, `trace` in Debug |
 | `JIBE_LOG_BODIES` | Also log full bodies, such as tool arguments in `tool.dispatch`. Any value except empty or `0` turns it on | off |
 | `--log-file <path>` | Write the log to this file | `~/.jibe/logs/jibe.log` |
 | `JIBE_HOME` | Root directory; the log goes in `$JIBE_HOME/logs/` | `~/.jibe` |
@@ -119,8 +119,7 @@ JIBE_LOG=off                          # silence, including the default warnings
 ```
 
 The build type only changes the default level. `JIBE_LOG=trace` on a release
-binary gives you the same log as a debug build, so you can ask a user of the
-released binary for a full trace.
+binary gives you the same log as a debug build.
 
 ### File and rotation
 
@@ -156,9 +155,7 @@ A filter of `warn` passes `warn` and `error`.
 | `persist` | Settings, threads and memory disk I/O, including failed saves |
 | `tool` | Every tool call: name, duration, outcome, and the arguments that caused a failure |
 | `ui` | Reducer decisions: stream errors as the user sees them, retries and backoff |
-| `rag` | The retrieval engine |
 | `mcp` | MCP bridge and plugins, including server connect failures |
-| `acp` | ACP server and adapter; every JSON-RPC frame at `trace` |
 | `smart` | Smart Mode routing decisions |
 | `net` | Sockets, TLS, proxy, prewarm, and per-attempt connect failures with the endpoint tried |
 | `model` | Provider/model differences: dialect adapter, effort after the capability clamp, learned capabilities, fallbacks, tool-call salvage |
@@ -200,8 +197,6 @@ Grep for the tag, not for the message text.
 | `dispatch.turn` | The turn fingerprint: route, provider, model, effort, tool count, protocol flags |
 | `caps.effort_learned` | A capability learned from a provider rejection. Persisted, so it affects later sessions |
 | `salvage.tool_call` / `salvage.dropped_*` | A tool call recovered from (or lost in) JSON the model leaked into its text |
-| `responses.tool_args_unroutable` | Tool arguments arrived but couldn't be attached to a call (Responses dialect) |
-| `copilot.models.*` / `copilot.auto_session.*` | Why Copilot fell back to the bundled catalog or lost its Auto session |
 | `tool.dispatch` | Every tool call before it runs: name, `seq`, args (args need `JIBE_LOG_BODIES`). A `dispatch` with no `tool.exec` at the same `seq` hung, blocked, or crashed |
 | `tool.pre_hooks` | The PreToolUse hooks for a call finished: the decision (`permission` 0 none, 1 allow, 2 ask, 3 deny), whether they rewrote the call, and whether one said stop |
 | `tool.pre_hooks_error` | The PreToolUse stage itself crashed; the call goes ahead as if no hook spoke |
@@ -212,8 +207,6 @@ Grep for the tag, not for the message text.
 | `auth.refresh` | Did the OAuth token refresh succeed? |
 | `http.connect_failed` / `http.local_failed` | Which host:port refused, and why |
 | `thread.save` / `settings.save` | Did your conversation or settings save? |
-| `rag.retrieve` | How many passages came back, and through which pipeline |
-| `proactive.funnel` | Each proactive retrieval that reached the dedup step: passages retrieved, held back as already sent (`key@rank`), and sent (`~` when cut by the cap). Needs `rag=info` |
 | `*.request.body` / `wire.chunk` | Raw bytes (needs `wire=trace`) |
 
 Reading `stream.end`:
@@ -242,14 +235,12 @@ chunk, verbatim and untruncated. Each is tagged with its dialect:
 
 | Dialect tag | Endpoint |
 |-------------|----------|
-| `openai-chat` | `/chat/completions` (OpenAI, Groq, Mistral, custom hosts, Copilot) |
-| `openai-responses` | `/responses` (ChatGPT/Codex, some Copilot models) |
+| `openai-chat` | `/chat/completions` (Groq, Mistral, DeepSeek, custom hosts, ...) |
 | `anthropic-messages` | `/v1/messages` |
 | `ollama-native` | Ollama's `/api/chat` |
 
-One account can serve some models on `/chat/completions` and others on
-`/responses`, so the tag tells you which decoder to suspect. Bytes are never
-pretty-printed, re-encoded or clipped.
+The tag tells you which decoder to suspect. Bytes are never pretty-printed,
+re-encoded or clipped.
 
 :::warn A trace contains your conversation
 Prompts, file contents and tool results all appear in the log. Read a trace
@@ -358,7 +349,7 @@ Capture it with `jibe 2> crash.log`.
 
 ## For developers
 
-A non-release build (the `dev` preset) logs `trace` on every channel with no
+A Debug build logs `trace` on every channel with no
 variable set. Run `./build/jibe` and everything appends to
 `~/.jibe/logs/jibe.log`. Concurrent sessions interleave line by line,
 and a crash never loses the tail.
@@ -426,5 +417,3 @@ goes is the `--log-file` flag. These older variables were removed:
 | `JIBE_LOG_FILE=<path>` | `--log-file <path>` |
 | `JIBE_DEBUG_LOG=<path>` | `--log-file <path>` plus `JIBE_LOG=debug` |
 | `JIBE_DEBUG_API`, `JIBE_DEBUG_FILE` | the `wire` channel |
-| `JIBE_ACP_TRACE` | the `acp` channel |
-| `JIBE_CACHE_PROF`, `JIBE_LOAD_PROF`, `JIBE_STREAM_PROF`, `JIBE_VIEW_PROF` | the `perf` channel (`JIBE_LOG=perf=debug`, or `perf=trace` for per-frame pacing) |

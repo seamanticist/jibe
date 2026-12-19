@@ -13,7 +13,7 @@ This page lists every tool the model can call. Each tool has its own display. Di
 | `read` | Read | Read a file or a line range. Large files return a symbol outline first. `symbol="name"` reads one function or type, body included. Images (PNG, JPEG, GIF or WebP, up to 8 MiB, detected by content) are attached for a vision model; if the provider refuses, jibe drops the image and retries the turn. |
 | `write` | Write | Create a new file with an atomic write. |
 | `edit` | Write | Replace text in an existing file and show the diff. Every edit reports how it matched (exact, indentation-relative, whitespace-normalised, or fuzzy with a similarity score) and where, with a ⚠ for anything inexact. A miss shows the closest real lines. `replace_all` only matches exactly. Fuzzy matches need a nearby `line` hint below 85% similarity, can't overlap another edit in the same call, and are refused outright if the file changed on disk since it was last read. CRLF, a UTF-8 BOM and the final newline are kept. |
-| `apply_patch` | Write | Apply a unified diff to one file, or many files in one call: a Codex-style `*** Begin Patch` envelope (Add / Update / Move / Delete File) or a multi-file `--- a/x` / `+++ b/x` diff. Everything is checked in memory first and written all-or-nothing; a failed write rolls back the files already written. Honours `\ No newline at end of file`. |
+| `apply_patch` | Write | Apply a unified diff to one file, or many files in one call: a `*** Begin Patch` envelope (Add / Update / Move / Delete File) or a multi-file `--- a/x` / `+++ b/x` diff. Everything is checked in memory first and written all-or-nothing; a failed write rolls back the files already written. Honours `\ No newline at end of file`. |
 | `replace` | Write | Find and replace text (literal or regex) across files under a glob. Previews first. |
 | `rewrite_structural` | Write | Replace a code shape (same patterns as `search_structural`) across files. Previews first. |
 | `move` | Write | Move or rename a file or folder without a shell. |
@@ -32,15 +32,13 @@ This page lists every tool the model can call. Each tool has its own display. Di
 | `find_definition` | Read | Find where a symbol is defined. For uses, use `grep` with `word=true`. |
 | `search_structural` | Read | Search by code shape, not text. Never matches inside comments or strings. `$X` matches one node (an atom or a balanced `(…)`/`[…]`/`{…}` group); `$$$X` matches many. Examples: `foo($$$)`, `if ($$$C) return $X;`, `catch ($$$) {}`, `$X = $X`. No tree-sitter needed. |
 | `web_fetch` | Network | Fetch a URL as readable text. Every redirect is checked against private and metadata addresses, and credentials are dropped on a cross-origin redirect. Legacy charsets are decoded. Long pages come in chunks (`max_chars`, `start_char`), and repeat fetches in the same session come from a cache. A page that needs JavaScript is flagged; rendering it through r.jina.ai is opt-in (`render:"jina"`) and refused for URLs carrying tokens or internal hosts. |
-| `web_search` | Network | Search the web and return snippets. `allowed_domains` / `blocked_domains` filter results (subdomains included). In `Ctrl+K → Settings → Web Search` you pick which services answer (free ones need no account; others take an API key, stored encrypted), the result count (auto, on or off), and sites to exclude. See [details](/docs/configuration#web-search). |
+| `web_search` | Network | Search the web and return snippets. `allowed_domains` / `blocked_domains` filter results (subdomains included). In `Ctrl+K → Settings → Web Search` you pick which services answer (free ones need no account; others take an API key, stored encrypted), the result count (auto, on or off), and sites to exclude. See [details](configuration.md#web-search). |
 | `todo` | Pure | Keep a session todo list, shown as a checklist. |
 | `question` | Pure | Ask you up to four multiple-choice questions when a request is ambiguous or a decision is yours, and wait for the answers. The card starts on the model's suggestion (★). ↑↓ and Enter or a digit to pick, Space to tick where several are allowed, or type your own answer in the message box under the card and press Enter. With several questions, Tab / Shift+Tab move between them and a Review page shows every answer before Enter sends them. Esc stops the turn, like it does mid-reply, so you can answer in your own message. Only in the interactive app (not `jibe run`, ACP or subagents). Turn it off in `Ctrl+K → Settings → Ask clarifying questions`; the model then decides on its own or asks in plain text. |
 | `diagnostics` | Shell | Run the project's build or lint and report errors and warnings. |
 | `test` | Shell | Run focused tests (CTest, Cargo, Go, npm or Make, auto-detected) with pass/fail results. |
 | `skill` | Read | Load a skill's full instructions from `.jibe/skills/`. |
 | `task` | Shell | Start a subagent (explorer, reviewer, tester, coder or general) with its own context. It returns one short report. Read-only roles (explorer, reviewer) use the cheapest capable model; the others use the parent's model. Settings → Subagents (or a `model:` line in the agent file) picks a model per type. Every report says whether the job is complete and carries a `session_id`, so a partial run can be continued. Agents defined inside a project are read-only until you trust the file, and even then get only the tools they list. |
-| `search_docs` | Read, Network | Search your docs folder (`./docs` or `JIBE_DOCS_DIR`), installed skills and remembered facts by keyword and meaning. Works with no docs set up. Its only network use is the local embedding model. See [Retrieval](/docs/retrieval). |
-| `search_code` | Read, Network | Search source code by meaning ("where is retry backoff handled"). Keyword-only by default; `ollama pull qwen3-embedding:0.6b` turns on meaning search. See [Retrieval](/docs/retrieval). |
 | `git_status` | Read | Show the branch, staged and unstaged changes, and untracked files. |
 | `git_diff` | Read | Show a diff (unstaged, staged or a ref range). |
 | `git_log` | Read | Show commit history. |
@@ -53,7 +51,7 @@ This page lists every tool the model can call. Each tool has its own display. Di
 | `git_cherry_pick` | Write | Apply existing commits onto HEAD. |
 | `remember` / `forget` | Write | Save or remove facts that last across sessions. Near-duplicates are merged, but a negation ("never" vs "always") keeps them apart. `forget` matches text case-insensitively and can be limited to one `scope`. |
 | `wipe_memory` | Write | Clear every remembered fact in a scope. Asks for confirmation. |
-| `tool_search` | Pure | Find and load tools that aren't loaded yet: plugin tools, and the built-ins you set to on demand. Only present when some load on demand. A found tool stays loaded for the conversation. See [how tools load](/docs/plugins#how-tools-load). |
+| `tool_search` | Pure | Find and load tools that aren't loaded yet: plugin tools, and the built-ins you set to on demand. Only present when some load on demand. A found tool stays loaded for the conversation. See [how tools load](plugins.md#how-tools-load). |
 
 ## Wire tools: loaded, on demand or off
 
@@ -73,7 +71,7 @@ On demand keeps every capability for a few hundred tokens: `tool_search`'s schem
 | **draft** | the core tools and file operations | on demand |
 | **refine** | + code intelligence, refactor, verify, plan | on demand |
 | **build** | + git, processes, project docs | on demand |
-| **core** | the eight core tools (`read`, `write`, `edit`, `apply_patch`, `shell`, `grep`, `glob`, `list_dir`), what minimal harnesses like pi and Codex give a model | on demand |
+| **core** | the eight core tools (`read`, `write`, `edit`, `apply_patch`, `shell`, `grep`, `glob`, `list_dir`) | on demand |
 | **full** (default) | every built-in tool | - |
 
 The profile is never saved: it is whatever the rows add up to, and "custom" once you change one. Each Prefill profile carries its wire tools: `local` carries **core**, `chat` carries **none**.
@@ -84,10 +82,10 @@ Change it in `Ctrl+K → Settings → Wire Tools`, or `Settings → Prefill → 
 
 ### Names from other harnesses
 
-Models often call tools by the names other agents use (Claude Code, opencode, Cline, Codex, SWE-agent), with those agents' argument names. jibe maps the common ones onto its own tools, so such a call runs instead of failing as unknown.
+Models often call tools by the names other agents use (Claude Code, opencode, Cline, SWE-agent), with those agents' argument names. jibe maps the common ones onto its own tools, so such a call runs instead of failing as unknown.
 
 :::note
-The **effect class** decides which permission profile runs the tool without asking. *Pure* and *Read* tools run on their own in **Ask** and **Write**. *Write*, *Shell* and *Network* depend on [your profile](/docs/profiles). **Minimal** asks for every class, reads included.
+The **effect class** decides which permission profile runs the tool without asking. *Pure* and *Read* tools run on their own in **Ask** and **Write**. *Write*, *Shell* and *Network* depend on [your profile](profiles.md). **Minimal** asks for every class, reads included.
 :::
 
 ## Compile-time enforcement
@@ -107,7 +105,7 @@ Neither changes the result, only when the work happens. Tool-heavy turns finish 
 
 Four features add to the built-in tools:
 
-- **[Plugins](/docs/plugins)** add external tools through MCP servers (a browser driver, a database client, a hosted API).
-- **[Subagents](/docs/subagents)** hand a self-contained task to a separate agent with its own context window, through the `task` tool.
-- **[Slash commands](/docs/slash-commands)** are reusable prompts you run as `/name`.
-- **[Hooks](/docs/hooks)** run your own shell commands around every tool call, to block or observe it.
+- **[Plugins](plugins.md)** add external tools through MCP servers (a browser driver, a database client, a hosted API).
+- **[Subagents](subagents.md)** hand a self-contained task to a separate agent with its own context window, through the `task` tool.
+- **[Slash commands](slash-commands.md)** are reusable prompts you run as `/name`.
+- **[Hooks](hooks.md)** run your own shell commands around every tool call, to block or observe it.

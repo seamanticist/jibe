@@ -17,16 +17,7 @@ The fork becomes your new main thread. If the model needs a detail from the old 
 ## Forking
 
 1. Press [[Ctrl+K]] and choose **Fork thread**.
-2. Choose how [retrieval (RAG)](/docs/retrieval) should work in the new thread:
-
-   | Choice | The fork's retrieval behaviour |
-   |--------|--------------------------------|
-   | **RAG per turn** | retrieve context before every turn |
-   | **First-turn RAG** | retrieve once, up front, then stay quiet |
-   | **RAG off** | no automatic retrieval (search tools still work) |
-
-   [[↑↓]] / [[j]] [[k]] choose, [[Esc]] cancels.
-3. Press [[Enter]]. The fork opens right away with a **⑃ Forked** card at the top, and a toast confirms it.
+2. The fork opens right away with a **⑃ Forked** card at the top, and a toast confirms it.
 
 You can't fork an empty thread, or while the agent is mid-turn. A toast tells you why.
 
@@ -65,7 +56,7 @@ A large transcript is fine. It's on disk, not in the context window. The model g
 
 Both deal with a full context window, and they work together: you can fork a compacted thread, or compact a fork.
 
-| | [Compaction](/docs/providers#1m-context-models) | Fork |
+| | [Compaction](providers.md#1m-context-models) | Fork |
 |---|---|---|
 | Thread | **same** conversation | **new** thread (records its parent) |
 | Old context | summary, kept in the window | full text on disk, read when needed |
@@ -75,4 +66,4 @@ Both deal with a full context window, and they work together: you can fork a com
 
 ## Provenance
 
-Forking doesn't change the original thread. The new thread records which thread it came from. Both are ordinary thread files under `~/.jibe/threads/` (see [Threads & Persistence](/docs/threads)), and you can back up or delete either one on its own.
+Forking doesn't change the original thread. The new thread records which thread it came from. Both are ordinary thread files under `~/.jibe/threads/` (see [Threads & Persistence](threads.md)), and you can back up or delete either one on its own.

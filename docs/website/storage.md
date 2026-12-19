@@ -6,7 +6,7 @@ nav_order: 57
 slug: storage
 ---
 
-This page lists every file jibe writes, where it goes, how long it stays, and how to move it. Your settings are in `~/.jibe/settings.json` and your conversations in `~/.jibe/threads/`; move everything at once with `$JIBE_HOME`. Most settings are changed in the app, see [Configuration](/docs/configuration).
+This page lists every file jibe writes, where it goes, how long it stays, and how to move it. Your settings are in `~/.jibe/settings.json` and your conversations in `~/.jibe/threads/`; move everything at once with `$JIBE_HOME`. Most settings are changed in the app, see [Configuration](configuration.md).
 
 `jibe config` prints all of this for your machine, with real paths and sizes:
 
@@ -49,7 +49,7 @@ under it, named `<folder>-<hash>`, so two checkouts never share an index.
 | `settings.json` | your settings | no | until you change them |
 | `settings.json.lock` | lock so two instances don't clobber each other | no | always |
 | `jibe.running.lock` | held shared by every running jibe, so `config move` can tell | no | always |
-| `credentials/` (0700) | sign-ins and API keys: `credentials.json` (Claude), `accounts.json`, `provider-keys.json`, `embed_keys.json`, copilot/codex/kimi files, each 0600 | no | until you sign out |
+| `credentials/` (0700) | sign-ins and API keys: `credentials.json` (Claude), `accounts.json`, `provider-keys.json`, kimi files, each 0600 | no | until you sign out |
 | `threads/` (0700) | conversations: `<id>.jsonl` (the log), `<id>.ofs` (offsets), `<id>.meta.json`, `index.json` (picker cache), `<id>.transcript.md` (exports) | **yes** | until deleted, or `JIBE_THREADS_KEEP_DAYS` |
 | `threads/blobs/` | images and big tool outputs, shared between threads by content hash | **yes** | swept daily once no thread uses them (24 h grace) |
 | `memory.jsonl` | facts saved with `remember`, user scope | slowly | until forgotten |
@@ -66,8 +66,6 @@ accident. Delete a line from it to start tracking something.
 
 | path | what | kept |
 |---|---|---|
-| `cache/rag_code.<tag>.ragdb`, `cache/rag_docs.<tag>.ragdb` (+ `.meta.json`) | search indexes. `<tag>` names the embedder, so switching one never reads vectors from another | rebuildable. the newest 1 old variant is kept so switching back is cheap |
-| `state/rag_feedback.tsv` | which search results helped, so ranking learns | until deleted |
 | `memory.jsonl` | facts saved with `remember`, project scope | until forgotten |
 | `mcp.json`, `skills/`, `agents/`, `commands/` | project config | committed by you if you want |
 
@@ -80,10 +78,10 @@ approve itself.
 - `.agents/` and `.claude/` (project and user): skills, agents and commands
   in the shared markdown format. Same files, no conversion.
 - `~/.claude.json`: only through `jibe mcp import --from claude`.
-- `~/.claude/CLAUDE.md`, `.claude/CLAUDE.md`, `~/.codex/AGENTS.md`: read live as
-  guidance, same as Claude Code and Codex read them.
+- `~/.claude/CLAUDE.md`, `.claude/CLAUDE.md`: read live as guidance, same as
+  Claude Code reads them.
 - `~/.codex/config.toml`: only through `jibe mcp import --from codex`.
-- `~/.codex/sessions/` and `~/.claude/projects/` (or `$CODEX_HOME`, `$CLAUDE_CONFIG_DIR`): Codex and Claude Code conversations, listed in [[Ctrl+J]]. Opening one saves an jibe copy under `threads/`; the original is never changed. See [Coming from Codex or Claude Code](/docs/switching).
+- `~/.claude/projects/` (or `$CLAUDE_CONFIG_DIR`): Claude Code conversations, listed in [[Ctrl+J]]. Opening one saves a jibe copy under `threads/`; the original is never changed. See [Coming from Codex or Claude Code](switching.md).
 
 ### Outside both roots
 
@@ -109,8 +107,6 @@ export JIBE_LOGS_DIR=~/.local/state/jibe
 | cache | `JIBE_CACHE_DIR` |
 | logs | `JIBE_LOGS_DIR` |
 | whole project root | `JIBE_PROJECT_DIR` |
-| search indexes | `JIBE_RAG_DIR` |
-| search feedback | `JIBE_PROJECT_STATE_DIR` |
 | thread retention, days | `JIBE_THREADS_KEEP_DAYS` |
 | one MCP config file | `JIBE_MCP_CONFIG` (a file, not a dir) |
 
@@ -166,7 +162,6 @@ everything, which is the default.
 Other things that clean themselves:
 
 - blobs: once a day, anything no thread points at and older than 24 h
-- search indexes: old embedder variants beyond the newest one, after a save
 - logs: rotate at 32 MB
 
 Files from older versions that nothing reads now (an old `~/.cache/jibe`,

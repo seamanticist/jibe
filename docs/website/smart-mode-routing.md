@@ -6,7 +6,7 @@ nav_order: 62
 slug: smart-mode-routing
 ---
 
-This page explains how Smart Mode picks a model and a reasoning effort for each piece of work. Most people come here to pin a model to a role, or to understand why a turn got the effort it did. For the overview, see [Smart Mode](/docs/smart-mode).
+This page explains how Smart Mode picks a model and a reasoning effort for each piece of work. Most people come here to pin a model to a role, or to understand why a turn got the effort it did. For the overview, see [Smart Mode](smart-mode.md).
 
 ## Assigning models
 
@@ -32,7 +32,7 @@ Leave a role empty and Smart Mode fills it from your provider's live model list:
 On a single-model or Opus-only account there is nothing cheaper, so every role stays on your model.
 
 :::note
-All three roles must be on the **same provider** (see [constraints](/docs/smart-mode-reference#constraints)). The picker only offers models from your active provider.
+All three roles must be on the **same provider** (see [constraints](smart-mode-reference.md#constraints)). The picker only offers models from your active provider.
 :::
 
 ## Which model the main turn gets
@@ -102,7 +102,7 @@ Other rules:
 - **Context counts.** A short follow-up to a hard turn (*"now do the same for the other module"*) inherits weight from the turn it continues. A plain *"thanks"* is taken at face value. An attached payload can also lift the tier.
 - **Effort stays in range.** A model with no reasoning control gets none.
 
-To make the router more or less eager to escalate, [tune](/docs/configuration#smart-mode-tuning) `JIBE_SMART_COMPLEX_THRESHOLD` and `JIBE_SMART_DEEP_MARGIN`, or the matching advanced rows in [[Ctrl+S]] ([[Ctrl+E]]).
+To make the router more or less eager to escalate, [tune](configuration.md#smart-mode-tuning) `JIBE_SMART_COMPLEX_THRESHOLD` and `JIBE_SMART_DEEP_MARGIN`, or the matching advanced rows in [[Ctrl+S]] ([[Ctrl+E]]).
 
 ### The cascade correction
 

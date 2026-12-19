@@ -8,7 +8,7 @@ slug: skills
 
 A skill is a folder with a `SKILL.md` that teaches jibe your conventions, DSLs and team knowledge. To add one, drop a folder into `.jibe/skills/`. It's live the next turn, with no rebuild and no restart.
 
-This page covers writing and placing skills. If a skill runs programs or reaches the network, install it with `jibe skill add` instead. See [Installing skills](/docs/skill-install).
+This page covers writing and placing skills. If a skill runs programs or reaches the network, install it with `jibe skill add` instead. See [Installing skills](skill-install.md).
 
 ## Writing a skill
 
@@ -29,8 +29,6 @@ description: This project's commit + code conventions. Load before committing or
 ```
 
 The model sees only each skill's name and `description` in its catalog, and loads the full body when a task needs it. So write the `description` to make it obvious *when* to load the skill. A large library costs very little per turn.
-
-Skills are also **searchable**. By default they're indexed into jibe's [retrieval engine](/docs/retrieval), so `search_docs` and the automatic pre-turn retrieval can find a relevant skill before the model thinks to load it. Turn this off with `JIBE_RAG_SKILLS=0`.
 
 ## Where skills live
 

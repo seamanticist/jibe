@@ -14,7 +14,6 @@ A profile decides which tools run on their own and which ask you first. New inst
 | **Ask** | auto | prompt | prompt | prompt |
 | **Minimal** | prompt | prompt | prompt | prompt |
 
-The [ACP bridge](/docs/acp) starts in **Ask** instead.
 
 Switching profiles clears your "always allow" grants, both for this session and saved ones. So moving to a stricter profile really brings the prompts back.
 
@@ -28,7 +27,7 @@ Read-only tools run on their own. Writes, shell calls, and network calls [prompt
 
 ## Minimal
 
-**Every** tool prompts first, including reads, search, and definition lookup. Use it when you want to approve each step. In ACP mode, this is the profile that makes Zed prompt on reads too.
+**Every** tool prompts first, including reads, search, and definition lookup. Use it when you want to approve each step.
 
 :::tip
 The permission policy is a compile-time `constexpr` table checked by `static_assert`s. Changing a cell breaks the build, so the rules can't drift silently.

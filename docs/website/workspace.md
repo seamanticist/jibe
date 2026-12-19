@@ -37,7 +37,7 @@ jibe --workspace /
 ```
 
 :::warn
-`--workspace /` lets the agent touch any path your user can. With the [Write profile](/docs/profiles), that is a lot of trust. Use it on purpose.
+`--workspace /` lets the agent touch any path your user can. With the [Write profile](profiles.md), that is a lot of trust. Use it on purpose.
 :::
 
 ## Access boundary vs. active project
@@ -71,4 +71,4 @@ The boundary is used only to *reject* paths. Absolute paths still work anywhere 
 
 ## Boundary vs. sandbox
 
-The workspace boundary and the [sandbox](/docs/sandboxing) are separate layers, and both apply at once. The boundary governs jibe's own filesystem tools. The sandbox governs what spawned shell commands can reach.
+The workspace boundary and the [sandbox](sandboxing.md) are separate layers, and both apply at once. The boundary governs jibe's own filesystem tools. The sandbox governs what spawned shell commands can reach.

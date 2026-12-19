@@ -1,26 +1,14 @@
 ---
 title: Quick Start
-description: Install jibe, connect a model, and ask your first question. About a minute.
+description: Build jibe, connect a model, and ask your first question.
 nav_section: Getting Started
 nav_order: 20
 slug: quick-start
 ---
 
-## 1. Install
+## 1. Build
 
-On Linux or macOS:
-
-```bash
-{{installOneLiner}}
-```
-
-On Windows (PowerShell):
-
-```powershell
-{{installOneLinerWindows}}
-```
-
-Run the same line again later to update. Prefer a package manager? See [Installation](/docs/installation).
+jibe is built from source; the [README](../../README.md) has the requirements and the four commands. Put `build/jibe` on your `PATH`.
 
 ## 2. Start it in your project
 
@@ -37,17 +25,15 @@ The first time, jibe asks how to connect. Pick whichever you already have:
 
 | You have | Pick |
 |---|---|
+| An API key (Anthropic, DeepSeek, Gemini, ...) | **1) Paste an API key** |
 | Claude Pro or Max | **2) OAuth via claude.ai** |
-| ChatGPT Plus or Pro | **3) Sign in with ChatGPT** |
-| GitHub Copilot | **5) Sign in with GitHub Copilot** |
-| Kimi | **6) Sign in with Kimi** |
-| An API key (Anthropic, OpenAI, DeepSeek, Gemini, ...) | **1) Paste an API key** |
-| Nothing, and you want it free and local | **4) Custom host**, then type `localhost:11434` (needs [Ollama](https://ollama.com)) |
+| A local or self-hosted server (Ollama, llama.cpp, vLLM, LM Studio) | **3) Custom OpenAI-compatible host**, e.g. `localhost:11434` for [Ollama](https://ollama.com) |
+| Kimi | **4) Sign in with Kimi** |
 
 Sign-ins open your browser. No API key needed for those.
 
 :::tip
-Already have a key in your shell, like `OPENAI_API_KEY`? jibe skips this step and opens the provider list instead. Pick that provider and press [[Enter]].
+Already have a key in your shell, like `DEEPSEEK_API_KEY`? jibe skips this step and opens the provider list instead. Pick that provider and press [[Enter]].
 :::
 
 ## Ask something
@@ -98,10 +84,10 @@ alias jibe='jibe --sandbox off'
 With the sandbox off, and the default Write profile, jibe runs commands without asking. Press [[Shift+Tab]] to switch to Ask if you want to approve each one. Best for a machine or container you're happy to trust it with.
 :::
 
-Only need one extra folder? You can add it in [[Ctrl+K]] → Settings → Sandbox (read or write paths) and keep the rest of the sandbox. Reaching `localhost` or your local network always needs `--sandbox off`. See [Sandboxing](/docs/sandboxing).
+Only need one extra folder? You can add it in [[Ctrl+K]] → Settings → Sandbox (read or write paths) and keep the rest of the sandbox. Reaching `localhost` or your local network always needs `--sandbox off`. See [Sandboxing](sandboxing.md).
 
 ## Next
 
-- Used Claude Code or Codex before? Press [[Ctrl+J]]: your old conversations are there. [Coming from Codex or Claude Code](/docs/switching)
-- [The interface](/docs/interface): what each part of the screen is
-- [Providers & models](/docs/providers): every model it works with
+- Used Claude Code before? Press [[Ctrl+J]]: your old conversations are there. [Coming from Claude Code](switching.md)
+- [The interface](interface.md): what each part of the screen is
+- [Providers & models](providers.md): every model it works with
