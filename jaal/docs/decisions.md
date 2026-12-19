@@ -1,5 +1,8 @@
 # Design decisions
 
+> Written for jaal upstream. In this tree jaal is Linux-only: the macOS
+> (kqueue) and Windows backends it describes were removed.
+
 Each entry is a choice that shaped jaal: what was decided, what else was on
 the table, why, and what it costs. Where a decision came from a real bug, the
 bug is named. Newer entries at the bottom.

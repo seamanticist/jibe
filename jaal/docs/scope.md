@@ -3,13 +3,13 @@
 This is the scope contract. If you're deciding whether jaal fits, read this
 first. Anything planned but not built is marked **planned**. Everything
 else below is built and passes the full test matrix (gcc, clang, ASan,
-TSan, Windows under wine).
+TSan).
 
 ## In one paragraph
 
 jaal is a typed Elm runtime for C++26 plus the platform layer it runs on. You
 write a `Model`, a `Msg`, and a pure `update`. jaal runs the loop, the timers,
-background work, OS waiting, and signals, on Linux, macOS and Windows. It
+background work, OS waiting, and signals, on Linux. It
 draws nothing and speaks no protocol: renderers (maya) and servers plug in as
 hosts. Its distinguishing feature is that the contracts of an Elm program
 (effects are data, state changes only in `update`, work crossing threads
@@ -157,14 +157,8 @@ a handle with `watch(handle, interest, token)`, keeps the registration
 `registration::modify(interest)` — the call a socket host needs when a write
 blocks and again when its buffer drains. Readiness is level-triggered.
 
-| | Linux | macOS / BSD | Windows |
-|---|---|---|---|
-| reactor | epoll (+ poll) | kqueue | WaitForMultipleObjects |
-| signals | self-pipe | self-pipe | console control events |
-| byte-mode pipes (MSYS2 stdin) | n/a | n/a | yes, polled |
-| **tested** | run | compiled only | run under wine |
-
-The conformance suite runs the same checks against every reactor backend.
+The reactor is epoll, with poll as a fallback; signals use a self-pipe. The
+conformance suite runs the same checks against both reactor backends.
 
 ### Testing
 
@@ -197,7 +191,7 @@ The conformance suite runs the same checks against every reactor backend.
   `std::format` where possible. Fields are named by position (`.2.1`).
 - `kernel::executor<Msg>`: where task and stream bodies run. The kernel
   asks the host for one (`make_executor`) and falls back to the real pool.
-- `scripts/check.sh`: gcc, clang, ASan, TSan, and Windows under wine.
+- `scripts/check.sh`: gcc, clang, ASan, TSan.
 
 ### Measured cost
 
@@ -248,16 +242,13 @@ These are **deliberate** — each one is someone else's job or a later layer.
   impure.
 - **A stable ABI.** jaal is header-heavy templates plus a small static
   library. Pin a version.
-- **Pre-C++26 compilers.** Needs GCC 16, clang 22, or Apple clang 21 for the
-  deep `Sendable` check (structured binding packs). MSVC isn't supported yet.
+- **Pre-C++26 compilers.** Needs GCC 16 or clang 22 for the deep `Sendable`
+  check (structured binding packs).
 - **Guaranteed purity.** C++ can't prove `update` doesn't print or read a
   global. jaal can't stop it; replay makes violations show up.
 
 ## Planned, not built
 
-- **A real run on Windows outside wine.** macOS is done: the whole suite,
-  including the kqueue conformance tests and real signal delivery, runs on
-  arm64 macOS under debug, asan, tsan and release.
 - **Simulated I/O** (sockets, files) for the sim, once there are I/O
   effects in a library to simulate.
 - **Fuzzing** of the reconciler, timer heap and input routing.

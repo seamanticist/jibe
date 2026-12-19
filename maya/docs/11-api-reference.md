@@ -114,7 +114,6 @@ payload as a `Cmd`: `return Cmd(SetTitle{"build: ok"});`
 |---|---|---|
 | `set_title` | `SetTitle{std::string}` | window title |
 | `write_clipboard` | `WriteClipboard{std::string}` | OSC 52 copy |
-| `query_clipboard` | `QueryClipboard{}` | OSC 52 paste request; the answer arrives as a `PasteEvent` |
 | `emit_host_sequence` | `EmitHostSequence{std::string}` (see `osc(code, payload)`) | raw sequence to the terminal, out of band |
 | `commit_scrollback` | `CommitScrollback{ScrollbackDebt}` — use `commit_from<Cmd>(ledger.harvest())` | inline: move finished rows into scrollback |
 | `commit_overflow` | `CommitOverflow{}` | inline: commit rows that overflowed the viewport |

@@ -1,5 +1,8 @@
 # jaal — design
 
+> Written for jaal upstream. In this tree jaal is Linux-only: the macOS
+> (kqueue) and Windows backends it describes were removed.
+
 jaal is a typed Elm runtime plus the platform layer it runs on. Nothing else.
 No rendering, no input parsing, no batteries. maya becomes one host on top of
 it; a GUI, a server or a test harness can be others.

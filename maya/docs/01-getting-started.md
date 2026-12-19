@@ -19,7 +19,7 @@ and leaves you able to read any maya example and write your own.
   which needs C++26 (structured-binding packs); an older compiler will not
   build it.
 - **CMake 3.28+**.
-- **A Unix-like OS** — Linux or macOS. maya talks to the terminal through raw
+- **Linux.** maya talks to the terminal through raw
   mode, `ioctl(TIOCGWINSZ)`, and POSIX signals.
 - **The jaal submodule.** jaal is the runtime maya draws for; it lives in
   `third_party/jaal`. There is nothing else — no ncurses, no Boost, no package

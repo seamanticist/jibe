@@ -3,12 +3,11 @@
 A typed Elm runtime for C++, plus the platform layer it runs on.
 
 You write `update`. jaal runs the loop, the timers, the background tasks and
-the OS waiting, on Linux, macOS and Windows. It doesn't draw anything: a
-renderer (a terminal UI, a GUI, a web socket) plugs in as a host.
+the OS waiting, on Linux. It doesn't draw anything: a renderer (a terminal
+UI, a GUI, a web socket) plugs in as a host.
 
-Status: core, kernel and platform layers are built and tested on all three
-platforms (Windows natively via MSYS2 clang64; historically verified under
-wine).
+In this tree jaal is Linux-only: the macOS and Windows backends of the
+upstream project were removed with jibe's other platforms.
 
 **Docs** live in [docs/](docs/):
 
@@ -272,10 +271,8 @@ Test it without a disk: `headless<Ledger> h(jaal::resume_from, model)`.
 
 ## Building
 
-Needs a C++26 compiler with structured binding packs: GCC 16, clang 22, or
-Apple clang 21 (Xcode 26). CMake 3.29+, Ninja. On macOS, jaal passes
-`-std=c++2c` itself when CMake is older than the compiler and doesn't know
-the flag yet.
+Needs GCC 16 or clang 22 (C++26 structured binding packs), CMake 3.29+ and
+Ninja.
 
 ```sh
 cmake --preset dev          # debug; uses ccache and mold/lld when installed
@@ -283,36 +280,15 @@ cmake --build --preset dev
 ctest --preset dev
 ```
 
-Other presets: `clang`, `asan`, `tsan`, `release`, `mingw` (Windows cross
-build with llvm-mingw; tests run under wine).
-
-To run the whole matrix:
-
-```sh
-scripts/check.sh              # Linux: gcc, clang, asan, tsan, windows-under-wine
-                             # macOS: clang, asan, tsan, release
-scripts/check.sh asan tsan   # or name the presets you want
-```
-
-It prints one line per preset and exits non-zero if any fails. About
-2.5 minutes on a 12-core machine. There's no hosted CI; this is the check.
+Other presets: `clang`, `asan`, `tsan`, `release`. `scripts/check.sh` runs
+dev, clang, asan and tsan and prints one line per preset; name presets to run
+just those.
 
 ## What's tested where
 
-| | Linux | macOS | Windows |
-|---|---|---|---|
-| core, kernel | runs | runs | runs (native, clang64; also under wine) |
-| reactor | epoll + poll, run | kqueue + poll, run | wait_reactor, native + under wine |
-| process | posix_process (fork/exec) | posix_process | windows_process (CreateProcessW + job object, `adopt` for foreign children) |
-| signals | run | run (real SIGINT/TERM/HUP) | handler run directly; not yet via a real console |
-| sanitizers | asan, tsan | asan, tsan | — |
-
-Linux and macOS run the whole suite on real hardware, under the debug,
-clang, asan, tsan and release presets. Windows builds natively with MSYS2
-clang64 and runs the core/kernel/reactor suite (maya + jibe execute
-their full suites against it); the wine matrix remains as the historical
-verification, and a native Windows preset for `scripts/check.sh` is the
-remaining gap.
+The whole suite runs on Linux under the dev, clang, asan, tsan and release
+presets: the epoll and poll reactors, `posix_process` (fork/exec), and real
+signal delivery.
 
 ## Using it from CMake
 

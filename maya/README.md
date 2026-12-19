@@ -154,7 +154,7 @@ Plus FPS raycaster, raymarcher, fluid sim, mandelbrot zoom, matrix rain, particl
 
 ## Building
 
-Requires C++26. GCC 15+ recommended on all platforms.
+Requires C++26 (GCC 16 for jaal's structured binding packs). Linux only in this tree.
 
 ### Linux
 
@@ -164,92 +164,14 @@ sudo pacman -S gcc cmake
 cmake -B build && cmake --build build -j$(nproc)
 
 # Ubuntu/Debian
-sudo apt install g++-15 cmake
-cmake -B build -DCMAKE_CXX_COMPILER=g++-15
+sudo apt install g++-16 cmake
+cmake -B build -DCMAKE_CXX_COMPILER=g++-16
 cmake --build build -j$(nproc)
 
 # Fedora
 sudo dnf install gcc-c++ cmake
 cmake -B build && cmake --build build -j$(nproc)
 ```
-
-### macOS
-
-AppleClang doesn't support C++26. Use Homebrew GCC:
-
-```bash
-brew install gcc@15 cmake
-cmake -B build -DCMAKE_CXX_COMPILER=g++-15
-cmake --build build -j$(sysctl -n hw.ncpu)
-```
-
-### Windows
-
-**MSYS2 clang64** (recommended — this is the toolchain the full test suite
-runs green under):
-```bash
-pacman -S mingw-w64-clang-x86_64-clang mingw-w64-clang-x86_64-cmake \
-          mingw-w64-clang-x86_64-ninja
-C:\msys64\clang64\bin\cmake.exe -B build -G Ninja \
-    -DCMAKE_CXX_COMPILER=C:\msys64\clang64\bin\clang++.exe
-cmake --build build -j%NUMBER_OF_PROCESSORS%
-ctest --test-dir build
-```
-All 676 tests pass on this toolchain (Windows 11, tested on an insider
-build). Two things the tests taught us, if you see them elsewhere:
-
-- a test harness that drives width through `COLUMNS` must also clear the
-  launcher's terminal-identity variables (`WT_SESSION`, `MSYSTEM`, …):
-  maya's `is_tty()` reads them as evidence for a VT-on-pipe, which would
-  otherwise pin width probes to the launcher's real size;
-- stdout is a pipe under most runners, and a redirected `printf` buffer
-  loses its tail on a crash mid-line — `fflush` per output block makes
-  the last surviving line tell you where it died.
-
-**MSYS2 ucrt-gcc** (untested by the suite):
-```bash
-pacman -S mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake
-cmake -B build -G "MinGW Makefiles"
-cmake --build build -j%NUMBER_OF_PROCESSORS%
-```
-
-**Visual Studio 2025+:**
-```bash
-cmake -B build -G "Visual Studio 17 2025"
-cmake --build build --config Release
-```
-
-**WSL2:** follow the Linux instructions.
-
-### Tests
-
-```bash
-cmake -B build -DMAYA_BUILD_TESTS=ON
-cmake --build build
-ctest --test-dir build
-```
-
-Tests link a non-LTO `-O1` `maya_test` library by default (`MAYA_FAST_TESTS=ON`)
-so a header edit recompiles + relinks in seconds instead of waiting on the
-production `-O3 + LTO` build. Pass `-DMAYA_FAST_TESTS=OFF` to test against the
-full optimized library.
-
-### Build speed
-
-maya is header-heavy, so the defaults are tuned for the edit-build-run loop:
-
-| Option | Default | What it does |
-|---|---|---|
-| `MAYA_CCACHE` | ON | compile through ccache when installed |
-| `MAYA_FAST_EXAMPLES` | ON | examples at `-O1` (they were the biggest slice at `-O3`) |
-| `MAYA_EXAMPLES_ALL` | OFF | keep the 55 demos out of the default target |
-| `MAYA_FAST_TESTS` | ON | tests link a non-LTO `-O0` library |
-
-So `ninja` builds the library and tests; `ninja maya_fps` builds one demo and
-`ninja maya_examples` builds them all. On an 8-core laptop: a cold build of
-library + tests is ~95 s, a warm rebuild of everything ~1.5 s, and a real edit
-to a core header ~12 s. Turn `MAYA_FAST_EXAMPLES` off to measure or ship a
-demo at full optimisation.
 
 ## Using maya in your project
 
