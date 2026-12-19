@@ -36,18 +36,18 @@ TEST_CASE("accounts registry list/upsert/get/remove/set_active") {
     CHECK(acc::active_label(::xibe::IoAccess::grant(), "anthropic").empty(), "no active label initially");
     CHECK(!acc::get(::xibe::IoAccess::grant(), "anthropic", "work").has_value(), "get on empty is nullopt");
 
-    // Upsert two Anthropic accounts + one ChatGPT.
+    // Upsert two Anthropic accounts + one Kimi.
     CHECK(acc::upsert(::xibe::IoAccess::grant(), agtest::cap(), "anthropic", "work",     R"({"method":"oauth"})"), "upsert work");
     CHECK(acc::upsert(::xibe::IoAccess::grant(), agtest::cap(), "anthropic", "personal", R"({"method":"api_key"})"), "upsert personal");
-    CHECK(acc::upsert(::xibe::IoAccess::grant(), agtest::cap(), "chatgpt",   "team",     R"({"account_id":"acc_123"})"), "upsert chatgpt");
+    CHECK(acc::upsert(::xibe::IoAccess::grant(), agtest::cap(), "kimi",   "team",     R"({"account_id":"acc_123"})"), "upsert kimi");
 
     // The most recent upsert per provider is active.
     CHECK(acc::active_label(::xibe::IoAccess::grant(), "anthropic") == "personal", "newest upsert is active (anthropic)");
-    CHECK(acc::active_label(::xibe::IoAccess::grant(), "chatgpt")   == "team",     "chatgpt active label");
+    CHECK(acc::active_label(::xibe::IoAccess::grant(), "kimi")   == "team",     "kimi active label");
 
     // list_for scopes by provider.
     CHECK(acc::list_for(::xibe::IoAccess::grant(), "anthropic").size() == 2, "two anthropic accounts");
-    CHECK(acc::list_for(::xibe::IoAccess::grant(), "chatgpt").size()   == 1, "one chatgpt account");
+    CHECK(acc::list_for(::xibe::IoAccess::grant(), "kimi").size()   == 1, "one kimi account");
     CHECK(acc::list(::xibe::IoAccess::grant()).size() == 3, "three accounts total");
 
     // get returns the stored secret.
@@ -81,8 +81,8 @@ TEST_CASE("accounts registry list/upsert/get/remove/set_active") {
     CHECK(acc::list_for(::xibe::IoAccess::grant(), "anthropic").empty(), "no anthropic accounts left");
     CHECK(acc::active_label(::xibe::IoAccess::grant(), "anthropic").empty(), "active label cleared when empty");
 
-    // ChatGPT slot untouched by anthropic churn.
-    CHECK(acc::list_for(::xibe::IoAccess::grant(), "chatgpt").size() == 1, "chatgpt account still present");
+    // Kimi slot untouched by anthropic churn.
+    CHECK(acc::list_for(::xibe::IoAccess::grant(), "kimi").size() == 1, "kimi account still present");
 
     // Reject empty provider/label.
     CHECK(!acc::upsert(::xibe::IoAccess::grant(), agtest::cap(), "", "x", "s"), "upsert rejects empty provider");

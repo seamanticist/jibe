@@ -1384,11 +1384,6 @@ long_lived:
             expect(ask(*c, "write") == "DENIED", "rag peer: the workspace is read-only");
             expect(ask(*c, "ssh") == "DENIED", "rag peer: cannot read ~/.ssh");
         }
-        {
-            auto c = start(sb::Role::Agent);
-            expect(ask(*c, "ping") == "pong", "agent: answers over its pipes");
-            expect(ask(*c, "ssh") == "DENIED", "agent: cannot read ~/.ssh");
-        }
         std::filesystem::remove(ws + "/.env");
 
         // Fail closed: with the sandbox on, a child it cannot build is an

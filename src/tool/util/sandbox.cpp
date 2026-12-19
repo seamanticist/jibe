@@ -1579,29 +1579,6 @@ claybin_backend::Posture claybin_posture_for_test() {
 
 namespace {
 
-// An ACP agent's own state under $HOME: where it keeps its sign-in, settings
-// and history. The base posture MASKS several of these (they are credentials
-// to every OTHER process), so the agent role has to give back exactly its
-// own -- and nothing else's. Matched by the program's basename; an agent not
-// listed gets no home state, which shows up as "please sign in", not a leak.
-struct AgentHome { std::string_view bin; std::initializer_list<std::string_view> paths; };
-constexpr AgentHome kAgentHomes[] = {
-    {"claude",       {"/.claude", "/.claude.json", "/.config/claude"}},
-    {"claude-code-acp", {"/.claude", "/.claude.json", "/.config/claude"}},
-    {"codex",        {"/.codex"}},
-    {"codex-acp",    {"/.codex"}},
-    {"gemini",       {"/.gemini", "/.config/gcloud"}},
-    {"devin",        {"/.devin", "/.config/devin", "/.local/share/devin"}},
-    {"opencode",     {"/.opencode", "/.config/opencode", "/.local/share/opencode",
-                      "/.local/state/opencode"}},
-    {"goose",        {"/.config/goose", "/.local/share/goose"}},
-};
-
-[[nodiscard]] std::string_view base_name(std::string_view p) {
-    if (auto s = p.find_last_of("/\\"); s != std::string_view::npos) p.remove_prefix(s + 1);
-    return p;
-}
-
 // npx / uvx / pipx / bunx run their package from a cache they fill on first
 // use. A stdio MCP server is very often `npx -y some-server`; without its
 // cache writable it cannot start. These hold downloaded packages, not
@@ -1618,20 +1595,11 @@ claybin_backend::Posture posture_for(Role role, const std::vector<std::string>& 
     auto p = command_posture(argv.empty() ? std::string{} : join_argv(argv));
     const char* home_env = std::getenv("HOME");
     const std::string home = home_env ? home_env : "";
-    auto give_back = [&](const std::string& path) {
-        // un-mask a path this role owns, and let it write there.
-        std::erase_if(p.masked, [&](const std::string& m) {
-            return m == path || m.starts_with(path + "/");
-        });
-        std::error_code ec;
-        if (fs::exists(fs::symlink_status(path, ec))) p.write_paths.push_back(path);
-    };
 
     switch (role) {
         case Role::Command:
             break;
         case Role::McpServer:
-        case Role::Agent:
         case Role::RagPeer: {
             // The program a server IS must be readable, wherever it lives: a
             // configured `python3 /opt/tools/my_server.py` or
@@ -1671,18 +1639,6 @@ claybin_backend::Posture posture_for(Role role, const std::vector<std::string>& 
                     if (!ec) p.write_paths.push_back(path);
                 }
             break;
-        case Role::Agent: {
-            // its own home state, and the network: an agent is a client of
-            // its vendor's API. Through the proxy, so the LAN and cloud
-            // metadata stay refused even for an agent.
-            if (p.net_mode != 1 /* None: the user's explicit choice wins */)
-                p.net_mode = 0;
-            if (!home.empty() && !argv.empty())
-                for (const auto& a : kAgentHomes)
-                    if (base_name(argv.front()) == a.bin)
-                        for (auto rel : a.paths) give_back(home + std::string{rel});
-            break;
-        }
         case Role::RagPeer:
             p.workspace_read_only = true;
             p.write_paths.clear();

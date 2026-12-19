@@ -406,7 +406,7 @@ Cmd thread_list_update(Model& m, msg::ThreadListMsg tm) {
             if (has_foreign) ring.push_back(Foreign);
             if (ring.size() == 1)
                 return set_status_toast(m, m.s.foreign_loading
-                        ? "still looking for Codex / Claude Code sessions\xe2\x80\xa6"
+                        ? "still looking for Claude Code sessions\xe2\x80\xa6"
                         : "only one list here: no other folders or tools have threads",
                     std::chrono::seconds{3});
             const Scope now = p->only_foreign ? Foreign

@@ -71,12 +71,10 @@ using agents_md_reader = std::string (*)(const std::filesystem::path&);
 // (which is project-scoped only), but a pragmatic extension that major
 // tools implement.
 //
-// Three candidates are checked in priority order; the first non-empty file
+// Two candidates are checked in priority order; the first non-empty file
 // wins:
 //   1. ~/.xibe/AGENTS.md  — xibe-specific global guidance
 //   2. ~/.agents/AGENTS.md   — shared global guidance for any agent tool
-//   3. ~/.codex/AGENTS.md    — Codex's global file ($CODEX_HOME if set), so
-//                              a Codex user's rules carry over as-is
 //
 // Returns the path to the first existing non-empty file, or an empty path
 // when no candidate exists.
@@ -84,14 +82,9 @@ using agents_md_reader = std::string (*)(const std::filesystem::path&);
     agents_md_reader read_file = &read_capped_default) noexcept {
     const auto home = ::xibe::util::home_dir_or_empty();
     const auto root = ::xibe::util::user_root();
-    std::filesystem::path codex;
-    if (const char* c = std::getenv("CODEX_HOME"); c && *c) codex = c;
-    else if (!home.empty()) codex = home / ".codex";
-
     const std::filesystem::path candidates[] = {
         root.empty() ? std::filesystem::path{} : root / "AGENTS.md",
         home.empty() ? std::filesystem::path{} : home / ".agents" / "AGENTS.md",
-        codex.empty() ? std::filesystem::path{} : codex / "AGENTS.md",
     };
     for (const auto& p : candidates) {
         if (p.empty()) continue;

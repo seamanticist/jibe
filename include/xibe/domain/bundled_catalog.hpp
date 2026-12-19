@@ -74,12 +74,6 @@ inline void add_1m_variants(std::vector<ModelInfo>& v) {
               mk("claude-sonnet-4-5", "Claude Sonnet 4.5", 200000, true),
               mk("claude-haiku-4-5",  "Claude Haiku 4.5",  200000, false) };
         add_1m_variants(v);
-    } else if (provider_id == "chatgpt") {
-        // Only slugs a Codex-enabled ChatGPT account accepts on /responses.
-        v = { mk("gpt-5", "GPT-5", 272000, false, true) };
-    } else if (provider_id == "copilot") {
-        v = { mk("gpt-4o"), mk("gpt-4.1"), mk("o4-mini"),
-              mk("claude-sonnet-4"), mk("gemini-2.5-pro") };
     } else if (provider_id == "kimi") {
         // Kimi K2 ships a 256k window. Stated explicitly because Kimi's
         // /models payload carries no context length, so nothing overwrites

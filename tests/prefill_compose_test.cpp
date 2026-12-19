@@ -287,7 +287,7 @@ TEST_CASE("compose: a fallback replaces a clause, a missing need drops the block
 // selection. None exists today; one that names a tool must go through the
 // marks (tool_mentions.hpp) instead, or the wire matrix cannot vouch for it.
 TEST_CASE("provider overlays name no tool") {
-    for (auto id : {"anthropic", "chatgpt", "openai", "ollama", "copilot", "gemini"}) {
+    for (auto id : {"anthropic", "openai", "ollama", "kimi", "gemini"}) {
         const auto o = pf::prompt_overlay(id);
         for (const auto& e : pf::kToolTable)
             check(!has(o, "`" + std::string{e.name} + "`"),

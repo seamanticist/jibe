@@ -58,7 +58,7 @@ inline constexpr prefill::SectionSet kAllSections = [] {
 // The AGENTS.md tiers' contents, each already capped and trimmed; empty when
 // the file is missing. Precedence low to high: global, root, package.
 struct AgentsMd {
-    std::string global;    // ~/.xibe/AGENTS.md (or ~/.agents, ~/.codex)
+    std::string global;    // ~/.xibe/AGENTS.md (or ~/.agents)
     std::string root;      // <workspace>/AGENTS.md
     std::string package;   // nearest AGENTS.md between cwd and the workspace
     friend bool operator==(const AgentsMd&, const AgentsMd&) = default;

@@ -75,12 +75,9 @@ TEST_CASE("tools: unknown capability means SEND, never withhold") {
     CHECK(withholds_tools(false));   // the ONLY withholding case
 
     // A model id that isn't in the catalog is unknown, not unsupported.
-    std::vector<xibe::ModelInfo> catalog = xibe::catalog::bundled("copilot");
+    std::vector<xibe::ModelInfo> catalog = xibe::catalog::bundled("kimi");
     REQUIRE(!catalog.empty());
     CHECK(!withholds_tools(capability_for(catalog, "some-model-we-never-listed")));
-    // Copilot's Auto rewrites the slug server-side, so the id on the wire can
-    // differ from anything the catalog lists. That must not disable tools.
-    CHECK(!withholds_tools(capability_for(catalog, "copilot-auto")));
 }
 
 TEST_CASE("tools: no bundled model claims to lack tool support") {

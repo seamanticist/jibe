@@ -14,11 +14,7 @@ namespace xibe::prefill {
 
 std::string system_prompt_for(Io io, const provider::Selection& selection,
                               const prefill::Reach& reach, std::string_view pin_key) {
-    // ChatGPT/Codex carries a localhost:0 sentinel Endpoint because its
-    // long-lived transport does not use the generic endpoint at all. Its
-    // registry capability must win before localhost detection.
     const bool openai = selection.kind == provider::Kind::OpenAI;
-    const bool chatgpt = openai && selection.is_oauth_native();
 
     // Compact prompting is a model/endpoint capability decision, not a
     // provider-brand decision. Keep it for self-hosted servers (Ollama's
@@ -29,7 +25,7 @@ std::string system_prompt_for(Io io, const provider::Selection& selection,
     // to be loopback-only, so a llama.cpp/vLLM on another machine fed
     // gpt-oss the long hosted prompt and none of the local action rules
     // (#91).
-    if (openai && !chatgpt && uses_local_prompt(selection)) {
+    if (openai && uses_local_prompt(selection)) {
         const auto c = prefill::apply_profile({}, prefill::Profile::Local);
         return compose({c.identity, c.sections, {}, false, reach},
                        gather_pinned(io, c.sections, pin_key));
@@ -41,7 +37,7 @@ std::string system_prompt_for(Io io, const provider::Selection& selection,
     Composition c{default_config().identity, default_config().sections, {}};
     c.reach = reach;
     return with_overlay(compose(c, gather_pinned(io, c.sections, pin_key)),
-                        !openai ? "anthropic" : chatgpt ? "chatgpt" : "openai");
+                        openai ? "openai" : "anthropic");
 }
 
 std::string system_prompt_for(Io io, const provider::Selection& selection,
@@ -52,9 +48,7 @@ std::string system_prompt_for(Io io, const provider::Selection& selection,
     const Composition c{config.identity, config.sections, custom_identity,
                         !prefill::advertises_tools(config), reach};
     return with_overlay(compose(c, gather_pinned(io, c.sections, pin_key)),
-                        selection.kind != provider::Kind::OpenAI ? "anthropic"
-                        : selection.is_oauth_native()            ? "chatgpt"
-                                                                 : "openai");
+                        selection.kind == provider::Kind::OpenAI ? "openai" : "anthropic");
 }
 
 PrefillPin parse_prefill_pin(const char* env_value) {

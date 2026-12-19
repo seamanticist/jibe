@@ -651,43 +651,12 @@ struct Message {
     // be mid-glide.
     std::int64_t reasoning_started_ms = 0;
     std::int64_t reasoning_ms = 0;
-    // ── Codex/Responses reasoning replay (Assistant turns only) ─────────
-    // The Responses API is the OpenAI analogue of Anthropic's thinking
-    // block. When we request `include:["reasoning.encrypted_content"]`, each
-    // reasoning output item carries an OPAQUE `encrypted_content` blob. To
-    // keep chain-of-thought across tool rounds under `store:false` (the
-    // stateless Codex mode), that blob MUST be replayed as a `reasoning`
-    // item in the next request's `input[]` — WITHOUT its server id (echoing
-    // the id triggers a failing server-side lookup). We capture it here
-    // during streaming, replay it ahead of this turn's function_call items,
-    // and persist it so a reloaded thread stays continuable. `reasoning_summary`
-    // is the human-visible summary text (shown as the thinking block); it is
-    // NOT sent back (only encrypted_content is). Empty for User turns and for
-    // Assistant turns produced without reasoning. Multiple reasoning items in
-    // one turn are joined newline-separated in order.
+    // Opaque reasoning the backend asks us to replay on the next request
+    // (OpenRouter's `reasoning_details`, kept as JSON text). Persisted so a
+    // reloaded thread stays continuable. Assistant turns only.
     std::string reasoning_encrypted;
-    // WHICH site minted those blobs (`responses::Site::id` — "chatgpt",
-    // "copilot", …). Empty on turns with no encrypted reasoning.
-    //
-    // The ciphertext is opaque AND account-scoped: only the backend that
-    // produced it can decrypt it. Replaying a ChatGPT blob to Copilot is
-    // not a no-op, it is a 400 — "Encrypted content item_id did not match
-    // the target item id" — and it fails the whole request, not just the
-    // reasoning item. That is openclaw#72602 and github/copilot-sdk#615,
-    // both filed against exactly this: a thread that switches provider
-    // mid-conversation and carries its reasoning across.
-    //
-    // We had no such tag, so nothing stopped it. Switch provider with ^P
-    // on a thread that has Codex reasoning captured, and every subsequent
-    // turn sends ciphertext the new backend cannot read. Today that is
-    // masked — Copilot rejects the `include`, so the field only ever
-    // fills on ChatGPT — which means the bug is latent, waiting for a
-    // second site to start returning blobs. Latent is not fixed.
-    //
-    // Recording the origin is what makes the replay decidable: send a blob
-    // only to the site that minted it, and drop it silently otherwise.
-    // Dropping costs continuity of chain-of-thought across a provider
-    // switch, which the user just asked for anyway; sending costs the turn.
+    // The site that minted the blob. Replayed only to that site: another
+    // backend cannot read it and fails the whole request (openclaw#72602).
     std::string reasoning_site;
     std::string reasoning_summary;
     // Chat wire: the field this message's reasoning arrived in

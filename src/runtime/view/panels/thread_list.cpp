@@ -173,7 +173,7 @@ Element thread_list_panel(const Model& m) {
                                                                : "No threads yet."});
     } else if (visible.empty()) {
         cfg.prebuilt.push_back(ui::pane::Empty{picker->query.empty()
-            ? std::string{"no Codex or Claude Code sessions here \xc2\xb7 Tab for more"}
+            ? std::string{"no Claude Code sessions here \xc2\xb7 Tab for more"}
             : "no thread matches \"" + picker->query + "\""});
     } else {
         cfg.items.reserve(visible.size() + 5);

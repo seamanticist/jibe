@@ -25,7 +25,7 @@ Model streaming_model() {
     Message u; u.role = Role::User; u.text = "go on";
     Message prev; prev.role = Role::Assistant; prev.text = "earlier reply";
     prev.reasoning_encrypted = "gAAAA-old-blob";
-    prev.reasoning_site = "chatgpt";
+    prev.reasoning_site = "openrouter";
     Message u2; u2.role = Role::User; u2.text = "and now?";
     Message live; live.role = Role::Assistant;   // nothing streamed yet
     m.d.current.messages = {u, prev, u2, live};

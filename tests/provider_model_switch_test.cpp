@@ -1003,8 +1003,6 @@ TEST_CASE("bundled catalog is the single provider floor") {
 
     // Other providers resolve through the SAME function (no separate tables).
     CHECK(!bundled("xai").empty());
-    CHECK(!bundled("chatgpt").empty());
-    CHECK(!bundled("copilot").empty());
     CHECK(!bundled("kimi").empty());
     // Unknown / user-defined catalogs have no floor.
     CHECK(bundled("openrouter").empty());

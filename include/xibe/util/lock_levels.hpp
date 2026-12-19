@@ -31,13 +31,9 @@ namespace xibe::lock_levels {
 // the server list, the tool catalog and persistence inside.
 using mcp_connecting = maya::rank<10, "mcp.connecting">;
 
-// Copilot's Auto-session cache. Held across the /models/session probe so
-// concurrent turns share one probe, and the probe needs a fresh proxy token.
-using copilot_auto = maya::rank<12, "copilot.auto_session">;
-
-// One credential refresh at a time per provider (Claude, Copilot, Kimi,
-// Codex, MCP OAuth). Its body reads and writes the credential store (a
-// leaf) and does the network refresh.
+// One credential refresh at a time per provider (Claude, Kimi, MCP OAuth).
+// Its body reads and writes the credential store (a leaf) and does the
+// network refresh.
 using auth_refresh = maya::rank<15, "auth.refresh">;
 
 // One credential file's read-modify-write, held across the network refresh
@@ -73,7 +69,6 @@ using settings_cache = maya::rank<40, "settings_cache.state">;
 // The parameter types, spelled once. A function that takes rank R (or
 // anything ranked above it) takes `below_R`.
 using below_mcp_connecting = maya::below<mcp_connecting>;
-using below_copilot_auto   = maya::below<copilot_auto>;
 using below_auth_refresh   = maya::below<auth_refresh>;
 using below_cred_file      = maya::below<cred_file>;
 using below_rag_index      = maya::below<rag_index>;

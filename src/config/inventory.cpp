@@ -457,8 +457,6 @@ struct Stale { fs::path path; const char* why; };
         add(p->path / "routing_memory.tsv", "old routing memory");
         add(p->path / "routing_memory.tsv.lock", "old routing memory lock");
     }
-    if (auto c = dirs::resolve_dry(kCredentialsSpec))
-        add(c->path / "copilot_model_support.json", "cache that now lives in cache/");
     if (!home.empty()) {
         add(home / ".cache" / util::legacy::kName, "old cache location");
         // Migration moves what it knows; anything left there may still matter.
@@ -641,7 +639,6 @@ int cmd_doctor() {
         for (fs::directory_iterator it{c->path, ec}, end; !ec && it != end; it.increment(ec)) {
             std::error_code fec;
             if (!it->is_regular_file(fec) || it->path().extension() == ".lock") continue;
-            if (it->path().filename() == "copilot_model_support.json") continue;   // stale, see clean
             const auto perms = it->status(fec).permissions();
             if ((perms & (fs::perms::group_all | fs::perms::others_all)) != fs::perms::none)
                 bad("credentials: " + it->path().filename().string() +

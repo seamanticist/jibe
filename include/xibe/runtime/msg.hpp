@@ -266,20 +266,8 @@ struct StreamThinkingDelta {
     std::string wire_field;
     StreamSeq stream_seq = 0;
 };
-// Codex/Responses reasoning-item capture. Unlike StreamThinkingDelta (which
-// carries visible summary text for the thinking block), this carries the
-// OPAQUE `encrypted_content` blob from a completed reasoning output item.
-// The reducer stashes it on the in-flight assistant Message so the follow-up
-// turn can replay it in `input[]` and preserve chain-of-thought across tool
-// rounds under store:false. Never rendered; wire-only.
-// An opaque, ACCOUNT-SCOPED reasoning blob the backend asked us to replay on
-// the next turn. `site` records which host minted it (responses::Site::id).
-//
-// The pairing is the whole point: ciphertext from one backend sent to another
-// is a 400 that fails the entire request, not a field the server ignores
-// (openclaw#72602). Carrying the origin with the payload is what lets the
-// replay be decided rather than assumed — the two travel together or the
-// invariant is only a comment.
+// An opaque reasoning blob the backend asks us to replay next turn, and the
+// site that minted it; the two travel together so replay stays decidable.
 struct StreamReasoning { std::string encrypted; std::string site; StreamSeq stream_seq = 0; };
 // Mirrors Anthropic's message.usage shape. cache_* fields are non-zero only
 // when the request hit a cache_control breakpoint. Fields default to 0 so
@@ -725,7 +713,7 @@ struct NewThread {};
 // `m.d.threads` and a `Cmd::task` that does the directory walk +
 // JSON parse off the UI thread; this Msg lands when it's done.
 struct ThreadsLoaded    { std::vector<Thread> threads; };
-// Codex / Claude Code sessions found on this machine.
+// Claude Code sessions found on this machine.
 struct ForeignSessionsLoaded { foreign::Scan scan; };
 // A batch of old threads got their picker summary (preview, message count)
 // filled in the background. Headers only.
@@ -1048,14 +1036,14 @@ struct HostProbed {
     std::string learned_self_hosted;   // "" = nothing learned
 };
 // Sign out of the ACTIVE provider: clear its on-disk credentials (Anthropic
-// credentials.json, or the Codex/ChatGPT token store), zero the live auth
+// credentials.json, or the Kimi token store), zero the live auth
 // header via update_auth, and re-open the sign-in modal so the user lands
 // exactly where they'd start a fresh login. Triggered from the command
 // palette ("Sign out"). Lets a user switch OAuth ↔ API key / accounts without
 // dropping to the CLI `xibe logout`.
 struct SignOut {};
 // Open the in-app account switcher for the ACTIVE provider. Entering the
-// active Anthropic or ChatGPT row in the provider picker opens this list, so
+// active Anthropic or Kimi row in the provider picker opens this list, so
 // provider and account selection stay in one provider-centric flow. It lists
 // every saved account so the user can switch who they're signed in as without
 // leaving xibe. On first open with only a legacy single login, that login is

@@ -335,16 +335,14 @@ struct DegradedWall {
 // through run_child (one-shot, supervised); the long-lived roles go through
 // spawn_long_lived, which hands back pipes for a JSON-RPC peer.
 enum class Role : std::uint8_t {
-    Command,    // shell tool, diagnostics, git, hooks, ACP terminals
+    Command,    // shell tool, diagnostics, git, hooks
     McpServer,  // a stdio MCP server: third-party code that speaks to the model
-    Agent,      // an ACP agent (Claude Code, Codex, ...): its own config + its API
     RagPeer,    // a retrieval backend: reads the workspace, needs nothing else
 };
 [[nodiscard]] constexpr const char* to_string(Role r) noexcept {
     switch (r) {
         case Role::Command:   return "command";
         case Role::McpServer: return "mcp server";
-        case Role::Agent:     return "agent";
         case Role::RagPeer:   return "rag peer";
     }
     return "command";
@@ -356,9 +354,6 @@ enum class Role : std::uint8_t {
 //   Command    workspace rw; network per config (Full via proxy / None / Ports)
 //   McpServer  workspace rw; network per config, like a command; plus its own
 //              cache dirs rw (npx/uvx install into them on first run)
-//   Agent      workspace rw; FULL network through the proxy (it talks to its
-//              own API); plus its own config dir rw (~/.claude, ~/.codex, ...),
-//              which the base masks would otherwise hide from it
 //   RagPeer    workspace READ-ONLY; no network
 //
 // Long-lived roles differ from Command in three runtime ways, all forced by

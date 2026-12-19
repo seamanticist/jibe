@@ -162,18 +162,6 @@ Blocks device_waiting(const login::DeviceWaiting& s) {
     b.push_back(LP::gap());
     b.push_back(LP::prose("After signing in to " + label + ", approve the device. The code "
                           "expires in ~15 minutes; no API key is needed."));
-    if (s.provider == "copilot") {
-        // GitHub labels this consent page "GitHub Copilot Plugin", not
-        // xibe: the token exchange only accepts VS Code's GitHub App id,
-        // and the model allowlist is keyed to it (docs/design/copilot-provider.md
-        // §2). Say so, so nobody aborts thinking they clicked the wrong link.
-        b.push_back(LP::gap());
-        b.push_back(LP::prose(
-            "Note: GitHub will label the app \"GitHub Copilot Plugin\" on "
-            "the consent page. That is expected \xe2\x80\x94 xibe signs "
-            "in as VS Code's Copilot client because the API's model "
-            "allowlist is keyed to that identity."));
-    }
     b.push_back(LP::gap());
     b.push_back(LP::hints({{"c", "copy code"}, {"u", "copy URL"},
                            {"o", "open browser"}, {"Esc", "cancel"}}));
