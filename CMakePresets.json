@@ -6,7 +6,7 @@
     {
       "name": "base",
       "hidden": true,
-      "description": "Every preset builds into ONE tree: ${sourceDir}/build. Switching preset reconfigures that tree in place (`cmake --preset release` after `--preset debug` flips the build type) instead of leaving a second multi-gigabyte tree on disk. Need two configurations live at once? Override with an explicit -B: `cmake --preset debug -B build-other`.",
+      "description": "Every preset builds into ${sourceDir}/build. Need a second tree? Override with -B: `cmake --preset sanitizer -B build-asan`.",
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build",
       "cacheVariables": {
@@ -15,53 +15,18 @@
     },
 
     {
-      "name": "debug",
-      "displayName": "Debug (DEFAULT) — fastest edit-build-test loop",
-      "inherits": "base",
-      "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Debug",
-        "JIBE_BUILD_TESTS": "ON"
-      }
-    },
-
-    {
-      "name": "debug-full",
-      "displayName": "Debug + full DWARF — when you need `print localvar` in gdb",
-      "inherits": "debug",
-      "cacheVariables": { "JIBE_FAST_DEBUG": "OFF" }
-    },
-
-    {
       "name": "release",
-      "displayName": "Release (-O3 + thin LTO + strip) — the optimized binary",
+      "displayName": "Release (-O3 + thin LTO + strip)",
       "inherits": "base",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
-        "JIBE_BUILD_TESTS": "ON"
-      }
-    },
-
-    {
-      "name": "pch",
-      "displayName": "Release + shared PCH (opt-in; measured net-negative on 8 cores)",
-      "inherits": "release",
-      "cacheVariables": { "JIBE_PCH": "ON" }
-    },
-
-    {
-      "name": "ci",
-      "displayName": "CI gate — mirrors the Linux job (Release, no mimalloc, tests on)",
-      "inherits": "base",
-      "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Release",
-        "JIBE_USE_MIMALLOC": "OFF",
         "JIBE_BUILD_TESTS": "ON"
       }
     },
 
     {
       "name": "sanitizer",
-      "displayName": "ASan+UBSan gate — instruments jibe's own-logic set (mirrors CI)",
+      "displayName": "ASan+UBSan — instruments jibe's own-logic set",
       "inherits": "base",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
@@ -73,17 +38,7 @@
   ],
 
   "buildPresets": [
-    { "name": "debug",      "configurePreset": "debug" },
-    { "name": "debug-full", "configurePreset": "debug-full" },
-    { "name": "release",    "configurePreset": "release" },
-    { "name": "pch",        "configurePreset": "pch" },
-
-    {
-      "name": "ci",
-      "displayName": "CI build — jibe + the gating test set (skips perf probes/benches)",
-      "configurePreset": "ci",
-      "targets": ["all", "tests_gating"]
-    },
+    { "name": "release", "configurePreset": "release" },
     {
       "name": "sanitizer",
       "configurePreset": "sanitizer",
@@ -93,17 +48,9 @@
 
   "testPresets": [
     {
-      "name": "debug",
-      "configurePreset": "debug",
+      "name": "release",
+      "configurePreset": "release",
       "output": { "outputOnFailure": true }
-    },
-    {
-      "name": "ci",
-      "displayName": "CI test run — skips perf-labelled cases (matches tests_gating)",
-      "configurePreset": "ci",
-      "output": { "outputOnFailure": true },
-      "filter": { "exclude": { "label": "perf" } },
-      "execution": { "noTestsAction": "error" }
     },
     {
       "name": "sanitizer",

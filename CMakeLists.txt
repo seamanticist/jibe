@@ -226,7 +226,7 @@ set(JIBE_UNITY_BATCH 8 CACHE STRING "TUs per unity batch when JIBE_UNITY_BUILD=O
 #          is the part worth keeping). Backtraces, file:line, and breakpoints
 #          all still work; `print localvar` in gdb does not. That is the right
 #          trade for a loop whose debugging is overwhelmingly "where did it
-#          crash" — and `--preset debug-full` exists for the other days.
+#          crash" — and `-DJIBE_FAST_DEBUG=OFF` is there for the other days.
 #
 # NOTE on fast linkers: they only work here because Debug now has LTO OFF (see
 # cmake/JibeStandalone.cmake). While debug objects were GCC SLIM LTO
@@ -265,7 +265,7 @@ if(JIBE_FAST_DEBUG AND CMAKE_BUILD_TYPE STREQUAL "Debug")
     # Costs, both small: ~370 .dwo files alongside the objects (they live in
     # the build tree and die with it), and gdb needs the .dwo present to show
     # source lines -- which it is, since nobody ships or moves a debug build.
-    # `-DJIBE_FAST_DEBUG=OFF` (the `debug-full` preset) still gives plain
+    # `-DJIBE_FAST_DEBUG=OFF` still gives plain
     # -g with everything inline for anyone who wants a self-contained image.
     #
     # Probed rather than assumed: -gsplit-dwarf is GCC/Clang-only, and a
