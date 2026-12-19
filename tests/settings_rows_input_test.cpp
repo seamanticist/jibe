@@ -302,7 +302,6 @@ TEST_CASE("settings search: every indexed row exists in the pane it names") {
                  : h.pane == P::Smart      ? Msg{OpenSmartMode{h.row}}
                  : h.pane == P::Appearance ? Msg{OpenAppearance{h.row}}
                  : h.pane == P::Sandbox    ? Msg{OpenSandbox{h.row}}
-                 : h.pane == P::Paste      ? Msg{OpenPasteSettings{h.row}}
                  : h.pane == P::Prefill    ? Msg{OpenPrefill{h.row}}
                  : h.pane == P::Skills     ? Msg{OpenSkillsSettings{h.row}}
                                            : Msg{OpenWebSearch{h.row}};
@@ -313,7 +312,6 @@ TEST_CASE("settings search: every indexed row exists in the pane it names") {
         if (auto* x = m.ui.panel.get<pn::Appearance>()) f = &x->pane.form;
         if (auto* x = m.ui.panel.get<pn::Sandbox>())    f = &x->pane.form;
         if (auto* x = m.ui.panel.get<pn::WebSearch>())  f = &x->form;
-        if (auto* x = m.ui.panel.get<pn::PasteSettings>()) f = &x->form;
         if (auto* x = m.ui.panel.get<pn::SkillsSettings>()) f = &x->form;
         if (auto* x = m.ui.panel.get<pn::Prefill>())    f = &x->form;
         REQUIRE(f != nullptr);

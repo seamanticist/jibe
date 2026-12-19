@@ -88,7 +88,6 @@
 #include "xibe/util/startup_trace.hpp"
 
 #include "xibe/version.hpp"
-#include "xibe/airgap/airgap.hpp"
 #include "xibe/util/logx.hpp"   // flight recorder dump in crash handler
 #include "xibe/util/teardown.hpp"
 #include "xibe/util/storage_lock.hpp"
@@ -105,8 +104,6 @@
 #include "xibe/io/shared_file.hpp"
 #include "xibe/i18n/startup.hpp"   // i18n::init — before anything renders
 #include "xibe/io/blob_gc.hpp"
-#include "xibe/io/clipboard.hpp"   // xibe paste
-#include "xibe/runtime/paste_cli.hpp"
 #include "xibe/io/http.hpp"
 #include "xibe/mcp/serve.hpp"
 #include "xibe/mcp/oauth.hpp"
@@ -678,13 +675,6 @@ void print_usage() {
         entry("  login", "Authenticate (API key, or OAuth via claude.ai)", kCmdGutter),
         entry("  logout", "Remove saved credentials", kCmdGutter),
         entry("  status", "Show current auth status", kCmdGutter),
-        entry("  airgap", "Launch xibe on an air-gapped host via SSH tunnel "
-                          "(`xibe airgap --help` for details)", kCmdGutter),
-        entry("  paste [cmd]", "Clipboard tools (richpaste). `paste setup` once on your "
-                             "laptop makes Ctrl+V images work over ssh; `paste` prints "
-                             "the clipboard, `paste doctor` explains the route, "
-                             "`paste config` lists and sets the paste settings, "
-                             "`paste help` lists the rest", kCmdGutter),
         entry("  run [PROMPT]", "Headless one-shot: run PROMPT through the full agent "
                                 "loop (tools, sandbox) and print only the answer to "
                                 "stdout. PROMPT `-` or absent reads stdin: "
@@ -842,8 +832,6 @@ struct Args {
     std::string cli_run_effort;       // run: --effort LEVEL
     std::string cli_run_resume;       // run: --resume ID|last
     std::vector<std::string> plugin_argv;  // plugin: verb + tail, verbatim
-    int         airgap_argc = 0;
-    char**      airgap_argv = nullptr;   // borrowed from main's argv
     bool        bad = false;
 };
 
@@ -972,11 +960,6 @@ Args parse_args(int argc, char** argv) {
                 // that actually validates these flags.
                 if (j + 1 < argc && argv[j + 1][0] != '-') ++j;
             }
-        } else if (a == "paste") {
-            // `xibe paste [cmd] …` — richpaste's own CLI owns the tail.
-            out.subcommand = std::move(a);
-            while (i + 1 < argc) out.plugin_argv.emplace_back(argv[++i]);
-            break;
         } else if (a == "plugin" || a == "skill") {
             // `xibe plugin <verb> …` / `xibe skill <verb> …` — hand the
             // whole tail to the subcommand CLI verbatim (each owns its own
@@ -994,14 +977,6 @@ Args parse_args(int argc, char** argv) {
             out.subcommand = std::move(a);
             for (int j = i + 1; j < argc; ++j)
                 out.plugin_argv.emplace_back(argv[j]);
-            return out;
-        } else if (a == "airgap") {
-            // Hand the remaining argv tail to the airgap subcommand verbatim
-            // so it can run its own flag parsing without re-implementing
-            // ours.  Stop scanning — top-level flags don't apply.
-            out.subcommand   = std::move(a);
-            out.airgap_argc  = argc - (i + 1);
-            out.airgap_argv  = argv + (i + 1);
             return out;
         } else if ((a == "-k" || a == "--key") && i + 1 < argc) {
             out.cli_key = argv[++i];
@@ -1236,7 +1211,7 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
     // ── Teardown, on EVERY exit path ────────────────────────────────────
     //
     // main() has ~20 early returns (help, version, login, status, skills,
-    // plugin, mcp-*, airgap, …) before the TUI path's explicit run() at the
+    // plugin, mcp-*, …) before the TUI path's explicit run() at the
     // bottom. A scope guard is the only way to cover all of them without
     // adding a line to each — and "remember to add a line" is precisely the
     // failure that left settings_cache's write-behind worker unjoined, so
@@ -1312,13 +1287,6 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
 
     auto args = parse_args(argc, argv);
     startup::mark("args parsed");
-
-    // `xibe paste …` runs before the log banner and every init below:
-    // ssh runs `xibe paste ssh-hook` on each connection, so it must be
-    // quick and quiet. It honours Settings → Paste like Ctrl+V does, and
-    // `xibe paste config` edits those settings.
-    if (args.subcommand == "paste")
-        return paste_cli::run(::xibe::IoAccess::grant(), cap, args.plugin_argv);
 
     // Every run self-identifies in the (append-mode, multi-session) log:
     // version + build type + pid + cwd. `grep "=== xibe"` splits the file
@@ -1449,11 +1417,6 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
     }
     if (args.subcommand == "sessions")
         return foreign::cli(::xibe::IoAccess::grant(), args.plugin_argv);
-    if (args.subcommand == "airgap") {
-        // --clipboard-relay starts the paste agent: give it Settings → Paste.
-        clipboard_configure(persistence::load_settings(::xibe::IoAccess::grant()).paste);
-        return airgap::cmd_airgap(args.airgap_argc, args.airgap_argv);
-    }
     // From here on this is a session (TUI, run, mcp-serve), and it
     // writes the store. Held to exit so `xibe config move` waits for us.
     const auto store_lock = util::hold_store_shared();
@@ -1527,8 +1490,6 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
     // a label table would be a worse trade.
     {
         const auto saved = persistence::load_settings(::xibe::IoAccess::grant());
-        // Ctrl+V reads the clipboard by these (Settings → Paste).
-        clipboard_configure(saved.paste);
         if (!i18n::init(args.cli_lang, saved.ui.lang)) {
             std::fprintf(stderr,
                 "xibe: the embedded English string catalog failed to "

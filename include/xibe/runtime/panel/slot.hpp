@@ -208,16 +208,6 @@ struct WebSearch : WithFrom {
     // soon as the edit ends.
     bool          rows_stale = false;
 };
-// Settings → Paste. Every row is a paste.* registry row, so like WebSearch it
-// holds no config of its own and is rebuilt from the Model after a commit.
-struct PasteSettings : WithFrom {
-    xibe::form::Form form;
-    mutable maya::ScrollState scroll = [] {
-        maya::ScrollState s;
-        s.auto_dispatch = false;   // the form layer owns movement
-        return s;
-    }();
-};
 // Settings -> Prefill. The rows are rebuilt from the Model after a commit;
 // what is kept here is the measured budget (from a worker, `gen` guards a
 // stale answer) and the IDENTITY.md review state of the two-step approval.
@@ -293,7 +283,7 @@ struct Stats           : xibe::stats_panel::Open, WithFrom {};
 struct Skills          : xibe::skills_panel::Open, WithFrom {};
 // Settings → Skills: the catalog cap. NOT the read-only viewer above — that
 // one owns `Skills`/`Kind::Skills`/`OpenSkills`, so this pane is `SkillsSettings`
-// everywhere. A pure form pane over the one knob, like PasteSettings.
+// everywhere. A pure form pane over the one knob.
 struct SkillsSettings : WithFrom {
     xibe::form::Form form;
     mutable maya::ScrollState scroll = [] {
@@ -305,7 +295,7 @@ struct SkillsSettings : WithFrom {
 
 using Variant = std::variant<
     None,
-    Models, Providers, ThreadList, SmartMode, WebSearch, PasteSettings, Prefill,
+    Models, Providers, ThreadList, SmartMode, WebSearch, Prefill,
     Palette, Mention, Symbol,
     CodeBlocks, CodeBlockResult, ToolOutput, Checkpoints,
     Rag, SettingsList, PluginEdit, Appearance, Sandbox, SandboxList, Fork,
@@ -545,7 +535,6 @@ enum class Kind {
     ThreadList,
     SmartMode,
     WebSearch,
-    PasteSettings,
     Prefill,
     DiffReview,
     Todo,
@@ -564,7 +553,6 @@ enum class Kind {
         Kind operator()(const ThreadList&)      const { return Kind::ThreadList; }
         Kind operator()(const SmartMode&)       const { return Kind::SmartMode; }
         Kind operator()(const WebSearch&)       const { return Kind::WebSearch; }
-        Kind operator()(const PasteSettings&)   const { return Kind::PasteSettings; }
         Kind operator()(const Prefill&)         const { return Kind::Prefill; }
         Kind operator()(const Palette&)  const { return Kind::Palette; }
         Kind operator()(const Mention&)         const { return Kind::Mention; }

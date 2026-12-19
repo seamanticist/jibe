@@ -131,9 +131,6 @@ std::string get(const web_search_cfg::Config& c, const SettingDef& d) {
     return get_impl(c, d);
 }
 
-std::string get(const paste_cfg::Config& c, const SettingDef& d) {
-    return get_impl(c, d);
-}
 
 // ── Persist ──────────────────────────────────────────────────────────────────
 
@@ -163,9 +160,6 @@ nlohmann::json to_json(const smart::RoleConfig& c, const SettingDef& d) {
     return to_json_impl(c, d);
 }
 nlohmann::json to_json(const web_search_cfg::Config& c, const SettingDef& d) {
-    return to_json_impl(c, d);
-}
-nlohmann::json to_json(const paste_cfg::Config& c, const SettingDef& d) {
     return to_json_impl(c, d);
 }
 
@@ -289,9 +283,6 @@ bool set(web_search_cfg::Config& c, const SettingDef& d, std::string_view value)
     return set_impl(c, d, value);
 }
 
-bool set(paste_cfg::Config& c, const SettingDef& d, std::string_view value) {
-    return set_impl(c, d, value);
-}
 
 // ── Defaults ─────────────────────────────────────────────────
 
@@ -309,10 +300,6 @@ bool is_default(const web_search_cfg::Config& c, const SettingDef& d) {
     return is_default_impl(c, kDefaults, d);
 }
 
-bool is_default(const paste_cfg::Config& c, const SettingDef& d) {
-    static const paste_cfg::Config kDefaults{};
-    return is_default_impl(c, kDefaults, d);
-}
 
 void reset(store::RagConfig& c, const SettingDef& d) {
     reset_impl(c, defaults(), d);
@@ -328,10 +315,6 @@ void reset(web_search_cfg::Config& c, const SettingDef& d) {
     reset_impl(c, kDefaults, d);
 }
 
-void reset(paste_cfg::Config& c, const SettingDef& d) {
-    static const paste_cfg::Config kDefaults{};
-    reset_impl(c, kDefaults, d);
-}
 
 // ── Environment ─────────────────────────────────────────────
 
@@ -373,8 +356,6 @@ void apply_env(web_search_cfg::Config& c, const EnvSnapshot& env) {
     }
 }
 void apply_env(Io io, web_search_cfg::Config& c) { apply_env(c, read_env(io)); }
-void apply_env(paste_cfg::Config& c, const EnvSnapshot& env) { apply_env_impl(c, env); }
-void apply_env(Io io, paste_cfg::Config& c) { apply_env(c, read_env(io)); }
 
 std::string env_override(const SettingDef& d, const EnvSnapshot& env) {
     if (d.env.empty()) return {};

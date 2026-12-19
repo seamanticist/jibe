@@ -900,7 +900,6 @@ static void render_all_panels(int cols) {
         {"appearance",     Msg{OpenAppearance{}}},
         {"smart mode",     Msg{OpenSmartMode{}}},
         {"web search",     Msg{OpenWebSearch{}}},
-        {"paste settings", Msg{OpenPasteSettings{}}},
         {"sandbox",        Msg{OpenSandbox{}}},
         {"rag",            Msg{OpenRag{}}},
         {"stats",          Msg{OpenStats{}}},

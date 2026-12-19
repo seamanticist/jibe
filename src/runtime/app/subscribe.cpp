@@ -759,12 +759,7 @@ std::optional<Msg> on_web_search(const FormFocus& f, const KeyEvent& ev) {
     return on_form(f, ev, [](form::keys::Action a) { return Msg{WebSearchKey{a}}; });
 }
 
-// Paste settings. Pure form pane, same as Web Search.
-std::optional<Msg> on_paste_settings(const FormFocus& f, const KeyEvent& ev) {
-    return on_form(f, ev, [](form::keys::Action a) { return Msg{PasteSettingsKey{a}}; });
-}
-
-// Skills settings. Pure form pane, same as Paste.
+// Skills settings. Pure form pane, same as Web Search.
 std::optional<Msg> on_skills_settings(const FormFocus& f, const KeyEvent& ev) {
     return on_form(f, ev, [](form::keys::Action a) { return Msg{SkillsSettingsKey{a}}; });
 }
@@ -1435,7 +1430,7 @@ std::optional<Msg> on_key(const Model& m, const KeyEvent& ev) {
 
     // Which mode each form-backed pane is in.
     FormFocus rag_form, smart_form_snap, plugin_form_snap, appearance_form_snap;
-    FormFocus sandbox_form_snap, web_search_form_snap, paste_form_snap, prefill_form_snap;
+    FormFocus sandbox_form_snap, web_search_form_snap, prefill_form_snap;
     FormFocus skills_form_snap;
     bool appearance_picking = false;
     if (const auto* o = m.ui.panel.get<ui::panel::Rag>())
@@ -1444,8 +1439,6 @@ std::optional<Msg> on_key(const Model& m, const KeyEvent& ev) {
         smart_form_snap = focus_of(o->form);
     if (const auto* o = m.ui.panel.get<ui::panel::WebSearch>())
         web_search_form_snap = focus_of(o->form);
-    if (const auto* o = m.ui.panel.get<ui::panel::PasteSettings>())
-        paste_form_snap = focus_of(o->form);
     if (const auto* o = m.ui.panel.get<ui::panel::SkillsSettings>())
         skills_form_snap = focus_of(o->form);
     if (const auto* o = m.ui.panel.get<ui::panel::Prefill>())
@@ -1561,7 +1554,6 @@ std::optional<Msg> on_key(const Model& m, const KeyEvent& ev) {
                     }
                     case OK::SmartMode:      return on_smart_mode(smart_form_snap, ev);
                     case OK::WebSearch:      return on_web_search(web_search_form_snap, ev);
-                    case OK::PasteSettings:  return on_paste_settings(paste_form_snap, ev);
                     case OK::SkillsSettings: return on_skills_settings(skills_form_snap, ev);
                     case OK::Prefill:        return on_prefill(prefill_form_snap, ev);
                     case OK::PluginEdit:     return on_plugin_edit(plugin_form_snap, ev);
@@ -1674,7 +1666,6 @@ Msg on_paste(const Model& m, const maya::PasteEvent& pe) {
     if (m.ui.panel.get<ui::panel::Rag>())         return RagEmbedPaste{std::move(s)};
     if (m.ui.panel.get<ui::panel::SmartMode>())   return SmartModePaste{std::move(s)};
     if (m.ui.panel.get<ui::panel::WebSearch>())   return WebSearchPaste{std::move(s)};
-    if (m.ui.panel.get<ui::panel::PasteSettings>()) return PasteSettingsPaste{std::move(s)};
     if (m.ui.panel.get<ui::panel::SkillsSettings>()) return SkillsSettingsPaste{std::move(s)};
     if (m.ui.panel.get<ui::panel::Prefill>())       return PrefillPaste{std::move(s)};
     if (m.ui.panel.get<ui::panel::PluginEdit>())  return PluginEditPaste{std::move(s)};

@@ -131,8 +131,6 @@ inline void run(const xibe::Cmd& c, Store& s) {
             xibe::provider::select(::xibe::IoAccess::grant(), e.selection);
         else if constexpr (std::same_as<U, xibe::PublishWebSearchPolicy>)
             xibe::tools::web_search_policy::install(e.policy);
-        else if constexpr (std::same_as<U, xibe::PublishPasteConfig>)
-            xibe::clipboard_configure(e.config);
         else if constexpr (std::same_as<U, xibe::PublishToolLoading>) {
             xibe::tools::tool_loading::install(xibe::tools::plan::loading_from(e.mode));
             xibe::tools::tool_loading::install_tui_tools(e.tools);

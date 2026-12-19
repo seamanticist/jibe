@@ -449,8 +449,6 @@ function(xibe_objlib name)
     # reached some objlibs and not others gave two TUs different ideas about
     # the enum. An ODR violation, and not a compile error.
     target_link_libraries(${name} PRIVATE claybin)
-    # richpaste: the clipboard reader (io/clipboard.cpp, `xibe paste`).
-    target_link_libraries(${name} PRIVATE rp)
     # Header-only access to the linked libs (no actual linking for OBJECT).
     target_link_libraries(${name} PRIVATE
         maya::app
@@ -465,7 +463,6 @@ endfunction()
 
 xibe_objlib(xibe_io_obj        ${XIBE_IO_SOURCES})
 xibe_objlib(xibe_workspace_obj ${XIBE_WORKSPACE_SOURCES})
-xibe_objlib(xibe_airgap_obj    ${XIBE_AIRGAP_SOURCES})
 xibe_objlib(xibe_prefill_obj   ${XIBE_PREFILL_SOURCES})
 xibe_objlib(xibe_provider_obj  ${XIBE_PROVIDER_SOURCES})
 xibe_objlib(xibe_diff_obj      ${XIBE_DIFF_SOURCES})
@@ -489,7 +486,6 @@ endif()
 set(XIBE_SHARED_OBJECTS
     $<TARGET_OBJECTS:xibe_io_obj>
     $<TARGET_OBJECTS:xibe_workspace_obj>
-    $<TARGET_OBJECTS:xibe_airgap_obj>
     $<TARGET_OBJECTS:xibe_prefill_obj>
     $<TARGET_OBJECTS:xibe_provider_obj>
     $<TARGET_OBJECTS:xibe_diff_obj>
@@ -565,7 +561,6 @@ if(MAYA_TARGET_WINDOWS)
     # advapi32 — CredWriteW/CredReadW/CredDeleteW (keystore.cpp) +
     #            SetNamedSecurityInfoW/SetEntriesInAclW/OpenProcessToken
     #            (owner-only DACL on the credentials file, auth.cpp)
-    # (richpaste brings its own clipboard libs.)
     target_link_libraries(xibe PRIVATE
         ws2_32 crypt32 shell32 winmm
         user32 advapi32)

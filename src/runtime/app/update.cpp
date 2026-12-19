@@ -93,7 +93,6 @@ std::pair<Model, Cmd> update(Model m, Msg msg,
         [&](msg::DiffReviewMsg dm)   { return detail::diff_review_update  (m, std::move(dm)); },
         [&](msg::SmartModeMsg sm)    { return detail::smart_mode_update   (m, std::move(sm)); },
         [&](msg::WebSearchMsg wm)    { return detail::web_search_update   (m, std::move(wm)); },
-        [&](msg::PasteSettingsMsg pm) { return detail::paste_settings_update(m, std::move(pm)); },
         [&](msg::SkillsSettingsMsg pm) { return detail::skills_settings_update(m, std::move(pm)); },
         [&](msg::PrefillMsg pm) { return detail::prefill_update(m, std::move(pm)); },
         [&](msg::PluginEditMsg pm)   { return detail::plugin_edit_update  (m, std::move(pm)); },
@@ -186,13 +185,6 @@ Cmd publish_derived(Model& m, Cmd c) {
         web_search_effect = Cmd(PublishWebSearchPolicy{m.d.persisted.web_search});
     }
 
-    // The paste settings richpaste reads (Settings → Paste), the same way.
-    Cmd paste_effect = Cmd::none();
-    if (!m.published_paste || !(*m.published_paste == m.d.persisted.paste)) {
-        m.published_paste = m.d.persisted.paste;
-        paste_effect = Cmd(PublishPasteConfig{m.d.persisted.paste});
-    }
-
     // MCP tool loading (#98), the same way: the turn worker reads the slot.
     Cmd loading_effect = Cmd::none();
     const auto tui_tools = ::xibe::prefill::effective_prefill(m.d.persisted.prefill).tools;
@@ -238,13 +230,13 @@ Cmd publish_derived(Model& m, Cmd c) {
 
     // Nothing moved — the common case, every keystroke — costs no batch.
     if (sel_effect.is_none() && sub_effect.is_none() && web_search_effect.is_none()
-        && paste_effect.is_none() && loading_effect.is_none() && questions_effect.is_none()
+        && loading_effect.is_none() && questions_effect.is_none()
         && cap_effect.is_none() && notice_effect.is_none())
         return c;
     // The selection is published before the subagent view, so a worker that
     // reads both sees them describe the same provider.
     return Cmd::batch(std::move(c), std::move(sel_effect), std::move(sub_effect),
-                      std::move(web_search_effect), std::move(paste_effect),
+                      std::move(web_search_effect),
                       std::move(loading_effect), std::move(questions_effect),
                       std::move(cap_effect), std::move(notice_effect));
 }
@@ -312,7 +304,6 @@ XIBE_DOMAIN_UPDATE(LoginMsg,        login_update)
 XIBE_DOMAIN_UPDATE(DiffReviewMsg,   diff_review_update)
 XIBE_DOMAIN_UPDATE(SmartModeMsg,    smart_mode_update)
 XIBE_DOMAIN_UPDATE(WebSearchMsg,    web_search_update)
-XIBE_DOMAIN_UPDATE(PasteSettingsMsg, paste_settings_update)
 XIBE_DOMAIN_UPDATE(SkillsSettingsMsg, skills_settings_update)
 XIBE_DOMAIN_UPDATE(PrefillMsg, prefill_update)
 XIBE_DOMAIN_UPDATE(PluginEditMsg,   plugin_edit_update)

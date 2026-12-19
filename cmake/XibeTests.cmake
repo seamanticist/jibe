@@ -18,7 +18,7 @@ set(_XIBE_CONSOLIDATED
     error_class_test accounts_registry_test
     custom_host_key_prompt_test dispatch_route_test provider_keys_seal_test
     strip_disk_e2e_test
-    model_label_test cache_anchor_test composer_edit_test paste_settings_test hooks_gate_test
+    model_label_test cache_anchor_test composer_edit_test hooks_gate_test
     tool_result_image_test
     image_dims_test
     quit_cancels_stream_test
@@ -1464,19 +1464,6 @@ if(Python3_Interpreter_FOUND AND EXISTS ${_STUBCHK})
     # sanitizer lanes and give it room for five sequential server starts.
     set_tests_properties(local_stub_claims PROPERTIES
                          LABELS "static" TIMEOUT 120 RUN_SERIAL TRUE)
-endif()
-
-# paste_page_sync: xibe.ai/paste serves docs/website/static/paste.html.
-# The page encodes, xibe decodes, so it must be exactly what
-# `xibe paste page` prints (rp::armor::html_page). If this fails, run:
-#   xibe paste page > docs/website/static/paste.html
-if(TARGET xibe)
-    add_test(NAME paste_page_sync
-             COMMAND ${CMAKE_COMMAND}
-                     -DBIN=$<TARGET_FILE:xibe>
-                     -DPAGE=${CMAKE_SOURCE_DIR}/docs/website/static/paste.html
-                     -P ${CMAKE_SOURCE_DIR}/tests/lint/paste_page_sync.cmake)
-    set_tests_properties(paste_page_sync PROPERTIES LABELS "static" TIMEOUT 30)
 endif()
 
 # ── Opt-in test binaries: Disabled until built, never "failed" ─────────────────────

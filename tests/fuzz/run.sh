@@ -33,20 +33,9 @@ clang++ $FLAGS $INC tests/fuzz/fuzz_text.cpp \
     src/tool/util/utf8.cpp src/util/base64.cpp \
     -o "$OUT/fuzz_text"
 
-# richpaste: compile the whole library (minus other platforms) into the
-# harness, instrumented, so its parsers are covered end to end.
-RP=third_party/richpaste
-RP_SRC=""
-for f in core sha256 io io_posix wire clipboard wayland x11 image inband armor agent store term report; do
-    RP_SRC="$RP_SRC $RP/src/$f.cpp"
-done
-clang++ -std=c++23 -O1 -g -fno-omit-frame-pointer -fsanitize=fuzzer,address,undefined \
-    -fno-sanitize-recover=undefined -I$RP/include tests/fuzz/fuzz_richpaste.cpp $RP_SRC \
-    -lpthread -ldl -o "$OUT/fuzz_richpaste"
-
 # the sandbox proxy's parsers. these read bytes the GUEST wrote, which is the
 # only attacker-controlled parser on the host side of the sandbox, so it gets
-# the same treatment as the clipboard formats.
+# fuzzed like the text formats.
 #
 # XIBE_NETPROXY_PARSERS_ONLY compiles just the pure half of the file: no
 # sockets, no namespaces, no logging or thread pool to link against. The
@@ -57,11 +46,11 @@ clang++ $FLAGS $INC -DXIBE_NETPROXY_PARSERS_ONLY=1 tests/fuzz/fuzz_netproxy.cpp 
     -o "$OUT/fuzz_netproxy"
 
 # Seed the corpora with well-formed examples of each format.
-clang++ -std=c++23 -O1 -I$RP/include tests/fuzz/seeds.cpp $RP_SRC -lpthread -ldl -o "$OUT/seeds"
-"$OUT/seeds" "$OUT/corpus/fuzz_richpaste" "$OUT/corpus/fuzz_text"
+clang++ -std=c++23 -O1 tests/fuzz/seeds.cpp -o "$OUT/seeds"
+"$OUT/seeds" "$OUT/corpus/fuzz_text"
 
 fails=0
-for h in fuzz_text fuzz_richpaste fuzz_netproxy; do
+for h in fuzz_text fuzz_netproxy; do
     mkdir -p "$OUT/corpus/$h" "$OUT/crashes/$h"
     echo "== $h ($SECS s)"
     if ! "$OUT/$h" -max_total_time="$SECS" -max_len=4096 -timeout=10 \

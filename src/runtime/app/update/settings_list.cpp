@@ -94,7 +94,6 @@ namespace {
         case P::Appearance: return Msg{OpenAppearance{h.row}};
         case P::Sandbox:    return Msg{OpenSandbox{h.row}};
         case P::WebSearch:  return Msg{OpenWebSearch{h.row}};
-        case P::Paste:      return Msg{OpenPasteSettings{h.row}};
         case P::Prefill:    return Msg{OpenPrefill{h.row}};
         case P::Skills:     return Msg{OpenSkillsSettings{h.row}};
         case P::General:    break;   // handled in place by the caller
@@ -112,7 +111,6 @@ std::vector<se::ListOpen::Hit> settings_search_index(const Model& m) {
     se::index_form(out, appearance_form_for_search(m), P::Appearance);
     se::index_form(out, sandbox_form_for_search(m),    P::Sandbox);
     se::index_form(out, web_search_form_for_search(m), P::WebSearch);
-    se::index_form(out, paste_form_for_search(m), P::Paste);
     se::index_form(out, prefill_form_for_search(m),    P::Prefill);
     se::index_form(out, skills_form_for_search(m),     P::Skills);
     // The hub's own rows (#133), from the same items_for the hub renders.
@@ -312,9 +310,6 @@ Cmd settings_list_update(Model& m, msg::SettingsListMsg sm) {
                 }
                 case se::Action::OpenWebSearch: {
                     return reenter(m, Msg{OpenWebSearch{}});
-                }
-                case se::Action::OpenPaste: {
-                    return reenter(m, Msg{OpenPasteSettings{}});
                 }
                 case se::Action::OpenPrefill: {
                     return reenter(m, Msg{OpenPrefill{}});

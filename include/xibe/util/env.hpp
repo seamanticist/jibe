@@ -41,9 +41,6 @@ enum class Var : std::uint8_t {
     Insecure,                // XIBE_INSECURE=1   (skip TLS verification)
     NoPrewarm,               // XIBE_NO_PREWARM=1 (suppress prewarm dials)
 
-    // ── Airgap (laptop side) ────────────────────────────────────────────
-    AirgapSsh,               // XIBE_AIRGAP_SSH   (extra ssh flags)
-
     // ── Debug ─────────────────────────────────────────────────────────────────────
 
     // ── Smart Mode session pin ────────────────────────────────
@@ -63,7 +60,6 @@ inline constexpr std::array kCatalog = {
     VarSpec{Var::OAuthHost,        "XIBE_OAUTH_HOST"},
     VarSpec{Var::Insecure,         "XIBE_INSECURE"},
     VarSpec{Var::NoPrewarm,        "XIBE_NO_PREWARM"},
-    VarSpec{Var::AirgapSsh,        "XIBE_AIRGAP_SSH"},
     VarSpec{Var::SmartMode,        "XIBE_SMART_MODE"},
 };
 
@@ -95,7 +91,6 @@ consteval bool every_var_has_row() {
         Var::AnthropicApiKey, Var::ClaudeOAuthToken,
         Var::SocksProxy, Var::ApiHost, Var::OAuthHost, Var::Insecure,
         Var::NoPrewarm,
-        Var::AirgapSsh,
         Var::SmartMode,
     };
     if (std::size(kAll) != kCatalog.size()) return false;

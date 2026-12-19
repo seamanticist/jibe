@@ -3216,7 +3216,6 @@ store::Settings load_settings(Io io) {
     // pane would show a locked row while the tool ran on the default.
     // Applied last, so an export beats a stored value.
     settings::registry::apply_env(io, s.web_search);
-    settings::registry::apply_env(io, s.paste);
     return s;
 }
 
@@ -3793,24 +3792,6 @@ store::Settings load_settings_from_disk() {
         }
         // (web_search's env overrides: applied by load_settings() on every path.)
 
-        // paste (Settings → Paste): same shape and clamping as web_search.
-        if (j.contains("paste") && j["paste"].is_object()) {
-            const auto& pj = j["paste"];
-            for (const auto& d : settings::registry::kSettings) {
-                if (d.owner() != settings::registry::Owner::Paste) continue;
-                const std::string key{d.id.substr(d.id.find('.') + 1)};
-                if (!pj.contains(key)) continue;
-                const auto& v = pj[key];
-                std::string as_text;
-                if      (v.is_boolean())        as_text = v.get<bool>() ? "true" : "false";
-                else if (v.is_number_integer()) as_text = std::to_string(v.get<long long>());
-                else if (v.is_number())         as_text = std::to_string(v.get<double>());
-                else if (v.is_string())         as_text = v.get<std::string>();
-                else continue;
-                (void)settings::registry::set(s.paste, d, as_text);
-            }
-        }
-
         // Environment overrides, applied by WALKING the registry. This is what
         // makes a row's env alias real for every Settings-owned knob at once,
         // and it clamps to each row's range on the way in.
@@ -3884,10 +3865,10 @@ namespace {
 //
 // tests/settings_roundtrip_test.cpp checks that the writer emits nothing
 // outside this list, so a new setting can't silently become "unknown".
-constexpr std::array<std::string_view, 36> kSettingsKeys{
+constexpr std::array<std::string_view, 35> kSettingsKeys{
     "always_allow_tools", "auto_compact", "auto_title", "commit_attribution",
     "compact_at", "context_overrides", "effort", "entitlements", "favorite_models",
-    "keep_retrying", "learned_effort_sets", "max_skills", "model_id", "paste", "prefill",
+    "keep_retrying", "learned_effort_sets", "max_skills", "model_id", "prefill",
     "probe_hosts",
     "profile", "provider", "provider_keys", "provider_models", "questions", "rag",
     "reasoning_echo", "reasoning_effort_overrides", "recent_models",
@@ -4252,28 +4233,6 @@ json settings_document(const store::Settings& s) {
         // Else: never had one, still all default. Absent — and the merge
         // adopts a sibling instance's newer `web_search` block from disk rather
         // than deleting it (see adopt_disk_new below).
-    }
-
-    // paste: same rules as web_search (only rows off their default; an
-    // env-overridden row keeps its baseline value, never the export).
-    {
-        json base_paste = [](const json& b) {
-            return b.contains("paste") && b["paste"].is_object() ? b["paste"] : json{};
-        }(loaded_baseline().load());
-        const auto env = settings::registry::read_env(internal_io());
-        nlohmann::json pe = nlohmann::json::object();
-        for (const auto& d : settings::registry::kSettings) {
-            if (d.owner() != settings::registry::Owner::Paste) continue;
-            const std::string key{d.id.substr(d.id.find('.') + 1)};
-            if (!settings::registry::env_override(d, env).empty()) {
-                if (base_paste.is_object() && base_paste.contains(key)) pe[key] = base_paste[key];
-                continue;
-            }
-            if (settings::registry::is_default(s.paste, d)) continue;
-            pe[key] = settings::registry::to_json(s.paste, d);
-        }
-        if (!pe.empty())                     j["paste"] = std::move(pe);
-        else if (base_paste.is_object())     j["paste"] = json::object();   // reset to defaults
     }
 
     return j;

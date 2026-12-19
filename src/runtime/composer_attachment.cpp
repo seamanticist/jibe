@@ -5,7 +5,6 @@
 #include <filesystem>
 #include <sstream>
 
-#include "xibe/io/clipboard.hpp"   // armored_progress
 #include "xibe/tool/util/fs_helpers.hpp"
 
 namespace xibe::attachment {
@@ -323,26 +322,6 @@ std::string chip_label(const Attachment& a) {
         return buf;
     }
     // Paste:
-    //   – An image or file sent as text: while it's still arriving, show how
-    //     far along it is. If it stopped short, say so, not a wall of base64.
-    if (a.byte_count >= 12 && a.body.bytes().starts_with("richpaste:1:")) {
-        const auto p = armored_progress(a.body.bytes());
-        if (p.arriving && !a.stalled && p.need > 0) {
-            std::snprintf(buf, sizeof(buf), "Receiving image \xc2\xb7 %llu of %llu KB",
-                          static_cast<unsigned long long>(p.have / 1024),
-                          static_cast<unsigned long long>((p.need + 1023) / 1024));
-            return buf;
-        }
-        if (p.arriving && !a.stalled) return "Receiving image\xe2\x80\xa6";
-        if (p.need > 0)
-            std::snprintf(buf, sizeof(buf), "Incomplete image \xc2\xb7 %llu of %llu KB arrived \xc2\xb7 copy it again",
-                          static_cast<unsigned long long>(p.have / 1024),
-                          static_cast<unsigned long long>((p.need + 1023) / 1024));
-        else
-            std::snprintf(buf, sizeof(buf), "Incomplete pasted image \xc2\xb7 %zu KB \xc2\xb7 copy it again",
-                          a.byte_count / 1024);
-        return buf;
-    }
     //   – A short single line → caption shows the actual text (up to
     //     ~50 cols) so the user can see what they pasted without
     //     having to undo and retype. Newlines / tabs collapse to

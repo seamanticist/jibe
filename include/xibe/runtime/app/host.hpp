@@ -35,7 +35,6 @@
 #include "xibe/tool/tool_loading.hpp"            // PublishToolLoading's target
 #include "xibe/tool/skills.hpp"                  // PublishSkillsCap's target
 #include "xibe/tool/question_tool.hpp"           // PublishQuestions' target
-#include "xibe/io/clipboard.hpp"                 // PublishPasteConfig's target
 #include "xibe/tool/util/fs_helpers.hpp"
 #include "xibe/tool/util/handoff_gate.hpp"    // RemoveGitFiles' target
 #include "xibe/util/logx.hpp"
@@ -125,10 +124,6 @@ struct Host : maya::terminal_host<P> {
     void handle(PublishWebSearchPolicy e) {
         tools::web_search_policy::install(std::move(e.policy));
     }
-
-    // Publish the Model's paste settings to the clipboard reader (see
-    // store_fx.hpp PublishPasteConfig). One atomic swap.
-    void handle(PublishPasteConfig e) { clipboard_configure(e.config); }
 
     // MCP tool loading (#98): one atomic swap the turn workers read, and the
     // TUI's tool states the Plugins pane plans with.

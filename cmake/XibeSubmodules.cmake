@@ -319,18 +319,6 @@ else()
         "backend, then reconfigure.")
 endif()
 
-# richpaste: reads the clipboard for Ctrl+V (Wayland, X11, macOS, Windows,
-# an ssh-forwarded agent, or the terminal) and backs `xibe paste`.
-if(EXISTS "${XIBE_THIRD_PARTY_DIR}/richpaste/CMakeLists.txt")
-    set(RICHPASTE_TESTS OFF CACHE BOOL "" FORCE)
-    add_subdirectory(third_party/richpaste)
-    xibe_pull_submodule_latest(richpaste master rp)
-    set_target_properties(rp PROPERTIES SYSTEM TRUE)
-else()
-    message(FATAL_ERROR
-        "xibe: third_party/richpaste/ submodule is empty. Run "
-        "`git submodule update --init --recursive`, then reconfigure.")
-endif()
 
 # Treat maya's headers as system so its warnings don't surface in xibe builds.
 set_target_properties(maya PROPERTIES SYSTEM TRUE)

@@ -457,21 +457,8 @@ struct LoopBreak {
 // directory to the read tool. Replies with ForkTranscriptWritten.
 [[nodiscard]] Cmd write_fork_transcript(Thread parent, fork_panel::Choice choice);
 
-// Work out why a clipboard read went unanswered (mosh, tmux config, ssh) and
-// reply with ClipboardDiagnosed. Walks /proc and asks tmux, hence a worker.
-// In cmd_clipboard_diag.cpp.
-[[nodiscard]] Cmd diagnose_clipboard(bool in_ssh);
-
-// Read the clipboard through richpaste's route walk on a worker and reply
-// with ClipboardRead. In cmd_clipboard_diag.cpp.
+// Read the clipboard on a worker and reply with ClipboardRead. In cmd_clipboard.cpp.
 [[nodiscard]] Cmd read_clipboard();
-// The terminal stayed quiet (or refused): move the walk on to its next
-// route, on a worker, and reply with ClipboardRead.
-[[nodiscard]] Cmd resume_clipboard(ClipboardWalk walk, std::string why, bool refused);
-
-// Save pasted files that can't sit in the composer as-is (see
-// settle_clipboard_items), then reply with ClipboardRead.
-[[nodiscard]] Cmd settle_clipboard(std::vector<ClipboardItem> items);
 
 // Check whether a pasted path names an image file and read it, replying with
 // ImagePathSniffed. In cmd_image_paste.cpp.

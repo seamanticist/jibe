@@ -13,8 +13,6 @@
 #include <string>
 #include <string_view>
 
-#include <maya/terminal/tmux.hpp>
-#include <maya/terminal/ansi.hpp>   // env_supports_osc5522 — kitty detection
 #include <maya/core/overload.hpp>
 
 #include "xibe/runtime/app/update/internal.hpp"
@@ -249,10 +247,9 @@ void apply_history_entry(ComposerState& cs, const HistoryEntryRef& entry) {
     cs.cursor      = static_cast<int>(cs.text.size());
 }
 
-// Paste from the clipboard through richpaste: copied files, else an image,
-// else text, from the local display or the laptop's agent over ssh. Used by
-// Ctrl+V / Alt+V and by an empty bracketed paste (a terminal that swallowed
-// an image). The read runs on a worker and comes back as ClipboardRead.
+// Paste from the clipboard with wl-paste: an image, else copied files' paths,
+// else text. Used by Ctrl+V / Alt+V and by an empty bracketed paste (a terminal
+// that swallowed an image). The read runs on a worker and comes back as ClipboardRead.
 Cmd smart_paste_from_clipboard(Model&) { return cmd::read_clipboard(); }
 
 // One image into the composer as a chip. Returns a toast if it's too big to send.
@@ -299,8 +296,8 @@ Cmd insert_image(Model& m, std::string bytes, std::string media_type,
 }
 
 // Clipboard items into the composer, in order. Text goes back through the
-// ComposerPaste arm (newline cleanup, chips); path_checked so a pasted path
-// isn't sniffed again.
+// ComposerPaste arm (newline cleanup, chips); path_checked so copied files'
+// paths are typed in rather than sniffed.
 Cmd insert_items(Model& m, std::vector<ClipboardItem> items, std::string_view where) {
     std::vector<Cmd> cmds;
     for (auto& it : items) {
@@ -310,7 +307,7 @@ Cmd insert_items(Model& m, std::vector<ClipboardItem> items, std::string_view wh
         else if (!it.bytes.empty())
             cmds.push_back(composer_update(
                 m, ComposerPaste{std::move(it.bytes), /*path_checked=*/true,
-                                 /*literal=*/it.saved_path}));
+                                 /*literal=*/it.literal}));
     }
     Cmd out = Cmd::none();
     for (auto& c : cmds) out = Cmd::batch(std::move(out), std::move(c));
@@ -318,70 +315,18 @@ Cmd insert_items(Model& m, std::vector<ClipboardItem> items, std::string_view wh
 }
 
 Cmd on_clipboard_read(Model& m, ClipboardRead& r) {
-    m.ui.clipboard_walk = {};
     if (!r.items.empty())
         return insert_items(m, std::move(r.items), "<clipboard>");
     AGT_LOG(Ui, Info, "paste.clipboard_empty", "miss={} why={}", static_cast<int>(r.miss), r.error);
-
-    const auto first_line = [&] { return r.error.substr(0, r.error.find('\n')); };
     switch (r.miss) {
-        case ClipboardMiss::AskTerminal: break;   // below
         case ClipboardMiss::None:
         case ClipboardMiss::Empty:
             return set_status_toast(m, "clipboard is empty", std::chrono::seconds{4});
         case ClipboardMiss::TooBig:
-            return set_status_toast(m, "clipboard: " + first_line(), std::chrono::seconds{10});
-        case ClipboardMiss::Refused:
-            // The terminal is there and would answer, it's just not allowed to.
-            return set_status_toast(
-                m,
-                "clipboard: your terminal blocks clipboard reads \xe2\x80\x94 kitty: add "
-                "`clipboard_control write-clipboard read-clipboard` to kitty.conf",
-                std::chrono::seconds{12});
         case ClipboardMiss::NoRoute:
-            // Every route that needs no setup was tried; say the one that does.
-            return set_status_toast(
-                m,
-                m.env.ssh ? "clipboard: couldn't reach your laptop's clipboard \xe2\x80\x94 run "
-                            "`xibe paste setup` there once, or for an image use xibe.ai/paste"
-                          : "clipboard: " + first_line(),
-                std::chrono::seconds{10});
+            return set_status_toast(m, "clipboard: " + r.error, std::chrono::seconds{10});
     }
-
-    // The walk's next route is the terminal, which runs on the user's machine
-    // even over ssh. Ask it through our own input, in the one dialect the walk
-    // picked (OSC 5522 for kitty: images and text; else OSC 52: text). A reply
-    // comes back as a PasteEvent into the ComposerPaste arm; silence resumes
-    // the walk at the next route (tmux's buffer, say).
-    {
-        const bool images = r.ask == TerminalAsk::Images;
-        m.ui.clipboard_walk = std::move(r.walk);
-        auto toast = set_status_toast(
-            m, "reading clipboard from your terminal\xE2\x80\xA6",
-            std::chrono::seconds{3});
-        const std::uint64_t seq = ++m.ui.clipboard_query_seq;
-        // Only an image-capable read can be expected to bring an image, so
-        // only then may a text-only answer explain itself.
-        m.ui.clipboard_wanted_image = images;
-        // A refusal (kitty's EPERM) moves this counter: a different fix.
-        m.ui.clipboard_refused_mark =
-            maya::clipboard_read_refused().load(std::memory_order_relaxed);
-        // How long until "the terminal never answered". A reply's first bytes
-        // come back in one round trip; once bytes are landing the timeout arm
-        // keeps extending, so a big image over a slow link still finishes. It
-        // checks every 150 ms, so a refusal moves on at once.
-        const auto wait = std::chrono::milliseconds{m.env.ssh ? 2500 : 1200};
-        m.ui.clipboard_query_deadline = m.now + wait;
-        m.ui.clipboard_rx_mark =
-            maya::clipboard_rx_bytes().load(std::memory_order_relaxed);
-        AGT_LOG(Ui, Info, "paste.ask_terminal", "seq={} dialect={}", seq, images ? "osc5522" : "osc52");
-        return Cmd::batch(
-                    cmd::query_clipboard(images ? maya::ClipboardDialect::images
-                                                : maya::ClipboardDialect::text),
-                    std::move(toast),
-                    Cmd::after(std::chrono::milliseconds{150},
-                                          Msg{ClipboardQueryTimeout{seq}}));
-    }
+    return Cmd::none();
 }
 
 } // namespace
@@ -808,62 +753,15 @@ Cmd composer_update(Model& m, msg::ComposerMsg cm) {
             return smart_paste_from_clipboard(m);
         },
         [&](ComposerPaste& e) -> Cmd {
-            // A terminal clipboard reply (OSC 5522) whose ESC bytes were
-            // stripped on the way (some tmux / ssh setups) arrives as plain
-            // text in pieces: "]5522;type=read:status=DATA:...". It is the
-            // clipboard, not something the user typed: collect it out of
-            // sight until its DONE packet, then paste what it carried.
-            {
-                auto& pend = m.ui.clipboard_leaked_reply;
-                if (!pend.empty() || leaked_reply(e.text) != LeakedReply::None) {
-                    if (pend.size() + e.text.size() > (64u << 20)) {   // runaway: drop it
-                        pend.clear();
-                        return Cmd::none();
-                    }
-                    pend += e.text;
-                    if (leaked_reply(pend) != LeakedReply::Complete) return Cmd::none();
-                    std::string why;
-                    auto items = decode_leaked_reply(pend, &why);
-                    AGT_LOG(Ui, Info, "paste.leaked_reply", "bytes={} items={} err={}", pend.size(), items.size(), why);
-                    pend.clear();
-                    if (items.empty()) return Cmd::none();
-                    const bool needs_disk = std::ranges::any_of(items, [](auto& it) {
-                        return it.kind == ClipboardItem::Kind::File;
-                    });
-                    if (needs_disk) return cmd::settle_clipboard(std::move(items));
-                    return insert_items(m, std::move(items), "<clipboard>");
-                }
-            }
-
             // A paste that arrives in pieces (a terminal without bracketed
             // paste, read by read) lands right after the chip of the piece
             // before it. Grow that chip instead of starting a new one, so one
             // paste is one chip.
-            //
-            // An image pasted as text that is still arriving takes every
-            // piece until it's whole, even one that came after a pause long
-            // enough to look like a new paste: a slow link pauses mid-line.
-            // Text that can't be more of it (anything but base64 and spaces)
-            // is left alone.
-            auto& cs = m.ui.composer;
-            const auto arriving_idx = [&]() -> std::size_t {
-                if (!m.d.persisted.paste.decode_text) return cs.attachments.size();
-                for (std::size_t i = cs.attachments.size(); i-- > 0;) {
-                    const auto& a = cs.attachments[i];
-                    if (a.kind == Attachment::Kind::Paste && !a.stalled && armored_partial(a.body.bytes())) return i;
-                }
-                return cs.attachments.size();
-            }();
-            const bool more_of_it = arriving_idx < cs.attachments.size() && !e.text.empty()
-                && std::ranges::all_of(e.text, [](unsigned char c) {
-                       return std::isalnum(c) || c == '+' || c == '/' || c == '=' || c == '-' || c == '_'
-                           || c == ' ' || c == '\n' || c == '\r' || c == '\t' || c >= 0x80;
-                   });
-            if (e.continues_paste || more_of_it) {
+            if (e.continues_paste) {
+                auto& cs = m.ui.composer;
                 const auto cur = static_cast<std::size_t>(std::clamp(cs.cursor, 0, static_cast<int>(cs.text.size())));
                 const auto len = attachment::placeholder_len_ending_at(cs.text, cur);
-                const auto at_cursor = len > 0 ? attachment::placeholder_index(cs.text, cur - len) : cs.attachments.size();
-                const auto idx = more_of_it ? arriving_idx : at_cursor;
+                const auto idx = len > 0 ? attachment::placeholder_index(cs.text, cur - len) : cs.attachments.size();
                 AGT_LOG(Ui, Debug, "paste.piece", "bytes={} grows={} chip_bytes={}", e.text.size(),
                         idx < cs.attachments.size() && cs.attachments[idx].kind == Attachment::Kind::Paste,
                         idx < cs.attachments.size() ? cs.attachments[idx].byte_count : 0);
@@ -871,79 +769,19 @@ Cmd composer_update(Model& m, msg::ComposerMsg cm) {
                     auto& prev = cs.attachments[idx];
                     std::string body = prev.body.bytes();
                     body += e.text;
-                    // The pieces may add up to an image sent as text. Once the
-                    // block is complete, swap the chip for what it decodes to;
-                    // until then, keep growing the chip.
-                    if (m.d.persisted.paste.decode_text && has_armored(body) && !armored_partial(body)) {
-                        std::string why;
-                        auto items = decode_armored(body, &why);
-                        if (!items.empty()) {
-                            // Drop this chip's placeholder (wherever it sits) and put
-                            // what it decodes to in its place.
-                            const auto ph = attachment::make_placeholder(idx);
-                            if (auto at = cs.text.find(ph); at != std::string::npos) {
-                                cs.text.erase(at, ph.size());
-                                cs.cursor = static_cast<int>(at);
-                            }
-                            prev.body.set_bytes(std::string{});
-                            prev.byte_count = prev.line_count = 0;
-                            const bool needs_disk = std::ranges::any_of(items, [](auto& it) {
-                                return it.kind == ClipboardItem::Kind::File;
-                            });
-                            if (needs_disk) return cmd::settle_clipboard(std::move(items));
-                            return insert_items(m, std::move(items), "<paste>");
-                        }
-                    }
                     std::erase(body, '\r');
                     prev.line_count = std::ranges::count(body, '\n') + (!body.empty() && body.back() == '\n' ? 0 : 1);
                     prev.byte_count = body.size();
-                    const bool image_text = m.d.persisted.paste.decode_text && armored_partial(body);
                     prev.body.set_bytes(std::move(body));
-                    prev.stalled = false;
-                    if (!image_text) return Cmd::none();
-                    // Still arriving: if no more comes, say so rather than
-                    // "Receiving" forever. maya ends a paste burst after 1 s
-                    // of quiet; give a slow link twice that.
-                    return Cmd::after(std::chrono::milliseconds{2500},
-                                      Msg{ArmoredPasteStall{++m.ui.armored_paste_gen}});
+                    return Cmd::none();
                 }
                 // No chip to grow (the first piece became an image, a path,
                 // or text): treat this piece as a paste of its own.
                 e.continues_paste = false;
             }
 
-            // ANY paste (bracketed, OSC 52 reply, OSC 5522 image reply)
-            // satisfies an in-flight escape-based clipboard query — cancel
-            // the pending no-reply diagnosis.
-            //
-            // We ask in one dialect only (the walk picked it), so the first
-            // reply is the answer: kitty's OSC 5522 reply carries the image
-            // if there is one, else the text. A second identical reply (a
-            // terminal answering twice) is dropped.
-            if (m.ui.clipboard_query_done == m.ui.clipboard_query_seq
-                && m.ui.clipboard_query_seq != 0 && !e.text.empty()
-                && e.text.size() == m.ui.clipboard_last_reply_size
-                && std::hash<std::string>{}(e.text) == m.ui.clipboard_last_reply_hash) {
-                AGT_LOG(Ui, Info, "paste.duplicate_reply", "bytes={}", e.text.size());
-                return Cmd::none();
-            }
-            const bool wanted_image = m.ui.clipboard_wanted_image;
-            if (m.ui.clipboard_query_done != m.ui.clipboard_query_seq && !e.continues_paste && !e.text.empty()) {
-                m.ui.clipboard_last_reply_size = e.text.size();
-                m.ui.clipboard_last_reply_hash = std::hash<std::string>{}(e.text);
-                m.ui.clipboard_query_done = m.ui.clipboard_query_seq;
-                m.ui.clipboard_wanted_image = false;
-                m.ui.clipboard_walk = {};
-                m.ui.clipboard_text_fallback.clear();
-            }
-            // Empty bracketed paste → Windows Terminal signature for
-            // "user hit Ctrl+V but the clipboard has no text content".
-            // The terminal swallows Ctrl+V to run its own paste action;
-            // when CF_UNICODETEXT is absent (e.g. clipboard holds an
-            // image from Win+Shift+S), the action sends `\x1b[200~
-            // \x1b[201~` with nothing in between. Route it through the
-            // same path Alt+V uses so the user gets the image without
-            // having to learn an alternate shortcut.
+            // An empty bracketed paste: the terminal ran its own paste on a
+            // clipboard with no text (an image). Read it the way Ctrl+V does.
             if (e.text.empty())
                 return smart_paste_from_clipboard(m);
 
@@ -955,8 +793,8 @@ Cmd composer_update(Model& m, msg::ComposerMsg cm) {
             // paste with the size and the branch taken makes the next
             // report answerable from the log instead of from a screenshot.
             AGT_LOG(Ui, Info, "paste.recv",
-                    "bytes={} wanted_image={} magic={} first16={:.16}",
-                    e.text.size(), wanted_image ? 1 : 0,
+                    "bytes={} magic={} first16={:.16}",
+                    e.text.size(),
                     detect_image_media_type(e.text)
                         ? detect_image_media_type(e.text) : "-",
                     e.text);
@@ -984,44 +822,6 @@ Cmd composer_update(Model& m, msg::ComposerMsg cm) {
                 m.ui.composer.text.insert(m.ui.composer.cursor, placeholder);
                 m.ui.composer.cursor += static_cast<int>(placeholder.size());
                 return Cmd::none();
-            }
-
-            // A `richpaste:1:` line: an image or file copied as text on
-            // the laptop (`xibe paste howto`) that crossed ssh as a
-            // plain paste. Decoding is pure, so it runs here.
-            // Only part of an armored block so far (the rest comes in more
-            // pieces): it becomes a chip the pieces grow, decoded when complete.
-            const bool arriving = !e.path_checked && m.d.persisted.paste.decode_text
-                               && armored_partial(e.text);
-            if (arriving) {
-                // It becomes a chip the next pieces grow. If they never come,
-                // the stall check says so.
-                e.path_checked = true;
-                Cmd pasted = composer_update(m, std::move(e));
-                return Cmd::batch(std::move(pasted),
-                                  Cmd::after(std::chrono::milliseconds{2500},
-                                             Msg{ArmoredPasteStall{++m.ui.armored_paste_gen}}));
-            }
-            if (!e.path_checked && m.d.persisted.paste.decode_text && has_armored(e.text)) {
-                std::string why;
-                auto items = decode_armored(e.text, &why);
-                AGT_LOG(Ui, Info, "paste.armored", "items={} err={}", items.size(), why);
-                if (!items.empty()) {
-                    // Files other than images and text need saving to
-                    // disk, which is the worker's job.
-                    const bool needs_disk = std::ranges::any_of(items, [](auto& it) {
-                        return it.kind == ClipboardItem::Kind::File;
-                    });
-                    if (needs_disk) return cmd::settle_clipboard(std::move(items));
-                    return insert_items(m, std::move(items), "<paste>");
-                }
-                // Every block was bad: paste the text as is, and say why.
-                // (A block still arriving never gets here: see `arriving`.)
-                if (!why.empty()) {
-                    e.path_checked = true;   // skip the path sniff: it isn't a path
-                    Cmd toast = set_status_toast(m, "paste: " + why, std::chrono::seconds{6});
-                    return Cmd::batch(std::move(toast), composer_update(m, std::move(e)));
-                }
             }
 
             // Image-path paste: a single-line path naming a real image
@@ -1084,7 +884,7 @@ Cmd composer_update(Model& m, msg::ComposerMsg cm) {
                 begin_edit(m.ui.composer);
                 auto& cs = m.ui.composer;
                 if (e.literal) {
-                    // A saved file's path: typed into the text at the caret.
+                    // Copied files' paths: typed into the text at the caret.
                     const auto at = static_cast<std::size_t>(std::clamp(cs.cursor, 0, static_cast<int>(cs.text.size())));
                     std::string ins = e.text;
                     if (at > 0 && cs.text[at - 1] != ' ' && cs.text[at - 1] != '\n') ins.insert(0, 1, ' ');
@@ -1121,161 +921,7 @@ Cmd composer_update(Model& m, msg::ComposerMsg cm) {
             auto placeholder = attachment::make_placeholder(idx);
             m.ui.composer.text.insert(m.ui.composer.cursor, placeholder);
             m.ui.composer.cursor += static_cast<int>(placeholder.size());
-            // The terminal answered with TEXT. Whether that deserves a
-            // warning depends entirely on what was on the clipboard, and we
-            // cannot see that from here — a text reply to a text clipboard
-            // is a complete success, not a degraded image paste.
-            //
-            // This used to fire on every Ctrl+V over SSH. `wanted_image` is
-            // set for ANY paste (Ctrl+V is the only paste key), and over SSH
-            // the local probes always fail, so every ordinary text paste
-            // reached this arm and was met with "kitty needs clipboard READ
-            // permission" — advice that is both wrong and, once the user has
-            // already granted it, actively confusing. A warning that fires
-            // when nothing is wrong trains people to ignore the one that
-            // matters.
-            //
-            // Only speak up when the terminal CANNOT deliver images at all
-            // (no OSC 5522), because then a genuine image paste is silently
-            // impossible and the user needs to know. A kitty that answered
-            // text simply had text on the clipboard: say nothing.
-            const bool terminal_can_do_images =
-                maya::ansi::env_supports_osc5522();
-            if (wanted_image && !terminal_can_do_images) {
-                // Reaching here means the terminal has no image dialect at
-                // all — the OSC 5522 branch is handled above by staying
-                // quiet, because a kitty that replied with text was simply
-                // asked for text. So there is exactly one thing to say, and
-                // it is about capability, not permission.
-                auto toast = set_status_toast(
-                    m,
-                    "pasted text \xe2\x80\x94 for images over ssh run "
-                    "`xibe paste setup` on your laptop once",
-                    std::chrono::seconds{9});
-                return toast;
-            }
             return Cmd::none();
-        },
-        [&](ArmoredPasteStall& e) -> Cmd {
-            // An image pasted as text stopped arriving. A later piece re-armed
-            // with a newer generation, so only the last check counts.
-            if (e.generation != m.ui.armored_paste_gen) return Cmd::none();
-            bool any = false;
-            for (auto& a : m.ui.composer.attachments) {
-                if (a.kind != Attachment::Kind::Paste || a.stalled) continue;
-                if (!armored_partial(a.body.bytes())) continue;
-                a.stalled = true;
-                any = true;
-            }
-            if (!any) return Cmd::none();
-            AGT_LOG(Ui, Info, "paste.armored_stalled", "gen={}", e.generation);
-            return set_status_toast(
-                m,
-                "image didn't arrive whole \xe2\x80\x94 delete the chip and copy it again "
-                "(big images: xibe.ai/paste keeps them small)",
-                std::chrono::seconds{8});
-        },
-        [&](ClipboardQueryTimeout& e) -> Cmd {
-            // The escape-based clipboard read went unanswered. Stale guard:
-            // only diagnose if THIS query is still the latest and no paste
-            // arrived meanwhile.
-            if (e.seq != m.ui.clipboard_query_seq
-                || m.ui.clipboard_query_done >= e.seq)
-                return Cmd::none();
-            const bool refused =
-                maya::clipboard_read_refused().load(std::memory_order_relaxed)
-                    != m.ui.clipboard_refused_mark;
-            // The terminal may be ANSWERING, just not finished: an image
-            // reply is megabytes of base64 and streams in over seconds on a
-            // remote link. Diagnosing "no answer" while bytes are actively
-            // landing is how a large screenshot became impossible to paste.
-            // If the counter moved since we armed, re-arm on the new mark
-            // and let it finish; only genuine silence reaches the diagnosis
-            // below. Bounded by the transfer itself — when the bytes stop,
-            // the next timeout sees no movement and reports honestly.
-            if (!refused) {
-                const std::uint64_t now =
-                    maya::clipboard_rx_bytes().load(std::memory_order_relaxed);
-                if (now != m.ui.clipboard_rx_mark) {
-                    m.ui.clipboard_rx_mark = now;
-                    const auto again = std::chrono::milliseconds{1500};
-                    return Cmd::after(again,
-                                Msg{ClipboardQueryTimeout{e.seq}});
-                }
-                // Still inside the wait: look again soon, so a refusal (which
-                // arrives as a counter, not an event) moves the walk on at
-                // once instead of after the whole wait.
-                if (m.now < m.ui.clipboard_query_deadline) {
-                    return Cmd::after(std::chrono::milliseconds{150},
-                                      Msg{ClipboardQueryTimeout{e.seq}});
-                }
-            }
-            // This query is dead. Clear the image-intent latch so it cannot
-            // leak into an unrelated later paste and mislabel it.
-            m.ui.clipboard_wanted_image = false;
-
-            // The terminal stayed quiet (or refused): that was one route, not
-            // the paste. Carry the walk on to its next route (tmux's buffer,
-            // which can still fetch text when the terminal won't answer us).
-            // A text reply that raced in is the answer, so it's used instead.
-            if (m.ui.clipboard_walk.active() && m.ui.clipboard_text_fallback.empty()) {
-                m.ui.clipboard_query_done = m.ui.clipboard_query_seq;
-                AGT_LOG(Ui, Info, "paste.terminal_quiet", "refused={} resuming at route {}", refused, m.ui.clipboard_walk.next + 1);
-                return cmd::resume_clipboard(std::move(m.ui.clipboard_walk),
-                                             refused ? "the terminal refused the read (kitty: add read-clipboard "
-                                                       "to clipboard_control in kitty.conf)"
-                                                     : "the terminal didn't answer",
-                                             refused);
-            }
-            m.ui.clipboard_walk = {};
-
-            // The terminal REFUSED the read — it answered, with EPERM.
-            //
-            // Checked first, and ahead of the text fallback, because it is
-            // the one case where we know exactly what is wrong and exactly
-            // which line fixes it. Every message below this is a guess from
-            // circumstantial evidence; this one is the terminal telling us.
-            if (refused) {
-                std::string txt = std::move(m.ui.clipboard_text_fallback);
-                m.ui.clipboard_text_fallback.clear();
-                m.ui.clipboard_query_done = m.ui.clipboard_query_seq;
-                auto toast = set_status_toast(
-                    m,
-                    "clipboard: your terminal refused the image read \xe2\x80\x94 "
-                    "in kitty.conf add `clipboard_control write-clipboard "
-                    "write-primary read-clipboard read-primary` and restart "
-                    "kitty (it is write-only by default)",
-                    std::chrono::seconds{12});
-                if (txt.empty()) return toast;
-                return Cmd::batch(
-                    composer_update(m, ComposerPaste{std::move(txt)}),
-                    std::move(toast));
-            }
-
-            // If a TEXT reply arrived while we waited for an image (the tmux
-            // race: tmux answered OSC 52 from its buffer while OSC 5522 was
-            // still in flight to kitty), use it now rather than diagnosing
-            // "no answer" — the terminal DID answer, just not with the kind
-            // we wanted, and showing the user an error while their text is
-            // stashed is worse than showing the text.
-            if (!m.ui.clipboard_text_fallback.empty()) {
-                std::string txt = std::move(m.ui.clipboard_text_fallback);
-                m.ui.clipboard_text_fallback.clear();
-                m.ui.clipboard_query_done = m.ui.clipboard_query_seq;
-                auto toast = set_status_toast(
-                    m,
-                    "pasted text \xe2\x80\x94 for images over SSH, kitty needs "
-                    "clipboard_control read-clipboard in kitty.conf (restart "
-                    "kitty after adding it)",
-                    std::chrono::seconds{8});
-                return Cmd::batch(
-                    composer_update(m, ComposerPaste{std::move(txt)}),
-                    std::move(toast));
-            }
-            // Name the user's EXACT situation and the shortest path out —
-            // an unanswered query must never dead-end in silence. Working
-            // that out walks /proc and asks tmux, so it runs on a worker.
-            return cmd::diagnose_clipboard(m.env.ssh);
         },
         [&](ImagePathSniffed& e) -> Cmd {
             if (e.path.empty())
@@ -1296,10 +942,6 @@ Cmd composer_update(Model& m, msg::ComposerMsg cm) {
             return Cmd::none();
         },
         [&](ClipboardRead& e) -> Cmd { return on_clipboard_read(m, e); },
-        [&](ClipboardDiagnosed& e) -> Cmd {
-            return set_status_toast(m, std::move(e.message),
-                                    std::chrono::seconds{8});
-        },
         [&](ComposerRecallQueued) -> Cmd {
             // No-op when there's nothing to recall — the caller (the
             // Up-arrow keymap) only emits this when the queue is

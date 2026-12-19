@@ -10,6 +10,7 @@
 
 #include "agtest.hpp"
 
+#include "xibe/io/clipboard.hpp"
 #include "xibe/runtime/app/update/internal.hpp"
 #include "xibe/runtime/composer_attachment.hpp"
 #include "xibe/runtime/model.hpp"
@@ -437,18 +438,17 @@ TEST_CASE("composer paste: image paths are checked off the fold") {
     }
 }
 
-// What Ctrl+V and a `richpaste:1:` paste put in the box.
-TEST_CASE("composer paste: clipboard items and armored text") {
+// What Ctrl+V puts in the box.
+TEST_CASE("composer paste: clipboard items") {
     using xibe::ClipboardItem;
     using xibe::ClipboardRead;
-    using xibe::ComposerPaste;
     using K = xibe::Attachment::Kind;
     {
         // An image and some text from the clipboard: an image chip and a paste.
         Model m;
         ClipboardRead r;
-        r.items.push_back({ClipboardItem::Kind::Image, "image/png", {}, "\x89PNGxxxx"});
-        r.items.push_back({ClipboardItem::Kind::Text, "text/plain", {}, "hi there"});
+        r.items.push_back({ClipboardItem::Kind::Image, "image/png", "\x89PNGxxxx"});
+        r.items.push_back({ClipboardItem::Kind::Text, "text/plain", "hi there"});
         (void)composer_update(m, std::move(r));
         REQUIRE(m.ui.composer.attachments.size() == 2);
         CHECK(m.ui.composer.attachments[0].kind == K::Image);
@@ -456,30 +456,44 @@ TEST_CASE("composer paste: clipboard items and armored text") {
         CHECK(m.ui.composer.attachments[1].kind == K::Paste);
     }
     {
-        // A saved file's path is typed in, not chipped.
+        // Copied files' paths are typed in, not chipped.
         Model m;
-        ClipboardItem it{ClipboardItem::Kind::Text, "text/plain", {}, "/x/a.pdf"};
-        it.saved_path = true;
         ClipboardRead r;
-        r.items.push_back(std::move(it));
+        r.items.push_back({ClipboardItem::Kind::Text, "text/uri-list", "/x/a.pdf", /*literal=*/true});
         (void)composer_update(m, std::move(r));
         CHECK(m.ui.composer.attachments.empty());
         CHECK(m.ui.composer.text == "/x/a.pdf ");
     }
     {
-        // An armored PNG pasted as text comes back as the image.
+        // Nothing copied: the box is untouched.
         Model m;
-        const std::string png = "\x89PNG\r\n\x1a\n0123";
-        (void)composer_update(m, ComposerPaste{"richpaste:1:image/png::12::iVBORw0KGgowMTIz"});
-        REQUIRE(m.ui.composer.attachments.size() == 1);
-        CHECK(m.ui.composer.attachments[0].kind == K::Image);
-        CHECK(m.ui.composer.attachments[0].body.bytes() == png);
+        ClipboardRead r;
+        r.miss = xibe::ClipboardMiss::Empty;
+        (void)composer_update(m, std::move(r));
+        CHECK(m.ui.composer.attachments.empty());
+        CHECK(m.ui.composer.text.empty());
     }
-    {
-        // A broken block pastes as plain text.
-        Model m;
-        (void)composer_update(m, ComposerPaste{"richpaste:1:image/png::99::AAAA"});
-        REQUIRE(m.ui.composer.attachments.size() == 1);
-        CHECK(m.ui.composer.attachments[0].kind == K::Paste);
-    }
+}
+
+// wl-paste's offers: an image the models take wins, then copied files, then text.
+TEST_CASE("clipboard: the type Ctrl+V reads") {
+    using xibe::pick_clipboard_type;
+    CHECK(pick_clipboard_type("text/html\nimage/png\ntext/plain\n") == "image/png");
+    CHECK(pick_clipboard_type("image/bmp\nimage/jpeg\n") == "image/jpeg");
+    CHECK(pick_clipboard_type("x-special/gnome-copied-files\ntext/uri-list\ntext/plain\n") == "text/uri-list");
+    CHECK(pick_clipboard_type("UTF8_STRING\ntext/plain;charset=utf-8\r\n") == "text/plain;charset=utf-8");
+    CHECK(pick_clipboard_type("STRING") == "STRING");
+    CHECK_FALSE(pick_clipboard_type("image/bmp\napplication/x-foo\n").has_value());
+    CHECK_FALSE(pick_clipboard_type("").has_value());
+}
+
+TEST_CASE("clipboard: copied files become local paths") {
+    using xibe::uri_list_paths;
+    CHECK(uri_list_paths("file:///home/u/a.txt\r\nfile:///tmp/b.png\r\n") == "/home/u/a.txt /tmp/b.png");
+    CHECK(uri_list_paths("file:///tmp/a%20b.png") == "'/tmp/a b.png'");
+    CHECK(uri_list_paths("file:///tmp/it's") == "'/tmp/it'\\''s'");
+    CHECK(uri_list_paths("file://localhost/etc/hosts") == "/etc/hosts");
+    // Comments, other schemes, other hosts and a bad escape.
+    CHECK(uri_list_paths("# copied\nhttps://x.org/a\nfile://other/etc/hosts\n") == "");
+    CHECK(uri_list_paths("file:///tmp/100%zz") == "/tmp/100%zz");
 }

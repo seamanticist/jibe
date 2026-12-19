@@ -16,7 +16,6 @@
 #include "xibe/domain/profile.hpp"
 #include "xibe/domain/sandbox_config.hpp"
 #include "xibe/domain/web_search_config.hpp"
-#include "xibe/domain/paste_config.hpp"
 #include "xibe/domain/prefill_config.hpp"
 #include "xibe/domain/ui_prefs.hpp"
 #include "xibe/domain/smart_mode.hpp"
@@ -282,11 +281,6 @@ struct Settings {
     // default (skills::kMaxSkills, 64) applies; 0 = unlimited. XIBE_MAX_SKILLS
     // still overrides this, exactly like XIBE_WIRE_TOOL_PROFILE pins the tools.
     std::optional<std::size_t> max_skills;
-
-    // How Ctrl+V and `xibe paste` read the clipboard (Settings → Paste).
-    // Registry rows like web_search: shipped defaults ARE "never touched",
-    // and save writes only rows that moved off their default.
-    paste_cfg::Config paste;
 
     // Sandbox policy (what a shell command may reach). Composed whole for the
     // same reason RoleConfig is: a flat set of fields on Settings makes

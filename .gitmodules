@@ -14,7 +14,3 @@
 	path = third_party/claybin
 	url = https://github.com/xibe-ai/claybin.git
 	branch = master
-[submodule "richpaste"]
-	path = third_party/richpaste
-	url = https://github.com/xibe-ai/richpaste.git
-	branch = master

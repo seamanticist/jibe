@@ -124,13 +124,6 @@ struct PublishWebSearchPolicy { web_search_cfg::Config policy; };
 using publish_web_search_policy =
     maya::pure_fx<PublishWebSearchPolicy, "publish_web_search_policy">;
 
-/// Install the Model's paste settings in the clipboard reader (richpaste).
-/// Same rule as PublishWebSearchPolicy: only the dispatch seam returns it, on
-/// the first fold and whenever m.d.persisted.paste changes.
-struct PublishPasteConfig { paste_cfg::Config config; };
-using publish_paste_config =
-    maya::pure_fx<PublishPasteConfig, "publish_paste_config">;
-
 /// Install the MCP tool-loading setting and the TUI's tool states the turn
 /// workers and the Plugins pane read (#98). Same rule: only the dispatch seam
 /// returns it.

@@ -43,7 +43,6 @@
 #include "xibe/domain/auth_view.hpp"     // auth::AuthView
 #include "xibe/runtime/library.hpp"      // Library: what is installed on disk
 #include "xibe/rag/embed_backend.hpp"    // Env::embed_defaults
-#include "xibe/io/clipboard.hpp"         // ClipboardWalk
 
 namespace xibe {
 
@@ -487,59 +486,6 @@ struct Model {
         // permission, todo — they coexist with the slot by design;
         // panel::top() composes all four into the priority answer).
         ui::panel::State  panel;
-        // Escape-based clipboard read bookkeeping: bumped when a query is
-        // emitted; a successful paste stamps done = seq. The delayed
-        // ClipboardQueryTimeout{seq} only fires its diagnosis when seq still
-        // matches and done hasn't caught up — so a reply always cancels the
-        // timeout, and rapid re-triggers can't fire stale toasts.
-        std::uint64_t       clipboard_query_seq  = 0;
-        std::uint64_t       clipboard_query_done = 0;
-        // maya::clipboard_rx_bytes() sampled when the query was armed. The
-        // timeout compares against it to tell a silent terminal from one
-        // whose (large, image) reply is still streaming in.
-        std::uint64_t       clipboard_rx_mark    = 0;
-        // maya::clipboard_read_refused() sampled when the query was armed.
-        // Movement means the terminal answered with EPERM/ENOSYS rather than
-        // staying silent — a different fault with a different fix, which the
-        // user cannot distinguish from the symptom alone.
-        std::uint64_t       clipboard_refused_mark = 0;
-        // True when the in-flight query was raised by an IMAGE-paste intent
-        // (Ctrl+V / Alt+V on a clipboard we could not read locally), as
-        // opposed to an ordinary text paste. Set alongside the seq bump.
-        //
-        // Why it matters: over SSH+tmux xibe asks for BOTH dialects — OSC
-        // 5522 (kitty only; carries image bytes) and OSC 52 (text only,
-        // widely supported). A non-kitty terminal ignores the first and
-        // answers the second, so the user who wanted to paste a screenshot
-        // silently receives TEXT. The reply cancels the no-reply timeout, so
-        // without this flag there is no moment at which anything can explain
-        // what happened — the failure is invisible.
-        bool                clipboard_wanted_image = false;
-        // Text stashed by the ComposerPaste arm when wanted_image is true and
-        // the paste was text (the tmux race: OSC 52 text reply arrives before
-        // the OSC 5522 image reply). The timeout path uses it as a fallback
-        // instead of diagnosing "no answer" while the text is sitting here.
-        std::string         clipboard_text_fallback;
-        // The clipboard reply that answered the last query (size + hash), so
-        // a duplicate answer to the same query (tmux: OSC 5522 and OSC 52)
-        // isn't pasted twice.
-        std::size_t         clipboard_last_reply_size = 0;
-        std::size_t         clipboard_last_reply_hash = 0;
-        // A clipboard reply that reached the input as plain text (its ESC
-        // bytes stripped on the way), collected here until it is complete so
-        // it is never pasted as text. See the ComposerPaste arm.
-        std::string         clipboard_leaked_reply;
-        // A Ctrl+V read waiting on the terminal: richpaste's route walk, kept
-        // so a silent terminal resumes it at the next route instead of
-        // ending the paste. Cleared when any answer lands.
-        ClipboardWalk       clipboard_walk;
-        // When the in-flight terminal ask counts as unanswered. The timeout
-        // arm polls until then (a refusal shows up only as a counter).
-        std::chrono::steady_clock::time_point clipboard_query_deadline{};
-        // Bumped each time an image-as-text paste chip is made or grows; the
-        // ArmoredPasteStall check armed with it only fires if nothing came
-        // after.
-        std::uint64_t       armored_paste_gen = 0;
         // (Smart-Mode slot-assign state used to be parked HERE as three
         // fields — slot, advanced, from — because the hand-off destroyed the
         // SmartMode overlay. It now rides ON the assign-mode Models panel
@@ -981,8 +927,6 @@ struct Model {
     // publishes: until then the tool layer runs on its own lazy read of
     // settings.json, which can disagree with what init() loaded.
     std::optional<web_search_cfg::Config> published_web_search;
-    // Same, for the paste settings richpaste reads (PublishPasteConfig).
-    std::optional<paste_cfg::Config> published_paste;
     // Same, for MCP tool loading (PublishToolLoading, #98).
     std::optional<std::string> published_tool_loading;
     std::optional<prefill::ToolSelection> published_tui_tools;

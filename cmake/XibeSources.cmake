@@ -16,8 +16,6 @@
 #                enumeration for @mention, symbol enumeration for #).
 #                Consumed by the runtime's pickers but separate from the
 #                UI state they feed.
-#   airgap/    — the `xibe airgap` CLI subcommand (exec's into ssh,
-#                never returns).  Not part of the maya runtime.
 #   runtime/   — the Elm-style app: model, update, subscriptions, view tree.
 
 set(XIBE_IO_SOURCES
@@ -67,10 +65,6 @@ set(XIBE_WORKSPACE_SOURCES
     src/workspace/symbols.cpp
     src/workspace/symbol_match.cpp
     src/workspace/checkpoint.cpp
-)
-
-set(XIBE_AIRGAP_SOURCES
-    src/airgap/airgap.cpp
 )
 
 # Everything the model is told before the user's prompt: the system-prompt
@@ -199,7 +193,7 @@ set(XIBE_RUNTIME_NOMAIN_SOURCES
     src/runtime/app/cmd_factory.cpp
     src/runtime/app/cmd_code_block_run.cpp
     src/runtime/app/cmd_composer_editor.cpp
-    src/runtime/app/cmd_clipboard_diag.cpp
+    src/runtime/app/cmd_clipboard.cpp
     src/runtime/app/cmd_image_paste.cpp
     src/runtime/app/wire_audit.cpp
     src/runtime/app/update.cpp
@@ -208,7 +202,6 @@ set(XIBE_RUNTIME_NOMAIN_SOURCES
     src/runtime/app/update/stream_preview.cpp
     src/runtime/app/update/smart_mode.cpp
     src/runtime/app/update/web_search.cpp
-    src/runtime/app/update/paste_settings.cpp
     src/runtime/app/update/skills_settings.cpp
     src/runtime/app/update/prefill.cpp
     src/runtime/app/update/appearance.cpp
@@ -239,7 +232,6 @@ set(XIBE_RUNTIME_NOMAIN_SOURCES
     src/runtime/panel/sandbox.cpp
     src/runtime/panel/rag_form.cpp
     src/runtime/settings_registry.cpp
-    src/runtime/paste_cli.cpp
     src/runtime/panel/smart_form.cpp
     src/runtime/panel/web_search_form.cpp
     src/runtime/panel/plugin_form.cpp
@@ -296,7 +288,6 @@ set(XIBE_RUNTIME_NOMAIN_SOURCES
     src/runtime/view/panels/symbol.cpp
     src/runtime/view/panels/smart_mode.cpp
     src/runtime/view/panels/web_search.cpp
-    src/runtime/view/panels/paste_settings.cpp
     src/runtime/view/panels/skills_settings.cpp
     src/runtime/view/panels/prefill.cpp
     src/runtime/view/panels/appearance.cpp

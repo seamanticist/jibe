@@ -115,10 +115,6 @@ on macOS, AppContainer and job objects on Windows. Credential files are masked, 
 paths outside your workspace, and network goes through a proxy that refuses your LAN, `localhost`
 and cloud metadata. Turn it off with `--sandbox off`. [Sandboxing ↗](https://xibe.ai/docs/sandboxing/)
 
-### Air-gapped mode
-`xibe airgap user@host` runs a session on a machine with no internet; your laptop relays the
-traffic over SSH with TLS pinned end to end.
-
 </td>
 <td width="50%" valign="top">
 
@@ -256,8 +252,6 @@ Editing the code? `cmake --preset debug` rebuilds in about 1.7 s after a one-lin
 
 ## More
 
-- **Air-gapped hosts:** `xibe airgap --setup user@host` once, then `xibe airgap user@host`.
-  [Docs ↗](https://xibe.ai/docs/airgap/)
 - **Zed, JetBrains (ACP):** `xibe acp`. Zed setting below. [Docs ↗](https://xibe.ai/docs/acp/)
 - **MCP, both ways:** `xibe mcp-serve` exposes the native tools; servers in `.xibe/mcp.json`
   join them; `xibe mcp import` copies yours from another tool. [Docs ↗](https://xibe.ai/docs/mcp/)

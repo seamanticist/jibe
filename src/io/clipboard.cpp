@@ -1,446 +1,177 @@
-// The system clipboard. Reads go through richpaste; writes use the
-// platform tool. See include/xibe/io/clipboard.hpp.
+// The Wayland clipboard through wl-clipboard. See include/xibe/io/clipboard.hpp.
 
-#include <maya/core/target.hpp>
 #include "xibe/io/clipboard.hpp"
 #include "xibe/util/logx.hpp"
-#include "xibe/util/snapshot.hpp"   // AtomicSnapshot
+#include "xibe/tool/util/exec.hpp"   // run_child
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstdlib>
-#include <filesystem>
 #include <string>
 #include <string_view>
 #include <vector>
 
-#if !MAYA_OS_WINDOWS
-#  include <unistd.h>   // access/X_OK (tool_in_path), getuid
-#endif
-
-#include <maya/runtime.hpp>
-#include "xibe/tool/util/exec.hpp"   // run_child
-
-#include <rp/agent.hpp>
-#include <rp/armor.hpp>
-#include <rp/cli.hpp>
-#include <rp/clipboard.hpp>  // rp::write_clipboard_text
-#include <rp/inband.hpp>     // leaked OSC 5522 replies
-#include <rp/store.hpp>      // rp::store
-
 namespace xibe {
 
-// ── Reading ────────────────────────────────────────────────────────────────
-
 namespace {
 
-ClipboardItem to_item(const rp::Item& it) {
-    ClipboardItem out;
-    out.mime = std::string{rp::mime_of(it)};
-    out.name = std::string{rp::name_of(it)};
-    auto data = rp::payload(it);
-    out.bytes.assign(reinterpret_cast<const char*>(data.data()), data.size());
-    switch (rp::kind_of(it)) {
-        case rp::Kind::text:  out.kind = ClipboardItem::Kind::Text;  break;
-        case rp::Kind::image: out.kind = ClipboardItem::Kind::Image; break;
-        case rp::Kind::file:  out.kind = ClipboardItem::Kind::File;  break;
+constexpr std::array<std::string_view, 4> kImageTypes{"image/png", "image/jpeg", "image/webp", "image/gif"};
+constexpr std::array<std::string_view, 5> kTextTypes{"text/plain;charset=utf-8", "text/plain", "UTF8_STRING",
+                                                     "STRING", "TEXT"};
+constexpr std::string_view kUriList = "text/uri-list";
+
+bool wayland_session() {
+    const char* w = std::getenv("WAYLAND_DISPLAY");
+    return w && *w;
+}
+
+tools::util::ChildResult wl_paste(std::vector<std::string> args, std::size_t cap) {
+    tools::util::ChildRun run;
+    run.argv = {"wl-paste"};
+    run.argv.insert(run.argv.end(), args.begin(), args.end());
+    run.split_stderr     = true;
+    run.idle             = std::chrono::seconds{5};
+    run.wall             = std::chrono::seconds{30};
+    run.max_output_bytes = cap;
+    return tools::util::run_child(run);
+}
+
+int hex_digit(char c) {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+}
+
+std::string percent_decode(std::string_view s) {
+    std::string out;
+    out.reserve(s.size());
+    for (std::size_t i = 0; i < s.size(); ++i) {
+        if (s[i] == '%' && i + 2 < s.size()) {
+            const int hi = hex_digit(s[i + 1]), lo = hex_digit(s[i + 2]);
+            if (hi >= 0 && lo >= 0) {
+                out.push_back(static_cast<char>(hi * 16 + lo));
+                i += 2;
+                continue;
+            }
+        }
+        out.push_back(s[i]);
     }
     return out;
 }
 
-// The installed settings: swapped whole on a Settings change, read per paste.
-util::AtomicSnapshot<paste_cfg::Config>& cfg_slot() {
-    static util::AtomicSnapshot<paste_cfg::Config> s;
-    return s;
-}
-
-paste_cfg::Config current_cfg() {
-    const auto s = cfg_slot().load();
-    return s ? *s : paste_cfg::Config{};
-}
-
-rp::TerminalMode terminal_mode(std::string_view s) {
-    if (s == "osc5522") return rp::TerminalMode::osc5522;
-    if (s == "osc52")   return rp::TerminalMode::osc52;
-    if (s == "off")     return rp::TerminalMode::off;
-    return rp::TerminalMode::automatic;
+std::string quote_if_needed(std::string p) {
+    if (p.find_first_of(" \t\n'\"") == std::string::npos) return p;
+    std::string out = "'";
+    for (const char c : p) out += c == '\'' ? std::string{"'\\''"} : std::string(1, c);
+    return out + "'";
 }
 
 } // namespace
 
-namespace {
-
-rp::Walk to_rp(const ClipboardWalk& w) {
-    rp::Walk out;
-    out.situation = {w.ssh, w.tmux, static_cast<rp::Images>(w.images)};
-    for (auto r : w.routes) out.routes.push_back(static_cast<rp::Route>(r));
-    out.next = w.next;
-    for (auto& c : w.causes)
-        out.causes.push_back(rp::Error{static_cast<rp::Code>(c.code), c.what, {}, static_cast<rp::Route>(c.route)});
-    return out;
-}
-
-ClipboardWalk from_rp(const rp::Walk& w) {
-    ClipboardWalk out;
-    out.ssh = w.situation.ssh;
-    out.tmux = w.situation.tmux;
-    out.images = static_cast<std::uint8_t>(w.situation.images);
-    for (auto r : w.routes) out.routes.push_back(static_cast<std::uint8_t>(r));
-    out.next = w.next;
-    for (auto& e : w.causes)
-        out.causes.push_back({static_cast<std::uint8_t>(e.route.value_or(rp::Route::terminal)),
-                              static_cast<std::uint8_t>(e.code), e.what});
-    return out;
-}
-
-// One step of the walk, as the composer sees it.
-ClipboardContents settle(rp::Walk w) {
-    ClipboardContents out;
-    auto clip = rp::advance(w);
-    if (clip) {
-        out.source = clip->source;
-        for (auto& it : clip->items) out.items.push_back(to_item(it));
-        AGT_LOG(Ui, Info, "clipboard.read", "route={} source={} items={}", rp::route_name(clip->route),
-                out.source, out.items.size());
-        return out;
+std::optional<std::string> pick_clipboard_type(std::string_view types) {
+    std::vector<std::string_view> offered;
+    while (!types.empty()) {
+        const auto nl = types.find('\n');
+        auto line = types.substr(0, nl);
+        types = nl == std::string_view::npos ? std::string_view{} : types.substr(nl + 1);
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.remove_suffix(1);
+        if (!line.empty()) offered.push_back(line);
     }
-    const auto& e = clip.error();
-    out.error = e.what;
-    switch (e.code) {
-        case rp::Code::needs_terminal:
-            out.miss = ClipboardMiss::AskTerminal;
-            out.ask  = w.situation.images == rp::Images::yes ? TerminalAsk::Images : TerminalAsk::Text;
-            // Our wrapped query has to get through tmux to the terminal.
-            // tmux's default is to drop it; open this pane up (pane-only, so
-            // it goes with the pane). Done here, on the worker, before asking.
-            if (w.situation.tmux) (void)rp::inband::tmux_allow_passthrough();
-            out.walk = from_rp(w);
-            break;
-        case rp::Code::empty:   out.miss = ClipboardMiss::Empty; break;
-        case rp::Code::too_big: out.miss = ClipboardMiss::TooBig; break;
-        case rp::Code::refused: out.miss = ClipboardMiss::Refused; break;
-        default:                out.miss = ClipboardMiss::NoRoute; break;
-    }
-    AGT_LOG(Ui, Info, "clipboard.read.none", "code={} why={}", rp::code_name(e.code), out.error);
-    return out;
+    const auto has = [&](std::string_view t) { return std::ranges::find(offered, t) != offered.end(); };
+    for (const auto t : kImageTypes) if (has(t)) return std::string{t};
+    if (has(kUriList)) return std::string{kUriList};
+    for (const auto t : kTextTypes) if (has(t)) return std::string{t};
+    return std::nullopt;
 }
 
-} // namespace
+std::string uri_list_paths(std::string_view uri_list) {
+    constexpr std::string_view kFile = "file://";
+    std::string out;
+    while (!uri_list.empty()) {
+        const auto nl = uri_list.find('\n');
+        auto line = uri_list.substr(0, nl);
+        uri_list = nl == std::string_view::npos ? std::string_view{} : uri_list.substr(nl + 1);
+        while (!line.empty() && line.back() == '\r') line.remove_suffix(1);
+        // RFC 2483: '#' starts a comment line.
+        if (line.empty() || line.front() == '#' || !line.starts_with(kFile)) continue;
+        line.remove_prefix(kFile.size());
+        // file://host/path: only the local host (empty or "localhost") names a path here.
+        const auto slash = line.find('/');
+        if (slash == std::string_view::npos) continue;
+        const auto host = line.substr(0, slash);
+        if (!host.empty() && host != "localhost") continue;
+        if (!out.empty()) out += ' ';
+        out += quote_if_needed(percent_decode(line.substr(slash)));
+    }
+    return out;
+}
 
 ClipboardContents read_clipboard() {
-    auto w = rp::start();
-    std::string plan;
-    for (auto r : w.routes) plan += (plan.empty() ? "" : ">") + std::string{rp::route_name(r)};
-    AGT_LOG(Ui, Info, "clipboard.plan", "routes={} ssh={} tmux={} images={}", plan, w.situation.ssh,
-            w.situation.tmux, static_cast<int>(w.situation.images));
-    return settle(std::move(w));
-}
-
-ClipboardContents resume_clipboard(ClipboardWalk walk, std::string why, bool refused) {
-    auto w = to_rp(walk);
-    rp::skip(w, rp::Error{refused ? rp::Code::refused : rp::Code::no_answer, std::move(why), {}, {}});
-    return settle(std::move(w));
-}
-
-void clipboard_configure(const paste_cfg::Config& c) {
-    rp::Config r;
-    r.forwards       = c.forwards;
-    r.display        = c.display;
-    r.server_display = c.server_display;
-    r.terminal       = terminal_mode(c.terminal);
-    r.decode_text    = c.decode_text;
-    r.max_bytes      = static_cast<std::uint64_t>(
-                           std::clamp(c.max_mb, paste_cfg::kMaxMbMin, paste_cfg::kMaxMbMax)) << 20;
-    r.socket         = c.socket;
-    r.save_dir       = c.save_dir;
-    // Both are swapped whole; a paste already running keeps what it read.
-    cfg_slot().store(c);
-    rp::set_config(std::move(r));
-}
-
-paste_cfg::Config clipboard_config() { return current_cfg(); }
-
-std::filesystem::path clipboard_save_dir() {
-    auto c = current_cfg();
-    if (!c.save_dir.empty()) return c.save_dir;
-    return rp::state_dir() / "pasted";
-}
-
-ClipboardContents read_local_clipboard() {
     ClipboardContents out;
-    auto clip = rp::read_clipboard(rp::config().max_bytes);
-    if (!clip) {
-        out.error = clip.error().what;
-        out.miss  = clip.error().code == rp::Code::empty ? ClipboardMiss::Empty : ClipboardMiss::NoRoute;
+    const auto miss = [&](ClipboardMiss m, std::string why) {
+        out.miss  = m;
+        out.error = std::move(why);
+        AGT_LOG(Ui, Info, "clipboard.read.none", "miss={} why={}", static_cast<int>(m), out.error);
         return out;
+    };
+    if (!wayland_session()) return miss(ClipboardMiss::NoRoute, "no Wayland session (WAYLAND_DISPLAY is unset)");
+
+    auto list = wl_paste({"--list-types"}, 64 * 1024);
+    if (!list.started || (list.exited && list.exit_code == 127))
+        return miss(ClipboardMiss::NoRoute, "wl-paste not found: install wl-clipboard");
+    // wl-paste exits 1 with "Nothing is copied" (or "No selection") on an empty clipboard.
+    if (!list.exited || list.exit_code != 0) {
+        if (list.err.find("Nothing is copied") != std::string::npos || list.err.find("No selection") != std::string::npos)
+            return miss(ClipboardMiss::Empty, "nothing is copied");
+        return miss(ClipboardMiss::NoRoute, "wl-paste failed: " + list.err.substr(0, list.err.find('\n')));
     }
-    out.source = clip->source;
-    for (auto& it : clip->items) out.items.push_back(to_item(it));
+    const auto type = pick_clipboard_type(list.output);
+    if (!type) return miss(ClipboardMiss::Empty, "nothing pasteable is copied");
+
+    auto got = wl_paste({"--no-newline", "--type", *type}, kClipboardMaxBytes);
+    if (got.truncated) return miss(ClipboardMiss::TooBig, "over " + std::to_string(kClipboardMaxBytes >> 20) + " MB");
+    if (!got.exited || got.exit_code != 0)
+        return miss(ClipboardMiss::NoRoute, "wl-paste failed: " + got.err.substr(0, got.err.find('\n')));
+    if (got.output.empty()) return miss(ClipboardMiss::Empty, "nothing is copied");
+
+    ClipboardItem item;
+    item.mime = *type;
+    if (type->starts_with("image/")) {
+        item.kind  = ClipboardItem::Kind::Image;
+        item.bytes = std::move(got.output);
+    } else if (*type == kUriList) {
+        item.bytes   = uri_list_paths(got.output);
+        item.literal = true;
+        if (item.bytes.empty()) return miss(ClipboardMiss::Empty, "the copied files are not local");
+    } else {
+        item.bytes = std::move(got.output);
+    }
+    AGT_LOG(Ui, Info, "clipboard.read", "type={} bytes={}", item.mime, item.bytes.size());
+    out.items.push_back(std::move(item));
     return out;
 }
 
-bool has_armored(std::string_view text) noexcept {
-    return rp::armor::progress(text).state != rp::armor::Progress::State::none;
-}
-
-bool armored_partial(std::string_view text) noexcept {
-    return rp::armor::progress(text).state == rp::armor::Progress::State::partial;
-}
-
-ArmoredProgress armored_progress(std::string_view text) noexcept {
-    const auto p = rp::armor::progress(text);
-    return {p.have, p.need, p.state == rp::armor::Progress::State::partial};   // need>0 when complete: a cut block
-}
-
-LeakedReply leaked_reply(std::string_view text) noexcept {
-    switch (rp::inband::stripped_reply(text)) {
-        case rp::inband::Stripped::none:     return LeakedReply::None;
-        case rp::inband::Stripped::partial:  return LeakedReply::Partial;
-        case rp::inband::Stripped::complete: return LeakedReply::Complete;
-    }
-    return LeakedReply::None;
-}
-
-std::vector<ClipboardItem> decode_leaked_reply(std::string_view text, std::string* error) {
-    std::vector<ClipboardItem> out;
-    auto items = rp::inband::decode_stripped_reply(text, rp::config().max_bytes);
-    if (!items) {
-        if (error) *error = items.error().what;
-        return out;
-    }
-    // An image copied as text arrives as itself, as on every other route.
-    std::vector<std::string> errs;
-    auto expanded = rp::config().decode_text ? rp::armor::expand(std::move(*items), &errs) : std::move(*items);
-    if (error && !errs.empty()) *error = errs.front();
-    for (auto& it : expanded) out.push_back(to_item(it));
-    return out;
-}
-
-std::vector<ClipboardItem> decode_armored(std::string_view text, std::string* error) {
-    std::vector<ClipboardItem> out;
-    if (!has_armored(text)) return out;
-    auto sp = rp::armor::split(text);
-    if (error && !sp.errors.empty()) *error = sp.errors.front();
-    bool any = false;
-    for (auto& part : sp.parts) {
-        if (auto* s = std::get_if<std::string>(&part)) {
-            if (s->find_first_not_of(" \t\r\n") == std::string::npos) continue;
-            out.push_back({ClipboardItem::Kind::Text, "text/plain;charset=utf-8", {}, *s});
-        } else {
-            out.push_back(to_item(std::get<rp::Item>(part)));
-            any = true;
-        }
-    }
-    if (!any) out.clear();   // every block was bad: the caller pastes the text as is
-    return out;
-}
-
-void settle_clipboard_items(std::vector<ClipboardItem>& items) {
-    const std::size_t inline_bytes = static_cast<std::size_t>(std::max(0, current_cfg().inline_kb)) * 1024;
-    for (auto& it : items) {
-        if (it.kind != ClipboardItem::Kind::File) continue;
-        if (it.mime.starts_with("image/")) {
-            it.kind = ClipboardItem::Kind::Image;
-            continue;
-        }
-        // A small UTF-8 file with no NULs goes in as its text.
-        const bool texty = inline_bytes > 0 && it.bytes.size() <= inline_bytes
-                        && it.bytes.find('\0') == std::string::npos
-                        && rp::valid_utf8(it.bytes);
-        if (texty) {
-            it.kind  = ClipboardItem::Kind::Text;
-            it.bytes = "// file: " + it.name + "\n" + it.bytes;
-            continue;
-        }
-        // Anything else is saved, and the path goes in the box.
-        rp::Item ri = rp::File{rp::FileName::sanitize(it.name),
-                               rp::Mime::parse(it.mime).value_or(rp::mime_for_name(it.name)),
-                               rp::to_bytes(it.bytes)};
-        auto stored = rp::store(std::span{&ri, 1}, clipboard_save_dir());
-        it.kind = ClipboardItem::Kind::Text;
-        it.mime = "text/plain;charset=utf-8";
-        if (stored && !stored->parts.empty()) {
-            if (auto* saved = std::get_if<rp::Saved>(&stored->parts.front())) {
-                it.bytes      = saved->path.string();
-                it.saved_path = true;
-            }
-        } else {
-            it.bytes = it.name;   // couldn't save: at least say what it was
-            AGT_LOG(Ui, Warn, "clipboard.save_failed", "name={} why={}", it.name,
-                    stored ? std::string{"empty"} : stored.error().what);
-        }
-    }
-}
-
-// ── xibe paste ──────────────────────────────────────────────────────────
-
-int clipboard_cli(std::span<const std::string> args) { return rp::cli::run(args); }
-
-ClipboardForward clipboard_ssh_forward(std::string* error) {
-    auto f = rp::remote_forward();
-    if (!f) {
-        if (error) *error = f.error().what;
-        return {};
-    }
-    return {std::move(f->first), std::move(f->second)};
-}
-
-// ── Writing ────────────────────────────────────────────────────────────────
-
-namespace {
-
-#if !MAYA_OS_WINDOWS
-
-// Run a clipboard tool and feed it `data` on stdin. True iff it exited 0.
-bool popen_write(const char* cmd, std::string_view data) {
+bool write_clipboard_text(std::string_view text, std::string* error_out) {
+    const auto fail = [&](std::string msg) {
+        AGT_LOG(Ui, Warn, "clipboard.write.failed", "why={}", msg);
+        if (error_out) *error_out = std::move(msg);
+        return false;
+    };
+    if (!wayland_session()) return fail("no Wayland session (WAYLAND_DISPLAY is unset)");
+    // wl-copy forks to serve the selection; its stderr goes to /dev/null so the
+    // forked server doesn't hold our pipe open.
     tools::util::ChildRun run;
-    run.argv = {"/bin/sh", "-c", cmd};
-    run.stdin_data = std::string{data};
+    run.argv       = {"/bin/sh", "-c", "exec wl-copy 2>/dev/null"};
+    run.stdin_data = std::string{text};
     run.idle       = std::chrono::seconds{10};
     run.wall       = std::chrono::seconds{30};
     run.max_output_bytes = 4096;
-    auto c = tools::util::run_child(run);
-    return c.started && c.exited && c.exit_code == 0;
-}
-
-#if MAYA_OS_LINUX
-
-// Is `name` an executable on PATH? No shell, and no names with a slash.
-bool tool_in_path(const char* name) {
-    if (!name || !*name) return false;
-    const std::string_view n{name};
-    if (n.find('/') != std::string_view::npos) return false;
-    const char* path = std::getenv("PATH");
-    if (!path || !*path) return false;
-    std::string_view rest{path};
-    while (!rest.empty()) {
-        const auto colon = rest.find(':');
-        std::string_view dir = rest.substr(0, colon);
-        rest = (colon == std::string_view::npos) ? std::string_view{} : rest.substr(colon + 1);
-        std::string cand{dir.empty() ? std::string_view{"."} : dir};
-        if (cand.back() != '/') cand += '/';
-        cand += n;
-        if (::access(cand.c_str(), X_OK) == 0) return true;
-    }
-    return false;
-}
-
-std::string shell_quote(std::string_view s) {
-    std::string out = "'";
-    for (const char c : s) {
-        if (c == '\'') out += "'\\''";
-        else           out += c;
-    }
-    out += '\'';
-    return out;
-}
-
-// Inside tmux, WAYLAND_DISPLAY/DISPLAY are whatever the tmux server started
-// with, often nothing. So find the display by its socket and pass it to the
-// one child that needs it (setenv would race other threads' getenv).
-struct DisplayEnv {
-    bool        wayland = false;
-    bool        x11     = false;
-    std::string prefix;   // "env VAR=... " or empty
-    [[nodiscard]] std::string cmd(std::string_view base) const {
-        return prefix + std::string{base};
-    }
-};
-
-DisplayEnv discover_display() {
-    namespace fs = std::filesystem;
-    DisplayEnv out;
-    const char* env_rt = std::getenv("XDG_RUNTIME_DIR");
-    const bool rt_missing = !env_rt || !*env_rt;
-    const std::string dir = rt_missing
-        ? "/run/user/" + std::to_string(static_cast<unsigned>(::getuid())) : env_rt;
-    std::error_code ec;
-
-    std::string display;
-    if (const char* w = std::getenv("WAYLAND_DISPLAY"); w && *w) {
-        fs::path p = *w == '/' ? fs::path{w} : fs::path{dir} / w;
-        if (fs::exists(p, ec)) { out.wayland = true; display = w; }
-    }
-    if (!out.wayland) {
-        std::vector<std::string> found;
-        for (const auto& e : fs::directory_iterator{dir, ec}) {
-            const std::string n = e.path().filename().string();
-            if (n.starts_with("wayland-") && !n.ends_with(".lock")) found.push_back(n);
-        }
-        if (!found.empty()) {
-            std::ranges::sort(found);
-            out.wayland = true;
-            display = found.front();
-        }
-    }
-
-    std::string xdisplay;
-    if (const char* d = std::getenv("DISPLAY"); d && *d) {
-        out.x11 = true;
-    } else {
-        std::vector<std::string> found;
-        for (const auto& e : fs::directory_iterator{"/tmp/.X11-unix", ec}) {
-            const std::string n = e.path().filename().string();
-            if (n.size() > 1 && n.front() == 'X') found.push_back(n.substr(1));
-        }
-        if (!found.empty()) {
-            std::ranges::sort(found);
-            out.x11 = true;
-            xdisplay = ":" + found.front();
-        }
-    }
-
-    std::string vars;
-    if (rt_missing) vars += " XDG_RUNTIME_DIR=" + shell_quote(dir);
-    if (out.wayland && !display.empty()) vars += " WAYLAND_DISPLAY=" + shell_quote(display);
-    if (!xdisplay.empty()) vars += " DISPLAY=" + shell_quote(xdisplay);
-    if (!vars.empty()) out.prefix = "env" + vars + " ";
-    return out;
-}
-
-#endif // MAYA_OS_LINUX
-
-#endif // !MAYA_OS_WINDOWS
-
-} // namespace
-
-bool write_clipboard_text(std::string_view text, std::string* error_out) {
-    auto fail = [&](const char* msg) -> bool {
-        if (error_out) *error_out = msg;
-        return false;
-    };
-
-#if MAYA_OS_APPLE
-    if (popen_write("pbcopy", text)) return true;
-    return fail("pbcopy failed (is it on PATH?)");
-
-#elif MAYA_OS_LINUX
-    const DisplayEnv disp = discover_display();
-    // Try every installed tool; detection only orders them. wl-copy first on
-    // Wayland: xclip reaches it only through XWayland.
-    auto attempt = [&](const char* tool, const char* base) {
-        if (!tool_in_path(tool)) return false;
-        const bool ok = popen_write(disp.cmd(base).c_str(), text);
-        AGT_LOGL(Ui, ok ? ::xibe::logx::Level::Info : ::xibe::logx::Level::Debug,
-                 "clipboard.write", "tool={} ok={}", tool, ok);
-        return ok;
-    };
-    if (disp.wayland && attempt("wl-copy", "wl-copy 2>/dev/null")) return true;
-    if (attempt("xclip", "xclip -selection clipboard 2>/dev/null")) return true;
-    if (attempt("xsel", "xsel --clipboard --input 2>/dev/null")) return true;
-    if (!disp.wayland && attempt("wl-copy", "wl-copy 2>/dev/null")) return true;
-    AGT_LOG(Ui, Warn, "clipboard.write.failed", "wayland={} x11={}", disp.wayland, disp.x11);
-    return fail("no clipboard tool — install wl-clipboard or xclip");
-
-#elif MAYA_OS_WINDOWS
-    // Win32 CF_UNICODETEXT directly: clip.exe mangles non-ASCII text.
-    auto r = rp::write_clipboard_text(text);
-    if (r) return true;
-    return fail(r.error().what.c_str());
-
-#else
-    return fail("clipboard text write not implemented on this platform");
-#endif
+    const auto c = tools::util::run_child(run);
+    if (c.started && c.exited && c.exit_code == 0) return true;
+    if (c.exited && c.exit_code == 127) return fail("wl-copy not found: install wl-clipboard");
+    return fail("wl-copy failed");
 }
 
 } // namespace xibe

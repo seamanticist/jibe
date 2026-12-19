@@ -12,7 +12,6 @@ consumes but does not own. The top level of the repo is xibe's own
 | `jsonrpc-cpp/` | `jsonrpc::jsonrpc`         | header-only JSON-RPC 2.0 shared by mcp and acp |
 | `rag-cpp/`     | `ragcpp::ragcpp`           | retrieval for `search_docs` / `search_code`   |
 | `claybin/`     | `claybin`                  | sandbox for every command the agent runs      |
-| `richpaste/`   | `rp`                       | clipboard reads for Ctrl+V (images, files, ssh) |
 
 `maya` carries its own submodule at `maya/third_party/jaal` — jaal is the
 generic Elm-architecture runtime kernel. So the dependency chain is
@@ -55,7 +54,7 @@ and not part of the sync; bump it by hand with
   include dirs, so it is still `#include <maya/widget/composer.hpp>`, never a
   path relative to here.
 - Each submodule runs its own test suite. Embedded in xibe their
-  test options (`MAYA_BUILD_TESTS`, `CLAYBIN_TESTS`, `RICHPASTE_TESTS`, ...)
+  test options (`MAYA_BUILD_TESTS`, `CLAYBIN_TESTS`, ...)
   are OFF, so a change to a submodule can be green here and red in its own
   CI. To check one properly, build it standalone from its directory, e.g.
   `cmake -B build -DMAYA_BUILD_TESTS=ON` inside `third_party/maya/` or a plain

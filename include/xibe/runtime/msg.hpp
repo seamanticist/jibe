@@ -105,28 +105,11 @@ struct ImagePathSniffed {
     std::string media_type;
     std::string body;
 };
-// Fired ~1.2s after an escape-based clipboard read (OSC 5522 / OSC 52) was
-// emitted. If no paste reply arrived by then, the reducer surfaces an
-// ACTIONABLE diagnosis (which terminal, tmux, mosh, the exact env-var fix)
-// instead of the old behaviour — the "reading clipboard…" toast silently
-// lapsing and teaching the user nothing. `seq` matches the query that armed
-// it so a stale timeout never fires after a successful paste.
-struct ClipboardQueryTimeout { std::uint64_t seq = 0; };
-// A pasted image-as-text chip stopped growing. `generation` matches
-// UI::armored_paste_gen when armed; a later piece bumps it, so only the
-// last check for the last piece counts.
-struct ArmoredPasteStall { std::uint64_t generation = 0; };
-// The worker's answer to "why did that clipboard read go unanswered".
-struct ClipboardDiagnosed { std::string message; };
-// One step of a Ctrl+V clipboard read (richpaste's route walk: the display,
-// the ssh agent, the terminal, tmux). Empty items: `miss` says why and what's
-// next; AskTerminal carries the walk, to resume if the terminal stays quiet.
+// A Ctrl+V clipboard read. Empty items: `miss` says why.
 struct ClipboardRead {
     std::vector<ClipboardItem> items;
     ClipboardMiss              miss = ClipboardMiss::None;
     std::string                error;   // why items is empty, for people
-    TerminalAsk                ask = TerminalAsk::Text;
-    ClipboardWalk              walk;
 };
 // Recall queued messages back into the composer for editing. Bound to
 // Up-arrow when the composer is empty and queued messages exist.
@@ -919,14 +902,6 @@ struct WebSearchKeysRead {
 struct WebSearchKeySaved   { std::string service; bool ok = true; };
 struct WebSearchKeyRemoved { std::string service; bool ok = true; };
 
-// ── Paste (Settings → Paste) ────────────────────────────────────────
-// How Ctrl+V reads the clipboard. One form pane over the paste.* registry
-// rows, like Web Search: a committed edit saves and reinstalls the config.
-struct OpenPasteSettings { std::string focus; };
-struct ClosePasteSettings {};
-struct PasteSettingsKey { form::keys::Action action; };
-struct PasteSettingsPaste { std::string text; };   // into a focused text row
-
 // ── Prefill (Settings -> Prefill) ────────────────────────────────────
 // What the TUI turn sends before the prompt. The token budget is measured on
 // a worker (it reads files and may connect MCP) and arrives as
@@ -1532,7 +1507,7 @@ using ComposerMsg = std::variant<
     ComposerUndo, ComposerRedo,
     ComposerHistoryPrev, ComposerHistoryNext,
     ComposerImagePasteFromClipboard,
-    ComposerPaste, ImagePathSniffed, ClipboardQueryTimeout, ArmoredPasteStall, ClipboardDiagnosed,
+    ComposerPaste, ImagePathSniffed,
     ClipboardRead,
     ComposerRecallQueued,
     ComposerQueuePeekPrev, ComposerQueuePeekNext, ComposerQueuePopLast>;
@@ -1670,10 +1645,6 @@ using WebSearchMsg = std::variant<
     OpenWebSearch, CloseWebSearch, WebSearchKey, WebSearchPaste,
     WebSearchKeysRead, WebSearchKeySaved, WebSearchKeyRemoved>;
 
-// ── Paste settings (how Ctrl+V reads the clipboard) ─────────────
-using PasteSettingsMsg = std::variant<
-    OpenPasteSettings, ClosePasteSettings, PasteSettingsKey, PasteSettingsPaste>;
-
 // ── Skills settings (the catalog cap) ───────────────────────────
 using SkillsSettingsMsg = std::variant<
     OpenSkillsSettings, CloseSkillsSettings, SkillsSettingsKey, SkillsSettingsPaste>;
@@ -1748,7 +1719,6 @@ using MsgBase = std::variant<
     msg::DiffReviewMsg,
     msg::SmartModeMsg,
     msg::WebSearchMsg,
-    msg::PasteSettingsMsg,
     msg::SkillsSettingsMsg,
     msg::PrefillMsg,
     msg::PluginEditMsg,
@@ -1805,7 +1775,6 @@ consteval int leaf_domain_count() {
          + int{in_variant_v<L, msg::DiffReviewMsg>}
          + int{in_variant_v<L, msg::SmartModeMsg>}
          + int{in_variant_v<L, msg::WebSearchMsg>}
-         + int{in_variant_v<L, msg::PasteSettingsMsg>}
          + int{in_variant_v<L, msg::SkillsSettingsMsg>}
          + int{in_variant_v<L, msg::PrefillMsg>}
          + int{in_variant_v<L, msg::PluginEditMsg>}
@@ -1876,7 +1845,7 @@ static_assert(leaf_domain_count<OpenSkillsSettings>()        == 1,
 // `std::visit(overload{...})` in update() that calls one detail::*_update per
 // domain, plus the matching XibeApp overload). Mismatch → the new domain
 // has no arm and dispatch loses it silently.
-static_assert(std::variant_size_v<MsgBase> == 28,
+static_assert(std::variant_size_v<MsgBase> == 27,
               "Msg domain count changed — update the dispatcher in "
               "src/runtime/app/update.cpp and this proof to match");
 

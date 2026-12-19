@@ -93,7 +93,6 @@ XIBE_MSG_GROUP(LoginMsg)
 XIBE_MSG_GROUP(DiffReviewMsg)
 XIBE_MSG_GROUP(SmartModeMsg)
 XIBE_MSG_GROUP(WebSearchMsg)
-XIBE_MSG_GROUP(PasteSettingsMsg)
 XIBE_MSG_GROUP(SkillsSettingsMsg)
 XIBE_MSG_GROUP(PrefillMsg)
 XIBE_MSG_GROUP(PluginEditMsg)
@@ -147,7 +146,6 @@ using Cmd = maya::Cmd<Msg,
     publish_subagent,
     publish_selection,
     publish_web_search_policy,
-    publish_paste_config,
     publish_tool_loading,
     publish_skills_cap,
     publish_questions,
