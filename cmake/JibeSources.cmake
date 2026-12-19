@@ -98,6 +98,7 @@ set(JIBE_PROVIDER_SOURCES
 # ToolDefs. The heavy mcp-cpp templates are confined to these TUs.
 set(JIBE_MCP_SOURCES
     src/foreign/sessions.cpp
+    src/tool/mcp_exec.cpp
     src/tool/mcp_tools_bridge.cpp
     src/tool/mcp_tools_backends.cpp
 )

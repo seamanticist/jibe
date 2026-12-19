@@ -21,16 +21,13 @@
 #include <maya/runtime.hpp>
 #include "jibe/util/background.hpp"   // util::WorkerGroup, run_isolated_detached
 
-#include <mcp/tools/util/utf8.hpp>
-#include "jibe/tool/util/utf8.hpp"   // progress_tail
+#include "jibe/tool/util/utf8.hpp"   // progress_tail, to_valid_utf8
 
 #include "jibe/tool/util/sandbox.hpp"
 #include "jibe/tool/util/sandbox_mudbin.hpp"
-#include "jibe/tool/host_call.hpp"   // the dispatcher's per-call data
 
 
 #include <fcntl.h>
-#include <sys/stat.h>    // FullLog: mkdir/lstat
 #include <unistd.h>
 #include <cerrno>
 #include <cstdint>
@@ -43,7 +40,6 @@ namespace jibe::tools::util {
 namespace {
 
 namespace pf = maya::platform;
-namespace mt = ::mcp::tools;
 using process_t = pf::native_process;
 using reactor_t = pf::native_reactor;
 
@@ -285,13 +281,11 @@ struct SandboxHooks {
     std::shared_ptr<FullLog> log;           // pump-only after the move
 };
 
-// A background session's complete output, for when the bounded window the
-// model polls has scrolled (process_start / shell's on_timeout="background" ask for it
-// with ExecRequest::keep_full_log). Lives in $TMPDIR/jibe-proc-<uid>/
-// (0700, owner-checked), one 0600 file per session, capped at 64 MiB with a
+// A session's complete output, beside the bounded window read() serves
+// (ExecRequest::log). The caller names the file; it is created 0600 and must
+// not exist, so nothing else's file is appended to. Capped at 64 MiB with a
 // marker. Opened by the handle BEFORE the pump starts; after that only the
-// pump appends, so there is no lock. At most 32 logs are kept, and none
-// older than a day: pruned whenever a new one opens.
+// pump appends, so there is no lock.
 class FullLog {
   public:
     static constexpr std::size_t kCap = 64u * 1024u * 1024u;
@@ -303,30 +297,9 @@ class FullLog {
         if (fd_ >= 0) ::close(fd_);
     }
 
-    void open() {
-        std::error_code ec;
-        const auto base = std::filesystem::temp_directory_path(ec);
-        if (ec || base.empty()) return;
-        const auto dir = base / ("jibe-proc-" + std::to_string(::getuid()));
-        ::mkdir(dir.c_str(), 0700);
-        struct stat st{};
-        // Refuse a directory someone else planted (or a symlink to one).
-        if (::lstat(dir.c_str(), &st) != 0 || !S_ISDIR(st.st_mode) || st.st_uid != ::getuid()) return;
-        ::chmod(dir.c_str(), 0700);
-        prune(dir);
-        // Unique without shared state: pid + this object's address + a clock
-        // tick, and O_EXCL settles any collision (try the next suffix).
-        const auto tick = static_cast<unsigned long long>(
-            std::chrono::steady_clock::now().time_since_epoch().count());
-        const auto self = reinterpret_cast<std::uintptr_t>(this);
-        for (int attempt = 0; attempt < 8 && fd_ < 0; ++attempt) {
-            char name[96];
-            std::snprintf(name, sizeof name, "%ld-%llx-%lx-%d.log", static_cast<long>(::getpid()),
-                          tick, static_cast<unsigned long>(self), attempt);
-            const auto p = dir / name;
-            fd_ = ::open(p.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600);
-            if (fd_ >= 0) path_ = p.string();
-        }
+    void open(const std::filesystem::path& p) {
+        fd_ = ::open(p.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600);
+        if (fd_ >= 0) path_ = p;
     }
 
     // Pump thread only.
@@ -342,7 +315,7 @@ class FullLog {
         }
     }
 
-    [[nodiscard]] std::string path() const { return path_; }
+    [[nodiscard]] std::filesystem::path path() const { return path_; }
 
   private:
     void write_all(std::string_view s) noexcept {
@@ -353,23 +326,8 @@ class FullLog {
             s.remove_prefix(static_cast<std::size_t>(w));
         }
     }
-    static void prune(const std::filesystem::path& dir) {
-        std::error_code ec;
-        std::vector<std::pair<std::filesystem::file_time_type, std::filesystem::path>> logs;
-        const auto now = std::filesystem::file_time_type::clock::now();
-        for (auto it = std::filesystem::directory_iterator(dir, ec);
-             !ec && it != std::filesystem::directory_iterator(); it.increment(ec)) {
-            if (it->path().extension() != ".log") continue;
-            const auto t = std::filesystem::last_write_time(it->path(), ec);
-            if (ec) { ec.clear(); continue; }
-            if (now - t > std::chrono::hours{24}) std::filesystem::remove(it->path(), ec);
-            else logs.emplace_back(t, it->path());
-        }
-        std::sort(logs.begin(), logs.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
-        for (std::size_t i = 31; i < logs.size(); ++i) std::filesystem::remove(logs[i].second, ec);
-    }
     int         fd_ = -1;
-    std::string path_;
+    std::filesystem::path path_;
     std::size_t written_ = 0;
     bool        capped_ = false;
 };
@@ -438,22 +396,21 @@ namespace {
 ///     teardown bounds it at exit.
 ///
 /// Lock order: the Stream is a LEAF whose bodies only move bytes and flags.
-/// read() is an mcp-cpp virtual whose signature the library fixes, so it
-/// re-states `unlocked` with thread_root at that one entry (listed in
-/// tests/lint/allowlist.txt); sound because mcp-cpp calls it only from a
-/// tool body, outside every jibe lock. stop() takes no capability at all:
+/// read() is a virtual called from tool bodies, so it re-states `unlocked`
+/// with thread_root at that one entry (listed in tests/lint/allowlist.txt);
+/// sound because a tool body runs outside every jibe lock. stop() takes no capability at all:
 /// a leaf lock is the only thing it touches.
-class JaalSession final : public mt::Session {
+class JaalSession final : public Session {
   public:
     JaalSession(process_t p, std::size_t window, session_detail::SandboxHooks hooks = {},
-                bool keep_full_log = false) {
+                const std::filesystem::path& log = {}) {
         // The log is opened here, before the pump exists, and moved into it
         // with the hooks: from then on only the pump writes the file.
-        if (keep_full_log) {
+        if (!log.empty()) {
             hooks.log = std::make_shared<session_detail::FullLog>();
-            hooks.log->open();
+            hooks.log->open(log);
             maya::thread_root([&](const maya::unlocked& c) {
-                core_->s.with(c, [](Stream& s, std::string lp) { s.log_path = std::move(lp); },
+                core_->s.with(c, [](Stream& s, std::filesystem::path lp) { s.log_path = std::move(lp); },
                               hooks.log->path());
             });
         }
@@ -466,10 +423,10 @@ class JaalSession final : public mt::Session {
             // No reactor: nothing can watch the child. Kill it and report
             // the end straight away, so a caller isn't left polling forever.
             (void)p.stop(pf::stop_mode::forceful, pf::stop_scope::tree);
-            mt::ExecOutcome oc = mt::StartFailed{"no reactor"};
-            if (auto st = p.reap()) oc = mt::Signalled{st->code};
+            ExecOutcome oc = NotStarted{"no reactor"};
+            if (auto st = p.reap()) oc = Signalled{st->code};
             maya::thread_root([&](const maya::unlocked& c) {
-                core_->s.with(c, [](Stream& s, mt::ExecOutcome o) {
+                core_->s.with(c, [](Stream& s, ExecOutcome o) {
                     s.end(std::move(o));
                     s.eof = true;
                 }, std::move(oc));
@@ -516,7 +473,7 @@ class JaalSession final : public mt::Session {
         core_->reactor.wake();
     }
 
-    [[nodiscard]] std::string log_path() const override {
+    [[nodiscard]] std::filesystem::path log() const override {
         return maya::thread_root([&](const maya::unlocked& c) {
             return core_->s.with(c, [](const Stream& s) { return s.log_path; });
         });
@@ -537,9 +494,9 @@ class JaalSession final : public mt::Session {
         std::size_t  cap  = 128 * 1024;
         bool         eof   = false;     // pipe closed: no more output
         bool         ended = false;     // child reaped
-        mt::ExecOutcome outcome = mt::Exited{0};
+        ExecOutcome outcome = Exited{0};
         clock_t_::time_point ended_at{};
-        std::string  log_path;          // full-output log; set once at construction
+        std::filesystem::path log_path; // full-output log; set once at construction
 
         [[nodiscard]] bool fresh() const noexcept { return base + window.size() > seen; }
 
@@ -551,7 +508,7 @@ class JaalSession final : public mt::Session {
                 base += cut;
             }
         }
-        void end(mt::ExecOutcome o) {
+        void end(ExecOutcome o) {
             ended    = true;
             outcome  = std::move(o);
             ended_at = clock_t_::now();
@@ -563,7 +520,7 @@ class JaalSession final : public mt::Session {
             std::size_t  dropped = 0;
             bool         running = true;
             bool         eof = false;
-            std::optional<mt::ExecOutcome> outcome;
+            std::optional<ExecOutcome> outcome;
             clock_t_::time_point ended_at{};
         };
 
@@ -705,124 +662,101 @@ class JaalSession final : public mt::Session {
             s.eof = true;
             // Still not reapable after 2 s of SIGKILL: report it ended
             // anyway, so no caller waits on it forever.
-            if (!s.ended) s.end(mt::ExecOutcome{mt::Signalled{9}});
+            if (!s.ended) s.end(ExecOutcome{Signalled{9}});
         });
     }
 
     // Reap once and publish the outcome. Idempotent.
     static void publish_exit(const maya::unlocked& cap, process_t& proc, const core_t& core) {
         if (core->s.read(cap, [](const Stream& s) { return s.ended; })) return;
-        mt::ExecOutcome oc = mt::Signalled{0};
+        ExecOutcome oc = Signalled{0};
         if (auto s = proc.reap())
             oc = (s->how == pf::exit_status::kind::exited)
-                     ? mt::ExecOutcome{mt::Exited{s->code}}
-                     : mt::ExecOutcome{mt::Signalled{s->code}};
+                     ? ExecOutcome{Exited{s->code}}
+                     : ExecOutcome{Signalled{s->code}};
         else
             return;   // not reapable yet
-        core->s.with(cap, [](Stream& s, mt::ExecOutcome o) { s.end(std::move(o)); },
+        core->s.with(cap, [](Stream& s, ExecOutcome o) { s.end(std::move(o)); },
                      std::move(oc));
     }
 
     core_t core_ = core_t::make();
 };
 
-class JaalExec final : public mt::Exec {
+class JaalExec final : public Exec {
   public:
     explicit JaalExec(ExecDefaults d) : d_(d) {}
 
     // Put the sandbox on a child about to start, the same way for run and
-    // start. The call's extra roots (an editor session's folders) are
-    // writable inside the sandbox too. On darwin jaal can't adopt a foreign
-    // child (no pidfd), so the sandbox goes into the argv instead
-    // (sandbox-exec, same posture). Returns why it couldn't: fail closed, a
-    // profile we can't build must not become an unconfined run.
-    [[nodiscard]] static std::optional<std::string> confine(const mt::Call& call, ChildRun& run) {
-        std::vector<std::string> roots;
-        for (const auto& r : call.scope_extra_roots) roots.push_back(r.string());
-        run.spawn_adopted = sandbox_spawner(run.argv, run.cwd, roots,
-                                            ::jibe::tools::host_call(call.host).trusted,
+    // start. The call's extra roots are writable inside the sandbox too.
+    static void confine(const CallScope& scope, ChildRun& run) {
+        run.spawn_adopted = sandbox_spawner(run.argv, run.cwd, scope.extra_roots, scope.trusted,
                                             run.env);
-        return std::nullopt;
     }
 
-    [[nodiscard]] mt::ExecResult run(const mt::Call& call, const mt::ExecRequest& req) override {
+    [[nodiscard]] static ChildRun child_of(const ExecRequest& req) {
         ChildRun run;
-        run.argv.reserve(req.program.args.size() + 1);
-        run.argv.push_back(req.program.exe);
-        for (const auto& a : req.program.args) run.argv.push_back(a);
-        run.cwd = req.cwd.value_or(std::string{});
+        run.argv.reserve(req.args.size() + 1);
+        run.argv.push_back(req.program);
+        for (const auto& a : req.args) run.argv.push_back(a);
+        run.cwd = req.cwd;
         run.env = req.env;
+        return run;
+    }
 
-        const std::chrono::seconds idle = req.budgets.idle.value_or(d_.idle);
+    [[nodiscard]] RunResult run(const CallScope& scope, const ExecRequest& req) override {
+        ChildRun run = child_of(req);
+        const std::chrono::seconds idle = req.idle.value_or(d_.idle);
         run.idle = idle;
         run.wall = [&]() -> std::chrono::seconds {
             if (const auto o = env_wall_override()) return *o;
-            if (req.budgets.wall) return *req.budgets.wall;
+            if (req.wall) return *req.wall;
             return std::max(idle * d_.wall_multiple, d_.wall_floor);
         }();
         run.kill_grace       = d_.kill_grace;
         run.max_output_bytes = req.max_output_bytes.value_or(d_.max_output_bytes);
         if (req.stop_when)
             run.stop_when = [&req](std::string_view so_far) { return req.stop_when(so_far); };
-        if (auto bad = confine(call, run)) {
-            mt::ExecResult er;
-            er.outcome = mt::StartFailed{std::move(*bad)};
-            return er;
-        }
-        // The tool call's live output and cancel: where its output goes and
-        // whether its user hit Esc. Only the tail a card shows is copied and
-        // checked, so a long command doesn't re-scan megabytes every tick.
-        if (call.progress)
-            run.on_progress = [&call](std::string_view raw) {
-                call.progress(::mcp::tools::util::to_valid_utf8(
-                    std::string{progress_tail(raw)}));
+        confine(scope, run);
+        // The tool call's live output and cancel. Only the tail a card shows
+        // is copied and checked, so a long command doesn't re-scan megabytes
+        // every tick.
+        if (scope.progress)
+            run.on_progress = [&scope](std::string_view raw) {
+                scope.progress(to_valid_utf8(std::string{progress_tail(raw)}));
             };
-        if (call.stop.stop_possible())
-            run.stop_requested = [st = call.stop] { return st.stop_requested(); };
+        if (scope.stop.stop_possible())
+            run.stop_requested = [st = scope.stop] { return st.stop_requested(); };
 
         auto r = run_child(run);
 
-        mt::ExecResult out;
-        out.output    = ::mcp::tools::util::to_valid_utf8(std::move(r.output));
+        RunResult out;
+        out.output    = to_valid_utf8(std::move(r.output));
         out.truncated = r.truncated;
         out.elapsed   = r.elapsed;
-        if (!r.started)            out.outcome = mt::StartFailed{r.start_error};
-        else if (r.timed_out_idle) out.outcome = mt::TimedOut{mt::TimedOut::budget::idle};
-        else if (r.timed_out_wall) out.outcome = mt::TimedOut{mt::TimedOut::budget::wall};
-        else if (r.stopped_early)  out.outcome = mt::StoppedEarly{};
-        else if (r.cancelled)      out.outcome = mt::Cancelled{};
-        else if (r.exited)         out.outcome = mt::Exited{r.exit_code};
-        else                       out.outcome = mt::Signalled{r.signal};
+        if (!r.started)            out.outcome = NotStarted{r.start_error};
+        else if (r.timed_out_idle) out.outcome = TimedOut{TimedOut::Clock::idle};
+        else if (r.timed_out_wall) out.outcome = TimedOut{TimedOut::Clock::wall};
+        else if (r.stopped_early)  out.outcome = StoppedEarly{};
+        else if (r.cancelled)      out.outcome = Cancelled{};
+        else if (r.exited)         out.outcome = Exited{r.exit_code};
+        else                       out.outcome = Signalled{r.signal};
         return out;
     }
 
-    [[nodiscard]] std::expected<std::shared_ptr<mt::Session>, std::string>
-    start(const mt::Call& call, const mt::ExecRequest& req) override {
-        ChildRun run;
-        run.argv.reserve(req.program.args.size() + 1);
-        run.argv.push_back(req.program.exe);
-        for (const auto& a : req.program.args) run.argv.push_back(a);
-        run.cwd = req.cwd.value_or(std::string{});
-        run.env = req.env;
-        if (auto bad = confine(call, run)) return std::unexpected(std::move(*bad));
-
+    [[nodiscard]] std::expected<std::shared_ptr<Session>, std::string>
+    start(const CallScope& scope, const ExecRequest& req) override {
+        ChildRun run = child_of(req);
+        confine(scope, run);
         auto st = start_child(run);
         if (!st) return std::unexpected(st.error());
         // The pump answers the broker and owns cgroup.kill, as run_child does.
         session_detail::SandboxHooks hooks{st->supervisor_fd, std::move(st->service_broker),
                                            std::move(st->kill_tree),
                                            std::move(st->keepalive)};
-        return std::static_pointer_cast<mt::Session>(
-            std::make_shared<JaalSession>(std::move(st->proc),
-                                          req.max_output_bytes.value_or(
-                                              d_.max_output_bytes),
-                                          std::move(hooks), req.keep_full_log));
-    }
-
-    [[nodiscard]] bool stops_whole_tree() const noexcept override {
-        // Windows: a job object holds the tree. POSIX: a process group is not
-        // a tree, since a descendant that calls setsid() leaves it.
-        return false;
+        return std::static_pointer_cast<Session>(std::make_shared<JaalSession>(
+            std::move(st->proc), req.max_output_bytes.value_or(d_.max_output_bytes),
+            std::move(hooks), req.log));
     }
 
   private:
@@ -831,7 +765,7 @@ class JaalExec final : public mt::Exec {
 
 }  // namespace
 
-std::shared_ptr<mt::Exec> make_exec(ExecDefaults defaults) {
+std::shared_ptr<Exec> make_exec(ExecDefaults defaults) {
     return std::make_shared<JaalExec>(defaults);
 }
 
@@ -1042,16 +976,14 @@ ChildResult run_child(const ChildRun& run) {
     return r;
 }
 
-// The scan fan-out mcp-cpp's and rag-cpp's search tools call through their
-// Splitter (a std::function whose signature those libraries fix). Joining
+// The scan fan-out mcp-cpp's search tools call through their Splitter (a
+// std::function whose signature the library fixes). Joining
 // helpers needs `unlocked`; it is re-stated here, the one reviewed root for
 // the splitter (tests/lint/allowlist.txt). Sound: the libraries call it from
 // a tool body, never from inside an jibe lock body, and `fn` (their
 // per-share scan) takes no jibe lock.
 //
-// Never hand this splitter to an object that runs inside a lock body: the
-// RAG index builds and searches holding rag_index, so its engines get an
-// inline Splitter{} (rag/adapter.cpp make_engine_config, #112).
+// Never hand this splitter to an object that runs inside a lock body.
 void scope_fan_out(std::size_t n, const std::function<void(std::size_t)>& fn) {
     if (n <= 1) { if (n) fn(0); return; }
     maya::thread_root([&](const maya::unlocked& cap) {
@@ -1062,10 +994,6 @@ void scope_fan_out(std::size_t n, const std::function<void(std::size_t)>& fn) {
 std::size_t fan_out_width() noexcept {
     const unsigned hc = std::thread::hardware_concurrency();
     return hc == 0 ? 4 : hc;
-}
-
-mt::Splitter make_splitter() {
-    return mt::Splitter{scope_fan_out, fan_out_width()};
 }
 
 }  // namespace jibe::tools::util

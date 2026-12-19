@@ -16,9 +16,6 @@
 #include "jibe/tool/util/exec.hpp"
 #include "jibe/tool/util/sandbox.hpp"
 
-#include <mcp/tools/host.hpp>
-#include <mcp/tools/state.hpp>
-
 #include <atomic>
 #include <barrier>
 #include <chrono>
@@ -44,7 +41,7 @@ mudbin_backend::SpawnResult spawn_in_sandbox(const std::vector<std::string>&, st
 #endif  // !EXEC_RACE_REAL_SANDBOX
 
 namespace {
-namespace mt = ::mcp::tools;
+namespace mt = ::jibe::tools::util;
 std::atomic<int> failures{0};
 void check(bool ok, const char* what) {
     if (!ok) { std::fprintf(stderr, "FAIL: %s\n", what); failures.fetch_add(1); }
@@ -77,7 +74,8 @@ constexpr Scripts kS{
 
 mt::ExecRequest sh(const std::string& script) {
     mt::ExecRequest r;
-    r.program = {"/bin/sh", {"-c", script}};
+    r.program = "/bin/sh";
+    r.args = {"-c", script};
     r.max_output_bytes = 64 * 1024;
     return r;
 }
@@ -85,7 +83,7 @@ mt::ExecRequest sh(const std::string& script) {
 // Start, read until it ends (or give up), stop, drop. The session's last
 // reference dies on whichever thread happens to hold it.
 void session_round(mt::Exec& exec, int i) {
-    auto s = exec.start(mt::Call{}, sh(i % 3 == 0 ? kS.quick : i % 3 == 1 ? kS.short_then_fail
+    auto s = exec.start(mt::CallScope{}, sh(i % 3 == 0 ? kS.quick : i % 3 == 1 ? kS.short_then_fail
                                                               : kS.burst));
     check(s.has_value(), "session starts");
     if (!s) { std::fprintf(stderr, "  start error: %s\n", s.error().c_str()); return; }
@@ -99,7 +97,7 @@ void session_round(mt::Exec& exec, int i) {
 
 // Stop while it is still running, from another thread than the reader.
 void stop_while_polled(mt::Exec& exec) {
-    auto s = exec.start(mt::Call{}, sh(kS.long_sleep));
+    auto s = exec.start(mt::CallScope{}, sh(kS.long_sleep));
     check(s.has_value(), "long session starts");
     if (!s) { std::fprintf(stderr, "  start error: %s\n", s.error().c_str()); return; }
     std::shared_ptr<mt::Session> sess = *s;
@@ -114,10 +112,10 @@ void stop_while_polled(mt::Exec& exec) {
     poller.join();
 }
 
-void foreground(mt::Exec& exec, const mt::Call& call, int i) {
+void foreground(mt::Exec& exec, const mt::CallScope& call, int i) {
     auto r = exec.run(call, sh(i % 2 ? kS.print_ok : kS.print_fail));
-    check(!std::holds_alternative<mt::StartFailed>(r.outcome), "foreground run starts");
-    if (auto* f = std::get_if<mt::StartFailed>(&r.outcome))
+    check(!std::holds_alternative<mt::NotStarted>(r.outcome), "foreground run starts");
+    if (auto* f = std::get_if<mt::NotStarted>(&r.outcome))
         std::fprintf(stderr, "  start error: %s\n", f->reason.c_str());
 }
 
@@ -137,7 +135,7 @@ int main() {
     }
 #endif
     auto exec = jibe::tools::util::make_exec({});
-    mt::Call call{};
+    mt::CallScope call{};
 
     constexpr int kThreads = 8;
     constexpr int kRounds  = 25;
@@ -160,7 +158,7 @@ int main() {
     // not the thread that started them.
     std::vector<std::shared_ptr<mt::Session>> pile;
     for (int i = 0; i < 16; ++i)
-        if (auto s = exec->start(mt::Call{}, sh(kS.short_then_print))) pile.push_back(*s);
+        if (auto s = exec->start(mt::CallScope{}, sh(kS.short_then_print))) pile.push_back(*s);
     std::thread dropper([p = std::move(pile)]() mutable { p.clear(); });
     dropper.join();
 
@@ -173,7 +171,7 @@ int main() {
     // whole stream: the cursor moves inside the same lock that hands out
     // the bytes.
     {
-        auto s = exec->start(mt::Call{}, sh("i=0; while [ $i -lt 2000 ]; do echo $i; i=$((i+1)); done"));
+        auto s = exec->start(mt::CallScope{}, sh("i=0; while [ $i -lt 2000 ]; do echo $i; i=$((i+1)); done"));
         check(s.has_value(), "counting session starts");
         if (s) {
             auto sess = *s;
@@ -196,7 +194,7 @@ int main() {
     // stop() and dropping the last handle never block, even when the child
     // ignores SIGTERM and so takes the full grace to die.
     {
-        auto s = exec->start(mt::Call{}, sh("trap '' TERM; while :; do sleep 0.05; done"));
+        auto s = exec->start(mt::CallScope{}, sh("trap '' TERM; while :; do sleep 0.05; done"));
         check(s.has_value(), "stubborn session starts");
         if (s) {
             auto sess = *s;
@@ -213,7 +211,7 @@ int main() {
     // stop() wakes the pump: the child gets SIGTERM promptly, not on the next
     // poll tick.
     {
-        auto s = exec->start(mt::Call{}, sh(kS.long_sleep));
+        auto s = exec->start(mt::CallScope{}, sh(kS.long_sleep));
         check(s.has_value(), "sleeper starts");
         if (s) {
             auto sess = *s;

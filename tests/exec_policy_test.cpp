@@ -46,26 +46,31 @@
 #include <variant>
 
 using namespace std::chrono_literals;
-namespace mt = mcp::tools;
+namespace mt = ::jibe::tools::util;
 using json = nlohmann::json;
 
 namespace {
 
-// Note what this does NOT need: no jaal headers. The capability is stated
-// in mcp-cpp's vocabulary and implemented over jaal behind the seam, so a
-// caller -- including this test -- never sees the platform layer.
+// Note what this does NOT need: no jaal headers. The capability is
+// implemented over jaal behind the seam, so a caller -- including this test
+// -- never sees the platform layer.
 std::shared_ptr<mt::Exec> exec() {
     static auto e = jibe::tools::util::make_exec();
     return e;
 }
 
-mt::ExecResult sh(std::string script, mt::Budgets b) {
-    return exec()->run(mt::Call{}, {.program = {"/bin/sh", {"-c", std::move(script)}},
-                        .budgets = b,
-                        .max_output_bytes = 64u * 1024u});
+struct Budgets {
+    std::chrono::seconds idle;
+    std::chrono::seconds wall;
+};
+
+mt::RunResult sh(std::string script, Budgets b) {
+    return exec()->run(mt::CallScope{}, {.program = "/bin/sh", .args = {"-c", std::move(script)},
+                                         .idle = b.idle, .wall = b.wall,
+                                         .max_output_bytes = 64u * 1024u});
 }
 
-bool timed_out_on(const mt::ExecResult& r, mt::TimedOut::budget which) {
+bool timed_out_on(const mt::RunResult& r, mt::TimedOut::Clock which) {
     const auto* t = std::get_if<mt::TimedOut>(&r.outcome);
     return t && t->which == which;
 }
@@ -79,7 +84,7 @@ TEST_CASE("exec: a chatty runaway is reaped by the wall clock") {
     auto r = sh("while :; do echo spin; done", {.idle = 30s, .wall = 2s});
     const auto elapsed = std::chrono::steady_clock::now() - t0;
 
-    CHECK_MESSAGE(timed_out_on(r, mt::TimedOut::budget::wall),
+    CHECK_MESSAGE(timed_out_on(r, mt::TimedOut::Clock::wall),
                   "a runaway that never goes quiet can only be caught by the "
                   "clock that output does not reset");
     CHECK_MESSAGE(elapsed < 15s, "reaped at its own ceiling, not the idle one");
@@ -103,8 +108,8 @@ TEST_CASE("exec: a long chatty job is NOT cut off") {
 
 TEST_CASE("exec: a silent hang is caught by the idle clock") {
     auto r = sh("sleep 30", {.idle = 1s, .wall = 60s});
-    CHECK(timed_out_on(r, mt::TimedOut::budget::idle));
-    CHECK_FALSE(timed_out_on(r, mt::TimedOut::budget::wall));
+    CHECK(timed_out_on(r, mt::TimedOut::Clock::idle));
+    CHECK_FALSE(timed_out_on(r, mt::TimedOut::Clock::wall));
 }
 
 TEST_CASE("exec: which budget fired is part of the answer") {
@@ -140,11 +145,11 @@ TEST_CASE("exec: a program that never ran is not a program that failed") {
     // The distinction a bare exit code cannot express, and the reason the
     // outcome is a sum. "127" could be the shell's not-found or the
     // program's own choice; StartFailed cannot be either.
-    auto r = exec()->run(mt::Call{}, {.program = {"/definitely/not/a/program", {}}});
+    auto r = exec()->run(mt::CallScope{}, {.program = "/definitely/not/a/program", .args = {}});
 
-    CHECK(std::holds_alternative<mt::StartFailed>(r.outcome));
+    CHECK(std::holds_alternative<mt::NotStarted>(r.outcome));
     CHECK_FALSE(r.ok());
-    const auto* f = std::get_if<mt::StartFailed>(&r.outcome);
+    const auto* f = std::get_if<mt::NotStarted>(&r.outcome);
     REQUIRE(f);
     CHECK_MESSAGE(!f->reason.empty(), "and it says why");
 }
@@ -183,8 +188,8 @@ TEST_CASE("exec: the sandboxed path spawns, is watched, and still obeys the cloc
     auto e = jibe::tools::util::make_exec();
 
     // 1. it runs at all -- the adopt() hand-off works.
-    auto ran = e->run(mt::Call{}, {.program = {echo_cmd[0], {echo_cmd.begin() + 1, echo_cmd.end()}},
-                       .budgets = {.idle = 10s, .wall = 30s}});
+    auto ran = e->run(mt::CallScope{}, {.program = echo_cmd[0], .args = {echo_cmd.begin() + 1, echo_cmd.end()},
+                       .idle = 10s, .wall = 30s});
     CHECK_MESSAGE(ran.ok(), "a sandboxed command still runs and is reaped");
     CHECK(ran.output.find("inside") != std::string::npos);
 
@@ -198,12 +203,12 @@ TEST_CASE("exec: the sandboxed path spawns, is watched, and still obeys the cloc
     //    clock cannot (output keeps resetting it), and a sandboxed child is
     //    exactly where an unreaped runaway would be hardest to notice.
     const auto t0 = std::chrono::steady_clock::now();
-    auto runaway = e->run(mt::Call{}, {.program = {spin_cmd[0], {spin_cmd.begin() + 1, spin_cmd.end()}},
-                           .budgets = {.idle = 30s, .wall = 2s},
+    auto runaway = e->run(mt::CallScope{}, {.program = spin_cmd[0], .args = {spin_cmd.begin() + 1, spin_cmd.end()},
+                           .idle = 30s, .wall = 2s,
                            .max_output_bytes = 32u * 1024u});
     const auto elapsed = std::chrono::steady_clock::now() - t0;
 
-    CHECK(timed_out_on(runaway, mt::TimedOut::budget::wall));
+    CHECK(timed_out_on(runaway, mt::TimedOut::Clock::wall));
     CHECK_MESSAGE(elapsed < 15s, "reaped at its ceiling, not left spinning");
 }
 
@@ -213,13 +218,13 @@ TEST_CASE("exec: node runs sandboxed under the default policy") {
     if (::access("/usr/bin/node", X_OK) != 0) return;
     if (!sb::init(sb::Mode::On) || !sb::is_active()) return;
     auto e = jibe::tools::util::make_exec();
-    auto r = e->run(mt::Call{}, {.program = {"/bin/sh", {"-c", "node -e 'console.log(6*7)'"}},
-                                 .budgets = {.idle = 20s, .wall = 30s}});
+    auto r = e->run(mt::CallScope{}, {.program = "/bin/sh", .args = {"-c", "node -e 'console.log(6*7)'"},
+                                 .idle = 20s, .wall = 30s});
     CHECK_MESSAGE(r.output.find("42") != std::string::npos, "node said: " << r.output);
     // and a non-JIT command still gets the RWX wall.
-    auto w = e->run(mt::Call{}, {.program = {"/bin/sh", {"-c",
-                     "python3 -c 'import mmap; mmap.mmap(-1,4096,prot=7); print(\"MAPPED\")' 2>&1"}},
-                                 .budgets = {.idle = 20s, .wall = 30s}});
+    auto w = e->run(mt::CallScope{}, {.program = "/bin/sh", .args = {"-c",
+                     "python3 -c 'import mmap; mmap.mmap(-1,4096,prot=7); print(\"MAPPED\")' 2>&1"},
+                                 .idle = 20s, .wall = 30s});
     CHECK_MESSAGE(w.output.find("PermissionError") != std::string::npos, "python got RWX: " << w.output);
 }
 
@@ -238,14 +243,14 @@ TEST_CASE("exec: the request's env reaches a sandboxed child") {
     // at the harness's own scratch dir, which the sandbox doesn't bind --
     // its /tmp is a fresh tmpfs -- so chdir failed and the child never ran
     // ("mudbin: spawn failed: chdir (errno 2)"). /tmp exists inside it.
-    auto r = e->run(mt::Call{}, {.program = {"/bin/sh", {"-c", "printf '%s|%s' \"$AGT_PROBE\" \"${PATH:+path}\""}},
+    auto r = e->run(mt::CallScope{}, {.program = "/bin/sh", .args = {"-c", "printf '%s|%s' \"$AGT_PROBE\" \"${PATH:+path}\""},
                                  .cwd = "/tmp",
                                  .env = {{"AGT_PROBE", "from-request"}},
-                                 .budgets = {.idle = 10s, .wall = 20s}});
+                                 .idle = 10s, .wall = 20s});
     // Name the outcome on failure: a bare `r.ok()` false said nothing when
     // this broke (empty output, no reason).
     std::string why;
-    if (const auto* sf = std::get_if<mt::StartFailed>(&r.outcome)) why = "start failed: " + sf->reason;
+    if (const auto* sf = std::get_if<mt::NotStarted>(&r.outcome)) why = "start failed: " + sf->reason;
     else if (const auto* ex = std::get_if<mt::Exited>(&r.outcome)) why = "exit " + std::to_string(ex->code);
     else if (const auto* sg = std::get_if<mt::Signalled>(&r.outcome)) why = "signal " + std::to_string(sg->signal);
     else why = "timed out / cancelled";
@@ -272,11 +277,11 @@ TEST_CASE("exec: a sandboxed background session gets its brokered syscalls answe
         "c = subprocess.Popen([\"sleep\", \"5\"]); os.kill(c.pid, 15); c.wait()' "
         " && echo after-kill";
     // Foreground first: the run loop services the broker.
-    auto fg = e->run(mt::Call{}, {.program = {"/bin/sh", {"-c", cmd}},
-                                  .budgets = {.idle = 10s, .wall = 20s}});
+    auto fg = e->run(mt::CallScope{}, {.program = "/bin/sh", .args = {"-c", cmd},
+                                  .idle = 10s, .wall = 20s});
     CHECK_MESSAGE(fg.output.find("after-kill") != std::string::npos, "foreground: " << fg.output);
 
-    auto s = e->start(mt::Call{}, {.program = {"/bin/sh", {"-c", cmd}}});
+    auto s = e->start(mt::CallScope{}, {.program = "/bin/sh", .args = {"-c", cmd}});
     REQUIRE(s.has_value());
 
     std::string out;
@@ -368,20 +373,20 @@ TEST_CASE("exec: a child cannot read the host's open descriptors") {
     REQUIRE(fd >= 0);
     const std::string peek = "cat /proc/self/fd/" + std::to_string(fd) + " 2>/dev/null; true";
 
-    auto r = sh(peek, mt::Budgets{10s, 10s});
+    auto r = sh(peek, Budgets{10s, 10s});
     CHECK_MESSAGE(r.output.find("FLAG{fd-inherited}") == std::string::npos,
                   "child read an inherited fd");
 
     // The sharp case: unlinked, so no path rule can name it.
     fs::remove(secret);
-    auto r2 = sh(peek, mt::Budgets{10s, 10s});
+    auto r2 = sh(peek, Budgets{10s, 10s});
     CHECK_MESSAGE(r2.output.find("FLAG{fd-inherited}") == std::string::npos,
                   "child read an UNLINKED file through an inherited fd");
 
     // The child's own descriptors still work: stdout reaches us and stdin
     // is at EOF rather than hanging (a sweep that closed 0/1/2 would pass
     // the checks above by breaking every tool).
-    auto r3 = sh("echo alive; cat; echo done", mt::Budgets{10s, 10s});
+    auto r3 = sh("echo alive; cat; echo done", Budgets{10s, 10s});
     CHECK(r3.output.find("alive") != std::string::npos);
     CHECK(r3.output.find("done")  != std::string::npos);
 

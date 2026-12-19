@@ -24,8 +24,8 @@
 runtime/main.cpp: cap_mint
 # mcp-cpp's MemoryStore interface (no Call is passed to it).
 # mcp-cpp's StateAccess::with (the tool state gate) -- a library virtual.
-# exec.cpp: mcp-cpp's Session read virtual, run_child's feeder join,
-# and the scan Splitter mcp-cpp calls.
+# exec.cpp: the Session read virtual tool bodies call, run_child's feeder
+# join, and the scan fan-out behind mcp-cpp's Splitter.
 tool/util/exec.cpp: cap_mint atomic
 tool/mcp_tools_bridge.cpp: cap_mint
 # sandbox_netproxy.cpp's atomics: ProxyState, shared by the proxy's ONE poll

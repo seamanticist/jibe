@@ -236,9 +236,6 @@ target_include_directories(sandbox_live_check PRIVATE
     ${CMAKE_SOURCE_DIR}/include)
 target_link_libraries(sandbox_live_check PRIVATE
     mudbin nlohmann_json::nlohmann_json Threads::Threads maya::app)
-if(TARGET mcp::tools)
-    target_link_libraries(sandbox_live_check PRIVATE mcp::tools)   # exec.cpp implements mcp-cpp's Exec
-endif()
 if(TARGET maya::app)
     target_include_directories(sandbox_live_check SYSTEM PRIVATE
         $<TARGET_PROPERTY:maya::app,INTERFACE_INCLUDE_DIRECTORIES>)
@@ -314,9 +311,6 @@ add_executable(ws_bind_probe EXCLUDE_FROM_ALL
 target_include_directories(ws_bind_probe PRIVATE ${CMAKE_SOURCE_DIR}/include)
 target_link_libraries(ws_bind_probe PRIVATE
     mudbin nlohmann_json::nlohmann_json Threads::Threads maya::app)
-if(TARGET mcp::tools)
-    target_link_libraries(ws_bind_probe PRIVATE mcp::tools)   # exec.cpp implements mcp-cpp's Exec
-endif()
 if(TARGET maya::app)
     target_include_directories(ws_bind_probe SYSTEM PRIVATE
         $<TARGET_PROPERTY:maya::app,INTERFACE_INCLUDE_DIRECTORIES>)
@@ -350,9 +344,6 @@ add_executable(exec_exit_probe EXCLUDE_FROM_ALL
 target_include_directories(exec_exit_probe PRIVATE ${CMAKE_SOURCE_DIR}/include)
 target_link_libraries(exec_exit_probe PRIVATE
     mudbin nlohmann_json::nlohmann_json Threads::Threads maya::app)
-if(TARGET mcp::tools)
-    target_link_libraries(exec_exit_probe PRIVATE mcp::tools)
-endif()
 if(TARGET maya::app)
     target_include_directories(exec_exit_probe SYSTEM PRIVATE
         $<TARGET_PROPERTY:maya::app,INTERFACE_INCLUDE_DIRECTORIES>)
@@ -375,9 +366,6 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64)$"
     target_include_directories(sandbox_multilib_check PRIVATE ${CMAKE_SOURCE_DIR}/include)
     target_link_libraries(sandbox_multilib_check PRIVATE
         mudbin nlohmann_json::nlohmann_json Threads::Threads maya::app)
-    if(TARGET mcp::tools)
-        target_link_libraries(sandbox_multilib_check PRIVATE mcp::tools)
-    endif()
     target_compile_definitions(sandbox_multilib_check PRIVATE JIBE_MCP=0)
 endif()
 
@@ -421,9 +409,6 @@ add_executable(sandbox_audit EXCLUDE_FROM_ALL
 target_include_directories(sandbox_audit PRIVATE ${CMAKE_SOURCE_DIR}/include)
 target_link_libraries(sandbox_audit PRIVATE mudbin nlohmann_json::nlohmann_json
     Threads::Threads maya::app)
-if(TARGET mcp::tools)
-    target_link_libraries(sandbox_audit PRIVATE mcp::tools)   # exec.cpp implements mcp-cpp's Exec
-endif()
 if(TARGET maya::app)
     target_include_directories(sandbox_audit SYSTEM PRIVATE
         $<TARGET_PROPERTY:maya::app,INTERFACE_INCLUDE_DIRECTORIES>)
@@ -766,9 +751,6 @@ add_executable(sandbox_config_race_test EXCLUDE_FROM_ALL
 target_include_directories(sandbox_config_race_test PRIVATE include)
 target_link_libraries(sandbox_config_race_test PRIVATE
     doctest::doctest nlohmann_json::nlohmann_json Threads::Threads mudbin maya::app)
-if(TARGET mcp::tools)
-    target_link_libraries(sandbox_config_race_test PRIVATE mcp::tools)   # exec.cpp
-endif()
 # maya headers only (sandbox.cpp's transitive includes reach scroll_state /
 # anim_clock); no maya linking, so the TSan build stays small.
 if(TARGET maya::app)
@@ -785,44 +767,42 @@ set_tests_properties(sandbox_config_race_test PROPERTIES TIMEOUT 120 LABELS "rac
 # on other threads, beside foreground runs. Both lock_order_error crashes of
 # 2026-10 lived on this path. Small on purpose (exec.cpp + logging), so the
 # TSan lane can afford it; the sandbox is stubbed off in the test.
-if(TARGET mcp::tools)
-    jibe_test(exec_session_race_test MODE raw LABELS race)
-    add_executable(exec_session_race_test EXCLUDE_FROM_ALL
-        tests/exec_session_race_test.cpp src/tool/util/exec.cpp
-        src/util/teardown.cpp src/util/dbglog.cpp src/util/logx.cpp)
-    target_include_directories(exec_session_race_test PRIVATE include)
-    # sandbox.hpp names mudbin types, so its headers are needed even though
-    # this build stubs the sandbox out and links none of mudbin's code.
-    target_include_directories(exec_session_race_test PRIVATE
-        $<TARGET_PROPERTY:mudbin,INTERFACE_INCLUDE_DIRECTORIES>)
-    target_link_libraries(exec_session_race_test PRIVATE mcp::tools maya::runtime Threads::Threads)
-    add_test(NAME exec_session_race_test COMMAND exec_session_race_test)
-    set_tests_properties(exec_session_race_test PROPERTIES TIMEOUT 180 LABELS race)
+jibe_test(exec_session_race_test MODE raw LABELS race)
+add_executable(exec_session_race_test EXCLUDE_FROM_ALL
+    tests/exec_session_race_test.cpp src/tool/util/exec.cpp src/tool/util/utf8.cpp
+    src/util/teardown.cpp src/util/dbglog.cpp src/util/logx.cpp)
+target_include_directories(exec_session_race_test PRIVATE include)
+# sandbox.hpp names mudbin types, so its headers are needed even though
+# this build stubs the sandbox out and links none of mudbin's code.
+target_include_directories(exec_session_race_test PRIVATE
+    $<TARGET_PROPERTY:mudbin,INTERFACE_INCLUDE_DIRECTORIES>)
+target_link_libraries(exec_session_race_test PRIVATE maya::runtime Threads::Threads)
+add_test(NAME exec_session_race_test COMMAND exec_session_race_test)
+set_tests_properties(exec_session_race_test PROPERTIES TIMEOUT 180 LABELS race)
 
-    # The same sessions under the real sandbox: the pump answers the seccomp
-    # broker and kills through cgroup.kill. Linux only (seccomp user-notify).
-    # Not a TSan target: mudbin's setup child is a raw clone3 of the TSan
-    # runtime, which reports and stalls inside it. Run uninstrumented, it is
-    # what caught spawns hanging on glibc's abort lock (mudbin spawn.cpp).
-    if(NOT JIBE_SANITIZE_ALL)
-        jibe_test(exec_session_race_sandboxed MODE raw LABELS sandbox)
-        add_executable(exec_session_race_sandboxed EXCLUDE_FROM_ALL
-            tests/exec_session_race_test.cpp tests/sandbox_config_race_stubs.cpp
-            src/tool/util/exec.cpp src/tool/util/sandbox.cpp src/io/shared_file.cpp
-            src/tool/util/subprocess.cpp src/tool/util/sandbox_mudbin.cpp
-            src/tool/util/sandbox_netproxy.cpp
-            src/tool/util/sandbox_broker.cpp src/tool/util/handoff_gate.cpp
-            src/domain/sandbox_provenance.cpp src/tool/util/utf8.cpp
-            src/util/logx.cpp src/util/dbglog.cpp src/util/home_dir.cpp
-            src/util/user_root.cpp src/util/teardown.cpp)
-        target_compile_definitions(exec_session_race_sandboxed PRIVATE
-            EXEC_RACE_REAL_SANDBOX=1 JIBE_MCP=0)
-        target_include_directories(exec_session_race_sandboxed PRIVATE include)
-        target_link_libraries(exec_session_race_sandboxed PRIVATE
-            mcp::tools mudbin nlohmann_json::nlohmann_json maya::app Threads::Threads)
-        add_test(NAME exec_session_race_sandboxed COMMAND exec_session_race_sandboxed)
-        set_tests_properties(exec_session_race_sandboxed PROPERTIES TIMEOUT 180 LABELS sandbox)
-    endif()
+# The same sessions under the real sandbox: the pump answers the seccomp
+# broker and kills through cgroup.kill. Linux only (seccomp user-notify).
+# Not a TSan target: mudbin's setup child is a raw clone3 of the TSan
+# runtime, which reports and stalls inside it. Run uninstrumented, it is
+# what caught spawns hanging on glibc's abort lock (mudbin spawn.cpp).
+if(NOT JIBE_SANITIZE_ALL)
+    jibe_test(exec_session_race_sandboxed MODE raw LABELS sandbox)
+    add_executable(exec_session_race_sandboxed EXCLUDE_FROM_ALL
+        tests/exec_session_race_test.cpp tests/sandbox_config_race_stubs.cpp
+        src/tool/util/exec.cpp src/tool/util/sandbox.cpp src/io/shared_file.cpp
+        src/tool/util/subprocess.cpp src/tool/util/sandbox_mudbin.cpp
+        src/tool/util/sandbox_netproxy.cpp
+        src/tool/util/sandbox_broker.cpp src/tool/util/handoff_gate.cpp
+        src/domain/sandbox_provenance.cpp src/tool/util/utf8.cpp
+        src/util/logx.cpp src/util/dbglog.cpp src/util/home_dir.cpp
+        src/util/user_root.cpp src/util/teardown.cpp)
+    target_compile_definitions(exec_session_race_sandboxed PRIVATE
+        EXEC_RACE_REAL_SANDBOX=1 JIBE_MCP=0)
+    target_include_directories(exec_session_race_sandboxed PRIVATE include)
+    target_link_libraries(exec_session_race_sandboxed PRIVATE
+        mudbin nlohmann_json::nlohmann_json maya::app Threads::Threads)
+    add_test(NAME exec_session_race_sandboxed COMMAND exec_session_race_sandboxed)
+    set_tests_properties(exec_session_race_sandboxed PROPERTIES TIMEOUT 180 LABELS sandbox)
 endif()
 
 # NOTE: seam_stress_test gets no narrow TSan target, on purpose.

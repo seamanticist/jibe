@@ -1,9 +1,9 @@
 #pragma once
 // jibe::tools::util — the ONE place jibe runs another program.
 //
-// mcp-cpp asks (mcp::tools::Exec); jaal supplies the primitive
-// (maya::platform::posix_process, whose exit is a handle a reactor watches).
-// This is the piece in between: the policy.
+// Tools ask (Exec below); jaal supplies the primitive (maya::platform::
+// posix_process, whose exit is a handle a reactor watches). This is the piece
+// in between: the policy.
 //
 // WHY THIS FILE EXISTS AT ALL
 //
@@ -22,7 +22,7 @@
 //   here     how long to wait, what to do when that runs out, how much
 //            output to keep. Policy, which differs per caller and belongs
 //            to the app that has the user.
-//   mcp-cpp  nothing. It states intent and reads bytes.
+//   tools    nothing. They state intent and read bytes.
 //
 // THE TWO CLOCKS, which is the whole reason policy is interesting:
 //
@@ -37,16 +37,138 @@
 // two measure. Tonight's bug was having only the first.
 
 #include <chrono>
+#include <cstdint>
+#include <expected>
+#include <filesystem>
 #include <functional>
 #include <memory>
+#include <optional>
+#include <stop_token>
 #include <string>
 #include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 
-#include <mcp/tools/host.hpp>
-
 namespace jibe::tools::util {
+
+namespace handoff { struct TrustedSnapshot; }
+
+/// What a run needs from the tool call it serves.
+struct CallScope {
+    /// Live output, the tail a card shows, valid UTF-8. Empty: nobody watches.
+    std::function<void(std::string_view)> progress;
+    /// The call's cancel (Esc, a newer turn, shutdown).
+    std::stop_token stop;
+    /// More roots the program may write, besides the workspace.
+    std::vector<std::string> extra_roots;
+    /// The workspace snapshot the dispatcher took for this call, reused by
+    /// the sandbox. Alive for the whole call; null when none was taken.
+    const handoff::TrustedSnapshot* trusted = nullptr;
+};
+
+/// A program to run, and what the caller will wait for.
+struct ExecRequest {
+    std::string              program;   ///< argv[0]
+    std::vector<std::string> args;
+    std::string              cwd;       ///< empty: ours
+    std::vector<std::pair<std::string, std::string>> env;   ///< layered on ours
+    /// Budgets (see THE TWO CLOCKS). nullopt: ExecDefaults. Sessions keep
+    /// none: whoever polls one owns its clock.
+    std::optional<std::chrono::seconds> idle;
+    std::optional<std::chrono::seconds> wall;
+    /// run(): bytes kept in the result. start(): bytes the read window holds.
+    std::optional<std::size_t> max_output_bytes;
+    /// run() only: given the output so far, true stops it as done early.
+    std::function<bool(std::string_view)> stop_when;
+    /// start() only: every byte is also appended to this file, created 0600
+    /// (it must not exist; a symlink is refused). Empty: no file.
+    std::filesystem::path log;
+};
+
+// How a run ended: one arm per outcome, each with only what it means.
+struct Exited {
+    int code = 0;
+    friend constexpr bool operator==(const Exited&, const Exited&) = default;
+};
+struct Signalled {
+    int signal = 0;
+    friend constexpr bool operator==(const Signalled&, const Signalled&) = default;
+};
+struct NotStarted {
+    std::string reason;
+    friend bool operator==(const NotStarted&, const NotStarted&) = default;
+};
+/// Which budget ran out: idle means it hung, wall means it wanted longer.
+struct TimedOut {
+    enum class Clock : std::uint8_t { idle, wall };
+    Clock which = Clock::idle;
+    friend constexpr bool operator==(const TimedOut&, const TimedOut&) = default;
+};
+/// The call was cancelled.
+struct Cancelled {
+    friend constexpr bool operator==(Cancelled, Cancelled) = default;
+};
+/// stop_when fired: the caller had what it needed.
+struct StoppedEarly {
+    friend constexpr bool operator==(StoppedEarly, StoppedEarly) = default;
+};
+using ExecOutcome = std::variant<Exited, Signalled, NotStarted, TimedOut, Cancelled, StoppedEarly>;
+
+struct RunResult {
+    std::string output;          ///< stdout+stderr interleaved, valid UTF-8
+    ExecOutcome outcome;
+    bool        truncated = false;   ///< the output hit max_output_bytes
+    std::chrono::milliseconds elapsed{0};
+
+    [[nodiscard]] bool ok() const noexcept {
+        const auto* e = std::get_if<Exited>(&outcome);
+        return e && e->code == 0;
+    }
+};
+
+/// A program that outlives the call which started it. The session owns the
+/// process, its output and the read cursor; a holder keeps only the handle.
+/// read(), running() and stop() are safe from any thread at once; two reads
+/// never return the same byte. Dropping the last handle stops the program.
+class Session {
+  public:
+    virtual ~Session() = default;
+
+    struct Read {
+        std::string output;          ///< new since the last read, at most `max` (the newest)
+        std::size_t dropped = 0;     ///< bytes no read will return (scrolled out or over `max`)
+        bool        running = true;
+        /// The pipe closed. Not the same as !running: a child the program
+        /// left behind can hold the pipe open after it exits.
+        bool        eof = false;
+        std::optional<ExecOutcome> outcome;   ///< set once reaped
+        std::chrono::seconds uptime{0};
+    };
+
+    /// Wait up to `wait` for new output or the end, then take what is new.
+    [[nodiscard]] virtual Read read(std::chrono::milliseconds wait, std::size_t max) = 0;
+    /// Never blocks and takes no output.
+    [[nodiscard]] virtual bool running() = 0;
+    /// SIGTERM, then SIGKILL after a grace. Returns at once; idempotent.
+    virtual void stop() noexcept = 0;
+    /// ExecRequest::log when one was asked for and opened; empty otherwise.
+    [[nodiscard]] virtual std::filesystem::path log() const = 0;
+};
+
+class Exec {
+  public:
+    Exec() = default;
+    Exec(const Exec&) = delete;
+    Exec& operator=(const Exec&) = delete;
+    virtual ~Exec() = default;
+
+    /// Run to completion, streaming to scope.progress and stopping on scope.stop.
+    [[nodiscard]] virtual RunResult run(const CallScope& scope, const ExecRequest& req) = 0;
+    /// Start and come back for it later. Confined like run().
+    [[nodiscard]] virtual std::expected<std::shared_ptr<Session>, std::string>
+    start(const CallScope& scope, const ExecRequest& req) = 0;
+};
 
 /// Defaults applied when a request leaves a budget unset.
 ///
@@ -70,7 +192,7 @@ struct ExecDefaults {
     std::chrono::milliseconds kill_grace{2000};
 };
 
-/// Build the exec capability jibe hands to mcp-cpp.
+/// Build jibe's exec capability.
 ///
 /// Sandboxed when a sandbox is active. Two ways in, one way to watch:
 /// mudbin clones with namespace flags, installs a seccomp filter and enters
@@ -84,7 +206,7 @@ struct ExecDefaults {
 /// until someone answers a brokered call, so an unpolled listener is a hang
 /// rather than a weaker wall -- and a wait that already covers three kinds
 /// of readiness is the reason not to grow a thread for it.
-[[nodiscard]] std::shared_ptr<::mcp::tools::Exec>
+[[nodiscard]] std::shared_ptr<Exec>
 make_exec(ExecDefaults defaults = {});
 
 /// Run fn(0..n-1) on a maya::scope, the caller taking share 0; every share
@@ -166,9 +288,5 @@ struct ChildResult {
 
 /// How many shares are worth making: the hardware threads.
 [[nodiscard]] std::size_t fan_out_width() noexcept;
-
-/// The splitter jibe hands to mcp-cpp for its parallel scans (grep,
-/// structural search, repo map, extract/aggregate).
-[[nodiscard]] ::mcp::tools::Splitter make_splitter();
 
 }  // namespace jibe::tools::util

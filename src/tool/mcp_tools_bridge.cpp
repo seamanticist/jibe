@@ -7,7 +7,7 @@
 // FileChanges on its Result back into jibe's ToolOutput.
 
 #include "jibe/tool/mcp_tools_bridge.hpp"
-#include "jibe/tool/util/exec.hpp"   // the host's one way to run a program
+#include "jibe/tool/mcp_exec.hpp"   // the host's one way to run a program, as mcp-cpp asks
 #include "jibe/tool/mcp_tools_backends.hpp"
 
 #include "jibe/diff/diff.hpp"
@@ -594,7 +594,7 @@ std::vector<ToolDef> build_mcp_tool_defs() {
     // like the HttpClient above: mcp-cpp states what it wants and we do it,
     // over jaal's process + reactor. One implementation, in one place, with
     // the idle-vs-wall policy that the two old poll loops disagreed about.
-    ka.exec = util::make_exec();
+    ka.exec = make_mcp_exec(util::make_exec());
     // Parallel scans too: mcp-cpp owns no threads, so its grep / structural
     ka.state = std::make_shared<GuardedToolState>(::jibe::util::home_dir_or_empty());
 
@@ -608,7 +608,7 @@ std::vector<ToolDef> build_mcp_tool_defs() {
     // Every file the tools touch: mcp-cpp does no IO itself, the host does.
     svc.files = std::make_shared<util::GatedFiles>();
     // search / repo map fan out on maya::scope.
-    svc.split = util::make_splitter();
+    svc.split = make_mcp_splitter();
     svc.state    = ka.state;
     // Inject the host-coupled backends (memory/skill/subagent).
     // todo stays null — its shell renders identical text with no host state.
