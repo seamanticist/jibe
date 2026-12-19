@@ -158,7 +158,7 @@ void record_denials(std::string_view out, std::string_view cwd);
 //   "sandbox: active (mudbin) · read-only paths: tool gate only ·
 //    processes: not isolated (no user namespaces)"
 //   "sandbox: off"
-//   "sandbox: requested but no backend (kernel has neither landlock nor seccomp)"
+//   "sandbox: requested but mudbin cannot start (needs Landlock ABI 11, ...)"
 [[nodiscard]] std::string describe_state();
 
 // A load-bearing wall that the SHIPPED posture builds below full strength on

@@ -90,8 +90,6 @@ namespace sb = xibe::tools::util::sandbox;
     pn::HostFacts f;
     f.mudbin_available = mudbin_here();
     f.landlock_abi = landlock_abi_here();
-    f.per_port_net = f.landlock_abi >= 4;
-    f.ipc_scoped = f.landlock_abi >= 6;
     f.sandbox_active = sb::is_active();
     f.mode_off = sb::requested_mode() == sb::Mode::Off;
     f.workspace_is_home = sb::workspace_is_home();

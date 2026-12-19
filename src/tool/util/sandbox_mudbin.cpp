@@ -29,19 +29,8 @@
 
 #include <maya/runtime.hpp>   // maya::snapshot: the recent host probe
 
-// POSIX, not Linux-only. mudbin's plan compiler is portable, and as of the
-// macOS and Windows backends there are now three platforms that can APPLY a
-// policy:
-//
-//   Linux  — namespaces, landlock, seccomp, cgroup2  (mudbin/plan/spawn.hpp)
-//   macOS  — seatbelt + rlimits                      (mudbin/macos/backend.hpp)
-//   Windows— appcontainer, restricted token, job,   (mudbin/windows/spawn.cpp)
-//            mitigation policies
-//
-// `build_policy()` below is shared between them, which is the entire point of
-// mudbin's design: one description of the boundary, compiled per platform,
-// with a guarantee report saying what each host could actually enforce. The
-// three spawn paths differ because the mechanisms differ; the POLICY does not.
+// `build_policy()` below is the one description of the boundary; mudbin
+// compiles it against this host and reports what it could actually enforce.
 
 #include <algorithm>
 #include <cerrno>
@@ -630,48 +619,20 @@ std::uint64_t host_probes_for_test() noexcept { return *host_probes().load(); }
 
 
 bool available() {
-    // The same question the bwrap probe asks, and for the same reason: a
-    // capability that reads as present but fails on use is worse than absence,
-    // because Auto then degrades silently instead of loudly.
-    //
     // mudbin's probe_host() forks and attempts the uid_map write rather than
     // reading sysctls -- so this is a faithful predictor of spawn(), not a
     // guess about the kernel's feature list.
-    const auto& host = mudbin_backend::host();
-
-    // NOT gated on user namespaces, and that is the whole reason mudbin is
-    // worth having as a second backend.
     //
-    // This used to require `user_namespaces && mount_namespaces`, which made
-    // mudbin useless on exactly the host that needs it most. Ubuntu 24.04
-    // ships an AppArmor profile that denies the uid_map write to unconfined
-    // binaries, so bwrap fails with "setting up uid map: permission denied"
-    // and xibe reported no backend at all (issue from KhazAkar). Copying
-    // bwrap's precondition meant copying bwrap's failure.
+    // Not gated on user namespaces: on a host that denies them (Ubuntu 24.04's
+    // AppArmor default, most containers) landlock and seccomp still build the
+    // filesystem and syscall walls, and the wall report names what is lost.
     //
-    // But landlock and seccomp are UNPRIVILEGED mechanisms. Neither needs a
-    // namespace, and AppArmor's userns restriction does not touch them. So on
-    // that host mudbin still delivers, measured through compile():
-    //
-    //   filesystem.read/write/exec  strong   landlock
-    //   syscall.filter              strong   seccomp-bpf
-    //   resource.memory             strong   cgroup2 memory.max
-    //   privilege.drop              strong   no_new_privs + empty bounding set
-    //   network.isolation           none     (needs a netns)
-    //   process.isolation           none     (needs userns + pidns)
-    //
-    // That is a real sandbox where bwrap has none: the filesystem boundary --
-    // the one that keeps an approved command out of ~/.ssh -- survives intact.
-    // Losing network and pid isolation is a genuine downgrade and the pane's
-    // wall report says so per capability, which is the honest way to ship a
-    // partial boundary.
-    //
-    // The floor is landlock OR seccomp. With neither there is nothing left to
-    // enforce and claiming a sandbox would be the lie this whole subsystem is
-    // built to avoid, so we decline and let the caller fall back to bwrap (or
-    // to a loud failure under --sandbox on).
-    return host.landlock_abi > 0 || host.seccomp;
+    // Gated on mudbin's Landlock floor instead: below it compile() refuses
+    // every policy, so "available" would be a promise no spawn keeps.
+    return mudbin_backend::host().landlock_abi >= ::mud::kLandlockAbiFloor;
 }
+// describe_state() (sandbox.cpp) names this floor and its kernel in words.
+static_assert(::mud::kLandlockAbiFloor == 11, "update the Landlock floor in describe_state()");
 
 Report describe(const Posture& p) { return describe_for_host(p, host()); }
 

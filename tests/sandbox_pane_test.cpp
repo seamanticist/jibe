@@ -80,13 +80,10 @@ Msg key(form::keys::Intent i) { return Msg{SandboxKey{form::keys::Action{i, 0}}}
 
 // Host facts for a capable machine with the sandbox active. Cases about an
 // inactive sandbox build their own facts.
-pn::HostFacts facts_for(bool mudbin_available = true,
-                        std::uint32_t landlock_abi = 10) {
+pn::HostFacts facts_for(bool mudbin_available = true) {
     pn::HostFacts f;
     f.mudbin_available = mudbin_available;
-    f.landlock_abi = landlock_abi;
-    f.per_port_net = landlock_abi >= 4;
-    f.ipc_scoped = landlock_abi >= 6;
+    f.landlock_abi = 11;
     f.sandbox_active = true;
     return f;
 }
@@ -1531,8 +1528,7 @@ TEST_CASE("sandbox pane: network list rows show only where Access uses them") {
     };
     CHECK(rows(sandbox_cfg::NetMode::Full) == std::pair{false, true});
     CHECK(rows(sandbox_cfg::NetMode::None) == std::pair{false, false});
-    if (facts_for().per_port_net)
-        CHECK(rows(sandbox_cfg::NetMode::Ports) == std::pair{true, true});
+    CHECK(rows(sandbox_cfg::NetMode::Ports) == std::pair{true, true});
 
     // Hidden is not dropped: reading the form back keeps both lists.
     cfg.net_mode = sandbox_cfg::NetMode::None;
@@ -2309,7 +2305,7 @@ TEST_CASE("sandbox render: the subtitle names the RUNNING engine") {
 
     pn::HostFacts facts;
     facts.mudbin_available = true;
-    facts.landlock_abi = 10;
+    facts.landlock_abi = 11;
     facts.sandbox_active = true;
 
     const auto form = pn::build_sandbox_form(cfg, facts);
@@ -2451,13 +2447,13 @@ TEST_CASE("sandbox pane: running mudbin DOES claim its walls") {
 
     pn::HostFacts facts;
     facts.mudbin_available = true;
-    facts.landlock_abi = 10;
+    facts.landlock_abi = 11;
     facts.sandbox_active = true;
 
     const auto form = pn::build_sandbox_form(cfg, facts);
     CHECK(form.subtitle.find("mudbin") != std::string::npos);
     CHECK(form.subtitle.find("seccomp") != std::string::npos);
-    CHECK(form.subtitle.find("landlock abi 10") != std::string::npos);
+    CHECK(form.subtitle.find("landlock abi 11") != std::string::npos);
     // Nothing pending, so no disclaimer.
     CHECK(form.subtitle.find("restart") == std::string::npos);
 }
@@ -2505,7 +2501,7 @@ TEST_CASE("sandbox pane: forecast walls are marked per row, not just in the head
 
     pn::HostFacts facts;
     facts.mudbin_available = true;
-    facts.landlock_abi = 10;
+    facts.landlock_abi = 11;
     // Not yet active: the policy is a FORECAST, which is the state the
     // per-row marking exists for.
     facts.sandbox_active = false;

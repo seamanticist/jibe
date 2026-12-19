@@ -1035,12 +1035,12 @@ std::string describe_state() {
                                          : "sandbox: unavailable, running unsandboxed ("}
              + *err + ")";
     if (m == Mode::On)
-        return "sandbox: requested but no backend "
-               "(the kernel offers neither landlock nor seccomp \xe2\x80\x94 "
-               "nothing left to build a boundary from; run with --sandbox off)";
-    // Mode::Auto + no backend → falling through unsandboxed
+        return "sandbox: requested but mudbin cannot start "
+               "(needs Landlock ABI 11, Linux 7.3 or later \xe2\x80\x94 "
+               "upgrade the kernel or run with --sandbox off)";
+    // Mode::Auto + no sandbox → falling through unsandboxed
     return "sandbox: unavailable, running unsandboxed "
-           "(the kernel offers neither landlock nor seccomp)";
+           "(mudbin needs Landlock ABI 11, Linux 7.3 or later)";
 }
 
 // Does this output look like the SANDBOX refused something?

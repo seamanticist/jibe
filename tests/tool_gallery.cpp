@@ -1201,7 +1201,7 @@ int main(int argc, char** argv) {
         h.net_namespaces = h.uts_namespaces = h.ipc_namespaces = true;
         h.cgroup_namespaces = h.seccomp = h.seccomp_user_notif = true;
         h.cgroups = ::mud::cgroup::Availability::unusable;
-        h.landlock_abi = 6;
+        h.landlock_abi = ::mud::kLandlockAbiFloor;
         h.no_new_privs = h.kvm = true;
         xibe::tools::util::sandbox::mudbin_backend::pin_host_for_preview(h);
     }

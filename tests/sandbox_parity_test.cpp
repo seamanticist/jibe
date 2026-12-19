@@ -68,8 +68,8 @@ TEST_CASE("sandbox: mudbin does not need a user namespace to be useful") {
     host.net_namespaces = false;
     host.uts_namespaces = false;
 
-    // Skip where the machine cannot answer the question either way.
-    if (host.landlock_abi == 0 && !host.seccomp) return;
+    // Skip where mudbin refuses every policy.
+    if (host.landlock_abi < kLandlockAbiFloor) return;
 
     auto d = Policy<Draft>{};
     d = std::move(d).ro_bind("/usr", "/usr");
@@ -82,10 +82,8 @@ TEST_CASE("sandbox: mudbin does not need a user namespace to be useful") {
     // The filesystem boundary is the one that matters: it is what keeps an
     // approved command out of ~/.ssh. If this is `none`, mudbin has nothing
     // to offer on such a host and the availability floor below is wrong.
-    if (host.landlock_abi > 0) {
-        CHECK(compiled->guarantees.strength(CapId::fs_read) != Enforcement::none);
-        CHECK(compiled->guarantees.strength(CapId::fs_write) != Enforcement::none);
-    }
+    CHECK(compiled->guarantees.strength(CapId::fs_read) != Enforcement::none);
+    CHECK(compiled->guarantees.strength(CapId::fs_write) != Enforcement::none);
     if (host.seccomp)
         CHECK(compiled->guarantees.strength(CapId::syscall_filter) !=
               Enforcement::none);
@@ -123,7 +121,7 @@ TEST_CASE("sandbox: xibe's own config is read-only in the box (roadmap step 4)")
     // Workspace = the home that holds it, the case where it matters.
     p.workspace = p.cwd = fs::canonical(home, ec).string();
     auto host = ::mud::probe_host();
-    if (host.landlock_abi > 0) {
+    if (host.landlock_abi >= ::mud::kLandlockAbiFloor) {
         const auto with_ns = cb::describe_for_host(p, host);
         INFO(with_ns.detail);
         CHECK(with_ns.ok);
@@ -265,7 +263,7 @@ TEST_CASE("sandbox: the SHIPPED posture compiles and masks on a no-userns host")
     // So this asks the question about the posture xibe actually ships.
     using namespace ::mud;
     auto host = probe_host();
-    if (host.landlock_abi == 0) return;
+    if (host.landlock_abi < kLandlockAbiFloor) return;
     host.user_namespaces = host.mount_namespaces = host.pid_namespaces =
         host.net_namespaces = host.uts_namespaces = host.ipc_namespaces =
         host.cgroup_namespaces = false;
@@ -327,6 +325,8 @@ TEST_CASE("sandbox: the kernel-isolation gap says whose fault it is") {
     // it" versus "this host could not run it anyway". A flat "process-backend"
     // invited the first reading, which is wrong on most CI runners.
     using namespace ::mud;
+    // Below the floor compile() refuses every policy; there is no report.
+    if (probe_host().landlock_abi < kLandlockAbiFloor) return;
 
     auto report_with = [](bool kvm) {
         auto host = probe_host();

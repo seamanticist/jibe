@@ -2,7 +2,7 @@
 // wall preview.
 //
 // The form is built from a config and the HOST's capabilities, because a row
-// that offers per-port network on a kernel without landlock abi 4 is a lie.
+// that offers a wall mudbin cannot start here is a lie.
 // Rows that cannot be enforced here are locked with the reason, not hidden:
 // hiding them makes the limitation invisible, which is how "sandbox: active"
 // came to mean nothing in issue #21.
@@ -236,7 +236,6 @@ std::string describe_running(const HostFacts& facts) {
 form::Form build_sandbox_form(const sandbox_cfg::Config& cfg,
                               const HostFacts& facts) {
     const bool mudbin_available = facts.mudbin_available;
-    const std::uint32_t landlock_abi = facts.landlock_abi;
     form::Form form;
     form.title = "Sandbox";
 
@@ -341,17 +340,9 @@ form::Form build_sandbox_form(const sandbox_cfg::Config& cfg,
          "does exfiltration",
          "an empty network namespace \xc2\xb7 nothing can connect out",
          "only outgoing TCP to the ports below \xc2\xb7 DNS and other UDP are "
-         "not filtered \xc2\xb7 no listening sockets \xc2\xb7 needs landlock abi 4+"}));
-    // Per-port needs landlock abi 4 on Linux, seatbelt endpoint filters on
-    // macOS. Without it, say so rather than accept a setting that does nothing.
+         "not filtered \xc2\xb7 no listening sockets"}));
     if (!mudbin_live)
         lock_row(form, kSbNetMode, why_locked);
-    else if (!facts.per_port_net)
-        lock_row(form, kSbNetMode,
-                 landlock_abi > 0
-                     ? "per-port needs landlock abi 4, host has " +
-                           std::to_string(landlock_abi)
-                     : std::string{"this host cannot filter network by port"});
 
     // Only where they mean something: ports under `ports`, hosts under
     // `full` and `ports`. Changing Access rebuilds the form, so a row
@@ -463,17 +454,14 @@ form::Form build_sandbox_form(const sandbox_cfg::Config& cfg,
         "on: the command cannot talk to host processes over an abstract "
         "socket or signal them",
         "off: it can reach any listening host process, sandbox or not"));
-    // The engine decides this, not the user: always on with landlock abi 6+,
-    // never possible below abi 6. The row reports it.
+    // The engine decides this, not the user: mudbin's Landlock floor always
+    // scopes IPC. The row reports it.
     if (!mudbin_live)
         lock_row(form, kSbScopeIpc, why_locked);
     else {
-        lock_row(form, kSbScopeIpc,
-                 facts.ipc_scoped
-                     ? std::string{"always on with landlock abi 6+"}
-                     : "needs landlock abi 6, host has " + std::to_string(landlock_abi));
+        lock_row(form, kSbScopeIpc, "always on");
         if (auto* t = std::get_if<form::field::Toggle>(&form.fields.back().value))
-            t->on = facts.ipc_scoped;
+            t->on = true;
     }
 
     form.fields.push_back(toggle(
