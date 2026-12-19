@@ -1,10 +1,8 @@
 name: ci
 
-# Push/PR gate: build the binary on Linux and check it starts, plus the
-# static source lints (a minute, no build).
-#
-# Each lane's cache key differs from nightly's (`-bin` suffix), so the
-# binary-only and full-test builds don't evict each other's objects.
+# Push/PR gate: build the release binary on x86_64 and aarch64, check it
+# starts, and run the static source lints. The full suite needs Landlock
+# ABI 11 (Linux 7.3), which hosted runners do not have; run it locally.
 
 on:
   push:
@@ -12,7 +10,6 @@ on:
   pull_request:
     branches: [master]
 
-# Cancel an in-flight run when newer commits land on the same ref.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -21,126 +18,25 @@ permissions:
   contents: read
 
 jobs:
-  # ── Reclaim the cache budget ───────────────────────────────────────────
-  # GitHub allows 10 GB of Actions cache PER REPO and evicts LRU across every
-  # key once that's exceeded. hendrikmuhs/ccache-action writes a NEW entry per
-  # run (key + timestamp) and never removes the one it just superseded, so the
-  # release ccache alone had four ~1.76 GiB copies and the ASan one four more
-  # — 9.70 GiB of a 10 GB budget, nearly all of it dead.
-  #
-  # That is self-defeating: the pressure evicts the vcpkg cache (8 minutes to
-  # rebuild) and the msys2 packages, so caches that WOULD have saved time get
-  # thrown out to store copies nothing will ever restore. Only the newest
-  # entry per prefix is ever a restore candidate.
-  #
-  # Runs first, non-blocking (continue-on-error), so a hiccup in the API
-  # never fails CI.
-  prune-caches:
-    name: prune superseded caches
-    runs-on: ubuntu-latest
-    permissions:
-      actions: write
-    continue-on-error: true
-    steps:
-      - name: Keep the newest entry per key prefix
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-        run: |
-          # Sort NEWEST-FIRST explicitly. The API does not return caches in
-          # date order (verified: a 13:57 entry came back after a 12:59 one),
-          # so trusting its order would keep an old entry and delete the one
-          # the next run actually wants — the exact opposite of the goal.
-          #
-          # Then keep the first sighting of each prefix and delete the rest.
-          # TWO suffix shapes get stripped, because two different mechanisms
-          # write per-run keys:
-          #
-          #   -<ISO timestamp>   hendrikmuhs/ccache-action (the linux lanes)
-          #   -<40-hex SHA>      actions/cache keyed on github.sha (mingw)
-          #
-          # Only the first was handled before, so the mingw lane's ~2 GB
-          # entry accumulated one dead copy per run and nothing ever removed
-          # them. Measured 2026-09: 10.63 GiB used against a 10 GB cap, with
-          # ZERO surviving mingw ccache entries because the dead copies and
-          # the two oversized linux ccaches had evicted the live one.
-          #
-          # Keys with neither suffix (vcpkg, msys2 package sets, binfmt) are
-          # content-addressed — a new one means the CONTENT changed, and the
-          # old one is still a valid restore target for an older branch — so
-          # they are still never touched.
-          #
-          # sccache is the exception, and it needed its own rule. Its GHA
-          # backend writes ONE CACHE ENTRY PER OBJECT FILE
-          # (`sccache/<a>/<b>/<c>/<64-hex>`), so the msvc lane alone produced
-          # 198 entries — which is how the linux sanitizer ccache and the
-          # mingw ccache both vanished while the total sat at 3 GiB of a
-          # 10 GB budget. GitHub's cap is not the only limit that matters;
-          # thousands of small entries starve the few big ones that actually
-          # save time. Keep the newest 450: one entry per object, ~415 objects
-          # a build, ~1.5 GiB total. Keeping 40 capped the msvc lane at ~10%
-          # hits (measured 2-22%), so it recompiled nearly everything.
-          gh api --paginate "repos/$REPO/actions/caches?per_page=100" \
-            --jq '.actions_caches[] | select(.key|startswith("sccache/")) | "\(.created_at)\t\(.id)\t\(.key)"' \
-            | sort -r | tail -n +451 \
-            | while IFS="$(printf '\t')" read -r created id key; do
-                echo "delete surplus sccache: $key"
-                gh api -X DELETE "repos/$REPO/actions/caches/$id" >/dev/null || true
-              done
-          gh api --paginate "repos/$REPO/actions/caches?per_page=100" \
-            --jq '.actions_caches[] | "\(.created_at)\t\(.id)\t\(.key)"' \
-            | sort -r \
-            | while IFS="$(printf '\t')" read -r created id key; do
-                prefix=$(printf '%s' "$key" \
-                  | sed -E 's/-20[0-9]{2}-[0-9]{2}-[0-9]{2}T.*$//; s/-[0-9a-f]{40}$//')
-                [ "$prefix" = "$key" ] && continue     # no per-run suffix: not ours to prune
-                if grep -qxF "$prefix" /tmp/seen 2>/dev/null; then
-                  echo "delete superseded: $key"
-                  gh api -X DELETE "repos/$REPO/actions/caches/$id" >/dev/null || true
-                else
-                  echo "keep newest:      $key"
-                  echo "$prefix" >> /tmp/seen
-                fi
-              done
-          echo "--- budget after prune ---"
-          gh api "repos/$REPO/actions/cache/usage" \
-            --jq '"\(.active_caches_count) caches, \(.active_caches_size_in_bytes/1073741824*100|floor/100) GiB"'
-
-  build-test:
-    name: build (linux gcc)
-    runs-on: ubuntu-latest
+  build:
+    name: release (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v5
         with:
-          fetch-depth: 0
-      - name: Init submodules (HTTPS, race-tolerant)
-        # Submodule pushes can lag GitHub replica propagation, so a fresh
-        # `submodule update` may hit "not our ref / Fetched ... but it did
-        # not contain <sha>". Retry a few times with a full (unshallow)
-        # fetch before giving up.
-        run: |
-          git config --global url."https://github.com/".insteadOf "git@github.com:"
-          for attempt in 1 2 3 4 5; do
-            if git submodule update --init --recursive --force; then
-              echo "submodules ready (attempt $attempt)"
-              break
-            fi
-            echo "submodule update failed (attempt $attempt) — full-fetching and retrying"
-            git submodule sync --recursive
-            git submodule foreach --recursive 'git fetch --prune origin || true'
-            sleep $((attempt * 10))
-          done
-          git submodule update --init --recursive --force
+          submodules: recursive
 
       - name: Install deps
-        # GCC 16 for C++26. maya vendors jaal, which needs structured binding
-        # packs (P1061) to see inside a struct for its Sendable checks —
-        # jaal/meta/fields.hpp is a hard #error without them. P1061 landed in
-        # GCC 16, so gcc-14 can no longer build this tree. g++-16 is not in
-        # the runner image; ubuntu-toolchain-r/test carries it.
-        # Launchpad's PPA mirror returns 503 now and then, which failed the
-        # whole job before it built anything. Retry each download, and the
-        # install as a whole for a longer blip.
+        # GCC 16 for C++26 (jaal needs P1061 structured binding packs); the
+        # runner image lacks it, ubuntu-toolchain-r/test carries it.
         run: |
           sudo add-apt-repository -y ppa:ubuntu-toolchain-r/test
           for i in 1 2 3; do
@@ -156,120 +52,27 @@ jobs:
       - name: ccache
         uses: hendrikmuhs/ccache-action@v1.2
         with:
-          key: linux-gcc16-release-bin
-          # 2G was SMALLER THAN ONE BUILD's output. The post-job report read
-          # "2.0 / 2.0 GB (99.96%), Cleanups: 60" — ccache evicted itself 60
-          # times while compiling, so objects written early were gone before
-          # the next run could use them. Hit rate sat at 26% and the build
-          # took 36m33s of a 38m49s job.
-          #
-          # 6G, not more, because the ceiling that actually binds is
-          # GITHUB'S: 10 GB of Actions cache PER REPO, evicted LRU across
-          # every key. This repo sat at 9.70 GiB — four stale copies of this
-          # same ccache plus four of the ASan one — so a bigger entry would
-          # have pushed out the vcpkg cache (8 min to rebuild) and the msys2
-          # packages, making CI slower overall. A 30G ccache cannot even be
-          # stored: the entry is dropped when it exceeds the budget, so the
-          # next run starts cold every time.
-          #
-          # The sum of every max-size must fit in 10 GB even at worst case.
-          # Measured, 2026-09: this entry 2.28 GiB, the sanitizer one 2.76
-          # GiB, msys2 packages 4 x 150 MiB, vcpkg 45 MiB, binfmt 3 x 31 MiB
-          # = 10.63 GiB. OVER BUDGET, and the eviction was not hitting the
-          # thing you would guess: the msys2 ccache (key
-          # windows-mingw-ucrt64-ccache-*) had ZERO surviving entries, so the
-          # mingw lane had been configured for ccache and running stone cold
-          # for weeks — 30 minutes a run, every run.
-          #
-          # The two linux ccaches are the whole budget, so they get a real
-          # ceiling instead of a generous one: 3G here (vs 2.6 GB used at a
-          # 58% hit rate) and 3G for the sanitizer lane. That leaves ~3.5 GB
-          # for mingw's ccache, msys2 packages and vcpkg, which is what makes
-          # those lanes cacheable at all. Raising either number takes it
-          # straight back out of the Windows lanes.
-          #
-          # 3G is not tight for the sanitizer lane any more even though it
-          # measured 3.0/3.0 (100.3%, self-evicting): that reading was from
-          # when sanitizer_tests still pulled jibe_tests and compiled 467
-          # TUs. It compiles 109 now, so the working set is roughly a quarter
-          # of what filled that cache. If the hit rate does not climb well
-          # past the old 54%, check the TU count before raising the ceiling.
+          key: gcc16-release-${{ matrix.arch }}
           max-size: 3G
 
-      - name: ccache tuning
-        # LTO emits GIMPLE bytecode whose cache key is sensitive to absolute
-        # paths and __TIME__/__DATE__; without these, warm-cache hit rate on a
-        # fresh checkout dir craters. BASEDIR makes paths relative; the sloppy
-        # flags let time-macro TUs still hit.
-        run: |
-          echo "CCACHE_BASEDIR=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
-          echo "CCACHE_SLOPPINESS=locale,time_macros,include_file_ctime,include_file_mtime" >> "$GITHUB_ENV"
-          echo "CCACHE_NOHASHDIR=1" >> "$GITHUB_ENV"
       - name: Configure
         env:
           CC: gcc-16
           CXX: g++-16
-        # Stays Release + LTO so CI exercises the SAME optimized codegen the
-        # shipped binary uses (an -O3/LTO-only miscompile must fail here, not
-        # in release.yml). Speed comes from ccache: on a warm cache only the
-        # changed TUs recompile, so the 39-min cold build collapses to the
-        # edited delta + the final LTO link.
-        run: |
-          cmake -S . -B build -GNinja -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_C_COMPILER_LAUNCHER=ccache \
-            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
-            -DJIBE_AUTO_PULL_MAYA=OFF \
-            -DJIBE_USE_MIMALLOC=OFF \
-            -DMAYA_NATIVE_TUNING=OFF \
-            -DJIBE_BUILD_TESTS=OFF
+          CCACHE_BASEDIR: ${{ github.workspace }}
+          CCACHE_SLOPPINESS: locale,time_macros,include_file_ctime,include_file_mtime
+          CCACHE_NOHASHDIR: 1
+        run: cmake --preset release -DMAYA_NATIVE_TUNING=OFF
 
       - name: Build
-        # Only the binary. Tests (and the perf gate) run in nightly.yml.
-        run: cmake --build build -j"$(nproc)" --target jibe
-      - name: Smoke
-        # Also: xibe.ai/paste must be what this binary prints (the one
-        # static check that needs a built binary).
-        run: |
-          ./build/jibe --version
-          cmake -DBIN=./build/jibe -DPAGE=docs/website/static/paste.html \
-                -P tests/lint/paste_page_sync.cmake
-
-  # ── Static checks ── the source lints (elm purity, layering, io roots,
-  # i18n, prefs sync ...). They read the tree and compile nothing but a few
-  # -fsyntax-only probes, so they cost a minute, against ~40 for the full
-  # suite in nightly.yml. Without them a broken lint sat red in nightly while
-  # every push looked green.
-  lint:
-    name: static checks
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - name: Init submodules
-        run: |
-          git config --global url."https://github.com/".insteadOf "git@github.com:"
-          for attempt in 1 2 3; do
-            git submodule update --init --recursive --force && break
-            git submodule sync --recursive; sleep $((attempt * 10))
-          done
-      - name: Install deps
-        # g++-16 for the -fsyntax-only probes (C++26); the rest is python + cmake.
-        run: |
-          sudo add-apt-repository -y ppa:ubuntu-toolchain-r/test
-          for i in 1 2 3; do
-            sudo apt-get -o Acquire::Retries=5 update \
-              && sudo apt-get -o Acquire::Retries=5 install -y --no-install-recommends \
-                   g++-16 cmake ninja-build pkg-config ripgrep libssl-dev libnghttp2-dev zlib1g-dev \
-              && break
-            [ $i = 3 ] && exit 1; sleep 30
-          done
-      - name: Configure (no build)
         env:
-          CC: gcc-16
-          CXX: g++-16
-        run: |
-          cmake -S . -B build -GNinja -DCMAKE_BUILD_TYPE=Debug \
-            -DJIBE_AUTO_PULL_MAYA=OFF -DJIBE_USE_MIMALLOC=OFF \
-            -DJIBE_BUILD_TESTS=ON
+          CCACHE_BASEDIR: ${{ github.workspace }}
+          CCACHE_SLOPPINESS: locale,time_macros,include_file_ctime,include_file_mtime
+          CCACHE_NOHASHDIR: 1
+        run: cmake --build build -j"$(nproc)" --target jibe
+
+      - name: Smoke
+        run: ./build/jibe --version
+
       - name: Static checks
-        # paste_page_sync runs the binary, so it lives in the linux build lane.
-        run: ctest --test-dir build -L static -E '^paste_page_sync$' --output-on-failure -j"$(nproc)"
+        run: ctest --test-dir build -L static --output-on-failure -j"$(nproc)"
