@@ -634,6 +634,19 @@ std::vector<ToolDef> build_mcp_tool_defs() {
         def.name        = ToolName{spec.name};
         def.description  = spec.description.has_value() ? *spec.description : std::string{};
         def.input_schema = ::mcp::to_json(spec.inputSchema);
+        // jibe's wire name for the card title is `description`; mcp-cpp's tools
+        // call it display_description. Renamed here and mapped back per call.
+        bool renames_description = false;
+        if (auto p = def.input_schema.find("properties");
+            p != def.input_schema.end() && p->is_object() && p->contains("display_description")
+            && !p->contains("description")) {
+            (*p)["description"] = std::move((*p)["display_description"]);
+            p->erase("display_description");
+            if (auto r = def.input_schema.find("required"); r != def.input_schema.end() && r->is_array())
+                for (auto& k : *r)
+                    if (k == "display_description") k = "description";
+            renames_description = true;
+        }
         def.origin = ToolOrigin::Native;
         // Effects: jibe's spec catalog is the AUTHORITY for built-in
         // tools — the permission policy reads ToolDef::effects, the parallel
@@ -667,7 +680,7 @@ std::vector<ToolDef> build_mcp_tool_defs() {
         }
 
         std::string tool_name = spec.name;
-        def.execute = [provider, tool_name](const maya::unlocked&,
+        def.execute = [provider, tool_name, renames_description](const maya::unlocked&,
                                             const nlohmann::json& args_in,
                                             const CallContext& ctx) -> ExecResult {
             // Canonify alias keys HERE, at the dispatch boundary.
@@ -691,6 +704,11 @@ std::vector<ToolDef> build_mcp_tool_defs() {
             // key too. This is the backstop, not a replacement.
             nlohmann::json args = args_in;
             (void)::jibe::app::detail::canonify_tool_args(tool_name, args);
+            if (renames_description)
+                if (auto d = args.find("description"); d != args.end()) {
+                    args["display_description"] = std::move(*d);
+                    args.erase("description");
+                }
 
             // Settings → Web Search. The wire seam already keeps web_search
             // off the request when it is disabled; this is the backstop for

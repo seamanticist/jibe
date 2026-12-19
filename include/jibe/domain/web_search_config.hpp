@@ -169,7 +169,7 @@ inline constexpr std::size_t kMaxDialValueBytes = 2048;
 // The whole request rewrite the dispatch seam applies. In On: count resolved
 // and clamped. In Auto: the model's count passes through unchanged, exactly
 // as before the pane existed. Both: exclusions appended. Arguments it does
-// not own pass through untouched (display_description, and anything a future
+// not own pass through untouched (description, and anything a future
 // mcp-cpp adds). Off is refused by the caller before this runs.
 [[nodiscard]] nlohmann::json rewrite_args(const Config& c, nlohmann::json args);
 

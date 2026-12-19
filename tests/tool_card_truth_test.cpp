@@ -146,7 +146,7 @@ TEST_CASE("card truth: grep body shows the matched row, not leading context") {
     CHECK_FALSE(has(body, "line 170"));
 }
 
-// Most tools echo display_description as line 1 of their output. The card
+// Most tools echo description as line 1 of their output. The card
 // already shows it as the title; it must not break counts or become body text.
 
 TEST_CASE("card truth: read_filter counts matching lines, not context rows") {
@@ -178,7 +178,7 @@ TEST_CASE("card truth: a capped glob says 500+, not a fake exact count") {
     INFO("header: " << h);
     CHECK(has(h, "500+"));
 }
-const nlohmann::json kDesc = {{"display_description", "Find the widgets"}};
+const nlohmann::json kDesc = {{"description", "Find the widgets"}};
 
 A::ToolUse with_desc(std::string name, nlohmann::json args, std::string out) {
     for (auto& [k, v] : kDesc.items()) args[k] = v;

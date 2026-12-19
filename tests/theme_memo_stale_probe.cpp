@@ -46,7 +46,7 @@ std::vector<ToolUse> settled_batch() {
     tc.id     = ToolCallId{"toolu_probe_1"};
     tc.name   = ToolName{"edit"};
     tc.args   = nlohmann::json{{"path", "src/main.cpp"},
-                               {"display_description", "fix the thing"}};
+                               {"description", "fix the thing"}};
     tc.status = ToolUse::Done{.output = "applied 1 edit to src/main.cpp"};
     return {tc};
 }

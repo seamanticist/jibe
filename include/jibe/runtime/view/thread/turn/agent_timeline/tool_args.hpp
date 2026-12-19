@@ -18,7 +18,7 @@ namespace jibe::ui {
 
 // Pick the first non-empty string under any of the listed keys. Mirrors
 // the alias-tolerant parsing the tool implementations do (write/edit accept
-// `path | file_path | filepath | filename`, `display_description | description`
+// `path | file_path | filepath | filename`, `description`
 // etc.). Without this the view reads one canonical key and a model that
 // picks an alias renders as a blank card even though the tool ran fine.
 [[nodiscard]] std::string pick_arg(const nlohmann::json& args,
@@ -65,7 +65,7 @@ namespace jibe::ui {
 [[nodiscard]] int parse_exit_code(std::string_view output);
 
 // The tool's output as the card should read it. Most tools echo the call's
-// `display_description` as line 1; that's already the card title, and left
+// `description` as line 1; that's already the card title, and left
 // in it breaks every "Found N"/"HTTP ..." parse and shows as body line 1.
 [[nodiscard]] std::string_view card_output(const ToolUse& tc);
 

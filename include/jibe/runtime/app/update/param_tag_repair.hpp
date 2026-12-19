@@ -121,14 +121,14 @@ inline bool repair_param_tag_leak(std::string_view tool_name,
         return std::nullopt;
     };
 
-    // A display_description carried through verbatim can itself be a leak
+    // A description carried through verbatim can itself be a leak
     // (`\n<parameter name="...">...`). Only keep it when it's clean.
     auto clean_description = [&](nlohmann::json& dst) {
-        if (auto it = args.find("display_description");
+        if (auto it = args.find("description");
             it != args.end() && it->is_string()) {
             const std::string& s = it->template get_ref<const std::string&>();
             if (s.find(kOpen) == std::string::npos)
-                dst["display_description"] = s;
+                dst["description"] = s;
         }
     };
 

@@ -196,7 +196,7 @@ int parse_exit_code(std::string_view output) {
 
 std::string_view card_output(const ToolUse& tc) {
     std::string_view out = tc.output();
-    const auto desc = pick_arg(tc.args, {"display_description", "description"});
+    const auto desc = pick_arg(tc.args, {"description"});
     if (!desc.empty() && out.starts_with(desc)
         && (out.size() == desc.size() || out[desc.size()] == '\n'))
         out.remove_prefix(std::min(out.size(), desc.size() + 1));

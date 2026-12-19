@@ -274,7 +274,7 @@ constexpr bool unchanged(std::string_view marked, std::uint64_t hash) {
     return fnv1a(mn::render(mn::parse_checked(marked), kReachEverything)) == hash;
 }
 // proof: exhaustive - one assert per fixed section and identity line.
-static_assert(unchanged(blocks::kFileEditing, 0x73dcc5d9a712a75aull));
+static_assert(unchanged(blocks::kFileEditing, 0x6dee6255eb89a9ccull));
 static_assert(unchanged(blocks::kShell, 0xb8b5d7bea1b8378eull));
 static_assert(unchanged(blocks::kOutputFormatting, 0x8c3c9ccd9711e965ull));
 static_assert(unchanged(blocks::kToolBatching, 0xce377404c1b793a2ull));

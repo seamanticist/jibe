@@ -171,7 +171,7 @@ TEST_CASE("logx: ordinary prose that merely mentions secrets is untouched") {
         R"({"tool":"grep","args":{"pattern":"password","glob":"*.env"}})",
         R"(error: file not found: /etc/secrets/config.yaml)",
         R"({"model":"gpt-5.6-luna","messages":[{"content":"explain sk-learn"}]})",
-        R"({"display_description":"Read the private_key docs section"})",
+        R"({"description":"Read the private_key docs section"})",
     };
     for (const auto* c : clean) {
         INFO("input = " << c);

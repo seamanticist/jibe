@@ -109,7 +109,7 @@ TEST_CASE("tool timeline adapter") {
     // Future native and MCP tools inherit the same fallback without needing
     // to be added to the dispatcher's name list.
     auto external = make_tool("mcp__example__long_operation", A::ToolUse::Running{},
-                              {{"display_description", "Long MCP operation"}});
+                              {{"description", "Long MCP operation"}});
     auto external_body = U::tool_body_preview_config(external);
     check(!visible(external_body)
               && U::tool_timeline_detail(external) == "Long MCP operation",
@@ -125,7 +125,7 @@ TEST_CASE("tool timeline adapter") {
           "an MCP tool with no description shows its args");
 
     auto invisible_live = make_tool("mcp__example__silent", A::ToolUse::Running{},
-                                    {{"display_description", "Silent MCP wait"}});
+                                    {{"description", "Silent MCP wait"}});
     std::get<A::ToolUse::Running>(invisible_live.status).progress_text =
         "\x1b[2K\r\n\t";
     const auto invisible_live_body = U::tool_body_preview_config(invisible_live);
@@ -342,14 +342,14 @@ TEST_CASE("tool timeline adapter") {
     // Line/entry counts must reflect the FILE/DIR, not the decorated output.
     // read: the authoritative count is the "of N" the tool reports in its
     // "[showing lines A-B of N]" footer — not a re-count of output rows
-    // (which includes the display_description prepend + the footer itself).
+    // (which includes the description prepend + the footer itself).
     {
         // A big-file read: 3 visible rows of body but the footer says 812.
         std::string out = "describe this\n1: line one\n2: line two\n3: line "
                           "three\n[showing lines 1-3 of 812; pass offset=4]";
         const auto d = U::tool_timeline_detail(make_tool("read",
             A::ToolUse::Done{{}, {}, out}, {{"path", "big.cpp"},
-            {"display_description", "describe this"}}));
+            {"description", "describe this"}}));
         check(d.find("1\xe2\x80\x93" "3 of 812") != std::string::npos,
               "read reports the range shown of the file's true length: " + d);
         check(d.find("5 lines") == std::string::npos,
@@ -379,7 +379,7 @@ TEST_CASE("tool timeline adapter") {
                           "[>1000 entries, truncated]";
         const auto d = U::tool_timeline_detail(make_tool("list_dir",
             A::ToolUse::Done{{}, {}, out}, {{"path", "."},
-            {"display_description", "listing"}}));
+            {"description", "listing"}}));
         check(d.find("3 entries") != std::string::npos,
               "list_dir counts real entries, excluding desc + notice lines");
     }
@@ -392,7 +392,7 @@ TEST_CASE("tool timeline adapter") {
         auto tc = make_tool("edit", A::ToolUse::Pending{});
         tc.args = nlohmann::json::object();   // parse hasn't caught up
         tc.args_streaming =
-            R"({"display_description":"fix","path":"src/foo.cpp","edits":[)";
+            R"({"description":"fix","path":"src/foo.cpp","edits":[)";
         const auto d = U::tool_timeline_detail(tc);
         check(d.find("src/foo.cpp") != std::string::npos,
               "edit shows the streaming path before args reparse");
@@ -772,7 +772,7 @@ TEST_CASE("tool output viewer: what it shows and copies") {
     A::tool_output::Entry e;
     e.name = "shell";
     e.call = make_tool("shell", A::ToolUse::Done{{}, {}, ""},
-                       {{"command", "make"}, {"display_description", "build it"}});
+                       {{"command", "make"}, {"description", "build it"}});
     e.output = "build it\n```\n\x1b[32mok\x1b[0m line\n\n\n\nnext\n```\n\n[output truncated: 400 more lines]";
     const auto t = A::tool_output::display_text(e);
     check(t.find("build it") == std::string::npos, "description echo dropped");

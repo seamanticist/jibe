@@ -138,7 +138,7 @@ json tool_spec_to_json(const ToolSpec& s) {
 // `interleaved-thinking-2025-05-14` lets the model plan between content
 // blocks; combined with `redact-thinking-2026-02-12` (which suppresses the
 // thinking deltas from the wire), the result on long write/edit calls was
-// 20-30 s of dead-air between a tool_use's `display_description` and its
+// 20-30 s of dead-air between a tool_use's `description` and its
 // `content` field — the model was generating redacted thinking tokens we
 // never see, then dumping the whole `content` body in one burst. CC papers
 // over this with a "Thinking…" spinner; jibe's TUI doesn't, so it just looks

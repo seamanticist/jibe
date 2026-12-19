@@ -103,7 +103,7 @@ std::string describe(const json& item) {
     if (auto p = item.find("parameters"); p != item.end() && p->is_object()) {
         bool first = true;
         for (const auto& [k, v] : p->items()) {
-            if (k == "display_description") continue;
+            if (k == "description") continue;
             if (!first) out += ", ";
             first = false;
             out += k + "=" + clip(v.is_string() ? v.get_ref<const std::string&>() : v.dump(), 40);

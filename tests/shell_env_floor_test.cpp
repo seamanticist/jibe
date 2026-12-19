@@ -169,7 +169,7 @@ TEST_CASE("permission card: bash shows its command, not raw json") {
     tc.id   = jibe::ToolCallId{"c1"};
     tc.name = jibe::ToolName{"bash"};
     tc.args = json{{"command", "rm -rf build"},
-                   {"display_description", "Clean the build"}};
+                   {"description", "Clean the build"}};
     jibe::PendingPermission pp{tc.id, tc.name, "needs permission", 0};
 
     const auto cfg = jibe::ui::inline_permission_config(pp, tc);

@@ -766,7 +766,7 @@ static bool tool_turn(Ctx& cx, int t, int H) {
                 tc.name = jibe::ToolName{"Bash"};
                 tc.args = nlohmann::json{
                     {"command", "make par-" + std::to_string(tno)},
-                    {"display_description",
+                    {"description",
                      "uniq-" + st + "c" + std::to_string(r) + (tno ? "b" : "a") + ". go"}
                 };
                 tc.status = ToolUse::Pending{maya::anim_now()};
@@ -835,7 +835,7 @@ static bool tool_turn(Ctx& cx, int t, int H) {
                 // (46 cols) clip long card descriptions with an ellipsis,
                 // which would truncate two distinct markers to the same
                 // prefix and false-positive the uniqueness check.
-                {"display_description", "uniq-" + st + "c" + std::to_string(r) + ". go"}
+                {"description", "uniq-" + st + "c" + std::to_string(r) + ". go"}
             };
             tc.status = ToolUse::Pending{maya::anim_now()};
             m.s.phase = jibe::phase::ExecutingTool{jibe::phase::Active{}};
@@ -1197,7 +1197,7 @@ static bool deep_run_turn(Ctx& cx, int t, int H) {
         tc.name = jibe::ToolName{"Bash"};
         tc.args = nlohmann::json{
             {"command", "make deep-" + st},
-            {"display_description", "uniq-" + st + "-run. go"}};
+            {"description", "uniq-" + st + "-run. go"}};
         tc.status = ToolUse::Running{maya::anim_now(), ""};
         a.tool_calls.push_back(std::move(tc));
         m.d.current.messages.push_back(std::move(a));

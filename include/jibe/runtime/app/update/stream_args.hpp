@@ -78,7 +78,7 @@ inline constexpr std::string_view kContentAliases[] = {"content", "file_text", "
 inline constexpr std::string_view kCommandAliases[] = {"command", "cmd",
                                                        "shell_command",
                                                        "script", "cmdline"};
-inline constexpr std::string_view kDisplayDescription = "display_description";
+inline constexpr std::string_view kDescriptionKey = "description";
 
 // Hard cap on the live content preview shown during streaming. The widget
 // only renders the first ~6 lines of `content` while the model is mid-write;
@@ -180,7 +180,7 @@ get_string_any(const nlohmann::json& obj,
 
 // Truncation guard: after the stream parses/salvages tool args, verify the
 // minimum fields the target tool actually needs. A common failure mode is the
-// wire dropping between `display_description`'s closing `"` and the
+// wire dropping between `description`'s closing `"` and the
 // `"content":` that should follow — close_partial_json then strips the
 // dangling `,` and produces a well-formed but content-less object. Running the
 // tool on that would silently produce an empty file and the model would retry

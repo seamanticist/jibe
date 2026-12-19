@@ -28,11 +28,11 @@ void expect(const char* name, bool cond, const std::string& detail = {}) {
 
 TEST_CASE("param tag repair") {
     // ── Case 1: the exact shape seen on the wire ──────────────────────
-    // {"path","display_description","edit":"\n<parameter name=\"old_text\">OLD",
+    // {"path","description","edit":"\n<parameter name=\"old_text\">OLD",
     //  "new_text":"NEW"}  — note `edit` (singular) and old_text hidden inside.
     {
         json args = {
-            {"display_description", "probe edit"},
+            {"description", "probe edit"},
             {"edit", "\n<parameter name=\"old_text\">    constexpr int k = 1;\n"},
             {"new_text", "    constexpr int k = 2;\n"},
             {"path", "src/foo.cpp"},
@@ -53,8 +53,8 @@ TEST_CASE("param tag repair") {
                   e.value("new_text", ""));
         }
         expect("case1: path preserved", args.value("path", "") == "src/foo.cpp");
-        expect("case1: display_description preserved",
-              args.value("display_description", "") == "probe edit");
+        expect("case1: description preserved",
+              args.value("description", "") == "probe edit");
     }
 
     // ── Case 2: both old & new smuggled into one string, with closers ──
@@ -154,19 +154,19 @@ TEST_CASE("param tag repair") {
         expect("case6: path recovered", args.value("path","") == "grid.el");
     }
 
-    // ── Case 7: a leaked display_description must never survive verbatim
+    // ── Case 7: a leaked description must never survive verbatim
     //    with its marker intact — it's dropped, not carried into the
     //    rebuilt args (where it would confuse the tool card / re-leak).
     {
         json args = {
-            {"display_description",
+            {"description",
              "do it\n<parameter name=\"path\">x.txt"
              "<parameter name=\"content\">hi\n"},
         };
         bool changed = repair_param_tag_leak("write", args);
         expect("case7: write leak repaired", changed);
         expect("case7: leaked description dropped",
-              !args.contains("display_description"), args.dump());
+              !args.contains("description"), args.dump());
         expect("case7: content recovered", args.value("content","") == "hi\n");
         expect("case7: path recovered", args.value("path","") == "x.txt");
     }

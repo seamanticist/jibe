@@ -296,7 +296,7 @@ json salvage_args(const ToolUse& tc) {
     else if (n == "web_search")      { pick("query"); }
     else if (n == "diagnostics")     { pick("command", kCommandAliases); }
     else if (n == "git_commit")      { pick("message"); }
-    pick("display_description", std::span{&kDisplayDescription, 1});
+    pick("description", std::span{&kDescriptionKey, 1});
     return out;
 }
 

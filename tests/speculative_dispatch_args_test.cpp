@@ -92,11 +92,11 @@ TEST_CASE("speculative dispatch: complete args still take the fast path") {
 }
 
 TEST_CASE("speculative dispatch: args cut outside a string stay Pending") {
-    // The exact shape from the threads: display_description and symbol
+    // The exact shape from the threads: description and symbol
     // arrived, `path` did not, and the cut is outside a string so the
     // salvage closes the object happily.
     auto m = stream_read_call(
-        R"({"display_description":"Read dispatch_stream","symbol":"dispatch_stream",)");
+        R"({"description":"Read dispatch_stream","symbol":"dispatch_stream",)");
     const auto* tc = only_call(m);
     REQUIRE(tc != nullptr);
     CHECK_MESSAGE(!tc->is_running(),

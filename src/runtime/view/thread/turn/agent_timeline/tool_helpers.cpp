@@ -202,7 +202,7 @@ std::string pretty_path(std::string p) {
 }
 
 // True line count for a `read`. count_lines(card_output(tc)) is WRONG here: a read
-// output is decorated — an optional `display_description` line, an optional
+// output is decorated — an optional `description` line, an optional
 // symbol header, and a trailing `[showing lines A-B of N ...]` / `[... of N
 // ...]` hint the tool appends — so re-counting rows inflates the number and
 // disagrees with the file. The tool already reports the file's real length as
@@ -456,10 +456,10 @@ static std::string tool_timeline_detail_base(const ToolUse& tc) {
         auto cmd = safe("command");
         if (cmd.empty()) {
             // args never arrived (cancelled / cut off): say what it was for.
-            auto why = safe("display_description");
+            auto why = safe("description");
             return why.empty() ? std::string{ui::mark::ellipsis} : why;
         }
-        // show the real command, not display_description.
+        // show the real command, not description.
         if (auto nl = cmd.find('\n'); nl != std::string::npos)
             cmd = cmd.substr(0, nl) + std::string{" "} + ui::mark::ellipsis;
         if (tc.is_done()) {
@@ -518,7 +518,7 @@ static std::string tool_timeline_detail_base(const ToolUse& tc) {
     }
     if (n == "extract" || n == "aggregate") {
         // Pattern-projection tools: the regex is the story; add the path
-        // scope when present. (These previously fell to display_description
+        // scope when present. (These previously fell to description
         // — BLANK whenever the model omitted it.)
         auto pat = safe("pattern");
         if (pat.empty()) return ui::mark::ellipsis;
@@ -614,11 +614,11 @@ static std::string tool_timeline_detail_base(const ToolUse& tc) {
         std::string detail = path_pp.empty() ? std::string{"."} : path_pp;
         if (tc.is_done()) {
             // Count real entry rows only. list_dir output can carry a leading
-            // `display_description` line and trailing `[>1000 entries, …]` /
+            // `description` line and trailing `[>1000 entries, …]` /
             // `[… truncated …]` notices; counting those (as raw count_lines
             // did) over-reports the entry total. Skip the description prepend
             // and any bracketed notice line.
-            const std::string desc = safe_arg(tc.args, "display_description");
+            const std::string desc = safe_arg(tc.args, "description");
             int entries = 0;
             const std::string_view out = card_output(tc);
             std::size_t start = 0;
@@ -734,7 +734,7 @@ static std::string tool_timeline_detail_base(const ToolUse& tc) {
             auto eol = out.find('\n', lo);
             std::string_view line{out.data() + lo,
                 (eol == std::string::npos ? out.size() : eol) - lo};
-            // porcelain v1: optional prepended display_description line(s),
+            // porcelain v1: optional prepended description line(s),
             // then a "## branch...upstream [ahead/behind]" header, then one
             // "XY path" row per change ("?? " = untracked). Anchor on the
             // `## ` line so a description can't be miscounted as a change.
@@ -867,7 +867,7 @@ static std::string tool_timeline_detail_base(const ToolUse& tc) {
         // Header detail: "type · what it's doing". The agent type leads —
         // in a parallel fan-out of subagents it's the discriminator the
         // user scans for. Falls back to the prompt's first line when the
-        // model omitted display_description. Once settled, append the turn
+        // model omitted description. Once settled, append the turn
         // count parsed from the report header ("Subagent report (type, N
         // turns):") so the card doubles as a compact result log.
         std::string type = safe("agent_type");
@@ -888,7 +888,7 @@ static std::string tool_timeline_detail_base(const ToolUse& tc) {
         for (const auto& a : jibe::ui_prefs::path_roots().project_agents)
             if (a == type) { project = true; break; }
         if (project) type_tag += " (project agent)";
-        std::string what = safe("display_description");
+        std::string what = safe("description");
         if (what.empty()) {
             what = safe("prompt");
             if (auto nl = what.find('\n'); nl != std::string::npos)
@@ -954,7 +954,7 @@ static std::string tool_timeline_detail_base(const ToolUse& tc) {
         return path_pp.empty() || path_pp == "." ? sym
                                                  : sym + "  in  " + path_pp;
     }
-    if (auto d = safe_arg(tc.args, "display_description"); !d.empty()) return d;
+    if (auto d = safe_arg(tc.args, "description"); !d.empty()) return d;
     // A tool with no description (most MCP tools): show its first few
     // short string args as `key value`, so the header still says what ran.
     std::string detail;

@@ -163,7 +163,7 @@ void map_claude_tool(std::string& name, json& args) {
     if (name == "Bash") {
         name = "shell";
         args = json{{"command", str(args, "command")},
-                    {"display_description", str(args, "description")}};
+                    {"description", str(args, "description")}};
         return;
     }
     if (name == "Read") {

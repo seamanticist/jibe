@@ -406,7 +406,7 @@ public:
 //   harvest — lives here, lifted verbatim from the native task tool. The
 //   shell owns only the schema + the availability gate; run() does the work.
 //
-//   The native task tool's `display_description` arg is UI-only and stays in
+//   The native task tool's `description` arg is UI-only and stays in
 //   the shell's schema; run() never needs it.
 
 // Where an agent persona came from — the provenance the task card surfaces

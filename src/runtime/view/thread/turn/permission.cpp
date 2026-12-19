@@ -35,7 +35,7 @@ std::string verb_for(const std::string& n) {
 std::string args_lines(const nlohmann::json& args) {
     std::string out;
     for (auto it = args.begin(); it != args.end(); ++it) {
-        if (it.key() == "display_description") continue;
+        if (it.key() == "description") continue;
         std::string v = it->is_string() ? it->get<std::string>() : it->dump();
         if (auto nl = v.find('\n'); nl != std::string::npos)
             v = v.substr(0, nl) + std::string{" "} + ui::mark::ellipsis;

@@ -507,9 +507,7 @@ json to_cc_input(std::string_view tool, const json& args) {
     };
     const auto name = cc_tool_name(tool);
     if (name == "Bash") {
-        // Claude Code's Bash has `description`; jibe's shell has
-        // display_description. Timeout is ms there, seconds here.
-        rekey("display_description", "description");
+        // Timeout is ms there, seconds here.
         if (auto it = in.find("timeout"); it != in.end() && it->is_number())
             in["timeout"] = static_cast<std::int64_t>(it->get<double>() * 1000);
     } else if (name == "Read" || name == "Write") {
@@ -538,7 +536,6 @@ json from_cc_input(std::string_view tool, const json& in, const json& original) 
     };
     const auto name = cc_tool_name(tool);
     if (name == "Bash") {
-        rekey("description", "display_description");
         if (auto it = out.find("timeout"); it != out.end() && it->is_number())
             out["timeout"] = std::max<std::int64_t>(1, static_cast<std::int64_t>(it->get<double>() / 1000));
         // Claude Code-only fields jibe's shell would reject.

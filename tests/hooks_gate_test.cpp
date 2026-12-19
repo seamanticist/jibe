@@ -292,8 +292,8 @@ void claude_code_protocol(const fs::path& sandbox, const fs::path& home) {
     check(d.permission == hooks::PreToolDecision::Permission::Allow, "allow");
     check(d.updated_args && (*d.updated_args).value("command", "") == "rtk git status",
           "updatedInput rewrites the command");
-    check(d.updated_args && (*d.updated_args).value("display_description", "") == "st",
-          "description maps back to display_description");
+    check(d.updated_args && (*d.updated_args).value("description", "") == "st",
+          "description passes through");
     check(d.additional_context == "filtered by rtk", "additionalContext");
 
     // Two hooks: the second sees the first one's rewrite, and deny beats allow.

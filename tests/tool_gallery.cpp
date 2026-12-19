@@ -213,7 +213,7 @@ std::string prompt_for(const Case& c) {
         }
         return {};
     };
-    if (auto d = s("display_description"); !d.empty()) return d;
+    if (auto d = s("description"); !d.empty()) return d;
     if (auto p = s("command"); !p.empty())             return "run: " + p;
     if (auto p = s("pattern"); !p.empty())             return "find " + p;
     if (auto p = s("path"); !p.empty())                return "look at " + p;
@@ -448,7 +448,7 @@ void render_agents(int cols) {
         ToolUse t;
         t.id = ToolCallId{std::move(id)};
         t.name = ToolName{"task"};
-        t.args = json{{"agent_type", type}, {"display_description", desc},
+        t.args = json{{"agent_type", type}, {"description", desc},
                       {"prompt", desc + " (full prompt elided)"}};
         return t;
     };
@@ -1015,7 +1015,7 @@ static void render_viewer_agent(int cols) {
     t.id   = ToolCallId{"va1"};
     t.name = ToolName{"task"};
     t.args = json{{"agent_type", "explorer"},
-                  {"display_description", "Demo: how the agent card stays a fixed height"},
+                  {"description", "Demo: how the agent card stays a fixed height"},
                   {"prompt", "x"}};
     t.status = ToolUse::Done{now - seconds{17}, now,
         "Subagent report (explorer, 4 turns):\n\n"

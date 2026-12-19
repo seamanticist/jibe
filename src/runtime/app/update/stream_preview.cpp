@@ -135,11 +135,11 @@ void update_stream_preview(ToolUse& tc) {
         return true;
     };
     auto pull_desc = [&] {
-        // display_description is a short scalar field — sniffer is
+        // description is a short scalar field — sniffer is
         // strictly faster than a full parse for it. Skip try_struct
         // so we don't force-materialize `parsed` just for a 40-char
         // description on the hot write/bash/grep paths.
-        (void)try_set("display_description", std::span{&kDisplayDescription, 1});
+        (void)try_set("description", std::span{&kDescriptionKey, 1});
     };
     const auto& n = tc.name.value;
     if      (n == "read" || n == "list_dir") {

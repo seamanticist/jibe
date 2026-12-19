@@ -89,12 +89,12 @@ TEST_CASE("web search policy: rewrite_args owns count + query, nothing else") {
     c.mode_text = "on";   // the count is applied only in On
     c.count = 6;
     c.exclude_sites = "pinterest.com";
-    const json in{{"query", "css grid"}, {"display_description", "why"},
+    const json in{{"query", "css grid"}, {"description", "why"},
                   {"future_arg", 1}};
     const json out = sc::rewrite_args(c, in);
     CHECK(out["query"] == "css grid -site:pinterest.com");
     CHECK(out["count"] == 6);
-    CHECK(out["display_description"] == "why");
+    CHECK(out["description"] == "why");
     CHECK(out["future_arg"] == 1);
 
     // No query, wrong type: left for mcp-cpp to reject with its own error.

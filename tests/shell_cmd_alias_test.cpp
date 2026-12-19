@@ -92,7 +92,7 @@ TEST_CASE("shell cmd alias canonification") {
     // The guard is an alias extension, not a weakening of the required
     // field: a shell call with NO command variant still reports the error.
     {
-        json args = {{"display_description", "no command here"}};
+        json args = {{"description", "no command here"}};
         auto missing = missing_required_field("shell", args);
         expect("missing command still reported",
                missing == "command",
@@ -208,12 +208,12 @@ TEST_CASE("edit top-level old_text/new_text guard acceptance") {
 
     // ── Case 1: the exact shape reconstructed from the wire trace ──────
     // Streamed fragments: {"path": …, "old_text": …, "new_text": …,
-    // "display_description": …} (the logged tail starts at `, "new_text":`).
+    // "description": …} (the logged tail starts at `, "new_text":`).
     {
         json args = {{"path", "~/.config/yazi/superuser.yazi/main.lua"},
                      {"old_text", "local sudo = \"sudo\""},
                      {"new_text", "local sudo = {\"sudo\", \"sudo-rs\", \"run0\", \"doas\"}"},
-                     {"display_description",
+                     {"description",
                       "Add -S flag to sudo/sudo-rs and mark stdin-capable escalators"}};
         auto missing = missing_required_field("edit", args);
         expect("top-level old_text/new_text call passes the guard",

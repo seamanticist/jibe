@@ -3,7 +3,7 @@
   "tool": "apply_patch",
   "kind": "failed",
   "args": {
-   "display_description": "Add per-flush timing log",
+   "description": "Add per-flush timing log",
    "patch": "@@\n         const rows = Array.from(this.dirtyRows).sort((a, b) => a - b);\n         this.dirtyRows.clear();\n         for (const r of rows) {\n           try {\n             this.renderLine(r);\n+            __rendered++;\n           } catch (e) {\n@@\n       this.scrollToBottomNow();\n     } catch (e) {\n       // Never let a paint exception escape the rAF and stall rendering.\n       hostLog(\"flushPaint error: \" + String(e));\n     }\n+    const __t1 = (globalThis as any).performance?.now?.() ?? 0;\n+    hostLog(`flush: rendered=${__rendered} rows=${this.rows} dt=${(__t1 - __t0).toFixed(2)}ms`);\n   }\n"
   },
   "status": "failed",
@@ -13,7 +13,7 @@
   "tool": "apply_patch",
   "kind": "large",
   "args": {
-   "display_description": "Drop redundant new_id placeholders at call sites",
+   "description": "Drop redundant new_id placeholders at call sites",
    "patch": "@@\n         w.registry_ = wl::request_new(w.display_, wl::display_get_registry,\n-                                      L.i_registry, 1u, nullptr);\n+                                      L.i_registry, 1u);\n         if (w.registry_ == nullptr) return std::nullopt;\n@@\n         w.surface_ = wl::request_new(w.compositor_, wl::compositor_create_surface,\n-                                     L.i_surface, wl::version_of(w.compositor_),\n-                                     nullptr);\n+                                     L.i_surface, wl::version_of(w.compositor_));\n         if (w.surface_ == nullptr) return std::nullopt;\n@@\n         w.xdg_surface_ = wl::request_new(w.wm_base_, wl::wm_base_get_xdg_surface,\n                                          &wl::xdg().surface,\n                                          wl::version_of(w.wm_base_),\n-                                         nullptr, w.surface_);\n+                                         w.surface_);\n         if (w.xdg_surface_ == nullptr) return std::nullopt;\n@@\n         w.toplevel_ = wl::request_new(w.xdg_surface_, wl::xdg_surface_get_toplevel,\n                                       &wl::xdg().toplevel,\n-                                      wl::version_of(w.xdg_surface_), nullptr);\n+                                      wl::version_of(w.xdg_surface_));\n         if (w.toplevel_ == nullptr) return std::nullopt;\n@@\n             w.decoration_ = wl::request_new(w.deco_manager_,\n                                             wl::deco_manager_get_toplevel,\n                                             &wl::xdg().deco,\n                                             wl::version_of(w.deco_manager_),\n-                                            nullptr, w.toplevel_);\n+                                            w.toplevel_);\n@@\n             w.frac_scale_ = wl::request_new(w.frac_manager_,\n                                             wl::frac_manager_get_scale,\n                                             &wl::xdg().frac,\n                                             wl::version_of(w.frac_manager_),\n-                                            nullptr, w.surface_);\n+                                            w.surface_);\n@@\n             w.viewport_ = wl::request_new(w.viewporter_, wl::viewporter_get_viewport,\n                                           &wl::xdg().viewport,\n                                           wl::version_of(w.viewporter_),\n-                                          nullptr, w.surface_);\n+                                          w.surface_);\n@@\n             frame_callback_ = wl::request_new(surface_, wl::surface_frame,\n                                               wl::lib().i_callback,\n-                                              wl::version_of(surface_), nullptr);\n+                                              wl::version_of(surface_));\n@@\n         pool_ = wl::request_new(shm_, wl::shm_create_pool, L.i_shm_pool,\n-                                wl::version_of(shm_), nullptr, pool_fd_,\n+                                wl::version_of(shm_), pool_fd_,\n                                 static_cast<std::int32_t>(total));\n@@\n             b.buffer = wl::request_new(pool_, wl::shm_pool_create_buffer,\n                                        L.i_buffer, wl::version_of(pool_),\n-                                       nullptr,\n                                        static_cast<std::int32_t>(one * i),\n@@\n             wl::proxy* region = wl::request_new(compositor_,\n                                                 wl::compositor_create_region,\n                                                 L.i_region,\n-                                                wl::version_of(compositor_),\n-                                                nullptr);\n+                                                wl::version_of(compositor_));\n@@\n             w->pointer_ = wl::request_new(seat, wl::seat_get_pointer, L.i_pointer,\n-                                          wl::version_of(seat), nullptr);\n+                                          wl::version_of(seat));\n@@\n                     w->cursor_device_ = wl::request_new(\n                         w->cursor_manager_, wl::cursor_mgr_get_pointer,\n                         &wl::xdg().cursor_dev,\n-                        wl::version_of(w->cursor_manager_), nullptr, w->pointer_);\n+                        wl::version_of(w->cursor_manager_), w->pointer_);\n@@\n             w->keyboard_ = wl::request_new(seat, wl::seat_get_keyboard,\n-                                           L.i_keyboard, wl::version_of(seat),\n-                                           nullptr);\n+                                           L.i_keyboard, wl::version_of(seat));\n",
    "path": "/w/elsewhere"
   },
@@ -24,7 +24,7 @@
   "tool": "apply_patch",
   "kind": "typical",
   "args": {
-   "display_description": "Add per-flush timing log",
+   "description": "Add per-flush timing log",
    "patch": "@@\n         const rows = Array.from(this.dirtyRows).sort((a, b) => a - b);\n         this.dirtyRows.clear();\n         for (const r of rows) {\n           try {\n             this.renderLine(r);\n+            __rendered++;\n           } catch (e) {\n@@\n       this.scrollToBottomNow();\n     } catch (e) {\n       // Never let a paint exception escape the rAF and stall rendering.\n       hostLog(\"flushPaint error: \" + String(e));\n     }\n+    const __t1 = (globalThis as any).performance?.now?.() ?? 0;\n+    hostLog(\n+      `flush: rendered=${__rendered} rows=${this.rows} dt=${(__t1 - __t0).toFixed(2)}ms`\n+    );\n   }\n",
    "path": "/w/jibe-vscode/src/webview/main.ts"
   },
@@ -43,7 +43,7 @@
   "kind": "large",
   "args": {
    "command": "cd /w/jibe && OBJS=$(find build/CMakeFiles -name \"*.o\" \\( -path \"*jibe_provider_obj*\" -o -path \"*jibe_io_obj*\" -o -path \"*jibe_domain_obj*\" -o -path \"*jibe_util_obj*\" \\) | tr '\\n' ' ')\ng++ -std=c++23 -I include -I build/_deps/nlohmann_json-src/include -I build/_deps/simdjson-src/include /tmp/cop_reason.cpp $OBJS build/_deps/mimalloc-build/libmimalloc.a -o /tmp/cop_reason -lssl -lcrypto -lz -lpthread -lnghttp2 2>&1 | grep -E \"error|undefined\" | head -5\nfor m in auto detailed concise; do timeout 100 /tmp/cop_reason $m medium 2>&1 | head -12; echo \"-----\"; done",
-   "display_description": "Check whether Copilot returns actual reasoning summary text",
+   "description": "Check whether Copilot returns actual reasoning summary text",
    "timeout": 300
   },
   "status": "done",
@@ -54,7 +54,7 @@
   "kind": "typical",
   "args": {
    "command": "git submodule status maya 2>/dev/null; echo \"---\"; cd maya && git log --oneline -3",
-   "display_description": "Check maya submodule pointer"
+   "description": "Check maya submodule pointer"
   },
   "status": "done",
   "output": "Check maya submodule pointer\n```\n d6c05b5ef3cc6f65ddf09be002520fe89f3f781d maya (heads/master)\n---\nd6c05b5 fix(render): invalidate hash-keyed height cache on terminal resize\nf7fa25c perf(grid): column-range diff \u2014 emit only a changed row's suffix\nf9c49d7 feat(grid): width-resolved mode \u2014 emitter resolves display width on the wire\n```"
@@ -63,7 +63,7 @@
   "tool": "diagnostics",
   "kind": "failed",
   "args": {
-   "display_description": "Build mayag to check variable-font wiring"
+   "description": "Build mayag to check variable-font wiring"
   },
   "status": "failed",
   "output": "Tool call arguments look incomplete \u2014 `command` is missing. This usually means the stream was truncated before the full tool input arrived. Please emit a fresh tool call with every required field populated (including `command`)."
@@ -73,7 +73,7 @@
   "kind": "large",
   "args": {
    "command": "cmake --build build -j2",
-   "display_description": "Build snapshot-aware tool streaming changes"
+   "description": "Build snapshot-aware tool streaming changes"
   },
   "status": "done",
   "output": "Build snapshot-aware tool streaming changes\n\u274c 0 error(s), 17 warning(s)\n\nFull output:\n[  0%] Syncing acp-cpp/ to origin/main (safe: never discards local work)\n[  0%] Syncing maya/ to origin/master (safe: never discards local work)\n[acp-cpp] checking origin/main\u2026\n[maya] checking origin/master\u2026\n[  0%] Built target maya_pull_latest\n[  0%] Syncing mcp-cpp/ to origin/master (safe: never discards local work)\n[mcp-cpp] checking origin/master\u2026\n[  0%] Built target mcp-cpp_pull_latest\n[ 17%] Built target ragcpp\n[ 34%] Built target maya\n[ 34%] Built target simdjson\n[ 43%] Built target mcp_tools\n[ 45%] Built target mcp_codec_test\n[ 46%] Built target mcp_loopback_test\n[ 48%] Built target mcp_stateless_test\n[ 48%] Built target mcp_server_stateless_test\n[ 50%] Built target mcp_auth_test\n[ 50%] Built target mcp_protocol_test\n[ 50%] Built target mcp_cap_test\n[ 51%] Built target mcp_scheduler_test\n[ 53%] Built target mcp_toolset_test\n[ 53%] Built target mcp_fs_tools_test\n[ 53%] Built target mcp_search_tools_test\n[ 53%] Built target mcp_web_tools_test\n[ 53%] Built target mcp_arg_reader_test\n[ 54%] Built target mcp_terminal_strip_test\n[ 54%] Built target mcp_bash_validate_test\n[ 56%] Built target mcp_fuzzy_match_test\n[ 56%] Built target mcp_subprocess_tty_test\n[ 57%] Built target mcp_server_example\n[ 59%] Built target mcp_client_example\n[ 62%] Built target jibe_io_obj\n[ 64%] Built target jibe_workspace_obj\n[ 65%] Built target jibe_airgap_obj\n[ 65%] Building CXX object CMakeFiles/jibe_provider_obj.dir/src/provider/anthropic/transport.cpp.o\n[ 65%] Built target acp-cpp_pull_latest\n[ 65%] Built target jibe_diff_obj\n[ 65%] Built target jibe_rag_obj\n[ 65%] Building CXX object CMakeFiles/jibe_tool_obj.dir/src/tool/subagent.cpp.o\n[ 65%] Building CXX object CMakeFiles/jibe_provider_obj.dir/src/provider/chatgpt/provider.cpp.o\n[ 68%] Built target jibe_tool_obj\n[ 68%] Building CXX object CMakeFiles/jibe_runtime_obj.dir/src/runtime/app/deps.cpp.o\n[ 70%] Building CXX object CMakeFiles/jibe_provider_obj.dir/src/provider/chatgpt/responses.cpp.o\n[ 70%] Building CXX object CMakeFiles/jibe_runtime_obj.dir/src/runtime/app/init.cpp.o\n[ 70%] Building CXX object CMakeFiles/jibe_provider_obj.dir/src/provider/openai/transport.cpp.o\n[ 70%] Building CXX object CMakeFiles/jibe_runtime_obj.dir/src/runtime/app/cmd_factory.cpp.o\n[ 70%] Building CXX object CMakeFiles/jibe_provider_obj.dir/src/provider/ollama/transport.cpp.o\n[ 71%] Building CXX object CMakeFiles/jibe_runtime_obj.dir/src/runtime/app/update.cpp.o\n[ 71%] Building CXX object CMakeFiles/jibe_provider_obj.dir/src/provider/selection.cpp.o\n[ 71%] Building CXX object CMakeFiles/jibe_runtime_obj.dir/src/runtime/app/update/composer.cpp.o\n[ 73%] Building CXX object CMakeFiles/jibe_provider_obj.dir/src/provider/dispatch.cpp.o\n[ 73%] Built target jibe_provider_obj\n[ 73%] Building CXX object CMakeFiles/jibe_acp_obj.dir/src/acp/server.cpp.o\n[ 73%] Building CXX object CMakeFiles/jibe_runtime_obj.dir/src/runtime/app/update/stream.cpp.o\n[ 73%] Building CXX object CMakeFiles/jibe_runtime_obj.dir/src/runtime/app/update/stream_preview.cpp.o\n[ 75%] Building CXX object CMakeFiles/jibe_runtime_obj.dir/src/runtime/app/update/modal.cpp.o\n[ 75%] Building CXX object CMakeFiles/jibe_acp_obj.dir/src/provider/external_acp_backend.cpp.o\n[ 75%] Building CXX object CMakeFiles/jibe_runtime_obj.dir/src/runtime/app/update/frozen.cpp.o\n[ 75%] Building CXX object CMakeFiles/jibe_runtime_obj.dir/src/runtime/app/update/tool.cpp.o\n/w/jibe/src/runtime/app/update/tool.cpp:223:41: warning: \u2018std::optional<jibe::Id<jibe::ToolCallIdTag> > jibe::app::detail::{anonymous}::find_running_tool(const jibe::Model&)\u2019 defined but not used [-Wunused-function]\n  223 | [[nodiscard]] std::optional<ToolCallId> find_running_tool(const Model& m) {\n      |                                         ^~~~~~~~~~~~~~~~~\n[ 75%] Building CXX object CMakeFiles/jibe_runtime_obj.dir/src/runtime/app/update/login.cpp.o\n[ 75%] Building CXX object CMakeFiles/jibe_acp_obj.dir/src/provider/acp_provider_adapter.cpp.o\n[ 76%] Building CXX object CMakeFiles/jibe_runtime_obj.dir/src/runtime/app/update/picker.cpp.o\n[ 76%] Built target jibe_acp_obj\n[ 78%] Building CXX object CMakeFiles/jibe_mcp_obj.dir/src/tool/mcp_tools_backends.cpp.o\n[ 78%] Building CXX object CMakeFiles/jibe_runtime_obj.dir/src/runtime/app/update/palette.cpp.o\n[ 79%] Built target jibe_mcp_obj\n[ 79%] Building CXX object CMakeFiles/jibe_runtime_obj.dir/src/runtime/app/update/mention.cpp.o\n[ 79%] Building CXX object CMakeFiles/jibe_runtime_obj.dir/src/runtime/app/update/symbol.cpp.o\n[ 81%] Building CXX object CMakeFiles/jibe_runtime_obj.dir/src/runtime/app/update/codeblock.cpp.o\n[ 81%] Building CXX object CMakeFiles/jibe_runtime_obj.dir/src/runtime/app/update/checkpoint.cpp.o\n[ 81%] Building CXX object CMakeFiles/jibe_runtime_obj.dir/src/runtime/app/update/diff.cpp.o\n[ 81%] Building CXX object CMakeFiles/jibe_runtime_obj.dir/src/runtime/app/update/meta.cpp.o\n[ 82%] Building CXX object CMakeFiles/jibe_runtime_obj.dir/src/runtime/app/subscribe.cpp.o\n[ 82%] Building CXX object CMakeFiles/jibe_runtime_obj.dir/src/runtime/view/status_bar/model_badge.cpp.o\n[ 82%] Building CXX object CMakeFiles/jibe_runtime_obj.dir/src/runtime/view/pickers.cpp.o\n/w/jibe/src/runtime/view/pickers.cpp: In function \u2018jibe::ui::tool_output_viewer(jibe::Model const&)\u2019:\n/w/jibe/src/runtime/view/pickers.cpp:1029:1: warning: dangling pointer to an unnamed temporary may be used [-Wdangling-pointer=]\n 1029 | }\n      | ^\n/w/jibe/src/runtime/view/pickers.cpp:1021:11: note: unnamed temporary defined here\n 1021 |           }\n      |           ^\n/w/jibe/src/runtime/view/pickers.cpp:1029:1: warning: dangling pointer to an unnamed temporary may be used [-Wdangling-pointer=]\n 1029 | }\n      | ^\n/w/jibe/src/runtime/view/pickers.cpp:1021:11: note: unnamed temporary defined here\n 1021 |           }\n      |           ^\n/w/jibe/src/runtime/view/pickers.cpp:1029:1: warning: dangling pointer to an unnamed temporary may be used [-Wdangling-pointer=]\n 1029 | }\n      | ^\n/w/jibe/src/runtime/view/pickers.cpp:1021:11: note: unnamed temporary defined here\n 1021 |           }\n      |           ^\n/w/jibe/src/runtime/view/pickers.cpp:1029:1: warning: dangling pointer to an unnamed temporary may be used [-Wdangling-pointer=]\n 1029 | }\n      | ^\n/w/jibe/src/runtime/view/pickers.cpp:1021:11: note: unnamed temporary defined here\n 1021 |           }\n      |           ^\n/w/jibe/src/runtime/view/pickers.cpp:1029:1: warning: dangling pointer to an unnamed temporary may be used [-Wdangling-pointer=]\n 1029 | }\n      | ^\n/w/jibe/src/runtime/view/pickers.cpp:1021:11: note: unnamed temporary defined here\n 1021 |           }\n      |           ^\n/w/jibe/src/runtime/view/pickers.cpp:1029:1: warning: dangling pointer to an unnamed temporary may be used [-Wdangling-pointer=]\n 1029 | }\n      | ^\n/w/jibe/src/runtime/view/pickers.cpp:1021:11: note: unnamed temporary defined here\n 1021 |           }\n      |           ^\n/w/jibe/src/runtime/view/pickers.cpp:1029:1: warning: dangling pointer to an unnamed temporary may be used [-Wdangling-pointer=]\n 1029 | }\n      | ^\n/w/jibe/src/runtime/view/pickers.cpp:1021:11: note: unnamed temporary defined here\n 1021 |           }\n      |           ^\n/w/jibe/src/runtime/view/pickers.cpp:1029:1: warning: dangling pointer to an unnamed temporary may be used [-Wdangling-pointer=]\n 1029 | }\n      | ^\n/w/jibe/src/runtime/view/pickers.cpp:1021:11: note: unnamed temporary defined here\n 1021 |           }\n      |           ^\n/w/jibe/src/runtime/view/pickers.cpp:1029:1: warning: dangling pointer to an unnamed temporary may be used [-Wdangling-pointer=]\n 1029 | }\n      | ^\n/w/jibe/src/runtime/view/pickers.cpp:1027:11: note: unnamed temporary defined here\n 1027 |           }));\n      |           ^\n/w/jibe/src/runtime/view/pickers.cpp:1029:1: warning: dangling pointer to an unnamed temporary may be used [-Wdangling-pointer=]\n 1029 | }\n      | ^\n/w/jibe/src/runtime/view/pickers.cpp:1027:11: note: unnamed temporary defined here\n 1027 |           }));\n      |           ^\n/w/jibe/src/runtime/view/pickers.cpp:1029:1: warning: dangling pointer to an unnamed temporary may be used [-Wdangling-pointer=]\n 1029 | }\n      | ^\n/w/jibe/src/runtime/view/pickers.cpp:1027:11: note: unnamed temporary defined here\n 1027 |           }));\n      |           ^\n/w/jibe/src/runtime/view/pickers.cpp:1029:1: warning: dangling pointer to an unnamed temporary may be used [-Wdangling-pointer=]\n 1029 | }\n      | ^\n/w/jibe/src/runtime/view/pickers.cpp:1027:11: note: unnamed temporary defined here\n 1027 |           }));\n      |           ^\n/w/jibe/src/runtime/view/pickers.cpp:1029:1: warning: dangling pointer to an unnamed temporary may be used [-Wdangling-pointer=]\n 1029 | }\n      | ^\n/w/jibe/src/runtime/view/pickers.cpp:1027:11: note: unnamed temporary defined here\n 1027 |           }));\n      |           ^\n/w/jibe/src/runtime/view/pickers.cpp:1029:1: warning: dangling pointer to an unnamed temporary may be used [-Wdangling-pointer=]\n 1029 | }\n      | ^\n/w/jibe/src/runtime/view/pickers.cpp:1027:11: note: unnamed temporary defined here\n 1027 |           }));\n      |           ^\n/w/jibe/src/runtime/view/pickers.cpp:1029:1: warning: dangling pointer to an unnamed temporary may be used [-Wdangling-pointer=]\n 1029 | }\n      | ^\n/w/jibe/src/runtime/view/pickers.cpp:1027:11: note: unnamed temporary defined here\n 1027 |           }));\n      |           ^\n/w/jibe/src/runtime/view/pickers.cpp:1029:1: warning: dangling pointer to an unnamed temporary may be used [-Wdangling-pointer=]\n 1029 | }\n      | ^\n/w/jibe/src/runtime/view/pickers.cpp:1027:11: note: unnamed temporary defined here\n 1027 |           }));\n      |           ^\n[ 98%] Built target jibe_runtime_obj\n[ 98%] Building CXX object CMakeFiles/jibe.dir/src/runtime/main.cpp.o\n[100%] Linking CXX executable jibe\n[100%] Built target jibe\n"
@@ -83,7 +83,7 @@
   "kind": "typical",
   "args": {
    "command": "ninja -C build neowall",
-   "display_description": "Build with input forwarding"
+   "description": "Build with input forwarding"
   },
   "status": "done",
   "output": "Build with input forwarding\n\u274c 2 error(s), 0 warning(s)\n\nFirst errors:\n  ../src/terminal/pty.c:271:5: error: this \u2018if\u2019 clause does not guard... [-Werror=misleading-indentation]\n  ../src/terminal/pty.c:272:5: error: this \u2018if\u2019 clause does not guard... [-Werror=misleading-indentation]\n\nFull output:\nninja: Entering directory `build'\n[1/40] Compiling C object neowall.p/src_transitions_fade.c.o\n[2/40] Compiling C object neowall.p/src_transitions_pixelate.c.o\n[3/40] Compiling C object neowall.p/src_transitions_glitch.c.o\n[4/40] Compiling C object neowall.p/src_transitions_slide.c.o\n[5/40] Compiling C object neowall.p/src_shader_manifest.c.o\n[6/40] Compiling C object neowall.p/src_egl_egl_core.c.o\n[7/40] Compiling C object neowall.p/src_transitions_transitions.c.o\n[8/40] Compiling C object neowall.p/src_textures_abstract.c.o\n[9/40] Compiling C object neowall.p/src_textures_font_atlas.c.o\n[10/40] Compiling C object neowall.p/src_textures_gray_noise.c.o\n[11/40] Compiling C object neowall.p/src_shader_multipass_parse.c.o\n[12/40] Compiling C object neowall.p/src_textures_rgba_noise.c.o\n[13/40] Compiling C object neowall.p/src_main.c.o\n[14/40] Compiling C object neowall.p/src_textures_blue_noise.c.o\n[15/40] Compiling C object neowall.p/src_textures_wood.c.o\n[16/40] Compiling C object neowall.p/src_occlusion_occlusion.c.o\n[17/40] Compiling C object neowall.p/src_eventloop.c.o\n[18/40] Compiling C object neowall.p/src_compositor_compositor_surface.c.o\n[19/40] Compiling C object neowall.p/src_utils.c.o\n[20/40] Compiling C object neowall.p/src_compositor_compositor_registry.c.o\n[21/40] Compiling C object neowall.p/src_compositor_backends_wayland_occlusion.c.o\n[22/40] Compiling C object neowall.p/src_shader_reactive.c.o\n[23/40] Compiling C object neowall.p/src_compositor_backends_wayland_frame_watchdog.c.o\n[24/40] Compiling C object neowall.p/src_compositor_backends_x11_x11_occlusion.c.o\n[25/40] Compiling C object neowall.p/src_terminal_term_render.c.o\n[26/40] Compiling C object neowall.p/src_image_image.c.o\n[27/40] Compiling C object neowall.p/src_terminal_pty.c.o\nFAILED: [code=1] neowall.p/src_terminal_pty.c.o \ncc -Ineowall.p -I. -I.. -I../include -I../protocols -I../src/compositor/backends/wayland -I../src/compositor/backends/x11 -I../src/terminal -I/usr/include/libpng16 -fdiagnostics-color=always -D_FILE_OFFSET_BITS=64 -Wall -Winvalid-pch -Wextra -Wpedantic -Werror -std=c11 -O2 -g -D_POSIX_C_SOURCE=200809L '-DNEOWALL_VERSION=\"0.5.1\"' -DHAVE_EGL -DHAVE_GL33 -DGL_GLEXT_PROTOTYPES -DHAVE_WAYLAND_BACKEND -DHAVE_X11_BACKEND -DHAVE_XRANDR -DNEOWALL_HAVE_TERMINAL=1 -pthread -MD -MQ neowall.p/src_terminal_pty.c.o -MF neowall.p/src_terminal_pty.c.o.d -o neowall.p/src_terminal_pty.c.o -c ../src/terminal/pty.c\n../src/terminal/pty.c: In function \u2018term_mouse\u2019:\n../src/terminal/pty.c:271:5: error: this \u2018if\u2019 clause does not guard... [-Werror=misleading-indentation]\n  271 |     if (cell_x < 0) cell_x = 0; if (cell_x >= cols) cell_x = cols - 1;\n      |     ^~\n../src/terminal/pty.c:271:33: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n  271 |     if (cell_x < 0) cell_x = 0; if (cell_x >= cols) cell_x = cols - 1;\n      |                                 ^~\n../src/terminal/pty.c:272:5: error: this \u2018if\u2019 clause does not guard... [-Werror=misleading-indentation]\n  272 |     if (cell_y < 0) cell_y = 0; if (cell_y >= rows) cell_y = rows - 1;\n      |     ^~\n../src/terminal/pty.c:272:33: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the \u2018if\u2019\n  272 |     if (cell_y < 0) cell_y = 0; if (cell_y >= rows) cell_y = rows - 1;\n      |                                 ^~\ncc1: all warnings being treated as errors\n[28/40] Compiling C object neowall.p/src_render_render.c.o\n[29/40] Compiling C object neowall.p/src_compositor_backends_wayland_hyprland_coverage.c.o\n[30/40] Compiling C object neowall.p/src_compositor_backends_wayland_compositors_gnome_shell.c.o\n[31/40] Compiling C object neowall.p/src_compositor_backends_wayland_compositors_kde_plasma.c.o\n[32/40] Compiling C object neowall.p/src_compositor_backends_wayland_wayland_core.c.o\n[33/40] Compiling C object neowall.p/src_config_config.c.o\n[34/40] Compiling C object neowall.p/src_output_output.c.o\n[35/40] Compiling C object neowall.p/src_compositor_backends_wayland_compositors_fallback.c.o\n[36/40] Compiling C object neowall.p/src_compositor_backends_wayland_compositors_wlr_layer_shell.c.o\n[37/40] Compiling C object neowall.p/src_shader_shader_multipass.c.o\n[38/40] Compiling C object neowall.p/src_terminal_screen.c.o\n[39/40] Compiling C object neowall.p/src_compositor_backends_x11_x11_core.c.o\nninja: build stopped: subcommand failed.\n\n[exit code 1]"
@@ -92,7 +92,7 @@
   "tool": "edit",
   "kind": "failed",
   "args": {
-   "display_description": "Add temporary shutdown trace logs",
+   "description": "Add temporary shutdown trace logs",
    "path": "src/eventloop.c"
   },
   "status": "failed",
@@ -102,7 +102,7 @@
   "tool": "edit",
   "kind": "large",
   "args": {
-   "display_description": "All-cell mode for rows with blocks (no mixed inline text)",
+   "description": "All-cell mode for rows with blocks (no mixed inline text)",
    "edits": [
     {
      "new_text": "    std::size_t last = 0;\n    for (std::size_t x = 0; x < row.size(); ++x)\n        if (!row[x].blank()) last = x + 1;\n\n    // Does this row contain any filled-block glyph? If so, render EVERY cell as\n    // a fixed 1ch inline-block (blocks as geometry, others as a 1ch text cell)\n    // so nothing can kern and the row is exactly last\u00d71ch wide. Mixing inline\n    // text with inline-block cells reintroduces sub-pixel drift, so it's all or\n    // nothing per row \u2014 and only logo rows pay the per-cell cost.\n    bool has_block = false;\n    for (std::size_t x = 0; x < last; ++x)\n        if (!row[x].cont && !row[x].ch.empty() && !block_bg(first_cp(row[x].ch), 0xffffff).empty())\n            { has_block = true; break; }\n\n    if (has_block) {\n        for (std::size_t x = 0; x < last; ++x) {\n            if (row[x].cont) continue;\n            const grid::Style st = style_of(row[x].style);\n            const bool inv = (st.attrs & grid::attr::Inverse) != 0;\n            std::uint32_t fg = pal.resolve(st.fg, false);\n            std::uint32_t bg = pal.resolve(st.bg, true);\n            if (inv) std::swap(fg, bg);\n            char32_t cp = first_cp(row[x].ch);\n            std::string bgv = row[x].ch.empty() ? std::string{} : block_bg(cp, fg);\n            auto k = detail_dom::span_key(y, static_cast<int>(x));\n            if (!bgv.empty()) { out.push_back(block_cell(cp, fg, lh, k)); continue; }\n            // Non-block cell in a block row: a fixed 1ch text cell.\n            auto cell = text(row[x].ch.empty() ? std::string(\" \") : row[x].ch)\n                      | detail_dom::fg_hex(fg)\n                      | detail::raw_css(\"display\", \"inline-block\")\n                      | detail::raw_css(\"width\", \"1ch\")\n                      | detail::raw_css(\"text-align\", \"center\")\n                      | key(k);\n            out.push_back(std::move(cell));\n        }\n        out.push_back(text(\"\\n\") | key(\"nl\" + std::to_string(y)));\n        return;\n    }\n\n    // Plain text row: coalesce runs (fast path, ~6 spans/row).\n    std::size_t x = 0;\n    while (x < last) {\n        const std::uint16_t sid = row[x].style;\n        const grid::Style st = style_of(sid);\n        const bool inverse = (st.attrs & grid::attr::Inverse) != 0;\n        std::uint32_t fg = pal.resolve(st.fg, false);\n        std::uint32_t bg = pal.resolve(st.bg, true);\n        if (inverse) std::swap(fg, bg);\n        const bool paint_bg = (st.bg.kind != grid::Color::Kind::Default) || inverse;\n\n        const std::size_t start = x;\n        std::string tx;\n        while (x < last && row[x].style == sid) {\n            const auto& c = row[x];\n            if (c.cont) { ++x; continue; }\n            tx += c.ch.empty() ? \" \" : c.ch;\n            ++x;\n        }\n        if (tx.empty()) { if (x == start) ++x; continue; }\n\n        auto span = text(tx) | detail_dom::fg_hex(fg)\n                  | detail::raw_css(\"white-space\", \"pre\");\n        if (paint_bg)                         span = span | detail_dom::bg_hex(bg);\n        if (st.attrs & grid::attr::Bold)      span = span | bold;\n        if (st.attrs & grid::attr::Italic)    span = span | italic;\n        if (st.attrs & grid::attr::Underline) span = span | underline;\n        if (st.attrs & grid::attr::Dim)       span = span | opacity(0.55f);\n        if (st.attrs & grid::attr::Conceal)   span = span | opacity(0.f);\n        span = span | key(detail_dom::span_key(y, static_cast<int>(start)));\n        out.push_back(std::move(span));\n    }\n    out.push_back(text(\"\\n\") | key(\"nl\" + std::to_string(y)));\n}",
@@ -119,7 +119,7 @@
   "tool": "edit",
   "kind": "typical",
   "args": {
-   "display_description": "Port toggle_link color to GdkRGBA",
+   "description": "Port toggle_link color to GdkRGBA",
    "edits": [
     {
      "new_text": "\tstatic guint linkno = 0;\n\tgchar str[48];\n\tGdkRGBA rgba;\n\n\timhtml->edit.link = NULL;\n\n\tif (url) {\n\t\tg_snprintf(str, sizeof(str), \"LINK %d\", linkno++);\n\t\tstr[47] = '\\0';\n\n\t\tif (imhtml_style_get_rgba(GTK_WIDGET(imhtml), \"hyperlink-color\", &rgba)) {\n\t\t\timhtml->edit.link = linktag = gtk_text_buffer_create_tag(imhtml->text_buffer, str, \"foreground-rgba\", &rgba, \"underline\", PANGO_UNDERLINE_SINGLE, NULL);\n\t\t} else {\n\t\t\timhtml->edit.link = linktag = gtk_text_buffer_create_tag(imhtml->text_buffer, str, \"foreground\", \"blue\", \"underline\", PANGO_UNDERLINE_SINGLE, NULL);\n\t\t}",
@@ -135,7 +135,7 @@
   "tool": "extract",
   "kind": "typical",
   "args": {
-   "display_description": "All toast texts: wording consistency",
+   "description": "All toast texts: wording consistency",
    "glob": "src/runtime/app/update/*.cpp",
    "group": 1,
    "limit": 60,
@@ -148,7 +148,7 @@
   "tool": "find_definition",
   "kind": "large",
   "args": {
-   "display_description": "Locate stream error event type",
+   "description": "Locate stream error event type",
    "path": "/w/jibe",
    "symbol": "StreamError"
   },
@@ -159,7 +159,7 @@
   "tool": "find_definition",
   "kind": "typical",
   "args": {
-   "display_description": "Locate MCP tool runtime wiring",
+   "description": "Locate MCP tool runtime wiring",
    "path": "/w/jibe",
    "symbol": "wire_mcp_runtime"
   },
@@ -214,7 +214,7 @@
   "kind": "typical",
   "args": {
    "action": "switch",
-   "display_description": "Back to master",
+   "description": "Back to master",
    "name": "master"
   },
   "status": "done",
@@ -227,7 +227,7 @@
    "commits": [
     "3721943c"
    ],
-   "display_description": "Land the PR's original commit unchanged"
+   "description": "Land the PR's original commit unchanged"
   },
   "status": "done",
   "output": "cherry-picked: 3721943c"
@@ -236,7 +236,7 @@
   "tool": "git_commit",
   "kind": "failed",
   "args": {
-   "display_description": "Commit mouse input + procedural TUI glyphs",
+   "description": "Commit mouse input + procedural TUI glyphs",
    "message": "feat(terminal): mouse input forwarding + procedural box/block/braille glyphs\n\nTwo gaps that made the terminal wallpaper output-only and rendered data TUIs\n(rockbottom/htop/btop) with broken meters and sparklines.\n\n1. INPUT FORWARDING (host \u2192 child)\n   The PTY master was never written to, so mouse/keys did nothing. Add:\n   - term_write() / term_mouse() / term_wants_mouse() in pty.c: write to the\n     master fd (thread-safe vs the reader) and encode X10 + SGR (1006) mouse\n     reports, gated on the app's DECSET mouse mode.\n   - screen.c now tracks DECSET 1000/1002/1003 + 1006 (previously a no-op) and\n     exposes term_screen_mouse_mode().\n   - term_render_mouse() maps pixel\u2192cell; multipass_terminal_mouse() and\n     output_terminal_mouse() thread it out to the output.\n   - Wayland pointer handlers (wlr_layer_shell.c) record the entered output +\n     surface-local position and forward motion (drag/any-motion), button\n     (left/middle/right, evdev\u2192terminal codes) and wheel (buttons 64/65).\n\n2. PROCEDURAL TUI GLYPHS (glyph_synth.{c,h})\n   Box-drawing (U+2500\u2013257F), block elements (U+2580\u2013259F) and braille\n   (U+2800\u201328FF) were rasterized by stb_truetype at the font's own metrics into\n   a bearing-placed ink box, so they didn't tile: partial blocks shrank, braille\n   collapsed to dots, graphs showed seams \u2014 exactly the sparkline breakage seen\n   with rockbottom. Synthesize these ranges to fill the whole cell edge-to-edge\n   (as kitty/foot/wezterm do). Hooked into glyph_atlas rasterize() BEFORE the\n   font path; the long tail of box glyphs still falls back to the font.\n\nVerified live: rb runs as the wallpaper, pointer events reach the child, and a\ngrim capture shows the per-core CPU meters as solid filled bars and the\nCPU/net/disk area plots as continuous ramps (was sparse dots)."
   },
   "status": "failed",
@@ -246,7 +246,7 @@
   "tool": "git_commit",
   "kind": "large",
   "args": {
-   "display_description": "Commit the 4 smart-mode learning innovations",
+   "description": "Commit the 4 smart-mode learning innovations",
    "message": "smart-mode: self-supervised routing \u2014 4 learning layers that get better at YOUR repo\n\nFour innovations exploiting substrate stateless routers structurally\ncan't have: jibe's own execution history in this workspace. Each is a\ntoggle in the Ctrl+S overlay (gated by orchestration; all default on\nexcept speculative).\n\n  1. LEARNED ROUTING (learn_routing) \u2014 a new per-workspace prior,\n     smart::RoutingMemory (domain/routing_memory.{hpp,cpp}), mirrors the RAG\n     FeedbackStore: Beta-smoothed regret accounting keyed by a coarse turn\n     SIGNATURE (complexity tier + code/question/length buckets), persisted\n     append-only to .jibe/routing_memory.tsv. launch_stream folds the\n     signature's learned prior into the session effort bias, so the router\n     improves on THIS codebase across sessions. +routing_memory_test.\n\n  2. OUTCOME FEEDBACK (outcome_feedback) \u2014 the ground-truth signal a query-\n     only router can't use: a failed build/test/edit in the turn (detected at\n     finalize_turn) OR a user correction on the NEXT turn (\"no\", \"that's\n     wrong\", \"actually\", \"undo\", \"revert\" \u2014 detected at submit) is a routing\n     REGRET, fed to RoutingMemory so that class of turn escalates next time.\n\n  3. SPECULATIVE (speculative, default off) \u2014 on Complex turns, directs the\n     lead to fire its first exploration task(s) as its very first action so\n     the worker runs while it thinks, taking delegation off the critical path\n     (Anthropic's #1 open problem: synchronous execution bottlenecks).\n\n  4. PLAN RECALL (recall_plans) \u2014 primes the delegation prompt to recall how\n     similar work was decomposed in THIS repo (learned memory + search_docs)\n     and reuse the shape rather than re-deriving it (retrieval-augmented\n     orchestration).\n\nRoleConfig gains the 4 flags + routing_learning()/outcome_learning()/\nspeculation()/plan_recall() accessors (require orchestration()). Persisted\nunder settings.json \"smart\"; rehydrated at init. Overlay grows 4 toggle\nrows (now 11 rows: Enabled + 3 layers + 4 learning + 3 slots); reducer row\nmath updated. Off = byte-for-byte no-op.",
    "stage_all": true
   },
@@ -257,7 +257,7 @@
   "tool": "git_commit",
   "kind": "typical",
   "args": {
-   "display_description": "Commit smart-mode fixes",
+   "description": "Commit smart-mode fixes",
    "message": "smart-mode: fix 6 accounting/routing bugs in the learned orchestrator\n\nDeep review of the self-supervised routing loop surfaced six real defects,\nall fixed here (build-ci green, 4/4 smart-mode tests pass, binary links):\n\n1. note_routed double-counted on every post-tool sub-turn and transient\n   retry \u2014 launch_stream re-runs on those, inflating the `routed`\n   denominator ~5x on a tool-heavy turn and structurally diluting the\n   regret rate the prior is built from. Gate it behind a new\n   StreamState.smart_turn_routed latch: reset once per user turn in\n   submit_message, set on the first note_routed in launch_stream.\n\n2. Session bias (smart_effort_bias) and the persisted RoutingMemory prior\n   encode the SAME regret signal at two timescales but were SUMMED into\n   total_bias \u2014 ~2x escalation on a sticky turn-class. Blend instead:\n   keep the stronger same-sign signal; on disagreement the live session\n   (more recent) wins. Single-strength correction, no stacking.\n\n3. Subagent effort could exceed the parent's: reviewer->Strategic returns\n   the parent model at parent effort, so reading .effort would violate the\n   subagent<=parent invariant. New smart::resolve_subagent_role() hard-\n   clamps effort to the parent; the subagent call site now wires\n   req.effort through effort_wire_for so the invariant lives in the\n   resolver, not in an unwired field.\n\n4. RoutingMemory and DecompositionMemory rooted their .jibe stores at\n   fs::current_path() instead of tools::util::project_root(), so under\n   --workspace they split from the rest of persistence. Fixed both.\n\n5. Regret was an upward-only ratchet (corrections + tool failures always\n   +1, only Complex-no-delegation gave -1) so effort/cost drifted up\n   monotonically. Add a symmetric -1 on a clean non-correction follow-up\n   to a sub-Complex turn so the prior can relax back down.\n\n6. classify_complexity was turn-local, so a short follow-up to a Complex\n   turn (\"now do the same for the other module\") collapsed to Simple and\n   dropped effort. New classify_with_context(text, prev) lifts a\n   non-trivial continuation toward the previous tier; wired into\n   launch_stream and the routing card.\n\nMinor: added a bounded intent axis (fix/add/explain) to turn_signature so\ndistinct kinds of work stop colliding onto one prior.\n\nTests: context-inheritance cases (complexity_test), subagent effort-clamp\ncases (smart_mode_test), intent-axis discrimination (routing_memory_test).",
    "stage_all": true
   },
@@ -268,7 +268,7 @@
   "tool": "git_diff",
   "kind": "failed",
   "args": {
-   "display_description": "Review neowall engine changes",
+   "description": "Review neowall engine changes",
    "path": "/w/elsewhere"
   },
   "status": "failed",
@@ -278,7 +278,7 @@
   "tool": "git_diff",
   "kind": "large",
   "args": {
-   "display_description": "Review final jibe hardening patch",
+   "description": "Review final jibe hardening patch",
    "path": "/w/jibe",
    "ref": "",
    "staged": false
@@ -300,7 +300,7 @@
   "kind": "failed",
   "args": {
    "count": 30,
-   "display_description": "Recent hand commits",
+   "description": "Recent hand commits",
    "oneline": true
   },
   "status": "failed",
@@ -311,7 +311,7 @@
   "kind": "large",
   "args": {
    "count": 20,
-   "display_description": "Show recent commits",
+   "description": "Show recent commits",
    "oneline": true
   },
   "status": "done",
@@ -333,7 +333,7 @@
   "kind": "typical",
   "args": {
    "action": "onto",
-   "display_description": "Rebase my ghost-caret fix onto the new origin/master",
+   "description": "Rebase my ghost-caret fix onto the new origin/master",
    "upstream": "origin/master"
   },
   "status": "done",
@@ -383,7 +383,7 @@
   "tool": "git_status",
   "kind": "failed",
   "args": {
-   "display_description": "Check jibe working tree state"
+   "description": "Check jibe working tree state"
   },
   "status": "failed",
   "output": "[unknown] [not found] git_status failed: not inside a git repository. Run `git init` first, or invoke from a directory under an existing repo."
@@ -392,7 +392,7 @@
   "tool": "git_status",
   "kind": "large",
   "args": {
-   "display_description": "Confirm untracked new header"
+   "description": "Confirm untracked new header"
   },
   "status": "done",
   "output": "On branch master, ahead 1 \u00b7 14 modified, 2 untracked\nConfirm untracked new header\n## master...origin/master [ahead 1]\n M CHANGELOG.md\n M docs/website/providers.md\n M include/jibe/provider/selection.hpp\n M include/jibe/runtime/app/cmd_factory.hpp\n M include/jibe/runtime/login.hpp\n M include/jibe/runtime/msg.hpp\n M src/provider/selection.cpp\n M src/runtime/app/cmd_factory.cpp\n M src/runtime/app/subscribe.cpp\n M src/runtime/app/update/login.cpp\n M src/runtime/app/update/picker.cpp\n M src/runtime/view/login.cpp\n M src/runtime/view/pickers.cpp\n M tests/provider_model_switch_test.cpp\n?? include/jibe/runtime/provider_rows.hpp\n?? ordercache-notes/\n"
@@ -401,7 +401,7 @@
   "tool": "git_status",
   "kind": "typical",
   "args": {
-   "display_description": "Review changes to commit"
+   "description": "Review changes to commit"
   },
   "status": "done",
   "output": "On branch main \u00b7 1 modified, 1 untracked\nReview changes to commit\n## main...origin/main\n M README.md\n?? tools/test-remote.sh\n"
@@ -410,7 +410,7 @@
   "tool": "glob",
   "kind": "large",
   "args": {
-   "display_description": "Exercise streamed file-discovery tool card",
+   "description": "Exercise streamed file-discovery tool card",
    "path": "/w/jibe",
    "pattern": "src/runtime/view/thread/turn/agent_timeline/*.cpp"
   },
@@ -421,7 +421,7 @@
   "tool": "glob",
   "kind": "typical",
   "args": {
-   "display_description": "Locate focused login-flow tests",
+   "description": "Locate focused login-flow tests",
    "path": "/w/jibe/tests",
    "pattern": "*login*test.cpp"
   },
@@ -432,7 +432,7 @@
   "tool": "grep",
   "kind": "failed",
   "args": {
-   "display_description": "Hardcoded wheel/bell/copy behavior in event router + backends",
+   "description": "Hardcoded wheel/bell/copy behavior in event router + backends",
    "pattern": "MouseWheel|scroll\\(|wheel|BEL|\\\\a|bell|copy_selection|select.*copy|padding|scroll_to_bottom\">\n"
   },
   "status": "failed",
@@ -453,7 +453,7 @@
   "tool": "grep",
   "kind": "typical",
   "args": {
-   "display_description": "Confirm TruncateEnd produces a single line in maya layout",
+   "description": "Confirm TruncateEnd produces a single line in maya layout",
    "glob": "*.cpp",
    "path": "/w/jibe/maya",
    "pattern": "TruncateEnd|case TextWrap::Truncate|wrap == TextWrap::Truncate"
@@ -465,7 +465,7 @@
   "tool": "json_query",
   "kind": "failed",
   "args": {
-   "display_description": "Find dev preset binaryDir",
+   "description": "Find dev preset binaryDir",
    "path": "CMakePresets.json",
    "query": ".configurePresets[] | .name"
   },
@@ -476,7 +476,7 @@
   "tool": "json_query",
   "kind": "typical",
   "args": {
-   "display_description": "Validate agent.json structure",
+   "description": "Validate agent.json structure",
    "path": "/w/jibe/dist/acp-registry/agent.json",
    "query": ".distribution.binary | keys"
   },
@@ -487,7 +487,7 @@
   "tool": "list_dir",
   "kind": "failed",
   "args": {
-   "display_description": "Inspect Claude provider files",
+   "description": "Inspect Claude provider files",
    "max_depth": 2,
    "path": "/w/jibe/src/provider/claude",
    "recursive": true
@@ -499,7 +499,7 @@
   "tool": "list_dir",
   "kind": "large",
   "args": {
-   "display_description": "Map the full repo structure",
+   "description": "Map the full repo structure",
    "max_depth": 3,
    "path": "/w/elsewhere",
    "recursive": true
@@ -532,7 +532,7 @@
   "tool": "outline",
   "kind": "large",
   "args": {
-   "display_description": "Outline app runtime",
+   "description": "Outline app runtime",
    "path": "/w/elsewhere"
   },
   "status": "done",
@@ -542,7 +542,7 @@
   "tool": "outline",
   "kind": "typical",
   "args": {
-   "display_description": "Outline style",
+   "description": "Outline style",
    "path": "/w/elsewhere"
   },
   "status": "done",
@@ -646,7 +646,7 @@
   "tool": "read",
   "kind": "large",
   "args": {
-   "display_description": "Read parse-loop key handling block",
+   "description": "Read parse-loop key handling block",
    "end_line": 1990,
    "path": "vibe.h",
    "start_line": 1892
@@ -658,7 +658,7 @@
   "tool": "read",
   "kind": "typical",
   "args": {
-   "display_description": "Read the blue_noise texture provider as a template",
+   "description": "Read the blue_noise texture provider as a template",
    "path": "/w/elsewhere"
   },
   "status": "done",
@@ -688,7 +688,7 @@
   "kind": "typical",
   "args": {
    "context": 2,
-   "display_description": "Check deepseek context window inference",
+   "description": "Check deepseek context window inference",
    "path": "include/jibe/domain/catalog.hpp",
    "pattern": "deepseek|context_window|128000|65536"
   },
@@ -770,7 +770,7 @@
   "kind": "large",
   "args": {
    "apply": true,
-   "display_description": "Convert remaining every_frame to on_frame",
+   "description": "Convert remaining every_frame to on_frame",
    "find": "every_frame([](FrameEvent f) { return Msg{Tick{f.delta}}; })",
    "glob": "examples/*.cpp",
    "replacement": "on_frame([](float dt) { return Tick{dt}; })"
@@ -783,7 +783,7 @@
   "kind": "typical",
   "args": {
    "apply": true,
-   "display_description": "Thread st.weight into ShapeParams",
+   "description": "Thread st.weight into ShapeParams",
    "find": "ShapeParams p{st.size, st.letter_spacing, true, true};",
    "glob": "include/mayag/font/font.hpp",
    "replacement": "ShapeParams p{st.size, st.letter_spacing, true, true,\n                      static_cast<float>(st.weight)};"
@@ -796,7 +796,7 @@
   "kind": "large",
   "args": {
    "budget": 16000,
-   "display_description": "Rank the codebase to understand its structure"
+   "description": "Rank the codebase to understand its structure"
   },
   "status": "done",
   "output": "Repository map (330 files ranked; PageRank over the def/ref graph):\n\nsrc/io/accounts.cpp:\n  L20: namespace jibe::auth::accounts {\n  L26: namespace crypt = jibe::auth::crypt;\n  L28: fs::path registry_path() { return jibe::auth::config_dir() / \"accounts.json\"; }\n  L30: std::int64_t now_ms() {\n  L36: struct Registry {\n  L51: Registry read_registry() {\n  L95: bool write_registry(const Registry& reg) {\n  L135: std::string path() { return registry_path().string(); }\n  L137: std::vector<Account> list() {\n  L147: std::vector<Account> list_for(const std::string& provider) {\n  L154: std::string active_label(const std::string& provider) {\n  L158: std::optional<Account> get(const std::string& provider, const std::string& label) {\n  L189: bool set_active(const std::string& provider, const std::string& label) {\n  L199: bool remove(const std::string& provider, const std::string& label) {\nsrc/tool/progress.cpp:\n  L19: namespace jibe::tools {\n  L20: namespace progress {\n  L24: void set(Sink s)                       { g_sink = std::move(s); }\n  L25: void clear()                           { g_sink = nullptr; }\n  L26: void emit(std::string_view snapshot)   { if (g_sink) g_sink(snapshot); }\n  L27: Sink current()                         { return g_sink; }\n  L30: namespace cancellation {\n  L32: void set(Probe probe) { g_probe = std::move(probe); }\n  L33: void clear() { g_probe = nullptr; }\n  L34: Probe current() { return g_probe; }\n  L35: bool requested() { return g_probe && g_probe(); }\ntests/long_session_bench.cpp:\n  L83: struct Stats {\n  L132: namespace gen {\n  L134: std::mt19937_64& rng() {\n  L224: namespace tool {\n  L289: struct Shape {\n  L362: namespace phase {\n  L442: struct RenderStats { Stats cold; Stats warm; };\n  L529: struct MidrunStats { Stats frame; std::size_t frozen_rows_after = 0;\n  L613: struct StreamingStats { Stats frame; Stats build; Stats render;\n  L732: struct ScenarioResult {\n  L750: void print_header() {\n  L773: static void fmt_cell(char* dst, std::size_t cap, const Stats& s) {\n  L777: void print_row(const ScenarioResult& r) {\n  L792: void print_footnote(const ScenarioResult& r) {\n  L809: void emit_json(const ScenarioResult& r) {\n  L850: std::vector<Shape> all_scenarios(int iters_override) {\n  L915: ScenarioResult run_one(const Shape& sh) {\n  L946: int main(int argc, char** argv) {\ntests/doom_loop_test.cpp:\n  L36: void check(bool ok, const char* what) {\n  L41: enum class Term { Done, Failed, Rejected };\n  L43: ToolUse call(const std::string& name, json args, Term t) {\n  L55: Message asst_call(const std::string& name, json args, Term t) {\n  L62: Message asst_text(std::string s) {\n  L69: Message user(std::string s = \"go\") {\n  L77: void test_repeat_failing_call_breaks() {\n  L92: void test_two_failures_no_break() {\n  L103: void test_repeat_succeeding_no_break() {\n  L114: void test_distinct_failing_calls_no_break() {\n  L126: void test_runaway_step_cap_breaks() {\n  L141: void test_runaway_step_cap_skipped_for_capable() {\n  L158: void test_repeat_failure_breaks_even_for_capable() {\n  L174: void test_success_resets_failure_streak() {\n  L189: void test_rejection_streak_breaks() {\n  L201: void test_healthy_progress_no_break() {\n  L214: void test_user_boundary_resets_run() {\n  L230: void test_empty_and_text_only_no_break() {\n  L240: int main() {\ninclude/jibe/domain/conversation.hpp:\n  L22: namespace jibe {\n  L24: enum class Role : std::uint8_t { User, Assistant, System };\n  L44: struct ToolUse {\n  L51: struct Pending  { std::chrono::steady_clock::time_point started_at{}; };\n  L52: struct Approved { std::chrono::steady_clock::time_point started_at{}; };\n  L53: struct Running {\n  L70: struct Done {\n  L75: struct Failed {\n  L80: struct Rejected {\n  L267: struct ImageContent {\n  L272: struct Message {\n  L484: struct Thread {\n  L518: struct CompactionRecord {\n  L562: struct PendingPermission {\nsrc/io/persistence.cpp:\n  L30: namespace jibe::persistence {\n  L41: bool write_json_atomic(const fs::path& target, const std::string& content) {\n  L85: fs::path data_dir() {\n  L110: fs::path threads_dir() {\n  L117: static std::string role_to_string(Role r) {\n  L125: static Role role_from_string(const std::string& s) {\n  L131: static json message_to_json(const Message& m) {\n  L286: static std::expected<Message, DeserializeError> parse_message(const json& j) {\n  L439: static std::expected<Thread, DeserializeError> parse_thread(const json& j) {\n  L499: struct ThreadMetaSax {\n  L546: const json::exception&) { return false; }\n  L636: fs::path thread_index_path() { return threads_dir() / \"index.json\"; }\n  L648: std::mutex& thread_index_mu() {\n  L653: struct IndexEntry {\n  L661: long long file_mtime_ns(const fs::path& p) {\n  L773: std::vector<Thread> load_all_threads() {\n  L1003: void save_thread(const Thread& t) {\n  L1008: void flush_pending_saves() {\n  L1012: void delete_thread(const ThreadId& id) {\n  L1024: store::Settings load_settings() {\n  L1099: void save_settings(const store::Settings& s) {\n  L1174: ThreadId new_id() {\n  L1184: std::string title_from_first_message(std::string_view text) {\n  L1215: MessageId new_message_id() {\n  \u2026 +9 more defs\nsrc/provider/selection.cpp:\n  L17: namespace jibe::provider {\n  L26: std::string env_or_empty(std::string_view name) {\n  L33: void set_custom_auth_header(std::string name) {\n  L38: std::string custom_auth_header() {\n  L43: Selection parse_selection(std::string_view spec) {\n  L81: const auth::AuthHeader& anthropic_creds,\n  L118: Selection active() {\n  L123: std::string provider_display_name(const Selection& s) {\n  L137: PrewarmTarget prewarm_target(const Selection& s) {\n  L180: void prewarm_active_provider() {\n  L192: const auth::AuthHeader& auth) {\nsrc/tool/registry.cpp:\n  L18: namespace jibe::tools {\n  L20: std::string_view to_string(ErrorKind k) noexcept {\n  L45: std::string_view to_string(Effect e) noexcept {\n  L55: std::string to_string(EffectSet e) {\n  L96: std::vector<ToolDef> build_native_registry() {\n  L103: std::vector<ToolDef> connect_initial_mcp() {\n  L121: struct Snapshot {\n  L126: struct WireCache {\n  L135: WireCache& wire_cache() { static WireCache c; return c; }\n  L137: std::shared_ptr<const Snapshot> refresh_wire_cache_locked(WireCache& c) {\n  L177: const ToolDef* find(std::string_view name) {\n  L246: unsigned long mcp_generation() noexcept {\nscripts/acp_methods_test.py:\n  L25: def send(obj):\n  L28: def reader():\n  L44: def call(method, params=None):\n  L55: def check(cond, msg):\ntests/o1_probe.cpp:\n  L54: static std::string code_block(int n) {\n  L84: static ToolUse write_tool(int n_lines) {\n  L97: static Model build(int n_turns, int write_lines) {\n  L110: struct RenderCost { double cold; double warm; };\n  L119: static RenderCost warm_render_ms(Model& m) {\n  L172: static double live_tail_ms(Model& m) {\n  L221: static double active_run_ms(int write_lines) {\n  L281: static double streaming_write_ms(int streamed_lines) {\n  L339: static double streaming_text_ms(int body_lines, double& view_out) {\n  L401: struct WireCost { std::size_t max_frame; std::size_t total; int frames;\n  L405: static WireCost streaming_text_wire_bytes(int body_lines) {\n  L540: static void scaling_breakdown() {\n  L654: int main() {\n  L655: struct Shape { const char* name; int turns; int lines; };\n  L733: struct RShape { const char* name; int prior_turns; int final_edits; };\nsrc/runtime/view/view.cpp:\n  L22: namespace jibe::ui {\n  L28: std::optional<maya::Element> pick_overlay(const Model& m) {\n  L66: maya::Element compose_overlay(maya::Element base, maya::Element overlay) {\n  L78: maya::Element view(const Model& m) {\nsrc/rag/adapter.cpp:\n  L55: namespace jibe::rag {\n  L58: bool truthy_default_on(const char* var) {\n  L64: bool truthy_default_off(const char* var) {\n  L70: float env_float(const char* var, float dflt) {\n  L77: fs::path resolve_docs_root(const std::string& configured) {\n  L95: std::pair<std::string, std::string> split_uri(const std::string& uri) {\n  L101: std::size_t retrieval_output_budget() {\n  L116: float relevance_floor_frac() {\n  L173: std::size_t confidence_scaled_budget(std::size_t total, double conf) {\n  L188: std::vector<std::string> query_terms(std::string_view query) {\n  L205: std::size_t utf8_boundary(std::string_view text, std::size_t at) {\n  L238: struct Sent { std::size_t begin, end; };\n  L406: class FeedbackStore {\n  L464: struct Tally { double uses = 0.0; double wins = 0.0; };\n  L609: struct Retriever::Impl {\n  L1850: namespace feedback {\n  L1851: void note_surfaced(const std::vector<std::string>& paths) {\n  L1858: void note_file_opened(const std::string& path) {\n  L1886: namespace bench {\n  L1889: struct Query {\n  L1894: struct Metrics {\n  L1911: int rank_of(const std::vector<::rag::Hit>& hits, std::uint32_t gold, std::size_t k) {\n  L1918: std::vector<std::string> distinct_terms(const std::string& text) {\n  L1937: int run(const std::string& root) {\n  \u2026 +9 more defs\ntests/salvage_dedup_test.cpp:\n  L40: void check(bool ok, const char* what) {\n  L58: Message asst(std::vector<ToolUse> calls) {\n  L65: Message user() {\n  L73: void test_releak_same_turn_deduped() {\n  L92: void test_structured_duplicate_not_deduped() {\n  L108: void test_salvaged_different_args_not_deduped() {\n  L125: void test_first_salvaged_call_runs() {\n  L140: void test_prior_turn_not_counted() {\n  L165: void test_cross_subturn_releak_deduped() {\n  L188: void test_salvage_budget_bounds_drifting_loop() {\n  L215: void test_structured_call_not_budget_capped() {\n  L241: void test_salvaged_memory_tool_blocked() {\n  L257: void test_structured_memory_tool_allowed() {\n  L272: int main() {\nsrc/tool/memory_store.cpp:\n  L41: namespace jibe::tools::memory {\n  L51: std::mutex& store_mu() {\n  L69: struct passwd  pw{};\n  L70: struct passwd* result = nullptr;\n  L339: struct CacheEntry {\n  L343: std::unordered_map<std::string, CacheEntry>& cache() {\n  L347: std::mutex& cache_mu() {\n  L390: void bump_cache(Scope s) {\n  L399: std::optional<Scope> parse_scope(std::string_view s) noexcept {\n  L405: fs::path path_for(Scope s) {\n  L426: AppendResult append(Scope s, std::string_view text, AppendOptions opts) {\n  L641: std::vector<Record> load_all(Scope s) {\n  L648: std::vector<Record> load_recent_user()    { return load_recent_for(Scope::User); }\n  L649: std::vector<Record> load_recent_project() { return load_recent_for(Scope::Project); }\n  L652: static std::string clip_text(const std::string& s, std::size_t cap) {\n  L718: std::size_t forget_by_id(std::string_view id) {\n  L740: std::size_t forget_by_substring(std::string_view needle) {\n  L764: std::string render_for_prompt(const Record& r) {\n  L787: std::optional<std::pair<Record, Scope>> find_by_id(std::string_view id) {\n  L801: std::vector<Record> preview_forget_by_substring(std::string_view needle) {\n  L816: std::optional<std::size_t> wipe(Scope s) {\ntests/mcp_bridge_test.cpp:\n  L24: #define CHECK(cond)                                                            \\\n  L34: static std::string find_server() {\n  L49: int main() {\n  L84: const tools::ToolDef* add = nullptr;\n  L114: const tools::ToolDef* now = nullptr;\n  L141: const tools::ToolDef* read_res = nullptr;\n  L171: const tools::ToolDef* get_prompt = nullptr;\nsrc/io/http.cpp:\n  L57: static int sock_last_err() { return WSAGetLastError(); }\n  L58: static int sock_close(socket_t s) { return ::closesocket(s); }\n  L59: static int sock_poll(pollfd* fds, unsigned n, int ms) { return ::WSAPoll(fds, n, ms); }\n  L61: static bool sock_in_progress(int e) { return e == WSAEWOULDBLOCK || e == WSAEINPROGRESS; }\n  L62: static bool sock_intr(int e) { return e == WSAEINTR; }\n  L63: static void sock_set_nonblock(socket_t s) {\n  L81: static int sock_last_err() { return errno; }\n  L82: static int sock_close(socket_t s) { return ::close(s); }\n  L102: std::string_view to_string(HttpErrorKind k) noexcept {\n  L194: struct Endpoint {\n  L229: class Connection;\n  L275: struct StreamCtx {\n  L1303: struct Dialing;\n  L1304: struct TcpConnected;\n  L1305: struct TlsUp;\n  L1306: struct H2Ready;\n  L2525: namespace test {\n  L2539: std::expected<bool, std::string> is_chunked(const Headers& headers) {\n  L2550: struct Client::Impl {\n  L2607: static bool is_cancelled(const CancelTokenPtr& c) {\n  L2953: Client& default_client() {\n  L3000: const DialOverride& jibe_api_host_override() {\n  L3006: const DialOverride& jibe_oauth_host_override() {\n  L3012: const DialOverride& jibe_socks_proxy() {\n  \u2026 +28 more defs\ntests/anthropic_sse_golden_test.cpp:\n  L27: void check(bool ok, const char* what) {\n  L39: std::string render_stream(const StreamMsg& sm) {\n  L74: std::string render(const Msg& m) {\n  L79: std::string render_all(const std::vector<Msg>& msgs) {\n  L85: std::uint64_t fnv1a(const std::string& s) {\n  L93: int main() {\ntests/scheduler_path_test.cpp:\n  L35: void check(const char* name, bool cond, const std::string& detail = {}) {\n  L42: ToolUse pending(const char* name, nlohmann::json args) {\n  L51: ToolUse running(const char* name, nlohmann::json args) {\n  L57: std::string promoted_str(const std::vector<std::size_t>& v) {\n  L63: bool has(const std::vector<std::size_t>& v, std::size_t i) {\n  L69: int main() {\ntests/toolset_e2e_test.cpp:\n  L49: void check(bool ok, const std::string& what) {\n  L56: tools::ExecResult run(std::string_view name, json args) {\n  L63: std::string text_of(const tools::ExecResult& r) {\n  L67: bool has(const tools::ExecResult& r, std::string_view needle) {\n  L71: void write_file(const fs::path& p, std::string_view body) {\n  L77: bool git_available() {\n  L83: int main() {\nsrc/tool/skills.cpp:\n  L16: namespace jibe::tools::skills {\n  L187: void enumerate_resources(const fs::path& dir, std::vector<std::string>& out) {\n  L262: std::vector<Skill>& cache() {\n  L303: const Skill* find(std::string_view name) {\n  L309: std::string catalog_block() {\n  L337: std::string activation_payload(const Skill& s) {\n  L368: struct Activations {\n  L378: bool note_activated(std::string_view name) {\n  L386: void reset_activations() {\n  L392: std::vector<std::string> lint(const Skill& s) {\n  L429: int cmd_skills() {\nsrc/io/auth.cpp:\n  L73: static std::int64_t now_ms() {\n  L78: bool is_valid(const Credentials& c) noexcept {\n  L99: std::string header_value(const Credentials& c) {\n  L108: Style style(const Credentials& c) noexcept {\n  L112: AuthHeader make_auth_header(const Credentials& c) {\n  L127: bool is_empty(const AuthHeader& h) noexcept {\n  L135: std::string bearer_token(const AuthHeader& h) {\n  L167: fs::path config_dir() {\n  L191: fs::path credentials_path() { return config_dir() / \"credentials.json\"; }\n  L330: std::optional<Credentials> load_credentials() {\n  L388: bool save_credentials(const Credentials& c) {\n  L427: bool clear_credentials() {\n  L439: std::string base64url_no_pad(const unsigned char* data, size_t len) {\n  L471: std::string random_urlsafe(size_t n) {\n  L498: std::string code_challenge_s256(const std::string& verifier) {\n  L759: TokenResult refresh_access_token_locked(const RefreshToken& refresh_token) {\n  L808: std::optional<std::string> take_pending_refresh() {\n  L814: Credentials resolve(const std::string& cli_api_key) {\n  L860: AuthHeader fresh_auth_header(const AuthHeader& fallback) {\n  L920: void open_browser(const std::string& url) {\n  L991: int cmd_login() {\n  L996: namespace codex = provider::chatgpt;\n  L1107: int cmd_logout() {\n  L1174: int cmd_status() {\n  \u2026 +19 more defs\ninclude/jibe/runtime/model.hpp:\n  L39: namespace jibe {\n  L45: struct ComposerState {\n  L53: struct QueuedMessage {\n  L74: struct Snapshot {\n  L143: struct TodoState {\n  L159: struct Model {\n  L160: struct Domain {\n\n(22 of 330 files shown, budget 16000 bytes. Re-run with `focus` to re-center the map, `budget` to widen it.)"
@@ -806,7 +806,7 @@
   "kind": "typical",
   "args": {
    "budget": 10000,
-   "display_description": "Map shared picker row selection rendering",
+   "description": "Map shared picker row selection rendering",
    "focus": "maya Picker Config Row selected styling inverse selected row all pickers",
    "path": "/w/jibe"
   },
@@ -817,7 +817,7 @@
   "tool": "search_structural",
   "kind": "large",
   "args": {
-   "display_description": "Find .front()/.back() calls",
+   "description": "Find .front()/.back() calls",
    "glob": "*.cpp",
    "path": "/w/jibe/src",
    "pattern": "$X.back()"
@@ -829,7 +829,7 @@
   "tool": "search_structural",
   "kind": "typical",
   "args": {
-   "display_description": "Find size()-1 underflow risks",
+   "description": "Find size()-1 underflow risks",
    "glob": "*.cpp",
    "path": "/w/jibe/src",
    "pattern": "$X.size() - $N"
@@ -842,7 +842,7 @@
   "kind": "failed",
   "args": {
    "command": "cd /w/xibe.ai && cmake --build build --target jibe -j 2>&1 | tail -2",
-   "display_description": "Build with fill-height font",
+   "description": "Build with fill-height font",
    "timeout": 120
   },
   "status": "failed",
@@ -853,7 +853,7 @@
   "kind": "large",
   "args": {
    "command": "H=$(curl -s \"http://localhost:8080/docs/installation\")\necho \"code block rendered:\"; echo \"$H\" | grep -oc 'curl -fsSL'\necho \"active nav highlight:\"; echo \"$H\" | grep -oc 'inset 2px 0 0 #d8b4fe'\necho \"prev/next:\"; echo \"$H\" | grep -o 'Introduction\\|Quickstart' | head -2 | tr '\\n' ' '\necho \"sidebar sticky:\"; echo \"$H\" | grep -oc 'position:sticky'\necho \"headings (h1):\"; echo \"$H\" | grep -oc '<h1'",
-   "display_description": "Verify markdown + nav features"
+   "description": "Verify markdown + nav features"
   },
   "status": "done",
   "output": "Verify markdown + nav features\nCommand \"H=$(curl -s \"http://localhost:8080/docs/installation\")\necho \"code block rendered:\"; echo \"$H\" | grep -oc 'curl -fsSL'\necho \"active nav highlight:\"; echo \"$H\" | grep -oc 'inset 2px 0 0 #d8b4fe'\necho \"prev/next:\"; echo \"$H\" | grep -o 'Introduction\\|Quickstart' | head -2 | tr '\\n' ' '\necho \"sidebar sticky:\"; echo \"$H\" | grep -oc 'position:sticky'\necho \"headings (h1):\"; echo \"$H\" | grep -oc '<h1'\" failed with exit code 1.\n```\ncode block rendered:\n1\nactive nav highlight:\n1\nprev/next:\nIntroduction Quickstart sidebar sticky:\n1\nheadings (h1):\n0\n```"
@@ -863,7 +863,7 @@
   "kind": "typical",
   "args": {
    "command": "sleep 2; H=$(curl -s http://localhost:8080/docs)\necho \"=== real HTML tags now ===\"\necho \"h1:\"; echo \"$H\" | grep -oc '<h1>'\necho \"h2:\"; echo \"$H\" | grep -oc '<h2>'\necho \"p:\"; echo \"$H\" | grep -oc '<p>'\necho \"ul/li:\"; echo \"$H\" | grep -oc '<li>'\necho \"pre/code:\"; echo \"$H\" | grep -oc '<pre>'\necho \"strong:\"; echo \"$H\" | grep -oc '<strong>'\necho \"=== sample: intro paragraph flows as one <p> ===\"\necho \"$H\" | grep -o '<p>[^<]*is a blazing[^<]*' | head -1",
-   "display_description": "Verify real HTML tags render"
+   "description": "Verify real HTML tags render"
   },
   "status": "done",
   "output": "Verify real HTML tags render\n```\n=== real HTML tags now ===\nh1:\n0\nh2:\n0\np:\n0\nul/li:\n0\npre/code:\n0\nstrong:\n0\n=== sample: intro paragraph flows as one <p> ===\n```\n\n[elapsed: 2045 ms]"
@@ -873,7 +873,7 @@
   "kind": "failed",
   "args": {
    "agent_type": "explorer",
-   "display_description": "Audit HTTP/transport & stream parsing",
+   "description": "Audit HTTP/transport & stream parsing",
    "prompt": "You are auditing the C++26 codebase at /w/jibe for REAL bugs in the HTTP client and provider stream parsing. Key files: src/io/http.cpp (large \u2014 the HTTP/1.1 + TLS client, chunked decoder, SSE), src/provider/*/transport.cpp (Anthropic, OpenAI, Ollama, ChatGPT/codex, kimi, copilot), and any SSE / chunked-transfer / JSON-streaming parsers.\n\nLook SPECIFICALLY for:\n- Chunked-transfer decoding bugs: off-by-one in chunk-size parsing, integer overflow on chunk length (hex parse), missing bounds checks when the declared size exceeds buffered bytes, mishandling of the trailing CRLF or the terminal 0-size chunk.\n- SSE parsing: mishandling of multi-line `data:` fields, `[DONE]` sentinel, partial events split across network reads, buffer not reset between events, unbounded buffer growth on a server that never sends a newline.\n- Content-Length handling: reading past/short of the declared length; mismatch between declared and actual.\n- Integer overflow/underflow in size arithmetic (size_t subtraction that can wrap: `a - b` where b>a).\n- Timeout handling: total vs per-read timeout, a read loop that can spin or block forever if the server stalls mid-body.\n- TLS: missing hostname verification, ignored verification errors, cert pinning bypass.\n- Response body size limits (max_body_bytes) not actually enforced on every path, so a hostile/huge response OOMs.\n- Retry logic: retrying non-idempotent requests, retry storms, Retry-After parsing.\n- JSON parsing that assumes a field type without checking (e.g. .get<int>() on a value that could be a string), which throws and is not caught.\n\nMETHOD: grep/search_structural/read. Look at the ChunkDecoder struct in http.cpp, the SSE event loop, and each transport's stream() function. VERIFY each candidate by reading surrounding code \u2014 the codebase is high quality so most patterns are guarded; report only true positives with the exact triggering scenario.\n\nREPORT: For each REAL issue: file:line, one-line description, the exact triggering input/scenario, why it's a bug, suggested fix. Note clean areas briefly. Do NOT edit files \u2014 just report."
   },
   "status": "failed",
@@ -884,7 +884,7 @@
   "kind": "large",
   "args": {
    "agent_type": "explorer",
-   "display_description": "Map inline-tail vs committed-block wrap divergence in maya streaming markdown",
+   "description": "Map inline-tail vs committed-block wrap divergence in maya streaming markdown",
    "prompt": "You are investigating the maya streaming-markdown widget in the jibe repo at /w/jibe/maya. This is a C++ terminal UI library. I need a precise, code-grounded answer to enable a fix \u2014 DO NOT speculate; cite file:line for every claim and quote the relevant code.\n\nBACKGROUND (verified facts, trust these):\n- StreamingMarkdown renders a live streaming markdown body. It has TWO frontiers: `committed_` (bytes already parsed into final styled blocks in `prefix_->blocks`) and the reveal cursor `reveal_cp_` (the typewriter position, which glides BEHIND the wire edge). The region [committed_, source_.size()) that is past `committed_` renders via the \"inline tail\" / render_tail path.\n- `commit_range(boundary)` (maya/src/widget/markdown/streaming/commit.cpp:32) parses source_[committed_, boundary) and appends the resulting blocks to the committed prefix.\n- `commit_revealed_()` (commit.cpp:332) commits only up to block BOUNDARIES the cursor has swept (blank-line separators outside fences). The final trailing paragraph of a message never has a terminating \\n\\n, so it is NEVER a boundary \u2014 it stays in the inline-tail path until finish() force-commits it via commit_range(source_.size()) (commit.cpp:484).\n- KNOWN HAZARD (jibe memory ef5eb4be): \"the inline tail path and the committed block path wrap at (off-by-one) different widths, so converting the trailing paragraph from inline to committed REWRITES the paragraph's rows.\" This row-rewrite, if it happens after the rows crossed the viewport top into native scrollback, corrupts the terminal (maya's scrollback gate HardResets).\n\nTHE QUESTIONS I need answered precisely:\n\n1. WRAP DIVERGENCE \u2014 this is the crux. Find the code that renders the INLINE TAIL (search render_tail, the tail Element build, render_live_overlay_, files under maya/src/widget/markdown/streaming/ especially render_tail.cpp / build.cpp) and the code that renders a COMMITTED block (commit_range's parse \u2192 block Element build, the prefix ComponentElement). Determine EXACTLY why/where the two wrap at different widths \u2014 the \"off-by-one\". Is it a padding/gap/indent difference? A different available_width passed to the text wrap? A gap(1) wrapper? Quote both wrap sites with file:line. I need to know whether the divergence is a fixed structural constant (e.g. inline tail always has 1 less column, or an extra leading gap row) or content-dependent.\n\n2. IS COMMIT-DURING-GLIDE ALREADY POSSIBLE? The reveal cursor (reveal_cp_) and committed_ are independent. Today finish() commits EVERYTHING (to source_.size()) in one shot. Is there any existing mechanism \u2014 or a cheap one \u2014 to commit the trailing paragraph up to the CURSOR position (byte_offset_for_cp(reveal_cp_)) as the cursor glides, rather than all at once? commit_revealed_ does this but ONLY at boundaries. What breaks if commit_revealed_ (or a variant) committed up to the cursor byte even when the cursor is mid-paragraph (no boundary)? Look at how the tail render handles [committed_, source) \u2014 would committing a partial paragraph mid-word produce a broken block parse (e.g. an incomplete markdown construct)? Quote the relevant guards.\n\n3. ROW STABILITY ON COMMIT \u2014 when commit_range fires for the trailing paragraph and the cursor is AT the edge (whole paragraph revealed), does the committed-block render produce the SAME number of rows and SAME wrap points as the inline-tail render was showing the frame before? If not, what is the delta (e.g. +1 row from a gap wrapper, or reflowed by 1 column)? This determines whether \"commit as the cursor reaches the edge\" is row-stable (safe, no scrollback shift) or introduces a shift. Find any test that pins this (search maya/tests for reveal, commit, wrap, tail).\n\n4. MINIMAL SAFE-COMMIT HOOK \u2014 given the above, what is the minimal change that would let the widget, while gliding the reveal cursor to the edge on a bounded finalize ramp, ALSO keep the committed frontier following just behind the cursor so that every row which could scroll into native scrollback is already in its FINAL committed form (no later rewrap)? Is the blocker purely the wrap divergence (Q1), or is there additional state (fold map, ref_defs, in_code_fence_) that makes mid-glide commit unsafe?\n\nDeliverable: a structured report with a section per question, each claim backed by file:line + quoted code. Conclude with a concrete verdict: is a row-stable \"commit-behind-the-gliding-cursor\" fix feasible in maya, and if so what are the 1-3 specific code sites that must change. Do NOT write any code \u2014 this is reconnaissance only."
   },
   "status": "done",
@@ -895,11 +895,11 @@
   "kind": "typical",
   "args": {
    "agent_type": "explorer",
-   "display_description": "Audit tool progress emission",
+   "description": "Audit tool progress emission",
    "prompt": "In /w/jibe, audit native tool execution backends for progress::emit / ToolExecProgress behavior. Determine which tools can produce live progress and which stay silent until completion, especially process_*, test, repo_map, find_references, git_show/blame, memory, skill/search_docs/search_code/move/remove. Identify whether UI can use args/status fallback safely. Read-only, concise exact paths/lines."
   },
   "status": "done",
-  "output": "Subagent report (explorer, 23 turns):\n\nOUTCOME: Native tools split into true live-progress producers (`bash`/`diagnostics`/`test`, git subprocess tools, and `task`) and completion-only tools; notably `process_*`, `repo_map`, `find_references`, memory, skill/search, move/remove emit no `ToolExecProgress`. Argument/status fallback is safe and necessary, but generic progress bodies currently render only for bash/diagnostics (plus task).\n\n- **Progress plumbing**\n  - Every native call runs with a thread-local jibe progress sink that dispatches `ToolExecProgress{id, snapshot}`: `src/runtime/app/cmd_factory.cpp:725-746`.\n  - The MCP bridge installs a second thread-local sink forwarding MCP progress to jibe: `src/tool/mcp_tools_bridge.cpp:280-291`.\n  - The reducer accepts progress only while the matching call is `Running`, sanitizes terminal controls, caps snapshots to 16 KiB, and refreshes the liveness timestamp: `src/runtime/app/update/tool.cpp:343-390`.\n  - MCP subprocess snapshots are emitted roughly every 80 ms and once at completion: `mcp-cpp/src/tools/util/subprocess.cpp:319-353`, `mcp-cpp/src/tools/util/subprocess.cpp:588-707`.\n  - Only convenience wrappers install that callback; direct `Subprocess::run(...)` is silent: `mcp-cpp/src/tools/util/subprocess.cpp:777-805`.\n\n- **Can produce live progress**\n  - **`test`**: yes. It runs through `sandbox::run_argv` or `run_shell_command`: `mcp-cpp/src/tools/diagnostics.cpp:179-194`. Both unsandboxed and sandbox-wrapped paths install/retain `progress::emit`: `mcp-cpp/src/tools/util/sandbox.cpp:171-207`, `mcp-cpp/src/tools/util/sandbox.cpp:248-280`, `mcp-cpp/src/tools/util/sandbox.cpp:365-398`.\n  - **`diagnostics` / `bash`**: same streaming subprocess wrappers; their cards explicitly show `progress_text`: `src/runtime/view/thread/turn/agent_timeline/tool_body_preview.cpp:66-70`, `src/runtime/view/thread/turn/agent_timeline/bash_body.cpp:19-28`.\n  - **`git_show`, `git_blame`**: yes in principle. Both call `run_git`: `mcp-cpp/src/tools/git.cpp:438-465`, `mcp-cpp/src/tools/git.cpp:480-495`; `run_git` uses progress-enabled `run_argv_s`: `mcp-cpp/src/tools/git.cpp:69-80`. The same applies to other git commands using this wrapper. Git output may still appear effectively completion-only when Git buffers or finishes quickly.\n  - **`task`**: yes, via explicit, throttled activity-feed emissions rather than subprocess capture: `src/tool/mcp_tools_backends.cpp:437-455`, with retry/tool-round emissions at `:683-701`, `:728-757`. Its running card explicitly renders the feed: `src/runtime/view/thread/turn/agent_timeline/task_body.cpp:27-37`.\n\n- **Silent until completion**\n  - **`process_start`**: starts a detached reader thread, but that thread only appends to the session buffer; it never calls progress: `mcp-cpp/src/tools/process.cpp:118-187`.\n  - **`process_poll`**: waits up to `wait_ms`, then returns one terminal result; no progress emission: `mcp-cpp/src/tools/process.cpp:189-221`.\n  - **`process_stop`**: blocks in stop/join and returns final buffered output only: `mcp-cpp/src/tools/process.cpp:223-245`.\n    - Process output is intentionally obtained across separate `process_poll` calls, not as live progress within one tool call.\n  - **`repo_map`**: entirely in-process graph construction/ranking under a global mutex; no progress calls: `mcp-cpp/src/tools/repomap.cpp:485-517` (registration at `:640-663`).\n  - **`find_references`**: delegates to grep: `mcp-cpp/src/tools/search.cpp:1035-1045`; ripgrep is launched with direct `Subprocess::run` and no `on_progress`, so silent: `mcp-cpp/src/tools/search.cpp:647-676`.\n  - **Memory \u2014 `remember`, `forget`, `wipe_memory`**: synchronous host-store calls with no emission: host bridge `src/tool/mcp_tools_backends.cpp:58-150`; shells invoke them at `mcp-cpp/src/tools/memory.cpp:49-193`.\n  - **`skill`**: synchronous lookup/activation-payload assembly, no emission: `src/tool/mcp_tools_backends.cpp:153-183`; shell `mcp-cpp/src/tools/host_tools.cpp:70-99`.\n  - **`search_docs`, `search_code`**: synchronous RAG retrieval calls, no progress callbacks: `src/tool/mcp_tools_backends.cpp:186-270`; shell entry begins at `mcp-cpp/src/tools/host_tools.cpp:101-136`.\n  - **`move`, `remove`**: synchronous filesystem operations, no emission: `mcp-cpp/src/tools/fs.cpp:609-648`; registrations `:760-770`.\n  - `find_definition` and ordinary grep are likewise silent where they use direct `Subprocess::run` without callbacks (`mcp-cpp/src/tools/search.cpp:211-234`, `:647-676`).\n\n- **UI fallback safety**\n  - **Yes: args/status fallback is safe and should be the baseline.** Running/approved/pending states always map to visible timeline status/spinner: `src/runtime/view/thread/turn/agent_timeline/tool_helpers.cpp:80-87`. If computed detail is empty, UI explicitly falls back to `running\u2026`, `queued\u2026`, or `approved\u2026`: `src/runtime/view/thread/turn/agent_timeline/agent_timeline.cpp:328-332`.\n  - Arguments are already used for stable detail: path/command/pattern/symbol and memory text are formatted in `src/runtime/view/thread/turn/agent_timeline/tool_helpers.cpp:133-228` and `:215-384`; unknown tools fall back to `display_description`: `:426-429`.\n  - `remember` and `forget` have dedicated argument details (`text`/scope and id/substring): `tool_helpers.cpp:318-371`.\n  - Most requested tools\u2014`process_*`, `repo_map`, `find_references`, `git_show/blame`, `wipe_memory`, `skill`, `search_docs/search_code`, `move/remove`\u2014lack dedicated detail branches, so they rely mainly on `display_description`; if omitted, status fallback prevents a blank card but gives only \u201crunning\u2026\u201d.\n  - **Important rendering limitation:** receiving `ToolExecProgress` does not mean every card displays its snapshot body. Generic body dispatch explicitly routes only `bash`/`diagnostics` to the progress-rendering bash body, while `task` has its own body: `tool_body_preview.cpp:66-70`. Thus `test` and `git_show/blame` can emit and refresh liveness, but their live output may not be visibly shown in the normal timeline card without adding generic/subprocess body routing.\n  - Progress timestamps legitimately extend the wedge deadline only for emitters; silent long-running tools rely on the original start-time cap. The progress reducer refresh is at `src/runtime/app/update/tool.cpp:387-390`."
+  "output": "Subagent report (explorer, 23 turns):\n\nOUTCOME: Native tools split into true live-progress producers (`bash`/`diagnostics`/`test`, git subprocess tools, and `task`) and completion-only tools; notably `process_*`, `repo_map`, `find_references`, memory, skill/search, move/remove emit no `ToolExecProgress`. Argument/status fallback is safe and necessary, but generic progress bodies currently render only for bash/diagnostics (plus task).\n\n- **Progress plumbing**\n  - Every native call runs with a thread-local jibe progress sink that dispatches `ToolExecProgress{id, snapshot}`: `src/runtime/app/cmd_factory.cpp:725-746`.\n  - The MCP bridge installs a second thread-local sink forwarding MCP progress to jibe: `src/tool/mcp_tools_bridge.cpp:280-291`.\n  - The reducer accepts progress only while the matching call is `Running`, sanitizes terminal controls, caps snapshots to 16 KiB, and refreshes the liveness timestamp: `src/runtime/app/update/tool.cpp:343-390`.\n  - MCP subprocess snapshots are emitted roughly every 80 ms and once at completion: `mcp-cpp/src/tools/util/subprocess.cpp:319-353`, `mcp-cpp/src/tools/util/subprocess.cpp:588-707`.\n  - Only convenience wrappers install that callback; direct `Subprocess::run(...)` is silent: `mcp-cpp/src/tools/util/subprocess.cpp:777-805`.\n\n- **Can produce live progress**\n  - **`test`**: yes. It runs through `sandbox::run_argv` or `run_shell_command`: `mcp-cpp/src/tools/diagnostics.cpp:179-194`. Both unsandboxed and sandbox-wrapped paths install/retain `progress::emit`: `mcp-cpp/src/tools/util/sandbox.cpp:171-207`, `mcp-cpp/src/tools/util/sandbox.cpp:248-280`, `mcp-cpp/src/tools/util/sandbox.cpp:365-398`.\n  - **`diagnostics` / `bash`**: same streaming subprocess wrappers; their cards explicitly show `progress_text`: `src/runtime/view/thread/turn/agent_timeline/tool_body_preview.cpp:66-70`, `src/runtime/view/thread/turn/agent_timeline/bash_body.cpp:19-28`.\n  - **`git_show`, `git_blame`**: yes in principle. Both call `run_git`: `mcp-cpp/src/tools/git.cpp:438-465`, `mcp-cpp/src/tools/git.cpp:480-495`; `run_git` uses progress-enabled `run_argv_s`: `mcp-cpp/src/tools/git.cpp:69-80`. The same applies to other git commands using this wrapper. Git output may still appear effectively completion-only when Git buffers or finishes quickly.\n  - **`task`**: yes, via explicit, throttled activity-feed emissions rather than subprocess capture: `src/tool/mcp_tools_backends.cpp:437-455`, with retry/tool-round emissions at `:683-701`, `:728-757`. Its running card explicitly renders the feed: `src/runtime/view/thread/turn/agent_timeline/task_body.cpp:27-37`.\n\n- **Silent until completion**\n  - **`process_start`**: starts a detached reader thread, but that thread only appends to the session buffer; it never calls progress: `mcp-cpp/src/tools/process.cpp:118-187`.\n  - **`process_poll`**: waits up to `wait_ms`, then returns one terminal result; no progress emission: `mcp-cpp/src/tools/process.cpp:189-221`.\n  - **`process_stop`**: blocks in stop/join and returns final buffered output only: `mcp-cpp/src/tools/process.cpp:223-245`.\n    - Process output is intentionally obtained across separate `process_poll` calls, not as live progress within one tool call.\n  - **`repo_map`**: entirely in-process graph construction/ranking under a global mutex; no progress calls: `mcp-cpp/src/tools/repomap.cpp:485-517` (registration at `:640-663`).\n  - **`find_references`**: delegates to grep: `mcp-cpp/src/tools/search.cpp:1035-1045`; ripgrep is launched with direct `Subprocess::run` and no `on_progress`, so silent: `mcp-cpp/src/tools/search.cpp:647-676`.\n  - **Memory \u2014 `remember`, `forget`, `wipe_memory`**: synchronous host-store calls with no emission: host bridge `src/tool/mcp_tools_backends.cpp:58-150`; shells invoke them at `mcp-cpp/src/tools/memory.cpp:49-193`.\n  - **`skill`**: synchronous lookup/activation-payload assembly, no emission: `src/tool/mcp_tools_backends.cpp:153-183`; shell `mcp-cpp/src/tools/host_tools.cpp:70-99`.\n  - **`search_docs`, `search_code`**: synchronous RAG retrieval calls, no progress callbacks: `src/tool/mcp_tools_backends.cpp:186-270`; shell entry begins at `mcp-cpp/src/tools/host_tools.cpp:101-136`.\n  - **`move`, `remove`**: synchronous filesystem operations, no emission: `mcp-cpp/src/tools/fs.cpp:609-648`; registrations `:760-770`.\n  - `find_definition` and ordinary grep are likewise silent where they use direct `Subprocess::run` without callbacks (`mcp-cpp/src/tools/search.cpp:211-234`, `:647-676`).\n\n- **UI fallback safety**\n  - **Yes: args/status fallback is safe and should be the baseline.** Running/approved/pending states always map to visible timeline status/spinner: `src/runtime/view/thread/turn/agent_timeline/tool_helpers.cpp:80-87`. If computed detail is empty, UI explicitly falls back to `running\u2026`, `queued\u2026`, or `approved\u2026`: `src/runtime/view/thread/turn/agent_timeline/agent_timeline.cpp:328-332`.\n  - Arguments are already used for stable detail: path/command/pattern/symbol and memory text are formatted in `src/runtime/view/thread/turn/agent_timeline/tool_helpers.cpp:133-228` and `:215-384`; unknown tools fall back to `description`: `:426-429`.\n  - `remember` and `forget` have dedicated argument details (`text`/scope and id/substring): `tool_helpers.cpp:318-371`.\n  - Most requested tools\u2014`process_*`, `repo_map`, `find_references`, `git_show/blame`, `wipe_memory`, `skill`, `search_docs/search_code`, `move/remove`\u2014lack dedicated detail branches, so they rely mainly on `description`; if omitted, status fallback prevents a blank card but gives only \u201crunning\u2026\u201d.\n  - **Important rendering limitation:** receiving `ToolExecProgress` does not mean every card displays its snapshot body. Generic body dispatch explicitly routes only `bash`/`diagnostics` to the progress-rendering bash body, while `task` has its own body: `tool_body_preview.cpp:66-70`. Thus `test` and `git_show/blame` can emit and refresh liveness, but their live output may not be visibly shown in the normal timeline card without adding generic/subprocess body routing.\n  - Progress timestamps legitimately extend the wedge deadline only for emitters; silent long-running tools rely on the original start-time cap. The progress reducer refresh is at `src/runtime/app/update/tool.cpp:387-390`."
  },
  {
   "tool": "test",
@@ -924,7 +924,7 @@
   "kind": "typical",
   "args": {
    "command": "cd /w/jibe/build && cmake --build . --target tool_result_budget_test openai_transport_test ollama_transport_test codex_responses_test cache_anchor_test wire_shared_test -j12 >/dev/null 2>&1; ctest --output-on-failure -R \"tool_result_budget|openai_transport|ollama_transport|codex_responses|cache_anchor|wire_shared\" 2>&1 | tail -20",
-   "display_description": "Run all transport + wire tests",
+   "description": "Run all transport + wire tests",
    "timeout": "180"
   },
   "status": "done",
@@ -934,7 +934,7 @@
   "tool": "todo",
   "kind": "failed",
   "args": {
-   "display_description": "Implement per-block source-provenance conceal",
+   "description": "Implement per-block source-provenance conceal",
    "todos": [
     {
      "content": "Step 1: publish tail block source ranges into an overlay-read side-table from render_tail/render_eager_slice",
@@ -961,7 +961,7 @@
   "tool": "todo",
   "kind": "large",
   "args": {
-   "display_description": "Update progress after multipass changes",
+   "description": "Update progress after multipass changes",
    "todos": [
     {
      "content": "iMouse: full Shadertoy click/drag/release semantics (button press/release tracking in preview)",
@@ -1004,7 +1004,7 @@
   "tool": "todo",
   "kind": "typical",
   "args": {
-   "display_description": "Nav hardening done + tested",
+   "description": "Nav hardening done + tested",
    "todos": [
     {
      "content": "Find settings nav handlers \u2014 done (SettingsListMove clamped, no skip)",
@@ -1027,7 +1027,7 @@
   "tool": "web_fetch",
   "kind": "failed",
   "args": {
-   "display_description": "VS Code model metadata / picker fields",
+   "description": "VS Code model metadata / picker fields",
    "url": "https://deepwiki.com/microsoft/vscode-copilot-chat/2.4-model-configuration-and-endpoints"
   },
   "status": "failed",
@@ -1037,7 +1037,7 @@
   "tool": "web_fetch",
   "kind": "large",
   "args": {
-   "display_description": "Read the 8-tools token-reduction survey",
+   "description": "Read the 8-tools token-reduction survey",
    "url": "https://pinggy.io/blog/tools_to_reduce_ai_coding_agent_token_usage/"
   },
   "status": "done",
@@ -1047,7 +1047,7 @@
   "tool": "web_fetch",
   "kind": "typical",
   "args": {
-   "display_description": "Fetch MCP versioning spec (protocol version + negotiation)",
+   "description": "Fetch MCP versioning spec (protocol version + negotiation)",
    "url": "https://modelcontextprotocol.io/specification/draft/basic/versioning"
   },
   "status": "done",
@@ -1057,7 +1057,7 @@
   "tool": "web_search",
   "kind": "large",
   "args": {
-   "display_description": "GitHub Copilot API endpoint + auth",
+   "description": "GitHub Copilot API endpoint + auth",
    "query": "github copilot api api.githubcopilot.com chat completions openai compatible token exchange copilot_internal/v2/token"
   },
   "status": "done",
@@ -1067,7 +1067,7 @@
   "tool": "web_search",
   "kind": "typical",
   "args": {
-   "display_description": "Find libdbusmenu parser.c source",
+   "description": "Find libdbusmenu parser.c source",
    "query": "libdbusmenu-gtk parser.c should_show_image update_icon_name source"
   },
   "status": "done",
@@ -1107,7 +1107,7 @@
   "kind": "failed",
   "args": {
    "command": "open .",
-   "display_description": "Open the project in Finder"
+   "description": "Open the project in Finder"
   },
   "status": "done",
   "output": "Command \"open .\" failed with exit code 1.\n```\nNo application knows how to open URL file:///Users/me/project/ (Error Domain=NSOSStatusErrorDomain Code=-10814 \"kLSApplicationNotFoundErr\")\n```\n\n[sandbox] This command ran inside an OS-level sandbox, so a permission or network error above is most likely the sandbox refusing it."

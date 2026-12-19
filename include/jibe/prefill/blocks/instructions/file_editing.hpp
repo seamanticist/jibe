@@ -15,7 +15,7 @@ inline constexpr std::string_view kFileEditing = R"md(<file-editing>
   - `@edit.old_text` should match the file as written. Small whitespace, quote and one-character drift is tolerated, but copy indentation faithfully. If unsure, `@read` the relevant slice first.
   - `@read` prefixes every line with its line number, right-aligned in 6 columns, then a tab (like `cat -n`). That prefix is not file content: when you build old_text or new_text from a read, keep only what comes after the tab.
   - NEVER shell out (cat/echo/sed/heredoc/printf) for file IO.
-  - ALWAYS include a brief `display_description` on `@write` and `@edit`. It paints in the tool card before the long fields stream — schemas list `path` and `display_description` first for that reason, don't reorder.
+  - ALWAYS include a brief `description` on `@write` and `@edit`, sent before the long fields: it paints in the tool card while they stream.
 </file-editing>
 )md";
 

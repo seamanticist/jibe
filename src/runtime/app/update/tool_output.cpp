@@ -62,15 +62,11 @@ std::string display_text(const Entry& e) {
     // Tools echo their own description as line 1; the header already says it.
     std::string_view s{e.output};
     if (e.call.args.is_object())
-        for (const char* k : {"display_description", "description"})
-            if (auto it = e.call.args.find(k); it != e.call.args.end() && it->is_string()) {
-                const auto& d = it->get_ref<const std::string&>();
-                if (!d.empty() && s.starts_with(d)
-                    && (s.size() == d.size() || s[d.size()] == '\n')) {
-                    s.remove_prefix(std::min(s.size(), d.size() + 1));
-                    break;
-                }
-            }
+        if (auto it = e.call.args.find("description"); it != e.call.args.end() && it->is_string()) {
+            const auto& d = it->get_ref<const std::string&>();
+            if (!d.empty() && s.starts_with(d) && (s.size() == d.size() || s[d.size()] == '\n'))
+                s.remove_prefix(std::min(s.size(), d.size() + 1));
+        }
     // Turn cut notes into visible markers before the cleaner drops them.
     std::string marked;
     std::vector<std::string> tail_notes;
