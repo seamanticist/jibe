@@ -8,9 +8,8 @@ what jibe does today, and the gap between them.
 > **narrow neutral core** that every vendor is forced through, with the
 > vendor-specific part reduced to a leaf that cannot invent behaviour.
 
-This is the companion to `docs/COPILOT_RESPONSES.md`. That document is
-about one wire and four bugs. This one is about why those bugs were
-possible at all, and what structure prevents the next four.
+This is about why a transport could quietly ignore a setting the others
+honour, and what structure prevents it.
 
 ---
 
@@ -94,7 +93,7 @@ transport sees it. A dialect cannot decide to honour a field or not —
 it receives a prepared call and encodes it.
 
 That single property is what would have prevented our reasoning bug
-(`COPILOT_RESPONSES.md` §6.1), where one transport of four quietly
+where one transport of four quietly
 ignored the toggle for months.
 
 ### 2.2 Their model-layer vocabulary
@@ -400,7 +399,6 @@ reports its own rate.
 | `src/provider/{openai,responses,anthropic,ollama}/` | the four leaves |
 | `tests/provider_conformance_test.cpp` | promises asserted per dialect |
 | `tests/attribution_discipline_test.cpp` | the source scan for arbitrary picks |
-| `docs/COPILOT_RESPONSES.md` | the one-wire companion: four bugs in detail |
 | `docs/TOOL_CALL_ATTRIBUTION.md` | why identity is `(id, index)` jointly |
 
 **Provenance.** Everything attributed to GitHub's client here was read out

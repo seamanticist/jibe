@@ -1758,9 +1758,8 @@ std::optional<maya::Element> reasoning_slot(const Message& msg, const Model& m) 
     // row did nothing at all. Neither matched what the user had chosen,
     // because they had never been offered the choice.
     //
-    // docs/COPILOT_RESPONSES.md already caught the same flag contradicting
-    // the effort strip on the REQUEST side and removed it from there. This is
-    // the display half of that cleanup. The rule itself lives in
+    // The same flag once contradicted the effort strip on the REQUEST side
+    // and was removed from there. This is the display half of that cleanup. The rule itself lives in
     // ui::reasoning_shown now, because the reveal subscription and the
     // activity indicator have to answer it the same way.
     if (!reasoning_shown(msg)) return std::nullopt;
