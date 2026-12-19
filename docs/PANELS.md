@@ -92,7 +92,7 @@ Properties worth knowing:
   with plain assignment. A `descend` at a restore site would stash the
   child as its own parent's parent, and Esc would cycle instead of unwind.
 - **Staleness is the caller's problem, on purpose.** The model may change
-  while a child is open (a stream ends, a plugin disconnects). The slot
+  while a child is open (a stream ends, a library reload lands). The slot
   restores bytes; `ascend()` in meta.cpp owns making them valid again.
 
 The escape guarantee (`close_msg` + the rescue clause in subscribe.cpp)
@@ -248,7 +248,7 @@ twins, and only a pure list may populate it.
 ### The form-pane recipe — SSOT obligations
 
 A pane that edits config through `form::Form` (smart_mode,
-plugin_edit) is a PROJECTION plus CONSEQUENCES, nothing else. The form
+appearance) is a PROJECTION plus CONSEQUENCES, nothing else. The form
 layer owns the mechanics; a pane that restates any of them is a bug even
 when the restatement is correct today — three identical copies of the
 paste guard is how this list was earned. The obligations:
@@ -382,7 +382,7 @@ measured, ≌0.002% of a 30fps frame.
 Hand-mixed remnants, on purpose: only NON-PANEL domains now (thread/
 stream render keys, composer — whose undo/redo stacks and clocks make a
 blind walk wasteful; its hand-mix is a considered projection). Inside the
-panel domain everything walks: the slot, login, todo, plugins, catalogs
+panel domain everything walks: the slot, login, todo, catalogs
 (open-gated), and the body-scroll ScrollStates — whose parts list is the
 one TRUSTED (unprovable) case: ScrollState is a non-aggregate (custom
 destructor), so parts_cover_all cannot bind its member count; the x/y

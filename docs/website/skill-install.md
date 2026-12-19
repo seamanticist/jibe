@@ -159,7 +159,7 @@ This is a review aid, not a verdict. It matches text patterns, so aliases, wrapp
 |---|---|
 | a `name:` that isn't one plain folder name | the name becomes the install **path**, so `name: ../../../../tmp/x` would write anywhere |
 | symlinks inside the skill folder | a link could make the copy walk your filesystem or copy a file like `/etc/passwd` |
-| a `SKILL.md` over 2 MB (or 8 MB / 128 files total) | a skill is instructions; anything bigger should be a plugin |
+| a `SKILL.md` over 2 MB (or 8 MB / 128 files total) | a skill is instructions; large data belongs in files the skill points to |
 | a skill with no body and no description | it uses a catalog slot and tokens every turn to say nothing; usually a wrong path |
 | a prompt with no terminal to answer it | there's nobody to answer, so it fails instead of silently doing nothing |
 | `--yes` on a skill with critical findings | see above |
@@ -227,7 +227,7 @@ Approvals are stored in `~/.jibe/skills_approved.json`. A cloned repo can't writ
 | you fetched it (`source:` set) | pending, until approved |
 | no `effects:` at all | trusted (prose) |
 
-This is the same rule as project MCP config: a repo can't vouch for itself.
+A repo can't vouch for itself.
 
 ## Publishing one
 

@@ -206,8 +206,8 @@ but only *called* with a `DispatchKey`, and only `DynamicDispatch` can make
 one. So every rule that has to hold for every call lives in
 `DynamicDispatch::execute_with` and can't be skipped: the worker's `unlocked`
 capability, exception containment, the output budget, and the **write lanes**
-(`tool/write_lanes.hpp`). This covers the parent's batch, `task` subagents,
-`mcp-serve` and abandoned jobs alike. A call whose effects include
+(`tool/write_lanes.hpp`). This covers the parent's batch, `task` subagents
+and abandoned jobs alike. A call whose effects include
 `WriteFs` holds a lane for each file it names, or the whole workspace if it
 names none, for the length of the call:
 

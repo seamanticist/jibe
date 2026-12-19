@@ -1,5 +1,7 @@
 # The `.jibe` directory — user and project — design
 
+> jibe has no MCP client, server or plugins. This record was written in xibe, where `mcp.json` was one of the config files; its MCP sections are history, kept because code comments cite the record.
+
 What exists, what the shape of it should be, and what the gap is. Reference
 for anyone adding a file to either locus, or adding a new override.
 

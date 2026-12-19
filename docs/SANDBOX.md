@@ -340,23 +340,10 @@ sometimes wrong. That is why the list is two entries long.
 
 ## What runs sandboxed
 
-Every process jibe starts has a **role**, and the role decides its walls.
-
-| process | role | filesystem | network |
-|---|---|---|---|
-| `bash` tool, `diagnostics`, git, lifecycle hooks | command | workspace rw; secrets masked | per your Network setting |
-| **stdio MCP servers** | mcp server | workspace rw; secrets masked; its package runner's cache rw (`~/.npm/_npx`, `~/.cache/uv`, …) so `npx -y server` can install | per your Network setting — through the proxy, never the LAN or cloud metadata |
-| code blocks you run yourself (`^G` on a block) | — | **not sandboxed**: these are you, at your terminal | — |
-
-Long-lived children (MCP servers) differ from commands in three
-ways, all because nothing supervises them turn by turn: no syscall broker (a
-brokered `ptrace`/`kill` would hang the server; the filter denies them
-flatly instead), no wall-clock cap (a server lives for the session), and their
-stdin/stdout stay open as the JSON-RPC channel. EOF on stdin still ends them.
-
-With the sandbox **on**, a server or agent that cannot be sandboxed is
-**refused** with the reason — it is never quietly started without one. With it
-**off**, they start plainly, as everything else does.
+| process | filesystem | network |
+|---|---|---|
+| `bash` tool, `diagnostics`, git, lifecycle hooks | workspace rw; secrets masked | per your Network setting |
+| code blocks you run yourself (`^G` on a block) | **not sandboxed**: these are you, at your terminal | — |
 
 ---
 
@@ -486,7 +473,7 @@ feed-only: there is no old copy to restore, and `git init` in a subdirectory is
 ordinary work.
 
 The card is raised under every Trusted files policy, but only by the
-interactive session. Subagents, `jibe run` and `mcp serve` record the same
+interactive session. Subagents and `jibe run` record the same
 writes in the feed without holding the result. `PostToolUse` hooks run on the
 result before the card is answered.
 
@@ -536,13 +523,12 @@ unsandboxed. jibe closes each link:
   restart.
 - **jibe's own config is read-only to everything it runs.** `~/.jibe`
   (`$JIBE_HOME`) holds `settings.json` — the sandbox policy itself — and
-  `mcp.json`, `hooks.json` and `acp-agents.json`, which run without an approval
-  prompt because of where they are. `state/` is the approval store. The native
+  `hooks.json`, which runs without an approval prompt because of where it
+  is. `state/` is the approval store. The native
   tools (`write`, `edit`, `apply_patch`, `move`, `replace`, `remove`, …) refuse
   to write, delete or move anything in there **under every Trust handoff
   setting, `allow` included**, through a symlink too; so do the stores and
-  files `$JIBE_STATE_DIR`, `$JIBE_CREDENTIALS_DIR`, `$JIBE_MCP_CONFIG`
-  and `$JIBE_ACP_AGENTS` point at. Inside the box it is read-only (or
+  `$JIBE_STATE_DIR` and `$JIBE_CREDENTIALS_DIR` point at. Inside the box it is read-only (or
   invisible) wherever a writable bind would otherwise reach it — the workspace
   at `$HOME`, a write path you added — with the memory and credential masks
   inside it kept.

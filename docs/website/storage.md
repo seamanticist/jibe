@@ -53,10 +53,10 @@ under it, named `<folder>-<hash>`, so two checkouts never share an index.
 | `threads/` (0700) | conversations: `<id>.jsonl` (the log), `<id>.ofs` (offsets), `<id>.meta.json`, `index.json` (picker cache), `<id>.transcript.md` (exports) | **yes** | until deleted, or `JIBE_THREADS_KEEP_DAYS` |
 | `threads/blobs/` | images and big tool outputs, shared between threads by content hash | **yes** | swept daily once no thread uses them (24 h grace) |
 | `memory.jsonl` | facts saved with `remember`, user scope | slowly | until forgotten |
-| `state/` | approval hashes: `skills_approved.json`, `hooks_approved.json`, `mcp_approvals.json` | no | until revoked |
+| `state/` | approval hashes: `skills_approved.json`, `hooks_approved.json` | no | until revoked |
 | `cache/` | `modelsdev.json` (model catalog), `update_check.json`, `copilot_model_support.json` | no | refetchable, safe to delete |
 | `logs/` | `jibe.log`, `jibe.log.old`, `jibe-diagnostics.txt`, `jibe-flight.txt` | capped | log rotates at 32 MB, one old copy kept |
-| `mcp.json`, `hooks.json` | your MCP servers and hooks | no | hand-edited |
+| `hooks.json` | your hooks | no | hand-edited |
 | `skills/`, `agents/`, `commands/`, `AGENTS.md` | your skills, subagents, slash commands, global guidance | no | hand-edited |
 
 ### Project root, `<project>/.jibe`
@@ -67,20 +67,14 @@ accident. Delete a line from it to start tracking something.
 | path | what | kept |
 |---|---|---|
 | `memory.jsonl` | facts saved with `remember`, project scope | until forgotten |
-| `mcp.json`, `skills/`, `agents/`, `commands/` | project config | committed by you if you want |
-
-A project `mcp.json` starts processes, so it only runs after you approve its
-exact bytes. The approval lives in the user `state/`, so a repo can never
-approve itself.
+| `skills/`, `agents/`, `commands/` | project config | committed by you if you want |
 
 ### Read but never written
 
 - `.agents/` and `.claude/` (project and user): skills, agents and commands
   in the shared markdown format. Same files, no conversion.
-- `~/.claude.json`: only through `jibe mcp import --from claude`.
 - `~/.claude/CLAUDE.md`, `.claude/CLAUDE.md`: read live as guidance, same as
   Claude Code reads them.
-- `~/.codex/config.toml`: only through `jibe mcp import --from codex`.
 - `~/.claude/projects/` (or `$CLAUDE_CONFIG_DIR`): Claude Code conversations, listed in [[Ctrl+J]]. Opening one saves a jibe copy under `threads/`; the original is never changed. See [Coming from Codex or Claude Code](switching.md).
 
 ### Outside both roots
@@ -108,7 +102,6 @@ export JIBE_LOGS_DIR=~/.local/state/jibe
 | logs | `JIBE_LOGS_DIR` |
 | whole project root | `JIBE_PROJECT_DIR` |
 | thread retention, days | `JIBE_THREADS_KEEP_DAYS` |
-| one MCP config file | `JIBE_MCP_CONFIG` (a file, not a dir) |
 
 Rules, the same for all of them:
 

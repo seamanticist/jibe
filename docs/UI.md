@@ -26,7 +26,7 @@ Every widget jibe renders lives in maya under
 Config takes as content — a Panel's header, footer and prebuilt rows, a
 turn's provenance line — are `maya::Line`s: styled spans as data.
 Command-line output (`--help`, `paste status`, the sandbox banner, every
-`jibe config` / `skills` / `plugin` / `hooks` / `sessions` listing)
+`jibe config` / `skills` / `hooks` / `sessions` listing)
 goes through `maya::report` (`Table`, `check`, `alarm`, `framed`,
 `print`). The Ctrl+G runner, which writes to the real tty while maya is
 suspended, gets its bytes from `maya::RunTranscript`.

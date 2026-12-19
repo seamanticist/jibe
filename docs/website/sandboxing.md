@@ -253,7 +253,7 @@ Undo deletes only regular files still inside a git dir. A symlink, or a path tha
 - a git file the command **modified or deleted**: there is no copy to restore
 - a **new repository** (`git init` or `git clone` in a subfolder): that is ordinary work
 
-Only the interactive session shows the card. In `task` subagents, `jibe run` and `mcp serve`, these writes are recorded in the feed, and the read-only switches still apply.
+Only the interactive session shows the card. In `task` subagents and `jibe run`, these writes are recorded in the feed, and the read-only switches still apply.
 
 ### jibe's own git
 

@@ -51,7 +51,7 @@ This page lists every tool the model can call. Each tool has its own display. Di
 | `git_cherry_pick` | Write | Apply existing commits onto HEAD. |
 | `remember` / `forget` | Write | Save or remove facts that last across sessions. Near-duplicates are merged, but a negation ("never" vs "always") keeps them apart. `forget` matches text case-insensitively and can be limited to one `scope`. |
 | `wipe_memory` | Write | Clear every remembered fact in a scope. Asks for confirmation. |
-| `tool_search` | Pure | Find and load tools that aren't loaded yet: plugin tools, and the built-ins you set to on demand. Only present when some load on demand. A found tool stays loaded for the conversation. See [how tools load](plugins.md#how-tools-load). |
+| `tool_search` | Pure | Find and load the built-in tools you set to on demand. Only present when some load on demand. A found tool stays loaded for the conversation. |
 
 ## Wire tools: loaded, on demand or off
 
@@ -103,9 +103,8 @@ Neither changes the result, only when the work happens. Tool-heavy turns finish 
 
 ## Extending the toolset
 
-Four features add to the built-in tools:
+Three features add to the built-in tools:
 
-- **[Plugins](plugins.md)** add external tools through MCP servers (a browser driver, a database client, a hosted API).
 - **[Subagents](subagents.md)** hand a self-contained task to a separate agent with its own context window, through the `task` tool.
 - **[Slash commands](slash-commands.md)** are reusable prompts you run as `/name`.
 - **[Hooks](hooks.md)** run your own shell commands around every tool call, to block or observe it.

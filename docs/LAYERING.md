@@ -154,5 +154,5 @@ reading them.
 - jibe → maya → jaal is strict: no jaal include or name in jibe.
 - maya starts no thread of its own.
 - mudbin, jsonrpc-cpp and mcp-cpp are passive: no
-  threads, locks, atomics, clocks, processes or global state. jibe runs
-  their connections on rpc::Peer, and owns mcp-cpp's tool state.
+  threads, locks, atomics, clocks, processes or global state. jibe owns
+  mcp-cpp's tool state.

@@ -96,7 +96,7 @@ Each entry under an event has a `matcher` and a list of `hooks`:
 
 | Field | Meaning |
 |-------|---------|
-| `matcher` | which tools it applies to. Empty or `*` is every tool. Letters, digits, `_ - , \|` and spaces are exact names (`Edit\|Write`). Anything else is a regex (`^mcp__`). |
+| `matcher` | which tools it applies to. Empty or `*` is every tool. Letters, digits, `_ - , \|` and spaces are exact names (`Edit\|Write`). Anything else is a regex (`^git_`). |
 | `hooks[].type` | `command`. Other types are skipped. |
 | `hooks[].command` | the shell command to run |
 | `hooks[].timeout` | seconds before it's stopped, 1 to 600. Default 30. |
@@ -111,7 +111,7 @@ A matcher can use either Claude Code's tool names or jibe's:
 | `WebFetch`, `WebSearch` | `web_fetch`, `web_search` |
 | `TodoWrite`, `Task` | `todo`, `task` |
 
-Other tools, MCP tools included, keep their jibe names.
+Other tools keep their jibe names.
 
 ## What a hook receives
 

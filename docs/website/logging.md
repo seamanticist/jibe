@@ -39,7 +39,6 @@ Pick the command that matches your problem:
 | Turn failed and you don't know why | `grep 'stream\.' ~/.jibe/logs/jibe.log` |
 | A tool keeps failing | `grep 'tool.exec' ~/.jibe/logs/jibe.log` |
 | A tool hung (no outcome logged) | `grep 'tool.dispatch' ~/.jibe/logs/jibe.log`. A `dispatch` with no matching `exec` is the hung call |
-| Plugin tools missing | `grep 'mcp.connect' ~/.jibe/logs/jibe.log` |
 | Signed out unexpectedly | `grep 'auth.refresh' ~/.jibe/logs/jibe.log` |
 | Settings / history not saved | `grep 'settings.save\|thread.save' ~/.jibe/logs/jibe.log` |
 | Something feels slow | `JIBE_LOG=perf=debug jibe`, then `grep 'turn.ttft\|thread.load' …` |
@@ -155,7 +154,6 @@ A filter of `warn` passes `warn` and `error`.
 | `persist` | Settings, threads and memory disk I/O, including failed saves |
 | `tool` | Every tool call: name, duration, outcome, and the arguments that caused a failure |
 | `ui` | Reducer decisions: stream errors as the user sees them, retries and backoff |
-| `mcp` | MCP bridge and plugins, including server connect failures |
 | `smart` | Smart Mode routing decisions |
 | `net` | Sockets, TLS, proxy, prewarm, and per-attempt connect failures with the endpoint tried |
 | `model` | Provider/model differences: dialect adapter, effort after the capability clamp, learned capabilities, fallbacks, tool-call salvage |
@@ -203,7 +201,6 @@ Grep for the tag, not for the message text.
 | `hook.error` | A hook exited with a code other than 0 or 2, or timed out: the event, command, exit code and stderr. The call is not blocked |
 | `tool.post_hook_output` | A PostToolUse hook replaced a tool's output, with the size before and after |
 | `tool.exec` | Every tool call: name, duration, outcome, and the arguments on failure |
-| `mcp.connect` | Did each plugin server connect, and how many tools did it offer? |
 | `auth.refresh` | Did the OAuth token refresh succeed? |
 | `http.connect_failed` / `http.local_failed` | Which host:port refused, and why |
 | `thread.save` / `settings.save` | Did your conversation or settings save? |
@@ -320,14 +317,6 @@ grep 'provider.select\|models.loaded\|http\.' ~/.jibe/logs/jibe.log
 
 `provider.select` shows the endpoint jibe actually dialled. A missing `/v1`
 or a wrong port is usually visible right there.
-
-**"A plugin's tools are missing."**
-
-```bash
-grep 'mcp.connect' ~/.jibe/logs/jibe.log
-# W mcp  mcp.connect: server=date result=spawn_failed
-# I mcp  mcp.connect: server=wordcount result=ok tools=2 resources=0 prompts=0
-```
 
 ## The flight recorder
 

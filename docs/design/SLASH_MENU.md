@@ -1,5 +1,7 @@
 # Slash menu
 
+> Written in xibe. jibe has no MCP, so the MCP prompt rows described here do not exist.
+
 Design for typing `/` in the composer. Replaces the current behaviour,
 where `/` at the start of a line opens the ^K action palette and takes
 the text away from the composer.

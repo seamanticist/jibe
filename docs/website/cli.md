@@ -39,18 +39,12 @@ jibe --sandbox on                   # refuse to run bash without a sandbox
 | `jibe status` | Show which auth source jibe will use. |
 | `jibe run [prompt]` | Run one prompt with tools and print only the answer. For scripts and CI. See [below](#jibe-run). |
 | `jibe sessions` | List Claude Code sessions jibe can continue, newest first. `--dump N` shows how session `N` reads as a jibe thread. Open them with [[Ctrl+J]]. See [Coming from Claude Code](switching.md). |
-| `jibe mcp-serve` | Serve jibe's native tools over [MCP](mcp.md) (stdio). Point any MCP client at it. |
-| `jibe mcp-login <server> [--metadata <url>] [--client-id <id>]` | Authorize an OAuth-gated MCP server from `mcp.json` (OAuth 2.1 + PKCE in your browser). `--metadata` and `--client-id` override discovery. |
-| `jibe mcp-logout <server>` | Delete a stored MCP server token. |
-| `jibe mcp-status` | List configured MCP servers and whether each is authorized. |
-| `jibe mcp import [--from junie\|claude\|cursor\|vscode\|codex]` | Copy another tool's MCP servers into `~/.jibe/mcp.json`. With no `--from`, list what each tool offers. `--dry-run` (or `-n`) shows the change; `--force` replaces a server jibe already has. See [MCP](mcp.md#importing-from-other-tools). |
-| `jibe plugin add\|list\|remove\|approve` | Manage [plugins](plugins.md). A plugin is an MCP server in any language. Example: `jibe plugin add today --python today.py`. Other sources: `--uvx pkg`, `--npx pkg`, `--http <url>`, `-- cmd args`. `--project` targets the repo config. Plugins never run until you approve them. |
 | `jibe skill add\|list\|remove\|approve` | Manage installed [Agent Skills](skills.md). |
 | `jibe skills` | List discovered [Agent Skills](skills.md) with spec-lint warnings. Exits 1 on warnings, so CI can use it. |
 | `jibe hooks [list]` | Show configured lifecycle [hooks](hooks.md) and whether they are approved. |
 | `jibe hooks approve` | Inspect and approve the active hooks file. Hooks never run unapproved; any change needs approval again. |
 | `jibe diagnostics` | Write a redacted bug-report bundle (build info, provider, log tail) to `~/.jibe/logs/jibe-diagnostics.txt`. See [Logging](logging.md#reporting-a-bug). |
-| `jibe config` | Show every folder jibe reads or writes, where it is, and its size. `jibe config <name>` (e.g. `threads`, `mcp`) shows one. See [Storage](storage.md). |
+| `jibe config` | Show every folder jibe reads or writes, where it is, and its size. `jibe config <name>` (e.g. `threads`, `skills`) shows one. See [Storage](storage.md). |
 | `jibe config env` | Show every storage variable and its value. |
 | `jibe config move <dir> <path>` | Move a folder's data, then print the `export` line to add. It refuses while jibe runs and checks the copy. `default` moves it back. |
 | `jibe config doctor` | Check that folders are usable, secrets are private, and storage variables are valid. Exits 1 if something needs fixing. |
@@ -148,7 +142,7 @@ jq -r 'select(.ev=="reasoning") | .text' events.jsonl
 
 ## Command palette and slash names
 
-Type `/` at the start of the composer to get a menu of everything you can run by name: built-in actions (`/new`, `/compact`, `/model`, `/rename`, `/fork`, `/rewind`, `/review`, `/threads`, `/settings`, `/tools`, `/login`, `/quit`), your own commands, skills and MCP prompts. See [Slash Commands](slash-commands.md).
+Type `/` at the start of the composer to get a menu of everything you can run by name: built-in actions (`/new`, `/compact`, `/model`, `/rename`, `/fork`, `/rewind`, `/review`, `/threads`, `/settings`, `/login`, `/quit`), your own commands and skills. See [Slash Commands](slash-commands.md).
 
 `^K` opens the fuzzy command palette with every action:
 

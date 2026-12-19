@@ -47,10 +47,8 @@ variable jibe reads, grouped by subsystem — see
 | `JIBE_ENCRYPT_PASSPHRASE` | Set to 1 to encrypt the credentials file at rest with a passphrase (prompted on the tty, echo off). Sealed with AES-256-GCM under an Argon2id (or scrypt) key. |
 | `JIBE_PASSPHRASE` | Supply the at-rest encryption passphrase non-interactively (CI/scripts) instead of the tty prompt. |
 | `JIBE_KDF` | Set to `scrypt` to force the portable scrypt KDF instead of the default Argon2id for at-rest encryption. |
-| `JIBE_MCP_CONFIG` | Explicit path to an mcp.json, overriding the project/user lookup. |
-| `JIBE_MCP_ALLOW_PROJECT` | Blanket-trust a project-local .jibe/mcp.json so its stdio servers connect (gated off by default). Alternative to per-file [content-hash approval](plugin-trust.md). |
 | `BM25_USE_STEMMER / BM25_HEADING_BOOST` | Lexical tuning. Porter stemming ("run/runs/running" match) is **on by default**; set `BM25_USE_STEMMER=0` to disable (e.g. a code-symbol corpus). `BM25_HEADING_BOOST` (default 3) is how many times a chunk's heading breadcrumb is folded into its BM25 tokens — heading matches out-score body matches; 1 disables the boost. |
-| `JIBE_LOG` | **The** diagnostic knob — one log, every subsystem. RUST_LOG-style filter: `trace`, `debug`, `wire=trace`, `warn,auth=debug`, `off`. Channels: `wire` (raw request/response bytes, untruncated, tagged by dialect), `auth`, `persist`, `tool`, `ui`, `mcp`, `smart`, `net`, `model`, `perf`, `general`. **Release builds keep warnings + errors by default** (~2 lines per healthy session), so `jibe diagnostics` produces a useful bug report with no setup; debug builds capture everything. When a model "ignores tools", sends empty tool arguments, or a turn fails in a way that looks like model quality, `JIBE_LOG=wire=trace` shows the actual bytes instead of leaving you to guess. The file holds your conversation (prompts, file contents, tool results); request headers are not logged, so API keys stay out of it. See **[Logging & diagnostics](logging.md)**. |
+| `JIBE_LOG` | **The** diagnostic knob — one log, every subsystem. RUST_LOG-style filter: `trace`, `debug`, `wire=trace`, `warn,auth=debug`, `off`. Channels: `wire` (raw request/response bytes, untruncated, tagged by dialect), `auth`, `persist`, `tool`, `ui`, `smart`, `net`, `model`, `perf`, `general`. **Release builds keep warnings + errors by default** (~2 lines per healthy session), so `jibe diagnostics` produces a useful bug report with no setup; debug builds capture everything. When a model "ignores tools", sends empty tool arguments, or a turn fails in a way that looks like model quality, `JIBE_LOG=wire=trace` shows the actual bytes instead of leaving you to guess. The file holds your conversation (prompts, file contents, tool results); request headers are not logged, so API keys stay out of it. See **[Logging & diagnostics](logging.md)**. |
 | `JIBE_LOG_BODIES` | Include payloads (wire bodies, tool args) in the log. Off by default; these carry user data. The log destination is the `--log-file` flag, not a variable. |
 | `JIBE_SMART_MODE` | Session pin for the Smart Mode master switch: `1` forces on, `0` forces off, for that process only. Never persisted (safe for CI / benchmarks). Unset = your saved setting governs. |
 | `JIBE_SMART_NO_INTERNAL` | Escape hatch: keep engine-internal calls (compaction summary, thread title) on the main model instead of the Utility slot. For bisecting a routing bug — Smart Mode's three behaviours are otherwise one switch. |
@@ -76,7 +74,7 @@ Which Smart Mode features run is set in the [[Ctrl+S]] overlay and saved to `set
 
 | Variable | Meaning |
 |----------|---------|
-| `JIBE_WEB_SEARCH` | `auto` (default), `on`, or `off`. `auto` advertises `web_search` and leaves the result count to the model, as jibe did before the Web Search pane. `on` applies your `JIBE_WEB_SEARCH_COUNT` and `_MAX`. `off` removes `web_search` from every request, from the tool list `jibe mcp-serve` offers to other MCP clients, and refuses any call to it (a replayed thread, say). `0`/`false`/`no` mean `off`; `1`/`true`/`yes` mean `auto` (search available, the model picks the count). |
+| `JIBE_WEB_SEARCH` | `auto` (default), `on`, or `off`. `auto` advertises `web_search` and leaves the result count to the model, as jibe did before the Web Search pane. `on` applies your `JIBE_WEB_SEARCH_COUNT` and `_MAX`. `off` removes `web_search` from every request and refuses any call to it (a replayed thread, say). `0`/`false`/`no` mean `off`; `1`/`true`/`yes` mean `auto` (search available, the model picks the count). |
 | `JIBE_WEB_SEARCH_COUNT` | Results when the model does not say how many. Applies only in `on`. Default `10`; range 1–20. |
 | `JIBE_WEB_SEARCH_MAX` | Most results the model may ask for in one search; a larger request is clamped, and `0` or a negative count becomes `1`. Applies only in `on`. Default `20`; range 1–50. A search returns at most one result page from the service that answers, and each service caps it: 10 on Serply, 20 on Brave, Tavily, Serper and Perplexity, 30 on DuckDuckGo, 100 on Firecrawl and Exa. A larger request is cut to that cap. |
 | `JIBE_WEB_SEARCH_EXCLUDE` | Domains never to return, space- or comma-separated (`pinterest.com w3schools.com`). Pasted URLs and `www.` are reduced to the host. Sent as `-site:` operators to Brave, DuckDuckGo, Serper and Serply, and as the service's own domain filter to Tavily, Firecrawl, Exa and Perplexity, so an excluded site never comes back and its slot goes to another result. Up to 20 sites go in the filter; any beyond that are added to the query as `-site:`. |
@@ -103,7 +101,7 @@ stays, is in [Storage](storage.md).
 
 ```
 ~/.jibe/                       ($JIBE_HOME)
-  settings.json  mcp.json  hooks.json  skills/  AGENTS.md   hand-edited config
+  settings.json  hooks.json  skills/  AGENTS.md   hand-edited config
   threads/     conversations, 0700           $JIBE_THREADS_DIR
   credentials/ sign-ins and keys, 0700       $JIBE_CREDENTIALS_DIR
   state/       approval hashes               $JIBE_STATE_DIR
@@ -112,7 +110,7 @@ stays, is in [Storage](storage.md).
   memory.jsonl
 
 <project>/.jibe/               ($JIBE_PROJECT_DIR)
-  memory.jsonl  mcp.json  skills/
+  memory.jsonl  skills/
 ```
 
 Every directory moves on its own with its variable. Storage is set by
@@ -136,10 +134,6 @@ copy before removing anything).
 Credentials are sealed files under `credentials/`; `JIBE_ENCRYPT_PASSPHRASE`
 adds a passphrase. See [Authentication](authentication.md).
 
-A project `mcp.json` that starts processes only runs after you approve its
-exact bytes ([Plugin Trust](plugin-trust.md)). Approvals live in your
-`state/`, so a repo can't approve itself.
-
 ## Memory scope
 
 A `remember`ed fact lives in one of two files: **project** (`<project>/.jibe/memory.jsonl`, this codebase only) or **user** (`~/.jibe/memory.jsonl`, every workspace). Project is the default — most facts you keep are about the repo in front of you.
@@ -158,7 +152,7 @@ jibe appends up to three user-authored guidance files to the system prompt (each
 - `<project>/CLAUDE.md` and `<project>/.claude/CLAUDE.md` — project tier; when both exist they're joined, `./CLAUDE.md` first.
 - `<project>/CLAUDE.local.md` — local tier (gitignore it for personal notes).
 
-Moving over from Claude Code? [Coming from Claude Code](switching.md) covers your instructions, skills, MCP servers and past conversations in one place.
+Moving over from Claude Code? [Coming from Claude Code](switching.md) covers your instructions, skills and past conversations in one place.
 
 ## AGENTS.md guidance
 

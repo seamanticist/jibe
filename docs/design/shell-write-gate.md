@@ -247,10 +247,6 @@ Worth noting what was *not* broken — 12 other spellings all classify correctly
 ### Checked and sound
 
 - **Hooks** (`src/tool/hooks.cpp`) — already use `run_shell_command`.
-- **MCP plugin servers** — not sandboxed, but gated by content-hash approval
-  against a store in `~/.jibe` the clone cannot reach. A project `mcp.json`
-  stays untrusted until a human vouches for *those exact bytes*; editing it
-  re-gates. That is the MCPoison lesson applied correctly.
 - **Subagents / skills** — reuse the same tool defs, so they inherit both
   layers by construction rather than by remembering to.
 - **Run code block** (`code_blocks.cpp`) uses the unsandboxed runner, and that

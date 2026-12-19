@@ -1,5 +1,7 @@
 # Scope — the config-resolution algebra — design
 
+> jibe has no MCP client, server or plugins. This record was written in xibe, where MCP was the main consumer; its MCP sections are history, kept because code comments cite the record.
+
 ## The problem this fixes
 
 Five config concerns each answered "where does this live, who placed it
@@ -342,6 +344,6 @@ model and key that made them, so only their readable text comes across.
   order, the `/`-and-no-HOME guards, both folds + provenance +
   parse-error propagation, the content-bound trust re-gate).
 
-See also [`plugin-model.md`](./plugin-model.md) (the consumer that
+See also `plugin-model.md` in xibe's history (the consumer that
 motivated this) and the user-facing memory smart-scope note in
 [`../website/configuration.md`](../website/configuration.md#memory-scope).

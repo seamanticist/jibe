@@ -1,12 +1,12 @@
 ---
 title: Coming from Claude Code
-description: Pick up your Claude Code conversations in jibe and keep going, on any model. Your CLAUDE.md, AGENTS.md, skills, commands and MCP servers come along too.
+description: Pick up your Claude Code conversations in jibe and keep going, on any model. Your CLAUDE.md, AGENTS.md, skills and commands come along too.
 nav_section: Getting Started
 nav_order: 50
 slug: switching
 ---
 
-Your past Claude Code conversations show up in jibe's thread list, and you can open one and keep talking. Your instructions, skills and slash commands are read from where Claude Code keeps them. MCP servers come over with one command.
+Your past Claude Code conversations show up in jibe's thread list, and you can open one and keep talking. Your instructions, skills and slash commands are read from where Claude Code keeps them.
 
 Nothing here changes Claude Code's files. You can keep using both.
 
@@ -88,17 +88,6 @@ Details and the order they're applied in: [Configuration → CLAUDE.md](configur
 ## Skills, subagents and slash commands
 
 jibe reads them where Claude Code keeps them: `.claude/skills/`, `.claude/agents/` and `.claude/commands/`, in the project and in your home folder. The shared `.agents/` folders work too. See [Skills](skills.md) and [Slash Commands](slash-commands.md).
-
-## MCP servers
-
-MCP servers start programs, so jibe doesn't run Claude Code's config behind your back. It copies the servers over once, after showing you what it found:
-
-```bash
-jibe mcp import                 # what Claude Code offers
-jibe mcp import --from claude   # copy them
-```
-
-`--dry-run` shows what would change, and `--force` replaces servers jibe already has with the same name. More in [MCP](mcp.md).
 
 ## Sign-in
 

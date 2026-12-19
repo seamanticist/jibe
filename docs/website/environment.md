@@ -38,7 +38,7 @@ channel list and line format.
 | `JIBE_LOG` | The diagnostic filter. `trace` · `debug` · `info` · `warn` · `error` · `off`, plus `channel=level` overrides (`warn,wire=trace`) and `rotate=off` to keep the whole log in one file. **Release builds default to `warn`** (~2 lines per healthy session) so `jibe diagnostics` works with no setup; debug builds default to everything. |
 | `JIBE_LOG_BODIES` | Include payloads (wire bodies, tool args) in the log. Off by default — these carry user data. |
 | `JIBE_TRACE_TOOLS` | Older spelling of `--events jsonl`; `=1` selects the same stream. Prefer the flag — it shows up in `--help`. |
-| `JIBE_NO_STDERR_REDIRECT` | Keep subsystem stderr (MCP servers, sandbox) on the terminal instead of capturing it. Debug-only — it will scribble over the TUI. |
+| `JIBE_NO_STDERR_REDIRECT` | Keep subsystem stderr (providers, sandbox) on the terminal instead of capturing it. Debug-only — it will scribble over the TUI. |
 | `JIBE_STARTUP_TRACE` | A file path. Each startup stage appends `+12.3 ms  name` to it, timed from launch, so you can see where launch time goes. Unset: no cost. |
 | `MIMALLOC_PURGE_DELAY` | mimalloc's own knob. jibe sets it to `0` (give freed memory back to the OS at once) unless you set it. |
 
@@ -95,17 +95,13 @@ It is checked **last**, after the catalog, the probe and the model id. It is
 global, so it only applies when nothing better is known. In practice you need
 it only for a private gateway serving a model id no catalog lists.
 
-## Tools & MCP
+## Tools
 
 | Variable | Effect |
 |----------|--------|
-| `JIBE_MCP_CONFIG` | Path to the MCP server config. Otherwise `~/.jibe` then `./.jibe`. |
-| `JIBE_MCP_ALLOW_PROJECT` | Allow a project-local `.jibe/mcp.json` to add servers. Off by default — a repo you clone should not silently gain tool servers. |
-| `JIBE_MCP_TIMEOUT_MS` · `JIBE_MCP_CONNECT_TIMEOUT_MS` | Per-call and initial-connect timeouts for MCP servers. |
 | `JIBE_MCP_TOOL_BUDGET` | Most tools (built-in plus plugin) one request loads. Past it, plugin tools load on demand through `tool_search`; none are hidden. Default is the provider's limit: 128 on OpenAI-style providers, none on Anthropic. `0` removes the cap; bad values keep the default. |
 | `JIBE_WIRE_TOOL_PROFILE` | `none`, `draft`, `refine`, `build`, `core` or `full`: how the built-in tools ride every request (TUI, `jibe run`, subagents), for this session. Never saved; the Wire tools rows are locked while it is set. `auto` or unset pins nothing. `JIBE_TOOL_PROFILE` is the old name and still works, and `lean` reads as `core`. See [Wire tools](tools.md#wire-tools-loaded-on-demand-or-off). |
 | `JIBE_PREFILL_PROFILE` | `none`, `chat`, `draft`, `refine`, `build`, `local` or `full` (`jibe`, the old name, still works): what each TUI turn sends before your prompt, for this run only. Never saved; Settings → Prefill is locked while it is set. Any other value pins nothing: the saved profile applies, and the Prefill pane names the bad value. |
-| `JIBE_MCP_CLIENT_ID` | OAuth client id for MCP servers that require one. |
 | `JIBE_SUBAGENT_MAX_SECONDS` | Time limit in seconds for one `task` subagent run. Default 900 (15 min); values outside 1–86399 keep the default. It catches a backend that keeps a stream open without finishing. When time runs out, the subagent reports what it has, marked incomplete. For `jibe run`, `--timeout` overrides it. |
 | `JIBE_NO_HOOKS` | Disable all lifecycle hooks for this run. |
 | `JIBE_HOOK_EVENT` · `JIBE_HOOK_TOOL` · `JIBE_HOOK_PAYLOAD_FILE` · `JIBE_PROJECT_DIR` · `CLAUDE_PROJECT_DIR` | **Set by jibe for your hook**, not by you: the event name, the tool name, a file holding the JSON payload (also sent on stdin), and the project folder. See **[Hooks](hooks.md)**. |
@@ -117,7 +113,7 @@ it only for a private gateway serving a model id no catalog lists.
 | `JIBE_HOME` | Root for all jibe state (credentials, threads, settings, logs). Default `~/.jibe`. Point it at a scratch dir to sandbox a session. |
 | `JIBE_THREADS_DIR` | Conversation history. Default `<root>/threads`. Kept 0700. |
 | `JIBE_CREDENTIALS_DIR` | Sign-ins and API keys. Default `<root>/credentials`. Kept 0700. |
-| `JIBE_STATE_DIR` | Approval hashes for project MCP servers, hooks and skills. Default `<root>/state`. |
+| `JIBE_STATE_DIR` | Approval hashes for hooks and skills. Default `<root>/state`. |
 | `JIBE_CACHE_DIR` | Refetchable data such as the model catalog. Default `<root>/cache`. Safe to delete. |
 | `JIBE_LOGS_DIR` | Diagnostic logs. Default `<root>/logs`. |
 | `JIBE_PROJECT_DIR` | The per-project root. Default `<project>/.jibe`. Each project gets its own subfolder under it. |
@@ -198,5 +194,4 @@ Other tools' locations, so their files are found where they are:
 
 | Variable | Used for |
 |----------|----------|
-| `CODEX_HOME` | Where Codex keeps `config.toml`, read by `jibe mcp import --from codex`. Default `~/.codex`. |
 | `CLAUDE_CONFIG_DIR` | Where Claude Code keeps its sessions (`projects/`) and personal `CLAUDE.md`. Default `~/.claude`. |
