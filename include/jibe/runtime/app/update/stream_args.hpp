@@ -73,7 +73,7 @@ inline constexpr std::string_view kContentAliases[] = {"content", "file_text", "
 // string. `shell` and `run` were dropped for that reason: `shell` as a key on
 // a tool NAMED shell is ambiguous rather than a spelling of "the command",
 // and `run` is a real jibe subcommand that a model could plausibly send
-// meaning something else (notably to process_start). Add an alias only with a
+// meaning something else. Add an alias only with a
 // transcript showing a model actually emitting it.
 inline constexpr std::string_view kCommandAliases[] = {"command", "cmd",
                                                        "shell_command",
@@ -125,7 +125,7 @@ sniff_any(const std::string& raw,
 
 // Canonify the alias keys the given built-in tool is known to receive into
 // their canonical names, in place. Currently covers the `command` family
-// (shell / diagnostics / test / process_start): Laguna S 2.1 and models
+// (shell / diagnostics / test): Laguna S 2.1 and models
 // cross-trained on OpenAI-style specs emit `cmd` for shell.
 //
 // The tools read a few aliases themselves now (mcp-cpp ArgReader), but the

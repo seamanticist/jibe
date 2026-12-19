@@ -27,9 +27,6 @@ std::string tool_display_name(const std::string& n) {
     if (n == "move")            return "Move";
     if (n == "remove")          return "Remove";
     if (n == "shell")           return "Shell";
-    if (n == "process_start")   return "Process Start";
-    if (n == "process_poll")    return "Process Poll";
-    if (n == "process_stop")    return "Process Stop";
     if (n == "grep")            return "Grep";
     if (n == "glob")            return "Glob";
     if (n == "list_dir")        return "List";
@@ -454,6 +451,8 @@ static std::string tool_timeline_detail_base(const ToolUse& tc) {
     }
     if (n == "bash" || n == "shell" || n == "diagnostics") {
         auto cmd = safe("command");
+        if (cmd.empty() && n == "shell" && tc.args.is_object() && tc.args.contains("stop"))
+            return "stop job " + tc.args["stop"].dump();
         if (cmd.empty()) {
             // args never arrived (cancelled / cut off): say what it was for.
             auto why = safe("description");
@@ -467,18 +466,6 @@ static std::string tool_timeline_detail_base(const ToolUse& tc) {
             if (rc != 0) cmd += "  \xc2\xb7  exit " + std::to_string(rc);
         }
         return cmd;
-    }
-    if (n == "process_start") {
-        auto cmd = safe("command");
-        if (cmd.empty()) return ui::mark::ellipsis;
-        if (auto nl = cmd.find('\n'); nl != std::string::npos)
-            cmd = cmd.substr(0, nl) + std::string{" "} + ui::mark::ellipsis;
-        return cmd;
-    }
-    if (n == "process_poll" || n == "process_stop") {
-        auto id = safe("id");
-        if (id.empty()) id = safe("session_id");
-        return id.empty() ? std::string{ui::mark::ellipsis} : "session " + id;
     }
     if (n == "test") {
         auto detail = safe("command");

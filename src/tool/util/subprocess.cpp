@@ -145,12 +145,10 @@ std::string legacy_format(const SubprocessResult& r, std::chrono::seconds timeou
     if (r.truncated) o += "\n[output truncated]";
     if (r.hard_capped) {
         // It was still producing output when we stopped it, so the useful
-        // next step is more time or a background session -- not the hunt for
-        // a hang that "timed out" would send the model on.
+        // next step is more time, not the hunt for a hang that "timed out"
+        // would send the model on.
         o += "\n[stopped at the wall-clock ceiling while still producing "
-             "output. It was not stuck. Re-run with a larger `timeout`, or "
-             "start it with `process_start` and poll it, which is the right "
-             "shape for anything long-running.]";
+             "output. It was not stuck. Re-run with a larger `timeout`.]";
     } else if (r.timed_out) {
         o += "\n[no output for " + std::to_string(timeout.count())
            + "s, so it was stopped. The clock measures SILENCE, not total "

@@ -3,7 +3,7 @@
 //
 // Several threads start background sessions, poll them, stop them, and drop
 // the last reference while the drain worker may still be writing, the shapes
-// process_start/poll/stop drive. Also runs foreground commands alongside. A
+// shell jobs drive. Also runs foreground commands alongside. A
 // lock taken in the wrong order aborts (jaal lock_order_error); a data race
 // shows up under -fsanitize=thread; a self-join throws EDEADLK.
 //

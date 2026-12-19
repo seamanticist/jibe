@@ -98,7 +98,7 @@ Each tool has [its own display](clip:tool-widgets) instead of raw JSON:
 - **Diffs** are colour-coded, with line numbers taken from the diff's `@@` headers, so they match the file. Numbers are blank across a skipped gap and resume at the next hunk.
 - **Search results** are grouped by file, one match per row, with the file's real line number on the right.
 - **File reads** keep real line numbers. A `read` with an `offset`, `start_line` or `symbol=` starts counting at the line the slice starts on. The header names the symbol you read (`file.cpp · foo()`).
-- **Terminal output** (`bash`, `test`, `diagnostics`, and `process_start`/`poll`/`stop`) shows the newest lines and the **exit code**, and pulls out a one-line result from test and compiler summaries when it can.
+- **Terminal output** (`shell`, `test`, `diagnostics`) shows the newest lines and the **exit code**, and pulls out a one-line result from test and compiler summaries when it can.
 - **Todos** show as a checklist that ticks off as work gets done. [[Ctrl+T]] opens [the whole plan](clip:todo-plan).
 - **Tools that answer up front** (`repo_map`, `outline`, `list_dir`, the search tools) preview the top of their output, not the footer.
 

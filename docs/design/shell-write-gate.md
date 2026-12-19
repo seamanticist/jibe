@@ -144,7 +144,7 @@ isn't there on a hardened laptop.
 
 Detection only, for now. `snapshot_trusted()` / `review_trusted()` in
 `handoff_gate.{hpp,cpp}`, wrapped around `provider->execute` in
-`mcp_tools_bridge.cpp` for `shell` / `process_start` / `test` /
+`mcp_tools_bridge.cpp` for `shell` / `test` /
 `diagnostics`.
 
 Verified live, which is the only way this was ever going to be convincing:

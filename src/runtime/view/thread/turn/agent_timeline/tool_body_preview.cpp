@@ -191,19 +191,9 @@ maya::ToolBodyPreview::Config tool_body_preview_config(
         generic_lifecycle_body(tc, out);
         return out;
     }
-    if (n == "bash" || n == "shell" || n == "diagnostics" || n == "test"
-        || n == "process_start" || n == "process_poll"
-        || n == "process_stop") {
-        // The process_* trio IS terminal output — tail-heavy, ANSI-laden,
-        // same reading question as bash ("what did it print / did it
-        // fail?"), so it shares BashOutput's structured-extraction chain
-        // (test summaries, compiler diagnostics) and tail window.
-        //
-        // `bash` ITSELF was missing from this list while the comment named
-        // it as the archetype. It fell to the generic CodeBlock path, so
-        // the most-used tool in the corpus kept its ``` fences as content
-        // rows and lost the tail-oriented window -- strip_bash_output_fence
-        // exists and was simply never reached.
+    if (n == "bash" || n == "shell" || n == "diagnostics" || n == "test") {
+        // Terminal output: tail-heavy, ANSI-laden; the reading question is
+        // "what did it print / did it fail?", hence the tail window.
         detail::bash_body(tc, out);
         generic_lifecycle_body(tc, out);
         return out;

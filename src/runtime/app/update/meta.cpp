@@ -748,8 +748,8 @@ Cmd meta_update(Model& m, msg::MetaMsg mm) {
             // (post-tool sub-turn) or drops cleanly to Idle.
             //
             // kToolWedge is the FLOOR, for calls that declare no deadline. A
-            // call that declares one (shell `timeout` up to 900 s, test
-            // `timeout_seconds`, process_poll `wait_ms`) gets that plus slack
+            // call that declares one (shell `timeout` up to 600 s, test
+            // `timeout_seconds`) gets that plus slack
             // (wedge_cap_for), so it finishes or stops itself on its own
             // terms before this last-resort net ever trips. The real fix for
             // a SPINNING weak-model loop is the doom-loop breaker in
@@ -783,8 +783,7 @@ Cmd meta_update(Model& m, msg::MetaMsg mm) {
                         return 0;
                     };
                     secs = std::max({num("timeout"), num("timeout_seconds"),
-                                     (num("timeout_ms") + 999) / 1000,
-                                     (num("wait_ms") + 999) / 1000});
+                                     (num("timeout_ms") + 999) / 1000});
                 }
                 // Clamp: a model asking for a day must not disable the net.
                 secs = std::clamp<std::int64_t>(secs, 0, 3600);

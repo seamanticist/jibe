@@ -54,9 +54,8 @@ static bool visible(const maya::ToolBodyPreview::Config& body) {
 }
 
 TEST_CASE("tool timeline adapter") {
-    static constexpr std::array<const char*, 32> native_tools = {
+    static constexpr std::array<const char*, 29> native_tools = {
         "read", "edit", "write", "move", "remove", "shell",
-        "process_start", "process_poll", "process_stop",
         "grep", "glob", "list_dir", "repo_map", "todo",
         "web_fetch", "web_search", "find_definition", "search_structural",
         "diagnostics", "test", "git_status", "git_diff", "git_log",
@@ -209,15 +208,6 @@ TEST_CASE("tool timeline adapter") {
             {{"pattern", "zzz"}});
         check(U::tool_body_preview_config(tc).kind == Kind::CodeBlock,
               "fenceless grep output falls back to code block");
-    }
-
-    // process_* share bash's terminal-output body (tail window, structured
-    // extraction) instead of the generic head-anchored fallback.
-    {
-        auto tc = make_tool("process_poll",
-            A::ToolUse::Done{{}, {}, "server listening on :8080\n"});
-        check(U::tool_body_preview_config(tc).kind == Kind::BashOutput,
-              "process_poll output renders as terminal output");
     }
 
     // replace dry-run preview reshapes into a colored GitDiff card.

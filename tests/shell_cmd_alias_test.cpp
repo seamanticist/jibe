@@ -149,7 +149,7 @@ TEST_CASE("shell cmd alias canonification") {
     // `shell` and `run` were in the first version of this list and are out:
     // `shell` as a key on a tool NAMED shell is ambiguous rather than a
     // spelling of "the command", and `run` is a real jibe subcommand a
-    // model could send meaning something else (notably to process_start).
+    // model could send meaning something else.
     //
     // Pinned as a test because the failure mode of re-adding them is silent
     // and bad: the call succeeds, running a string nobody intended.

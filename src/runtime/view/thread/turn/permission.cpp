@@ -11,8 +11,7 @@ namespace {
 // What the user is being asked to let happen. The chip already names the
 // tool, so this says what it will do, as a question.
 std::string verb_for(const std::string& n) {
-    if (n == "bash" || n == "shell" || n == "diagnostics" || n == "test"
-        || n == "process_start")
+    if (n == "bash" || n == "shell" || n == "diagnostics" || n == "test")
         return "run this command?";
     if (n == "read" || n == "list_dir" || n == "glob" || n == "grep")
         return "read this?";
@@ -60,8 +59,7 @@ maya::Permission::Config inline_permission_config(const PendingPermission& pp,
     std::string desc;
     if (!tc.args.is_object()) {
         desc = pp.reason;
-    } else if (n == "bash" || n == "shell" || n == "diagnostics" || n == "test"
-               || n == "process_start") {
+    } else if (n == "bash" || n == "shell" || n == "diagnostics" || n == "test") {
         cfg.lang = "sh";
         desc = tc.args.value("command", "");
         // `command` is not the whole of what runs. `cd` moves it, and `env`

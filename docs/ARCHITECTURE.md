@@ -225,8 +225,8 @@ strategies:
 - **HeadTail** — keep both ends with a middle elision marker; right for tools
   where both ends carry signal (grep, web_*, git diff/log/status).
 
-The shipped tools: `read`, `write`, `edit`, `move`, `remove`, `bash`,
-`process_start`/`process_poll`/`process_stop`, `grep`, `glob`, `list_dir`,
+The shipped tools: `read`, `write`, `edit`, `move`, `remove`, `shell`,
+`grep`, `glob`, `list_dir`,
 `repo_map`, `find_definition`, `search_structural`, `web_fetch`, `web_search`,
 `todo`, `diagnostics`, `test`, `git_status`, `git_diff`, `git_log`,
 `git_show`, `git_blame`, `git_commit`, `remember`, `forget`, `wipe_memory`,

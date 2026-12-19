@@ -424,7 +424,7 @@ independent of each other and of `handoff`.
 ### Guarded git commands
 
 `git_guarded` lists commands refused before they run, for `shell`,
-`process_start`, `test` and `diagnostics`, and for the `git_*` tools as the
+`test` and `diagnostics`, and for the `git_*` tools as the
 command line they amount to (`git_branch action=create` is `git branch create`).
 
 - An entry is `git` plus at least one word; whitespace is collapsed, and quotes
