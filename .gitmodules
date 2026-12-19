@@ -6,7 +6,7 @@
 	path = third_party/mcp-cpp
 	url = https://github.com/sail3r/mcp-cpp.git
 	branch = tool-blocks
-[submodule "claybin"]
-	path = third_party/claybin
-	url = https://github.com/xibe-ai/claybin.git
+[submodule "mudbin"]
+	path = third_party/mudbin
+	url = https://github.com/seamanticist/mudbin.git
 	branch = master

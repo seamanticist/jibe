@@ -1,9 +1,9 @@
-# Sandbox roadmap — making claybin robust, and xibe's use of it simpler
+# Sandbox roadmap — making mudbin robust, and xibe's use of it simpler
 
 Status: proposal. Companion to [`sandbox-boundary.md`](sandbox-boundary.md)
 (the design record) and [`../SANDBOX.md`](../SANDBOX.md) (the reference).
 
-This document does three things: compares claybin with the 2026 state of the
+This document does three things: compares mudbin with the 2026 state of the
 art, lists what is broken or missing (with evidence), and proposes an ordered
 plan. Every claim about current behaviour is either measured or cites code.
 
@@ -15,7 +15,7 @@ Every serious local coding agent has converged on the same shape: **an OS
 process sandbox around spawned commands, plus a network proxy that enforces a
 domain allowlist.** No containers, no VM, on the developer's machine.
 
-| | Claude Code (`sandbox-runtime`) | OpenAI Codex CLI | xibe + claybin |
+| | Claude Code (`sandbox-runtime`) | OpenAI Codex CLI | xibe + mudbin |
 |---|---|---|---|
 | Linux mechanism | bubblewrap (needs userns) + optional seccomp | Landlock + seccomp (no userns needed) | mount-ns tree **or** Landlock, + seccomp-bpf allowlist, cgroup2, seccomp-notify broker |
 | macOS | Seatbelt (`sandbox-exec`) | Seatbelt | Seatbelt via `sandbox_init` |
@@ -42,13 +42,13 @@ domain allowlist.** No containers, no VM, on the developer's machine.
    `LANDLOCK_SCOPE_ABSTRACT_UNIX_SOCKET`) composes with network access where a
    netns can't; ABI 4+ gives per-port TCP rules without namespaces.
 
-claybin is already ahead of both reference implementations on several axes:
+mudbin is already ahead of both reference implementations on several axes:
 an allowlist seccomp profile (not a denylist), cgroup2 caps, a syscall broker,
 an honest per-capability guarantee report, Landlock scoping at ABI ≥ 6,
 io_uring / userfaultfd / keyctl / bpf / clone3 / TIOCSTI all handled, and a
 real escape-attack corpus. The problems below are mostly about the **edges**:
 the hosts that lack user namespaces, and the processes xibe spawns that
-never reach claybin.
+never reach mudbin.
 
 ---
 
@@ -57,7 +57,7 @@ never reach claybin.
 ### F1 — On hosts without user namespaces, the shipped posture fails, and secret masks do not hold  *(critical, measured)*
 
 Ubuntu 24.04's AppArmor default denies unprivileged user namespaces. This is
-the configuration the design record (§3a) says claybin exists to serve.
+the configuration the design record (§3a) says mudbin exists to serve.
 
 Reproduced on this machine by running the existing tools inside
 `bwrap --unshare-user --disable-userns` (a process that cannot create a nested
@@ -68,7 +68,7 @@ user namespace — the same position as an unconfined binary on Ubuntu 24.04):
   `compile refused: creating a symlink would mutate the host filesystem`.
   The merged-`/usr` symlinks xibe adds (`/bin -> usr/bin`, …,
   `sandbox.cpp` `system_links`) are `Fidelity::impossible` without a mount
-  namespace (`claybin/include/claybin/policy/mounts.hpp`, `MountKind::symlink`).
+  namespace (`mudbin/include/mudbin/policy/mounts.hpp`, `MountKind::symlink`).
   xibe fails closed (`run_shell_command`'s spawner returns `start_error`),
   so **every shell command errors** — the sandbox is not weak there, it is
   unusable. `sandbox_parity_test` claims the opposite and passes only because
@@ -77,7 +77,7 @@ user namespace — the same position as an unconfined binary on Ubuntu 24.04):
   `workspace .env is masked: child said SECRET=canary — FAIL`, plus nested
   `.env` / `*.pem` masks, `host-readable still masks .env and ~/.ssh`, and
   the proxy's RFC1918/loopback refusals.
-- **Root cause in claybin.** Without a mount namespace, a mask under a granted
+- **Root cause in mudbin.** Without a mount namespace, a mask under a granted
   directory becomes an `FsAuthority::deny` under a grant. Landlock has no
   negative rules, so the deny **cannot be expressed** — compile.cpp
   L1097–1111 says so in a comment ("grant $HOME, deny $HOME/.aws is not
@@ -114,7 +114,7 @@ actions, so that is fine — but it should be written down.
 ### F3 — Policy is assembled per call site  *(medium, design)*
 
 `sandbox.cpp` has five near-identical spawner lambdas (L818, L881, L1098,
-L1136, L1521) that each call `build_claybin_posture()`, apply
+L1136, L1521) that each call `build_mudbin_posture()`, apply
 `relax_wx_for_jit`, sometimes patch `cwd` / `write_paths`, and copy the same
 `SpawnResult` fields into `SpawnedChild` — with drift already visible: the
 Linux argv path copies `supervisor_fd`, `service`, `keepalive`, `kill_tree`;
@@ -126,10 +126,10 @@ of child (F2) would add a sixth.
 There is a blocked-activity feed and a model-facing stanza (`prefill/compose.cpp`
 `sandbox_stanza`), which is good. But on a host where F1 bites, the model just
 sees an opaque spawn error per command, and the banner says
-`sandbox: active (claybin)` because `available()` only checks that *some* wall
-can be built (`sandbox_claybin.cpp:1041`), not that *this* posture compiles.
+`sandbox: active (mudbin)` because `available()` only checks that *some* wall
+can be built (`sandbox_mudbin.cpp:1041`), not that *this* posture compiles.
 
-### F5 — Smaller claybin gaps
+### F5 — Smaller mudbin gaps
 
 - **Landlock audit logging (ABI 7, kernel 6.15+).**
   `landlock_restrict_self` is called with flags `0` (`apply.cpp:1539`), so
@@ -154,7 +154,7 @@ test that fails before and passes after.
 
 Shipped. What it took, measured under `bwrap --unshare-user --disable-userns`:
 
-- claybin expands every **narrowing** (a mask, or a read-only path under a
+- mudbin expands every **narrowing** (a mask, or a read-only path under a
   writable one) into per-entry landlock rules down the chain of directories,
   siblings granted `O_NOFOLLOW` so a symlinked sibling cannot widen into its
   target; a directory on the chain drops only the rights its narrowed entries
@@ -171,15 +171,15 @@ Shipped. What it took, measured under `bwrap --unshare-user --disable-userns`:
   narrowing it could not express.
 - xibe's `init()` compiles the shipped posture and the banner names any
   degraded wall; `--sandbox on` refuses with the reason.
-- Tests: claybin `mask_landlock_test` (12 live attacks + 4 controls) and
+- Tests: mudbin `mask_landlock_test` (12 live attacks + 4 controls) and
   `net_landlock_test`; xibe `sandbox_parity_test` asks about the shipped
   posture; `sandbox_live_check` 0 failures in both modes (5 namespace-only
   checks print `n/a`). CI job **sandbox without user namespaces** runs the
-  claybin suite both ways on every push.
+  mudbin suite both ways on every push.
 
 The original plan for this step, kept for the record:
 
-**claybin:**
+**mudbin:**
 
 1. **A mask that Landlock cannot express must not be dropped silently.** In
    Landlock-only mode, rewrite `grant D` + `deny D/x` into grants on D's
@@ -198,7 +198,7 @@ The original plan for this step, kept for the record:
    does not already exist on the host is impossible.
 3. **Guarantee report:** `filesystem.read` is `strong` only if every mask was
    enforced; otherwise `partial` with the reason.
-4. **Test in claybin:** escape corpus gains "read a masked file" under a host
+4. **Test in mudbin:** escape corpus gains "read a masked file" under a host
    model with no namespaces, plus a real run under
    `bwrap --unshare-user --disable-userns` in CI (one extra job; bwrap is
    already in the Arch container).
@@ -209,7 +209,7 @@ The original plan for this step, kept for the record:
    just "is there a wall". If it refuses, Auto reports
    `sandbox: unavailable (…reason…)` instead of `active`, and On refuses to
    start, naming the reason.
-6. `sandbox_parity_test` uses `build_claybin_posture()`, not a hand-built
+6. `sandbox_parity_test` uses `build_mudbin_posture()`, not a hand-built
    policy, so it tests what ships.
 7. `sandbox_live_check` gains a `--no-userns` mode that re-execs itself under
    `bwrap --disable-userns` and is run in CI.
@@ -227,7 +227,7 @@ the remaining cleanup.
 
 MCP stdio servers, ACP agents and rag peers all spawn through
 `child_spawner`. Fail closed when the sandbox is on. Found on the way and
-fixed in claybin: the setup processes that stay behind (outer waiter, pid-1
+fixed in mudbin: the setup processes that stay behind (outer waiter, pid-1
 shepherd) never exec, so they kept copies of every caller descriptor — and a
 copy of the guest's stdin write end meant a server never saw EOF and could
 not be stopped (`stdin_eof_test`). Verified by `sandbox_live_check`'s
@@ -321,11 +321,11 @@ Already mostly true (the seal, `HandoffPolicy`). Make it complete and tested:
   restart (already the design).
 - An escape-corpus case for the Ona chain: `/proc/self/root/<bin>`,
   `ld.so <bin>`, copy-to-/tmp-and-exec — each must hit the same kernel walls
-  (they do, because claybin never filters by command name; pin it with tests).
+  (they do, because mudbin never filters by command name; pin it with tests).
 
 ### Step 5 — Visibility  *(done)*
 
-Done: claybin sets `LANDLOCK_RESTRICT_SELF_LOG_NEW_EXEC_ON` on ABI 7+, so the
+Done: mudbin sets `LANDLOCK_RESTRICT_SELF_LOG_NEW_EXEC_ON` on ABI 7+, so the
 guest's denials reach the audit log (the default logged only the pre-exec
 apply code). The audit log needs root to read, so the blocked feed takes file
 denials from the failed command's output instead (`sandbox::record_denials`),
@@ -338,7 +338,7 @@ and phrase each in words. Pinned by `sandbox_parity_test` and
   surfaced in the blocked-activity feed with the denied path.
 - The banner/pane names the real per-capability result for the *shipped*
   posture on this host (Step 1.5), e.g.
-  `sandbox: active (claybin) · network: none (no userns) · masks: enforced`.
+  `sandbox: active (mudbin) · network: none (no userns) · masks: enforced`.
 - The model stanza says, when a capability is degraded, what that means
   ("network isolation is unavailable on this host; commands share your
   network").
@@ -357,7 +357,7 @@ and phrase each in words. Pinned by `sandbox_parity_test` and
 
 Per step, before merging:
 
-- `ctest -R 'sandbox|netproxy|claybin'` green.
+- `ctest -R 'sandbox|netproxy|mudbin'` green.
 - `sandbox_live_check` green on a normal host **and** under
   `bwrap --unshare-user --disable-userns` (today: 23 failures there).
 - `sandbox_audit` under the same: no preset says `compile refused`, and no

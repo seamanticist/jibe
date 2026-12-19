@@ -1,6 +1,6 @@
 // sandbox_provenance.cpp — WHICH path shapes the host later trusts.
 //
-// The matching moved to claybin (clay::shape_matches, policy/path_shape.hpp)
+// The matching moved to mudbin (mud::shape_matches, policy/path_shape.hpp)
 // because it is general mechanism with a sharp edge: whole-component rather
 // than substring, or a rule fires on ".gitignore" and gets ignored; and
 // shape rather than exact name, or `git --git-dir=.foo` walks past it, which
@@ -8,7 +8,7 @@
 //
 // What stays here is the only part that is xibe's opinion: the TABLE. Every
 // entry is a place a documented escape landed, or the obvious sibling of one.
-// claybin has no view on whether ".vscode/tasks.json" matters -- that is a
+// mudbin has no view on whether ".vscode/tasks.json" matters -- that is a
 // statement about how developer tooling behaves, not about the kernel.
 
 #include <maya/core/target.hpp>
@@ -29,27 +29,27 @@
 
 #include <maya/runtime.hpp>
 
-// The matcher lives in claybin, which is a required submodule -- so this is a
+// The matcher lives in mudbin, which is a required submodule -- so this is a
 // plain include, not a guarded one.
 //
 // This used to carry a second, local copy of the same shape logic for builds
-// without claybin, on the reasoning that the trust-handoff TABLE is xibe's
+// without mudbin, on the reasoning that the trust-handoff TABLE is xibe's
 // opinion and should compile either way. That reasoning was sound and the
 // conclusion was wrong: it meant sixty lines of duplicated matching, two
 // configurations where a classification could differ, and a comment admitting
-// the duplication was "deliberate". With claybin required there is exactly one
+// the duplication was "deliberate". With mudbin required there is exactly one
 // matcher, which is what the boundary audit wanted in the first place.
-#include "claybin/policy/path_shape.hpp"
+#include "mudbin/policy/path_shape.hpp"
 
 namespace xibe::sandbox_cfg {
 
 namespace {
 
-using clay::ShapeMatch;
-using clay::ShapeRule;
-using clay::shape_matches;
+using mud::ShapeMatch;
+using mud::ShapeRule;
+using mud::shape_matches;
 
-// tag == TrustKind, cast through the opaque integer claybin carries.
+// tag == TrustKind, cast through the opaque integer mudbin carries.
 constexpr std::uint32_t tag(TrustKind k) { return static_cast<std::uint32_t>(k); }
 
 // Ordered: first match wins, so the more specific reason comes first where a
@@ -923,7 +923,7 @@ constexpr std::string_view kGitGuardHardened[] = {
             // user an unbounded fork bomb from any approved command -- the
             // exact finding tests/sandbox_audit.cpp was written for (it saw
             // resource.pids as `none` and that is why 4096 became the default),
-            // reintroduced through the preset. claybin treats 0 as unlimited
+            // reintroduced through the preset. mudbin treats 0 as unlimited
             // and sets no rlimit and no pids.max at all, so this was not a
             // softer cap; it was no cap.
             //
@@ -975,7 +975,7 @@ constexpr std::string_view kGitGuardHardened[] = {
             break;
 
         case Posture::Hardened:
-            // Every wall claybin can build, with caps a real build survives.
+            // Every wall mudbin can build, with caps a real build survives.
             //
             // The numbers are the interesting part. They are chosen to be
             // survivable rather than impressive: 8 GB and 400% (four cores)

@@ -1,11 +1,11 @@
-// xibe::tools::util::sandbox — the claybin backend: how every shell
+// xibe::tools::util::sandbox — the mudbin backend: how every shell
 // command xibe runs gets its sandbox.
 //
 // This is where a Posture (what sandbox.cpp decided from the user's config)
-// becomes a claybin policy, gets compiled against THIS host, and is spawned:
+// becomes a mudbin policy, gets compiled against THIS host, and is spawned:
 // spawn_argv / spawn_shell run the shell tool, diagnostics, git, hooks and
-// ACP terminals. claybin is the only engine; `--sandbox-backend bwrap` is
-// accepted for old scripts and runs claybin too.
+// ACP terminals. mudbin is the only engine; `--sandbox-backend bwrap` is
+// accepted for old scripts and runs mudbin too.
 //
 // What it builds, per host:
 //   - with namespaces: a fresh mount tree (masks are empty mounts), a private
@@ -13,7 +13,7 @@
 //   - without them (Ubuntu 24.04's AppArmor default): landlock alone. Masks
 //     become per-entry rules, read-only paths inside the workspace likewise,
 //     and Full network becomes a host-loopback proxy that landlock pins the
-//     command to. claybin refuses rather than drops anything it cannot say.
+//     command to. mudbin refuses rather than drops anything it cannot say.
 //   - everywhere: seccomp-bpf allowlist, cgroup2 caps, a syscall broker, and
 //     a guarantee report so `describe_state()` can say WHICH walls are up
 //     rather than the word "active".
@@ -24,24 +24,24 @@
 // read on `/`, which handed ~/.ssh and ~/.aws to any approved bash call while
 // still reporting "sandbox: active". One list.
 #include <maya/core/target.hpp>
-#include "xibe/tool/util/sandbox_claybin.hpp"
+#include "xibe/tool/util/sandbox_mudbin.hpp"
 #include "xibe/domain/sandbox_config.hpp"   // env_allowed
 #include "xibe/tool/util/sandbox_broker.hpp"
 #include "xibe/util/logx.hpp"   // AGT_LOG — the broker audit trail
 
 #include <maya/runtime.hpp>   // maya::snapshot: the recent host probe
 
-// POSIX, not Linux-only. claybin's plan compiler is portable, and as of the
+// POSIX, not Linux-only. mudbin's plan compiler is portable, and as of the
 // macOS and Windows backends there are now three platforms that can APPLY a
 // policy:
 //
-//   Linux  — namespaces, landlock, seccomp, cgroup2  (claybin/plan/spawn.hpp)
-//   macOS  — seatbelt + rlimits                      (claybin/macos/backend.hpp)
-//   Windows— appcontainer, restricted token, job,   (claybin/windows/spawn.cpp)
+//   Linux  — namespaces, landlock, seccomp, cgroup2  (mudbin/plan/spawn.hpp)
+//   macOS  — seatbelt + rlimits                      (mudbin/macos/backend.hpp)
+//   Windows— appcontainer, restricted token, job,   (mudbin/windows/spawn.cpp)
 //            mitigation policies
 //
 // `build_policy()` below is shared between them, which is the entire point of
-// claybin's design: one description of the boundary, compiled per platform,
+// mudbin's design: one description of the boundary, compiled per platform,
 // with a guarantee report saying what each host could actually enforce. The
 // three spawn paths differ because the mechanisms differ; the POLICY does not.
 
@@ -59,23 +59,23 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-#include "claybin/plan/compile.hpp"
-#include "claybin/policy/policy.hpp"
-#include "claybin/policy/profiles.hpp"
+#include "mudbin/plan/compile.hpp"
+#include "mudbin/policy/policy.hpp"
+#include "mudbin/policy/profiles.hpp"
 
-#include "claybin/policy/profiles_i386.hpp"
+#include "mudbin/policy/profiles_i386.hpp"
 #include <arpa/inet.h>
 #include <netinet/in.h>
-#include "claybin/broker/notify.hpp"
-#include "claybin/plan/spawn.hpp"
+#include "mudbin/broker/notify.hpp"
+#include "mudbin/plan/spawn.hpp"
 #include <sys/syscall.h>   // SYS_kill: an i386 kill maps onto it
 
-namespace xibe::tools::util::sandbox::claybin_backend {
+namespace xibe::tools::util::sandbox::mudbin_backend {
 
 namespace {
 
-using namespace ::clay;
-using namespace ::clay::literals;
+using namespace ::mud;
+using namespace ::mud::literals;
 
 // Where the guest's proxy listens, inside its OWN network namespace.
 //
@@ -185,7 +185,7 @@ namespace {
 //
 // Order matters exactly as it does for bwrap: the workspace bind goes LAST so
 // that a workspace living under /tmp is not shadowed by the /tmp tmpfs mounted
-// for it. claybin's mount plan is applied in declaration order for the same
+// for it. mudbin's mount plan is applied in declaration order for the same
 // reason bubblewrap's is.
 [[nodiscard]] Policy<Sealed> build_policy(const Posture& p, std::uint16_t host_proxy_port = 0) {
     auto d = Policy<Draft>{};
@@ -203,7 +203,7 @@ namespace {
     for (const auto& [link, target] : p.system_links)
         d = std::move(d).symlink(target, link);
     // Optional binds of host paths that don't exist are dropped HERE, not
-    // left to claybin: each absent one failed its bind, then fell through to
+    // left to mudbin: each absent one failed its bind, then fell through to
     // a /proc/self/mountinfo walk for the remount -- 19 walks per command on
     // a stock desktop (no ~/.nvm, /etc/gitconfig, ...). One lstat each in
     // the parent is far cheaper and the result is identical.
@@ -247,7 +247,7 @@ namespace {
     d = std::move(d).dev_fs("/dev");
 
     // ── /tmp, then the workspace ───────────────────────────────────────
-    // A tmpfs so nothing leaks into the host /tmp, and SIZED: claybin enforces
+    // A tmpfs so nothing leaks into the host /tmp, and SIZED: mudbin enforces
     // it as a mount option, so a runaway build hits ENOSPC inside the sandbox
     // instead of filling the host's memory. bwrap cannot express this.
     d = std::move(d).tmpfs("/tmp", Bytes{p.tmp_bytes});
@@ -313,7 +313,7 @@ namespace {
                 d = std::move(d).bind_try(ro, ro, /*ro=*/true);
         }
 
-        // Masks go last, after every bind. build_claybin_posture already
+        // Masks go last, after every bind. build_mudbin_posture already
         // keeps masked paths out of handoff_ro; this makes the order itself
         // safe too, so no later bind can uncover a mask again.
         //
@@ -363,7 +363,7 @@ namespace {
     //         own loopback, and sandbox_netproxy decides what each connection
     //         may dial (no host loopback, no RFC1918, no link-local metadata,
     //         no CGNAT/tailnet). `strong`.
-    //   None  no grant at all, so claybin leaves the netns empty. `strong`.
+    //   None  no grant at all, so mudbin leaves the netns empty. `strong`.
     //   Ports one grant per port, enforced by landlock (abi 4+). `strong`,
     //         and the thing no proxy-based allowlist can claim: an agent
     //         cannot be talked into bypassing a kernel rule. Shares the host
@@ -399,7 +399,7 @@ namespace {
         switch (p.syscall_mode) {
             // Off is everything(), NOT "no profile": a default-constructed
             // SyscallPolicy is kill-by-default with no rules, which compiles to
-            // a sandbox that kills the guest at execve. claybin refuses it
+            // a sandbox that kills the guest at execve. mudbin refuses it
             // outright, and the settings pane's live preview caught that the
             // first time it ran.
             case 0: return SyscallPolicy::everything();
@@ -426,14 +426,14 @@ namespace {
         d = std::move(d).deny_write_execute();
 #if (MAYA_CPU_X86_64 || MAYA_CPU_ARM64)
 #if MAYA_CPU_X86_64
-    constexpr clay::SysNr kMmap = 9, kMprotect = 10;
+    constexpr mud::SysNr kMmap = 9, kMprotect = 10;
 #else
-    constexpr clay::SysNr kMmap = 222, kMprotect = 226;
+    constexpr mud::SysNr kMmap = 222, kMprotect = 226;
 #endif
     constexpr std::uint64_t kProtWriteExec = 0x2 | 0x4;
     if (p.syscall_mode == 0 && p.wx_protect) {
-        sp.deny_arg_all(kMmap, 2, kProtWriteExec, clay::SysAction::errno_, 1);
-        sp.deny_arg_all(kMprotect, 2, kProtWriteExec, clay::SysAction::errno_, 1);
+        sp.deny_arg_all(kMmap, 2, kProtWriteExec, mud::SysAction::errno_, 1);
+        sp.deny_arg_all(kMprotect, 2, kProtWriteExec, mud::SysAction::errno_, 1);
     }
     // W^X off: lift the profile's rule too, or node/V8 can't start.
     if (p.syscall_mode != 0 && !p.wx_protect) {
@@ -477,18 +477,18 @@ namespace {
             10,  // AF_INET6
         };
 #if MAYA_CPU_X86_64
-        constexpr clay::SysNr kSocket = 41;
+        constexpr mud::SysNr kSocket = 41;
 #else
-        constexpr clay::SysNr kSocket = 198;
+        constexpr mud::SysNr kSocket = 198;
 #endif
         sp.allow_arg32_only(kSocket, 0 /* family */,
                             std::span<const std::uint32_t>{kFamilies},
-                            clay::SysAction::errno_, 97 /* EAFNOSUPPORT */);
+                            mud::SysAction::errno_, 97 /* EAFNOSUPPORT */);
     }
 #endif
 #if MAYA_CPU_X86_64
-    // 32-bit programs get claybin's i386 profile, which allows the same calls
-    // as the native one by name (claybin's x86_audit checks). It is a second
+    // 32-bit programs get mudbin's i386 profile, which allows the same calls
+    // as the native one by name (mudbin's x86_audit checks). It is a second
     // filter, chosen by the call's audit arch, so native numbers are never
     // read as i386 ones.
     auto compat = p.syscall_mode == 0 ? SyscallPolicy::everything()
@@ -498,7 +498,7 @@ namespace {
     if (p.syscall_mode == 0 && p.wx_protect) {
         compat.deny(90 /* old mmap: prot is behind a pointer */, 38 /* ENOSYS */);
         for (auto nr : {192u /* mmap2 */, 125u /* mprotect */})
-            compat.deny_arg_all(nr, 2, kProtWriteExec, clay::SysAction::errno_, 1);
+            compat.deny_arg_all(nr, 2, kProtWriteExec, mud::SysAction::errno_, 1);
     }
     if (p.syscall_mode != 0 && !p.wx_protect)
         for (auto nr : {192u /* mmap2 */, 125u /* mprotect */}) compat.drop_arg_rules(nr, 2);
@@ -543,9 +543,9 @@ namespace {
     // Hostname. Not containment -- the guest cannot escalate either way -- but
     // the real host name leaks into build output, test snapshots and anything
     // that shells out to `hostname`, which makes those non-reproducible and
-    // mildly fingerprintable. claybin already defaults its PolicyData to
+    // mildly fingerprintable. mudbin already defaults its PolicyData to
     // "sandbox"; this is the row that lets a user keep the real one when a
-    // build genuinely depends on it. claybin defaults to "sandbox", so off
+    // build genuinely depends on it. mudbin defaults to "sandbox", so off
     // has to clear it; an empty name skips sethostname and the new UTS
     // namespace keeps the host's own name.
     d = std::move(d).hostname(p.fake_hostname ? "sandbox" : "");
@@ -555,13 +555,13 @@ namespace {
     // this is the one thing standing between a runaway build and the desktop.
     d = std::move(d).oom_score_adj(500);
 
-    // claybin closes inherited fds unless told not to.
+    // mudbin closes inherited fds unless told not to.
     if (!p.close_inherited_fds) d = std::move(d).unsafe_inherit_fds();
 
     return std::move(d).seal();
 }
 
-// execvp's lookup, done before the spawn: claybin's guest calls execve. A
+// execvp's lookup, done before the spawn: mudbin's guest calls execve. A
 // name with a slash is a path already; anything not found stays as given,
 // so the guest's execve reports the real error. Linux-only: the macOS
 // backend spawns through posix_spawnp, which searches PATH itself.
@@ -585,24 +585,24 @@ std::string resolve_on_path(const std::string& name) {
 
 // The host's sandbox capabilities. Probed once (it forks), then reused: they
 // don't change while xibe runs, and the Sandbox pane asks on every key.
-const ::clay::HostCapabilities& host() {
-    static const ::clay::HostCapabilities h = ::clay::probe_host();
+const ::mud::HostCapabilities& host() {
+    static const ::mud::HostCapabilities h = ::mud::probe_host();
     return h;
 }
 std::uint32_t landlock_abi() { return host().landlock_abi; }
 
 namespace {
-maya::snapshot<std::optional<::clay::HostCapabilities>>& preview_pin() {
-    static maya::snapshot<std::optional<::clay::HostCapabilities>> pin;
+maya::snapshot<std::optional<::mud::HostCapabilities>>& preview_pin() {
+    static maya::snapshot<std::optional<::mud::HostCapabilities>> pin;
     return pin;
 }
 }  // namespace
-::clay::HostCapabilities preview_host() {
+::mud::HostCapabilities preview_host() {
     if (auto p = preview_pin().load(); *p) return **p;
     return host();
 }
-void pin_host_for_preview(const ::clay::HostCapabilities& caps) {
-    preview_pin().store(std::optional<::clay::HostCapabilities>{caps});
+void pin_host_for_preview(const ::mud::HostCapabilities& caps) {
+    preview_pin().store(std::optional<::mud::HostCapabilities>{caps});
 }
 
 namespace {
@@ -611,18 +611,18 @@ maya::snapshot<std::uint64_t>& host_probes() {
     return n;
 }
 // probe_host(), at most once per kHostReprobe. Lock-free read side.
-::clay::HostCapabilities recent_host() {
+::mud::HostCapabilities recent_host() {
     constexpr auto kHostReprobe = std::chrono::seconds{5};
     struct Probed {
         std::chrono::steady_clock::time_point at{};
-        ::clay::HostCapabilities caps{};
+        ::mud::HostCapabilities caps{};
     };
     static maya::snapshot<Probed> cache;
     const auto now = std::chrono::steady_clock::now();
     if (auto cur = cache.load(); cur->at.time_since_epoch().count() != 0 && now - cur->at < kHostReprobe)
         return cur->caps;
     (void)host_probes().update([](const std::uint64_t& n) { return n + 1; });
-    Probed next{now, ::clay::probe_host()};
+    Probed next{now, ::mud::probe_host()};
     auto caps = next.caps;
     cache.store(std::move(next));
     return caps;
@@ -636,16 +636,16 @@ bool available() {
     // capability that reads as present but fails on use is worse than absence,
     // because Auto then degrades silently instead of loudly.
     //
-    // claybin's probe_host() forks and attempts the uid_map write rather than
+    // mudbin's probe_host() forks and attempts the uid_map write rather than
     // reading sysctls -- so this is a faithful predictor of spawn(), not a
     // guess about the kernel's feature list.
-    const auto& host = claybin_backend::host();
+    const auto& host = mudbin_backend::host();
 
-    // NOT gated on user namespaces, and that is the whole reason claybin is
+    // NOT gated on user namespaces, and that is the whole reason mudbin is
     // worth having as a second backend.
     //
     // This used to require `user_namespaces && mount_namespaces`, which made
-    // claybin useless on exactly the host that needs it most. Ubuntu 24.04
+    // mudbin useless on exactly the host that needs it most. Ubuntu 24.04
     // ships an AppArmor profile that denies the uid_map write to unconfined
     // binaries, so bwrap fails with "setting up uid map: permission denied"
     // and xibe reported no backend at all (issue from KhazAkar). Copying
@@ -653,7 +653,7 @@ bool available() {
     //
     // But landlock and seccomp are UNPRIVILEGED mechanisms. Neither needs a
     // namespace, and AppArmor's userns restriction does not touch them. So on
-    // that host claybin still delivers, measured through compile():
+    // that host mudbin still delivers, measured through compile():
     //
     //   filesystem.read/write/exec  strong   landlock
     //   syscall.filter              strong   seccomp-bpf
@@ -677,7 +677,7 @@ bool available() {
 
 Report describe(const Posture& p) { return describe_for_host(p, host()); }
 
-Report describe_for_host(const Posture& p, const ::clay::HostCapabilities& h) {
+Report describe_for_host(const Posture& p, const ::mud::HostCapabilities& h) {
     Report r;
     // model what spawn_argv will do on THIS host: with no netns, Full
     // network runs through a host-loopback proxy pinned by landlock. the port
@@ -696,11 +696,11 @@ Report describe_for_host(const Posture& p, const ::clay::HostCapabilities& h) {
         auto id = static_cast<CapId>(i);
         auto s = compiled->guarantees.strength(id);
         Wall w;
-        w.name = ::clay::cap_name(id);
+        w.name = ::mud::cap_name(id);
         w.strength = s == Enforcement::strong    ? "strong"
                      : s == Enforcement::partial ? "partial"
                                                  : "none";
-        // The receipt. claybin already knows this; not copying it out was the
+        // The receipt. mudbin already knows this; not copying it out was the
         // difference between "the sandbox is active" and "filesystem.read is
         // strong via landlock abi 10", and only the second is checkable.
         w.mechanism = compiled->guarantees.mechanism(id);
@@ -716,7 +716,7 @@ SpawnResult spawn_argv(const Posture& p, const std::vector<std::string>& argv_in
     SpawnResult out;
 
     if (argv_in.empty()) {
-        out.start_error = "claybin: empty argv";
+        out.start_error = "mudbin: empty argv";
         return out;
     }
 
@@ -727,7 +727,7 @@ SpawnResult spawn_argv(const Posture& p, const std::vector<std::string>& argv_in
     // AppArmor default) the box shares the host stack, and the guest used to
     // get the host network unfiltered: no RFC1918 refusal, no metadata
     // refusal, no allowlist. So start the SAME proxy on a kernel-chosen
-    // host loopback port and let claybin pin the guest to that one port with
+    // host loopback port and let mudbin pin the guest to that one port with
     // landlock (TCP; UDP too on abi 10+). Fail closed if the listener cannot
     // be opened: no proxy means no network, never open network.
     const auto host_now = recent_host();
@@ -765,12 +765,12 @@ SpawnResult spawn_argv(const Posture& p, const std::vector<std::string>& argv_in
     // spawn that then fails on a stale yes is reported, not silent.
     auto compiled = compile(sealed, host_now);
     if (!compiled) {
-        out.start_error = "claybin: compile failed: " + std::string{compiled.error().mechanism};
+        out.start_error = "mudbin: compile failed: " + std::string{compiled.error().mechanism};
         return out;
     }
 
     // "No network" is a promise the user chose (the pane's None, the locked
-    // posture, `run --no-network`). claybin keeps it with an empty netns, or
+    // posture, `run --no-network`). mudbin keeps it with an empty netns, or
     // without one by handling landlock's TCP+UDP rights and granting none
     // (abi 10+). On a host that can do neither, compile() succeeds but
     // reports network.isolation below strong, and the guest would keep some
@@ -792,7 +792,7 @@ SpawnResult spawn_argv(const Posture& p, const std::vector<std::string>& argv_in
     argv.reserve(argv_in.size() + 1);
     for (const auto& a : argv_in) argv.push_back(a.c_str());
     argv.push_back(nullptr);
-    // claybin calls execve, which does no PATH lookup, so a bare "git" came
+    // mudbin calls execve, which does no PATH lookup, so a bare "git" came
     // back as exit 127. Resolve it here, in the parent, the way execvp would.
     const std::string program = resolve_on_path(argv_in.front());
     // The request's env, layered on a FILTERED copy of ours, as a ready envp:
@@ -868,7 +868,7 @@ SpawnResult spawn_argv(const Posture& p, const std::vector<std::string>& argv_in
     // two things fixed: the limits now bind, and the group exists to kill.
     auto spawned = spawn_in(held->plan, cmd, held->cgroup);
     if (!spawned) {
-        out.start_error = "claybin: spawn failed: " + std::string{spawned.error().mechanism} +
+        out.start_error = "mudbin: spawn failed: " + std::string{spawned.error().mechanism} +
                           " (errno " + std::to_string(spawned.error().sys_errno) + ")";
         return out;
     }
@@ -879,7 +879,7 @@ SpawnResult spawn_argv(const Posture& p, const std::vector<std::string>& argv_in
 
     // The guest's outbound network, filtered.
     //
-    // claybin put the box in its own network namespace and opened one
+    // mudbin put the box in its own network namespace and opened one
     // listener on its loopback; from here we accept on that descriptor and
     // decide what each connection may dial. Without this the box has no
     // route anywhere, so a failure to start is fail-CLOSED (the guest's
@@ -900,7 +900,7 @@ SpawnResult spawn_argv(const Posture& p, const std::vector<std::string>& argv_in
         }
     } else if (host_proxy) {
         // the host-loopback fallback, started before the spawn so the port
-        // existed for the guest's env and claybin's landlock rule.
+        // existed for the guest's env and mudbin's landlock rule.
         AGT_LOG(Tool, Debug, "sandbox.proxy.up", "host-loopback port={} pid={}",
                 host_proxy_port, spawned->pid);
         out.net_proxy = std::move(host_proxy);
@@ -915,7 +915,7 @@ SpawnResult spawn_argv(const Posture& p, const std::vector<std::string>& argv_in
 
     // The seccomp listener, when the policy brokers syscalls.
     //
-    // claybin hands the listener to the CALLER, and the caller must answer
+    // mudbin hands the listener to the CALLER, and the caller must answer
     // every notification: the kernel blocks the guest thread until someone
     // responds, so an unpolled listener is a hang rather than a weaker wall.
     // The subprocess runner polls `supervisor_fd` alongside the output pipe and
@@ -927,9 +927,9 @@ SpawnResult spawn_argv(const Posture& p, const std::vector<std::string>& argv_in
         // SpawnResult is copyable and a Listener is not. It closes when the
         // last copy of the callback dies, which is the right lifetime: the
         // runner drops the callback when the command ends.
-        auto listener = std::make_shared<::clay::broker::Listener>(
-            ::clay::OwnedFd{spawned->notify_fd});
-        // The guest's own pid doubles as its process group: claybin calls
+        auto listener = std::make_shared<::mud::broker::Listener>(
+            ::mud::OwnedFd{spawned->notify_fd});
+        // The guest's own pid doubles as its process group: mudbin calls
         // setsid() (new_session), so the child leads its own group and every
         // descendant inherits it. That is what makes "inside my own group" a
         // decidable question from a scalar.
@@ -948,7 +948,7 @@ SpawnResult spawn_argv(const Posture& p, const std::vector<std::string>& argv_in
             bool foreign = false;
             if (req->arch == kAuditArchI386) {
 #if defined(SYS_kill)
-                if (nr == 37) nr = static_cast<::clay::SysNr>(SYS_kill);
+                if (nr == 37) nr = static_cast<::mud::SysNr>(SYS_kill);
                 else foreign = true;
 #else
                 foreign = true;
@@ -978,8 +978,8 @@ SpawnResult spawn_argv(const Posture& p, const std::vector<std::string>& argv_in
             }
 
             const auto decision = verdict == broker::Verdict::Allow
-                                      ? ::clay::broker::Decision::allow_it()
-                                      : ::clay::broker::Decision::deny_it(EPERM);
+                                      ? ::mud::broker::Decision::allow_it()
+                                      : ::mud::broker::Decision::deny_it(EPERM);
 
             // Logged at every outcome, because this is the audit trail that
             // makes the sandbox teachable. "your build failed" says nothing;
@@ -1018,5 +1018,5 @@ SpawnResult spawn_shell(const Posture& p, const std::string& shell_cmd, int stdo
 }
 
 
-}  // namespace xibe::tools::util::sandbox::claybin_backend
+}  // namespace xibe::tools::util::sandbox::mudbin_backend
 

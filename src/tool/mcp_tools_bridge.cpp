@@ -769,7 +769,7 @@ std::vector<ToolDef> build_mcp_tool_defs() {
             // outcome is a loud, attributable event on the feed the Sandbox
             // pane already renders. A read-only bind is the prevention half
             // and needs a mount namespace, so it cannot be the only answer on
-            // the hardened hosts claybin exists to serve.
+            // the hardened hosts mudbin exists to serve.
             const bool watchable =
                 tool_name == "shell" || tool_name == "process_start" ||
                 tool_name == "test" || tool_name == "diagnostics";

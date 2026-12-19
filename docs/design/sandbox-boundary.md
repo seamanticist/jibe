@@ -43,17 +43,17 @@ reducer. A prompt-injected agent that can reach the settings reducer, in a
 world where the reducer can lower walls, has a supported path to lowering
 them.
 
-**The weakening is invisible and irreversible.** Switching claybin → bwrap
+**The weakening is invisible and irreversible.** Switching mudbin → bwrap
 does not merely drop "some hardening". Measured, same workspace, same saved
 policy:
 
 | | `cat .env` in the workspace |
 |---|---|
-| claybin | zero bytes (masked) |
+| mudbin | zero bytes (masked) |
 | bwrap | `SECRET=leaked` |
 
 The credential mask list — `~/.ssh`, `~/.aws`, `~/.xibe/credentials.json`,
-`.env`, `id_rsa`, `*.pem` — is applied only by the claybin path (§7). So a
+`.env`, `id_rsa`, `*.pem` — is applied only by the mudbin path (§7). So a
 backend switch silently un-masks secrets. And re-tightening afterwards does
 not un-read a key that already left the machine.
 
@@ -86,7 +86,7 @@ already caused a bug in this codebase.
 
 ```
 Mode          Off | Auto | On          what the user ASKED for   (CLI only)
-Backend       None | Bwrap | Claybin   what the probe DELIVERED  (measured)
+Backend       None | Bwrap | Mudbin   what the probe DELIVERED  (measured)
 Config        the policy struct        what the walls SAY        (saved)
 ```
 
@@ -130,7 +130,7 @@ one sandbox.
 
 ## 3a. Hosts that deny user namespaces
 
-The first real field report against this subsystem, and the reason claybin
+The first real field report against this subsystem, and the reason mudbin
 earns its place as a second backend rather than a nicer one.
 
 Ubuntu 24.04 ships an AppArmor profile that denies the `uid_map` write to
@@ -146,10 +146,10 @@ The user's workaround was to write an AppArmor profile granting `userns` to
 someone to widen a system security policy to get a sandbox, which is the wrong
 way round.
 
-### What claybin does instead
+### What mudbin does instead
 
 **landlock and seccomp are unprivileged mechanisms.** Neither needs a
-namespace, and AppArmor's userns restriction does not touch them. So claybin
+namespace, and AppArmor's userns restriction does not touch them. So mudbin
 degrades rather than failing. Measured through `compile()` on a host described
 with `user_namespaces = false`:
 
@@ -169,13 +169,13 @@ with `user_namespaces = false`:
 > was measured on a SMALL policy. On xibe's real posture two things were
 > wrong. Every preset was refused outright (the merged-`/usr` symlinks were
 > `Fidelity::impossible` without a mount namespace), so every command failed.
-> And at claybin's level, a mask under a granted directory became a landlock
+> And at mudbin's level, a mask under a granted directory became a landlock
 > deny that landlock cannot express — compile skipped it and still reported
 > `strong`; a masked `.env` read back in full. Network was the open host
 > stack. All three are fixed: masks and read-only paths are expanded into
 > per-entry rules (or compile refuses), existing host symlinks are accepted,
 > and Full network is pinned by landlock to a host-loopback proxy. CI's
-> "sandbox without user namespaces" job runs claybin's live attacks in that
+> "sandbox without user namespaces" job runs mudbin's live attacks in that
 > position on every push.
 
 The plan drops from 29 ops to 9 and emits no `unshare` at all, so there is
@@ -189,18 +189,18 @@ which is the honest way to ship a partial boundary.
 
 ### Two changes this needed
 
-1. **`claybin_backend::available()` no longer requires user namespaces.** It
+1. **`mudbin_backend::available()` no longer requires user namespaces.** It
    used to gate on `user_namespaces && mount_namespaces` — copying bwrap's
    precondition, and therefore copying bwrap's failure, on exactly the host
    that needed the alternative. The floor is now landlock **or** seccomp: with
    neither there is nothing to enforce, and claiming a sandbox would be the
    lie this subsystem exists to avoid.
 
-2. **`probe()` falls back in both directions.** It tried claybin only when
+2. **`probe()` falls back in both directions.** It tried mudbin only when
    explicitly asked, then bwrap, then gave up. So the default (bwrap) failing
-   meant no backend, even with claybin sitting right there. It now tries
-   claybin as a last resort *after* bwrap has actually been tried — order
-   matters: when both work the default is now claybin, because the measured
+   meant no backend, even with mudbin sitting right there. It now tries
+   mudbin as a last resort *after* bwrap has actually been tried — order
+   matters: when both work the default is now mudbin, because the measured
    comparison retired the old argument. xibe's bwrap path emits no
    `--seccomp`, no cgroup limits and no landlock, so bwrap is strictly weaker
    on syscall.filter, all three resource caps, filesystem.exec and brokering,
@@ -230,8 +230,8 @@ was a different problem from making it compile, and it surfaced three bugs
 that no compile-time report could have found.
 
 **The mechanism.** `spawn_argv` builds the *same* sealed policy the other two
-arms build — `build_policy()` is shared, which is the entire point of claybin's
-design — and hands it to `::clay::windows::compile()`, then `spawn()`. What
+arms build — `build_policy()` is shared, which is the entire point of mudbin's
+design — and hands it to `::mud::windows::compile()`, then `spawn()`. What
 comes back is HANDLEs, not descriptors, and the two `int` handle fields of
 `SpawnResult` are reinterpreted as such: `pidfd` is the child's PROCESS handle
 (the waitable exit, consumed by jaal's `windows_process::adopt`) and
@@ -262,12 +262,12 @@ kill switch and the fix.
 
 **The read roots.** They are resolved from `SystemRoot`, `ProgramFiles`,
 `ProgramFiles(x86)` and `ProgramData` rather than hardcoded to `C:`, because
-Windows is not always on `C:`. The header floor matters too: claybin sets
+Windows is not always on `C:`. The header floor matters too: mudbin sets
 `_WIN32_WINNT=0x0A00` PUBLIC on its target, since MinGW's default pre-Win8
 headers hide the AppContainer APIs and the failure is a missing declaration at
 compile time.
 
-**The preview.** The pane's compile preview runs claybin's Windows compiler
+**The preview.** The pane's compile preview runs mudbin's Windows compiler
 with the same ACL opt-in the spawn path uses, so the footer and the per-row
 walls report what commands actually get, the same as the banner and
 `sandbox_audit`.
@@ -320,7 +320,7 @@ would silently discard an earlier save: set a profile, reopen, find your edit
 gone.
 
 **Locked rows still read back their current value.** Switching to bwrap must
-not zero the claybin-only numbers — they are still the user's choices, merely
+not zero the mudbin-only numbers — they are still the user's choices, merely
 not in force. Losing them on a backend flip would make the pane destructive
 to look at.
 
@@ -340,10 +340,10 @@ sandbox, pointed at the future instead of the present.
 
 ## 6. Per-backend capability, and the honesty rule
 
-bwrap confines with **mount topology**. claybin adds seccomp, landlock and
+bwrap confines with **mount topology**. mudbin adds seccomp, landlock and
 cgroup2. So most rows mean nothing under bwrap.
 
-| row | bwrap | claybin |
+| row | bwrap | mudbin |
 |---|---|---|
 | readable scope, extra read/write | yes (binds) | yes (landlock) |
 | masked paths | yes (mask mounts, §7) | yes (mask mounts) |
@@ -359,7 +359,7 @@ cgroup2. So most rows mean nothing under bwrap.
 
 **The honesty rule.** A row the active backend cannot enforce is *locked,
 with the reason*, and it is never silently accepted. The reason distinguishes
-"switch Backend to claybin" from "claybin cannot start on this host", because
+"switch Backend to mudbin" from "mudbin cannot start on this host", because
 those want different actions from the user.
 
 The corollary matters as much: a row bwrap *can* honour stays live. Locking
@@ -389,7 +389,7 @@ this to fail. An id lookup cannot dangle.
 invisible for the one path anybody would test by hand.*
 
 `kAlwaysMasked` / `kAlwaysMaskedNames` were referenced in exactly one place,
-`build_claybin_posture`. `build_bwrap_argv(std::string_view shell_cmd)` did not
+`build_mudbin_posture`. `build_bwrap_argv(std::string_view shell_cmd)` did not
 even take the config.
 
 So under bwrap:
@@ -421,7 +421,7 @@ bind:
 --tmpfs             <path>     # directories
 ```
 
-Same mechanism as claybin's `MountKind::mask`: make the path not *be* the
+Same mechanism as mudbin's `MountKind::mask`: make the path not *be* the
 file. The guest sees an empty `~/.aws` rather than a denied one, which is the
 better failure mode — a tool that reads it gets no credentials instead of an
 EACCES it may report as a bug.
@@ -453,7 +453,7 @@ because it is a *suffix* rule.
 So `sandbox_cfg::mask_paths()` walks. One function, consumed by **both**
 backends — that is the point. The credential list is the least negotiable part
 of the policy, and a list applied by one backend and not the other is exactly
-how `.env` leaked under bwrap while reading back empty under claybin. Computed
+how `.env` leaked under bwrap while reading back empty under mudbin. Computed
 once, it is either right everywhere or wrong everywhere, and wrong everywhere
 is much easier to notice.
 
@@ -493,13 +493,13 @@ wrong.
 
 ---
 
-## 7a. Everything claybin can enforce is configurable
+## 7a. Everything mudbin can enforce is configurable
 
-The pane used to expose a subset of claybin's policy surface, which meant the
+The pane used to expose a subset of mudbin's policy surface, which meant the
 engine could enforce walls the user had no way to ask for. Audited against
-`claybin/policy/policy.hpp` and closed:
+`mudbin/policy/policy.hpp` and closed:
 
-| claybin capability | pane row |
+| mudbin capability | pane row |
 |---|---|
 | `read` / `read_write` / `deny` | Readable scope, Also readable/writable, Masked |
 | `memory` | Memory (MB) |
@@ -532,7 +532,7 @@ Three of those deserve a note, because they look redundant and are not:
 
 **Deliberately not exposed:** `bind_fd` / `file_from_fd` (an fd is not
 something a settings row can name), `keep_cap` (any capability inside a sandbox
-is a hole — claybin already refuses `CAP_SYS_ADMIN`, and the rest have no
+is a hole — mudbin already refuses `CAP_SYS_ADMIN`, and the rest have no
 legitimate use here), `uid`/`gid` (changing them buys nothing the namespace
 does not already give), `as_pid_1` (changes signal semantics in ways a user
 cannot reason about), `isolation(microvm)` (no backend for it yet), and
@@ -543,7 +543,7 @@ way.
 
 ## 8. Fixed: the default syscall profile broke ordinary tools
 
-*Resolved in claybin. Kept here because the failure mode is the instructive
+*Resolved in mudbin. Kept here because the failure mode is the instructive
 part, and because the reasoning is what a future widening has to match.*
 
 `compiler_with_network()` denied eleven syscalls that normal CLI programs
@@ -585,7 +585,7 @@ refusal, not an attack signature.
 
 ### Why it stayed safe
 
-claybin's own 20-test suite, including the 39-attack escape corpus and the
+mudbin's own 20-test suite, including the 39-attack escape corpus and the
 compile fuzzer, stays green. Widening a filter is exactly when that corpus
 earns its keep.
 
@@ -652,11 +652,11 @@ wired to nothing — verified by breaking `kSbOpenFiles` and `kSbMaskDepth` on
 purpose, which report the offending row by name.
 
 It **skips locked rows**, and that is a real limit worth stating: on a host
-where claybin cannot start, every claybin-only row is locked, so the guard
+where mudbin cannot start, every mudbin-only row is locked, so the guard
 covers only the handful that work on both backends. It would have caught
 `kSbMode` and the dead `Observation` arm; it would NOT have caught a
-claybin-only row wired to nothing, on a machine without user namespaces. The
-live check is what covers those, and only where claybin runs.
+mudbin-only row wired to nothing, on a machine without user namespaces. The
+live check is what covers those, and only where mudbin runs.
 
 **`sandbox_live_check`** proves the child experiences it. The round-trip test
 would have passed happily while bwrap ignored every mask, because the config
@@ -700,7 +700,7 @@ cmake --build build --target sandbox_audit && ./build/sandbox_audit
 ```
 
 It asserts nothing. It prints the real posture — the one
-`build_claybin_posture()` produces, not a hand-written example — capability by
+`build_mudbin_posture()` produces, not a hand-written example — capability by
 capability, with the mechanism behind each. "Is our sandbox any good" stops
 being a matter of opinion: every `none` in the output is either a deliberate
 trade or a gap, and the tool is what tells you which.
@@ -774,7 +774,7 @@ failure is now a hard failure, and the harness creates its own workspace.
 **A harness must mirror the real posture.** The first `.env` check left
 `p.masked` empty, so it measured a posture nobody ever spawns and "failed" for
 the wrong reason. If the harness builds a posture by hand, the hand-built one
-has to match what `build_claybin_posture` produces.
+has to match what `build_mudbin_posture` produces.
 
 **Verify a fix by breaking it.** Every fix above was confirmed by reverting it
 and watching the check go red: revert the mask ordering → `SECRET=canary`
@@ -848,20 +848,20 @@ before you add a domain.
 
 ---
 
-## 13. Kernel isolation: should claybin even have it?
+## 13. Kernel isolation: should mudbin even have it?
 
 The last `none` in the audit. The interesting question is not *can* we — it is
-whether this belongs in claybin at all. I think it does not, and the reason is
-about what claybin **is**.
+whether this belongs in mudbin at all. I think it does not, and the reason is
+about what mudbin **is**.
 
-### claybin's own premise forbids it
+### mudbin's own premise forbids it
 
 From its README: *"a drop-in replacement for bubblewrap, and the authority
 compiler underneath it."* And from its CMakeLists:
 
 ```cmake
 # the whole point: no libseccomp, no libcap, no libmount. raw syscalls only.
-target_link_libraries(claybin PUBLIC)
+target_link_libraries(mudbin PUBLIC)
 ```
 
 Zero dependencies. 3 MB. Everything it does, it does by calling the kernel
@@ -874,12 +874,12 @@ The lattice already says so, if you read it carefully. `Isolation` is
 `process` → `hardened_process` → `microvm`, and the first two are *modes of the
 same mechanism* — same syscalls, more of them. `microvm` is in that enum as the
 honest top of the ordering, not as a roadmap item. It exists so a caller can
-**ask** for a guarantee claybin will refuse, rather than asking for the strongest
-thing claybin happens to implement and being quietly given less.
+**ask** for a guarantee mudbin will refuse, rather than asking for the strongest
+thing mudbin happens to implement and being quietly given less.
 
 That is a real feature. `compile()` returning `"microvm backend not
-implemented"` is more useful than a claybin that silently hands back a process
-sandbox, and far more useful than a claybin with a half-finished VMM in it.
+implemented"` is more useful than a mudbin that silently hands back a process
+sandbox, and far more useful than a mudbin with a half-finished VMM in it.
 
 ### What the measurement showed
 
@@ -912,11 +912,11 @@ shell tool invoked dozens of times a turn, that is a different product.
 ### So where does it belong?
 
 If xibe ever wants kernel isolation, it is a **third backend beside bwrap and
-claybin** — not inside claybin — for a different job: running genuinely
+mudbin** — not inside mudbin — for a different job: running genuinely
 untrusted code you do not intend to integrate, where a disk image is the right
 model and 125 ms is fine. That is what Fly and Modal sell. It would be
 `Backend::Microvm` in xibe's own enum, orchestrating external processes, and
-claybin would stay what it is.
+mudbin would stay what it is.
 
 It is also not strictly stronger. A separate kernel does not give you landlock's
 per-path rules or our credential masks, and §7's masking has **no analogue** over
@@ -989,7 +989,7 @@ the call is a vulnerability. Container runtimes and CRIU have shipped this bug.
 re-runs it with the guest's credentials and the guest's view of memory, *after*
 our check. Everything checked is stale.
 
-claybin's broker refuses to expose either: a `Decision` is `allow`, `deny`, or
+mudbin's broker refuses to expose either: a `Decision` is `allow`, `deny`, or
 `inject_fd` (we did the work, the guest gets a descriptor). There is no
 `continue`, and `Request` has no `path` field. So the policy here decides from
 scalars only — and the moment a rule wants a path, that rule belongs in
@@ -1005,7 +1005,7 @@ landlock, which the kernel enforces with no race at all.
 A syscall qualifies only if **all three** hold: a scalar carries the decision, a
 flat deny is sometimes wrong (so brokering buys compatibility), and a flat allow
 is sometimes wrong (so there is a decision to make). Nothing involving a path
-qualifies. `socket()` is scalar-decidable and claybin ships a helper, but the
+qualifies. `socket()` is scalar-decidable and mudbin ships a helper, but the
 network namespace already gives a stronger race-free answer, and two mechanisms
 for one boundary is how they drift.
 
@@ -1014,7 +1014,7 @@ for one boundary is how they drift.
 - **`PTRACE_TRACEME` is allowed.** The child volunteers to be traced by its own
   parent; it grants no authority over anything else, and it is how `strace prog`
   works from the inside.
-- **Target inside our own process group is allowed.** claybin calls `setsid()`,
+- **Target inside our own process group is allowed.** mudbin calls `setsid()`,
   so the child leads its own group and descendants inherit it — that is what
   makes "inside my group" answerable from a register. Deliberately *not* "same
   pid namespace": we cannot ask the kernel that from a scalar, and guessing
@@ -1155,7 +1155,7 @@ change broke what.
    *and* tighter re-installs, backend included. *(done)*
 2. **Delete `kSbMode`.** A row id for a row that must not exist is an
    invitation to wire it up "for consistency". Mode is CLI-only (§3). *(done)*
-3. **Fix the syscall profile** upstream in claybin (§8). Proof: the curl case
+3. **Fix the syscall profile** upstream in mudbin (§8). Proof: the curl case
    in the live check goes from red to green, and the escape corpus stays
    green. *(done)*
 4. **Mask under bwrap** (§7), respecting §9 ordering. Proof: the `.env` case
@@ -1173,7 +1173,7 @@ change broke what.
   somewhere a credential file does not legitimately live.
 - **Names we do not know about.** The list is `kAlwaysMaskedNames` plus
   whatever the user adds. A secret in `config.local.yaml` is invisible to it.
-- **The bwrap/claybin asymmetry in §6** is inherent, not a bug list. bwrap
+- **The bwrap/mudbin asymmetry in §6** is inherent, not a bug list. bwrap
   cannot express seccomp or cgroups; the honesty rule is the mitigation.
 - **The handoff row enforced nothing** until §16. It is wired now (all four
   authoring tools, `ErrorKind::Denied`, a recorded feed), which leaves the
@@ -1287,7 +1287,7 @@ question about one row.
   test pinning that it cannot happen.
 
 `Field::error` now carries the configs that *compile and do not mean what they
-read like* — the class with no other surface to appear on, because claybin has
+read like* — the class with no other surface to appear on, because mudbin has
 nothing to refuse:
 
 | row | what it catches |
@@ -1328,7 +1328,7 @@ So there are four, and `Custom`:
 |---|---|---|
 | permissive | mount walls only — no filter, no caps | the syscall filter and every cgroup cap |
 | balanced | the struct defaults, byte for byte | network is open, so read is also exfiltration |
-| hardened | every wall claybin can build | a build needing an unusual syscall may fail |
+| hardened | every wall mudbin can build | a build needing an unusual syscall may fail |
 | airgapped | hardened + no network at all | `git push`, `npm install`, `curl` stop working |
 
 The help text shows the **cost**, not the benefit. All four names sound safe;
@@ -1378,7 +1378,7 @@ showing the old policy under a footer describing the new one.
 
 ### What a posture deliberately does not touch
 
-- **The engine.** Picking Hardened on a host where claybin cannot start must not
+- **The engine.** Picking Hardened on a host where mudbin cannot start must not
   silently switch backends. The pane locks and reports that instead.
 - **The path lists.** Wiping someone's `read_paths` because they tried a preset
   would make the presets hostile — you would lose work by exploring.
@@ -1403,10 +1403,10 @@ choice.
 
 ## 19. The pane told the exact lie it was built to prevent
 
-Reported from a screenshot: moving the Backend row from `bwrap` to `claybin`
+Reported from a screenshot: moving the Backend row from `bwrap` to `mudbin`
 repainted the header to
 
-> `claybin · landlock abi 10 · seccomp · cgroup2`
+> `mudbin · landlock abi 10 · seccomp · cgroup2`
 
 **None of those walls existed.** The policy is sealed at startup (§2), so the
 process was still running bwrap and could not change. The pane had announced a
@@ -1419,14 +1419,14 @@ header and the footer were describing two different sandboxes.
 
 ### Root cause: the fact was never in scope
 
-`build_sandbox_form` took `claybin_available` and a landlock ABI, and nothing
+`build_sandbox_form` took `mudbin_available` and a landlock ABI, and nothing
 else. So the only facts available to the subtitle were **what the user
 selected** and **what the host is capable of** — and it was built from exactly
 those:
 
 ```cpp
-const bool claybin_live = on_claybin && claybin_available;
-form.subtitle = claybin_live ? "claybin · landlock abi N · seccomp · cgroup2"
+const bool mudbin_live = on_mudbin && mudbin_available;
+form.subtitle = mudbin_live ? "mudbin · landlock abi N · seccomp · cgroup2"
                              : "bwrap · mount namespaces only";
 ```
 
@@ -1442,7 +1442,7 @@ it: declared, plausible, inert.
 Patching the subtitle would have left the next person one refactor away from
 the same bug. Two types now make it unrepresentable:
 
-- **`HostFacts`** carries `claybin_available`, `landlock_abi`, `sandbox_active`
+- **`HostFacts`** carries `mudbin_available`, `landlock_abi`, `sandbox_active`
   and `running` together. There is no overload of `build_sandbox_form` that
   omits the running engine, so a caller cannot forget it.
 - **`EngineStatus`** is a three-state sum — `InForce`, `AppliesOnRestart`,
@@ -1458,7 +1458,7 @@ is invariant across wildly different configs.
 When selection and reality disagree, the pane now states both rather than
 picking one:
 
-> `bwrap · mount namespaces only  ·  selected: claybin (applies on restart)`
+> `bwrap · mount namespaces only  ·  selected: mudbin (applies on restart)`
 
 ### The same lie had a second home
 
@@ -1477,16 +1477,16 @@ rows lying.
 Anything on this pane written in the present tense must derive from
 `HostFacts`, never from `Config`. The config is what the user *wants*; only
 `HostFacts` knows what they *have*. Six tests pin it: the screenshot case, its
-inverse (running claybin must still get credit — a pane that never credits
-claybin is as useless as one that always does), the inactive-sandbox case, the
+inverse (running mudbin must still get credit — a pane that never credits
+mudbin is as useless as one that always does), the inactive-sandbox case, the
 `describe_running` invariance, the `engine_status` truth table, and the per-row
 tense.
 
 ---
 
-## 20. claybin is the default now, and bwrap is not deleted
+## 20. mudbin is the default now, and bwrap is not deleted
 
-> **Superseded.** This section records why the swap to claybin-default was made
+> **Superseded.** This section records why the swap to mudbin-default was made
 > with bwrap still present, and it is kept because the reasoning is what the
 > later removal had to answer. bwrap *was* removed afterwards: the argument
 > below turned on the two engines failing on **different** machines, and that
@@ -1495,7 +1495,7 @@ tense.
 > this section as the case that was made and then retired, not as current
 > behaviour.
 
-The ask was "prove claybin is as secure as bwrap, then delete bwrap". The first
+The ask was "prove mudbin is as secure as bwrap, then delete bwrap". The first
 half measured out stronger than the claim. The second half would have been a
 security regression, so it did not happen.
 
@@ -1505,7 +1505,7 @@ security regression, so it did not happen.
 `build_bwrap_argv` actually emits — and the flag list is short: `--unshare-*`,
 `--ro-bind`, `--bind`, `--tmpfs`, `--proc`, `--dev`, `--die-with-parent`:
 
-| capability | claybin | xibe's bwrap path |
+| capability | mudbin | xibe's bwrap path |
 |---|---|---|
 | filesystem.read / write | strong (mount-ns) | strong (mount-ns) |
 | filesystem.exec | strong (landlock) | partial (binds only) |
@@ -1516,14 +1516,14 @@ security regression, so it did not happen.
 | ptrace + kill brokering | yes (seccomp-notify) | **none** |
 
 bwrap *can* take a seccomp BPF program on an fd, and xibe does not give it
-one — writing a BPF compiler to feed it would be rebuilding claybin inside the
+one — writing a BPF compiler to feed it would be rebuilding mudbin inside the
 bwrap path. So "as secure as" understates it: **there is no capability where
 bwrap wins.** Defaulting to it was costing every user walls they could have had.
 
 The old argument for bwrap-by-default was that a decade of upstream hardening
 beats days, and that an upgrade should not silently move anyone's boundary.
 The first half is about *bubblewrap the project*, not about the four flags we
-pass it — those are mount namespaces, and claybin builds the same ones. The
+pass it — those are mount namespaces, and mudbin builds the same ones. The
 second half is fair, and the answer is that every change here is **upward**,
 and the pane now states exactly which engine is in force (§17) rather than
 leaving it to be inferred.
@@ -1535,13 +1535,13 @@ different hosts:
 
 - **bwrap dies** where unprivileged user namespaces are denied — Ubuntu 24.04's
   AppArmor profile blocks the `uid_map` write. That host is precisely why
-  claybin was added (§3a).
-- **claybin dies** where its walls do not exist. Landlock landed in 5.13, so a
+  mudbin was added (§3a).
+- **mudbin dies** where its walls do not exist. Landlock landed in 5.13, so a
   RHEL/CentOS kernel older than that has none of it; a container host without
   cgroup2 delegation loses the resource caps.
 
 On that second class of host, deleting bwrap does not leave the user with
-claybin. `claybin_backend::available()` returns false and they get
+mudbin. `mudbin_backend::available()` returns false and they get
 `Backend::None` — **no sandbox at all**, where today they get real mount
 namespaces. Trading a weaker boundary for no boundary, on the machines least
 equipped to notice, is issue #21 wearing a different hat.
@@ -1551,15 +1551,15 @@ piece of legacy waiting to be cleaned up.
 
 ### What changed, concretely
 
-- `g_linux_pref` defaults to `Claybin`
-- `Config::backend` defaults to `LinuxBackend::Claybin`
-- `--sandbox-backend` help and `docs/SANDBOX.md` describe claybin as default,
+- `g_linux_pref` defaults to `Mudbin`
+- `Config::backend` defaults to `LinuxBackend::Mudbin`
+- `--sandbox-backend` help and `docs/SANDBOX.md` describe mudbin as default,
   bwrap as fallback
 - the existing fallback direction is unchanged and now load-bearing: asking for
-  claybin on a host that refuses it still yields **bwrap, not None**
+  mudbin on a host that refuses it still yields **bwrap, not None**
 
-Two tests pin it: the default is claybin and a usable host is never `None`, and
-a claybin request on a refusing host lands on one of the two Linux engines
+Two tests pin it: the default is mudbin and a usable host is never `None`, and
+a mudbin request on a refusing host lands on one of the two Linux engines
 rather than falling through.
 
 ---
@@ -1586,13 +1586,13 @@ will deliver what the rows describe, and otherwise returns what the footer must
 say **instead** of the bare promise. Checked worst-first, because the footer has
 one line:
 
-1. **It will not compile.** claybin refuses rather than degrading, so there is
+1. **It will not compile.** mudbin refuses rather than degrading, so there is
    no "partly" — the next launch gets nothing from this config. The verdict
    carries the compiler's reason, not just the refusal, because a refusal
    without a reason is unactionable.
 2. **The engine cannot start here.** Saving is still legitimate (the config is
    portable; the user may be on another machine tomorrow), but the promise must
-   name the fallback rather than imply the claybin walls will be up — "claybin
+   name the fallback rather than imply the mudbin walls will be up — "mudbin
    cannot start" on its own reads as "no sandbox", when the truth is bwrap and
    the mount walls.
 3. **A capability silently degrades.** It compiles, it starts, and some wall
@@ -1629,7 +1629,7 @@ it is.
 | clean, saved | `saved · applies on restart, verified against this host` |
 | clean, dirty | `^S saves for the next launch · the running sandbox cannot be changed` |
 | will not compile | `^S saves, but will NOT apply on restart · <reason>` |
-| engine refused | `saved · claybin cannot start on this host · restart falls back to bwrap…` |
+| engine refused | `saved · mudbin cannot start on this host · restart falls back to bwrap…` |
 | degraded | `saved · applies on restart, but this host cannot enforce: …` |
 
 The last row of that table is also reported when the pane is **neither dirty nor

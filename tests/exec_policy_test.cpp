@@ -162,7 +162,7 @@ TEST_CASE("exec: a clean command reports no timeout at all") {
 // ── the sandboxed path ──────────────────────────────────────────────────
 //
 // The checks above exercise the direct spawn. This one exercises the other
-// way in: claybin clones with namespace flags, installs a seccomp filter and
+// way in: mudbin clones with namespace flags, installs a seccomp filter and
 // enters a cgroup, then jaal ADOPTS the pid and pidfd it hands back. After
 // that line both paths are the same object, so what needs proving is that
 // the hand-off works at all -- and that the policy still applies on top of
@@ -237,7 +237,7 @@ TEST_CASE("exec: the request's env reaches a sandboxed child") {
     // Literally /tmp, not temp_directory_path(): test_main points TMPDIR
     // at the harness's own scratch dir, which the sandbox doesn't bind --
     // its /tmp is a fresh tmpfs -- so chdir failed and the child never ran
-    // ("claybin: spawn failed: chdir (errno 2)"). /tmp exists inside it.
+    // ("mudbin: spawn failed: chdir (errno 2)"). /tmp exists inside it.
     auto r = e->run(mt::Call{}, {.program = {"/bin/sh", {"-c", "printf '%s|%s' \"$AGT_PROBE\" \"${PATH:+path}\""}},
                                  .cwd = "/tmp",
                                  .env = {{"AGT_PROBE", "from-request"}},
@@ -297,7 +297,7 @@ TEST_CASE("exec: a sandboxed background session gets its brokered syscalls answe
 // process_start/poll/stop used to own a thread per session and spawn
 // through a different code path from every other tool — which after the
 // bwrap removal meant a background process was confined by nothing while a
-// foreground one was confined by claybin. Now it goes through the same
+// foreground one was confined by mudbin. Now it goes through the same
 // capability, so there is one boundary and one place that knows how to
 // watch a child.
 //

@@ -32,7 +32,7 @@
 //
 // The pane's entire reason to exist is that a boundary you cannot observe is
 // one you cannot trust -- xibe has shipped "sandbox: active" while every
-// command died on a uid_map denial (issue #21). claybin's compile() is pure
+// command died on a uid_map denial (issue #21). mudbin's compile() is pure
 // over a described host, so the walls can be recomputed without spawning
 // anything: it is a compile, not a probe. That makes it cheap enough to run
 // on each keystroke, and running it there is what keeps the report from ever
@@ -52,7 +52,7 @@
 
 #include "xibe/runtime/panel/sandbox.hpp"
 #include "xibe/runtime/panel/form_keys.hpp"
-#include "xibe/tool/util/sandbox_claybin.hpp"
+#include "xibe/tool/util/sandbox_mudbin.hpp"
 #include "xibe/tool/util/handoff_gate.hpp"
 
 namespace pn = xibe::ui::panel;
@@ -71,17 +71,17 @@ namespace sb = xibe::tools::util::sandbox;
 // capability are marked unavailable rather than hidden. Hiding them would
 // make the limitation invisible, which is the failure mode this whole pane
 // exists to avoid.
-[[nodiscard]] bool claybin_here() {
+[[nodiscard]] bool mudbin_here() {
     // The real probe on both platforms, and real in the same sense: on Linux
     // it forks and attempts the uid_map write; on macOS it forks and actually
     // calls sandbox_init(). Neither guesses from a feature flag, because
     // guessing is how issue #21 happened -- "sandbox: active" while every
     // command died on the denial.
-    return sb::claybin_backend::available();
+    return sb::mudbin_backend::available();
 }
 
 [[nodiscard]] std::uint32_t landlock_abi_here() {
-    return sb::claybin_backend::landlock_abi();   // 0 = absent, probed once
+    return sb::mudbin_backend::landlock_abi();   // 0 = absent, probed once
 }
 
 // Everything the pane needs to know about reality, in one place.
@@ -93,13 +93,13 @@ namespace sb = xibe::tools::util::sandbox;
 // is what they have.
 [[nodiscard]] pn::HostFacts host_facts_here() {
     pn::HostFacts f;
-    f.claybin_available = claybin_here();
+    f.mudbin_available = mudbin_here();
     f.landlock_abi = landlock_abi_here();
     f.per_port_net = f.landlock_abi >= 4;
     f.ipc_scoped = f.landlock_abi >= 6;
     f.sandbox_active = sb::is_active();
     f.mode_off = sb::requested_mode() == sb::Mode::Off;
-    f.running = sandbox_cfg::LinuxBackend::Claybin;
+    f.running = sandbox_cfg::LinuxBackend::Mudbin;
     f.workspace_is_home = sb::workspace_is_home();
     f.handoff_truncated = tools::util::handoff::last_snapshot_truncated();
     f.large_hook_dir = tools::util::handoff::last_snapshot_large_hook_dir();
@@ -162,12 +162,12 @@ Cmd sandbox_update(Model& m, msg::SandboxMsg sm) {
             pn::Sandbox o;
             const auto facts = host_facts_here();
             o.pane.facts = facts;
-            o.pane.claybin_available = facts.claybin_available;
+            o.pane.mudbin_available = facts.mudbin_available;
             // Kept for anything that wants the running engine as a string.
             // Note the FORM no longer derives its subtitle from the selection
             // -- it asks `facts` -- which is what stopped the header claiming
             // seccomp on a bwrap process.
-            o.pane.backend = facts.sandbox_active ? "claybin" : "none";
+            o.pane.backend = facts.sandbox_active ? "mudbin" : "none";
 
             // Seeded from the SAVED policy (m.d.persisted), not the live one.
             //
@@ -318,7 +318,7 @@ Cmd sandbox_update(Model& m, msg::SandboxMsg sm) {
             // refuse this anyway (it logs and returns), so calling it would
             // be theatre -- but the reason it refuses is the point: a
             // boundary must not move under a process that is already running.
-            // Switching claybin -> bwrap mid-session silently drops the
+            // Switching mudbin -> bwrap mid-session silently drops the
             // seccomp filter, the cgroup caps and the secret masks, and
             // re-tightening later does not un-read a key that already left.
             //

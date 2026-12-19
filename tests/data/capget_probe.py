@@ -2,7 +2,7 @@
 # capget(2) inside the box.
 #
 # node calls this 15 times at startup (seen in an strace -c on the host), and
-# claybin's seccomp profile does not list it -- so it returns EPERM rather
+# mudbin's seccomp profile does not list it -- so it returns EPERM rather
 # than succeeding. V8's startup assert is literally `Check failed: 12 ==
 # errno`, i.e. "the call I just made should have set ENOMEM", so a syscall
 # handing back the wrong errno is exactly the shape that trips it.

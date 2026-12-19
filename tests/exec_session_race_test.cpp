@@ -8,9 +8,9 @@
 // shows up under -fsanitize=thread; a self-join throws EDEADLK.
 //
 // Sandbox off by default: the four sandbox symbols are stubbed below so this
-// links exec.cpp alone, not claybin. Built as exec_session_race_sandboxed
+// links exec.cpp alone, not mudbin. Built as exec_session_race_sandboxed
 // (EXEC_RACE_REAL_SANDBOX) it links the real sandbox instead and runs the
-// same sessions under claybin, with brokered syscalls.
+// same sessions under mudbin, with brokered syscalls.
 
 #include <maya/core/target.hpp>
 #include "xibe/tool/util/exec.hpp"
@@ -34,7 +34,7 @@
 namespace xibe::tools::util::sandbox {
 Backend detected_backend() noexcept { return Backend::None; }
 bool is_active() noexcept { return false; }
-claybin_backend::SpawnResult spawn_in_sandbox(const std::vector<std::string>&, std::string_view,
+mudbin_backend::SpawnResult spawn_in_sandbox(const std::vector<std::string>&, std::string_view,
                                               int, const std::vector<std::string>&,
                                               const handoff::TrustedSnapshot*,
                                               const std::vector<std::pair<std::string, std::string>>&,

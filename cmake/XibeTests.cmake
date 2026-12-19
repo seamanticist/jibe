@@ -201,7 +201,7 @@ set_property(DIRECTORY APPEND PROPERTY XIBE_T_SANITIZER
 #     cmake --build build --target sandbox_live_check && ./build/sandbox_live_check
 #
 # What the automated suite covers instead: sandbox_escape_test asserts the
-# ARGV/plan we build (no namespaces needed), and claybin's own 20-test suite
+# ARGV/plan we build (no namespaces needed), and mudbin's own 20-test suite
 # covers the engine. This closes the last gap between "the plan says X" and
 # "the child experiences X" -- which is exactly where the mremap bug lived:
 # every table-level test passed while realloc() failed in the guest.
@@ -216,7 +216,7 @@ add_executable(sandbox_live_check EXCLUDE_FROM_ALL
     ${CMAKE_SOURCE_DIR}/tests/sandbox_config_race_stubs.cpp
     ${CMAKE_SOURCE_DIR}/src/tool/util/sandbox.cpp
     ${CMAKE_SOURCE_DIR}/src/io/shared_file.cpp
-    ${CMAKE_SOURCE_DIR}/src/tool/util/sandbox_claybin.cpp
+    ${CMAKE_SOURCE_DIR}/src/tool/util/sandbox_mudbin.cpp
     ${CMAKE_SOURCE_DIR}/src/tool/util/sandbox_netproxy.cpp
     ${CMAKE_SOURCE_DIR}/src/tool/util/sandbox_broker.cpp
     # The gate owns the ONE table of host-trusted paths, and sandbox.cpp now
@@ -235,7 +235,7 @@ add_executable(sandbox_live_check EXCLUDE_FROM_ALL
 target_include_directories(sandbox_live_check PRIVATE
     ${CMAKE_SOURCE_DIR}/include)
 target_link_libraries(sandbox_live_check PRIVATE
-    claybin nlohmann_json::nlohmann_json Threads::Threads maya::app)
+    mudbin nlohmann_json::nlohmann_json Threads::Threads maya::app)
 if(TARGET mcp::tools)
     target_link_libraries(sandbox_live_check PRIVATE mcp::tools)   # exec.cpp implements mcp-cpp's Exec
 endif()
@@ -295,7 +295,7 @@ add_executable(ws_bind_probe EXCLUDE_FROM_ALL
     ${CMAKE_SOURCE_DIR}/tests/sandbox_config_race_stubs.cpp
     ${CMAKE_SOURCE_DIR}/src/tool/util/sandbox.cpp
     ${CMAKE_SOURCE_DIR}/src/io/shared_file.cpp
-    ${CMAKE_SOURCE_DIR}/src/tool/util/sandbox_claybin.cpp
+    ${CMAKE_SOURCE_DIR}/src/tool/util/sandbox_mudbin.cpp
     ${CMAKE_SOURCE_DIR}/src/tool/util/sandbox_netproxy.cpp
     ${CMAKE_SOURCE_DIR}/src/tool/util/sandbox_broker.cpp
     # The gate owns the ONE table of host-trusted paths, and sandbox.cpp now
@@ -313,7 +313,7 @@ add_executable(ws_bind_probe EXCLUDE_FROM_ALL
     ${CMAKE_SOURCE_DIR}/src/util/teardown.cpp)
 target_include_directories(ws_bind_probe PRIVATE ${CMAKE_SOURCE_DIR}/include)
 target_link_libraries(ws_bind_probe PRIVATE
-    claybin nlohmann_json::nlohmann_json Threads::Threads maya::app)
+    mudbin nlohmann_json::nlohmann_json Threads::Threads maya::app)
 if(TARGET mcp::tools)
     target_link_libraries(ws_bind_probe PRIVATE mcp::tools)   # exec.cpp implements mcp-cpp's Exec
 endif()
@@ -331,7 +331,7 @@ set(_XIBE_EXEC_SANDBOX_SOURCES
     ${CMAKE_SOURCE_DIR}/tests/sandbox_config_race_stubs.cpp
     ${CMAKE_SOURCE_DIR}/src/tool/util/sandbox.cpp
     ${CMAKE_SOURCE_DIR}/src/io/shared_file.cpp
-    ${CMAKE_SOURCE_DIR}/src/tool/util/sandbox_claybin.cpp
+    ${CMAKE_SOURCE_DIR}/src/tool/util/sandbox_mudbin.cpp
     ${CMAKE_SOURCE_DIR}/src/tool/util/sandbox_netproxy.cpp
     ${CMAKE_SOURCE_DIR}/src/tool/util/sandbox_broker.cpp
     ${CMAKE_SOURCE_DIR}/src/tool/util/handoff_gate.cpp
@@ -349,7 +349,7 @@ add_executable(exec_exit_probe EXCLUDE_FROM_ALL
     ${_XIBE_EXEC_SANDBOX_SOURCES})
 target_include_directories(exec_exit_probe PRIVATE ${CMAKE_SOURCE_DIR}/include)
 target_link_libraries(exec_exit_probe PRIVATE
-    claybin nlohmann_json::nlohmann_json Threads::Threads maya::app)
+    mudbin nlohmann_json::nlohmann_json Threads::Threads maya::app)
 if(TARGET mcp::tools)
     target_link_libraries(exec_exit_probe PRIVATE mcp::tools)
 endif()
@@ -366,7 +366,7 @@ target_compile_definitions(exec_exit_probe PRIVATE
 # about the machine, so it's a target you run by hand when touching the
 # i386 path:
 #     cmake --build build --target sandbox_multilib_check && ./build/sandbox_multilib_check
-# claybin's x86_audit covers the profiles themselves on every build.
+# mudbin's x86_audit covers the profiles themselves on every build.
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64)$"
    AND NOT CMAKE_CROSSCOMPILING)
     add_executable(sandbox_multilib_check EXCLUDE_FROM_ALL
@@ -374,7 +374,7 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64)$"
         ${_XIBE_EXEC_SANDBOX_SOURCES})
     target_include_directories(sandbox_multilib_check PRIVATE ${CMAKE_SOURCE_DIR}/include)
     target_link_libraries(sandbox_multilib_check PRIVATE
-        claybin nlohmann_json::nlohmann_json Threads::Threads maya::app)
+        mudbin nlohmann_json::nlohmann_json Threads::Threads maya::app)
     if(TARGET mcp::tools)
         target_link_libraries(sandbox_multilib_check PRIVATE mcp::tools)
     endif()
@@ -399,7 +399,7 @@ add_executable(sandbox_audit EXCLUDE_FROM_ALL
     ${CMAKE_SOURCE_DIR}/tests/sandbox_config_race_stubs.cpp
     ${CMAKE_SOURCE_DIR}/src/tool/util/sandbox.cpp
     ${CMAKE_SOURCE_DIR}/src/io/shared_file.cpp
-    ${CMAKE_SOURCE_DIR}/src/tool/util/sandbox_claybin.cpp
+    ${CMAKE_SOURCE_DIR}/src/tool/util/sandbox_mudbin.cpp
     ${CMAKE_SOURCE_DIR}/src/tool/util/sandbox_netproxy.cpp
     ${CMAKE_SOURCE_DIR}/src/tool/util/sandbox_broker.cpp
     # The gate owns the ONE table of host-trusted paths, and sandbox.cpp now
@@ -410,7 +410,7 @@ add_executable(sandbox_audit EXCLUDE_FROM_ALL
     ${CMAKE_SOURCE_DIR}/src/tool/util/subprocess.cpp
     ${CMAKE_SOURCE_DIR}/src/tool/util/exec.cpp   # run_child: subprocess.cpp spawns through it
     ${CMAKE_SOURCE_DIR}/src/tool/util/utf8.cpp
-    # logx: sandbox_claybin.cpp logs the broker's decisions, so the audit
+    # logx: sandbox_mudbin.cpp logs the broker's decisions, so the audit
     # needs the real logger rather than a stub -- a stubbed one would compile
     # and then not prove the audit trail exists.
     ${CMAKE_SOURCE_DIR}/src/util/logx.cpp
@@ -419,7 +419,7 @@ add_executable(sandbox_audit EXCLUDE_FROM_ALL
     ${CMAKE_SOURCE_DIR}/src/util/user_root.cpp
     ${CMAKE_SOURCE_DIR}/src/util/teardown.cpp)
 target_include_directories(sandbox_audit PRIVATE ${CMAKE_SOURCE_DIR}/include)
-target_link_libraries(sandbox_audit PRIVATE claybin nlohmann_json::nlohmann_json
+target_link_libraries(sandbox_audit PRIVATE mudbin nlohmann_json::nlohmann_json
     Threads::Threads maya::app)
 if(TARGET mcp::tools)
     target_link_libraries(sandbox_audit PRIVATE mcp::tools)   # exec.cpp implements mcp-cpp's Exec
@@ -726,7 +726,7 @@ target_include_directories(persistence_race_test_narrow PRIVATE
 # TSan lane at ~11 TUs, and it runs the PARALLEL parse under TSan now.
 target_link_libraries(persistence_race_test_narrow PRIVATE
     nlohmann_json::nlohmann_json simdjson::simdjson Threads::Threads
-    maya::runtime claybin)
+    maya::runtime mudbin)
 target_compile_definitions(persistence_race_test_narrow PRIVATE
     XIBE_MCP=0)
 add_test(NAME persistence_race_test_narrow COMMAND persistence_race_test_narrow)
@@ -788,7 +788,7 @@ add_executable(sandbox_config_race_test EXCLUDE_FROM_ALL
     tests/sandbox_config_race_stubs.cpp
     src/tool/util/sandbox.cpp src/tool/util/subprocess.cpp src/io/shared_file.cpp
     src/tool/util/exec.cpp   # run_child: subprocess.cpp spawns through it
-    src/tool/util/sandbox_claybin.cpp
+    src/tool/util/sandbox_mudbin.cpp
     src/tool/util/sandbox_netproxy.cpp
     src/tool/util/sandbox_broker.cpp src/tool/util/handoff_gate.cpp
     src/domain/sandbox_provenance.cpp
@@ -797,7 +797,7 @@ add_executable(sandbox_config_race_test EXCLUDE_FROM_ALL
     src/util/user_root.cpp src/util/teardown.cpp)
 target_include_directories(sandbox_config_race_test PRIVATE include)
 target_link_libraries(sandbox_config_race_test PRIVATE
-    doctest::doctest nlohmann_json::nlohmann_json Threads::Threads claybin maya::app)
+    doctest::doctest nlohmann_json::nlohmann_json Threads::Threads mudbin maya::app)
 if(TARGET mcp::tools)
     target_link_libraries(sandbox_config_race_test PRIVATE mcp::tools)   # exec.cpp
 endif()
@@ -823,25 +823,25 @@ if(TARGET mcp::tools)
         tests/exec_session_race_test.cpp src/tool/util/exec.cpp
         src/util/teardown.cpp src/util/dbglog.cpp src/util/logx.cpp)
     target_include_directories(exec_session_race_test PRIVATE include)
-    # sandbox.hpp names claybin types, so its headers are needed even though
-    # this build stubs the sandbox out and links none of claybin's code.
+    # sandbox.hpp names mudbin types, so its headers are needed even though
+    # this build stubs the sandbox out and links none of mudbin's code.
     target_include_directories(exec_session_race_test PRIVATE
-        $<TARGET_PROPERTY:claybin,INTERFACE_INCLUDE_DIRECTORIES>)
+        $<TARGET_PROPERTY:mudbin,INTERFACE_INCLUDE_DIRECTORIES>)
     target_link_libraries(exec_session_race_test PRIVATE mcp::tools maya::runtime Threads::Threads)
     add_test(NAME exec_session_race_test COMMAND exec_session_race_test)
     set_tests_properties(exec_session_race_test PROPERTIES TIMEOUT 180 LABELS race)
 
     # The same sessions under the real sandbox: the pump answers the seccomp
     # broker and kills through cgroup.kill. Linux only (seccomp user-notify).
-    # Not a TSan target: claybin's setup child is a raw clone3 of the TSan
+    # Not a TSan target: mudbin's setup child is a raw clone3 of the TSan
     # runtime, which reports and stalls inside it. Run uninstrumented, it is
-    # what caught spawns hanging on glibc's abort lock (claybin spawn.cpp).
+    # what caught spawns hanging on glibc's abort lock (mudbin spawn.cpp).
     if(NOT XIBE_SANITIZE_ALL)
         xibe_test(exec_session_race_sandboxed MODE raw LABELS sandbox)
         add_executable(exec_session_race_sandboxed EXCLUDE_FROM_ALL
             tests/exec_session_race_test.cpp tests/sandbox_config_race_stubs.cpp
             src/tool/util/exec.cpp src/tool/util/sandbox.cpp src/io/shared_file.cpp
-            src/tool/util/subprocess.cpp src/tool/util/sandbox_claybin.cpp
+            src/tool/util/subprocess.cpp src/tool/util/sandbox_mudbin.cpp
             src/tool/util/sandbox_netproxy.cpp
             src/tool/util/sandbox_broker.cpp src/tool/util/handoff_gate.cpp
             src/domain/sandbox_provenance.cpp src/tool/util/utf8.cpp
@@ -851,7 +851,7 @@ if(TARGET mcp::tools)
             EXEC_RACE_REAL_SANDBOX=1 XIBE_MCP=0)
         target_include_directories(exec_session_race_sandboxed PRIVATE include)
         target_link_libraries(exec_session_race_sandboxed PRIVATE
-            mcp::tools claybin nlohmann_json::nlohmann_json maya::app Threads::Threads)
+            mcp::tools mudbin nlohmann_json::nlohmann_json maya::app Threads::Threads)
         add_test(NAME exec_session_race_sandboxed COMMAND exec_session_race_sandboxed)
         set_tests_properties(exec_session_race_sandboxed PROPERTIES TIMEOUT 180 LABELS sandbox)
     endif()

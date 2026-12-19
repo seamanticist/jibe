@@ -304,7 +304,7 @@ static_assert(visual::parts_cover_all<SandboxList>);
 // derived from it or fixed for the session, so none of it can drift against
 // the rows:
 //   preview   recomputed from the form after every edit (see the reducer)
-//   backend / claybin_available   host facts, settled at open
+//   backend / mudbin_available   host facts, settled at open
 //   restart_pending              derived from form vs the sealed policy; it
 //                                drives the header banner, so it is visible
 inline auto visual_parts(const SandboxPane& p) {

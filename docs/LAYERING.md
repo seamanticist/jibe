@@ -33,7 +33,7 @@ xibe          orchestrates: owns the program, decides what runs when
    which cancellation, and for how long. It hands the other libraries the
    capabilities they need; they do not go and get them.
 5. **The other submodules contain no runtime at all.** mcp-cpp, acp-cpp,
-   rag-cpp and claybin are passive libraries: no threads, pools, timers,
+   rag-cpp and mudbin are passive libraries: no threads, pools, timers,
    locks, atomics, `std::async`, futures, `detach()`, thread-locals, clocks
    or processes — not even a standalone fallback, and no `Runtime`/
    `Executor` hook they call out through. They are state machines that xibe
@@ -157,7 +157,7 @@ reading them.
 
 - xibe → maya → jaal is strict: no jaal include or name in xibe.
 - maya starts no thread of its own.
-- claybin, jsonrpc-cpp, acp-cpp, mcp-cpp and rag-cpp are passive: no
+- mudbin, jsonrpc-cpp, acp-cpp, mcp-cpp and rag-cpp are passive: no
   threads, locks, atomics, clocks, processes or global state. xibe runs
   their connections on rpc::Peer, owns mcp-cpp's tool state, and hands
   rag-cpp its splitter and IO.

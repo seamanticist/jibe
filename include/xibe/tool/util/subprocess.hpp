@@ -113,7 +113,7 @@ struct SubprocessOptions {
     // Optional replacement for the fork/exec step ONLY.
     //
     // A sandbox that is a LIBRARY rather than a binary cannot be expressed as
-    // an argv prefix: claybin has to fork, apply the namespace/landlock/seccomp
+    // an argv prefix: mudbin has to fork, apply the namespace/landlock/seccomp
     // plan in the child, and exec there. But everything after that -- poll the
     // pipe, throttle progress, enforce the idle deadline, SIGTERM then SIGKILL,
     // reap -- is identical to the normal path and is the part that is easy to
@@ -162,7 +162,7 @@ struct SubprocessOptions {
 
         // Anything the spawner must keep alive for as long as the child runs.
         //
-        // The claybin backend's filtered network proxy is the case: it owns
+        // The mudbin backend's filtered network proxy is the case: it owns
         // the listening socket in the guest's network namespace, and if the
         // last reference dies the socket closes and the guest's connections
         // start failing -- which is exactly what happened when the spawner

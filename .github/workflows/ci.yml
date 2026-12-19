@@ -109,13 +109,13 @@ jobs:
   # ── The sandbox, on a host with NO user namespaces ──
   #
   # Ubuntu 24.04's AppArmor default denies unprivileged user namespaces, and
-  # that is the host claybin's landlock-only path exists for. It used to fail
-  # there silently: every xibe preset was refused, and at claybin's level a
+  # that is the host mudbin's landlock-only path exists for. It used to fail
+  # there silently: every xibe preset was refused, and at mudbin's level a
   # mask under a granted directory was dropped while the report still said
   # filesystem.read strong (a masked .env read back in full). Nothing caught
   # it because every CI runner HAS user namespaces.
   #
-  # This job builds only claybin (~1 min) and runs its whole suite twice:
+  # This job builds only mudbin (~1 min) and runs its whole suite twice:
   # normally, and under `bwrap --unshare-user --disable-userns`, which puts the
   # tests in exactly that position -- they cannot create a user namespace, so
   # mask_landlock_test and net_landlock_test run their LIVE attacks (read,
@@ -126,11 +126,11 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
-      - name: Init claybin
+      - name: Init mudbin
         run: |
           git config --global url."https://github.com/".insteadOf "git@github.com:"
           for attempt in 1 2 3; do
-            git submodule update --init third_party/claybin && break
+            git submodule update --init third_party/mudbin && break
             sleep $((attempt * 10))
           done
       - name: Deps
@@ -143,9 +143,9 @@ jobs:
           # run in. (The guests inside still cannot create one: that is
           # --disable-userns.)
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
-      - name: Build claybin + tests
+      - name: Build mudbin + tests
         run: |
-          cmake -S third_party/claybin -B cb -GNinja -DCLAYBIN_TESTS=ON \
+          cmake -S third_party/mudbin -B cb -GNinja -DMUDBIN_TESTS=ON \
                 -DCMAKE_BUILD_TYPE=Debug
           cmake --build cb -j"$(nproc)"
       - name: Suite, normal host

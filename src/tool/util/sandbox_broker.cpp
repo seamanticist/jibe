@@ -77,7 +77,7 @@ namespace {
 //     called that case routine ("`make` on failure, `timeout`, a test runner
 //     reaping workers").
 //
-// (2) The numbers were not even in the same space. claybin gives the guest its
+// (2) The numbers were not even in the same space. mudbin gives the guest its
 //     own PID NAMESPACE, so the guest is pid 1 in there and the pid it passes
 //     to kill() is namespace-local. `guest_pid` is the HOST-side pid from
 //     spawn(). Comparing them is a category error that happened to be
@@ -310,7 +310,7 @@ std::vector<std::uint32_t> brokered_syscalls() {
     //
     // ptrace and kill meet all three. Nothing involving a path does, because
     // the path is a pointer; those belong in landlock. Nothing involving
-    // sockets does yet either -- socket() is scalar-decidable and claybin even
+    // sockets does yet either -- socket() is scalar-decidable and mudbin even
     // ships a helper, but the network namespace already gives a stronger,
     // race-free answer, and two mechanisms for one boundary is how they drift.
     return {static_cast<std::uint32_t>(SYS_ptrace),

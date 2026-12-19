@@ -1,7 +1,7 @@
 # Protocol libraries: no runtime, one copy, xibe drives
 
 This is a rule, not a description. It governs jsonrpc-cpp, mcp-cpp, acp-cpp,
-rag-cpp and claybin. Where the code disagrees, the code is
+rag-cpp and mudbin. Where the code disagrees, the code is
 the thing to fix. A change that breaks a rule here is not merged with a
 "we'll fix it later"; it either complies or it changes this document first,
 with a reason.
@@ -39,7 +39,7 @@ xibe     the PROGRAM. Owns every thread, timer, lock, process and the
  mcp-cpp ─┐
  acp-cpp ─┼─ PASSIVE LIBRARIES. Pure code. Called; never call out to a
  rag-cpp ─┘  thread, a clock, a lock or a process of their own.
- claybin     (already passive: it builds sandbox plans, xibe spawns them)
+ mudbin     (already passive: it builds sandbox plans, xibe spawns them)
 ```
 
 A library is a set of **values and functions**. Calling it does work on the
@@ -100,7 +100,7 @@ through the `FileSystem` the host passes in (`HostServices::files`), and it
 ships no disk implementation; xibe's is `tools::util::DiskFiles`. The storage
 library is the exception: rag-cpp may read and write the files its caller
 names (a document, its own index and WAL), synchronously, on the caller's
-thread, because that is its whole job. claybin is the one
+thread, because that is its whole job. mudbin is the one
 exception to spawning: building and starting a jailed child is what it is
 for, and xibe calls it from its own process code.
 
@@ -377,7 +377,7 @@ string literals first, and have **no allowlist**:
   clock reads; R5 sleeps, process spawning, sockets and environment reads;
   and file IO in jsonrpc-cpp, mcp-cpp and acp-cpp (fstreams,
   `std::filesystem` queries and changes, directory walks, `open`/`fsync`).
-  claybin is exempt from R5's process and environ rules only, because
+  mudbin is exempt from R5's process and environ rules only, because
   spawning a jailed child is what it is for. Its probe may also open one
   socket (`src/plan/probe.cpp`), in a throwaway child inside a fresh network
   namespace, to check the jail has no route out. The file IO rule has no
@@ -459,10 +459,10 @@ bumps the submodule pointer after each.
    (no static context, no `RAGCPP_GPU_BACKEND`); rag's retry without a
    wait hook; mcp-cpp scans on a `Splitter` value instead of an `Executor`;
    `~` and jina from `ToolState::home` / `ToolsetConfig::jina` instead of
-   the environment; mcp's `RequestId` replaced by `jsonrpc::Id`; claybin's
+   the environment; mcp's `RequestId` replaced by `jsonrpc::Id`; mudbin's
    apply fds in an `ApplyFds` value instead of file-scope globals.
    Verified: rag-cpp 192 cases (also with OpenCL on an RTX 4060), mcp-cpp
-   62, claybin escape/broker/embed/plan/mount/cgroup, `rag adapter`,
+   62, mudbin escape/broker/embed/plan/mount/cgroup, `rag adapter`,
    `toolset_e2e_test`, `shell_cmd_alias_test`, `mcp-serve`.
 6. **Full verification.** *(done)* `ctest -j12 -LE perf`: 1462/1462 on the
    normal build. The full run found five things the earlier steps' focused

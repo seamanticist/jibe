@@ -85,10 +85,10 @@ Msg key(form::keys::Intent i) { return Msg{SandboxKey{form::keys::Action{i, 0}}}
 // that ARE about that split pass `running` by hand -- and that asymmetry is
 // the point: claiming a wall is up is now something a test has to ask for.
 pn::HostFacts facts_for(const sandbox_cfg::Config& cfg,
-                        bool claybin_available = true,
+                        bool mudbin_available = true,
                         std::uint32_t landlock_abi = 10) {
     pn::HostFacts f;
-    f.claybin_available = claybin_available;
+    f.mudbin_available = mudbin_available;
     f.landlock_abi = landlock_abi;
     f.per_port_net = landlock_abi >= 4;
     f.ipc_scoped = landlock_abi >= 6;
@@ -112,7 +112,7 @@ void install(const sandbox_cfg::Config& cfg) {
 }  // namespace
 
 // Whether this host has a sandbox backend for these cases. Linux and macOS;
-// Windows previews through claybin too, but these cases pin POSIX paths, so
+// Windows previews through mudbin too, but these cases pin POSIX paths, so
 // it has its own case below.
 #define XIBE_TEST_SANDBOX_BACKEND 1
 
@@ -271,7 +271,7 @@ TEST_CASE("sandbox config: the policy is sealed after the first install") {
     sandbox_cfg::Config first;
     first.configured = true;
     first.memory_mb  = 111;
-    first.backend    = sandbox_cfg::LinuxBackend::Claybin;
+    first.backend    = sandbox_cfg::LinuxBackend::Mudbin;
     install(first);
     REQUIRE(sb::config_sealed());
     REQUIRE(sb::config().memory_mb == 111);
@@ -285,9 +285,9 @@ TEST_CASE("sandbox config: the policy is sealed after the first install") {
     CHECK(sb::config().memory_mb == 111);
     CHECK(sb::config().syscall_mode == sandbox_cfg::SyscallMode::Compiler);
 
-    // Including the ENGINE. Downgrading claybin -> bwrap silently drops the
+    // Including the ENGINE. Downgrading mudbin -> bwrap silently drops the
     // seccomp filter, the cgroup caps AND the non-configurable secret masks
-    // (measured: the same workspace .env reads back empty under claybin and
+    // (measured: the same workspace .env reads back empty under mudbin and
     // in full under bwrap), so the backend has to be sealed with the rest of
     // the policy rather than alongside it.
 
@@ -320,7 +320,7 @@ TEST_CASE("sandbox pane: every row round-trips into the config") {
     // cannot prevent on their own.
     sandbox_cfg::Config cfg;
     cfg.configured = true;
-    cfg.backend    = sandbox_cfg::LinuxBackend::Claybin;
+    cfg.backend    = sandbox_cfg::LinuxBackend::Mudbin;
     install(cfg);
 
     Model m = opened();
@@ -333,8 +333,8 @@ TEST_CASE("sandbox pane: every row round-trips into the config") {
         // A LOCKED row is not dead, it is honestly unavailable: the backend or
         // the kernel cannot enforce it, and the pane says so. read_sandbox_form
         // still reads it (a locked row keeps its value through a round trip,
-        // which is its own test above), but on a host where claybin cannot
-        // start every claybin row is locked, so requiring them to move here
+        // which is its own test above), but on a host where mudbin cannot
+        // start every mudbin row is locked, so requiring them to move here
         // would make this case fail for a property of the machine.
         if (fld.locked) continue;
         // The POSTURE row is an action, not a value: it is applied by the
@@ -381,7 +381,7 @@ TEST_CASE("sandbox pane: every row round-trips into the config") {
 #if XIBE_TEST_SANDBOX_BACKEND
     CHECK(checked >= 10);
 #else
-    // No backend: every claybin row is locked, leaving only the handful of
+    // No backend: every mudbin row is locked, leaving only the handful of
     // xibe-side rows -- still require the sweep ran over them.
     CHECK(checked >= 1);
 #endif
@@ -468,7 +468,7 @@ TEST_CASE("sandbox posture: a preset keeps the user's paths and engine") {
     base.read_paths  = {"/opt/weird-sdk"};
     base.write_paths = {"/var/cache/project"};
     base.deny_paths  = {"/home/me/.cargo/credentials"};
-    base.backend     = sandbox_cfg::LinuxBackend::Claybin;
+    base.backend     = sandbox_cfg::LinuxBackend::Mudbin;
 
     for (auto p : {sandbox_cfg::Posture::Permissive,
                    sandbox_cfg::Posture::Hardened,
@@ -478,7 +478,7 @@ TEST_CASE("sandbox posture: a preset keeps the user's paths and engine") {
         CHECK(out.write_paths == base.write_paths);
         CHECK(out.deny_paths == base.deny_paths);
         // The engine especially: picking Hardened must not silently switch
-        // engines on a host where claybin cannot start. The pane locks and
+        // engines on a host where mudbin cannot start. The pane locks and
         // reports that instead.
         CHECK(out.backend == base.backend);
     }
@@ -494,8 +494,8 @@ TEST_CASE("sandbox posture: the label covers the walls it sets, not the grants y
     //
     // A field apply_posture does not WRITE cannot make the comparison fail, so
     // it is outside the posture's definition. Two such fields are genuinely
-    // enforced at the boundary: `write_paths` (claybin binds them writable) and
-    // `allow_ports` (claybin opens them). So a config can read "Hardened" while
+    // enforced at the boundary: `write_paths` (mudbin binds them writable) and
+    // `allow_ports` (mudbin opens them). So a config can read "Hardened" while
     // carrying extra grants the user added.
     //
     // That is CORRECT and deliberate -- invariant 3 says "a preset never
@@ -586,7 +586,7 @@ TEST_CASE("sandbox posture: the ladder only ever tightens") {
 
     // Process ceiling: never rises as you climb, and NEVER goes to 0.
     //
-    // 0 means UNLIMITED at the boundary (claybin sets no rlimit and no
+    // 0 means UNLIMITED at the boundary (mudbin sets no rlimit and no
     // pids.max when pids is unlimited), so a posture that zeroed it would ship
     // an unbounded fork bomb -- which is precisely what Permissive used to do.
     // That is the finding tests/sandbox_audit.cpp exists for, reintroduced via
@@ -948,7 +948,7 @@ TEST_CASE("sandbox pane: a preset does not re-stamp a row edited after it") {
     // knows WHICH row moved.
     auto hard = sandbox_cfg::apply_posture(sandbox_cfg::Config{},
                                            sandbox_cfg::Posture::Hardened);
-    hard.backend = sandbox_cfg::LinuxBackend::Claybin;
+    hard.backend = sandbox_cfg::LinuxBackend::Mudbin;
     install(hard);
 
     auto form = pn::build_sandbox_form(hard, facts_for(hard));
@@ -975,7 +975,7 @@ TEST_CASE("sandbox pane: a preset does not re-stamp a row edited after it") {
 TEST_CASE("sandbox pane: the posture row scores the walls") {
     sandbox_cfg::Config cfg;
     cfg.configured = true;
-    cfg.backend = sandbox_cfg::LinuxBackend::Claybin;
+    cfg.backend = sandbox_cfg::LinuxBackend::Mudbin;
     install(cfg);
 
     auto form = pn::build_sandbox_form(cfg, facts_for(cfg));
@@ -1009,7 +1009,7 @@ TEST_CASE("sandbox pane: a cap nobody asked for is not reported as a gap") {
     // user to ignore it.
     sandbox_cfg::Config cfg;
     cfg.configured = true;
-    cfg.backend = sandbox_cfg::LinuxBackend::Claybin;
+    cfg.backend = sandbox_cfg::LinuxBackend::Mudbin;
     cfg.memory_mb = 0;      // no cap wanted
     cfg.cpu_percent = 0;
     cfg.max_procs = 0;
@@ -1036,7 +1036,7 @@ TEST_CASE("sandbox pane: a cap nobody asked for is not reported as a gap") {
 TEST_CASE("sandbox pane: an unset cap row says so instead of showing none") {
     sandbox_cfg::Config cfg;
     cfg.configured = true;
-    cfg.backend = sandbox_cfg::LinuxBackend::Claybin;
+    cfg.backend = sandbox_cfg::LinuxBackend::Mudbin;
     cfg.memory_mb = 0;
 
     auto form = pn::build_sandbox_form(cfg, facts_for(cfg));
@@ -1061,7 +1061,7 @@ TEST_CASE("sandbox pane: empty path rows say they are empty") {
     // visible in the PICK's placeholder instead.
     sandbox_cfg::Config cfg;
     cfg.configured = true;
-    cfg.backend = sandbox_cfg::LinuxBackend::Claybin;
+    cfg.backend = sandbox_cfg::LinuxBackend::Mudbin;
     cfg.read_paths.clear();
     cfg.write_paths.clear();
     cfg.deny_paths.clear();
@@ -1180,7 +1180,7 @@ TEST_CASE("sandbox list: opening one from the pane carries the current values") 
     // unsaved posture change is not silently discarded by editing a list.
     sandbox_cfg::Config cfg;
     cfg.configured = true;
-    cfg.backend = sandbox_cfg::LinuxBackend::Claybin;
+    cfg.backend = sandbox_cfg::LinuxBackend::Mudbin;
     cfg.read_paths = {"/opt/sdk"};
     install(cfg);
 
@@ -1199,7 +1199,7 @@ TEST_CASE("sandbox list: opening one from the pane carries the current values") 
 TEST_CASE("sandbox list: closing commits back into the pane") {
     sandbox_cfg::Config cfg;
     cfg.configured = true;
-    cfg.backend = sandbox_cfg::LinuxBackend::Claybin;
+    cfg.backend = sandbox_cfg::LinuxBackend::Mudbin;
     cfg.read_paths.clear();
     install(cfg);
 
@@ -1241,7 +1241,7 @@ TEST_CASE("sandbox list: closing commits back into the pane") {
 TEST_CASE("sandbox hosts: the row exists and says what empty means") {
     sandbox_cfg::Config cfg;
     cfg.configured = true;
-    cfg.backend = sandbox_cfg::LinuxBackend::Claybin;
+    cfg.backend = sandbox_cfg::LinuxBackend::Mudbin;
     const auto form = pn::build_sandbox_form(cfg, facts_for(cfg));
     const auto* f = [&]() -> const form::Field* {
         for (const auto& x : form.fields) if (x.id == pn::kSbHosts) return &x;
@@ -1291,7 +1291,7 @@ TEST_CASE("sandbox hosts: every entry says what will happen to it") {
 TEST_CASE("sandbox hosts: open, add, close round-trips to disk") {
     sandbox_cfg::Config cfg;
     cfg.configured = true;
-    cfg.backend = sandbox_cfg::LinuxBackend::Claybin;
+    cfg.backend = sandbox_cfg::LinuxBackend::Mudbin;
     install(cfg);
 
     Model m = opened();
@@ -1316,7 +1316,7 @@ TEST_CASE("sandbox hosts: open, add, close round-trips to disk") {
 TEST_CASE("sandbox hosts: settings that quietly mean something else are flagged") {
     sandbox_cfg::Config cfg;
     cfg.configured = true;
-    cfg.backend = sandbox_cfg::LinuxBackend::Claybin;
+    cfg.backend = sandbox_cfg::LinuxBackend::Mudbin;
     auto err_of = [&](const sandbox_cfg::Config& c) {
         auto form = pn::build_sandbox_form(c, facts_for(c));
         pn::annotate_sandbox_form(form, pn::preview_sandbox(c), c, pn::EngineStatus::InForce);
@@ -1348,7 +1348,7 @@ TEST_CASE("sandbox list: typing builds the entry in order") {
     // so every keystroke after the first inserted at the start.
     sandbox_cfg::Config cfg;
     cfg.configured = true;
-    cfg.backend = sandbox_cfg::LinuxBackend::Claybin;
+    cfg.backend = sandbox_cfg::LinuxBackend::Mudbin;
     cfg.read_paths.clear();
     install(cfg);
 
@@ -1395,7 +1395,7 @@ TEST_CASE("sandbox list: Esc leaves the editor even from a live row") {
     // different.
     sandbox_cfg::Config cfg;
     cfg.configured = true;
-    cfg.backend = sandbox_cfg::LinuxBackend::Claybin;
+    cfg.backend = sandbox_cfg::LinuxBackend::Mudbin;
     cfg.read_paths = {"/opt/sdk"};
     install(cfg);
 
@@ -1452,7 +1452,7 @@ TEST_CASE("sandbox list: backspacing to empty keeps the row and the session") {
     // to act on.
     sandbox_cfg::Config cfg;
     cfg.configured = true;
-    cfg.backend = sandbox_cfg::LinuxBackend::Claybin;
+    cfg.backend = sandbox_cfg::LinuxBackend::Mudbin;
     cfg.read_paths = {"ab"};
     install(cfg);
 
@@ -1491,7 +1491,7 @@ TEST_CASE("sandbox list: ^X removes the focused entry") {
     // routes as ResetField and leaves to the pane -- deletes the row.
     sandbox_cfg::Config cfg;
     cfg.configured = true;
-    cfg.backend = sandbox_cfg::LinuxBackend::Claybin;
+    cfg.backend = sandbox_cfg::LinuxBackend::Mudbin;
     cfg.read_paths = {"/a", "/b", "/c"};
     install(cfg);
 
@@ -1523,7 +1523,7 @@ TEST_CASE("sandbox list: ^X removes the focused entry") {
 TEST_CASE("sandbox list: ^X cannot delete the add row") {
     sandbox_cfg::Config cfg;
     cfg.configured = true;
-    cfg.backend = sandbox_cfg::LinuxBackend::Claybin;
+    cfg.backend = sandbox_cfg::LinuxBackend::Mudbin;
     cfg.read_paths = {"/a"};
     install(cfg);
 
@@ -1556,7 +1556,7 @@ TEST_CASE("sandbox pane: network list rows show only where Access uses them") {
     // `ports`; under `none` neither. The lists themselves are kept.
     sandbox_cfg::Config cfg;
     cfg.configured = true;
-    cfg.backend = sandbox_cfg::LinuxBackend::Claybin;
+    cfg.backend = sandbox_cfg::LinuxBackend::Mudbin;
     cfg.allow_ports = {443};
     cfg.allow_hosts = {"github.com"};
     const auto rows = [&](sandbox_cfg::NetMode mode) {
@@ -1580,7 +1580,7 @@ TEST_CASE("sandbox pane: network list rows show only where Access uses them") {
 TEST_CASE("sandbox pane: ports edited under `ports` are saved") {
     sandbox_cfg::Config cfg;
     cfg.configured = true;
-    cfg.backend = sandbox_cfg::LinuxBackend::Claybin;
+    cfg.backend = sandbox_cfg::LinuxBackend::Mudbin;
     cfg.net_mode = sandbox_cfg::NetMode::Ports;
     cfg.allow_ports = {443};
     install(cfg);
@@ -1611,7 +1611,7 @@ TEST_CASE("sandbox pane: emptying the port list does not open the network") {
     // row's error says so.
     sandbox_cfg::Config cfg;
     cfg.configured = true;
-    cfg.backend = sandbox_cfg::LinuxBackend::Claybin;
+    cfg.backend = sandbox_cfg::LinuxBackend::Mudbin;
     cfg.net_mode = sandbox_cfg::NetMode::Ports;
     cfg.allow_ports = {443};
     install(cfg);
@@ -1638,7 +1638,7 @@ TEST_CASE("sandbox pane: emptying the port list does not open the network") {
 TEST_CASE("sandbox pane: editing ports never loosens Access = none") {
     sandbox_cfg::Config cfg;
     cfg.configured = true;
-    cfg.backend = sandbox_cfg::LinuxBackend::Claybin;
+    cfg.backend = sandbox_cfg::LinuxBackend::Mudbin;
     cfg.net_mode = sandbox_cfg::NetMode::None;
     cfg.allow_ports.clear();
     install(cfg);
@@ -1678,7 +1678,7 @@ TEST_CASE("sandbox pane: the form teaches itself") {
     // this row".
     sandbox_cfg::Config cfg;
     cfg.configured = true;
-    cfg.backend = sandbox_cfg::LinuxBackend::Claybin;
+    cfg.backend = sandbox_cfg::LinuxBackend::Mudbin;
     install(cfg);
 
     const auto form = pn::build_sandbox_form(cfg, facts_for(cfg));
@@ -1722,14 +1722,14 @@ TEST_CASE("sandbox pane: W^X can be turned off with the filter on") {
     // without dropping the whole filter. A locked row hid a real setting.
     sandbox_cfg::Config cfg;
     cfg.configured = true;
-    cfg.backend = sandbox_cfg::LinuxBackend::Claybin;
+    cfg.backend = sandbox_cfg::LinuxBackend::Mudbin;
     for (auto mode : {sandbox_cfg::SyscallMode::Compiler, sandbox_cfg::SyscallMode::Strict}) {
         cfg.syscall_mode = mode;
         cfg.wx_protect = false;
         auto form = pn::build_sandbox_form(cfg, facts_for(cfg));
         const int i = row_of(form, pn::kSbWxProtect);
         REQUIRE(i >= 0);
-        if (facts_for(cfg).claybin_available)
+        if (facts_for(cfg).mudbin_available)
             CHECK_FALSE(form.fields[static_cast<std::size_t>(i)].locked);
         CHECK_FALSE(pn::read_sandbox_form(form, cfg).wx_protect);
     }
@@ -1740,7 +1740,7 @@ TEST_CASE("sandbox pane: a locked resource row keeps the config's value") {
     // config with a placeholder (0, or 512 for /tmp).
     sandbox_cfg::Config cfg;
     cfg.configured = true;
-    cfg.backend = sandbox_cfg::LinuxBackend::Claybin;
+    cfg.backend = sandbox_cfg::LinuxBackend::Mudbin;
     cfg.memory_mb = 4096;
     cfg.max_procs = 77;
     cfg.cpu_percent = 150;
@@ -1748,7 +1748,7 @@ TEST_CASE("sandbox pane: a locked resource row keeps the config's value") {
     cfg.max_open_files = 999;
     cfg.cpu_secs = 60;
     cfg.wall_clock_secs = 600;
-    const auto form = pn::build_sandbox_form(cfg, facts_for(cfg, /*claybin_available=*/false));
+    const auto form = pn::build_sandbox_form(cfg, facts_for(cfg, /*mudbin_available=*/false));
     for (const auto id : {pn::kSbMemoryMb, pn::kSbMaxProcs, pn::kSbCpuPercent, pn::kSbTmpMb,
                           pn::kSbOpenFiles, pn::kSbCpuSecs, pn::kSbWallClock}) {
         const int i = row_of(form, id);
@@ -1772,7 +1772,7 @@ TEST_CASE("sandbox pane: a toggle says what its CURRENT state does") {
     // the wrong way round for a security control.
     sandbox_cfg::Config cfg;
     cfg.configured = true;
-    cfg.backend = sandbox_cfg::LinuxBackend::Claybin;
+    cfg.backend = sandbox_cfg::LinuxBackend::Mudbin;
 
     cfg.wx_protect = true;
     install(cfg);
@@ -1803,7 +1803,7 @@ TEST_CASE("sandbox list: backspace works on the FIRST press after opening") {
     // two ways of starting to edit the same row disagreed.
     sandbox_cfg::Config cfg;
     cfg.configured = true;
-    cfg.backend = sandbox_cfg::LinuxBackend::Claybin;
+    cfg.backend = sandbox_cfg::LinuxBackend::Mudbin;
     cfg.read_paths = {"abc"};
     install(cfg);
 
@@ -1834,7 +1834,7 @@ TEST_CASE("sandbox list: backspace on an empty row is harmless") {
     // press must not start a session or disturb anything.
     sandbox_cfg::Config cfg;
     cfg.configured = true;
-    cfg.backend = sandbox_cfg::LinuxBackend::Claybin;
+    cfg.backend = sandbox_cfg::LinuxBackend::Mudbin;
     cfg.read_paths.clear();
     install(cfg);
 
@@ -1879,7 +1879,7 @@ TEST_CASE("sandbox pane: a path in two lists is flagged, not silently resolved")
     // picking a winner would be inventing an intent.
     sandbox_cfg::Config cfg;
     cfg.configured = true;
-    cfg.backend = sandbox_cfg::LinuxBackend::Claybin;
+    cfg.backend = sandbox_cfg::LinuxBackend::Mudbin;
     cfg.write_paths = {"/opt/shared"};
     cfg.deny_paths  = {"/opt/shared"};
     install(cfg);
@@ -1906,7 +1906,7 @@ TEST_CASE("sandbox pane: a relative path is flagged") {
     // `build` usually matches nothing at all.
     sandbox_cfg::Config cfg;
     cfg.configured = true;
-    cfg.backend = sandbox_cfg::LinuxBackend::Claybin;
+    cfg.backend = sandbox_cfg::LinuxBackend::Mudbin;
     cfg.read_paths = {"build"};
     install(cfg);
 
@@ -1945,7 +1945,7 @@ TEST_CASE("sandbox list: browsing past an entry does not open suggestions") {
     // a value is not writing it.
     sandbox_cfg::Config cfg;
     cfg.configured = true;
-    cfg.backend = sandbox_cfg::LinuxBackend::Claybin;
+    cfg.backend = sandbox_cfg::LinuxBackend::Mudbin;
     cfg.read_paths = {"src", "include"};
     install(cfg);
 
@@ -1976,7 +1976,7 @@ TEST_CASE("sandbox list: accepting a suggestion settles instead of looping") {
     // Syncing the query to what was written is what makes accepting terminal.
     sandbox_cfg::Config cfg;
     cfg.configured = true;
-    cfg.backend = sandbox_cfg::LinuxBackend::Claybin;
+    cfg.backend = sandbox_cfg::LinuxBackend::Mudbin;
     cfg.read_paths.clear();
     install(cfg);
 
@@ -2033,7 +2033,7 @@ TEST_CASE("sandbox list: no key sequence leaves the editor inconsistent") {
     // invariants that must hold no matter what.
     sandbox_cfg::Config cfg;
     cfg.configured = true;
-    cfg.backend = sandbox_cfg::LinuxBackend::Claybin;
+    cfg.backend = sandbox_cfg::LinuxBackend::Mudbin;
     cfg.read_paths = {"/opt/a", "/opt/b"};
     install(cfg);
 
@@ -2110,7 +2110,7 @@ TEST_CASE("sandbox list: no key sequence leaves the editor inconsistent") {
 TEST_CASE("sandbox render: the pane paints its rows, values and footer") {
     sandbox_cfg::Config cfg;
     cfg.configured = true;
-    cfg.backend = sandbox_cfg::LinuxBackend::Claybin;
+    cfg.backend = sandbox_cfg::LinuxBackend::Mudbin;
     cfg.read_paths = {"/opt/sdk"};
     install(cfg);
 
@@ -2136,7 +2136,7 @@ TEST_CASE("sandbox render: the pane paints its rows, values and footer") {
 
     // The VALUE column, not just the labels. A row whose value never paints
     // is a row you cannot read.
-    CHECK(out.find("claybin") != std::string::npos);
+    CHECK(out.find("mudbin") != std::string::npos);
 
     // The list row renders its COUNT rather than a raw path list.
     CHECK(out.find("1 path") != std::string::npos);
@@ -2147,7 +2147,7 @@ TEST_CASE("sandbox render: the pane paints its rows, values and footer") {
 TEST_CASE("sandbox render: Allowed hosts row and editor read correctly") {
     sandbox_cfg::Config cfg;
     cfg.configured = true;
-    cfg.backend = sandbox_cfg::LinuxBackend::Claybin;
+    cfg.backend = sandbox_cfg::LinuxBackend::Mudbin;
     install(cfg);
     // the real labels, as a user sees them (without this the rows paint
     // their i18n KEYS, which is what an uninitialised catalog falls back to).
@@ -2213,7 +2213,7 @@ TEST_CASE("sandbox render: nothing paints past the frame at any width") {
     // terminal), 80 is the classic default, 200 is an ultrawide.
     sandbox_cfg::Config cfg;
     cfg.configured = true;
-    cfg.backend = sandbox_cfg::LinuxBackend::Claybin;
+    cfg.backend = sandbox_cfg::LinuxBackend::Mudbin;
     // Worst case for width: a long path, and an error on the same row.
     cfg.read_paths = {"/some/quite/long/path/to/a/vendored/dependency/tree"};
     cfg.net_mode = sandbox_cfg::NetMode::Ports;
@@ -2303,7 +2303,7 @@ TEST_CASE("sandbox render: the frame survives translation") {
     for (const auto& s : samples) {
         sandbox_cfg::Config cfg;
         cfg.configured = true;
-        cfg.backend = sandbox_cfg::LinuxBackend::Claybin;
+        cfg.backend = sandbox_cfg::LinuxBackend::Mudbin;
         cfg.read_paths = {s.path};
         cfg.net_mode = sandbox_cfg::NetMode::Ports;
         cfg.allow_ports.clear();          // inline error on the same row
@@ -2359,19 +2359,19 @@ TEST_CASE("sandbox render: the subtitle names the RUNNING engine") {
     // rather than infer it from the config.)
     sandbox_cfg::Config cfg;
     cfg.configured = true;
-    cfg.backend = sandbox_cfg::LinuxBackend::Claybin;
+    cfg.backend = sandbox_cfg::LinuxBackend::Mudbin;
 
     pn::HostFacts facts;
-    facts.claybin_available = true;
+    facts.mudbin_available = true;
     facts.landlock_abi = 10;
     facts.sandbox_active = true;
-    facts.running = sandbox_cfg::LinuxBackend::Claybin;
+    facts.running = sandbox_cfg::LinuxBackend::Mudbin;
 
     const auto form = pn::build_sandbox_form(cfg, facts);
     const auto out = maya::render_to_string(
         maya::Panel{xibe::ui::form_config(form, maya::Color::blue())}.build(), 120);
 
-    CHECK(out.find("claybin") != std::string::npos);
+    CHECK(out.find("mudbin") != std::string::npos);
 }
 
 TEST_CASE("sandbox render: the list editor paints its entries and hint") {
@@ -2402,7 +2402,7 @@ TEST_CASE("sandbox render: the list editor paints its entries and hint") {
 TEST_CASE("sandbox restart: a clean policy promises plainly") {
     sandbox_cfg::Config cfg;
     cfg.configured = true;
-    cfg.backend = sandbox_cfg::LinuxBackend::Claybin;
+    cfg.backend = sandbox_cfg::LinuxBackend::Mudbin;
 
     const auto facts = facts_for(cfg);
     const auto preview = pn::preview_sandbox(cfg);
@@ -2414,7 +2414,7 @@ TEST_CASE("sandbox restart: a clean policy promises plainly") {
 }
 
 TEST_CASE("sandbox restart: a policy that will not compile says so") {
-    // The hard no. claybin refuses rather than degrading, so there is no
+    // The hard no. mudbin refuses rather than degrading, so there is no
     // "partly" here -- the next launch gets nothing from this config, and a
     // footer saying "applies on restart" would be flatly false.
     sandbox_cfg::Config cfg;
@@ -2439,7 +2439,7 @@ TEST_CASE("sandbox restart: a silently degraded capability is named") {
     // failure mode this subsystem is built around.
     sandbox_cfg::Config cfg;
     cfg.configured = true;
-    cfg.backend = sandbox_cfg::LinuxBackend::Claybin;
+    cfg.backend = sandbox_cfg::LinuxBackend::Mudbin;
 
     pn::Preview degraded;
     degraded.compiled = true;
@@ -2460,7 +2460,7 @@ TEST_CASE("sandbox restart: the worst problem wins the one line the footer has")
     // irrelevant, not merely less important.
     sandbox_cfg::Config cfg;
     cfg.configured = true;
-    cfg.backend = sandbox_cfg::LinuxBackend::Claybin;
+    cfg.backend = sandbox_cfg::LinuxBackend::Mudbin;
 
     pn::Preview worst;
     worst.compiled = false;
@@ -2468,7 +2468,7 @@ TEST_CASE("sandbox restart: the worst problem wins the one line the footer has")
     worst.unenforceable.push_back("resource.cpu");
 
     pn::HostFacts facts;
-    facts.claybin_available = false;   // ALSO cannot start
+    facts.mudbin_available = false;   // ALSO cannot start
     facts.sandbox_active = true;
 
     const auto out = pn::restart_outcome(cfg, facts, worst);
@@ -2498,8 +2498,8 @@ TEST_CASE("sandbox pane: the reducer keeps the restart verdict with the preview"
 
 // ── The subtitle must describe REALITY, not the selection ────────────────
 //
-// Reported from a screenshot: selecting claybin while running under bwrap
-// instantly repainted the header to "claybin · landlock abi 10 · seccomp ·
+// Reported from a screenshot: selecting mudbin while running under bwrap
+// instantly repainted the header to "mudbin · landlock abi 10 · seccomp ·
 // cgroup2". None of those walls existed -- the policy is sealed at startup, so
 // the process was still bwrap and could not change.
 //
@@ -2510,21 +2510,21 @@ TEST_CASE("sandbox pane: the reducer keeps the restart verdict with the preview"
 //
 // These cases pin the fix at every altitude it could regress.
 
-TEST_CASE("sandbox pane: running claybin DOES claim its walls") {
-    // The honesty has to cut both ways: a pane that never credits claybin is
+TEST_CASE("sandbox pane: running mudbin DOES claim its walls") {
+    // The honesty has to cut both ways: a pane that never credits mudbin is
     // just as useless as one that always does.
     sandbox_cfg::Config cfg;
     cfg.configured = true;
-    cfg.backend = sandbox_cfg::LinuxBackend::Claybin;
+    cfg.backend = sandbox_cfg::LinuxBackend::Mudbin;
 
     pn::HostFacts facts;
-    facts.claybin_available = true;
+    facts.mudbin_available = true;
     facts.landlock_abi = 10;
     facts.sandbox_active = true;
-    facts.running = sandbox_cfg::LinuxBackend::Claybin;   // actually running
+    facts.running = sandbox_cfg::LinuxBackend::Mudbin;   // actually running
 
     const auto form = pn::build_sandbox_form(cfg, facts);
-    CHECK(form.subtitle.find("claybin") != std::string::npos);
+    CHECK(form.subtitle.find("mudbin") != std::string::npos);
     CHECK(form.subtitle.find("seccomp") != std::string::npos);
     CHECK(form.subtitle.find("landlock abi 10") != std::string::npos);
     // Nothing pending, so no disclaimer.
@@ -2539,7 +2539,7 @@ TEST_CASE("sandbox pane: an inactive sandbox never names an engine") {
 
     pn::HostFacts facts;
     facts.sandbox_active = false;
-    facts.running = sandbox_cfg::LinuxBackend::Claybin;
+    facts.running = sandbox_cfg::LinuxBackend::Mudbin;
 
     const auto form = pn::build_sandbox_form(cfg, facts);
     CHECK(form.subtitle.find("unconfined") != std::string::npos);
@@ -2552,19 +2552,19 @@ TEST_CASE("sandbox pane: describe_running ignores the config entirely") {
     // what the user selected. Same facts, wildly different configs, identical
     // answer.
     pn::HostFacts facts;
-    facts.claybin_available = true;
+    facts.mudbin_available = true;
     facts.landlock_abi = 10;
     facts.sandbox_active = true;
-    facts.running = sandbox_cfg::LinuxBackend::Claybin;
+    facts.running = sandbox_cfg::LinuxBackend::Mudbin;
 
     const auto baseline = pn::describe_running(facts);
-    CHECK(baseline.find("claybin") != std::string::npos);
+    CHECK(baseline.find("mudbin") != std::string::npos);
 
     // Whatever the user picks, the running line cannot move.
     for (auto p : {sandbox_cfg::Posture::Hardened, sandbox_cfg::Posture::Airgapped,
                    sandbox_cfg::Posture::Permissive}) {
         auto cfg = sandbox_cfg::apply_posture(sandbox_cfg::Config{}, p);
-        cfg.backend = sandbox_cfg::LinuxBackend::Claybin;
+        cfg.backend = sandbox_cfg::LinuxBackend::Mudbin;
         CHECK(pn::describe_running(facts) == baseline);
         (void)cfg;
     }
@@ -2577,11 +2577,11 @@ TEST_CASE("sandbox pane: engine_status separates configured from in force") {
     // cannot start the engine must say so rather than promise a restart.
     sandbox_cfg::Config cfg;
     cfg.configured = true;
-    cfg.backend = sandbox_cfg::LinuxBackend::Claybin;
+    cfg.backend = sandbox_cfg::LinuxBackend::Mudbin;
 
     pn::HostFacts facts;
-    facts.claybin_available = true;
-    facts.running = sandbox_cfg::LinuxBackend::Claybin;
+    facts.mudbin_available = true;
+    facts.running = sandbox_cfg::LinuxBackend::Mudbin;
 
     facts.sandbox_active = true;
     CHECK(pn::engine_status(cfg, facts) == pn::EngineStatus::InForce);
@@ -2592,7 +2592,7 @@ TEST_CASE("sandbox pane: engine_status separates configured from in force") {
 
     // Host refuses it. Outranks everything: "applies on restart" would be a
     // promise nothing can keep.
-    facts.claybin_available = false;
+    facts.mudbin_available = false;
     CHECK(pn::engine_status(cfg, facts) == pn::EngineStatus::CannotStart);
 }
 
@@ -2603,15 +2603,15 @@ TEST_CASE("sandbox pane: forecast walls are marked per row, not just in the head
     // with no seccomp filter.
     sandbox_cfg::Config cfg;
     cfg.configured = true;
-    cfg.backend = sandbox_cfg::LinuxBackend::Claybin;
+    cfg.backend = sandbox_cfg::LinuxBackend::Mudbin;
 
     pn::HostFacts facts;
-    facts.claybin_available = true;
+    facts.mudbin_available = true;
     facts.landlock_abi = 10;
     // Not yet active: the policy is a FORECAST, which is the state the
     // per-row marking exists for.
     facts.sandbox_active = false;
-    facts.running = sandbox_cfg::LinuxBackend::Claybin;
+    facts.running = sandbox_cfg::LinuxBackend::Mudbin;
 
     auto form = pn::build_sandbox_form(cfg, facts);
     const auto preview = pn::preview_sandbox(cfg);
@@ -2639,7 +2639,7 @@ TEST_CASE("sandbox pane: forecast walls are marked per row, not just in the head
 TEST_CASE("sandbox pane: a row carries the wall that enforces it") {
     sandbox_cfg::Config cfg;
     cfg.configured = true;
-    cfg.backend = sandbox_cfg::LinuxBackend::Claybin;
+    cfg.backend = sandbox_cfg::LinuxBackend::Mudbin;
     install(cfg);
 
     auto form = pn::build_sandbox_form(cfg, facts_for(cfg));
@@ -2672,11 +2672,11 @@ TEST_CASE("sandbox pane: a row carries the wall that enforces it") {
 TEST_CASE("sandbox pane: per-port network with no ports says it denies all") {
     // The dangerous shape: this COMPILES, and it does not mean what it reads
     // like. The user asked to allow a specific set and allowed nothing, so
-    // claybin has nothing to refuse and the footer stays quiet. Only the row
+    // mudbin has nothing to refuse and the footer stays quiet. Only the row
     // can catch it.
     sandbox_cfg::Config cfg;
     cfg.configured = true;
-    cfg.backend = sandbox_cfg::LinuxBackend::Claybin;
+    cfg.backend = sandbox_cfg::LinuxBackend::Mudbin;
     cfg.net_mode = sandbox_cfg::NetMode::Ports;
     cfg.allow_ports.clear();
     install(cfg);
@@ -2706,7 +2706,7 @@ TEST_CASE("sandbox pane: turning the syscall filter off says brokering goes too"
     // silently disarming another is exactly what a settings pane must not do.
     sandbox_cfg::Config cfg;
     cfg.configured = true;
-    cfg.backend = sandbox_cfg::LinuxBackend::Claybin;
+    cfg.backend = sandbox_cfg::LinuxBackend::Mudbin;
     cfg.syscall_mode = sandbox_cfg::SyscallMode::Off;
     install(cfg);
 
@@ -2730,7 +2730,7 @@ TEST_CASE("sandbox pane: loosening the handoff policy warns on the row") {
     // report structurally cannot mention it. So the row has to carry it.
     sandbox_cfg::Config cfg;
     cfg.configured = true;
-    cfg.backend = sandbox_cfg::LinuxBackend::Claybin;
+    cfg.backend = sandbox_cfg::LinuxBackend::Mudbin;
     cfg.handoff = sandbox_cfg::HandoffPolicy::Allow;
     install(cfg);
 
@@ -2759,7 +2759,7 @@ TEST_CASE("sandbox pane: host risks the audit found are said on the row") {
     // truncation only reached the log. Each now says so on its row.
     sandbox_cfg::Config cfg;
     cfg.configured = true;
-    cfg.backend = sandbox_cfg::LinuxBackend::Claybin;
+    cfg.backend = sandbox_cfg::LinuxBackend::Mudbin;
     cfg.net_mode = sandbox_cfg::NetMode::Full;
     cfg.allow_ports = {22, 53, 80, 443};
     install(cfg);
@@ -2800,7 +2800,7 @@ TEST_CASE("sandbox pane: a policy that will not compile annotates no walls") {
     // does not know rather than repeat the last thing that worked.
     sandbox_cfg::Config cfg;
     cfg.configured = true;
-    cfg.backend = sandbox_cfg::LinuxBackend::Claybin;
+    cfg.backend = sandbox_cfg::LinuxBackend::Mudbin;
     install(cfg);
 
     auto form = pn::build_sandbox_form(cfg, facts_for(cfg));
@@ -2858,7 +2858,7 @@ TEST_CASE("sandbox render: the pane paints the ACTIVE language") {
 
     sandbox_cfg::Config cfg;
     cfg.configured = true;
-    cfg.backend = sandbox_cfg::LinuxBackend::Claybin;
+    cfg.backend = sandbox_cfg::LinuxBackend::Mudbin;
     // Allowed ports is only shown under `ports`, and its fallback is checked below.
     cfg.net_mode = sandbox_cfg::NetMode::Ports;
     install(cfg);
@@ -2982,7 +2982,7 @@ TEST_CASE("sandbox render: the shipped catalogs fit every width") {
 
         sandbox_cfg::Config cfg;
         cfg.configured = true;
-        cfg.backend = sandbox_cfg::LinuxBackend::Claybin;
+        cfg.backend = sandbox_cfg::LinuxBackend::Mudbin;
         // The worst case a row can carry: a long path AND an inline error on
         // the same line, under the translation.
         cfg.read_paths = {"/ein/ziemlich/langer/pfad/zu/einem/abhaengigkeit"};

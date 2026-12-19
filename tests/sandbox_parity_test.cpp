@@ -1,5 +1,5 @@
 // xibe's sandbox: backend selection, what the model is told, denial
-// annotations, credential masks, and claybin's guarantees.
+// annotations, credential masks, and mudbin's guarantees.
 //
 // There used to be a second implementation in mcp-cpp that had to agree with
 // this one. mcp-cpp runs nothing itself any more (every command goes through
@@ -14,12 +14,12 @@
 #include "xibe/domain/sandbox_config.hpp"   // Config's default backend
 #include "xibe/prefill/gather.hpp"           // default_system_prompt — the sandbox stanza
 
-// Linux-only, like claybin's apply step. The userns case below compiles a
+// Linux-only, like mudbin's apply step. The userns case below compiles a
 // plan for a DESCRIBED host, which is portable, but the policy types it needs
 // are not.
-#include <claybin/plan/compile.hpp>
-#include <claybin/policy/policy.hpp>
-#include <claybin/policy/profiles.hpp>
+#include <mudbin/plan/compile.hpp>
+#include <mudbin/policy/policy.hpp>
+#include <mudbin/policy/profiles.hpp>
 #include <unistd.h>   // getpid: a private home per run
 
 #include <cstdlib>
@@ -33,14 +33,14 @@
 namespace ag = xibe::tools::util::sandbox;
 namespace sandbox_cfg = xibe::sandbox_cfg;
 
-TEST_CASE("sandbox: claybin does not need a user namespace to be useful") {
+TEST_CASE("sandbox: mudbin does not need a user namespace to be useful") {
     // The Ubuntu 24.04 case (KhazAkar's issue). That host ships an AppArmor
     // profile denying the uid_map write to unconfined binaries, so bwrap dies
     // with "setting up uid map: permission denied" and xibe reported no
     // backend at all -- the default is bwrap, bwrap failed, nothing looked
     // further.
     //
-    // claybin's availability used to copy bwrap's precondition
+    // mudbin's availability used to copy bwrap's precondition
     // (user_namespaces && mount_namespaces), which meant copying bwrap's
     // failure and made the second backend useless on exactly the host that
     // needed it. landlock and seccomp are UNPRIVILEGED mechanisms: neither
@@ -59,7 +59,7 @@ TEST_CASE("sandbox: claybin does not need a user namespace to be useful") {
     // ...and what does not: network.isolation and process.isolation, both of
     // which genuinely need namespaces. That is a real downgrade, reported per
     // capability rather than papered over.
-    using namespace ::clay;
+    using namespace ::mud;
 
     auto host = probe_host();
     host.user_namespaces = false;
@@ -80,7 +80,7 @@ TEST_CASE("sandbox: claybin does not need a user namespace to be useful") {
     REQUIRE(compiled.has_value());
 
     // The filesystem boundary is the one that matters: it is what keeps an
-    // approved command out of ~/.ssh. If this is `none`, claybin has nothing
+    // approved command out of ~/.ssh. If this is `none`, mudbin has nothing
     // to offer on such a host and the availability floor below is wrong.
     if (host.landlock_abi > 0) {
         CHECK(compiled->guarantees.strength(CapId::fs_read) != Enforcement::none);
@@ -103,7 +103,7 @@ TEST_CASE("sandbox: xibe's own config is read-only in the box (roadmap step 4)")
     // compile on both host shapes -- a wall that makes the posture refuse on
     // Ubuntu would turn "read-only config" into "no sandbox".
     namespace fs = std::filesystem;
-    namespace cb = xibe::tools::util::sandbox::claybin_backend;
+    namespace cb = xibe::tools::util::sandbox::mudbin_backend;
     const char* prev = std::getenv("XIBE_HOME");
     const std::string saved = prev ? prev : "";
     const fs::path home = fs::temp_directory_path() /
@@ -115,14 +115,14 @@ TEST_CASE("sandbox: xibe's own config is read-only in the box (roadmap step 4)")
 
     ag::reset_config_for_test();
     ag::set_config(sandbox_cfg::Config{});
-    auto p = ag::claybin_posture_for_test();
+    auto p = ag::mudbin_posture_for_test();
     const std::string own = fs::canonical(home / ".xibe", ec).string();
     CHECK(std::ranges::find(p.own_config_ro, own) != p.own_config_ro.end());
     CHECK(std::ranges::find(p.own_config_ro, own + "/state") != p.own_config_ro.end());
 
     // Workspace = the home that holds it, the case where it matters.
     p.workspace = p.cwd = fs::canonical(home, ec).string();
-    auto host = ::clay::probe_host();
+    auto host = ::mud::probe_host();
     if (host.landlock_abi > 0) {
         const auto with_ns = cb::describe_for_host(p, host);
         INFO(with_ns.detail);
@@ -214,7 +214,7 @@ TEST_CASE("sandbox: only refuse makes trusted files read-only; git binds follow 
         auto c = base;
         c.configured = true;
         ag::set_config(c);
-        const auto p = ag::claybin_posture_for_test();
+        const auto p = ag::mudbin_posture_for_test();
         Ro r;
         for (const auto& b : p.handoff_ro) {
             if (b.find(".vscode") != std::string::npos) ++r.files;
@@ -259,19 +259,19 @@ TEST_CASE("sandbox: the SHIPPED posture compiles and masks on a no-userns host")
     // the real failure: xibe's posture adds merged-/usr symlinks (/bin ->
     // usr/bin) and masks under granted directories, and on a host with no
     // mount namespace every preset was refused ("creating a symlink would
-    // mutate the host filesystem") while claybin, given a mask it could not
+    // mutate the host filesystem") while mudbin, given a mask it could not
     // express, dropped it and still reported filesystem.read strong.
     //
     // So this asks the question about the posture xibe actually ships.
-    using namespace ::clay;
+    using namespace ::mud;
     auto host = probe_host();
     if (host.landlock_abi == 0) return;
     host.user_namespaces = host.mount_namespaces = host.pid_namespaces =
         host.net_namespaces = host.uts_namespaces = host.ipc_namespaces =
         host.cgroup_namespaces = false;
 
-    namespace cb = xibe::tools::util::sandbox::claybin_backend;
-    const auto shipped = ag::claybin_posture_for_test();
+    namespace cb = xibe::tools::util::sandbox::mudbin_backend;
+    const auto shipped = ag::mudbin_posture_for_test();
     const auto rep = cb::describe_for_host(shipped, host);
     INFO(rep.detail);
     REQUIRE(rep.ok);   // compiles: no preset may be refused for being on Ubuntu
@@ -306,8 +306,8 @@ TEST_CASE("sandbox: a microvm request is REFUSED, never downgraded") {
     // Pinned from xibe rather than trusted, because it is a one-line check
     // in a submodule that a well-meaning "make the sandbox more forgiving"
     // change could delete, and nothing on this side would notice.
-    using namespace ::clay;
-    using namespace ::clay::literals;
+    using namespace ::mud;
+    using namespace ::mud::literals;
 
     auto d = Policy<Draft>{};
     d = std::move(d).ro_bind("/usr", "/usr");
@@ -326,12 +326,12 @@ TEST_CASE("sandbox: the kernel-isolation gap says whose fault it is") {
     // caller deciding whether to care deserves the real one: "we did not build
     // it" versus "this host could not run it anyway". A flat "process-backend"
     // invited the first reading, which is wrong on most CI runners.
-    using namespace ::clay;
+    using namespace ::mud;
 
     auto report_with = [](bool kvm) {
         auto host = probe_host();
         host.kvm = kvm;
-        // A policy complete enough to compile. A bare ro_bind is not: claybin
+        // A policy complete enough to compile. A bare ro_bind is not: mudbin
         // refuses a draft with no root, no /proc and no workdir, which is
         // correct of it and was my first mistake here.
         auto d = Policy<Draft>{};
@@ -344,7 +344,7 @@ TEST_CASE("sandbox: the kernel-isolation gap says whose fault it is") {
         auto compiled = compile(std::move(d).seal(), host);
         REQUIRE(compiled.has_value());
         // Always `none` on a process backend, whatever the host can do. That
-        // part is machine-checked by claybin's own fuzzer too.
+        // part is machine-checked by mudbin's own fuzzer too.
         CHECK(compiled->guarantees.strength(CapId::host_kernel_isolation) ==
               Enforcement::none);
         return std::string{
@@ -355,26 +355,26 @@ TEST_CASE("sandbox: the kernel-isolation gap says whose fault it is") {
     CHECK(report_with(false).find("no kvm") != std::string::npos);
 }
 
-TEST_CASE("sandbox: claybin is the default, and bwrap is still the fallback") {
-    // The default flipped to claybin because the difference is MEASURED, not
+TEST_CASE("sandbox: mudbin is the default, and bwrap is still the fallback") {
+    // The default flipped to mudbin because the difference is MEASURED, not
     // argued: xibe's bwrap path emits no --seccomp, no cgroup limits and no
-    // landlock, so claybin is strictly stronger on syscall.filter, all three
+    // landlock, so mudbin is strictly stronger on syscall.filter, all three
     // resource caps, filesystem.exec and brokering. There is no capability
     // where bwrap wins (tests/sandbox_audit.cpp prints the report).
     //
     // What this case actually guards is the OTHER half -- the reason bwrap was
     // kept rather than deleted. The two engines fail on DIFFERENT hosts:
     // bwrap dies where unprivileged userns is denied (Ubuntu 24.04 AppArmor),
-    // and claybin needs landlock + seccomp + cgroup2, which a RHEL kernel
+    // and mudbin needs landlock + seccomp + cgroup2, which a RHEL kernel
     // older than 5.13 does not have. Delete bwrap and that second host does
-    // not get claybin -- it gets Backend::None. Trading a weaker sandbox for
+    // not get mudbin -- it gets Backend::None. Trading a weaker sandbox for
     // NO sandbox is the issue #21 failure in a new hat, so the fallback is a
     // security property and belongs under test.
     ag::reset_config_for_test();
 
-    // An untouched config asks for claybin.
+    // An untouched config asks for mudbin.
     const sandbox_cfg::Config fresh;
-    CHECK(fresh.backend == sandbox_cfg::LinuxBackend::Claybin);
+    CHECK(fresh.backend == sandbox_cfg::LinuxBackend::Mudbin);
 
     // And the engine actually selected is never None on a host that can run
     // EITHER backend. This is the fallback: whichever engine the preference
@@ -384,10 +384,10 @@ TEST_CASE("sandbox: claybin is the default, and bwrap is still the fallback") {
         CHECK(ag::detected_backend() != ag::Backend::None);
 }
 
-TEST_CASE("sandbox: asking for claybin on a host that refuses it yields bwrap, not None") {
+TEST_CASE("sandbox: asking for mudbin on a host that refuses it yields bwrap, not None") {
     // The fallback DIRECTION, which is the whole reason flipping the default
     // is safe. Opting into (or now, defaulting to) the newer backend must
-    // never cost someone their sandbox: a host where claybin cannot build its
+    // never cost someone their sandbox: a host where mudbin cannot build its
     // walls has to land on bwrap rather than on nothing.
     //
     // Checked through the public surface rather than by forcing the probe,
@@ -399,7 +399,7 @@ TEST_CASE("sandbox: asking for claybin on a host that refuses it yields bwrap, n
     if (ag::is_active()) {
         const auto b = ag::detected_backend();
         // The one engine. Never None while active.
-        CHECK(b == ag::Backend::Claybin);
+        CHECK(b == ag::Backend::Mudbin);
     }
 }
 
@@ -537,7 +537,7 @@ TEST_CASE("sandbox: a degraded wall is named in words, for the user and the mode
     CHECK(ag::degraded_phrase(fsw) == "protected files: tool gate only");
     CHECK(ag::degraded_meaning(fsw).find(".git/hooks") != std::string::npos);
     CHECK(ag::degraded_phrase(proc) == "other processes: visible");
-    // Every phrase is plain words, never claybin's dotted name.
+    // Every phrase is plain words, never mudbin's dotted name.
     for (const auto& w : {net, fsw, proc})
         CHECK(ag::degraded_phrase(w).find('.') == std::string::npos);
 }
@@ -634,7 +634,7 @@ TEST_CASE("sandbox masks: a suffix rule needs its marker to be a suffix") {
 // ── the cgroup has to actually hold the guest ───────────────────────────
 //
 // describe() reports `resource.memory strong via cgroup2` whenever compile()
-// managed to create a group. But the spawn used clay::spawn(), and that
+// managed to create a group. But the spawn used mud::spawn(), and that
 // forwards an EMPTY group to spawn_in() -- which only ever looks at the group
 // it is handed, never at the compiled posture. So on a host that DOES
 // delegate, the group was created, reported, and then nothing was ever put in
@@ -646,17 +646,17 @@ TEST_CASE("sandbox masks: a suffix rule needs its marker to be a suffix") {
 //
 // Only checkable where the host delegates a subtree. A plain desktop systemd
 // session does NOT: the scope is root-owned and cgroup.subtree_control is
-// unwritable, so claybin's probe says undelegable, compile() creates no
+// unwritable, so mudbin's probe says undelegable, compile() creates no
 // group, and the process-group fallback is the honest outcome. Containers and
 // delegated user slices are where this test does its work.
 //
 // Measured by asking the guest where it lives, because that is the only
 // answer the reporting path cannot fake.
-TEST_CASE("sandbox: a claybin guest runs inside its own cgroup") {
-    if (clay::cgroup::probe().availability != clay::cgroup::Availability::delegated)
+TEST_CASE("sandbox: a mudbin guest runs inside its own cgroup") {
+    if (mud::cgroup::probe().availability != mud::cgroup::Availability::delegated)
         return;   // nothing to attach to on this host; see above
     if (!ag::init(ag::Mode::On) || !ag::is_active()) return;
-    if (ag::detected_backend() != ag::Backend::Claybin) return;
+    if (ag::detected_backend() != ag::Backend::Mudbin) return;
 
     std::ifstream self("/proc/self/cgroup");
     std::string ours((std::istreambuf_iterator<char>(self)),

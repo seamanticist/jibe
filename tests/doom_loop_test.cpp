@@ -112,7 +112,7 @@ TEST_CASE("spawn failures do not count as a loop") {
         tc.id.value = "t" + std::to_string(i);
         tc.name.value = "shell";
         tc.args = a;
-        tc.status = ToolUse::Failed{{}, {}, "[spawn failed] claybin: spawn failed: "
+        tc.status = ToolUse::Failed{{}, {}, "[spawn failed] mudbin: spawn failed: "
                                             "bind_target: touch (errno 30)"};
         m.tool_calls.push_back(tc);
         msgs.push_back(m);

@@ -179,14 +179,14 @@ std::vector<Item> general(const Model& m) {
     // Sandbox. Also a pane: it carries a live wall report and a dozen
     // grouped rows. The secondary line is the one thing worth saying from out
     // here -- which backend is actually enforcing, because that decides
-    // whether the rows inside do anything at all. Only claybin can apply this
+    // whether the rows inside do anything at all. Only mudbin can apply this
     // policy, so a bwrap session gets told before it opens the pane and
     // configures something inert.
     {
         Item i;
         i.primary = "Sandbox";
         namespace sb = tools::util::sandbox;
-        // describe_state() already renders "sandbox: active (claybin)" and the
+        // describe_state() already renders "sandbox: active (mudbin)" and the
         // no-backend cases; strip its prefix rather than re-deriving the text
         // from the enum, so this row cannot disagree with the startup banner.
         std::string st = sb::describe_state();
@@ -196,7 +196,7 @@ std::vector<Item> general(const Model& m) {
         } else if (sb::config_enforceable()) {
             i.secondary = st + " \xc2\xb7 files, network, syscalls, limits";
         } else {
-            i.secondary = st + " \xc2\xb7 saved policy not enforced (needs claybin)";
+            i.secondary = st + " \xc2\xb7 saved policy not enforced (needs mudbin)";
         }
         i.hint      = "Enter: configure";
         i.action    = Action::OpenSandbox;

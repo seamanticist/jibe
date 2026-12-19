@@ -579,13 +579,13 @@ void print_usage() {
         entry("  -w, --workspace DIR", "Sandbox filesystem tools to this directory "
                                        "(default: cwd). Tools refuse paths outside it. "
                                        "Pass `--workspace /` to disable the gate.", kOptGutter),
-        entry("      --sandbox MODE", "Wrap bash/diagnostics in the claybin sandbox. "
+        entry("      --sandbox MODE", "Wrap bash/diagnostics in the mudbin sandbox. "
                                       "MODE = auto "
                                       "(default: use if available), on (require backend; "
                                       "fail otherwise), off (disable wrapping).", kOptGutter),
-        entry("      --sandbox-backend B", "Sandbox implementation: claybin, the only "
+        entry("      --sandbox-backend B", "Sandbox implementation: mudbin, the only "
                                             "engine (seccomp + landlock + cgroup2). "
-                                            "`bwrap` is accepted and runs claybin.",
+                                            "`bwrap` is accepted and runs mudbin.",
               kOptGutter),
         entry("      --log-file PATH", "Write the diagnostic log here instead of "
                                        "~/.xibe/logs/xibe.log (or "
@@ -643,8 +643,8 @@ struct Args {
     std::string cli_model;
     std::string cli_workspace;
     std::string cli_sandbox;   // "auto" | "on" | "off"; empty = auto default
-    // Only "claybin" means anything now; "bwrap" still parses and runs
-    // claybin with a note. Linux only.
+    // Only "mudbin" means anything now; "bwrap" still parses and runs
+    // mudbin with a note. Linux only.
     std::string cli_sandbox_backend;
     // UI language for THIS run, as a BCP-47 tag ("de", "pt-BR", "zh-CN").
     // Beats the saved setting and the environment, like every other flag:
@@ -1230,7 +1230,7 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
 
     // ── Bash / diagnostics sandbox ──────────────────────────────────────
     startup::mark("i18n + settings");
-    // Wraps shell commands in claybin (sandbox-exec as the macOS fallback) so
+    // Wraps shell commands in mudbin (sandbox-exec as the macOS fallback) so
     // an approved bash call can't read ~/.ssh, write /etc, or `rm -rf ~`.
     // `auto` (default): use if available, log warning otherwise. `on`:
     // fail loud if the backend is missing — for users who'd rather not
@@ -1273,18 +1273,18 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
         }
 
         // --sandbox-backend is retained but no longer selects anything:
-        // claybin is the only Linux engine. Kept rather than rejected so a
+        // mudbin is the only Linux engine. Kept rather than rejected so a
         // script or alias carrying `--sandbox-backend=bwrap` keeps working;
         // it says what it did instead of silently ignoring the flag.
         if (!args.cli_sandbox_backend.empty()) {
             if (args.cli_sandbox_backend == "bwrap") {
                 std::fprintf(stderr,
-                    "xibe: bwrap has been removed; using claybin, which is "
+                    "xibe: bwrap has been removed; using mudbin, which is "
                     "stronger on every measured capability (seccomp, landlock, "
                     "cgroup2) and available wherever bwrap was.\n");
-            } else if (args.cli_sandbox_backend != "claybin") {
+            } else if (args.cli_sandbox_backend != "mudbin") {
                 std::fprintf(stderr,
-                    "xibe: --sandbox-backend only accepts 'claybin' (got '%s')\n",
+                    "xibe: --sandbox-backend only accepts 'mudbin' (got '%s')\n",
                     args.cli_sandbox_backend.c_str());
                 return 2;
             }
@@ -1296,26 +1296,26 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
                 tools::util::sandbox::describe_state().c_str());
             return 2;
         }
-        // Only claybin can take the network away from a shell command. Without
+        // Only mudbin can take the network away from a shell command. Without
         // it --no-network would be a promise nobody keeps, so refuse.
         if (args.subcommand == "run" && args.cli_run_no_network
             && !(tools::util::sandbox::is_active()
                  && tools::util::sandbox::detected_backend()
-                        == tools::util::sandbox::Backend::Claybin)) {
+                        == tools::util::sandbox::Backend::Mudbin)) {
             std::fprintf(stderr,
-                "xibe run: --no-network needs the claybin sandbox, which isn't active (%s)\n",
+                "xibe run: --no-network needs the mudbin sandbox, which isn't active (%s)\n",
                 tools::util::sandbox::describe_state().c_str());
             return 2;
         }
-        // Claybin being ACTIVE is not the promise. It takes the network away
+        // Mudbin being ACTIVE is not the promise. It takes the network away
         // with an empty netns, and a host that denies unprivileged user
         // namespaces (Ubuntu 24.04's AppArmor default, many containers) gets
-        // no netns -- claybin degrades network.isolation and the command runs
+        // no netns -- mudbin degrades network.isolation and the command runs
         // with full network. Ask the compiled posture what it can actually
         // enforce and refuse unless the wall is strong. Fail closed.
         if (args.subcommand == "run" && args.cli_run_no_network) {
-            const auto rep = tools::util::sandbox::claybin_backend::describe(
-                tools::util::sandbox::claybin_posture_for_test());
+            const auto rep = tools::util::sandbox::mudbin_backend::describe(
+                tools::util::sandbox::mudbin_posture_for_test());
             bool net_strong = false;
             std::string why = rep.ok ? "no report" : rep.detail;
             for (const auto& w : rep.walls)
@@ -1341,7 +1341,7 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
         // thing that happens is a model running commands against the real
         // filesystem with nothing between them. A single line reading
         // "sandbox: off" sat at the same visual weight as "sandbox: active
-        // (claybin)" and scrolled past before the first prompt — seamanticist asked
+        // (mudbin)" and scrolled past before the first prompt — seamanticist asked
         // for something you cannot miss, and the asymmetry is real: being
         // wrong about ON is a cosmetic bug, being wrong about OFF is the whole
         // machine.
@@ -1427,15 +1427,15 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
 
         // And say it plainly when the saved policy is not the thing running.
         // The pane can save a syscall profile, port rules and cgroup caps,
-        // and only claybin speaks that language — under bwrap those rows are
+        // and only mudbin speaks that language — under bwrap those rows are
         // inert. Staying quiet here would leave the user believing in a wall
         // that isn't there, which is the one failure mode a sandbox must not
         // have.
         if (!tools::util::sandbox::config_enforceable()) {
             std::fprintf(stderr,
                 "xibe: a saved sandbox policy exists but the active backend "
-                "cannot enforce it — only claybin can. Pass "
-                "--sandbox-backend claybin to apply it.\n");
+                "cannot enforce it — only mudbin can. Pass "
+                "--sandbox-backend mudbin to apply it.\n");
         }
     }
 

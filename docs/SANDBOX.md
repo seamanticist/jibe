@@ -51,14 +51,14 @@ Settings persist as you edit and apply **on the next launch** — see
 
 | backend | platform | selected |
 |---|---|---|
-| `claybin` | Linux | only engine |
-| `claybin` | macOS | **default** |
+| `mudbin` | Linux | only engine |
+| `mudbin` | macOS | **default** |
 | `sandbox-exec` | macOS | fallback |
-| `claybin` | Windows | **default** |
+| `mudbin` | Windows | **default** |
 | — | Windows fallback | **none, by design** |
 
 On Windows there is no fallback engine and no bwrap: the probe either proves
-it can build a wall (AppContainer or a job object) and claybin runs, or
+it can build a wall (AppContainer or a job object) and mudbin runs, or
 `sandbox: active` becomes `sandbox: unavailable, running unsandboxed` and
 commands run unconfined —
 reported at startup, never silently. Windows Sandbox (the Hyper-V VM product)
@@ -67,33 +67,33 @@ pipe-stdout model and no per-command exit codes, which breaks the
 spawn/adopt/stream/kill contract every tool call relies on. AppContainer is
 the process-level translation of the same policy; the kernel-isolation gap it
 carries is reported per capability rather than hidden (see
-[claybin on Windows](#claybin-on-windows)).
+[mudbin on Windows](#mudbin-on-windows)).
 
-### Why claybin is the only Linux engine
+### Why mudbin is the only Linux engine
 
 bwrap was removed. xibe's bwrap path emitted no seccomp, no cgroup limits
 and no landlock, so it only ever gave the mount walls. The case for keeping it
-as a fallback was hosts where claybin can't run, but claybin needs only
+as a fallback was hosts where mudbin can't run, but mudbin needs only
 landlock **or** seccomp, and seccomp (Linux 3.5) predates the unprivileged
 user namespaces bwrap needs (3.8). Every host that could run bwrap can run
-claybin.
+mudbin.
 
-If claybin can't start on a host, the pane says so and commands run
+If mudbin can't start on a host, the pane says so and commands run
 unconfined; `--sandbox on` refuses to start instead.
 
-`--sandbox-backend bwrap` still parses and runs claybin, so old scripts keep
+`--sandbox-backend bwrap` still parses and runs mudbin, so old scripts keep
 working. The pane has no Backend row.
 
-### claybin on macOS
+### mudbin on macOS
 
-Same engine, same policy, a different set of walls underneath. claybin's
+Same engine, same policy, a different set of walls underneath. mudbin's
 front end is one description of the boundary compiled per platform, so the
 read set, the masks and every extra grant in the pane mean the same thing on
 a mac as on Linux — they are the *same code path*, not a parallel one.
 
 What differs is what the OS will enforce:
 
-| capability | claybin on Linux | claybin on macOS | `sandbox-exec` |
+| capability | mudbin on Linux | mudbin on macOS | `sandbox-exec` |
 |---|---|---|---|
 | filesystem read/write | strong (landlock + mount ns) | **strong**† (seatbelt) | strong, fixed profile |
 | filesystem exec | strong (landlock) | **strong**† (seatbelt) | strong, fixed profile |
@@ -111,16 +111,16 @@ that is *exactly* the tree reading — so its plan's fidelity is `approximate`
 and the filesystem rows report `partial`. See
 [Capabilities](#capabilities) for the measured output.
 
-The two macOS engines use the *same kernel mechanism* — claybin calls
+The two macOS engines use the *same kernel mechanism* — mudbin calls
 `sandbox_init(3)` with a compiled profile, `sandbox-exec` is Apple's CLI
 wrapper around it — so this is not a choice about strength. It is a choice
 about what survives the trip. The `sandbox-exec` path concatenates one fixed
-profile string, so the pane's settings have nowhere to go; the claybin path
+profile string, so the pane's settings have nowhere to go; the mudbin path
 compiles the policy you actually configured, and reports per capability which
 walls the kernel agreed to build.
 
 What the macOS profile closes that a naive seatbelt profile leaves open —
-each one measured, and each one pinned by claybin's
+each one measured, and each one pinned by mudbin's
 `macos_escape_corpus_test`, which plants a canary outside the grant and
 tries 21 routes out:
 
@@ -165,20 +165,20 @@ Two honest gaps, stated rather than papered over:
   UID, so another terminal window moves the limit, which is why it reports
   `advisory` rather than `partial`.
 
-Asking for claybin on a mac where seatbelt is unavailable yields
+Asking for mudbin on a mac where seatbelt is unavailable yields
 `sandbox-exec`, never nothing — the same fallback discipline as Linux, in both
 directions.
 
-### claybin on Windows
+### mudbin on Windows
 
 Same engine, same policy, the third set of walls. `compile()` is pure and
-unit-tested on every host; the apply step (`claybin/windows/spawn.cpp`) uses
+unit-tested on every host; the apply step (`mudbin/windows/spawn.cpp`) uses
 one AppContainer profile per capability set, stamps DACL/integrity ACEs for
 the granted paths (opt-in — without it the report honestly says `partial`),
 wraps resource limits in a job object, and maps the policy's syscall posture
 onto process mitigation policies.
 
-| capability | claybin on Windows | note |
+| capability | mudbin on Windows | note |
 |---|---|---|
 | filesystem read/write/exec | partial | AppContainer default-deny + per-object ACEs |
 | network isolation | partial (Full/Ports) · **strong** (None) | no net capability = no socket |
@@ -192,18 +192,18 @@ onto process mitigation policies.
 #### The apply step, in order
 
 `sandbox.cpp` builds the same `Posture` it builds on every other platform and
-hands it to `claybin_backend::spawn_shell`, which on this platform is
+hands it to `mudbin_backend::spawn_shell`, which on this platform is
 `spawn_argv({"cmd.exe", "/d", "/s", "/c", <command>})`. From there:
 
 1. **`build_policy(posture)`** — the identical sealed policy the Linux and
    macOS arms compile. The read set, the masks, the network mode and the
    resource caps are the *same values*, not a Windows restatement.
-2. **`::clay::windows::compile(sealed, probe_host(), opts)`** — one
-   AppContainer profile per capability set (claybin suffixes the profile name
+2. **`::mud::windows::compile(sealed, probe_host(), opts)`** — one
+   AppContainer profile per capability set (mudbin suffixes the profile name
    with a hash of the capability set, so two different policies never share
    one), plus the restricted token, the job limits and the mitigation list.
 3. **`opts.allow_host_acl_mutation = true`**, set once, deliberately. ACL
-   stamping mutates the host, so claybin keeps it opt-in at the API level;
+   stamping mutates the host, so mudbin keeps it opt-in at the API level;
    xibe opts in here because the alternative is an AppContainer that can
    reach nothing the user asked the command to reach — a sandbox that is
    useless rather than safe. The guarantee report still grades the filesystem
@@ -234,7 +234,7 @@ environment rather than hardcoded — Windows is not always on `C:`:
 | `%USERPROFILE%` tool dirs | env | `.cargo\bin`, `\go\bin`, `\.nvm`, `\.pyenv`, `\.rbenv`, `\.bun\bin`, `\.deno\bin`, `\.dotnet` |
 | `%SystemDrive%\` | env, for `HostReadable` only | the convenient scope, named for what it is |
 
-A build note that bit the first Windows release: `claybin` sets
+A build note that bit the first Windows release: `mudbin` sets
 `_WIN32_WINNT=0x0A00` **PUBLIC** on the target, because MinGW defaults to
 pre-Win8 headers and those hide the AppContainer APIs entirely. Without it
 `spawn.cpp` does not compile at all — the failure is a missing declaration,
@@ -268,7 +268,7 @@ pins the exec chain end to end.
 
 #### The settings pane
 
-`preview_sandbox` compiles the pane's policy with claybin's Windows compiler,
+`preview_sandbox` compiles the pane's policy with mudbin's Windows compiler,
 the same one the spawn path uses and with the same ACL opt-in, so the footer
 and the per-row walls show what commands get: filesystem `partial` via
 appcontainer+DACL, memory and pids `strong` via the job object, syscall filter
@@ -281,7 +281,7 @@ codebase-scale rebuild:
 | variable | what it prints | where |
 |---|---|---|
 | `XIBE_STOP_TRACE=1` | every reactor wait (deadline requested vs actual), every event with its token, the stop/tree-kill/force sequence, and the drain + feeder-join tail of `run_child` | `src/tool/util/exec.cpp` |
-| `CLAYBIN_TRACE=1` | one line per spawn: which API was used, whether the appcontainer and restricted token were applied, capability count, limits, workdir, flags, and whether `CreateProcess` itself succeeded | claybin `src/windows/spawn.cpp` |
+| `MUDBIN_TRACE=1` | one line per spawn: which API was used, whether the appcontainer and restricted token were applied, capability count, limits, workdir, flags, and whether `CreateProcess` itself succeeded | mudbin `src/windows/spawn.cpp` |
 
 Both cost one `GetEnvironmentVariable` per call when unset and are silent
 then; the cancel bug above was root-caused with them and they stay for the
@@ -293,7 +293,7 @@ On Linux, `available()` forks and attempts the real `uid_map` write. On macOS
 it forks and actually calls `sandbox_init()`. On Windows it creates and
 deletes an AppContainer profile and runs a real child under the compiled
 walls (the verdict is cached for the process lifetime — see
-[claybin on Windows](#claybin-on-windows)). A binary on `$PATH` that cannot
+[mudbin on Windows](#mudbin-on-windows)). A binary on `$PATH` that cannot
 start a namespace — or a symbol that is present but refused — is not an
 available backend, and treating it as one is precisely how `sandbox: active`
 came to mean nothing.
@@ -314,7 +314,7 @@ writes every other row:
 |---|---|---|
 | `permissive` | mount walls only | no syscall filter, no memory/cpu/time caps |
 | `balanced` | the default, byte for byte | network is filtered, not open: the box has its own namespace and reaches the internet through a proxy xibe serves (no host loopback, no LAN, no cloud metadata, no tailnet) |
-| `hardened` | every wall claybin can build | a build needing an unusual syscall may fail |
+| `hardened` | every wall mudbin can build | a build needing an unusual syscall may fail |
 | `airgapped` | hardened + no network at all | `git push`, `npm install`, `curl` all stop working |
 | `custom` | not selectable | what the pane *reports* when the rows match no preset |
 
@@ -342,7 +342,7 @@ machine and a wrong guess turns a working `cargo build` into an OOM kill that
 looks like xibe's fault. `max_procs` is the exception the field comment
 already argued for: there *is* a number safe everywhere (no build needs 4096
 concurrent processes; `:(){ :|:& };:` wants millions). It used to be zeroed
-along with the rest, and `0` means *unlimited* at the boundary — claybin sets
+along with the rest, and `0` means *unlimited* at the boundary — mudbin sets
 no rlimit and no `pids.max` at all — so permissive shipped an unbounded fork
 bomb. That is the exact finding `tests/sandbox_audit.cpp` was written for,
 reintroduced through a preset. Permissive means "the walls are off", not "the
@@ -378,7 +378,7 @@ Three properties make presets safe rather than a second source of truth:
    "Hardened" for a config that is not. Deriving it means the label can only be
    right, or `Custom`.
 3. **A preset never touches the engine or your path lists.** Picking `hardened`
-   on a host where claybin cannot start must not silently switch backends, and
+   on a host where mudbin cannot start must not silently switch backends, and
    wiping your project's `read_paths` because you tried a preset would make
    presets hostile to explore.
 
@@ -439,7 +439,7 @@ Saved as `sandbox.allow_hosts` in `settings.json`:
 ## Capabilities
 
 What a policy compiles to, per capability. Run `sandbox_audit` for your host.
-On Linux with claybin, every wall exists:
+On Linux with mudbin, every wall exists:
 
 ```
 === everything the pane can ask for
@@ -548,7 +548,7 @@ the report refuses to round up:
 `host.kernel_isolation` is `none` on **every** process backend, by definition —
 the sandboxed command shares your kernel. Only a microVM changes that, and
 [§13 of the design doc](design/sandbox-boundary.md) explains at length why
-claybin should not grow one. The report says `kvm available` or `no kvm` so the
+mudbin should not grow one. The report says `kvm available` or `no kvm` so the
 gap is attributed honestly rather than hidden.
 
 ### The honesty rule
@@ -631,7 +631,7 @@ kernel documentation says so outright. Two hazards, both structural:
 2. **`CONTINUE` is not a decision.** It re-runs the syscall with stale checks
    after the supervisor answers.
 
-claybin refuses both: the decision is allow/deny only, and the request carries no
+mudbin refuses both: the decision is allow/deny only, and the request carries no
 path field. **Policy decides from scalars alone.** Any rule wanting a path belongs
 in landlock, where the kernel resolves it.
 
@@ -891,7 +891,7 @@ means for a command. The startup banner and the Settings row say the same in
 short words, from the same list:
 
 ```
-sandbox: active (claybin) · protected files: tool gate only · other processes: visible (no user namespaces)
+sandbox: active (mudbin) · protected files: tool gate only · other processes: visible (no user namespaces)
 ```
 
 ## What the sandbox stopped
@@ -904,7 +904,7 @@ have written yourself, so a refusal caused by the file's own mode does not show
 up as the sandbox's. That is the path to add in Settings → Sandbox, if adding it
 is what you want.
 
-On Linux with Landlock ABI 7+ claybin also asks the kernel to audit the
+On Linux with Landlock ABI 7+ mudbin also asks the kernel to audit the
 command's own denials (`LANDLOCK_RESTRICT_SELF_LOG_NEW_EXEC_ON`); with auditd
 running, `ausearch -m LANDLOCK_ACCESS` has the exact record. Reading it needs
 root, which is why the footer uses the command's output instead.
@@ -933,7 +933,7 @@ what the rows describe:
 |---|---|
 | clean | `applies on restart, verified against this host` |
 | will not compile | `will NOT apply on restart · <reason>` |
-| engine refused | `claybin cannot start on this host · commands will run unconfined` |
+| engine refused | `mudbin cannot start on this host · commands will run unconfined` |
 | degraded | `applies on restart, but this host cannot enforce: …` |
 
 ---
@@ -991,7 +991,7 @@ The startup banner states the backend, and it is a capability probe rather than 
 claim:
 
 ```
-xibe: sandbox: active (claybin)
+xibe: sandbox: active (mudbin)
 ```
 
 ---

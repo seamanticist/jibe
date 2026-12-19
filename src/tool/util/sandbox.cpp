@@ -33,18 +33,18 @@
 #include <unordered_map>
 #include <vector>
 
-// The policy type is a PRODUCT concept, not a claybin one: a build without
-// claybin still has a sandbox posture, it just cannot enforce most of it. So
+// The policy type is a PRODUCT concept, not a mudbin one: a build without
+// mudbin still has a sandbox posture, it just cannot enforce most of it. So
 // this include is unconditional and the enforcement is what is guarded --
 // otherwise "what is my policy" would be a question only some builds could
 // answer, and the settings pane has to work in both.
 #include "xibe/domain/sandbox_config.hpp"
 
-// claybin is a required submodule, so the only question left is PLATFORM: it
+// mudbin is a required submodule, so the only question left is PLATFORM: it
 // compiles a plan anywhere, and can APPLY one on Linux (namespaces, landlock,
 // seccomp, cgroup2) and on macOS (seatbelt, rlimits). Windows compiles the
 // policy and refuses to apply it, so the include stays out there.
-#include "xibe/tool/util/sandbox_claybin.hpp"
+#include "xibe/tool/util/sandbox_mudbin.hpp"
 #include "xibe/tool/util/handoff_gate.hpp"   // snapshot_trusted: ONE path table
 
 namespace xibe::tools::util::sandbox {
@@ -83,14 +83,14 @@ std::atomic<Backend> g_backend{Backend::None};
 
 // Which Linux backend to prefer when both could work.
 //
-// claybin is the default. The fallback below means this is a PREFERENCE and
-// not a requirement -- a host that cannot build claybin's walls still gets
+// mudbin is the default. The fallback below means this is a PREFERENCE and
+// not a requirement -- a host that cannot build mudbin's walls still gets
 // bwrap, never None.
 //
 // It used to be bwrap, on the reasoning that a decade of upstream hardening
 // beat days and that an upgrade should not silently move anyone's boundary.
 // The measurement retired that argument: xibe's bwrap path emits no
-// --seccomp, no cgroup limits and no landlock, so against claybin it is
+// --seccomp, no cgroup limits and no landlock, so against mudbin it is
 // strictly weaker on syscall.filter (none vs strong), all three resource caps
 // (none vs strong), filesystem.exec (binds vs landlock) and brokering (none vs
 
@@ -166,7 +166,7 @@ maya::published<const std::string> g_degraded_reason;
     // boundary and the syscall filter here. The wall report says per
     // capability what a given host did not reach, so a reduced posture is
     // visible rather than silent.
-    if (claybin_backend::available()) return Backend::Claybin;
+    if (mudbin_backend::available()) return Backend::Mudbin;
     return Backend::None;
 }
 
@@ -202,7 +202,7 @@ maya::published<const std::string> g_degraded_reason;
 // invisible because it still reported "sandbox: active". One list, so a future
 // backend extends it instead of paraphrasing it.
 //
-// Visible to BOTH platform arms, because the claybin backend consumes them on
+// Visible to BOTH platform arms, because the mudbin backend consumes them on
 // Linux and on macOS alike. That is the point of the list: one boundary
 // definition, extended rather than paraphrased, however many backends read it.
 
@@ -263,7 +263,7 @@ constexpr const char* kHomeToolSubdirs[] = {
     "/.gitconfig", "/.config/git",
 };
 
-// The read set, handed to claybin as DATA rather than restated in its backend.
+// The read set, handed to mudbin as DATA rather than restated in its backend.
 //
 // This function is what keeps the two backends honest. Both consume
 // kSystemReadRoots / kEtcReadable / kHomeToolSubdirs, so a change to the
@@ -271,7 +271,7 @@ constexpr const char* kHomeToolSubdirs[] = {
 // hand and ended up granting read on `/` -- handing ~/.ssh and ~/.aws to any
 // approved bash call while still reporting "sandbox: active".
 //
-// POSIX-wide rather than Linux-only: the macOS claybin backend consumes the
+// POSIX-wide rather than Linux-only: the macOS mudbin backend consumes the
 // very same Posture. That is the payoff for describing the boundary as data
 // instead of as argv -- the read set, the masks and the pane's extra grants
 // cross the platform line unchanged, and only the mechanisms that enforce
@@ -283,7 +283,7 @@ constexpr const char* kHomeToolSubdirs[] = {
 
 // Below Strict, a JIT command gets W^X lifted or it cannot start at all.
 // Strict (Hardened, Airgapped) keeps the wall and the build fails instead.
-void relax_wx_for_jit(claybin_backend::Posture& p, std::string_view cmd) {
+void relax_wx_for_jit(mudbin_backend::Posture& p, std::string_view cmd) {
     if (p.wx_protect && p.syscall_mode != 2 && command_needs_jit(cmd))
         p.wx_protect = false;
 }
@@ -427,10 +427,10 @@ void relax_wx_for_jit(claybin_backend::Posture& p, std::string_view cmd) {
     return std::nullopt;
 }
 
-[[nodiscard]] claybin_backend::Posture build_claybin_posture(
+[[nodiscard]] mudbin_backend::Posture build_mudbin_posture(
         const handoff::TrustedSnapshot* trusted = nullptr,
         std::string_view workspace = {}) {
-    claybin_backend::Posture p;
+    mudbin_backend::Posture p;
     const std::string ws = workspace.empty() ? workspace_root().string() : std::string{workspace};
 
     // The user's saved policy, or the shipped default when they have never
@@ -487,7 +487,7 @@ void relax_wx_for_jit(claybin_backend::Posture& p, std::string_view cmd) {
         p.system_links.clear();
         p.etc_readable.clear();
     }
-    // Whatever the user added on top, made absolute (claybin ignores `~` and
+    // Whatever the user added on top, made absolute (mudbin ignores `~` and
     // relative paths).
     p.workspace = ws;
     {
@@ -541,7 +541,7 @@ void relax_wx_for_jit(claybin_backend::Posture& p, std::string_view cmd) {
     // CONIN$/CONOUT$, both blocked by the appcontainer's default-deny on
     // the console object. So there is nothing to mask and nothing omitted.
     //
-    // claybin's devtmpfs binds the HOST /dev/tty into the sandbox, following
+    // mudbin's devtmpfs binds the HOST /dev/tty into the sandbox, following
     // bubblewrap's node list exactly. That node resolves to the calling
     // process's controlling terminal, so a child that opens it writes
     // straight to the screen -- bypassing the pipe whose bytes clean_capture()
@@ -561,7 +561,7 @@ void relax_wx_for_jit(claybin_backend::Posture& p, std::string_view cmd) {
     //
     // Reuses handoff::snapshot_trusted so the two halves cannot disagree about
     // WHICH paths are host-trusted -- the same reasoning the mask list above
-    // records for bwrap vs claybin, where two copies drifted and one of them
+    // records for bwrap vs mudbin, where two copies drifted and one of them
     // did not exist. One table, two mechanisms.
     //
     // Only EXISTING paths: a bind of a path that is not there fails, and
@@ -637,7 +637,7 @@ void relax_wx_for_jit(claybin_backend::Posture& p, std::string_view cmd) {
             if (!bind_kind(e.kind)) continue;
             if (under_mask(e.path)) continue;
             // A bind follows the link, so it can't protect it, and a link that
-            // points out of the tree makes claybin's confined open fail (EXDEV).
+            // points out of the tree makes mudbin's confined open fail (EXDEV).
             std::error_code lec;
             if (fs::is_symlink(fs::symlink_status(e.path, lec))) continue;
             const fs::path parent = fs::path{e.path}.parent_path();
@@ -657,7 +657,7 @@ void relax_wx_for_jit(claybin_backend::Posture& p, std::string_view cmd) {
                 continue;
             }
             // Same for the login and PATH dirs: one ro bind of the dir, not
-            // one per file. Binding a file needs claybin to open it for
+            // one per file. Binding a file needs mudbin to open it for
             // writing, which fails with ETXTBSY on a binary in ~/.local/bin
             // that is running right now, and that failed every spawn.
             if (const auto d = trusted_dir_of(e.path, p.workspace)) {
@@ -725,12 +725,12 @@ void relax_wx_for_jit(claybin_backend::Posture& p, std::string_view cmd) {
 // position from it, and a joined argv loses the quoting a shell string keeps.
 // `workspace`, when set, stands in for workspace_root(): xibe's own git
 // runs over the enclosing repo, which can sit above the workspace.
-[[nodiscard]] claybin_backend::Posture command_posture(
+[[nodiscard]] mudbin_backend::Posture command_posture(
         std::string_view command_line, std::string_view cwd = {},
         const std::vector<std::string>& extra_roots = {},
         const handoff::TrustedSnapshot* trusted = nullptr,
         std::string_view workspace = {}) {
-    auto p = build_claybin_posture(trusted, workspace);
+    auto p = build_mudbin_posture(trusted, workspace);
     relax_wx_for_jit(p, command_line);
     if (!cwd.empty()) p.cwd = std::string{cwd};
     for (const auto& r : extra_roots)
@@ -738,7 +738,7 @@ void relax_wx_for_jit(claybin_backend::Posture& p, std::string_view cmd) {
     return p;
 }
 
-// claybin's spawn result, as the runner adopts it. ALL of it, every time: the
+// mudbin's spawn result, as the runner adopts it. ALL of it, every time: the
 // copies of this used to differ per platform, and Windows' shell arm dropped
 // the network proxy that its argv arm kept alive.
 //   pidfd          Linux: jaal reaps by it, no pid-reuse race. Windows: the
@@ -749,7 +749,7 @@ void relax_wx_for_jit(claybin_backend::Posture& p, std::string_view cmd) {
 //   kill_tree      cgroup.kill / the job object, when the posture got one;
 //                  empty means the runner falls back to the process group
 [[maybe_unused]] [[nodiscard]] SubprocessOptions::SpawnedChild adopt_spawn(
-        claybin_backend::SpawnResult r) {
+        mudbin_backend::SpawnResult r) {
     SubprocessOptions::SpawnedChild out;
     if (!r.started) { out.error = std::move(r.start_error); return out; }
     out.pid           = r.pid;
@@ -779,8 +779,8 @@ void relax_wx_for_jit(claybin_backend::Posture& p, std::string_view cmd) {
     opts.stdin_data = std::move(stdin_data);
     opts.split_stderr = split_stderr;
 
-    if (detected_backend() == Backend::Claybin) {
-        // claybin is a library, so there is no argv prefix to build. It forks,
+    if (detected_backend() == Backend::Mudbin) {
+        // mudbin is a library, so there is no argv prefix to build. It forks,
         // applies the plan, and execs itself -- but only the SPAWN; the
         // supervise loop (poll, progress, idle deadline, SIGTERM/SIGKILL, reap)
         // stays in Subprocess::run, shared with every other path.
@@ -796,14 +796,14 @@ void relax_wx_for_jit(claybin_backend::Posture& p, std::string_view cmd) {
         std::string shell_cmd{cmd};
         opts.spawner = [shell_cmd](const SubprocessOptions&, int out_fd, int err_fd,
                                    int in_fd) -> SubprocessOptions::SpawnedChild {
-            return adopt_spawn(claybin_backend::spawn_shell(
+            return adopt_spawn(mudbin_backend::spawn_shell(
                 command_posture(shell_cmd), shell_cmd, out_fd, err_fd, in_fd));
         };
         return Subprocess::run(std::move(opts));
     }
 
     // No backend: run_wrapped is only reached when the sandbox is active,
-    // and on Linux "active" means claybin. Reaching here would mean the
+    // and on Linux "active" means mudbin. Reaching here would mean the
     // probe said yes and the spawn path disagreed, so refuse rather than
     // run the command unconfined -- a command that was approved on the
     // understanding it would be boxed must not quietly escape the box.
@@ -830,12 +830,12 @@ void relax_wx_for_jit(claybin_backend::Posture& p, std::string_view cmd) {
     opts.max_bytes   = max_bytes;
     opts.timeout     = timeout;
 
-    if (detected_backend() == Backend::Claybin) {
+    if (detected_backend() == Backend::Mudbin) {
         opts.command = SubprocessOptions::Argv{user_argv};
         std::vector<std::string> argv = user_argv;
         opts.spawner = [argv](const SubprocessOptions&, int out_fd, int err_fd,
                               int in_fd) -> SubprocessOptions::SpawnedChild {
-            return adopt_spawn(claybin_backend::spawn_argv(
+            return adopt_spawn(mudbin_backend::spawn_argv(
                 command_posture(join_argv(argv)), argv, out_fd, err_fd, {}, in_fd));
         };
         return Subprocess::run(std::move(opts));
@@ -860,8 +860,8 @@ bool init(Mode requested) {
     // `sandbox: active` and then fail every command. Compile the real
     // posture once, now: a refusal is a startup fact, stated in the banner,
     // and under On it stops startup with the reason.
-    if (found == Backend::Claybin) {
-        const auto rep = claybin_backend::describe(build_claybin_posture());
+    if (found == Backend::Mudbin) {
+        const auto rep = mudbin_backend::describe(build_mudbin_posture());
         g_posture_error.publish(std::make_shared<const std::string>(rep.ok ? "" : rep.detail));
         std::vector<DegradedWall> degraded;
         if (rep.ok)
@@ -874,7 +874,7 @@ bool init(Mode requested) {
         // (Ubuntu 24.04's AppArmor default, most containers). Name it once.
         std::string reason;
         if (!degraded.empty()) {
-            const auto& h = claybin_backend::host();
+            const auto& h = mudbin_backend::host();
             if (!h.user_namespaces || !h.mount_namespaces) reason = "no user namespaces";
         }
         g_degraded_reason.publish(std::make_shared<const std::string>(std::move(reason)));
@@ -909,10 +909,10 @@ void set_config(const sandbox_cfg::Config& cfg) {
     //      an attacker wants, and a prompt-injected agent that can reach the
     //      settings reducer is exactly who would want it.
     //
-    //   2. The weakening is INVISIBLE and IRREVERSIBLE. Switching claybin ->
+    //   2. The weakening is INVISIBLE and IRREVERSIBLE. Switching mudbin ->
     //      bwrap silently drops the seccomp filter, the cgroup caps AND the
     //      non-configurable secret masks -- measured: the same workspace
-    //      .env reads back as zero bytes under claybin and `SECRET=leaked`
+    //      .env reads back as zero bytes under mudbin and `SECRET=leaked`
     //      under bwrap. Re-tightening afterwards does not un-read a key that
     //      already left.
     //
@@ -1005,7 +1005,7 @@ bool config_enforceable() noexcept {
     // Off is not a failure to enforce, it is a choice not to sandbox, which
     // the banner already reports on its own.
     if (requested_mode() == Mode::Off) return true;
-    return detected_backend() == Backend::Claybin;
+    return detected_backend() == Backend::Mudbin;
 }
 
 bool is_active() noexcept {
@@ -1032,7 +1032,7 @@ std::string degraded_reason() {
 }
 
 // One vocabulary for both audiences. The banner gets the short phrase, the
-// model the consequence: "filesystem.write partial" is claybin's name for a
+// model the consequence: "filesystem.write partial" is mudbin's name for a
 // fact the user and the model each need in their own words.
 std::string degraded_phrase(const DegradedWall& w) {
     const bool none = w.strength == "none";
@@ -1081,7 +1081,7 @@ std::string describe_state() {
     if (m == Mode::Off) return "sandbox: off";
     const char* tag = nullptr;
     switch (b) {
-        case Backend::Claybin:     tag = "claybin";      break;
+        case Backend::Mudbin:     tag = "mudbin";      break;
         case Backend::None:        tag = nullptr;        break;
     }
     if (tag) {
@@ -1536,13 +1536,13 @@ SubprocessResult run_git_confined(const std::string& repo_root,
     SubprocessOptions opts;
     opts.max_bytes = max_bytes;
     opts.timeout   = timeout;
-    if (detected_backend() == Backend::Claybin) {
+    if (detected_backend() == Backend::Mudbin) {
         opts.command = SubprocessOptions::Argv{git};
         // `trusted` is the caller's, alive for this call; the spawn runs inside it.
         opts.spawner = [git, env, root = repo_root, box, trusted](const SubprocessOptions&,
                                                              int out_fd, int err_fd, int in_fd)
                 -> SubprocessOptions::SpawnedChild {
-            return adopt_spawn(claybin_backend::spawn_argv(
+            return adopt_spawn(mudbin_backend::spawn_argv(
                 command_posture(join_argv(git), root, {}, trusted, box),
                 git, out_fd, err_fd, env, in_fd));
         };
@@ -1555,26 +1555,26 @@ SubprocessResult run_git_confined(const std::string& repo_root,
                        "refusing to run it unconfined");
 }
 
-claybin_backend::SpawnResult spawn_in_sandbox(
+mudbin_backend::SpawnResult spawn_in_sandbox(
         const std::vector<std::string>& argv, std::string_view cwd, int out_fd,
         const std::vector<std::string>& extra_roots,
         const handoff::TrustedSnapshot* trusted,
         const std::vector<std::pair<std::string, std::string>>& env,
         int err_fd, int in_fd) {
-    if (detected_backend() == Backend::Claybin) {
-        return claybin_backend::spawn_argv(
+    if (detected_backend() == Backend::Mudbin) {
+        return mudbin_backend::spawn_argv(
             command_posture(join_argv(argv), cwd, extra_roots, trusted), argv, out_fd,
             err_fd >= 0 ? err_fd : out_fd, env, in_fd);
     }
-    claybin_backend::SpawnResult r;
+    mudbin_backend::SpawnResult r;
     r.started = false;
-    r.start_error = "no claybin backend active";
+    r.start_error = "no mudbin backend active";
     return r;
 }
 
 
-claybin_backend::Posture claybin_posture_for_test() {
-    return build_claybin_posture();
+mudbin_backend::Posture mudbin_posture_for_test() {
+    return build_mudbin_posture();
 }
 
 namespace {
@@ -1590,7 +1590,7 @@ constexpr std::string_view kRunnerCaches[] = {
 
 }  // namespace
 
-claybin_backend::Posture posture_for(Role role, const std::vector<std::string>& argv) {
+mudbin_backend::Posture posture_for(Role role, const std::vector<std::string>& argv) {
     // Role::Command's posture, then what the role changes.
     auto p = command_posture(argv.empty() ? std::string{} : join_argv(argv));
     const char* home_env = std::getenv("HOME");
@@ -1656,7 +1656,7 @@ spawn_long_lived(Role role, const std::vector<std::string>& argv,
     if (argv.empty()) return std::unexpected(std::string{"empty argv"});
     // Off is the user's choice: spawn plainly, as before.
     if (requested_mode() == Mode::Off) return std::optional<LongLived>{};
-    if (!is_active() || detected_backend() != Backend::Claybin) {
+    if (!is_active() || detected_backend() != Backend::Mudbin) {
         // Auto on a host with no usable sandbox: the banner already says
         // commands run unsandboxed, and the same goes for servers. On never
         // reaches here (init refused to start).
@@ -1674,7 +1674,7 @@ spawn_long_lived(Role role, const std::vector<std::string>& argv,
     // /dev/null; otherwise they go where ours go (fd 2).
     int err_fd = 2;
     if (quiet_stderr) err_fd = ::open("/dev/null", O_WRONLY | O_CLOEXEC);
-    auto r = claybin_backend::spawn_argv(posture, argv, out[1], err_fd, env, in[0]);
+    auto r = mudbin_backend::spawn_argv(posture, argv, out[1], err_fd, env, in[0]);
     if (quiet_stderr && err_fd >= 0) ::close(err_fd);
     ::close(in[0]);
     ::close(out[1]);

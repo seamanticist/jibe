@@ -20,7 +20,7 @@ import os
 import re
 import sys
 
-LIBS = ["mcp-cpp", "jsonrpc-cpp", "claybin"]
+LIBS = ["mcp-cpp", "jsonrpc-cpp", "mudbin"]
 EXTS = (".cpp", ".hpp", ".h", ".c", ".mm", ".cc")
 
 
@@ -55,7 +55,7 @@ RULES = {
 
 # R6: the protocol libraries do no file IO. mcp-cpp's tools reach the disk only
 # through the host's FileSystem (mcp/tools/files.hpp). Not applied to rag-cpp
-# (a storage engine: its index files and WAL are its job) or claybin (a jail
+# (a storage engine: its index files and WAL are its job) or mudbin (a jail
 # that mounts things).
 FILE_IO = re.compile(
     r"std::(i|o)?fstream\b|std::filesystem::(exists|status|symlink_status|is_regular_file|is_directory"
@@ -69,13 +69,13 @@ FILE_IO = re.compile(
     r"|\bCreateFile[AW]?\b|\bFindFirstFile|#\s*include\s*<fstream>")
 FILE_IO_LIBS = {"mcp-cpp", "jsonrpc-cpp"}
 
-# claybin's job is to fork/exec into a jail, handing the guest an environment:
+# mudbin's job is to fork/exec into a jail, handing the guest an environment:
 # R5's process rule (and passing environ to exec) is its purpose.
-EXEMPT = {("claybin", "R5 process"), ("claybin", "R5 env")}
-# One file, one rule: claybin's probe opens a UDP socket in a forked child
+EXEMPT = {("mudbin", "R5 process"), ("mudbin", "R5 env")}
+# One file, one rule: mudbin's probe opens a UDP socket in a forked child
 # inside a fresh network namespace, to check the jail really has no route out.
-# It sends nothing. Everywhere else in claybin, sockets stay banned.
-EXEMPT_FILES = {("claybin/src/plan/probe.cpp", "R5 socket")}
+# It sends nothing. Everywhere else in mudbin, sockets stay banned.
+EXEMPT_FILES = {("mudbin/src/plan/probe.cpp", "R5 socket")}
 
 # A mutable static / namespace-scope variable (R3). Matched per statement on a
 # line starting with `static`; const/constexpr ones and functions are fine.

@@ -14,7 +14,7 @@
 // an approved bash call is constrained to the workspace + system libs
 // + network. Backends:
 //
-//   Linux   — claybin (vendored library, no binary to install): user
+//   Linux   — mudbin (vendored library, no binary to install): user
 //             namespaces where available, plus landlock, seccomp-bpf and
 //             cgroup2. Needs no root and no package.
 //   macOS   — sandbox-exec (built in since 10.5). Apple deprecated
@@ -46,7 +46,7 @@
 #include <vector>
 
 #include "xibe/domain/sandbox_config.hpp"
-#include "xibe/tool/util/sandbox_claybin.hpp"
+#include "xibe/tool/util/sandbox_mudbin.hpp"
 #include "xibe/tool/util/subprocess.hpp"
 #include "xibe/util/child_process.hpp"   // ChildProcess::Spawn: child_spawner's hook
 
@@ -62,22 +62,22 @@ enum class Mode : std::uint8_t {
 
 enum class Backend : std::uint8_t {
     None,         // no backend detected / sandbox disabled
-    Claybin,      // in-process via the claybin library
+    Mudbin,      // in-process via the mudbin library
 };
 
-// There is ONE Linux engine, and it is claybin.
+// There is ONE Linux engine, and it is mudbin.
 //
 // bwrap used to be a second, selectable backend. It was removed, and the
 // argument for keeping it turned out not to survive the code it described.
 // That argument was: the two engines fail on DIFFERENT hosts, so dropping
 // bwrap trades a weaker sandbox for no sandbox on kernels without landlock
-// (old RHEL). But claybin's availability floor is `landlock_abi > 0 ||
+// (old RHEL). But mudbin's availability floor is `landlock_abi > 0 ||
 // seccomp` -- either one is enough -- and seccomp-bpf landed in Linux 3.5
 // while the unprivileged user namespaces bwrap REQUIRES landed in 3.8. So
-// every host that could run bwrap has seccomp, and therefore has claybin.
+// every host that could run bwrap has seccomp, and therefore has mudbin.
 // The host the argument was defending does not exist.
 //
-// What claybin gives that the bwrap path never did, measured rather than
+// What mudbin gives that the bwrap path never did, measured rather than
 // argued (tests/sandbox_audit.cpp):
 //
 //     syscall.filter         seccomp-bpf        vs bwrap NONE
@@ -127,7 +127,7 @@ void set_config(const sandbox_cfg::Config& cfg);
 // threat this actually addresses, and the alternative (a fresh process per
 // case) would make the sealing behaviour itself untestable.
 //
-// Named for_test like claybin_posture_for_test below, so a grep for
+// Named for_test like mudbin_posture_for_test below, so a grep for
 // `_for_test` finds every seam that exists only for the suite.
 void reset_config_for_test() noexcept;
 
@@ -149,14 +149,14 @@ void reset_config_for_test() noexcept;
 // building a posture would otherwise mix two policies into one sandbox.
 //
 // Never null; before anyone calls set_config it is the default config, which
-// is the posture claybin builds when nobody has tightened anything.
+// is the posture mudbin builds when nobody has tightened anything.
 [[nodiscard]] std::shared_ptr<const sandbox_cfg::Config> config_snapshot() noexcept;
 
 // Whether the ACTIVE backend can actually enforce the saved policy.
 //
-// Only claybin can. The policy's vocabulary -- a syscall profile, per-port
+// Only mudbin can. The policy's vocabulary -- a syscall profile, per-port
 // network rules, W^X, cgroup2 caps, deny-under-grant path masks -- is
-// claybin's; macOS sandbox-exec has no spelling for most of it, and Windows
+// mudbin's; macOS sandbox-exec has no spelling for most of it, and Windows
 // has no backend at all. So off Linux the pane is configuring something
 // inert.
 //
@@ -209,8 +209,8 @@ void record_denials(std::string_view out, std::string_view cwd);
 
 // Single-line describe of current state for the startup banner / status
 // command. Examples:
-//   "sandbox: active (claybin)"
-//   "sandbox: active (claybin) · read-only paths: tool gate only ·
+//   "sandbox: active (mudbin)"
+//   "sandbox: active (mudbin) · read-only paths: tool gate only ·
 //    processes: not isolated (no user namespaces)"
 //   "sandbox: off"
 //   "sandbox: requested but no backend (kernel has neither landlock nor seccomp)"
@@ -218,12 +218,12 @@ void record_denials(std::string_view out, std::string_view cwd);
 
 // A load-bearing wall that the SHIPPED posture builds below full strength on
 // this host, from the compile init() ran. Empty when every one is strong or
-// there is no claybin posture. The banner, the settings row and the model's
+// there is no mudbin posture. The banner, the settings row and the model's
 // stanza all read this one list, so they cannot disagree about the host.
 struct DegradedWall {
-    std::string wall;        // claybin's name: "network.isolation"
+    std::string wall;        // mudbin's name: "network.isolation"
     std::string strength;    // "partial" | "none"
-    std::string mechanism;   // what claybin used instead, or why not
+    std::string mechanism;   // what mudbin used instead, or why not
 };
 [[nodiscard]] std::vector<DegradedWall> degraded_walls();
 // Why the host falls short, when it is one fact: "no user namespaces".
@@ -300,7 +300,7 @@ struct DegradedWall {
 //
 // The posture is built HERE rather than handed out, because building it is
 // the sandbox's job and a caller that assembles its own would be a second
-// policy. exec.cpp used to reach for claybin_posture_for_test() to do this,
+// policy. exec.cpp used to reach for mudbin_posture_for_test() to do this,
 // which worked and was a lie: a `_for_test` seam in the production path.
 //
 // `cwd` is applied as a real directory change by the sandbox, not as a
@@ -309,12 +309,12 @@ struct DegradedWall {
 // with "cd: Operation not permitted" while the identical foreground command
 // worked.
 //
-// Returns started=false with a reason when no claybin backend is active.
+// Returns started=false with a reason when no mudbin backend is active.
 // `extra_roots` are writable on top of the workspace (an editor session's
 // additional folders). `trusted`, when the caller already took a snapshot of
 // the workspace's trusted paths, is reused for the read-only binds instead of
 // walking the tree again.
-[[nodiscard]] claybin_backend::SpawnResult spawn_in_sandbox(
+[[nodiscard]] mudbin_backend::SpawnResult spawn_in_sandbox(
     const std::vector<std::string>& argv, std::string_view cwd, int out_fd,
     const std::vector<std::string>& extra_roots = {},
     const handoff::TrustedSnapshot* trusted = nullptr,
@@ -323,10 +323,10 @@ struct DegradedWall {
     int in_fd = -1);    // -1: stdin is /dev/null
 
 
-// Testing hook: the REAL claybin posture this process would build from the
+// Testing hook: the REAL mudbin posture this process would build from the
 // sealed config snapshot right now, including the non-configurable masks and
 // workspace sweep in sandbox.cpp. Empty/default on non-Linux builds.
-[[nodiscard]] claybin_backend::Posture claybin_posture_for_test();
+[[nodiscard]] mudbin_backend::Posture mudbin_posture_for_test();
 
 // ── Roles: WHAT a child is decides what it may touch ──
 //
@@ -358,7 +358,7 @@ enum class Role : std::uint8_t {
 // call would hang -- ptrace/kill fall back to the filter's flat deny), no
 // wall-clock cap (a server runs for the session), and stdio is a pipe pair
 // kept open for the life of the child.
-[[nodiscard]] claybin_backend::Posture posture_for(Role role,
+[[nodiscard]] mudbin_backend::Posture posture_for(Role role,
                                                    const std::vector<std::string>& argv);
 
 // A long-lived child in the sandbox, with its pipes. pid/pidfd/fds are owned

@@ -1,9 +1,9 @@
 #pragma once
-// xibe::tools::util::sandbox::claybin_backend — the library-based sandbox
+// xibe::tools::util::sandbox::mudbin_backend — the library-based sandbox
 // backend, alongside the bwrap one.
 //
-// Header kept free of claybin's own headers so the rest of xibe does not
-// need claybin's include path, and so a build with XIBE_HAVE_CLAYBIN off
+// Header kept free of mudbin's own headers so the rest of xibe does not
+// need mudbin's include path, and so a build with XIBE_HAVE_MUDBIN off
 // compiles this file away entirely.
 //
 // The interface is deliberately narrow: a Posture (what to bind, what to cap)
@@ -28,7 +28,7 @@
 
 #include "xibe/tool/util/sandbox_netproxy.hpp"
 
-namespace xibe::tools::util::sandbox::claybin_backend {
+namespace xibe::tools::util::sandbox::mudbin_backend {
 
 // Whether an env var from xibe's own environment reaches the sandboxed
 // child. Always drops desktop/session sockets and provider API keys -- even a
@@ -38,12 +38,12 @@ namespace xibe::tools::util::sandbox::claybin_backend {
                                  std::span<const std::string> keep,
                                  std::string_view value = {}) noexcept;
 
-// clay::probe_host() calls made for spawns (each forks probe children).
+// mud::probe_host() calls made for spawns (each forks probe children).
 // A work budget for tests: back-to-back spawns must share one probe.
 [[nodiscard]] std::uint64_t host_probes_for_test() noexcept;
 
 // What to build. Populated from the SHARED read-set constants in sandbox.cpp
-// rather than restated here -- see the note at the top of sandbox_claybin.cpp
+// rather than restated here -- see the note at the top of sandbox_mudbin.cpp
 // about a backend that restated them and granted read on `/`.
 struct Posture {
     std::vector<std::string> system_read_roots;  // kSystemReadRoots
@@ -99,7 +99,7 @@ struct Posture {
 
     // ── network ──────────────────────────────────────────────────────────
     // Mirrors sandbox_cfg::NetMode as an int, so this header stays free of
-    // the domain type and a build without claybin does not need it.
+    // the domain type and a build without mudbin does not need it.
     //   0 = Full (share the host netns), 1 = None, 2 = Ports
     int net_mode{0};
     std::vector<std::uint16_t> allow_ports;
@@ -149,7 +149,7 @@ struct Posture {
     bool broker{false};
 };
 
-// One wall and how strongly it is enforced, straight from claybin's guarantee
+// One wall and how strongly it is enforced, straight from mudbin's guarantee
 // report. Exposed so `describe_state()` can name what is actually up instead
 // of printing "active".
 struct Wall {
@@ -192,7 +192,7 @@ struct SpawnResult {
     // finished (guest gone, fd closed), after which the caller stops polling.
     //
     // A callback rather than exposing the Listener, so the tool layer never
-    // includes a claybin header: the decision policy, the TOCTOU recheck and
+    // includes a mudbin header: the decision policy, the TOCTOU recheck and
     // the audit record all live behind this one call.
     std::function<bool()> service_broker;
 
@@ -209,7 +209,7 @@ struct SpawnResult {
     // below 5.14 with no cgroup.kill), and the caller then falls back to
     // signalling the process group.
     //
-    // The group is not enough on its own: claybin puts the guest in a new
+    // The group is not enough on its own: mudbin puts the guest in a new
     // session, but nothing stops a descendant calling setsid() again and
     // stepping out of it. The cgroup has no such exit.
     std::function<bool()> kill_tree;
@@ -222,22 +222,22 @@ struct SpawnResult {
 // Landlock ABI of this host, 0 when absent. Same cached probe as available().
 [[nodiscard]] std::uint32_t landlock_abi();
 
-}  // namespace xibe::tools::util::sandbox::claybin_backend
+}  // namespace xibe::tools::util::sandbox::mudbin_backend
 
 // The host's capabilities, probed once per process (probing forks). For the
 // preview and pickers; the spawn path probes live.
-#include "claybin/plan/compile.hpp"
-namespace xibe::tools::util::sandbox::claybin_backend {
-[[nodiscard]] const ::clay::HostCapabilities& host();
+#include "mudbin/plan/compile.hpp"
+namespace xibe::tools::util::sandbox::mudbin_backend {
+[[nodiscard]] const ::mud::HostCapabilities& host();
 // What the Sandbox pane's preview compiles against: host(), unless a fixed
 // host was pinned. The UI snapshots pin one so the pane renders the same on
 // a CI runner without user namespaces as on a workstation; the spawn path
 // never reads this.
-[[nodiscard]] ::clay::HostCapabilities preview_host();
-void pin_host_for_preview(const ::clay::HostCapabilities& caps);
+[[nodiscard]] ::mud::HostCapabilities preview_host();
+void pin_host_for_preview(const ::mud::HostCapabilities& caps);
 }
 
-namespace xibe::tools::util::sandbox::claybin_backend {
+namespace xibe::tools::util::sandbox::mudbin_backend {
 
 // Compile the posture and report which walls it yields, without running
 // anything.
@@ -247,7 +247,7 @@ namespace xibe::tools::util::sandbox::claybin_backend {
 // posture would do on a machine with no user namespaces (Ubuntu 24.04's
 // AppArmor default), asked from a machine that has them. Tests use it; the
 // pane could, to preview "what you lose without userns".
-[[nodiscard]] Report describe_for_host(const Posture& p, const ::clay::HostCapabilities& h);
+[[nodiscard]] Report describe_for_host(const Posture& p, const ::mud::HostCapabilities& h);
 
 // Fork, apply the sandbox, exec `argv`. stdout_fd/stderr_fd are the CALLER's
 // descriptors (typically both ends of one pipe); they survive the sandbox's
@@ -270,4 +270,4 @@ namespace xibe::tools::util::sandbox::claybin_backend {
                                       int stdout_fd, int stderr_fd, int stdin_fd = -1);
 
 
-}  // namespace xibe::tools::util::sandbox::claybin_backend
+}  // namespace xibe::tools::util::sandbox::mudbin_backend

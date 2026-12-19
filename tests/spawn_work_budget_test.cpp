@@ -2,7 +2,7 @@
 //
 // Every sandboxed shell call builds a posture: it snapshots the workspace's
 // host-trusted files (handoff gate), sweeps for secret files to mask, and
-// compiles a claybin plan against the host's capabilities. Each of those was,
+// compiles a mudbin plan against the host's capabilities. Each of those was,
 // at some point, redone from scratch on EVERY command -- a full directory
 // walk, an lstat per entry, six forked probe children -- because nothing
 // failed when it was. A latency number drifts with the machine; a COUNT of

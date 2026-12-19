@@ -1165,10 +1165,10 @@ TEST_CASE("settings rows: every Appearance row takes input") {
 }
 
 TEST_CASE("settings rows: every Sandbox row takes input") {
-    // Under bwrap most rows are locked on purpose. Pick claybin the way a
+    // Under bwrap most rows are locked on purpose. Pick mudbin the way a
     // user does, then every row it unlocks must take input.
     Model m;
-    m.d.persisted.sandbox.backend = sandbox_cfg::LinuxBackend::Claybin;
+    m.d.persisted.sandbox.backend = sandbox_cfg::LinuxBackend::Mudbin;
     m.d.persisted.sandbox.configured = true;
     exercise("Sandbox", Msg{OpenSandbox{}},
              [](Model& m) -> form::Form* {

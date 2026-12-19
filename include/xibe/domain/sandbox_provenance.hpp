@@ -24,7 +24,7 @@
 // ── Why xibe is already better here, and where the gap still is ──────
 //
 // xibe does not have the Cursor bug. Hooks run THROUGH the sandbox (same
-// bwrap/claybin wrapper as the bash tool) and are content-hash gated, so any
+// bwrap/mudbin wrapper as the bash tool) and are content-hash gated, so any
 // byte change re-prompts. Plugins use the same Approvals primitive.
 //
 // But the hash gate cannot answer the question Pillar says matters most:
@@ -40,7 +40,7 @@
 //
 // ── What this module does ───────────────────────────────────────────────
 //
-// claybin's sandbox is the only place that can answer it cheaply, because the
+// mudbin's sandbox is the only place that can answer it cheaply, because the
 // agent's writes all pass through one mount namespace we built. So:
 //
 //   1. Every path the sandbox writes is recorded, per turn, with the command

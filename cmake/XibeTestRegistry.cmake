@@ -84,11 +84,11 @@ function(_xibe_test_link_full name)
     if(TARGET mcp::tools)
         target_link_libraries(${name} PRIVATE mcp::tools)
     endif()
-    # The claybin sandbox backend. Needed by every test binary, not just the
-    # sandbox ones: the shared object set includes sandbox_claybin.cpp, so
+    # The mudbin sandbox backend. Needed by every test binary, not just the
+    # sandbox ones: the shared object set includes sandbox_mudbin.cpp, so
     # without the library any test that links the tool layer fails to resolve
-    # clay::* at link time. Unconditional, like the submodule.
-    target_link_libraries(${name} PRIVATE claybin)
+    # mud::* at link time. Unconditional, like the submodule.
+    target_link_libraries(${name} PRIVATE mudbin)
     if(XIBE_HAS_MIMALLOC)
         target_link_libraries(${name} PRIVATE mimalloc-static)
         target_compile_definitions(${name} PRIVATE XIBE_USE_MIMALLOC=1)

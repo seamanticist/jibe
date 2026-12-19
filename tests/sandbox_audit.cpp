@@ -1,6 +1,6 @@
 // What does xibe ACTUALLY enforce, capability by capability, on this host?
 //
-// Not a scratch policy -- the real posture build_claybin_posture() produces,
+// Not a scratch policy -- the real posture build_mudbin_posture() produces,
 // so the answer is about xibe rather than about a hand-written example.
 // Every `none` here is either a deliberate trade or a gap, and the point of
 // the tool is to stop guessing which.
@@ -9,19 +9,19 @@
 //   cmake --build build --target sandbox_audit && ./build/sandbox_audit
 #include <maya/core/target.hpp>
 #include "xibe/util/io.hpp"
-#include "xibe//tool/util/sandbox_claybin.hpp"
+#include "xibe//tool/util/sandbox_mudbin.hpp"
 #include "xibe/tool/util/sandbox.hpp"
 #include "xibe/domain/sandbox_config.hpp"
 
-#include <claybin/plan/compile.hpp>
-#include <claybin/policy/policy.hpp>
+#include <mudbin/plan/compile.hpp>
+#include <mudbin/policy/policy.hpp>
 
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <string>
 
-namespace cb = xibe::tools::util::sandbox::claybin_backend;
+namespace cb = xibe::tools::util::sandbox::mudbin_backend;
 namespace cfgn = xibe::sandbox_cfg;
 namespace sb = xibe::tools::util::sandbox;
 
@@ -29,19 +29,19 @@ namespace xibe::tools::util { void set_workspace_root(Io, std::filesystem::path 
 
 namespace {
 
-const char* strength(::clay::Enforcement e) {
+const char* strength(::mud::Enforcement e) {
     switch (e) {
-        case ::clay::Enforcement::strong:   return "strong  ";
-        case ::clay::Enforcement::partial:  return "partial ";
-        case ::clay::Enforcement::advisory: return "advisory";
-        case ::clay::Enforcement::none:     return "NONE    ";
+        case ::mud::Enforcement::strong:   return "strong  ";
+        case ::mud::Enforcement::partial:  return "partial ";
+        case ::mud::Enforcement::advisory: return "advisory";
+        case ::mud::Enforcement::none:     return "NONE    ";
     }
     return "?       ";
 }
 
 // No HostCapabilities parameter: it was always unused (`(void)host`), and once
 // the probe became platform-dependent it could not be ONE type anyway --
-// linux has clay::HostCapabilities, macOS has clay::macos::HostCapabilities.
+// linux has mud::HostCapabilities, macOS has mud::macos::HostCapabilities.
 // describe() re-probes internally through the backend that will actually run
 // the policy, which is the only answer that was ever correct here.
 void audit(const char* label, const cb::Posture& p) {
@@ -63,7 +63,7 @@ void audit(const char* label, const cb::Posture& p) {
 void audit_cfg(const char* label, const cfgn::Config& cfg) {
     sb::reset_config_for_test();
     sb::set_config(cfg);
-    audit(label, sb::claybin_posture_for_test());
+    audit(label, sb::mudbin_posture_for_test());
 }
 
 }  // namespace
@@ -79,7 +79,7 @@ int main(int argc, char** argv) {
     // NOTHING, while the capability tables below report seatbelt walls doing
     // real work. Two contradictory answers on one screen, and the wrong one
     // first.
-    const auto host = ::clay::probe_host();
+    const auto host = ::mud::probe_host();
     std::printf("host: userns=%d mountns=%d pidns=%d netns=%d\n",
                 (int)host.user_namespaces, (int)host.mount_namespaces,
                 (int)host.pid_namespaces, (int)host.net_namespaces);

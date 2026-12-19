@@ -1,22 +1,22 @@
-// Live enforcement check, driving xibe's OWN claybin spawn path.
+// Live enforcement check, driving xibe's OWN mudbin spawn path.
 //
 // The end-to-end route (xibe run -> LLM -> shell tool) kept dying on
 // provider hiccups, and it is the wrong instrument anyway: it proves the model
 // can call a tool, not that the sandbox enforces. This calls the same
-// claybin_backend::spawn_shell() the shell tool calls, with a Posture built by
+// mudbin_backend::spawn_shell() the shell tool calls, with a Posture built by
 // hand, and looks at what the child actually got.
 //
 // Two claims:
 //   1. under the compiler profile, realloc() works           (the mremap fix)
 //   2. with net_mode=None, a socket to a raw IP cannot connect (the net rule)
-#include "xibe/tool/util/sandbox_claybin.hpp"
+#include "xibe/tool/util/sandbox_mudbin.hpp"
 #include "xibe/tool/util/sandbox.hpp"
 #include "xibe/tool/util/sandbox_broker.hpp"   // blocked_feed: step 5
 #include "xibe/domain/sandbox_config.hpp"   // kAlwaysMasked*
 #include "xibe/util/io.hpp"
 #include "xibe/util/child_process.hpp"   // the long-lived section drives it
 
-#include <claybin/plan/compile.hpp>   // probe_host: which walls this host has
+#include <mudbin/plan/compile.hpp>   // probe_host: which walls this host has
 
 #include <cstdio>
 #include <cstdlib>
@@ -33,7 +33,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-namespace cb = xibe::tools::util::sandbox::claybin_backend;
+namespace cb = xibe::tools::util::sandbox::mudbin_backend;
 
 // The stub setter from sandbox_config_race_stubs.cpp. Declared here rather
 // than pulled from fs_helpers.hpp, because including that header is exactly
@@ -58,7 +58,7 @@ void expect(bool ok, const char* what) {
 // already says so -- but it is printed, never silently dropped, so a run
 // shows exactly which walls this host lacks.
 bool has_namespaces() {
-    static const bool v = ::clay::probe_host().mount_namespaces;
+    static const bool v = ::mud::probe_host().mount_namespaces;
     return v;
 }
 void expect_ns(bool ok, const char* what) {
@@ -80,7 +80,7 @@ cb::Posture base_posture() {
     p.net_mode          = 0;   // Full
     p.tmp_bytes         = 512ull * 1024 * 1024;
 
-    // The non-configurable masks, exactly as build_claybin_posture() sets
+    // The non-configurable masks, exactly as build_mudbin_posture() sets
     // them. Mirrored rather than left empty: an empty mask list is why the
     // first version of the .env check below "failed" for the wrong reason --
     // it was measuring a posture nobody ever spawns.
@@ -117,7 +117,7 @@ int run(const cb::Posture& p, const std::string& cmd, std::string& out) {
     if (!sp.started) {
         // A spawn failure is a HARD failure of the whole check, not a quiet
         // -1 the caller might read as "blocked". That distinction bit once
-        // already: with the workspace directory missing, claybin failed with
+        // already: with the workspace directory missing, mudbin failed with
         // mount(ENOENT), the child never ran, and the "did not reach the
         // network" assertion passed -- because nothing reached anything. A
         // negative test that passes when the subject never executed is worse
@@ -172,11 +172,11 @@ int run(const cb::Posture& p, const std::string& cmd, std::string& out) {
 
 int main() {
     if (!cb::available()) {
-        std::printf("claybin unavailable on this host (no user/mount namespaces) -- skipping\n");
+        std::printf("mudbin unavailable on this host (no user/mount namespaces) -- skipping\n");
         return 0;
     }
 
-    // The workspace has to EXIST before claybin can bind it -- otherwise
+    // The workspace has to EXIST before mudbin can bind it -- otherwise
     // every spawn dies on mount(ENOENT) and the negative tests below pass
     // vacuously. Created here rather than assumed, so the check is
     // self-contained and cannot be broken by someone cleaning /tmp.
@@ -222,7 +222,7 @@ int main() {
         expect(out.find("bind denied") != std::string::npos, "listening is refused");
         // UDP in this mode. Ports SHARES the host netns (a port rule is about
         // reaching real hosts), and landlock's port rules cover TCP only --
-        // UDP is a separate access right, added in abi 10, which claybin does
+        // UDP is a separate access right, added in abi 10, which mudbin does
         // not handle. So this is the one posture where a guest can still send
         // a datagram anywhere, and the check records which way it goes rather
         // than asserting a wall that is not there.
@@ -581,11 +581,11 @@ int main() {
 
     // ── 9. the REAL entry point, not a posture we built ourselves ──────
     //
-    // Everything above drives claybin::spawn with a Posture this file
-    // constructs. That proves claybin enforces what it is told — it does NOT
+    // Everything above drives mudbin::spawn with a Posture this file
+    // constructs. That proves mudbin enforces what it is told — it does NOT
     // prove that the posture xibe actually builds says the same thing.
     //
-    // The gap is real and has bitten before: build_claybin_posture() reads the
+    // The gap is real and has bitten before: build_mudbin_posture() reads the
     // sealed config, applies kAlwaysMasked, runs the workspace sweep, and
     // decides the syscall profile. A mirror of that logic in a test is a
     // SECOND implementation, and the two drifted once already (bwrap emitted
@@ -709,7 +709,7 @@ int main() {
 
         // ── why the handoff gate cannot be a sandbox wall ───────────────
         //
-        // The obvious objection to the trust-handoff gate is "claybin already
+        // The obvious objection to the trust-handoff gate is "mudbin already
         // confines the process, so how can the agent write .vscode/tasks.json
         // at all?" This is the answer, measured rather than argued.
         //
@@ -730,7 +730,7 @@ int main() {
             std::filesystem::create_directories(ws + "/.vscode");
 
             // OUTSIDE the workspace: the sandbox must refuse. This is
-            // confinement, and it is claybin's job.
+            // confinement, and it is mudbin's job.
             //
             // NOT /tmp. The posture mounts a private tmpfs there (see
             // build_policy: "so nothing leaks into the host /tmp"), so a write
@@ -1011,7 +1011,7 @@ int main() {
         std::filesystem::remove_all(fake_home, ec);
     }
 
-    // ── claybin-sandbox-audit.md #2-#7, observed from inside a real box ──
+    // ── mudbin-sandbox-audit.md #2-#7, observed from inside a real box ──
     {
         auto p = base_posture();
         std::string out;
@@ -1108,7 +1108,7 @@ int main() {
         // Without a netns the box shares the host's interfaces, and the wall
         // is landlock pinning it to the proxy port -- checked below by the
         // direct connect being refused, so this one is skipped there.
-        if (::clay::probe_host().net_namespaces) {
+        if (::mud::probe_host().net_namespaces) {
         run(p, "cat /proc/net/dev | awk 'NR>2 {print $1}' | tr -d ' :' | sort | tr '\\n' ' '", out);
         expect(out.find("lo") != std::string::npos && out.find("eth") == std::string::npos
                    && out.find("wl") == std::string::npos,
@@ -1230,7 +1230,7 @@ int main() {
     // ── the JIT memory path (why node died) ───────────────────────────
     //
     // `node -e` died in a box with V8's `Check failed: 12 == errno` on every
-    // claybin revision, including before any of this week's work. --jitless
+    // mudbin revision, including before any of this week's work. --jitless
     // runs fine, which puts the failure on the code-memory path. This walks
     // that path call by call so the answer is a line of output rather than a
     // guess.

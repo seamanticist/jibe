@@ -40,7 +40,7 @@ depth, never the mechanism.
 
 ## Landlock: measured, and it does not work the obvious way
 
-claybin's `compile.cpp` claims a nested deny is "not expressible". That is
+mudbin's `compile.cpp` claims a nested deny is "not expressible". That is
 true, but the experiment behind it (a **zero**-rights rule, rejected `ENOMSG`)
 is not the same as a **reduced**-rights rule. I tested the latter.
 
@@ -107,7 +107,7 @@ read-only exactly:
 bind_ro(<ws>/.vscode/tasks.json, <ws>/.vscode/tasks.json)
 ```
 
-claybin already supports `bind_ro`. Properties, against the landlock attempt:
+mudbin already supports `bind_ro`. Properties, against the landlock attempt:
 
 - **Exact.** Targets the file, not its directory. No sibling enumeration, no
   ancestor problem, no collateral on the workspace root.
@@ -132,7 +132,7 @@ absent. It must degrade honestly rather than silently.
 
 Detection is not a consolation prize. It cannot be bypassed by any grammar
 trick, has zero false positives, needs no parsing, and it is the only layer
-that works on the locked-down hosts claybin exists to serve. It converts a
+that works on the locked-down hosts mudbin exists to serve. It converts a
 silent bypass into a loud one, which is what the handoff feed is already built
 to surface.
 
@@ -301,18 +301,18 @@ maintenance and wrong about this particular fallback, for a measured reason.
 
 The fallback runs in **both directions**, and each direction has a real host:
 
-- **bwrap fails, claybin works.** Ubuntu 24.04 ships an AppArmor profile that
+- **bwrap fails, mudbin works.** Ubuntu 24.04 ships an AppArmor profile that
   denies the `uid_map` write to unconfined binaries, so bwrap dies with
   "setting up uid map: permission denied". xibe used to report *no backend*
-  there. claybin needs no user namespace for landlock + seccomp, so it still
+  there. mudbin needs no user namespace for landlock + seccomp, so it still
   gets the filesystem boundary and the syscall filter.
-- **claybin cannot build, bwrap works.** Asking for claybin on such a host
+- **mudbin cannot build, bwrap works.** Asking for mudbin on such a host
   yields bwrap rather than `None`, so opting into the newer backend cannot
   silently cost you your sandbox.
 
-claybin is already the DEFAULT on Linux (`g_linux_pref` starts at `Claybin`),
+mudbin is already the DEFAULT on Linux (`g_linux_pref` starts at `Mudbin`),
 so this is not a case of the old engine holding the new one back — bwrap is the
-second choice already, reached only when claybin cannot run.
+second choice already, reached only when mudbin cannot run.
 
 And the sandbox audit in this document is the direct argument against removal:
 the git tools were unsandboxed on **both** backends, because the gap was in
@@ -322,5 +322,5 @@ covering the hosts where the other one cannot start.
 
 If bwrap is ever dropped it should be because telemetry shows nobody lands on
 it, not because it is untidy. Until then it is ~50 lines of argv construction
-carrying the hosts claybin cannot serve.
+carrying the hosts mudbin cannot serve.
 

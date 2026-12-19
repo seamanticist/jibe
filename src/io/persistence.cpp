@@ -3472,12 +3472,12 @@ store::Settings load_settings_from_disk() {
             // here would pick a backend that does not exist.
             {
                 // One backend now. A file written when bwrap existed carries
-                // its old ordinal; read it as claybin rather than refusing to
+                // its old ordinal; read it as mudbin rather than refusing to
                 // load, and the next save writes the current value. Read-old,
                 // write-new, never write-old -- the same shape as the
                 // entitlements migration above.
                 (void)b.value("backend", 0);
-                c.backend = sandbox_cfg::LinuxBackend::Claybin;
+                c.backend = sandbox_cfg::LinuxBackend::Mudbin;
             }
             // A wrong-typed value keeps the default instead of throwing: a
             // throw here ends the whole load and drops every later section.

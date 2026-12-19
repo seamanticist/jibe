@@ -18,20 +18,20 @@
 #include <string>
 #include <unordered_set>   // directory dedup in path_source()
 
-// claybin is a required submodule. The guard that remains is PLATFORM only:
+// mudbin is a required submodule. The guard that remains is PLATFORM only:
 // compile() is portable, so the wall preview works on any host.
 //
-// POSIX rather than Linux now that macOS applies claybin policies too. The
+// POSIX rather than Linux now that macOS applies mudbin policies too. The
 // rows this guard controls -- the syscall profile, per-port network, the
 // resource caps, the extra path grants -- are the SETTINGS, and they are only
-// meaningful under claybin whichever platform is underneath. Leaving it at
+// meaningful under mudbin whichever platform is underneath. Leaving it at
 // Linux meant that on a mac the pane silently dropped every one of them: the
 // policy still compiled and was still enforced, but the user had no row to
 // see or change it with.
-#include "claybin/policy/policy.hpp"
-#include "claybin/policy/profiles.hpp"
-#include "claybin/plan/compile.hpp"
-#include "xibe/tool/util/sandbox_claybin.hpp"   // host(): the cached probe
+#include "mudbin/policy/policy.hpp"
+#include "mudbin/policy/profiles.hpp"
+#include "mudbin/plan/compile.hpp"
+#include "xibe/tool/util/sandbox_mudbin.hpp"   // host(): the cached probe
 
 namespace xibe::ui::panel {
 
@@ -169,10 +169,10 @@ void lock_row(form::Form& f, std::string_view id, std::string_view reason) {
 }  // namespace
 
 EngineStatus engine_status(const sandbox_cfg::Config& cfg, const HostFacts& facts) {
-    const bool wants_claybin = cfg.backend == sandbox_cfg::LinuxBackend::Claybin;
-    // Host refusal outranks the comparison: if claybin cannot start here,
+    const bool wants_mudbin = cfg.backend == sandbox_cfg::LinuxBackend::Mudbin;
+    // Host refusal outranks the comparison: if mudbin cannot start here,
     // "applies on restart" would be a promise nothing can keep.
-    if (wants_claybin && !facts.claybin_available) return EngineStatus::CannotStart;
+    if (wants_mudbin && !facts.mudbin_available) return EngineStatus::CannotStart;
     if (!facts.sandbox_active) return EngineStatus::AppliesOnRestart;
     return cfg.backend == facts.running ? EngineStatus::InForce
                                         : EngineStatus::AppliesOnRestart;
@@ -192,7 +192,7 @@ std::string restart_outcome(const sandbox_cfg::Config& cfg,
     // not compile makes the unenforceable list irrelevant; an engine that
     // cannot start makes the compile result irrelevant.
 
-    // 1. It does not compile. claybin refuses rather than degrading, so there
+    // 1. It does not compile. mudbin refuses rather than degrading, so there
     //    is no "partly" here -- the next launch gets no policy from this.
     if (!preview.compiled)
         return "will NOT apply on restart \xc2\xb7 " + preview.error;
@@ -202,7 +202,7 @@ std::string restart_outcome(const sandbox_cfg::Config& cfg,
     //    but the promise has to name the fallback rather than imply the walls
     //    below will be up.
     if (engine_status(cfg, facts) == EngineStatus::CannotStart)
-        return "claybin cannot start on this host \xc2\xb7 commands will run "
+        return "mudbin cannot start on this host \xc2\xb7 commands will run "
                "unconfined";
 
     // 3. It compiles and starts, but something comes out weaker than asked.
@@ -232,29 +232,29 @@ std::string describe_running(const HostFacts& facts) {
         return "sandboxing is OFF (--sandbox off) \xc2\xb7 nothing below is enforced";
     if (!facts.sandbox_active)
         return "no sandbox \xc2\xb7 commands run unconfined";
-    return "claybin \xc2\xb7 landlock abi " + std::to_string(facts.landlock_abi) +
+    return "mudbin \xc2\xb7 landlock abi " + std::to_string(facts.landlock_abi) +
            " \xc2\xb7 seccomp \xc2\xb7 cgroup2";
 }
 
 form::Form build_sandbox_form(const sandbox_cfg::Config& cfg,
                               const HostFacts& facts) {
-    const bool claybin_available = facts.claybin_available;
+    const bool mudbin_available = facts.mudbin_available;
     const std::uint32_t landlock_abi = facts.landlock_abi;
     form::Form form;
     form.title = "Sandbox";
 
-    // One engine: claybin. Every row below works only when the host can
+    // One engine: mudbin. Every row below works only when the host can
     // start it.
-    const bool claybin_live = claybin_available;
-    const std::string why_locked{"claybin cannot start on this host"};
+    const bool mudbin_live = mudbin_available;
+    const std::string why_locked{"mudbin cannot start on this host"};
 
     // The subtitle is the one-line answer to "what am I protected by RIGHT
     // NOW", which is the question the pane exists for -- and the question it
     // got wrong.
     //
     // It is built from `facts` alone and never from the selected engine. The
-    // old version used `on_claybin && claybin_available`, so moving the row to
-    // claybin instantly repainted this to claim seccomp + landlock + cgroup2
+    // old version used `on_mudbin && mudbin_available`, so moving the row to
+    // mudbin instantly repainted this to claim seccomp + landlock + cgroup2
     // on a process still running bwrap, which cannot change mid-session
     // because the policy is sealed at startup. That is the "sandbox: active
     // while nothing is enforced" failure this entire pane was built after.
@@ -272,7 +272,7 @@ form::Form build_sandbox_form(const sandbox_cfg::Config& cfg,
             form.subtitle += " (applies on restart)";
             break;
         case EngineStatus::CannotStart:
-            form.subtitle += "  \xc2\xb7  claybin cannot start here";
+            form.subtitle += "  \xc2\xb7  mudbin cannot start here";
             break;
     }
 
@@ -309,7 +309,7 @@ form::Form build_sandbox_form(const sandbox_cfg::Config& cfg,
         {"mount walls only \xc2\xb7 no syscall filter, no limits \xc2\xb7 for a "
          "toolchain that breaks under one",
          "the default \xc2\xb7 network on, compiler syscall profile, fork-bomb cap",
-         "every wall claybin can build \xc2\xb7 limits a real build still survives",
+         "every wall mudbin can build \xc2\xb7 limits a real build still survives",
          "hardened + no network \xc2\xb7 nothing can send your code anywhere",
          "not a preset \xc2\xb7 what the pane shows once you edit a row yourself"}));
 
@@ -359,7 +359,7 @@ form::Form build_sandbox_form(const sandbox_cfg::Config& cfg,
          "not filtered \xc2\xb7 no listening sockets \xc2\xb7 needs landlock abi 4+"}));
     // Per-port needs landlock abi 4 on Linux, seatbelt endpoint filters on
     // macOS. Without it, say so rather than accept a setting that does nothing.
-    if (!claybin_live)
+    if (!mudbin_live)
         lock_row(form, kSbNetMode, why_locked);
     else if (!facts.per_port_net)
         lock_row(form, kSbNetMode,
@@ -407,7 +407,7 @@ form::Form build_sandbox_form(const sandbox_cfg::Config& cfg,
          "denies ptrace, mount, unshare, bpf and filters clone flags \xc2\xb7 "
          "what a compiler needs",
          "compiler, plus no sockets when Access is none"}));
-    if (!claybin_live)
+    if (!mudbin_live)
         lock_row(form, kSbSyscalls, why_locked);
 
     form.fields.push_back(
@@ -424,7 +424,7 @@ form::Form build_sandbox_form(const sandbox_cfg::Config& cfg,
                "memory directly"));
     // Live under every filter: turning it off lifts the profile's own RWX rule
     // too (and Strict's MDWE), so a JVM can run without dropping the filter.
-    if (!claybin_live) lock_row(form, kSbWxProtect, why_locked);
+    if (!mudbin_live) lock_row(form, kSbWxProtect, why_locked);
 
     // ── Resources ─────────────────────────────────────────────────────
     // All four are cgroup2 (with rlimit as a backstop for memory/procs), and
@@ -463,7 +463,7 @@ form::Form build_sandbox_form(const sandbox_cfg::Config& cfg,
                "0 = no cap \xc2\xb7 elapsed time, enforced by the sandbox \xc2\xb7 "
                "still applies to a child that ignores SIGTERM",
                static_cast<std::int64_t>(cfg.wall_clock_secs), 0, 86400));
-    if (!claybin_live)
+    if (!mudbin_live)
         for (const auto id : {kSbMemoryMb, kSbMaxProcs, kSbCpuPercent, kSbTmpMb,
                               kSbOpenFiles, kSbCpuSecs, kSbWallClock})
             lock_row(form, id, why_locked);
@@ -480,7 +480,7 @@ form::Form build_sandbox_form(const sandbox_cfg::Config& cfg,
         "off: it can reach any listening host process, sandbox or not"));
     // The engine decides this, not the user: always on with landlock abi 6+,
     // never possible below abi 6. The row reports it.
-    if (!claybin_live)
+    if (!mudbin_live)
         lock_row(form, kSbScopeIpc, why_locked);
     else {
         lock_row(form, kSbScopeIpc,
@@ -498,7 +498,7 @@ form::Form build_sandbox_form(const sandbox_cfg::Config& cfg,
         "on: the command starts with only stdin/stdout/stderr",
         "off: it inherits xibe's open files \xc2\xb7 a handle to a masked "
         "file still reads it"));
-    if (!claybin_live) lock_row(form, kSbCloseFds, why_locked);
+    if (!mudbin_live) lock_row(form, kSbCloseFds, why_locked);
 
     // Hostname. NOT a containment control, and the help says so rather than
     // letting it sit among the walls looking like one -- the guest cannot
@@ -512,7 +512,7 @@ form::Form build_sandbox_form(const sandbox_cfg::Config& cfg,
         "machine name",
         "off: the real host name appears in build output and any snapshot "
         "that records it"));
-    if (!claybin_live) lock_row(form, kSbFakeHost, why_locked);
+    if (!mudbin_live) lock_row(form, kSbFakeHost, why_locked);
 
     // Which of the user's environment variables a command sees. A wall against
     // the tokens people export in their shell rc, which no file mask sees.
@@ -524,12 +524,12 @@ form::Form build_sandbox_form(const sandbox_cfg::Config& cfg,
         {"basics + toolchains (CARGO_*, GOPATH) \xc2\xb7 tokens dropped",
          "basics only \xc2\xb7 PATH, HOME, locale, temp",
          "all of them \xc2\xb7 exported tokens included"}));
-    if (!claybin_live) lock_row(form, kSbEnvScope, why_locked);
+    if (!mudbin_live) lock_row(form, kSbEnvScope, why_locked);
     form.fields.push_back(
         list_row(kSbEnvKeep, "Custom variables",
                  "additional variable names \xc2\xb7 MKLROOT, ANDROID_HOME",
                  cfg.env_keep.size(), "name"));
-    if (!claybin_live) lock_row(form, kSbEnvKeep, why_locked);
+    if (!mudbin_live) lock_row(form, kSbEnvKeep, why_locked);
 
     // How deep to hunt for credential FILES by name (.env, id_rsa, *.pem).
     // Applies to both backends, because the sweep produces a path list and
@@ -624,7 +624,7 @@ sandbox_cfg::Config read_sandbox_form(const form::Form& f,
     };
 
     // One engine, so nothing to read back for it.
-    cfg.backend = sandbox_cfg::LinuxBackend::Claybin;
+    cfg.backend = sandbox_cfg::LinuxBackend::Mudbin;
 
     cfg.fs_scope = static_cast<sandbox_cfg::FsScope>(
         choice_of(kSbFsScope, static_cast<int>(base.fs_scope)));
@@ -960,8 +960,8 @@ std::vector<std::string> read_sandbox_list(const SandboxListPane& p) {
 
 
 Preview preview_sandbox(const sandbox_cfg::Config& cfg) {
-    using namespace ::clay;
-    using namespace ::clay::literals;
+    using namespace ::mud;
+    using namespace ::mud::literals;
 
     Preview out;
 
@@ -996,7 +996,7 @@ Preview preview_sandbox(const sandbox_cfg::Config& cfg) {
             //
             // A default-constructed SyscallPolicy is kill-by-default with no
             // rules, so omitting this is not "no filter" -- it is a filter
-            // that kills the guest at execve, and claybin refuses to compile
+            // that kills the guest at execve, and mudbin refuses to compile
             // it: "empty allow-list would kill on exec".
             //
             // The preview caught this the first time it ran. The row LOOKED
@@ -1028,12 +1028,12 @@ Preview preview_sandbox(const sandbox_cfg::Config& cfg) {
     // caps read `none` while seatbelt was in fact applying rlimits. A preview
     // of a different platform's sandbox is worse than no preview.
     //
-    // `plan_ops` is a linux concept (claybin's plan is a byte arena of
+    // `plan_ops` is a linux concept (mudbin's plan is a byte arena of
     // opcodes); the macOS backend hands the kernel a profile STRING, so there
     // is no op count and the row stays 0 rather than reporting a fiction.
     // The cached probe: this runs on every key in the pane, and probing forks.
     auto compiled = compile(std::move(d).seal(),
-                            tools::util::sandbox::claybin_backend::preview_host());
+                            tools::util::sandbox::mudbin_backend::preview_host());
     if (!compiled) {
         out.compiled = false;
         out.error = std::string{compiled.error().mechanism};
@@ -1080,8 +1080,8 @@ void annotate_sandbox_form(form::Form& f, const Preview& preview,
     // the function and the only interesting thing in it: a row the user edits
     // is a POLICY axis, and the wall report is indexed by CAPABILITY, so
     // without this table the honest answer sits one translation away from the
-    // question. claybin's cap_name() strings are the keys (see
-    // claybin/core/witness.hpp).
+    // question. mudbin's cap_name() strings are the keys (see
+    // mudbin/core/witness.hpp).
     //
     // Not every row has one, and the gaps are honest rather than missing:
     // `Also readable` is a bind list, not a capability -- the wall that governs
@@ -1183,7 +1183,7 @@ void annotate_sandbox_form(form::Form& f, const Preview& preview,
     // ── validation: rows that defeat themselves ──────────────────────────
     //
     // Each of these is a setting that COMPILES and does not do what it reads
-    // like. That is the dangerous class: a config error claybin would reject is
+    // like. That is the dangerous class: a config error mudbin would reject is
     // already reported in the footer, but a config that quietly means something
     // else has no other surface to appear on.
 

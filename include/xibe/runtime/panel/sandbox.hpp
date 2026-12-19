@@ -12,12 +12,12 @@
 // a boundary you cannot trust: the failure mode is not "the switch was wrong",
 // it is "the switch said active and nothing was enforced". xibe has shipped
 // exactly that bug (issue #21: "sandbox: active" while every command died on
-// a uid_map denial), and so had claybin's own probe until it was fixed.
+// a uid_map denial), and so had mudbin's own probe until it was fixed.
 //
 // So this pane does three things no other agent's does, and they are the
 // reason it exists rather than a settings row:
 //
-//   1. IT SHOWS THE WALLS, LIVE. claybin compiles a policy into a plan and
+//   1. IT SHOWS THE WALLS, LIVE. mudbin compiles a policy into a plan and
 //      reports, per capability, whether enforcement is `strong`, `partial` or
 //      `none` -- and WHICH mechanism got it there (landlock abi 6, cgroup2
 //      memory.max, seccomp-bpf). That report is proof-carrying: a backend
@@ -39,7 +39,7 @@
 //      not that they want the risk, but that writing a correct allowlist by
 //      hand is miserable and breaks their build three times first.
 //
-// ── Everything here is claybin ───────────────────────────────────────────
+// ── Everything here is mudbin ───────────────────────────────────────────
 // Per-port network, syscall filtering, cgroup2 caps and the guarantee report
 // are all things you can only ask for if you are COMPILING a policy. bwrap
 // stays available as a backend, but it cannot answer these questions, so the
@@ -103,7 +103,7 @@ inline constexpr std::string_view kSbGitGuarded  = "git_guarded";
 
 // ── The live wall report ────────────────────────────────────────────────
 //
-// One capability and what is actually enforcing it, straight from claybin's
+// One capability and what is actually enforcing it, straight from mudbin's
 // GuaranteeReport. `mechanism` is the load-bearing field: "strong" alone is a
 // claim, "strong via landlock abi 10" is a claim with its receipt attached.
 struct Wall {
@@ -124,7 +124,7 @@ struct Wall {
 };
 
 // What the pane knows about the current policy, recomputed whenever a row
-// changes. This is a COMPILE, not a spawn: claybin's compile() is pure over a
+// changes. This is a COMPILE, not a spawn: mudbin's compile() is pure over a
 // described host, so the pane can show the consequences of an edit without
 // running anything.
 struct Preview {
@@ -169,10 +169,10 @@ struct Preview {
 // ── Why this is a struct and not three parameters ────────────────────
 //
 // Because conflating two of these shipped the worst bug this pane has had.
-// `build_sandbox_form` used to take `claybin_available` and nothing else, so
+// `build_sandbox_form` used to take `mudbin_available` and nothing else, so
 // the only facts in scope were the SELECTED engine and whether the host COULD
 // run it. The subtitle was built from those two -- and therefore announced
-// "claybin \xc2\xb7 landlock abi 10 \xc2\xb7 seccomp \xc2\xb7 cgroup2" the instant you moved the
+// "mudbin \xc2\xb7 landlock abi 10 \xc2\xb7 seccomp \xc2\xb7 cgroup2" the instant you moved the
 // row, on a process that was still running bwrap and could not change.
 //
 // That is issue #21 exactly, re-entered through the front door: a pane built
@@ -183,9 +183,9 @@ struct Preview {
 // So the running engine is a NAMED FIELD next to the capability probe, and
 // every caller has to supply it. There is no overload that omits it.
 struct HostFacts {
-    // Can claybin start here? A real probe (it forks and attempts the uid_map
+    // Can mudbin start here? A real probe (it forks and attempts the uid_map
     // write), not a guess.
-    bool claybin_available = false;
+    bool mudbin_available = false;
     std::uint32_t landlock_abi = 0;
     // Can the engine filter network by port? Linux: landlock abi 4+.
     // macOS: seatbelt endpoint filters.
@@ -198,7 +198,7 @@ struct HostFacts {
     // What is enforcing RIGHT NOW. Sealed at startup and immutable for the
     // life of the process -- which is the whole reason it has to be separate
     // from the selection: the row can change, this cannot.
-    sandbox_cfg::LinuxBackend running = sandbox_cfg::LinuxBackend::Claybin;
+    sandbox_cfg::LinuxBackend running = sandbox_cfg::LinuxBackend::Mudbin;
 
     // False when there is no backend at all (probe failed, or --sandbox off).
     // `running` is meaningless then, and the subtitle must say so rather than
@@ -378,17 +378,17 @@ struct SandboxPane {
 
     // Which backend is actually in use, for the header line. A pane that
     // offers per-port network while running under bwrap would be lying, so
-    // the rows that need claybin are marked unavailable rather than hidden --
+    // the rows that need mudbin are marked unavailable rather than hidden --
     // hiding them would make the limitation invisible.
-    std::string backend;        // "claybin" | "none"
-    bool claybin_available = false;
+    std::string backend;        // "mudbin" | "none"
+    bool mudbin_available = false;
 
     // The host as measured, captured by the REDUCER at open and on every
     // reproject.
     //
     // Stored rather than probed on demand because the view must stay pure --
     // it cannot fork a uid_map probe mid-render. And it has to be here rather
-    // than reconstructed in the view from `backend`/`claybin_available`,
+    // than reconstructed in the view from `backend`/`mudbin_available`,
     // because reconstructing it is exactly how the subtitle came to describe
     // a boundary that was not up (§17): the view would be inferring reality
     // from fields that only approximate it.
@@ -425,7 +425,7 @@ enum class EngineStatus : std::uint8_t {
     // The selection differs from what is running. A save takes effect at the
     // next launch; the walls described below are a FORECAST.
     AppliesOnRestart,
-    // claybin is selected and the host refused it. Saving is still legitimate
+    // mudbin is selected and the host refused it. Saving is still legitimate
     // (the user may be on a different machine tomorrow) but nothing here will
     // be enforced by it.
     CannotStart,
@@ -448,7 +448,7 @@ enum class EngineStatus : std::uint8_t {
 // forward instead of at the present.
 //
 // Three things can make a restart NOT deliver what the rows describe:
-//   1. the policy does not compile at all (claybin refuses rather than
+//   1. the policy does not compile at all (mudbin refuses rather than
 //      degrading, so this is a hard no)
 //   2. the selected engine cannot start on this host
 //   3. it compiles and starts, but some capability silently comes out weaker
@@ -492,7 +492,7 @@ enum class EngineStatus : std::uint8_t {
 // knows the config and the host, which is enough to LOCK a row ("this kernel
 // cannot do per-port network") but not enough to annotate one ("your network
 // rule is enforced by landlock abi 10"). That second fact comes out of
-// claybin's GuaranteeReport, which needs the finished config. So: build, then
+// mudbin's GuaranteeReport, which needs the finished config. So: build, then
 // compile, then annotate.
 //
 // ── Why per-row and not just the footer ────────────────────────────────

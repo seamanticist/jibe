@@ -89,8 +89,8 @@ TEST_CASE("sandbox escape") {
     check(sb::sbpl_escape(std::string("/tmp/a\0b", 8)).empty(),
           "embedded NUL → empty");
 
-    // The claybin posture carries the equivalent walls, and sandbox_pane_test
-    // asserts them against claybin_posture_for_test(). The bwrap argv checks
+    // The mudbin posture carries the equivalent walls, and sandbox_pane_test
+    // asserts them against mudbin_posture_for_test(). The bwrap argv checks
     // that used to live here went with bwrap itself.
 
 }

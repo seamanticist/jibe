@@ -176,8 +176,8 @@ int main(int argc, char **argv) {
         sb::set_config(cfg);
         if (!sb::init(sb::Mode::On) || !sb::is_active())
             return skip(require, "real sandbox unavailable: " + sb::describe_state());
-        if (sb::requested_mode() != sb::Mode::On || sb::detected_backend() != sb::Backend::Claybin) {
-            std::fprintf(stderr, "FAIL: expected Mode::On and claybin: %s\n", sb::describe_state().c_str());
+        if (sb::requested_mode() != sb::Mode::On || sb::detected_backend() != sb::Backend::Mudbin) {
+            std::fprintf(stderr, "FAIL: expected Mode::On and mudbin: %s\n", sb::describe_state().c_str());
             return 1;
         }
         const auto sandbox = [&](const std::string& cmd) {

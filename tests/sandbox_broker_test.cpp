@@ -41,7 +41,7 @@ namespace br = xibe::tools::util::sandbox::broker;
 
 namespace {
 
-// Our guest: pid 4242, leading its own process group (claybin calls setsid, so
+// Our guest: pid 4242, leading its own process group (mudbin calls setsid, so
 // the child leads a group and every descendant inherits it -- that is what
 // makes "inside my own group" decidable from a register value).
 constexpr std::uint32_t kGuest = 4242;

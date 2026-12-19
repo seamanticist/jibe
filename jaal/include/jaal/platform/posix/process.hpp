@@ -59,7 +59,7 @@ class posix_process {
 
     /// A child someone else started.
     ///
-    /// A sandbox spawns on its own terms -- claybin clones with namespace
+    /// A sandbox spawns on its own terms -- mudbin clones with namespace
     /// flags, installs a seccomp filter and enters a cgroup, none of which
     /// is expressible as "fork then exec this argv". Re-implementing that
     /// here to keep spawning in one place would be the wrong kind of
@@ -72,7 +72,7 @@ class posix_process {
     /// came into being.
     struct adopted_child {
         int pid = -1;
-        /// Already-open pidfd, if the spawner had one (claybin does).
+        /// Already-open pidfd, if the spawner had one (mudbin does).
         /// -1 asks adopt() to open its own; we are the parent, so it can.
         int pidfd     = -1;
         /// Taken, not borrowed: the returned process closes these. Pass -1

@@ -12,18 +12,18 @@
 // mode is never "the switch was set wrong" -- it is "the switch said active
 // and nothing was enforced", and xibe has shipped exactly that (issue #21:
 // "sandbox: active" while every command died on a uid_map denial). Two more
-// of the same shape turned up while building this: the claybin backend was
+// of the same shape turned up while building this: the mudbin backend was
 // compiled out of the default build, so every row here configured dead code;
 // and a missing mremap in the syscall profile made curl report "out of
 // memory" on a machine with free RAM, which reads like a network denial and
 // is not one.
 //
 // So the pane reports what is actually enforcing, per capability, straight
-// out of claybin's GuaranteeReport -- and names the MECHANISM, because
+// out of mudbin's GuaranteeReport -- and names the MECHANISM, because
 // "strong" alone is a claim while "strong via landlock abi 10" is a claim
 // with its receipt attached.
 //
-// It is a compile, not a spawn: claybin's compile() is pure over a described
+// It is a compile, not a spawn: mudbin's compile() is pure over a described
 // host, so the report tracks the rows on every keystroke without running
 // anything. The reducer recomputes it after each edit, which is what keeps it
 // from ever describing a config the rows no longer say.
@@ -48,7 +48,7 @@ namespace {
     if (!p.preview.compiled) {
         // A policy that will not compile is the most important thing on
         // screen: the boundary the rows describe cannot be built at all.
-        // claybin refuses rather than degrading, so the error is specific
+        // mudbin refuses rather than degrading, so the error is specific
         // and worth showing verbatim.
         return "cannot enforce: " + p.preview.error;
     }

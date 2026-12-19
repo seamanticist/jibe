@@ -45,7 +45,7 @@ if [ ! -d "$BUILD_DIR" ]; then
   exit 1
 fi
 
-echo ">> syncing submodules (third_party/{mcp-cpp,claybin}) …"
+echo ">> syncing submodules (third_party/{mcp-cpp,mudbin}) …"
 "$REPO_ROOT/scripts/build.sh" -B "$BUILD_DIR" -- --target submodules_sync -j "$JOBS"
 
 echo ">> incremental rebuild (-j$JOBS) …"

@@ -25,7 +25,7 @@
 //    re-runs it with the GUEST's credentials and the guest's view of memory,
 //    after our check. Everything checked is stale by then.
 //
-// claybin's broker refuses to expose either hazard: a Decision is allow, deny,
+// mudbin's broker refuses to expose either hazard: a Decision is allow, deny,
 // or inject_fd (we did the work, the guest gets a descriptor). There is no
 // `continue`, and there is no `path` field on a Request. This file therefore
 // has exactly one job — decide from SCALARS — and the moment a rule here wants
@@ -71,9 +71,9 @@ struct Event {
     std::uint32_t count = 1;   // coalesced repeats of the same decision
 };
 
-// What a supervisor decided, in xibe's terms. Deliberately NOT claybin's
+// What a supervisor decided, in xibe's terms. Deliberately NOT mudbin's
 // Decision: this header is included by the tool layer, which has no business
-// knowing claybin's types, and the mapping is one switch in the .cpp.
+// knowing mudbin's types, and the mapping is one switch in the .cpp.
 enum class Verdict : std::uint8_t {
     Allow,   // sound only when decided from scalars alone
     Deny,    // EPERM; always sound
@@ -92,7 +92,7 @@ enum class Verdict : std::uint8_t {
                              std::uint32_t guest_pid, std::uint32_t guest_pgid,
                              Event* out_event);
 
-// Which syscalls xibe asks claybin to broker. Empty when brokering is off.
+// Which syscalls xibe asks mudbin to broker. Empty when brokering is off.
 //
 // Returned as data rather than applied in place so the posture builder stays
 // the single place that mutates a policy, and so a test can assert the list

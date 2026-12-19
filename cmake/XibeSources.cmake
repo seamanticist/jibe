@@ -148,7 +148,7 @@ set(XIBE_TOOL_SOURCES
     src/tool/util/exec.cpp
     src/tool/util/subprocess.cpp
     src/tool/util/sandbox.cpp
-    src/tool/util/sandbox_claybin.cpp
+    src/tool/util/sandbox_mudbin.cpp
     src/tool/util/sandbox_netproxy.cpp
     src/tool/util/sandbox_broker.cpp
     src/tool/util/handoff_gate.cpp

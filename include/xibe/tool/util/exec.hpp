@@ -73,7 +73,7 @@ struct ExecDefaults {
 /// Build the exec capability xibe hands to mcp-cpp.
 ///
 /// Sandboxed when a sandbox is active. Two ways in, one way to watch:
-/// claybin clones with namespace flags, installs a seccomp filter and enters
+/// mudbin clones with namespace flags, installs a seccomp filter and enters
 /// a cgroup -- none of which is expressible as "fork then exec this argv" --
 /// so it spawns, and jaal adopts the pid and pidfd it hands back. Everything
 /// after that line is identical whichever way the child started, including

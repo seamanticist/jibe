@@ -80,8 +80,8 @@ xibe --help
 | `-k`, `--key <key>` | API key for this session only. Never written to disk. |
 | `--auth-header <name>` | For OpenAI-compatible gateways that don't accept `Authorization: Bearer` (e.g. `X-API-Key`). The key from `-k` or `OPENAI_API_KEY` is sent raw under this header name. This session only. Default: Bearer. |
 | `-w`, `--workspace <dir>` | Limit file tools to this folder (default: the current folder). Tools refuse paths outside it. `--workspace /` turns the limit off. |
-| `--sandbox <mode>` | Run `bash` and `diagnostics` inside an OS sandbox (claybin; macOS falls back to sandbox-exec). `auto` (default) uses it if available. `on` refuses to run without it. `off` turns it off. |
-| `--sandbox-backend <b>` | Sandbox engine. Only `claybin` is accepted; `bwrap` is kept as an alias and runs claybin. |
+| `--sandbox <mode>` | Run `bash` and `diagnostics` inside an OS sandbox (mudbin; macOS falls back to sandbox-exec). `auto` (default) uses it if available. `on` refuses to run without it. `off` turns it off. |
+| `--sandbox-backend <b>` | Sandbox engine. Only `mudbin` is accepted; `bwrap` is kept as an alias and runs mudbin. |
 | `-p`, `--profile <mode>` | ACP permission tier (Zed shows the prompts). `ask` (default) prompts for write, exec and network. `minimal` also prompts for reads. `write` never prompts. |
 | `--lang <code>` | UI language for this run. Beats `ui.lang` in settings.json and the `LC_ALL` / `LC_MESSAGES` / `LANGUAGE` / `LANG` variables. Falls back to English. |
 | `--log-file <path>` | Write the diagnostic log here instead of `~/.xibe/logs/xibe.log` (or `$XIBE_LOGS_DIR`). `XIBE_LOG` sets what gets logged (default: warnings and errors), e.g. `XIBE_LOG=debug` or `XIBE_LOG=wire=trace`. See [Logging](/docs/logging). |
@@ -113,7 +113,7 @@ With no prompt, or with `-`, the prompt is read from stdin.
 | `--timeout <d>` | Stop after `90`, `90s`, `5m` or `1h`. Default 15m. A running tool is killed when time is up. |
 | `--effort <level>` | Let the model think: `low`, `medium`, `high`, `xhigh`, `max` or `auto`. Clamped to what the model supports. Off by default. |
 | `--read-only` | Only tools that read. Writes, commands and network tools are hidden from the model and refused if it asks anyway. |
-| `--no-network` | Commands run with no network (an empty network namespace), and network tools are refused. Needs the claybin sandbox; without it the run won't start. |
+| `--no-network` | Commands run with no network (an empty network namespace), and network tools are refused. Needs the mudbin sandbox; without it the run won't start. |
 | `--save` | Save the conversation as a thread. The id is in `--json` output and in `-v`. |
 | `--resume <id\|last>` | Continue a saved thread with a new prompt. `last` is the newest. The result is saved back to the same thread. |
 | `-v`, `--verbose` | Print stats on stderr at the end, including how full the context window got. |

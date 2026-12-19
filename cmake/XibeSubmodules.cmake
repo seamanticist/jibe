@@ -7,7 +7,7 @@
 # top level, so add_subdirectory() paths resolve from the repository root.
 #
 # Every remaining submodule lives under third_party/ (mcp-cpp,
-# jsonrpc-cpp, claybin); maya and jaal are in-tree at maya/ and jaal/. The
+# jsonrpc-cpp, mudbin); maya and jaal are in-tree at maya/ and jaal/. The
 # helper below takes the BARE name (it keys target names and the per-submodule
 # overrides off it) and resolves the checkout under XIBE_THIRD_PARTY_DIR.
 set(XIBE_THIRD_PARTY_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party")
@@ -246,17 +246,17 @@ if(NOT TARGET maya::maya)
     add_library(maya::maya ALIAS maya)
 endif()
 
-# ── claybin — the in-process sandbox backend ───────────────────
+# ── mudbin — the in-process sandbox backend ───────────────────
 #
 # A REQUIRED submodule, on the same footing as mcp-cpp:
 # always present, always compiled, no feature toggle.
 #
-# It used to be an option (XIBE_CLAYBIN, and for a while defaulted OFF),
+# It used to be an option (XIBE_MUDBIN, and for a while defaulted OFF),
 # and that was a mistake worth naming. An optional backend is a backend that
-# does not exist: with the flag off, the whole claybin dispatch path was dead
+# does not exist: with the flag off, the whole mudbin dispatch path was dead
 # code in the binary people actually run, the Sandbox pane rendered "build
-# with -DXIBE_CLAYBIN=ON", the policy it saved had no engine to enforce it,
-# and --sandbox-backend=claybin was refused. Two compile-time answers to the
+# with -DXIBE_MUDBIN=ON", the policy it saved had no engine to enforce it,
+# and --sandbox-backend=mudbin was refused. Two compile-time answers to the
 # same question also meant two configurations to test and an ODR hazard if
 # the define ever reached some objlibs and not others.
 #
@@ -264,20 +264,20 @@ endif()
 # is a RUNTIME choice -- the Sandbox pane, or --sandbox-backend -- and both
 # backends are always there to choose between. bwrap remains the default
 # because it is what users already have and has a decade of hardening behind
-# it; claybin is one setting away.
+# it; mudbin is one setting away.
 
-if(EXISTS "${XIBE_THIRD_PARTY_DIR}/claybin/CMakeLists.txt")
-    # claybin's own suite is thorough and runs in its own CI; xibe needs
+if(EXISTS "${XIBE_THIRD_PARTY_DIR}/mudbin/CMakeLists.txt")
+    # mudbin's own suite is thorough and runs in its own CI; xibe needs
     # the library, not another 20 test binaries in its ctest run.
-    set(CLAYBIN_TESTS OFF CACHE BOOL "" FORCE)
-    add_subdirectory(third_party/claybin)
-    xibe_pull_submodule_latest(claybin master claybin)
-    if(TARGET claybin)
-        set_target_properties(claybin PROPERTIES SYSTEM TRUE)
+    set(MUDBIN_TESTS OFF CACHE BOOL "" FORCE)
+    add_subdirectory(third_party/mudbin)
+    xibe_pull_submodule_latest(mudbin master mudbin)
+    if(TARGET mudbin)
+        set_target_properties(mudbin PROPERTIES SYSTEM TRUE)
     endif()
 else()
     message(FATAL_ERROR
-        "xibe: third_party/claybin/ submodule is empty. Run "
+        "xibe: third_party/mudbin/ submodule is empty. Run "
         "`git submodule update --init --recursive` to vendor the sandbox "
         "backend, then reconfigure.")
 endif()

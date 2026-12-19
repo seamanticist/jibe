@@ -12,8 +12,8 @@ xibe stands on the shoulders of excellent open source software. Thank you to the
 - [**OpenSSL**](https://www.openssl.org/) — TLS and cryptography for the HTTP/2 transport and OAuth (PKCE).
 - [**nghttp2**](https://nghttp2.org/) — The HTTP/2 implementation behind the streaming providers.
 - [**nlohmann/json**](https://github.com/nlohmann/json) — JSON parsing and serialization for the API and thread persistence.
-- [**claybin**](https://github.com/xibe-ai/claybin) — The sister sandbox library and authority compiler that isolates shell and build calls: landlock + seccomp + cgroup2 on Linux, seatbelt on macOS, AppContainer + job objects on Windows.
-- [**Bubblewrap**](https://github.com/containers/bubblewrap) — The Linux sandbox claybin was written against, and the bar it was measured by. xibe's bwrap backend has since been removed in favour of claybin alone.
+- [**mudbin**](https://github.com/seamanticist/mudbin) - The sandbox library and authority compiler that isolates shell and build calls: landlock + seccomp + cgroup2. A Linux-only fork of [claybin](https://github.com/xibe-ai/claybin).
+- [**Bubblewrap**](https://github.com/containers/bubblewrap) - The Linux sandbox claybin was written against, and the bar it was measured by.
 - [**CMake**](https://cmake.org/) — The build system that produces the single static binary across platforms.
 
 ## Inspiration

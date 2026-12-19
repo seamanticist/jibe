@@ -363,13 +363,13 @@ function(xibe_objlib name)
         target_link_libraries(${name} PRIVATE mimalloc-static)
         target_compile_definitions(${name} PRIVATE XIBE_USE_MIMALLOC=1)
     endif()
-    # The claybin sandbox backend. A required submodule, so it links
+    # The mudbin sandbox backend. A required submodule, so it links
     # unconditionally and there is no define to get half-applied -- which is
-    # what the old XIBE_HAVE_CLAYBIN guard risked: sandbox.hpp's Backend
+    # what the old XIBE_HAVE_MUDBIN guard risked: sandbox.hpp's Backend
     # enum and sandbox.cpp's dispatch were both gated on it, so a define that
     # reached some objlibs and not others gave two TUs different ideas about
     # the enum. An ODR violation, and not a compile error.
-    target_link_libraries(${name} PRIVATE claybin)
+    target_link_libraries(${name} PRIVATE mudbin)
     # Header-only access to the linked libs (no actual linking for OBJECT).
     target_link_libraries(${name} PRIVATE
         maya::app
@@ -456,7 +456,7 @@ endif()
 if(XIBE_MCP AND TARGET mcp::tools)
     target_link_libraries(xibe PRIVATE mcp::tools)
 endif()
-target_link_libraries(xibe PRIVATE claybin)
+target_link_libraries(xibe PRIVATE mudbin)
 if(XIBE_HAS_MIMALLOC)
     # The static target contains both C allocation and global C++ new/delete
     # overrides when MI_OVERRIDE is enabled.

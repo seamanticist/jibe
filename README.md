@@ -110,7 +110,7 @@ Subscriptions you already pay for, API keys for ten more providers, any OpenAI-c
 endpoint, or local Ollama. One model picker across every provider you're signed into. [Providers ↓](#providers)
 
 ### Sandboxed by default
-Shell and build commands run inside **claybin**: seccomp, Landlock and cgroups on Linux, seatbelt
+Shell and build commands run inside **mudbin**: seccomp, Landlock and cgroups on Linux, seatbelt
 on macOS, AppContainer and job objects on Windows. Credential files are masked, file tools refuse
 paths outside your workspace, and network goes through a proxy that refuses your LAN, `localhost`
 and cloud metadata. Turn it off with `--sandbox off`. [Sandboxing ↗](https://xibe.ai/docs/sandboxing/)

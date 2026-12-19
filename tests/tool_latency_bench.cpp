@@ -49,7 +49,7 @@ int main(int argc, char** argv) {
     ::unsetenv("XIBE_MCP_CONFIG");
     tools::util::set_workspace_root(::xibe::IoAccess::grant(), root);
     // XIBE_BENCH_SANDBOX=1: measure under the default sandbox, as a user
-    // runs it (every program the tools start goes through claybin).
+    // runs it (every program the tools start goes through mudbin).
     if (const char* s = std::getenv("XIBE_BENCH_SANDBOX"); s && *s == '1') {
         namespace sb = tools::util::sandbox;
         sandbox_cfg::Config cfg;

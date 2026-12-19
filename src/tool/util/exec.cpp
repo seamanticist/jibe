@@ -25,7 +25,7 @@
 #include "xibe/tool/util/utf8.hpp"   // progress_tail
 
 #include "xibe/tool/util/sandbox.hpp"
-#include "xibe/tool/util/sandbox_claybin.hpp"
+#include "xibe/tool/util/sandbox_mudbin.hpp"
 #include "xibe/tool/host_call.hpp"   // the dispatcher's per-call data
 
 
@@ -83,7 +83,7 @@ void stop_trace(clock_t_::time_point since, const char* fmt, ...) {
 /// Windows only: adopting a foreign child needs a pidfd or a process handle.
 /// Darwin confines by wrapping the argv instead (see JaalExec::confine).
 ///
-/// claybin clones with namespace flags, installs a seccomp filter and enters
+/// mudbin clones with namespace flags, installs a seccomp filter and enters
 /// a cgroup -- none of it expressible as "fork then exec" -- so it spawns,
 /// and run_child adopts the result. After that line the two paths are the
 /// same object with the same conformance suite behind it.
@@ -93,7 +93,7 @@ sandbox_spawner(const std::vector<std::string>& argv, const std::string& cwd,
                 const handoff::TrustedSnapshot* trusted = nullptr,
                 std::vector<std::pair<std::string, std::string>> env = {}) {
     namespace sb = xibe::tools::util::sandbox;
-    if (sb::is_active() && sb::detected_backend() == sb::Backend::Claybin) {
+    if (sb::is_active() && sb::detected_backend() == sb::Backend::Mudbin) {
         // `trusted` is the dispatcher's, alive for the whole call; the spawn
         // runs inside that call (start_child), never later.
         return [argv, cwd, extra_roots, trusted, env = std::move(env)](int out_fd, int err_fd,
@@ -142,7 +142,7 @@ start_child(const ChildRun& run) {
             close_all();
             return std::unexpected(e);
         }
-        // stdin is a FILE holding the data, not a pipe. claybin's setup
+        // stdin is a FILE holding the data, not a pipe. mudbin's setup
         // processes never exec, so they keep a copy of every descriptor we had
         // at spawn time, and a pipe's write end held there means the guest
         // never reads EOF. A file has no write end. It also can't fill up.
@@ -1002,7 +1002,7 @@ ChildResult run_child(const ChildRun& run) {
             }
         }
         if (kill_at && t >= *kill_at) {
-            // The whole tree. kill_tree is claybin's cgroup.kill, which a
+            // The whole tree. kill_tree is mudbin's cgroup.kill, which a
             // setsid() in a grandchild cannot escape; the group signal is
             // the fallback.
             const bool kt = st->kill_tree && st->kill_tree();

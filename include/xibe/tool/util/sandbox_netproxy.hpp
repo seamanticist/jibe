@@ -1,4 +1,4 @@
-// The sandbox's outbound network, filtered — the host side of claybin's
+// The sandbox's outbound network, filtered — the host side of mudbin's
 // proxied network namespace.
 //
 // WHY THIS EXISTS. "The sandbox may use the network" used to mean the box
@@ -13,7 +13,7 @@
 // proxy — but only by PORT. ":443 to the package registry" and ":443 to the
 // router" are one rule, so port rules cannot express the thing that matters.
 //
-// So: claybin puts the guest in its OWN network namespace (nothing outside is
+// So: mudbin puts the guest in its OWN network namespace (nothing outside is
 // reachable at all, enforced by the kernel) and opens one listener on the
 // guest's loopback, handing the descriptor out. This file accepts on that
 // descriptor and speaks two proxy protocols the whole toolchain already
@@ -138,7 +138,7 @@ struct HttpRequest {
 
 // A running proxy: owns the accept loop and its worker, joins on destruction.
 //
-// Construct it with the listener claybin handed back (it takes ownership) and
+// Construct it with the listener mudbin handed back (it takes ownership) and
 // it serves connections until stopped. `port` is where the listener is bound
 // INSIDE the guest's namespace, which is what the guest's proxy env vars name.
 class Proxy {

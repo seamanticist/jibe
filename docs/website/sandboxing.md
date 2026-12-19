@@ -27,7 +27,7 @@ The default preset is `balanced`. Under it, a command:
 At startup xibe prints one line about the sandbox:
 
 ```
-xibe: sandbox: active (claybin) · turn it off entirely with --sandbox off
+xibe: sandbox: active (mudbin) · turn it off entirely with --sandbox off
 ```
 
 xibe prints `active` only after it has actually built a test sandbox and the kernel allowed it. If the sandbox can't run, the line says so.
@@ -57,7 +57,7 @@ A program that ignores `https_proxy` gets *no* network inside the sandbox, becau
 The pane also shows every wall, what enforces it, and anything it *can't* enforce on your machine.
 
 :::caution
-On **Windows** the pane previews through claybin's Windows compiler, so the footer and per-row walls match what commands get (filesystem `partial` via appcontainer+DACL, memory and process caps `strong` via the job object).
+On **Windows** the pane previews through mudbin's Windows compiler, so the footer and per-row walls match what commands get (filesystem `partial` via appcontainer+DACL, memory and process caps `strong` via the job object).
 :::
 
 ## Pick a posture, not 28 switches
@@ -289,7 +289,7 @@ So xibe tells it twice: in the system prompt (what's *allowed*, so it works in t
 `xibe run` takes two flags for running on code you don't trust, like a pull request in CI:
 
 - `--read-only` gives the model only tools that read. Write, shell and network tools aren't offered, and if the model asks for one anyway the call is refused.
-- `--no-network` runs every command with no network at all (an empty network namespace, so not even DNS works) and refuses network tools. It needs the claybin sandbox. With the sandbox off or unavailable, the run refuses to start.
+- `--no-network` runs every command with no network at all (an empty network namespace, so not even DNS works) and refuses network tools. It needs the mudbin sandbox. With the sandbox off or unavailable, the run refuses to start.
 
 ```sh
 xibe run --read-only --no-network "review this branch for anything that leaks secrets"
@@ -309,7 +309,7 @@ Both apply to that run only. Your saved sandbox setting is untouched.
 xibe --sandbox on
 ```
 
-If your machine blocks a feature xibe needs, `--sandbox auto` runs unsandboxed and prints why, and `--sandbox on` refuses to start. On Linux, on a host that blocks unprivileged user namespaces, you can allow them: an AppArmor profile for `/usr/bin/bwrap` containing `userns,`, or `sudo sysctl -w kernel.unprivileged_userns_clone=1`. (claybin's default path doesn't need user namespaces, which is why it's tried first.) On macOS there's nothing to enable: seatbelt is always present.
+If your machine blocks a feature xibe needs, `--sandbox auto` runs unsandboxed and prints why, and `--sandbox on` refuses to start. On Linux, on a host that blocks unprivileged user namespaces, you can allow them: an AppArmor profile for `/usr/bin/bwrap` containing `userns,`, or `sudo sysctl -w kernel.unprivileged_userns_clone=1`. (mudbin's default path doesn't need user namespaces, which is why it's tried first.) On macOS there's nothing to enable: seatbelt is always present.
 
 :::warn
 Running with `--workspace /` makes your whole filesystem the project folder, so there's nothing left to contain. xibe reports the sandbox as degraded. Keep the workspace scoped to your project.
@@ -351,15 +351,15 @@ Each platform compiles the same policy into what it has. On Linux: namespaces, L
 
 | Platform | Engine | What it puts up | Fallback |
 | --- | --- | --- | --- |
-| Linux | **claybin** | namespaces, Landlock, seccomp, cgroup2 | none (one Linux engine) |
-| macOS | **claybin** | seatbelt from your compiled policy, plus rlimits | `sandbox-exec`, one fixed profile |
-| Windows | **claybin** | AppContainer, restricted token, job object, mitigation policies | **none, by design** |
+| Linux | **mudbin** | namespaces, Landlock, seccomp, cgroup2 | none (one Linux engine) |
+| macOS | **mudbin** | seatbelt from your compiled policy, plus rlimits | `sandbox-exec`, one fixed profile |
+| Windows | **mudbin** | AppContainer, restricted token, job object, mitigation policies | **none, by design** |
 
-**Linux.** claybin replaced bwrap. Both build file read/write walls, but only claybin adds a syscall filter, memory/CPU/process limits, runtime `ptrace` and `kill` decisions, and the filtering proxy. `--sandbox-backend bwrap` still parses for old scripts, says what it did, and runs claybin.
+**Linux.** mudbin replaced bwrap. Both build file read/write walls, but only mudbin adds a syscall filter, memory/CPU/process limits, runtime `ptrace` and `kill` decisions, and the filtering proxy. `--sandbox-backend bwrap` still parses for old scripts, says what it did, and runs mudbin.
 
-**macOS.** Both engines use seatbelt. claybin calls `sandbox_init` with a profile compiled from *your* policy; `sandbox-exec` runs one fixed profile.
+**macOS.** Both engines use seatbelt. mudbin calls `sandbox_init` with a profile compiled from *your* policy; `sandbox-exec` runs one fixed profile.
 
-| Capability | claybin | sandbox-exec |
+| Capability | mudbin | sandbox-exec |
 | --- | --- | --- |
 | file read/write/exec walls | yes | yes, but fixed |
 | network through the filtering proxy | **yes** | **no** (open) |
@@ -371,7 +371,7 @@ Each platform compiles the same policy into what it has. On Linux: namespaces, L
 
 The rlimits count *per process*, not per process tree: four children under a 1 GB cap can use 4 GB together. So memory and CPU report `partial`, and the process limit reports `advisory`, because macOS counts it per *user account*, not per sandbox.
 
-What claybin's macOS profile closes that a simple seatbelt profile leaves open (each has a test that runs on every build):
+What mudbin's macOS profile closes that a simple seatbelt profile leaves open (each has a test that runs on every build):
 
 - **Your clipboard and keychains.** macOS system services run outside any sandbox. A profile that allows all of them lets a command read the clipboard (`pbpaste`) and list your keychains. xibe allows only the few real tools need.
 - **The map of your disk.** A file's *metadata* (does `~/.ssh/id_ed25519` exist, how big is it) leaks even when its contents are walled off. A command can only look up the folders on the way to what it was granted.
@@ -380,12 +380,12 @@ What claybin's macOS profile closes that a simple seatbelt profile leaves open (
 
 Two things no seatbelt profile can do: `launchctl print` (read-only) always works, because it uses a channel every process is born with; and setuid programs like `/bin/ps` refuse to run inside any sandbox on macOS.
 
-On macOS the fallback works both ways, so a Mac missing `sandbox-exec` still gets claybin, which talks to the kernel directly.
+On macOS the fallback works both ways, so a Mac missing `sandbox-exec` still gets mudbin, which talks to the kernel directly.
 
-**Windows.** There is no weaker engine and no `bwrap`. The probe either proves it can build a wall (an AppContainer or a job object) and claybin runs, or the startup line says `sandbox: unavailable, running unsandboxed` and commands run unconfined. Windows Sandbox (the Hyper-V VM) wasn't chosen: it is a whole-OS VM with seconds of boot time, no piped stdout and no per-command exit codes.
+**Windows.** There is no weaker engine and no `bwrap`. The probe either proves it can build a wall (an AppContainer or a job object) and mudbin runs, or the startup line says `sandbox: unavailable, running unsandboxed` and commands run unconfined. Windows Sandbox (the Hyper-V VM) wasn't chosen: it is a whole-OS VM with seconds of boot time, no piped stdout and no per-command exit codes.
 
 ```sh
-xibe --sandbox-backend claybin   # default everywhere
+xibe --sandbox-backend mudbin   # default everywhere
 xibe --sandbox-backend bwrap     # accepted for old scripts; bwrap is gone
 ```
 

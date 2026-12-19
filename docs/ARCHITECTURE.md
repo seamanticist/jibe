@@ -434,7 +434,7 @@ sees no behavior change.
   the symbol index, and project-scoped `remember` — routes through
   `project_root()`; everything that means "the security gate" (containment
   checks, sandbox bind-mounts, refuse-delete-root) uses `workspace_root()`.
-- **Sandbox.** `bash` and `diagnostics` run inside `claybin` by default on
+- **Sandbox.** `bash` and `diagnostics` run inside `mudbin` by default on
   Linux (namespaces + Landlock + seccomp + cgroup2), macOS (seatbelt +
   rlimits, with `sandbox-exec` as the fallback) and Windows (AppContainer +
   restricted token + job object + mitigation policies; no fallback engine —
@@ -442,7 +442,7 @@ sees no behavior change.
   bwrap was removed. Workspace + system libs + network are reachable;
   `~/.ssh`, `/etc`, and other projects are read-only. An approved `bash` call
   still can't `cat ~/.ssh/id_rsa`. `--sandbox auto|on|off`,
-  `--sandbox-backend claybin`.
+  `--sandbox-backend mudbin`.
 - **TLS pinning.** Certificates are pinned on the real upstreams, end-to-end,
   including through the airgap SOCKS tunnel.
 - **Atomic writes.** Every persisted file is `write` + `fsync` + `rename` (or

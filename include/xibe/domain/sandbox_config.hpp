@@ -7,7 +7,7 @@
 // state — and "can this agent reach the internet" is exactly the question a
 // user has an opinion about and no way to express.
 //
-// Everything here is enforced by claybin. That is the point of having picked a
+// Everything here is enforced by mudbin. That is the point of having picked a
 // library over a binary: bwrap can express the mounts, but a per-port network
 // grant, a syscall filter and a memory cap are things you can only ask for if
 // you are compiling a policy rather than assembling an argv.
@@ -72,7 +72,7 @@ enum class FsScope : std::uint8_t {
 // on/off is too coarse: agents legitimately need registry and git traffic, and
 // that is also the exfiltration path. Everyone reaches for an allowlist.
 //
-// claybin can enforce this IN THE KERNEL rather than through a proxy, because
+// mudbin can enforce this IN THE KERNEL rather than through a proxy, because
 // landlock (abi 4+) mediates TCP connect per port. That is a genuinely
 // stronger boundary than a proxy an agent could be talked into bypassing --
 // but it is PORT granularity, not hostname, so it is honest about being a
@@ -102,9 +102,9 @@ enum class NetMode : std::uint8_t {
 // How aggressively syscalls are filtered.
 //
 // bwrap takes --seccomp FD and xibe passed it nothing, so until now there
-// was no syscall filter at all. These are claybin's profiles.
+// was no syscall filter at all. These are mudbin's profiles.
 enum class SyscallMode : std::uint8_t {
-    // No filter. What xibe did before claybin, kept so a user whose
+    // No filter. What xibe did before mudbin, kept so a user whose
     // toolchain breaks under a filter has somewhere to land that is not
     // "sandbox off".
     Off,
@@ -298,22 +298,22 @@ inline constexpr const char* kAlwaysMaskedNames[] = {
 // one, say) has somewhere to land.
 //
 // bwrap was the other value. It went because the argument for keeping it did
-// not survive the code: it said claybin needs landlock, so an old kernel
-// would be left with nothing -- but claybin's floor is `landlock || seccomp`,
+// not survive the code: it said mudbin needs landlock, so an old kernel
+// would be left with nothing -- but mudbin's floor is `landlock || seccomp`,
 // and seccomp predates (3.5) the unprivileged user namespaces bwrap requires
-// (3.8). Every host that could run bwrap has claybin.
+// (3.8). Every host that could run bwrap has mudbin.
 enum class LinuxBackend : std::uint8_t {
     // The in-process library: namespaces where available, plus a seccomp
     // filter, landlock and cgroup2 limits -- i.e. everything the pane's
     // other rows describe, which is why the policy vocabulary is its.
-    Claybin,
+    Mudbin,
 };
 
 [[nodiscard]] constexpr const char* to_string(LinuxBackend b) noexcept {
     switch (b) {
-        case LinuxBackend::Claybin: return "claybin";
+        case LinuxBackend::Mudbin: return "mudbin";
     }
-    return "claybin";
+    return "mudbin";
 }
 
 // A named posture: the whole policy as one decision.
@@ -351,7 +351,7 @@ enum class Posture : std::uint8_t {
     // network on, compiler syscall profile, fork-bomb cap. Chosen so an
     // ordinary `cargo build` / `npm install` works untouched.
     Balanced,
-    // Every wall claybin can build, with resource caps that still let a real
+    // Every wall mudbin can build, with resource caps that still let a real
     // build finish. The posture to pick if you are running agents you have
     // not read.
     Hardened,
@@ -399,10 +399,10 @@ struct Config {
     // pane renders it first and locks the rows the chosen backend cannot
     // enforce, rather than accepting a setting that does nothing.
     //
-    // Defaults to claybin: it is strictly stronger on every measured
+    // Defaults to mudbin: it is strictly stronger on every measured
     // capability, and a host that cannot run it falls back to bwrap rather
     // than to nothing.
-    LinuxBackend backend = LinuxBackend::Claybin;
+    LinuxBackend backend = LinuxBackend::Mudbin;
 
     // ── Filesystem ───────────────────────────────────────────────────
     FsScope fs_scope = FsScope::Toolchain;
@@ -576,7 +576,7 @@ struct Config {
 // ONE function, used by BOTH backends. That is the point: the credential list
 // is the least negotiable part of the policy, and a list applied by one
 // backend and not the other is how `.env` leaked under bwrap for a week while
-// reading back empty under claybin. If this is wrong it is wrong everywhere,
+// reading back empty under mudbin. If this is wrong it is wrong everywhere,
 // which is much easier to notice.
 //
 // Three sources, in order of how much they are the user's business:
@@ -626,7 +626,7 @@ struct Config {
 // because they tried Hardened would make the presets hostile to use.
 //
 // What a posture does NOT touch is `backend`. Picking Hardened on a host where
-// claybin is unavailable must not silently switch engines; the pane locks that
+// mudbin is unavailable must not silently switch engines; the pane locks that
 // row and reports it, which is the honest answer.
 [[nodiscard]] Config apply_posture(const Config& base, Posture p);
 

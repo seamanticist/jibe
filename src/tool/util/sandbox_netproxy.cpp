@@ -419,7 +419,7 @@ namespace {
 // on a write to a closed peer instead of honouring MSG_NOSIGNAL. xibe
 // ignores SIGPIPE process-wide, but a library must not lean on that, so each
 // socket opts out itself (SO_NOSIGPIPE). The flags are applied right after
-// creation; the fork-without-exec window that leaves is closed by claybin's
+// creation; the fork-without-exec window that leaves is closed by mudbin's
 // close_inherited_fds in every guest anyway.
 int sock_stream(int family) {
     return ::socket(family, SOCK_STREAM | SOCK_CLOEXEC, 0);
@@ -728,7 +728,7 @@ bool Proxy::start(int listen_fd, std::vector<std::string> allow_hosts) {
     }
     if (!allow_hosts.empty() && canon.empty()) canon.emplace_back("invalid.");
     impl_ = new Impl{std::move(canon)};
-    // The listener arrives BLOCKING: claybin's setup creates it without
+    // The listener arrives BLOCKING: mudbin's setup creates it without
     // SOCK_NONBLOCK, and the accept loop below drains it until EAGAIN. On a
     // blocking listener that second accept4 never returns, so the proxy
     // stalls after its first connection and every later request times out.
