@@ -288,27 +288,6 @@ void StyleApplier::append_param(std::string& params, std::string_view p) {
     return std::format("\x1b]52;c;{}\x07", base64_data);
 }
 
-[[nodiscard]] std::string request_clipboard() {
-    // `?` payload = read request. `c` selects the CLIPBOARD selection
-    // (vs `p` primary). ST terminator (ESC \) is the spec-correct close
-    // for an OSC 52 query; terminals that only accept BEL still parse
-    // this since they scan for either.
-    return "\x1b]52;c;?\x1b\\";
-}
-
-[[nodiscard]] std::string request_clipboard_image() {
-    // OSC 5522 read request (kitty clipboard protocol). The payload is
-    // the base64 of the space-separated MIME list we want, lossless
-    // image formats first, text/plain last as the fallback:
-    //   "image/png image/jpeg image/webp image/gif text/plain"
-    // kitty replies with status=OK, then status=DATA packets carrying
-    // base64 chunks for EACH type it has (in our preference order),
-    // then status=DONE — reassembled by InputParser::parse_osc5522.
-    return "\x1b]5522;type=read;"
-           "aW1hZ2UvcG5nIGltYWdlL2pwZWcgaW1hZ2Uvd2VicCBpbWFnZS9naWYgdGV4dC9wbGFpbg=="
-           "\x1b\\";
-}
-
 // Is a tmux (or screen) ANYWHERE between us and the real terminal? Two
 // topologies, one answer:
 //   • tmux on THIS host (xibe runs inside it)      → $TMUX is set.
@@ -348,29 +327,6 @@ void StyleApplier::append_param(std::string& params, std::string_view p) {
     return ::maya::tmux::wrap(seq);
 }
 
-[[nodiscard]] bool env_supports_osc5522() {
-    // kitty is the only OSC 5522 implementation. Locally it sets
-    // KITTY_WINDOW_ID; across SSH only TERM survives (sshd forwards
-    // TERM and nothing else by default), and kitty's terminfo entry is
-    // "xterm-kitty". Substring match tolerates wrappers that keep
-    // "kitty" in the name.
-    if (const char* w = std::getenv("KITTY_WINDOW_ID"); w && *w) return true;
-    if (const char* t = std::getenv("TERM"); t && *t) {
-        if (std::string_view{t}.find("kitty") != std::string_view::npos)
-            return true;
-    }
-    // Inside tmux ALL of kitty's fingerprints are erased: tmux drops
-    // KITTY_WINDOW_ID and rewrites TERM to tmux-256color/screen-256color,
-    // so we genuinely cannot tell whether the outer terminal is kitty from
-    // the environment.  Return true SPECULATIVELY when tmux is anywhere in
-    // the path — including tmux on the LOCAL side of an ssh session, where
-    // $TMUX doesn't survive but tmux's TERM does (see tmux_in_path): the
-    // OSC 5522 request is sent tmux-wrapped (wrap_for_tmux) and a non-kitty
-    // outer terminal silently ignores the unknown OSC — harmless — while
-    // the caller also sends OSC 52 as the text fallback for that case.
-    if (tmux_in_path()) return true;
-    return false;
-}
 
 // ============================================================================
 // env_supports_synchronized_output — env-var heuristic for DEC mode 2026

@@ -10,7 +10,6 @@ set(MAYA_FUZZ_SANITIZE "fuzzer,address,undefined"
 set(MAYA_FUZZ_TARGETS
     fuzz_input
     fuzz_safe_break
-    fuzz_osc52
     fuzz_markdown
 )
 

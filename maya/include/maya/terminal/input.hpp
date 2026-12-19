@@ -12,10 +12,9 @@
 
 #include <chrono>
 #include <cstdint>
-#include <atomic>
-#include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -23,41 +22,6 @@
 
 namespace maya {
 
-// Total clipboard-reply bytes decoded since process start (OSC 5522 /
-// OSC 52 reads). Monotonic; the VALUE is meaningless, only its movement.
-//
-// A clipboard image is base64 PNG — hundreds of KB to megabytes — and over
-// ssh+tmux it streams in over well more than a second. A host that arms a
-// short timer to report "your terminal never answered" otherwise cannot
-// distinguish real silence from a transfer still in flight, and kills a
-// large paste at the deadline. Sample this before and after waiting: if it
-// moved, the terminal IS answering and the deadline should be extended.
-[[nodiscard]] std::atomic<std::uint64_t>& clipboard_rx_bytes() noexcept;
-
-// Bumped when the terminal REFUSED a clipboard read — an OSC 5522 reply whose
-// status is an error (EPERM/ENOSYS/EBUSY) rather than OK/DATA/DONE.
-//
-// Separate from silence, because the fix is different and the user cannot
-// guess which they hit. kitty's `clipboard_control` defaults to write-only,
-// so a fresh install ANSWERS a read request with EPERM: the protocol is
-// implemented, the permission is not granted. Dropping that on the floor
-// makes an image paste silently become text (kitty still serves text/plain
-// via OSC 52), and the host then tells the user their terminal lacks OSC
-// 5522 support — sending them to fix the wrong thing.
-//
-// Monotonic; only movement is meaningful. Sample before arming a read and
-// compare after: if it moved, say "your terminal refused the read" and name
-// the setting, not "your terminal never answered".
-[[nodiscard]] std::atomic<std::uint64_t>& clipboard_read_refused() noexcept;
-
-// Which clipboard read to send.
-//   automatic  OSC 5522 if the terminal looks like it has it, else OSC 52;
-//              inside tmux both, wrapped for passthrough
-//   images     OSC 5522 only (kitty): images and text
-//   text       OSC 52 only: text
-// A host that knows which one the terminal speaks should say so: asking
-// both through tmux lets a text reply race the image.
-enum class ClipboardDialect : std::uint8_t { automatic, images, text };
 // ============================================================================
 // Key - all recognized key values
 // ============================================================================
@@ -193,9 +157,7 @@ public:
     ///                     keystrokes as parameter bytes forever.
     ///   Utf8            → emit U+FFFD for the truncated codepoint after
     ///                     50ms and resync.
-    ///   Osc             → abandon after 1s (OSC replies can be large and
-    ///                     stream slowly over SSH; only true inactivity
-    ///                     aborts).
+    ///   Osc             → abandon after 1s of inactivity.
     ///   BracketedPaste  → flush the accumulated bytes as a PasteEvent
     ///                     after 2s of silence (lost \x1b[201~ terminator;
     ///                     a live paste keeps resetting the clock).
@@ -221,13 +183,6 @@ private:
     // Inactivity deadlines per pending state — see flush_timeout() docs.
     static constexpr auto escape_timeout_ = std::chrono::milliseconds(50);
     static constexpr auto kOscTimeout     = std::chrono::milliseconds(1000);
-    // While an OSC 5522 clipboard reply is open, how long a packet may stall
-    // before the reply is given up (a slow ssh link pauses mid image).
-    static constexpr auto kClipboardStall = std::chrono::milliseconds(10000);
-    // A clipboard reply was given up mid way: its remains are dropped, up to
-    // its DONE packet (or kClipboardStall later), never typed in.
-    bool draining_5522_ = false;
-    std::chrono::steady_clock::time_point drain_since_{};
     static constexpr auto kPasteTimeout   = std::chrono::milliseconds(2000);
     // A single read of at least this many plain bytes (no escapes, no
     // control keys) is taken as an unbracketed paste. Typing, even key
@@ -245,14 +200,9 @@ private:
     // After this long with nothing, a burst is over whatever comes next.
     static constexpr auto kBurstIdle = std::chrono::milliseconds(1000);
 
-    // Upper bound on a single OSC string's accumulated length. OSC 52
-    // clipboard responses can carry a base64 image (the terminal reads
-    // its OWN clipboard on the user's machine and ships the bytes back
-    // over the pty — the SSH image-paste path), so the cap is generous:
-    // 16 MiB of base64 decodes to ~12 MiB of image, comfortably above
-    // Anthropic's 5 MB per-image limit. A reply longer than this is
-    // abandoned (FSM resets to Ground) rather than growing buf_
-    // unbounded on hostile / runaway input.
+    // Upper bound on an OSC string, and the chunk size a bracketed paste
+    // is handed over in. Past it an OSC is abandoned (FSM resets to Ground)
+    // rather than growing buf_ unbounded on hostile / runaway input.
     static constexpr std::size_t kMaxOscLen = 16u * 1024u * 1024u;
     // CSI sequences are tiny (params + intermediates + final). 256 bytes is
     // far beyond any real terminal's emission; past it the sequence is
@@ -316,51 +266,8 @@ private:
     // SS3 function keys (ESC O P/Q/R/S)
     void parse_ss3(uint8_t ch, std::vector<Event>& events);
 
-    // OSC parser. Recognises the OSC 52 clipboard READ response
-    // (52;<sel>;<base64>) and emits its decoded bytes as a PasteEvent so
-    // image/text paste works over SSH with no remote clipboard tool;
-    // OSC 5522 packets (kitty's multi-format clipboard read — the only
-    // escape path that carries IMAGE bytes) are routed to parse_osc5522;
-    // all other OSC replies are silently discarded.
-    void parse_osc(std::vector<Event>& events);
-
-    // OSC 5522 (kitty clipboard protocol) read-reply reassembly. The
-    // terminal answers a type=read request with a packet SEQUENCE:
-    //   5522;type=read:status=OK
-    //   5522;type=read:status=DATA:mime=<b64-mime>;<b64-chunk>   (×N)
-    //   5522;type=read:status=DONE
-    // Chunks are individually base64-padded, ≤4096 raw bytes each, and
-    // all chunks of one MIME type arrive before the next type starts.
-    // Types arrive in the REQUEST's preference order (images first, see
-    // ansi::request_clipboard_image), so we keep only the FIRST type's
-    // bytes and emit them as one PasteEvent on DONE — image when the
-    // clipboard has one, text otherwise. Any error status (EPERM /
-    // EBUSY / ENOSYS) or oversize payload abandons the transfer
-    // silently: to the host it looks like a terminal that never
-    // replied, which is already a handled case.
-    void parse_osc5522(std::string_view body, std::vector<Event>& events);
-
-    // Decode an RFC 4648 base64 payload to raw bytes (whitespace
-    // tolerated, '=' padding ends the data). nullopt on an illegal
-    // symbol. Used by parse_osc for the OSC 52 clipboard reply, which
-    // may carry binary image bytes.
-    [[nodiscard]] static std::optional<std::string>
-        decode_base64(std::string_view in);
-
     // Parameter parsing utility
     [[nodiscard]] static auto parse_params(std::string_view s) -> std::vector<int>;
-
-    // ---- OSC 5522 read-reply accumulation (see parse_osc5522) ----------
-    // Alive between the status=OK packet and the DONE / error packet of
-    // one clipboard read. reset() clears it like any other partial state.
-    bool        osc5522_active_ = false;  // saw status=OK, DONE pending
-    bool        osc5522_locked_ = false;  // first mime chosen; skip others
-    std::string osc5522_mime_;            // decoded mime of the kept type
-    std::string osc5522_data_;            // decoded bytes of the kept type
-    // Incomplete trailing base64 group (0-3 chars) carried to the next
-    // DATA packet when a terminal splits the stream mid-group. Empty
-    // whenever the packet ended on padding or a 4-char boundary.
-    std::string osc5522_pending_;
 };
 
 } // namespace maya

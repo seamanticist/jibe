@@ -101,57 +101,6 @@ void Device::write_clipboard(std::string_view text) {
     (void)writer_->write_or_buffer(seq);
 }
 
-void Device::query_clipboard(ClipboardDialect dialect) {
-    // Clipboard read query. Two dialects:
-    //   • OSC 5522 (kitty) — multi-format: the reply can carry IMAGE
-    //     bytes, which OSC 52 read replies never do. kitty is the only
-    //     implementation, so gate on its env fingerprint.
-    //   • OSC 52 read (everything else) — text-only, but widely
-    //     honoured (iTerm2, WezTerm, foot, Ghostty, xterm w/ opts).
-    // Either reply arrives on the input stream and is decoded by
-    // InputParser into a PasteEvent. write_or_buffer so a congested tty
-    // doesn't drop it; it's a control sequence the diff path never
-    // re-emits.
-    //
-    // tmux twist: inside tmux kitty is undetectable (its env fingerprints
-    // are stripped and TERM is rewritten), AND tmux swallows any OSC it
-    // doesn't recognise unless it's wrapped in tmux passthrough. So when
-    // TMUX is set we (1) send the OSC 5522 image request WRAPPED for tmux
-    // — a kitty outer terminal answers with the image, a non-kitty one
-    // ignores the unknown OSC — and (2) ALSO send OSC 52 (likewise wrapped)
-    // as the text fallback for the non-kitty case. On kitty both may reply;
-    // a short dedup window (see on paste handling) drops the second.
-    const bool in_tmux = ansi::tmux_in_path();
-    // The host knows which one the terminal speaks: send only that, so a
-    // text reply can't race the image. Wrapped for tmux when it's in the path.
-    if (dialect != ClipboardDialect::automatic) {
-        const std::string q = dialect == ClipboardDialect::images ? ansi::request_clipboard_image()
-                                                                  : ansi::request_clipboard();
-        (void)writer_->write_or_buffer(in_tmux ? ansi::wrap_for_tmux(q) : q);
-        return;
-    }
-    if (in_tmux) {
-        (void)writer_->write_or_buffer(
-            ansi::wrap_for_tmux(ansi::request_clipboard_image()));
-        (void)writer_->write_or_buffer(
-            ansi::wrap_for_tmux(ansi::request_clipboard()));
-        return;
-    }
-    // Outside tmux: the DECRQM probe from create() is authoritative in the
-    // POSITIVE direction only. +1 = the terminal implements the mode-5522
-    // family, which mandates the OSC 5522 read escape → use it, regardless
-    // of env. But 0 ("mode not recognized") does NOT imply the read escape
-    // is absent: kitty itself implemented OSC 5522 reads YEARS before the
-    // mode spec existed and reports unknown modes as 0 — disabling on 0
-    // would break image paste on the reference implementation. So on 0/-1
-    // fall back to env sniffing exactly as before the probe existed.
-    const bool use_5522 = osc5522_support_ == Osc5522::Supported
-                       || ansi::env_supports_osc5522();
-    (void)writer_->write_or_buffer(use_5522
-                                       ? ansi::request_clipboard_image()
-                                       : ansi::request_clipboard());
-}
-
 // ============================================================================
 // Device::emit_host_sequence — raw host escape, out-of-band with the frame
 // ============================================================================

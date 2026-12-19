@@ -406,38 +406,4 @@ TEST_CASE("wrap_for_tmux wraps only inside tmux, doubling ESCs") {
     std::println("PASS\n");
 }
 
-TEST_CASE("env_supports_osc5522 is speculative inside tmux") {
-    std::println("--- test_osc5522_tmux ---");
-    auto clear = [] {
-        for (const char* v : {"KITTY_WINDOW_ID", "TERM", "TMUX"})
-            unset_env(v);
-    };
-
-    // kitty locally.
-    clear();
-    set_env("KITTY_WINDOW_ID", "1", 1);
-    assert(ansi::env_supports_osc5522() && "KITTY_WINDOW_ID -> true");
-
-    // kitty over ssh (only TERM survives).
-    clear();
-    set_env("TERM", "xterm-kitty", 1);
-    assert(ansi::env_supports_osc5522() && "TERM=xterm-kitty -> true");
-
-    // Plain non-kitty, no tmux: false.
-    clear();
-    set_env("TERM", "xterm-256color", 1);
-    assert(!ansi::env_supports_osc5522() && "plain xterm -> false");
-
-    // Inside tmux, kitty's fingerprints are erased (TERM rewritten, no
-    // KITTY_WINDOW_ID) — we return true SPECULATIVELY so the tmux-wrapped
-    // request gets sent and kitty (if outer) can answer with an image.
-    clear();
-    set_env("TERM", "tmux-256color", 1);
-    set_env("TMUX", "/tmp/tmux-1000/default,1,0", 1);
-    assert(ansi::env_supports_osc5522()
-           && "inside tmux env_supports_osc5522 must be speculatively true");
-
-    clear();
-    std::println("PASS\n");
-}
 

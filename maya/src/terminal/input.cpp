@@ -9,16 +9,6 @@
 
 namespace maya {
 
-std::atomic<std::uint64_t>& clipboard_rx_bytes() noexcept {
-    static std::atomic<std::uint64_t> n{0};
-    return n;
-}
-
-std::atomic<std::uint64_t>& clipboard_read_refused() noexcept {
-    static std::atomic<std::uint64_t> n{0};
-    return n;
-}
-
 // ============================================================================
 // InputParser public methods
 // ============================================================================
@@ -34,7 +24,6 @@ auto InputParser::feed(std::string_view bytes) -> std::vector<Event> {
         const auto end = bytes.find("\x1b[201~");
         const auto body = bytes.substr(0, end);
         if (!body.empty()) {
-            clipboard_rx_bytes().fetch_add(body.size(), std::memory_order_relaxed);
             events.emplace_back(PasteEvent{std::string(body), /*unbracketed=*/false, /*continues=*/true});
         }
         if (end == std::string_view::npos) {
@@ -57,33 +46,14 @@ auto InputParser::feed(std::string_view bytes) -> std::vector<Event> {
     // each is its own event, marked unbracketed, and the app joins them. A
     // short read right after such a burst (its tail) is part of it too.
     const auto now = clock::now();
-    // The remains of a clipboard reply we gave up on (it stalled past
-    // kClipboardStall): drop everything up to its DONE packet. Typing it in
-    // dumped megabytes of base64 into the input box.
-    if (draining_5522_ && state_ == State::Ground) {
-        constexpr std::string_view kDone = "type=read:status=DONE";
-        const auto at = bytes.find(kDone);
-        if (at == std::string_view::npos && now - drain_since_ < kClipboardStall) return events;
-        draining_5522_ = false;
-        if (at != std::string_view::npos) {
-            auto st = bytes.find("\x1b\\", at);
-            if (st == std::string_view::npos) st = bytes.find('\x07', at);
-            bytes.remove_prefix(st == std::string_view::npos ? bytes.size() : st + (bytes[st] == 0x07 ? 1 : 2));
-            if (bytes.empty()) return events;
-        }
-    }
     // A big read right after a burst is more of it however long the reader
     // took (a busy app reads a large paste slowly). A small one only counts
     // if it came quickly, so a key typed after a paste stays a key.
     if (in_burst_ && bytes.size() < kUnbracketedPasteMin && now - last_burst_ > kBurstGap)
         in_burst_ = false;
     if (in_burst_ && now - last_burst_ > kBurstIdle && !paste_tail_) in_burst_ = false;
-    // A clipboard reply whose ESC bytes were stripped on the way (seen with
-    // some tmux/ssh setups) is still a reply, not typing: hand it over as
-    // paste input so the app can recognise it, however short the read.
-    const bool stripped_reply = bytes.find("5522;type=read:status=") != std::string_view::npos;
     if (state_ == State::Ground && !bytes.empty()
-        && (bytes.size() >= kUnbracketedPasteMin || in_burst_ || stripped_reply)) {
+        && (bytes.size() >= kUnbracketedPasteMin || in_burst_)) {
         // We ask the terminal for a DSR after every frame, so its ack
         // (ESC[0n) can land in the middle of a read of pasted bytes. Take
         // those out first: left in, the read isn't "plain", and the whole
@@ -107,7 +77,7 @@ auto InputParser::feed(std::string_view bytes) -> std::vector<Event> {
         bool plain = !body.empty();
         for (unsigned char c : body)
             if (c == 0x1b || (c < 0x20 && c != '\n' && c != '\r' && c != '\t')) { plain = false; break; }
-        if (plain && (body.size() >= kUnbracketedPasteMin || in_burst_ || stripped_reply)) {
+        if (plain && (body.size() >= kUnbracketedPasteMin || in_burst_)) {
             acks_ += acks;
             const bool continues = in_burst_;
             // Reads come in whatever sizes the pty hands over (a 4 KB write
@@ -231,20 +201,6 @@ auto InputParser::feed(std::string_view bytes) -> std::vector<Event> {
                 // latch is a keyboard-modifier convention only.
                 const std::size_t before = events.size();
                 const int acks_before = acks_;
-                // tmux with extended-keys on re-encodes what a terminal
-                // sends: ESC ] arrives as CSI 27;3;93 ~ (Alt+]) and
-                // ESC \ as CSI 27;3;92 ~ (Alt+\). Followed by a clipboard reply
-                // ("5522;" / "52;"), it is that reply's OSC opener, not a
-                // key: read it as one, or the reply is typed in as text.
-                if (buf_ == "\x1b[27;3;93~") {
-                    const auto rest = bytes.substr(i + 1);
-                    if (rest.starts_with("5522;") || rest.starts_with("52;")) {
-                        buf_ = "\x1b]";
-                        state_ = State::Osc;
-                        pending_alt_ = false;
-                        break;
-                    }
-                }
                 parse_csi(events);
                 // ...unless the CSI was a REPORT (the per-frame ack,
                 // `CSI 0 n`). A report is the terminal talking, not a key,
@@ -284,28 +240,15 @@ auto InputParser::feed(std::string_view bytes) -> std::vector<Event> {
             // OSC promptly; an unterminated / runaway one (or a hostile
             // peer streaming megabytes with no ST) must not grow buf_
             // without limit. On overflow, abandon the sequence and
-            // return to Ground — the partial OSC is dropped, never
-            // emitted as a (truncated, corrupt) clipboard event.
+            // return to Ground; the partial OSC is dropped.
             if (buf_.size() >= kMaxOscLen) {
                 state_ = State::Ground;
                 buf_.clear();
                 break;
             }
             buf_ += static_cast<char>(ch);
-            // tmux extended-keys: the ST (ESC \) that ends this OSC arrives
-            // as CSI 27;3;92 ~ (see the Csi case).
-            if (ch == '~' && buf_.size() >= 10
-                && std::string_view(buf_).substr(buf_.size() - 10) == "\x1b[27;3;92~") {
-                buf_.resize(buf_.size() - 10);
-                buf_ += "\x1b\\";
-                parse_osc(events);
-                state_ = State::Ground;
-                break;
-            }
-            // A frame's DSR reply (ESC[0n) can land inside a long OSC reply
-            // (a clipboard image streaming in): it's an ack, not OSC data.
-            // Left in, its ESC breaks the reply and the rest of the image
-            // arrives as typed text.
+            // A frame's DSR reply (ESC[0n) can land inside an OSC reply:
+            // it's an ack, not OSC data.
             if (ch == 'n' && buf_.size() >= 4) {
                 const auto tail = std::string_view(buf_).substr(buf_.size() - 4);
                 if (tail == "\x1b[0n" || tail == "\x1b[3n") {
@@ -314,14 +257,11 @@ auto InputParser::feed(std::string_view bytes) -> std::vector<Event> {
                     break;
                 }
             }
-            // OSC is terminated by BEL (0x07) or ST (ESC \)
-            if (ch == 0x07) {
-                parse_osc(events);
-                state_ = State::Ground;
-            } else if (buf_.size() >= 2
-                       && buf_[buf_.size() - 2] == '\x1b'
-                       && ch == '\\') {
-                parse_osc(events);
+            // OSC is terminated by BEL (0x07) or ST (ESC \). No OSC reply
+            // carries anything the app reads, so the sequence is dropped.
+            if (ch == 0x07
+                || (buf_.size() >= 2 && buf_[buf_.size() - 2] == '\x1b' && ch == '\\')) {
+                buf_.clear();
                 state_ = State::Ground;
             }
             break;
@@ -390,11 +330,6 @@ auto InputParser::feed(std::string_view bytes) -> std::vector<Event> {
                 if (tail == "\x1b[201~") {
                     // Emit paste content (strip the terminator)
                     auto content = buf_.substr(0, buf_.size() - 6);
-                    // Progress: see note at the OSC 52 site. The host
-                    // re-arms its no-reply timer whenever this MOVES, so a
-                    // route that never bumps it reads as terminal silence.
-                    clipboard_rx_bytes().fetch_add(content.size() + 1,
-                                                   std::memory_order_relaxed);
                     events.emplace_back(PasteEvent{std::move(content)});
                     buf_.clear();
                     state_ = State::Ground;
@@ -427,12 +362,6 @@ auto InputParser::feed(std::string_view bytes) -> std::vector<Event> {
                 }
                 std::string chunk = buf_.substr(0, buf_.size() - keep);
                 buf_.erase(0, buf_.size() - keep);
-                // Progress. THIS is the streaming site — a paste larger than
-                // the buffer arrives as many chunks over many reads, which
-                // is exactly the transfer the host must not mistake for
-                // silence while it is still running.
-                clipboard_rx_bytes().fetch_add(chunk.size() + 1,
-                                               std::memory_order_relaxed);
                 events.emplace_back(PasteEvent{std::move(chunk)});
             }
             break;
@@ -468,22 +397,7 @@ auto InputParser::flush_timeout() -> std::vector<Event> {
     case State::Escape:
         // The classic lone-ESC disambiguation: no second byte arrived, so
         // it really was the Escape key (Alt+Escape after a double-ESC).
-        //
-        // Except mid clipboard reply. An OSC 5522 image reply is a train of
-        // packets, and over ssh a read can end right after the ESC that
-        // starts the next one, with the rest landing well after 50 ms.
-        // Taking that ESC as the Escape key throws the parser out of the
-        // reply and the rest of the image arrives as thousands of typed
-        // characters. While a reply is open, wait as long as for any OSC.
-        if (elapsed >= (osc5522_active_ ? kClipboardStall : escape_timeout_)) {
-            if (osc5522_active_) {
-                // The image reply died mid packet: no Escape key, just drop
-                // what's left of it.
-                draining_5522_ = true;
-                drain_since_ = clock::now();
-                to_ground();
-                break;
-            }
+        if (elapsed >= escape_timeout_) {
             events.emplace_back(KeyEvent{
                 .key = SpecialKey::Escape,
                 .mods = {.alt = pending_alt_},
@@ -496,12 +410,12 @@ auto InputParser::flush_timeout() -> std::vector<Event> {
     case State::Csi:
     case State::Ss3:
         // Truncated control sequence (dropped bytes on a flaky pty /
-        // SSH / tmux). Abandon it — emitting a guess would be worse.
+        // SSH). Abandon it — emitting a guess would be worse.
         // Without this rescue the FSM wedged here FOREVER: has_pending()
         // kept the event loop waking every 16ms, and the user's next
         // real keystrokes were swallowed as CSI parameter bytes until
         // one happened to land in the final-byte range 0x40–0x7E.
-        if (elapsed >= (osc5522_active_ ? kClipboardStall : escape_timeout_)) to_ground();
+        if (elapsed >= escape_timeout_) to_ground();
         break;
 
     case State::Utf8:
@@ -518,16 +432,9 @@ auto InputParser::flush_timeout() -> std::vector<Event> {
         break;
 
     case State::Osc:
-        // OSC replies (clipboard reads) can be megabytes streaming over
-        // a slow link, so the deadline is generous — and it's an
-        // INACTIVITY deadline (feed() refreshes escape_start_ on every
-        // chunk), so only a truly dead transfer is abandoned. Mid image
-        // reply over ssh a packet can stall for seconds; give up then and
-        // its tail would arrive as typed text.
-        if (elapsed >= (osc5522_active_ ? kClipboardStall : kOscTimeout)) {
-            if (osc5522_active_) { draining_5522_ = true; drain_since_ = clock::now(); }
-            to_ground();
-        }
+        // An INACTIVITY deadline (feed() refreshes escape_start_ on every
+        // chunk), so only a truly dead sequence is abandoned.
+        if (elapsed >= kOscTimeout) to_ground();
         break;
 
     case State::BracketedPaste:
@@ -535,11 +442,7 @@ auto InputParser::flush_timeout() -> std::vector<Event> {
         // for a real (huge but healthy) paste the inactivity clock keeps
         // resetting, so this only fires when the stream truly died.
         if (elapsed >= kPasteTimeout) {
-            if (!buf_.empty()) {
-                clipboard_rx_bytes().fetch_add(buf_.size() + 1,
-                                               std::memory_order_relaxed);
-                events.emplace_back(PasteEvent{std::move(buf_)});
-            }
+            if (!buf_.empty()) events.emplace_back(PasteEvent{std::move(buf_)});
             to_ground();
             // The stream may only have stalled (a slow ssh link): if more
             // arrives, it is the rest of this paste, not typing, and its
@@ -568,14 +471,8 @@ void InputParser::reset() noexcept {
     pending_alt_ = false;
     in_burst_ = false;
     paste_tail_ = false;
-    draining_5522_ = false;
     utf8_remaining_ = 0;
     utf8_raw_.clear();
-    osc5522_active_ = false;
-    osc5522_locked_ = false;
-    osc5522_mime_.clear();
-    osc5522_data_.clear();
-    osc5522_pending_.clear();
 }
 
 // ============================================================================
@@ -702,7 +599,7 @@ void InputParser::parse_csi(std::vector<Event>& events) {
     // ── Terminal REPORTS are answers, not keystrokes ──────────────────
     //
     // A private-mode CSI (`CSI ? … <final>`) is something the terminal said
-    // back to us: DA1 (`CSI ? 1;2 c`), DECRPM (`CSI ? 5522;1 $ y`), DECXCPR,
+    // back to us: DA1 (`CSI ? 1;2 c`), DECRPM (`CSI ? 2026;2 $ y`), DECXCPR,
     // and friends. They are solicited during startup probing, but a reply
     // can arrive AFTER its probe window closes — trivially so over ssh,
     // where a reply fragments and the tail lands milliseconds late, or when
@@ -1033,292 +930,6 @@ void InputParser::parse_ss3(uint8_t ch, std::vector<Event>& events) {
             .raw_sequence = std::move(buf_),
         });
     }
-}
-
-void InputParser::parse_osc([[maybe_unused]] std::vector<Event>& events) {
-    // buf_ holds the whole sequence including the leading "\x1b]" and the
-    // trailing terminator (BEL, or ESC \). Strip both ends to the OSC
-    // body "<Ps>;<Pt>".
-    std::string_view body{buf_};
-    if (body.size() >= 2 && body[0] == '\x1b' && body[1] == ']')
-        body.remove_prefix(2);
-    if (!body.empty() && body.back() == '\x07') {
-        body.remove_suffix(1);                      // BEL
-    } else if (body.size() >= 2
-               && body[body.size() - 2] == '\x1b'
-               && body.back() == '\\') {
-        body.remove_suffix(2);                      // ST (ESC \)
-    }
-
-    // OSC 5522 — kitty's multi-format clipboard protocol. The read
-    // reply is a PACKET SEQUENCE (OK / DATA… / DONE), reassembled by
-    // parse_osc5522 into a single PasteEvent. This is the only escape
-    // path that carries IMAGE bytes across an SSH pty.
-    if (body.size() >= 5 && body.substr(0, 5) == "5522;") {
-        parse_osc5522(body.substr(5), events);
-        return;
-    }
-
-    // OSC 52 — clipboard. A READ response looks like
-    //   52 ; <selection> ; <base64-of-clipboard-bytes>
-    // The terminal emulator (running on the user's local machine, even
-    // when the app is on the far end of an SSH pty) reads its OWN system
-    // clipboard and ships the bytes back inline. This is the ONLY
-    // clipboard path that crosses an SSH link with no remote tool and no
-    // env var — the whole point of decoding it here. We surface the
-    // decoded bytes as a PasteEvent so hosts handle a clipboard reply
-    // through the exact same path as a bracketed paste (text OR, after
-    // a magic-byte sniff at the host, an image).
-    //
-    // All other OSC replies (title query, color report, cursor shape,
-    // …) remain unhandled — silently dropped as before.
-    if (body.size() < 3 || body[0] != '5' || body[1] != '2' || body[2] != ';')
-        return;
-    body.remove_prefix(3);                          // past "52;"
-
-    // Skip the selection field (c / p / s / q / …) up to the next ';'.
-    auto semi = body.find(';');
-    if (semi == std::string_view::npos) return;
-    std::string_view b64 = body.substr(semi + 1);
-
-    // A terminal with no clipboard data (or that refuses the read)
-    // answers with an empty or "?" payload. Nothing to deliver.
-    if (b64.empty() || b64 == "?") return;
-
-    if (auto decoded = decode_base64(b64)) {
-        // Report progress like the OSC 5522 path does. The host arms a
-        // no-reply timer and re-arms it whenever this counter MOVES; a
-        // route that never bumps it is indistinguishable from a terminal
-        // that stayed silent, so a large OSC 52 reply arriving over a slow
-        // link gets diagnosed as "your terminal didn't answer" while its
-        // bytes are still landing. One bump per delivered reply is enough:
-        // the host only tests the counter for movement, never for a size.
-        clipboard_rx_bytes().fetch_add(decoded->size() + 1,
-                                       std::memory_order_relaxed);
-        events.emplace_back(PasteEvent{std::move(*decoded)});
-    }
-    // Malformed base64 — drop silently; a corrupt half-paste is worse
-    // than no paste.
-}
-
-void InputParser::parse_osc5522(std::string_view body,
-                                std::vector<Event>& events) {
-    // `body` is the OSC payload past "5522;":
-    //   type=read:status=OK
-    //   type=read:status=DATA:mime=<b64-mime>;<b64-chunk>
-    //   type=read:status=DONE
-    // metadata is colon-separated key=value pairs; the data payload (if
-    // any) follows the first ';'. Anything that isn't a read reply
-    // (write acks, paste events, unknown types) is ignored — we only
-    // ever ISSUE read requests, so nothing else should arrive, but a
-    // multiplexer could leak another client's packets.
-    auto abort_transfer = [&] {
-        osc5522_active_ = false;
-        osc5522_locked_ = false;
-        osc5522_mime_.clear();
-        osc5522_data_.clear();
-        osc5522_data_.shrink_to_fit();
-        osc5522_pending_.clear();
-    };
-
-    std::string_view metadata = body;
-    std::string_view payload;
-    if (auto semi = body.find(';'); semi != std::string_view::npos) {
-        metadata = body.substr(0, semi);
-        payload  = body.substr(semi + 1);
-    }
-
-    // Walk the colon-separated key=value metadata.
-    std::string_view type, status, mime_b64;
-    for (std::string_view rest = metadata; !rest.empty();) {
-        auto colon = rest.find(':');
-        std::string_view kv = rest.substr(0, colon);
-        rest = (colon == std::string_view::npos)
-                   ? std::string_view{} : rest.substr(colon + 1);
-        auto eq = kv.find('=');
-        if (eq == std::string_view::npos) continue;
-        auto key = kv.substr(0, eq);
-        auto val = kv.substr(eq + 1);
-        if      (key == "type")   type     = val;
-        else if (key == "status") status   = val;
-        else if (key == "mime")   mime_b64 = val;
-    }
-
-    if (type != "read") return;
-
-    if (status == "OK") {
-        // Fresh transfer. A dangling previous transfer (terminal died
-        // mid-stream) is superseded.
-        abort_transfer();
-        osc5522_active_ = true;
-        return;
-    }
-
-    // kitty answers a refused read with a lone `status=EPERM`, no OK first.
-    // That's still an answer: count it so the host can say what to fix.
-    if (!osc5522_active_) {
-        if (!status.empty() && status != "DATA" && status != "DONE")
-            clipboard_read_refused().fetch_add(1, std::memory_order_relaxed);
-        return;   // otherwise a stray packet outside a transfer
-    }
-
-    if (status == "DATA") {
-        auto mime = decode_base64(mime_b64);
-        if (!mime) { abort_transfer(); return; }
-
-        // Preference: the request lists images before text (see
-        // ansi::request_clipboard_image), and kitty replies in request
-        // order — but don't rely on it. Rank explicitly and keep the
-        // best type seen; all chunks of one type arrive sequentially,
-        // so switching types can discard the old accumulation whole.
-        auto rank = [](std::string_view m) -> int {
-            if (m == "image/png")  return 5;
-            if (m == "image/jpeg") return 4;
-            if (m == "image/webp") return 3;
-            if (m == "image/gif")  return 2;
-            if (m.substr(0, 6) == "image/") return 1;
-            return 0;   // text/plain and anything else
-        };
-        if (*mime != osc5522_mime_) {
-            if (osc5522_locked_ && rank(*mime) <= rank(osc5522_mime_))
-                return;             // keeping the better earlier type
-            osc5522_mime_ = std::move(*mime);
-            osc5522_data_.clear();
-            osc5522_locked_ = true;
-        }
-
-        // CHUNK REASSEMBLY. Two terminal behaviours must both work, and
-        // they pull in opposite directions:
-        //
-        //  (a) kitty pads EVERY DATA packet independently (≤4096 raw bytes
-        //      each, its own trailing '='). Concatenating the base64 text
-        //      and decoding once then stops at the FIRST packet's padding
-        //      — a 100 KB image decodes to exactly 4096 bytes.
-        //  (b) a terminal may split the stream mid-group, so a packet ends
-        //      on a non-multiple of 4. Decoding that packet alone drops the
-        //      leftover bits, losing 1-2 bytes at every seam — which the
-        //      PNG header survives, so the image keeps its type, size and
-        //      dimensions and merely renders solid black.
-        //
-        // Handling only (b) breaks (a) and vice versa. The rule that
-        // satisfies both: a packet ENDING IN PADDING is self-contained —
-        // decode it and flush. Otherwise keep only the incomplete tail
-        // group (0-3 chars) and prepend it to the next packet, so a seam
-        // inside a group is repaired without ever crossing a '='.
-        //
-        // Bound the pending buffer in base64 units: kMaxOscLen bounds the
-        // DECODED payload, 4 chars carry 3 bytes, +4 for a final group.
-        constexpr std::size_t kMaxB64 = kMaxOscLen / 3 * 4 + 4;
-        // Strip the ASCII whitespace terminals insert to wrap long replies
-        // HERE, not at decode time: it must not consume budget, and
-        // removing it keeps the pending text a pure base64 stream whose
-        // length is meaningful for the alignment test below.
-        std::string text;
-        text.reserve(payload.size());
-        for (char ch : payload) {
-            if (ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n') continue;
-            text.push_back(ch);
-        }
-        if (text.empty()) return;
-
-        if (osc5522_pending_.size() + text.size() > kMaxB64) {
-            abort_transfer();
-            return;
-        }
-        osc5522_pending_ += text;
-
-        // Decode as much as is unambiguously complete. Padding closes the
-        // stream for this packet; otherwise round down to whole groups.
-        const bool padded = osc5522_pending_.back() == '=';
-        const std::size_t take =
-            padded ? osc5522_pending_.size()
-                   : osc5522_pending_.size() - (osc5522_pending_.size() % 4);
-        if (take > 0) {
-            auto decoded =
-                decode_base64(std::string_view(osc5522_pending_).substr(0, take));
-            if (!decoded) { abort_transfer(); return; }
-            if (osc5522_data_.size() + decoded->size() > kMaxOscLen) {
-                abort_transfer();
-                return;
-            }
-            osc5522_data_ += *decoded;
-            osc5522_pending_.erase(0, take);
-        }
-
-        // Publish progress. A clipboard IMAGE is base64 PNG — hundreds of KB
-        // to megabytes — and over ssh+tmux it arrives in many chunks over
-        // well past a second. The host arms a short timer to diagnose "the
-        // terminal never answered", and without this it cannot tell silence
-        // from a transfer still streaming: it declares failure at the
-        // deadline while the bytes are mid-flight, and a big screenshot can
-        // never be pasted. Counting delivered bytes lets the host see
-        // progress and keep waiting.
-        clipboard_rx_bytes().fetch_add(text.size(), std::memory_order_relaxed);
-        return;
-    }
-
-    if (status == "DONE") {
-        // Flush any tail the terminal left unpadded and unaligned.
-        if (!osc5522_pending_.empty())
-            if (auto tail = decode_base64(osc5522_pending_))
-                osc5522_data_ += *tail;
-        if (!osc5522_data_.empty())
-            events.emplace_back(PasteEvent{std::move(osc5522_data_)});
-        abort_transfer();
-        return;
-    }
-
-    // ENOSYS / EPERM / EBUSY / anything unknown — abandon the transfer, but
-    // RECORD it: a refusal and silence need different advice, and the user
-    // cannot tell them apart from the symptom (both end as "text pasted").
-    //
-    // EPERM is the COMMON one, not an edge case: kitty's `clipboard_control`
-    // defaults to write-only (`write-clipboard write-primary`), so a read
-    // request from a fresh install is refused even though kitty fully
-    // implements the protocol. The user sees an image paste silently become
-    // text, because kitty still serves text/plain over OSC 52.
-    //
-    // The counter is how the host learns which message to show. This used to
-    // say "hosts that care should detect kitty independently" — they cannot:
-    // across ssh+tmux there is no env fingerprint for the OUTER terminal, so
-    // the only evidence that kitty is there AND refusing is this packet.
-    // Dropping it sent users to fix the wrong thing.
-    if (!status.empty() && status != "OK" && status != "DATA"
-        && status != "DONE")
-        clipboard_read_refused().fetch_add(1, std::memory_order_relaxed);
-    abort_transfer();
-}
-
-std::optional<std::string> InputParser::decode_base64(std::string_view in) {
-    // Standard RFC 4648 alphabet. Returns nullopt on any illegal byte
-    // (other than ASCII whitespace, which terminals sometimes insert to
-    // wrap long replies and which we skip). Output is raw bytes — may
-    // be binary (a PNG), so we build a std::string of bytes, not text.
-    auto val = [](unsigned char c) -> int {
-        if (c >= 'A' && c <= 'Z') return c - 'A';
-        if (c >= 'a' && c <= 'z') return c - 'a' + 26;
-        if (c >= '0' && c <= '9') return c - '0' + 52;
-        if (c == '+') return 62;
-        if (c == '/') return 63;
-        return -1;
-    };
-    std::string out;
-    out.reserve(in.size() / 4 * 3 + 3);
-    int acc = 0, bits = 0;
-    for (char ch : in) {
-        auto c = static_cast<unsigned char>(ch);
-        if (c == '=') break;                        // padding — end of data
-        if (c == ' ' || c == '\t' || c == '\r' || c == '\n') continue;
-        int v = val(c);
-        if (v < 0) return std::nullopt;             // illegal symbol
-        acc = (acc << 6) | v;
-        bits += 6;
-        if (bits >= 8) {
-            bits -= 8;
-            out.push_back(static_cast<char>((acc >> bits) & 0xFF));
-        }
-    }
-    return out;
 }
 
 auto InputParser::parse_params(std::string_view s) -> std::vector<int> {

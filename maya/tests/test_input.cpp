@@ -355,10 +355,10 @@ TEST_CASE("input unbracketed paste becomes one paste, typing stays keys") {
     std::println("PASS\n");
 }
 
-TEST_CASE("input frame acks inside a paste or clipboard reply are not data") {
+TEST_CASE("input frame acks inside a paste or an OSC reply are not data") {
     std::println("--- test_input_acks_inside_paste ---");
-    // Every frame asks for a DSR; while a long paste or an OSC 5522 image
-    // reply streams in, the answer (ESC[0n) lands in the middle of it.
+    // Every frame asks for a DSR; while a long paste streams in, the answer
+    // (ESC[0n) lands in the middle of it.
     InputParser p;
     const std::string body(6000, 'A');
     auto ev = p.feed("\x1b[200~" + body.substr(0, 3000) + "\x1b[0n" + body.substr(3000) + "\x1b[201~");
@@ -367,297 +367,43 @@ TEST_CASE("input frame acks inside a paste or clipboard reply are not data") {
     assert(p.take_acks() == 1);
 
     InputParser q;
-    std::string r = "\x1b]5522;type=read:status=OK\x1b\\";
-    r += "\x1b]5522;type=read:status=DATA:mime=aW1hZ2UvcG5n;QU\x1b[0nJD\x1b\\";
-    r += "\x1b]5522;type=read:status=DONE\x1b\\";
-    auto e2 = q.feed(r);
-    std::string got;
-    for (auto& e : e2)
-        if (auto* x = std::get_if<PasteEvent>(&e)) got += x->content;
-    assert(got == "ABC");
-    std::println("PASS\n");
-}
-
-TEST_CASE("input osc52 clipboard text st") {
-    std::println("--- test_input_osc52_clipboard_text_st ---");
-    InputParser p;
-    // OSC 52 ; c ; base64("hi") ST  -> "hi" = aGk=
-    auto events = p.feed("\x1b]52;c;aGk=\x1b\\");
-    assert(events.size() == 1);
-    const auto* pe = std::get_if<PasteEvent>(&events[0]);
-    assert(pe != nullptr);
-    assert(pe->content == "hi");
-    std::println("PASS\n");
-}
-
-TEST_CASE("input osc52 clipboard text bel") {
-    std::println("--- test_input_osc52_clipboard_text_bel ---");
-    InputParser p;
-    // BEL-terminated form. base64("maya") = bWF5YQ==
-    auto events = p.feed("\x1b]52;c;bWF5YQ==\x07");
-    assert(events.size() == 1);
-    const auto* pe = std::get_if<PasteEvent>(&events[0]);
-    assert(pe != nullptr);
-    assert(pe->content == "maya");
-    std::println("PASS\n");
-}
-
-TEST_CASE("input osc52 clipboard binary") {
-    std::println("--- test_input_osc52_clipboard_binary ---");
-    InputParser p;
-    // The PNG magic prefix 89 50 4E 47 0D 0A 1A 0A base64s to
-    // iVBORw0KGgo= — the exact bytes xibe's image sniff needs.
-    auto events = p.feed("\x1b]52;c;iVBORw0KGgo=\x1b\\");
-    assert(events.size() == 1);
-    const auto* pe = std::get_if<PasteEvent>(&events[0]);
-    assert(pe != nullptr);
-    const std::string& b = pe->content;
-    assert(b.size() == 8);
-    assert(static_cast<unsigned char>(b[0]) == 0x89);
-    assert(static_cast<unsigned char>(b[1]) == 0x50);
-    assert(static_cast<unsigned char>(b[2]) == 0x4E);
-    assert(static_cast<unsigned char>(b[3]) == 0x47);
-    std::println("PASS\n");
-}
-
-TEST_CASE("input osc52 empty payload ignored") {
-    std::println("--- test_input_osc52_empty_payload_ignored ---");
-    InputParser p;
-    // Empty payload (clipboard empty) and the "?" refusal both yield
-    // NO event — never an empty paste that could loop the host.
-    auto e1 = p.feed("\x1b]52;c;\x1b\\");
-    assert(e1.empty());
-    auto e2 = p.feed("\x1b]52;c;?\x1b\\");
+    auto e2 = q.feed("\x1b]11;rgb:00\x1b[0n00/0000/0000\x1b\\");
     assert(e2.empty());
+    assert(q.take_acks() == 1);
     std::println("PASS\n");
 }
 
-TEST_CASE("input osc non52 discarded") {
-    std::println("--- test_input_osc_non52_discarded ---");
+TEST_CASE("input osc replies discarded") {
+    std::println("--- test_input_osc_replies_discarded ---");
     InputParser p;
-    // OSC 0 (set title) and OSC 11 (bg color report) must stay
-    // unhandled — no spurious paste.
-    auto e1 = p.feed("\x1b]0;my title\x07");
-    assert(e1.empty());
-    auto e2 = p.feed("\x1b]11;rgb:0000/0000/0000\x1b\\");
-    assert(e2.empty());
+    // No OSC reply is input: a clipboard reply (OSC 52, either terminator),
+    // a title and a colour report all yield nothing, even split across reads.
+    assert(p.feed("\x1b]52;c;aGk=\x1b\\").empty());
+    assert(p.feed("\x1b]52;c;bWF5YQ==\x07").empty());
+    assert(p.feed("\x1b]0;my title\x07").empty());
+    assert(p.feed("\x1b]11;rgb:0000/0000/0000\x1b\\").empty());
+    assert(p.feed("\x1b]52;c;b2").empty());
+    assert(p.feed("s=\x1b\\").empty());
+    // The parser is back on the ground: a key after it is a key.
+    auto k = p.feed("x");
+    assert(k.size() == 1 && std::holds_alternative<KeyEvent>(k[0]));
     std::println("PASS\n");
 }
 
-TEST_CASE("input osc52 split feed") {
-    std::println("--- test_input_osc52_split_feed ---");
-    InputParser p;
-    // The reply can arrive across multiple read() chunks (SSH / slow
-    // pty). The FSM must accumulate across feed() calls. base64("ok")
-    // = b2s=.
-    auto e0 = p.feed("\x1b]52;c;b2");
-    assert(e0.empty());
-    auto e1 = p.feed("s=\x1b\\");
-    assert(e1.size() == 1);
-    const auto* pe = std::get_if<PasteEvent>(&e1[0]);
-    assert(pe != nullptr && pe->content == "ok");
-    std::println("PASS\n");
-}
 
-// ── OSC 5522 (kitty clipboard protocol) read replies ──────────────────
-
-TEST_CASE("input osc5522 image reassembly") {
-    std::println("--- test_input_osc5522_image_reassembly ---");
-    InputParser p;
-    // OK → two PNG chunks → trailing text/plain (must be skipped, the
-    // image outranks it) → DONE. mime b64: image/png = aW1hZ2UvcG5n,
-    // text/plain = dGV4dC9wbGFpbg==. PNG magic prefix iVBORw0KGgo=
-    // split as iVBORw0K (89 50 4E 47 0D 0A) + Ggo= (1A 0A).
-    std::string s;
-    s += "\x1b]5522;type=read:status=OK\x1b\\";
-    s += "\x1b]5522;type=read:status=DATA:mime=aW1hZ2UvcG5n;iVBORw0K\x1b\\";
-    s += "\x1b]5522;type=read:status=DATA:mime=aW1hZ2UvcG5n;Ggo=\x1b\\";
-    s += "\x1b]5522;type=read:status=DATA:mime=dGV4dC9wbGFpbg==;aGVsbG8=\x1b\\";
-    s += "\x1b]5522;type=read:status=DONE\x1b\\";
-    auto events = p.feed(s);
-    assert(events.size() == 1);
-    const auto* pe = std::get_if<PasteEvent>(&events[0]);
-    assert(pe != nullptr);
-    const std::string& b = pe->content;
-    assert(b.size() == 8);
-    assert(static_cast<unsigned char>(b[0]) == 0x89);
-    assert(static_cast<unsigned char>(b[1]) == 0x50);
-    assert(static_cast<unsigned char>(b[6]) == 0x1A);
-    assert(static_cast<unsigned char>(b[7]) == 0x0A);
-    std::println("PASS\n");
-}
-
-TEST_CASE("input osc5522 unaligned chunk seams") {
-    std::println("--- test_input_osc5522_unaligned_chunk_seams ---");
-    // THE REGRESSION. Base64 packs 3 bytes into 4 characters, so a DATA
-    // packet whose length is not a multiple of 4 ends mid-group. When each
-    // packet was decoded on its own, the leftover bits were dropped and the
-    // next packet restarted the accumulator: every unaligned seam silently
-    // lost 1-2 bytes and shifted the remainder.
-    //
-    // It hid because the damage is invisible where anyone looks. A PNG's
-    // magic + IHDR live in the first packet and survive, so the media type
-    // and the reported dimensions stay right; only the IDAT stream is
-    // shredded, which decoders render as a uniformly BLACK image of exactly
-    // the expected size. And it is alignment-dependent, so a terminal whose
-    // packets happen to be 4-aligned works perfectly — until it changes.
-    //
-    // Every earlier case here used 4-aligned chunks ("iVBORw0K" is 8), so
-    // none of them could catch it. Sweep the seam across all four phases.
-    const std::string payload = [] {
-        std::string s;
-        for (int i = 0; i < 300; ++i) s.push_back(static_cast<char>(i & 0xFF));
-        return s;
-    }();
-
-    static const char kT[] =
-        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    std::string b64;
-    {
-        int acc = 0, bits = 0;
-        for (unsigned char c : payload) {
-            acc = (acc << 8) | c; bits += 8;
-            while (bits >= 6) { bits -= 6; b64.push_back(kT[(acc >> bits) & 63]); }
-        }
-        if (bits) { acc <<= (6 - bits); b64.push_back(kT[acc & 63]); }
-        while (b64.size() % 4) b64.push_back('=');
-    }
-
-    for (std::size_t chunk : {1u, 2u, 3u, 5u, 7u, 13u, 31u, 63u, 101u}) {
-        InputParser p;
-        std::string s = "\x1b]5522;type=read:status=OK\x1b\\";
-        for (std::size_t off = 0; off < b64.size(); off += chunk) {
-            s += "\x1b]5522;type=read:status=DATA:mime=aW1hZ2UvcG5n;";
-            s += b64.substr(off, chunk);
-            s += "\x1b\\";
-        }
-        s += "\x1b]5522;type=read:status=DONE\x1b\\";
-
-        auto events = p.feed(s);
-        assert(events.size() == 1);
-        const auto* pe = std::get_if<PasteEvent>(&events[0]);
-        assert(pe != nullptr);
-        // Byte-exact: a seam must not cost even one byte.
-        assert(pe->content.size() == payload.size());
-        assert(pe->content == payload);
-    }
-
-    // Terminals wrap long replies with ASCII whitespace. It must be
-    // skipped WITHOUT breaking group alignment — the reason stripping
-    // happens as bytes are accumulated rather than at decode time.
-    {
-        InputParser p;
-        std::string s = "\x1b]5522;type=read:status=OK\x1b\\";
-        for (std::size_t off = 0; off < b64.size(); off += 7) {
-            s += "\x1b]5522;type=read:status=DATA:mime=aW1hZ2UvcG5n;";
-            s += b64.substr(off, 7);
-            s += "\r\n";
-            s += "\x1b\\";
-        }
-        s += "\x1b]5522;type=read:status=DONE\x1b\\";
-        auto events = p.feed(s);
-        assert(events.size() == 1);
-        const auto* pe = std::get_if<PasteEvent>(&events[0]);
-        assert(pe != nullptr && pe->content == payload);
-    }
-    // Style (a): kitty pads EVERY packet independently (≤4096 raw bytes
-    // each, its own trailing '='). A reassembler that concatenates the
-    // base64 and decodes once stops at the FIRST packet's padding — a
-    // 100 KB image becomes exactly 4096 bytes. This and the unaligned
-    // sweep above pull in opposite directions; both must pass.
-    {
-        std::string big(100u * 1024u, '\x01');
-        big[0] = '\x89'; big[1] = 'P'; big[2] = 'N'; big[3] = 'G';
-        auto enc = [](const std::string& raw) {
-            static const char* T =
-                "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
-                "0123456789+/";
-            std::string o; int acc = 0, bits = 0;
-            for (unsigned char c : raw) {
-                acc = (acc << 8) | c; bits += 8;
-                while (bits >= 6) { bits -= 6; o.push_back(T[(acc >> bits) & 63]); }
-            }
-            if (bits) { acc <<= (6 - bits); o.push_back(T[acc & 63]); }
-            while (o.size() % 4) o.push_back('=');
-            return o;
-        };
-        InputParser p;
-        std::string s = "\x1b]5522;type=read:status=OK\x1b\\";
-        for (std::size_t off = 0; off < big.size(); off += 4096) {
-            s += "\x1b]5522;type=read:status=DATA:mime=aW1hZ2UvcG5n;";
-            s += enc(big.substr(off, 4096));   // padded per packet
-            s += "\x1b\\";
-        }
-        s += "\x1b]5522;type=read:status=DONE\x1b\\";
-        std::string got;
-        for (std::size_t off = 0; off < s.size(); off += 4096)
-            for (auto& ev : p.feed(std::string_view(s).substr(off, 4096)))
-                if (auto* pe = std::get_if<PasteEvent>(&ev)) got += pe->content;
-        assert(got == big);
-    }
-    std::println("PASS\n");
-}
-
-TEST_CASE("input paste routes deliver fully and report progress") {
-    std::println("--- test_input_paste_routes_complete ---");
-    // Two invariants, swept over EVERY route a paste can take. Both were
-    // violated in ways that silently destroyed user data:
-    //
-    //  1. COMPLETENESS — all bytes arrive. (OSC 5522 decoded each DATA
-    //     packet separately and lost 1-2 bytes per unaligned seam.)
-    //
-    //  2. PROGRESS — the transfer reports movement. The host arms a
-    //     no-reply timer and re-arms it whenever clipboard_rx_bytes()
-    //     MOVES; a route that never bumps it is indistinguishable from a
-    //     terminal that stayed silent, so a big paste over a slow link
-    //     gets diagnosed as "your terminal didn't answer" while its bytes
-    //     are still in flight. Only the OSC 5522 path reported.
-    //
-    // 100 KB is past the streaming threshold, so the bracketed case also
-    // covers the multi-chunk flush.
+TEST_CASE("input bracketed paste delivers fully") {
+    std::println("--- test_input_paste_complete ---");
+    // 100 KB is past the streaming threshold, so this covers the
+    // multi-chunk flush: every byte arrives, in 4 KB reads.
     std::string payload(100u * 1024u, '\x01');
     payload[0] = '\x89'; payload[1] = 'P'; payload[2] = 'N'; payload[3] = 'G';
-
-    static const char kT[] =
-        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    auto b64 = [](const std::string& raw) {
-        std::string o; int acc = 0, bits = 0;
-        for (unsigned char c : raw) {
-            acc = (acc << 8) | c; bits += 8;
-            while (bits >= 6) { bits -= 6; o.push_back(kT[(acc >> bits) & 63]); }
-        }
-        if (bits) { acc <<= (6 - bits); o.push_back(kT[acc & 63]); }
-        while (o.size() % 4) o.push_back('=');
-        return o;
-    };
-
-    auto check = [&](const std::string& wire) {
-        InputParser p;
-        const auto before = clipboard_rx_bytes().load();
-        std::string got;
-        // 4 KB reads: what a real tty hands us, and small enough that a
-        // 100 KB paste spans many of them.
-        for (std::size_t off = 0; off < wire.size(); off += 4096)
-            for (auto& ev : p.feed(std::string_view(wire).substr(off, 4096)))
-                if (auto* pe = std::get_if<PasteEvent>(&ev)) got += pe->content;
-        assert(got == payload);                               // completeness
-        assert(clipboard_rx_bytes().load() != before);        // progress
-    };
-
-    check("\x1b[200~" + payload + "\x1b[201~");               // bracketed
-    check("\x1b]52;c;" + b64(payload) + "\x1b\\");            // OSC 52
-    {                                                          // OSC 5522
-        const std::string enc = b64(payload);
-        std::string s = "\x1b]5522;type=read:status=OK\x1b\\";
-        // 997 is deliberately NOT a multiple of 4 — every seam is unaligned.
-        for (std::size_t off = 0; off < enc.size(); off += 997) {
-            s += "\x1b]5522;type=read:status=DATA:mime=aW1hZ2UvcG5n;";
-            s += enc.substr(off, 997);
-            s += "\x1b\\";
-        }
-        s += "\x1b]5522;type=read:status=DONE\x1b\\";
-        check(s);
-    }
+    const std::string wire = "\x1b[200~" + payload + "\x1b[201~";
+    InputParser p;
+    std::string got;
+    for (std::size_t off = 0; off < wire.size(); off += 4096)
+        for (auto& ev : p.feed(std::string_view(wire).substr(off, 4096)))
+            if (auto* pe = std::get_if<PasteEvent>(&ev)) got += pe->content;
+    assert(got == payload);
     std::println("PASS\n");
 }
 
@@ -682,85 +428,6 @@ TEST_CASE("input unbracketed paste with a frame ack inside is still paste") {
     const auto* pe3 = std::get_if<PasteEvent>(&ev3[0]);
     REQUIRE(pe3 != nullptr);
     CHECK(pe3->continues);
-}
-
-TEST_CASE("input osc5522 refusal without OK is counted") {
-    // kitty refuses a read with a lone status=EPERM; no OK comes first.
-    InputParser p;
-    const auto before = clipboard_read_refused().load();
-    auto events = p.feed("\x1b]5522;type=read:status=EPERM\x1b\\");
-    assert(events.empty());
-    assert(clipboard_read_refused().load() == before + 1);
-    std::println("PASS\n");
-}
-
-TEST_CASE("input osc5522 text only") {
-    std::println("--- test_input_osc5522_text_only ---");
-    InputParser p;
-    std::string s;
-    s += "\x1b]5522;type=read:status=OK\x1b\\";
-    s += "\x1b]5522;type=read:status=DATA:mime=dGV4dC9wbGFpbg==;aGVsbG8=\x1b\\";
-    s += "\x1b]5522;type=read:status=DONE\x1b\\";
-    auto events = p.feed(s);
-    assert(events.size() == 1);
-    const auto* pe = std::get_if<PasteEvent>(&events[0]);
-    assert(pe != nullptr && pe->content == "hello");
-    std::println("PASS\n");
-}
-
-TEST_CASE("input osc5522 image outranks earlier text") {
-    std::println("--- test_input_osc5522_image_outranks_earlier_text ---");
-    InputParser p;
-    // text arrives FIRST — a terminal that ignores our request order.
-    // The later image/png must replace the accumulated text.
-    std::string s;
-    s += "\x1b]5522;type=read:status=OK\x1b\\";
-    s += "\x1b]5522;type=read:status=DATA:mime=dGV4dC9wbGFpbg==;aGVsbG8=\x1b\\";
-    s += "\x1b]5522;type=read:status=DATA:mime=aW1hZ2UvcG5n;iVBORw0KGgo=\x1b\\";
-    s += "\x1b]5522;type=read:status=DONE\x1b\\";
-    auto events = p.feed(s);
-    assert(events.size() == 1);
-    const auto* pe = std::get_if<PasteEvent>(&events[0]);
-    assert(pe != nullptr && pe->content.size() == 8);
-    assert(static_cast<unsigned char>(pe->content[0]) == 0x89);
-    std::println("PASS\n");
-}
-
-TEST_CASE("input osc5522 error aborts then recovers") {
-    std::println("--- test_input_osc5522_error_aborts_then_recovers ---");
-    InputParser p;
-    // EPERM mid-transfer → no event, and a following clean transfer
-    // must succeed (state fully reset).
-    std::string s;
-    s += "\x1b]5522;type=read:status=OK\x1b\\";
-    s += "\x1b]5522;type=read:status=DATA:mime=aW1hZ2UvcG5n;iVBORw0K\x1b\\";
-    s += "\x1b]5522;type=read:status=EPERM\x1b\\";
-    auto e1 = p.feed(s);
-    assert(e1.empty());
-    std::string s2;
-    s2 += "\x1b]5522;type=read:status=OK\x1b\\";
-    s2 += "\x1b]5522;type=read:status=DATA:mime=dGV4dC9wbGFpbg==;b2s=\x1b\\";
-    s2 += "\x1b]5522;type=read:status=DONE\x1b\\";
-    auto e2 = p.feed(s2);
-    assert(e2.size() == 1);
-    const auto* pe = std::get_if<PasteEvent>(&e2[0]);
-    assert(pe != nullptr && pe->content == "ok");
-    std::println("PASS\n");
-}
-
-TEST_CASE("input osc5522 stray packets dropped") {
-    std::println("--- test_input_osc5522_stray_packets_dropped ---");
-    InputParser p;
-    // DATA/DONE with no preceding OK (another client's leak through a
-    // multiplexer) must yield nothing.
-    auto e1 = p.feed("\x1b]5522;type=read:status=DATA:mime=dGV4dC9wbGFpbg==;b2s=\x1b\\");
-    assert(e1.empty());
-    auto e2 = p.feed("\x1b]5522;type=read:status=DONE\x1b\\");
-    assert(e2.empty());
-    // Write acks are not read replies — ignored even mid-ground.
-    auto e3 = p.feed("\x1b]5522;type=write:status=DONE\x1b\\");
-    assert(e3.empty());
-    std::println("PASS\n");
 }
 
 TEST_CASE("input page up") {

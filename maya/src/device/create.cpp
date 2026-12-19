@@ -207,24 +207,21 @@ auto Device::create(Options cfg) -> Result<Device> {
     // NOT route it through the parser). Bounded + best-effort: if the
     // terminal never answers, inline_top_row_ stays 0 → no offset → behavior
     // is identical to before. Only runs for inline + mouse.
-    // Both startup queries go out in ONE write and are answered in one
-    // round-trip: the cursor position (inline + mouse) and, outside tmux,
-    // the OSC 5522 probe with its DA1 fence. Replies come back in order, so
+    // The startup queries go out in ONE write and are answered in one
+    // round-trip, fenced by DA1. Replies come back in order, so
     // when the DA1 lands everything asked has arrived. Over ssh each round
     // trip is a network RTT, so two in a row doubled the wait for the first
     // frame.
     const bool want_cpr  = cfg.mouse && rt.inline_terminal_;
-    const bool want_5522 = !ansi::tmux_in_path();
     // OSC 10/11/4: the terminal's own foreground, background and 16-colour
     // palette. Asked in the same write, so it costs no extra round-trip.
     // Native colours can then be measured, which is what tinted bands and
     // panels need. Truecolor only: on a 256/16-colour terminal a mixed tint
     // would be crushed to the nearest palette entry and look worse.
     const bool want_colors = terminal_color_level() >= 3;
-    if (want_cpr || want_5522 || want_colors) {
+    if (want_cpr || want_colors) {
         std::string ask;
         if (want_cpr)  ask += "\x1b[6n";
-        if (want_5522) ask += "\x1b[?5522$p";
         if (want_colors) {
             ask += "\x1b]10;?\x1b\\\x1b]11;?\x1b\\";
             for (int k = 0; k < 16; ++k)
@@ -251,21 +248,6 @@ auto Device::create(Options cfg) -> Result<Device> {
                 return static_cast<int>(row);
             }
             return 0;
-        };
-        // `CSI ? 5522 ; Ps $ y` → Ps (erased), -1 if absent.
-        auto take_rpm = [](std::string& buf) -> int {
-            const std::string_view pre = "\x1b[?5522;";
-            auto i = buf.find(pre);
-            if (i == std::string::npos) return -1;
-            std::size_t j = i + pre.size();
-            long ps = 0; bool digits = false;
-            for (; j < buf.size() && buf[j] >= '0' && buf[j] <= '9'; ++j) {
-                ps = ps * 10 + (buf[j] - '0'); digits = true;
-            }
-            if (!digits || j + 1 >= buf.size()) return -1;   // incomplete
-            if (buf[j] != '$' || buf[j + 1] != 'y') return -1;
-            buf.erase(i, j - i + 2);
-            return static_cast<int>(ps);
         };
         // Strip a complete DA1 reply (CSI ? … c); true when it has landed.
         auto take_da1 = [](std::string& buf) -> bool {
@@ -328,7 +310,7 @@ auto Device::create(Options cfg) -> Result<Device> {
         const auto deadline = std::chrono::steady_clock::now()
                             + std::chrono::milliseconds(150);
         std::string resp;
-        int row = 0, ps = -1;
+        int row = 0;
         std::optional<LitColor> term_fg, term_bg;
         std::optional<LitColor> term_pal[16];
         auto take_colors = [&] {
@@ -344,7 +326,6 @@ auto Device::create(Options cfg) -> Result<Device> {
             if (!data.empty()) {
                 resp += data;
                 if (want_cpr && row == 0) row = take_cpr(resp);
-                if (want_5522 && ps < 0)  ps = take_rpm(resp);
                 take_colors();
                 // DA1 is answered last: once it's here, so is the rest.
                 if (take_da1(resp)) { fenced = true; break; }
@@ -355,17 +336,12 @@ auto Device::create(Options cfg) -> Result<Device> {
         }
         if (fenced) {   // a reply split across reads before the fence
             if (want_cpr && row == 0) row = take_cpr(resp);
-            if (want_5522 && ps < 0)  ps = take_rpm(resp);
             take_colors();
         }
         if (term_fg && term_bg) theme::set_terminal_colors(*term_fg, *term_bg);
         for (int k = 0; k < 16; ++k)
             if (term_pal[k]) theme::set_terminal_palette(k, *term_pal[k]);
         if (row > 0) rt.inline_top_row_ = row;
-        if (ps >= 0)
-            rt.osc5522_support_ = (ps >= 1 && ps <= 4)
-                ? detail::Device::Osc5522::Supported
-                : detail::Device::Osc5522::Unsupported;
         // Anything else that arrived (a keypress during the query) goes
         // through the parser and is replayed on the first read_events().
         if (!resp.empty())

@@ -124,7 +124,6 @@ using Cmd = maya::Cmd<Msg,
     // ── maya's terminal effects ──────────────────────────────────
     maya::commit_scrollback,   // hand inline rows to the terminal's scrollback
     maya::write_clipboard,     // OSC 52 write
-    maya::query_clipboard,     // OSC 52 read; reply arrives as a paste
     maya::emit_host_sequence,  // a formed control sequence (editor hooks)
     maya::reset_inline,        // drop the inline frame, start fresh below it
     maya::force_redraw,        // repaint from scratch
@@ -176,9 +175,6 @@ namespace app::cmd {
 
 [[nodiscard]] inline Cmd write_clipboard(std::string text) {
     return Cmd(maya::WriteClipboard{std::move(text)});
-}
-[[nodiscard]] inline Cmd query_clipboard(maya::ClipboardDialect d = maya::ClipboardDialect::automatic) {
-    return Cmd(maya::QueryClipboard{d});
 }
 [[nodiscard]] inline Cmd emit_osc(int code, std::string_view payload) {
     return Cmd(maya::osc(code, payload));

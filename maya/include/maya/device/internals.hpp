@@ -297,10 +297,6 @@ public:
                                std::make_move_iterator(evs.end()));
     }
 
-    // Drop a duplicate clipboard-read PasteEvent (the tmux OSC 5522 + OSC 52
-    // double-reply case). Mutates `events` in place.
-    void dedup_clipboard_pastes(std::vector<Event>& events);
-
     // Flush parser timeout events (e.g., bare Escape after delay).
     auto flush_timeouts() -> std::vector<Event>;
 
@@ -365,13 +361,6 @@ public:
     // here, hosts that need guaranteed clipboard access can layer
     // xclip / wl-copy / pbcopy / clip.exe at a higher level.
     void write_clipboard(std::string_view text);
-
-    // Emit an OSC 52 clipboard READ query. The terminal replies inline
-    // (OSC 52 ; c ; <base64> ST), which InputParser decodes into a
-    // PasteEvent. The portable, remote-tool-free clipboard read used by
-    // the SSH image-paste path. No-op effect on terminals that don't
-    // honour OSC 52 reads (no reply ever arrives — host falls back).
-    void query_clipboard(ClipboardDialect dialect = ClipboardDialect::automatic);
 
     // Emit an arbitrary, already-formed control sequence to the host
     // terminal, out-of-band with the frame renderer (see the emit_host_sequence effect
@@ -1068,41 +1057,10 @@ private:
     // -- State ----------------------------------------------------------------
     InputParser parser_;
 
-    // Dedup guard for clipboard-read paste replies. Inside tmux we send BOTH
-    // OSC 5522 (kitty image) and OSC 52 (text) because kitty is undetectable
-    // there; a kitty outer terminal answers both, which would otherwise
-    // surface as two paste events. Drop a PasteEvent that repeats the
-    // PREVIOUS one's bytes within a short window. Content identity is what
-    // separates the duplicate answer from a continuation chunk of one large
-    // paste — a bare time window drops the latter too, truncating the paste
-    // to its first chunk. Zero timestamp = no paste seen yet.
-    std::chrono::steady_clock::time_point last_paste_at_{};
-    std::string                           last_paste_content_;
-
     // Inline-mode mouse anchor: 1-based terminal row of the frame's top,
     // learned via a cursor-position query (DSR) at create() when mouse is
     // enabled. 0 = fullscreen or unknown (query unanswered) => no offset.
     int inline_top_row_ = 0;
-    // OSC 5522 (kitty multi-format clipboard) capability, probed ONCE at
-    // create() via DECRQM `CSI ? 5522 $ p` alongside the DSR query.
-    //
-    // Three genuinely different answers, so it is an enum. It was an int
-    // whose comment had to enumerate the legal values (+1/0/-1) — which is
-    // the tell that the type was never written down: nothing stopped a
-    // fourth value, and `== 1` at the use site silently meant "supported"
-    // while everything else collapsed into the fallback. Feature DETECTION
-    // beats enumeration: a future WezTerm/Ghostty that adopts the spec is
-    // discovered by asking, not by a release adding its name to a list.
-    enum class Osc5522 : std::uint8_t {
-        Unknown,      // no answer (query swallowed — old terminal, or a
-                      // multiplexer that doesn't forward DECRQM). Fall back
-                      // to env sniffing.
-        Unsupported,  // terminal answered "not recognized" — definitive.
-        Supported,    // answered DECRPM with set/reset: the terminal
-                      // implements the 5522 family, so its clipboard READ
-                      // escape is available even when the MODE is off.
-    };
-    Osc5522 osc5522_support_ = Osc5522::Unknown;
     int inline_frame_rows_ = 0;
     // Events that arrived interleaved with the DSR reply during create()'s
     // cursor-position query; delivered ahead of fresh input on the next

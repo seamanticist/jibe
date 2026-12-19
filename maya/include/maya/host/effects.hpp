@@ -20,7 +20,6 @@
 #include <jaal/jaal.hpp>
 
 #include "../render/scrollback_ledger.hpp"   // ScrollbackDebt
-#include "../terminal/input.hpp"             // ClipboardDialect
 
 namespace maya {
 
@@ -52,14 +51,6 @@ using set_title = jaal::pure_fx<SetTitle, "set_title">;
 /// Put text on the system clipboard (OSC 52).
 struct WriteClipboard { std::string text; };
 using write_clipboard = jaal::pure_fx<WriteClipboard, "write_clipboard">;
-
-/// Ask the terminal for its clipboard (OSC 52 read). The reply arrives as a
-/// PasteEvent, so subscribe with on_paste.
-/// `dialect` picks OSC 5522 / OSC 52 (see ClipboardDialect).
-struct QueryClipboard {
-    ClipboardDialect dialect = ClipboardDialect::automatic;
-};
-using query_clipboard = jaal::pure_fx<QueryClipboard, "query_clipboard">;
 
 /// An already-formed control sequence for a cooperating HOST terminal
 /// (editor OSC hooks, notifications), out of band with the frame renderer.
@@ -130,7 +121,7 @@ struct suspend {
 /// is a list), so spell it as `terminal_cmd<Msg>`.
 template <class Msg>
 using terminal_cmd = jaal::Cmd<Msg, commit_scrollback, set_title, write_clipboard,
-                               query_clipboard, emit_host_sequence, commit_overflow,
+                               emit_host_sequence, commit_overflow,
                                force_redraw, reset_inline, set_mouse, suspend>;
 
 }  // namespace maya

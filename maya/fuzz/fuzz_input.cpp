@@ -1,10 +1,8 @@
 // fuzz_input.cpp — libFuzzer harness for the terminal input parser.
 //
 // InputParser::feed() consumes raw bytes from a tty: CSI/SS3/OSC escape
-// sequences, SGR mouse, bracketed paste, UTF-8, and the OSC-52 base64
-// clipboard reply (which decode_base64 runs on attacker-influenced bytes
-// when an app is on the far end of an SSH pty). This is maya's single most
-// exposed parse surface — fuzz it hard.
+// sequences, SGR mouse, bracketed paste and UTF-8. This is maya's single
+// most exposed parse surface; fuzz it hard.
 //
 //   clang++ -fsanitize=fuzzer,address,undefined fuzz_input.cpp -lmaya ...
 
