@@ -19,7 +19,6 @@
 #include <openssl/rand.h>
 
 #include "xibe/util/base64.hpp"
-#include "xibe/util/legacy_names.hpp"
 
 #include <termios.h>
 #include <unistd.h>
@@ -37,9 +36,7 @@ constexpr std::string_view kInfo = "xibe-credentials-v1";
 
 // What a key derivation is bound to: the context string (HKDF info, also
 // folded into the seed) and the seed used when the machine has neither an id
-// nor a hostname. seal always uses the current one; unseal tries every entry,
-// so a file sealed before the rename (when xibe was agentty, and both strings
-// said so) still opens. The next save re-seals it under the current context.
+// nor a hostname. seal uses the current one; unseal tries every entry.
 struct Context {
     std::string_view info;
     std::string_view fallback_seed;
@@ -47,7 +44,6 @@ struct Context {
 constexpr Context kCurrent{kInfo, "xibe-fallback-seed"};
 constexpr Context kContexts[] = {
     kCurrent,
-    {util::legacy::kCredentialsInfo, util::legacy::kFallbackSeed},
 };
 
 // libcrypto's first use would otherwise read and parse openssl.cnf (~0.4 ms
@@ -476,12 +472,6 @@ std::optional<std::string> seal(const std::string& plaintext) {
     return seal_in(plaintext, kCurrent);
 }
 
-namespace testing {
-std::optional<std::string> seal_as_agentty(const std::string& plaintext) {
-    return seal_in(plaintext, kContexts[1]);
-}
-} // namespace testing
-
 std::optional<std::string> unseal(const std::string& envelope) {
     init_crypto();
     json j;
@@ -540,9 +530,8 @@ std::optional<std::string> unseal(const std::string& envelope) {
         if (!kok) return std::nullopt;   // KDF failed / argon2id unsupported here
     }
 
-    // Current context first (every file this build sealed), then the names
-    // before the rename. GCM's tag tells a wrong context from the right one,
-    // so a miss costs one HKDF and one failed open, never a wrong plaintext.
+    // GCM's tag tells a wrong context from the right one, so a miss costs one
+    // HKDF and one failed open, never a wrong plaintext.
     std::optional<std::string> pt;
     for (const Context& cx : kContexts) {
         std::string seed = machine_seed(cx);

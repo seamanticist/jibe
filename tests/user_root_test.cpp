@@ -1,15 +1,11 @@
-// user_root_test.cpp — the single per-user root (~/.xibe) + the one-time
-// legacy ~/.config/agentty migration. See util/user_root.hpp for the layout
-// and the why-not-.config rationale this test pins down.
+// user_root_test.cpp — the single per-user root (~/.xibe). See
+// util/user_root.hpp for the layout this test pins down.
 //
-// Drives user_root() against a fabricated $HOME/$XDG_CONFIG_HOME sandbox:
-//   1. fresh install  → root created 0700 with no legacy dir touched;
-//   2. legacy install → credentials/caches/logs migrated into place
-//      (copy+verify+delete), legacy dir retired when emptied;
-//   3. idempotence    → a second call migrates nothing and clobbers nothing;
-//   4. newer-file-wins → an existing file under the new layout is never
-//      overwritten by a stale legacy copy;
-//   5. $XIBE_HOME  → overrides the root wholesale.
+// Drives user_root() against a fabricated $HOME sandbox:
+//   1. fresh install  → root created 0700, accessors inside it;
+//   2. idempotence    → a second call clobbers nothing;
+//   3. $XIBE_HOME     → overrides the root wholesale;
+//   4. per-directory overrides.
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -55,22 +51,8 @@ int main() {
     fs::create_directories(home);
     ::setenv("HOME", home.c_str(), 1);
     ::unsetenv("XIBE_HOME");
-    ::unsetenv("XDG_CONFIG_HOME");
 
-    // ── 2+3+4: legacy install (built BEFORE the first user_root() call,
-    // because the migration is once-per-process). ─────────────────────
-    const fs::path legacy = home / ".config" / "agentty";
-    write_file(legacy / "credentials.json", "SECRET");
-    write_file(legacy / "accounts.json", "ACCOUNTS");
-    write_file(legacy / "modelsdev.json", "MODELS");
-    write_file(legacy / "update_check.json", "UPDATE");
-    write_file(legacy / "stderr.log", "STDERR");
-    write_file(legacy / "kimi_device_id", "DEVID");
-    // Legacy root-level log (pre-consolidation ~/.agentty/agentty.log: a
-    // root that already is ~/.xibe, so no whole-root move happens here).
-    write_file(home / ".xibe" / "agentty.log", "OLDLOG");
-    // 4: the new layout already has a FRESH credentials.json — the stale
-    // legacy copy must NOT clobber it.
+    // An existing file under the root must survive user_root().
     write_file(home / ".xibe" / "credentials" / "credentials.json", "FRESH");
 
     const fs::path root = xibe::util::user_root();
@@ -80,28 +62,8 @@ int main() {
     if (::stat(root.c_str(), &st) != 0) return fail("root missing");
     if ((st.st_mode & 0777) != 0700) return fail("root not 0700");
 
-    // Migrated secrets → credentials/ …
-    if (read_file(root / "credentials" / "accounts.json") != "ACCOUNTS")
-        return fail("accounts.json not migrated to credentials/");
-    if (read_file(root / "credentials" / "kimi_device_id") != "DEVID")
-        return fail("kimi_device_id not migrated");
-    // …4: without clobbering the fresh file…
     if (read_file(root / "credentials" / "credentials.json") != "FRESH")
-        return fail("stale legacy credentials clobbered a fresh file");
-    // …caches → cache/, diagnostics → logs/ (both dirs).
-    if (read_file(root / "cache" / "modelsdev.json") != "MODELS")
-        return fail("modelsdev.json not migrated to cache/");
-    if (read_file(root / "cache" / "update_check.json") != "UPDATE")
-        return fail("update_check.json not migrated to cache/");
-    if (read_file(root / "logs" / "stderr.log") != "STDERR")
-        return fail("stderr.log not migrated to logs/");
-    if (read_file(root / "logs" / "agentty.log") != "OLDLOG")
-        return fail("agentty.log not moved into logs/");
-    if (fs::exists(root / "agentty.log")) return fail("root-level agentty.log left behind");
-
-    // Legacy dir must be emptied of everything xibe owned and retired.
-    if (fs::exists(legacy / "credentials.json")) return fail("legacy secret left behind");
-    if (fs::exists(legacy)) return fail("emptied legacy dir not retired");
+        return fail("user_root clobbered an existing file");
 
     // Subdir accessors resolve inside the root, credentials 0700.
     if (xibe::util::user_credentials_dir() != root / "credentials")
@@ -114,13 +76,12 @@ int main() {
         || (st.st_mode & 0777) != 0700)
         return fail("credentials/ not 0700");
 
-    // 3: idempotence — second call (same process; the once-flag makes it a
-    // pure resolve) must not disturb anything.
+    // 2: idempotence — a second call must not disturb anything.
     if (xibe::util::user_root() != root) return fail("second call diverged");
     if (read_file(root / "credentials" / "credentials.json") != "FRESH")
         return fail("second call clobbered credentials");
 
-    // 5: $XIBE_HOME overrides the root wholesale.
+    // 3: $XIBE_HOME overrides the root wholesale.
     const fs::path override_root = g_sandbox / "custom_root";
     ::setenv("XIBE_HOME", override_root.c_str(), 1);
     if (xibe::util::user_root() != override_root)
@@ -198,7 +159,7 @@ int main() {
     ::unsetenv("XIBE_HOME");
 
     fs::remove_all(g_sandbox, ec);
-    std::printf("PASS: single-root layout, legacy migration, idempotence, "
-                "fresh-wins, XIBE_HOME override, per-category overrides\n");
+    std::printf("PASS: single-root layout, idempotence, "
+                "XIBE_HOME override, per-category overrides\n");
     return 0;
 }

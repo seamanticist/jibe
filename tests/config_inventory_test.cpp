@@ -130,16 +130,14 @@ TEST_CASE("write specs resolve where the real accessors do") {
 
 TEST_CASE("the read ladder is exactly what plan emits") {
     // No filtering happens between plan() and the report — that invariant is
-    // what makes the printed ladder the real one. Native concerns get three
-    // sources (project .xibe ▷ project .agentty ▷ user), portable ones seven
-    // (project×4 ▷ user×3).
+    // what makes the printed ladder the real one. Native concerns get two
+    // sources (project .xibe ▷ user), portable ones six (project×3 ▷ user×3).
     const cfg::Entry* mcp = cfg::find("mcp");
     REQUIRE(mcp != nullptr, "mcp is in the inventory");
     const cfg::Report rm = cfg::describe(*mcp);
     for (const auto& row : rm.reads)
-        CHECK(row.dialect == xibe::scope::Dialect::Xibe
-                  || row.dialect == xibe::scope::Dialect::Legacy,
-              "mcp reads only the native dialect (and the project's old .agentty)");
+        CHECK(row.dialect == xibe::scope::Dialect::Xibe,
+              "mcp reads only the native dialect");
     // And it reports the two it skips, derived from the same field.
     CHECK(rm.skipped.size() == 2, "mcp names .agents and .claude as not read");
 

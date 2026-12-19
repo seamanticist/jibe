@@ -16,7 +16,6 @@
 
 #include "xibe/tool/hooks.hpp"
 #include <maya/widget/xibe/report.hpp>
-#include "xibe/util/legacy_names.hpp"
 #include "xibe/util/user_root.hpp"
 #include "xibe/config/inventory.hpp"   // kHooksApprovals — the one name
 #include "xibe/util/capped_read.hpp"   // the one capped-read primitive
@@ -178,7 +177,7 @@ struct HooksSet {
     HooksSet s;
     const auto root = ::xibe::util::user_root();
     const fs::path global = root.empty() ? fs::path{} : root / "hooks.json";
-    const fs::path project = ::xibe::util::legacy::project_file("hooks.json");
+    const fs::path project = fs::path{".xibe"} / "hooks.json";
     s.global = load_one(global);
     // Working in the home directory: the project file IS the global one.
     std::error_code ec;

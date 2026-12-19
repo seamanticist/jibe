@@ -49,21 +49,13 @@
 // $XIBE_HOME overrides the root wholesale (tests, containers, multi-
 // profile setups). $XDG_* is deliberately NOT consulted — a fixed name
 // keeps `docs`, error messages, and support answers unconditional.
-//
-// Migration: the pre-consolidation layout kept credentials & caches in
-// $XDG_CONFIG_HOME/xibe (~/.config/xibe). user_root() migrates
-// those files into place ONCE (copy+verify, then best-effort remove) the
-// first time it runs against an old install; see migrate_legacy_config()
-// in user_root.cpp.
 
 #include <filesystem>
 #include <vector>
 
 namespace xibe::util {
 
-// The per-user root (~/.xibe or $XIBE_HOME). Created 0700 on first
-// use; migration from the legacy ~/.config/xibe split-root layout runs
-// once per process (idempotent, best-effort, never throws).
+// The per-user root (~/.xibe or $XIBE_HOME). Created 0700 on first use.
 [[nodiscard]] std::filesystem::path user_root();
 
 // Subdirectory accessors — each creates its dir on first use. Use these

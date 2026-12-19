@@ -8,7 +8,6 @@
 #include <maya/core/target.hpp>
 #include <maya/widget/xibe/report.hpp>
 #include "xibe/config/inventory.hpp"
-#include "xibe/util/legacy_names.hpp"
 
 #include "xibe/util/home_dir.hpp"
 #include "xibe/util/logx.hpp"
@@ -443,12 +442,6 @@ struct Stale { fs::path path; const char* why; };
     if (auto p = dirs::resolve_dry(dirs::Spec{.root = dirs::Root::Project})) {
         add(p->path / "routing_memory.tsv", "old routing memory");
         add(p->path / "routing_memory.tsv.lock", "old routing memory lock");
-    }
-    if (!home.empty()) {
-        add(home / ".cache" / util::legacy::kName, "old cache location");
-        // Migration moves what it knows; anything left there may still matter.
-        if (const auto c = home / ".config" / util::legacy::kName; fs::is_empty(c, ec) && !ec)
-            add(c, "old config location, empty");
     }
     return out;
 }

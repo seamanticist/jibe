@@ -996,18 +996,6 @@ target_link_libraries(user_root_test PRIVATE maya::app)   # user_root.cpp uses m
 add_test(NAME user_root_test COMMAND user_root_test)
 set_tests_properties(user_root_test PROPERTIES TIMEOUT 30)
 
-# Everything that still answers to the name before the rename: ~/.agentty is
-# adopted, $AGENTTY_* is read, a project's .agentty/ is found. Narrow link for
-# the same reason as user_root_test (it repoints $HOME and the cwd).
-xibe_test(legacy_compat_test MODE raw)
-add_executable(legacy_compat_test EXCLUDE_FROM_ALL
-    tests/legacy_compat_test.cpp src/util/user_root.cpp src/util/home_dir.cpp
-    src/util/legacy_env.cpp)
-target_include_directories(legacy_compat_test PRIVATE include)
-target_link_libraries(legacy_compat_test PRIVATE maya::app)
-add_test(NAME legacy_compat_test COMMAND legacy_compat_test)
-set_tests_properties(legacy_compat_test PROPERTIES TIMEOUT 30)
-
 # The WRITE-side storage primitive (xibe::dirs), peer of scope. Same
 # narrow-link reasoning as user_root_test: this test chdir()s and mutates
 # $HOME, so it links only the TUs it exercises rather than dragging in a

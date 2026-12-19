@@ -93,20 +93,13 @@ enum class Locus : std::uint8_t { Explicit, Local, Project, User };
 // the within-locus shadow tiebreak (native shadows interop). This is a
 // SEPARATE axis from Locus precisely so the 6-root ladder is a product
 // (Locus × Dialect) generated once, not four hand-written arrays.
-//
-// `Legacy` is `.agentty`, the name this product had before it was xibe. It is
-// not a choice a feature makes: plan() adds it right behind `.xibe` at the
-// Project locus for every feature that reads `.xibe`, read-only, so a repo
-// that has not been moved over still works. (The user's own ~/.agentty is not
-// a source: user_root() moves it to ~/.xibe.)
-enum class Dialect : std::uint8_t { Xibe, Agents, Claude, Legacy };
+enum class Dialect : std::uint8_t { Xibe, Agents, Claude };
 
 [[nodiscard]] constexpr std::string_view dir_name(Dialect d) noexcept {
     switch (d) {
         case Dialect::Xibe: return ".xibe";
         case Dialect::Agents:  return ".agents";
         case Dialect::Claude:  return ".claude";
-        case Dialect::Legacy:  return ".agentty";
     }
     return ".xibe";
 }

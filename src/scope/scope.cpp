@@ -95,14 +95,6 @@ std::vector<Source> plan(const Layout& layout, const Env& env) {
             s.base     = env.project_root / dir_name(d);
             s.writable = env.project_writable && d == Dialect::Xibe;
             out.push_back(std::move(s));
-            if (d == Dialect::Xibe) {          // the old name, read-only, shadowed by .xibe
-                Source old;
-                old.locus    = Locus::Project;
-                old.dialect  = Dialect::Legacy;
-                old.base     = env.project_root / dir_name(Dialect::Legacy);
-                old.writable = false;
-                out.push_back(std::move(old));
-            }
         }
     }
 

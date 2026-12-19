@@ -305,11 +305,7 @@ def setenv_in_main(root):
     # environment is written only at the top of main(), before any thread.
     hits = scan_xibe(root, re.compile(r"[^\w.>]_?(setenv|unsetenv|putenv|putenv_s)\s*\("),
         "setenv_in_main: only main() writes the environment, before threads start")
-    # util/legacy_env.cpp is main()'s own first line (it copies $AGENTTY_X to
-    # $XIBE_X); it is called once, before anything else runs.
-    return [h for h in hits
-            if "runtime/main.cpp" not in h.split(":", 1)[0]
-            and "util/legacy_env.cpp" not in h.split(":", 1)[0]]
+    return [h for h in hits if "runtime/main.cpp" not in h.split(":", 1)[0]]
 
 
 def tool_boundary(root):

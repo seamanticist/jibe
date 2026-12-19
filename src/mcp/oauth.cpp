@@ -10,7 +10,6 @@
 #include <maya/widget/xibe/report.hpp>
 #include "xibe/mcp/oauth.hpp"
 #include "xibe/version.hpp"
-#include "xibe/util/legacy_names.hpp"
 #include "xibe/util/lock_levels.hpp"
 #include "xibe/util/home_dir.hpp"
 #include "xibe/util/user_root.hpp"
@@ -554,7 +553,7 @@ fs::path resolve_mcp_config() {
         fs::path p(env);
         return fs::is_regular_file(p, ec) ? p : fs::path{};
     }
-    if (auto local = util::legacy::project_file("mcp.json"); fs::is_regular_file(local, ec)) return local;
+    if (const fs::path local = fs::path{".xibe"} / "mcp.json"; fs::is_regular_file(local, ec)) return local;
     // Single per-user root (~/.xibe or $XIBE_HOME — see
     // util/user_root.hpp) — the same place the bridge + plugin write it.
     if (auto user = util::user_root() / "mcp.json";

@@ -5,7 +5,6 @@
 #include "xibe/auth/auth.hpp"
 #include "xibe/auth/cred_crypt.hpp"
 #include "xibe/io/shared_file.hpp"
-#include "xibe/util/legacy_names.hpp"
 
 #include <nlohmann/json.hpp>
 

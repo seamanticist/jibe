@@ -42,9 +42,8 @@ const Layout kSkills{.leaf = "skills", .dialects = kPortable};
 static void plan_orders_by_precedence() {
     auto srcs = plan(kSkills, full_env());
 
-    // Project (3 dialects + the old .agentty name) then User (3) = 7, Local
-    // not emitted.
-    assert(srcs.size() == 7 && "project×4 (with .agentty) ▷ user×3, no local");
+    // Project (3 dialects) then User (3) = 6, Local not emitted.
+    assert(srcs.size() == 6 && "project×3 ▷ user×3, no local");
 
     // Locus is the major key: every Project source precedes every User source.
     bool seen_user = false;
@@ -57,17 +56,14 @@ static void plan_orders_by_precedence() {
     // Dialect is the minor key: within Project, native (.xibe) is first.
     assert(srcs[0].locus == Locus::Project && srcs[0].dialect == Dialect::Xibe);
     assert(srcs[0].base == std::filesystem::path{"/work/repo/.xibe"});
-    // The name before the rename sits right behind it, so .xibe shadows it.
-    assert(srcs[1].dialect == Dialect::Legacy);
-    assert(srcs[1].base == std::filesystem::path{"/work/repo/.agentty"});
-    assert(srcs[2].dialect == Dialect::Agents);
-    assert(srcs[3].dialect == Dialect::Claude);
-    assert(srcs[4].locus == Locus::User && srcs[4].dialect == Dialect::Xibe);
-    assert(srcs[4].base == std::filesystem::path{"/home/u/.xibe"});
+    assert(srcs[1].dialect == Dialect::Agents);
+    assert(srcs[2].dialect == Dialect::Claude);
+    assert(srcs[3].locus == Locus::User && srcs[3].dialect == Dialect::Xibe);
+    assert(srcs[3].base == std::filesystem::path{"/home/u/.xibe"});
 
     // Only the native project dir is writable (memory's guard, generalised).
     assert(srcs[0].writable && "project .xibe writable");
-    assert(!srcs[1].writable && "the old .agentty is read, never written");
+    assert(!srcs[1].writable && "interop project dirs never a write target");
     assert(!srcs[2].writable && "interop project dirs never a write target");
 }
 
@@ -98,7 +94,7 @@ static void plan_no_home() {
     auto srcs = plan(kSkills, e);
     for (const auto& s : srcs)
         assert(s.locus != Locus::User);
-    assert(srcs.size() == 4 && "only project×4 remain");
+    assert(srcs.size() == 3 && "only project×3 remain");
 }
 
 // ── Dialect breadth is per-FEATURE, declared on the Layout ───────────────
@@ -109,38 +105,34 @@ static void plan_no_home() {
 // two of them afterwards, which meant plan() reported six sources where
 // three were ever read.
 static void plan_honours_layout_dialects() {
-    // Native-only (the default): .xibe at each locus, plus the project's
-    // .agentty (the name before the rename) behind it.
+    // Native-only (the default): .xibe at each locus.
     auto mem = plan(kMem, full_env());
-    assert(mem.size() == 3 && "native-only: project .xibe ▷ project .agentty ▷ user");
+    assert(mem.size() == 2 && "native-only: project .xibe ▷ user");
     for (const auto& s : mem)
-        assert((s.dialect == Dialect::Xibe || s.dialect == Dialect::Legacy)
-               && "no interop dirs for a native format");
+        assert(s.dialect == Dialect::Xibe && "no interop dirs for a native format");
     assert(mem[0].locus == Locus::Project);
     assert(mem[0].base == std::filesystem::path{"/work/repo/.xibe"});
-    assert(mem[1].locus == Locus::Project && mem[1].dialect == Dialect::Legacy);
-    assert(mem[1].base == std::filesystem::path{"/work/repo/.agentty"});
-    assert(mem[2].locus == Locus::User && mem[2].dialect == Dialect::Xibe);
-    assert(mem[2].base == std::filesystem::path{"/home/u/.xibe"});
+    assert(mem[1].locus == Locus::User && mem[1].dialect == Dialect::Xibe);
+    assert(mem[1].base == std::filesystem::path{"/home/u/.xibe"});
 
     // Portable: the full product, same env.
-    assert(plan(kSkills, full_env()).size() == 7 && "portable: project×4 ▷ user×3");
+    assert(plan(kSkills, full_env()).size() == 6 && "portable: project×3 ▷ user×3");
 
     // A Layout that names no dialects is a caller mistake, not an instruction
     // to read nothing — an empty ladder would read as "this feature has no
     // config" and silently disable it. Fall back to the native default.
     const Layout empty{.leaf = "x", .explicit_env = {}, .dialects = {}};
     auto e = plan(empty, full_env());
-    assert(e.size() == 3 && "empty dialect span falls back to native");
+    assert(e.size() == 2 && "empty dialect span falls back to native");
     for (const auto& s : e)
-        assert((s.dialect == Dialect::Xibe || s.dialect == Dialect::Legacy));
+        assert(s.dialect == Dialect::Xibe);
 
     // Explicit is dialect-agnostic: it rides above the product either way,
     // so narrowing the breadth must not cost a feature its escape hatch.
     Env env = full_env();
     env.explicit_config = std::filesystem::path{"/etc/xibe/memory.jsonl"};
     auto with_explicit = plan(kMem, env);
-    assert(with_explicit.size() == 4 && "explicit + native project (+ .agentty) + native user");
+    assert(with_explicit.size() == 3 && "explicit + native project + native user");
     assert(with_explicit.front().locus == Locus::Explicit);
 }
 

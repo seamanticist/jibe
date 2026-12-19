@@ -40,7 +40,6 @@
 #include <maya/widget/xibe/look.hpp>
 #include <maya/host/run.hpp>   // maya::run: the jaal host
 #include <maya/platform/io.hpp>   // query_terminal_size (sandbox banner)
-#include "xibe/util/legacy_env.hpp"
 #include "xibe/runtime/app/host.hpp"   // xibe::app::Host
 #include "xibe/runtime/mem.hpp"        // tune_allocator
 #include "xibe/util/startup_trace.hpp"
@@ -511,15 +510,6 @@ inline maya::Element heading(std::string s) { return maya::report::words(std::mo
 inline maya::Element gap() { return maya::report::blank(); }
 
 } // namespace help_ui
-
-// "✓ sentence" with an optional detail line under it (a URL, a next step).
-void print_check(maya::report::Mark m, const std::string& sentence, const std::string& detail) {
-    namespace rep = maya::report;
-    std::vector<maya::Element> rows{rep::check(m, sentence, 0)};
-    if (!detail.empty()) rows.push_back(rep::indent(rep::words(detail)));
-    std::fflush(stdout);
-    rep::print(rep::doc(std::move(rows)));
-}
 
 void print_usage() {
     using namespace help_ui;
@@ -2164,8 +2154,6 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
 // capability from here, from a job/task entry, or from a lock body.
 // (lint: cap_roots lists this file.)
 int main(int argc, char** argv) {
-    // Before anything reads the environment: $AGENTTY_X still means $XIBE_X.
-    xibe::util::adopt_legacy_env();
     xibe::startup::mark("main");
     xibe::tune_allocator();
     const int rc = maya::thread_root(

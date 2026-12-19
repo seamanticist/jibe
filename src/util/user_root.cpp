@@ -2,7 +2,6 @@
 // rationale (why ~/.xibe and not $XDG_CONFIG_HOME/xibe).
 #include "xibe/util/user_root.hpp"
 #include "xibe/util/home_dir.hpp"
-#include "xibe/util/legacy_names.hpp"
 
 #include <algorithm>
 #include <cstdlib>
@@ -38,158 +37,12 @@ fs::path passwd_home() {
     return {};
 }
 
-// A ~/.xibe that holds nothing of the user's: only logs and lock files, left
-// by something that started before the move (the log sink, a lock probe).
-// Without this, whatever happened to touch ~/.xibe first would pre-empt the
-// move and leave the real data behind in ~/.agentty.
-bool is_husk(const fs::path& dir) {
-    std::error_code ec;
-    for (fs::recursive_directory_iterator it{dir, ec}, end; !ec && it != end; it.increment(ec)) {
-        if (it->is_directory(ec)) continue;
-        const fs::path rel = fs::relative(it->path(), dir, ec);
-        if (!rel.empty() && *rel.begin() == "logs") continue;
-        if (it->path().extension() == ".lock") continue;
-        return false;
-    }
-    return !ec;
-}
-
-// The product was called agentty before it was xibe, so a user's data may
-// still sit in ~/.agentty. The first run that finds it and no ~/.xibe MOVES
-// it (one rename: same filesystem, same inodes, so a still-running old
-// session keeps its open files and locks) and leaves ~/.agentty as a
-// symlink to the new place, so an older binary on the same machine keeps
-// working. If the move can't be done, the old directory is simply used as
-// the root: nothing is ever copied or lost.
-fs::path adopt_legacy_root(const fs::path& home) {
-    const fs::path fresh  = home / ".xibe";
-    const fs::path legacy = home / legacy::kDirName;
-    std::error_code ec;
-    const bool legacy_is_home = fs::is_directory(legacy, ec) && !fs::is_symlink(legacy, ec);
-    if (!legacy_is_home) return fresh;
-
-    fs::path husk;
-    if (fs::exists(fresh, ec)) {
-        if (!is_husk(fresh)) return fresh;
-        husk = fresh;
-        husk += ".husk";
-        fs::remove_all(husk, ec);
-        fs::rename(fresh, husk, ec);
-        if (ec) return fresh;
-    }
-    fs::rename(legacy, fresh, ec);
-    if (ec) {                                    // can't move it: keep using it
-        if (!husk.empty()) { std::error_code e2; fs::rename(husk, fresh, e2); }
-        return fs::exists(fresh, ec) ? fresh : legacy;
-    }
-    if (!husk.empty()) {                         // keep what the husk logged
-        fs::create_directories(fresh / "logs", ec);
-        for (fs::directory_iterator it{husk / "logs", ec}, end; !ec && it != end; it.increment(ec)) {
-            std::error_code e2;
-            if (!fs::exists(fresh / "logs" / it->path().filename(), e2))
-                fs::rename(it->path(), fresh / "logs" / it->path().filename(), e2);
-        }
-        fs::remove_all(husk, ec);
-    }
-    fs::create_directory_symlink(fresh, legacy, ec);   // best effort
-    return fresh;
-}
-
-// Resolve the root (shared by user_root and the migration probe). The only
-// side effect is the one-time move of ~/.agentty, above.
+// Resolve the root: $XIBE_HOME, else ~/.xibe. No side effects.
 fs::path resolve_root() {
     if (const char* h = std::getenv("XIBE_HOME"); h && *h) return fs::path{h};
     fs::path home = home_dir();
     if (home.empty()) return {};
-    return adopt_legacy_root(home);
-}
-
-// The legacy split-root location: $XDG_CONFIG_HOME/agentty or
-// ~/.config/agentty. Pre-consolidation this held credentials, accounts,
-// provider OAuth files + locks, the models.dev cache and the update
-// stamp. Resolved WITHOUT creating anything.
-fs::path legacy_config_dir() {
-    fs::path base;
-    if (const char* xdg = std::getenv("XDG_CONFIG_HOME"); xdg && *xdg) base = xdg;
-    else {
-        fs::path home = home_dir();
-        if (home.empty()) return {};
-        base = home / ".config";
-    }
-    return base / legacy::kName;
-}
-
-// Copy+verify one file into `to_dir`, then best-effort remove the source.
-// Never overwrites an existing destination (a newer file under the new
-// layout always wins over a stale legacy copy). Never throws.
-void migrate_file(const fs::path& from, const fs::path& to_dir) {
-    std::error_code ec;
-    if (!fs::is_regular_file(from, ec)) return;
-    const fs::path to = to_dir / from.filename();
-    if (fs::exists(to, ec)) {                 // already migrated / re-created
-        fs::remove(from, ec);                 // drop the stale legacy copy
-        return;
-    }
-    fs::copy_file(from, to, fs::copy_options::none, ec);
-    if (ec) return;                           // leave the source; retry next run
-    // Verify the copy landed with the same size before deleting the
-    // original — ~/.config → ~/.xibe can cross filesystems, so a
-    // plain rename() is not available and a truncated copy must not
-    // destroy the only good bytes.
-    std::error_code e1, e2;
-    if (fs::file_size(to, e1) != fs::file_size(from, e2) || e1 || e2) {
-        fs::remove(to, ec);
-        return;
-    }
-    // Credentials keep owner-only bits; harmless for the cache files.
-    ::chmod(to.c_str(), S_IRUSR | S_IWUSR);
-    fs::remove(from, ec);
-}
-
-// One-time (per install; idempotent per process) migration from the
-// legacy ~/.config/agentty split root. Secrets land in credentials/,
-// caches in cache/. Anything unrecognized is left where it is — this
-// migrates the files xibe itself wrote, nothing else.
-fs::path subdir_under(const fs::path& root, const char* env, const char* leaf,
-                      bool owner_only);
-
-void migrate_legacy_config(const fs::path& root) {
-    std::error_code ec;
-    const fs::path legacy = legacy_config_dir();
-    if (legacy.empty() || !fs::is_directory(legacy, ec)) return;
-
-    // The same dirs the accessors resolve, overrides included. Takes the
-    // root as given: calling user_root() here would re-enter its call_once.
-    const fs::path creds = subdir_under(root, "XIBE_CREDENTIALS_DIR", "credentials", true);
-    const fs::path cache = subdir_under(root, "XIBE_CACHE_DIR", "cache", false);
-    if (creds.empty() || cache.empty()) return;
-
-    // Secrets + per-provider state → credentials/. The .lock companions
-    // are advisory-lock inodes; migrating them keeps lock paths beside
-    // the files they guard.
-    for (const char* name : {"credentials.json", "credentials.json.lock",
-                             "accounts.json",
-                             "kimi_credentials.json", "kimi_credentials.json.lock",
-                             "kimi_device_id"})
-        migrate_file(legacy / name, creds);
-
-    // Refetchable → cache/.
-    for (const char* name : {"modelsdev.json"})
-        migrate_file(legacy / name, cache);
-
-    // Diagnostics → logs/ (append-only; a merge would interleave sessions,
-    // so move-if-absent is the right semantics here too). agentty.log is
-    // the pre-consolidation root-level sink; stderr.log lived in the
-    // legacy config dir.
-    const fs::path logs = subdir_under(root, "XIBE_LOGS_DIR", "logs", false);
-    if (logs.empty()) return;
-    migrate_file(legacy / "stderr.log", logs);
-    migrate_file(root / (std::string{legacy::kName} + ".log"), logs);
-
-    // Retire the legacy dir if the migration emptied it. Leave it alone
-    // if the user (or another tool) put anything else there.
-    if (fs::is_directory(legacy, ec) && fs::is_empty(legacy, ec))
-        fs::remove(legacy, ec);
+    return home / ".xibe";
 }
 
 // Resolve one overridable subdirectory.
@@ -205,6 +58,9 @@ void migrate_legacy_config(const fs::path& root) {
 // did not take, and nothing said so. Warn once, then fall back — losing
 // diagnostics entirely is worse than writing them to the default place,
 // but only if the user is told which happened.
+fs::path subdir_under(const fs::path& root, const char* env, const char* leaf,
+                      bool owner_only);
+
 fs::path resolve_subdir(const char* env, const char* leaf, bool owner_only) {
     return subdir_under(user_root(), env, leaf, owner_only);
 }
@@ -263,7 +119,6 @@ fs::path subdir_under(const fs::path& root, const char* env, const char* leaf,
 }  // namespace
 
 fs::path user_root() {
-    static std::once_flag once;
     fs::path root = resolve_root();
     if (root.empty()) return root;
 
@@ -293,11 +148,7 @@ fs::path user_root() {
             fs::path h = passwd_home();
             return h.empty() ? fs::path{} : h / ".xibe";
         }();
-        static const fs::path real_legacy = [] {
-            fs::path h = passwd_home();
-            return h.empty() ? fs::path{} : h / legacy::kDirName;
-        }();
-        if (!real_root.empty() && (root == real_root || root == real_legacy)) {
+        if (!real_root.empty() && root == real_root) {
             std::fprintf(stderr,
                 "\n[xibe] FATAL: a test reached the real user root (%s).\n"
                 "Isolate it — setenv XIBE_HOME (or HOME) to a temp dir — "
@@ -308,9 +159,7 @@ fs::path user_root() {
     }
 
     // Create once per resolved root, not per call. user_root() sits on the
-    // per-turn path (skills catalog, approvals, memory), and on Windows
-    // create_directories is several metadata queries even when the tree
-    // exists. The root can change mid-process (tests repoint XIBE_HOME),
+    // per-turn path (skills catalog, approvals, memory). The root can change mid-process (tests repoint XIBE_HOME),
     // so remember WHICH path was ensured, not just that one was. A root
     // deleted underneath a live process is recreated by the writer that
     // next needs it (every writer creates its own parent dirs). A published
@@ -326,7 +175,6 @@ fs::path user_root() {
         ::chmod(root.c_str(), S_IRWXU);
         if (!ec) ensured.publish(std::make_shared<const fs::path>(root));
     }
-    maya::once(once, [&] { migrate_legacy_config(root); });
     return root;
 }
 

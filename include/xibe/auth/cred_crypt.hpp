@@ -70,10 +70,4 @@ std::optional<std::string> unseal(const std::string& envelope);
 // the encrypted path and the legacy-plaintext migration path.
 bool looks_sealed(const std::string& s) noexcept;
 
-namespace testing {
-// seal() as a build from before the rename did it. Tests only: nothing
-// writes this format any more, but unseal must keep reading it.
-std::optional<std::string> seal_as_agentty(const std::string& plaintext);
-} // namespace testing
-
 } // namespace xibe::auth::crypt
