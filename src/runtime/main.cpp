@@ -248,6 +248,20 @@ void fputs_utf8(FILE* f, std::string_view s) {
     std::fwrite(s.data(), 1, s.size(), f);
 }
 
+// jibe never reads xibe's variables, so say once which ones are being ignored
+// rather than let an old XIBE_HOME silently stop applying.
+void warn_ignored_xibe_env() {
+    std::string names;
+    for (char** e = ::environ; e && *e; ++e) {
+        const std::string_view kv{*e};
+        if (!kv.starts_with("XIBE_")) continue;
+        if (!names.empty()) names += ", ";
+        names += kv.substr(0, kv.find('='));
+    }
+    if (!names.empty())
+        std::fprintf(stderr, "jibe: ignoring %s (jibe reads JIBE_* instead)\n", names.c_str());
+}
+
 void print_version() {
     std::printf("jibe %s\n", ::jibe::version());
     // Where diagnostics land, and whether they are being captured right now.
@@ -1046,6 +1060,7 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
         jibe::logx::session_banner(banner);
     }
     if (args.bad)                    { print_usage(); return 2; }
+    warn_ignored_xibe_env();
 
     // ── Startup banner ────────────────────────────────────────────────
     // ONE line, first in every log, naming the build and the machine.

@@ -421,7 +421,7 @@ void print_env() {
     std::printf("\nrelative paths resolve against the root, not the current dir.\n");
     std::printf("$JIBE_MCP_CONFIG is not storage, it names one file to read.%s\n",
                 env_set("JIBE_MCP_CONFIG") ? "   (set)" : "");
-    std::printf("full map: https://xibe.ai/docs/storage\n");
+    std::printf("full map: docs/website/storage.md in the jibe repository\n");
 }
 
 // Files older builds left behind that nothing reads now.

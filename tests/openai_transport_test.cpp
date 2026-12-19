@@ -1091,7 +1091,7 @@ TEST_CASE("attribution: openrouter names jibe on the chat dialect") {
     // HTTP-Referer is the PRIMARY key for the app page, so it has to be the
     // real public URL -- a placeholder here silently creates someone else's
     // app page, or none at all.
-    CHECK(*referer == "https://xibe.ai");
+    CHECK(*referer == "https://github.com/seamanticist/jibe");
     CHECK(*title == "jibe");
 
     // ── every other row stays silent ──
@@ -1121,7 +1121,7 @@ TEST_CASE("attribution: openrouter names jibe on the chat dialect") {
     };
     auto hs = oai::build_request_headers(
         oai::AuthHeader{oai::BearerHeader{"sk-or-v1-test"}}, orouter);
-    CHECK(wire(hs, "http-referer") == std::optional<std::string>{"https://xibe.ai"});
+    CHECK(wire(hs, "http-referer") == std::optional<std::string>{"https://github.com/seamanticist/jibe"});
     CHECK(wire(hs, "x-title")      == std::optional<std::string>{"jibe"});
     CHECK(wire(hs, "x-openrouter-categories") == std::optional<std::string>{"cli-agent"});
     // The auth header still wins its slot — extras are appended, not merged

@@ -34,7 +34,7 @@ inline constexpr std::string_view name = "jibe";
 // like it) keys an app page on, so it must be the real public URL and must
 // stay stable — changing it does not rename an app page, it creates a new
 // one and orphans the old. https, no trailing slash.
-inline constexpr std::string_view url = "https://xibe.ai";
+inline constexpr std::string_view url = "https://github.com/seamanticist/jibe";
 
 // The OpenRouter marketplace category: a terminal coding agent.
 inline constexpr std::string_view category = "cli-agent";
