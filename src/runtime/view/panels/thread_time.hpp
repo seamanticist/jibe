@@ -28,11 +28,7 @@ namespace thread_time_detail {
 [[nodiscard]] inline long local_day(std::chrono::system_clock::time_point tp) {
     const std::time_t tt = std::chrono::system_clock::to_time_t(tp);
     std::tm tm{};
-#if MAYA_OS_WINDOWS
-    localtime_s(&tm, &tt);
-#else
     localtime_r(&tt, &tm);
-#endif
     tm.tm_hour = 12; tm.tm_min = 0; tm.tm_sec = 0;   // noon dodges DST edges
     return static_cast<long>(std::mktime(&tm) / 86400);
 }

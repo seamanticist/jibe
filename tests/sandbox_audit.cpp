@@ -15,12 +15,6 @@
 
 #include <claybin/plan/compile.hpp>
 #include <claybin/policy/policy.hpp>
-#if MAYA_OS_WINDOWS
-#include <claybin/windows/backend.hpp>
-#endif
-#if MAYA_OS_APPLE
-#include <claybin/macos/backend.hpp>
-#endif
 
 #include <cstdio>
 #include <cstdlib>
@@ -85,19 +79,6 @@ int main(int argc, char** argv) {
     // NOTHING, while the capability tables below report seatbelt walls doing
     // real work. Two contradictory answers on one screen, and the wrong one
     // first.
-#if MAYA_OS_APPLE
-    const auto mhost = ::clay::macos::probe_host();
-    std::printf("host: darwin=%u seatbelt=%d\n", mhost.darwin_major,
-                (int)mhost.seatbelt);
-    std::printf("      sbpl: paths=%d net=%d proc=%d\n",
-                (int)mhost.sbpl_path_filters, (int)mhost.sbpl_network_filters,
-                (int)mhost.sbpl_process_filters);
-    std::printf("      rlimits=%d\n", (int)mhost.rlimits);
-    // Same rationale as kvm below: the difference between "we do not implement
-    // a microvm" and "this host could not run one anyway".
-    std::printf("      hypervisor=%d%s\n", (int)mhost.hypervisor,
-                mhost.hypervisor ? "  (a microvm backend COULD run here)" : "");
-#else
     const auto host = ::clay::probe_host();
     std::printf("host: userns=%d mountns=%d pidns=%d netns=%d\n",
                 (int)host.user_namespaces, (int)host.mount_namespaces,
@@ -114,7 +95,6 @@ int main(int argc, char** argv) {
     // host.kernel_isolation is none.
     std::printf("      kvm=%d%s\n", (int)host.kvm,
                 host.kvm ? "  (a microvm backend COULD run here)" : "");
-#endif
 
     // 1. The SHIPPED default: what a user who never opens the pane gets.
     //    This is the number that matters most, because it is what almost
@@ -163,71 +143,6 @@ int main(int argc, char** argv) {
 
     sb::reset_config_for_test();
 
-#if MAYA_OS_WINDOWS
-    // 4. LIVE spawn, through the shipped path, with the shipped posture. The
-    // audit above grades compile-time walls; this answers the question the
-    // walls cannot: does a real child survive them on THIS host? The exec
-    // chain failures (0xc0000142 during dll init) never showed up in any
-    // compile-time report, so the audit now measures the runtime too.
-    //
-    // argv[1] optionally isolates ONE variable per run (the rest stays the
-    // shipped default):
-    //   no-net        net_mode = None (no capability SIDs in the token)
-    //   no-wx         wx_protect = false
-    const char* isolate = argc > 1 ? argv[1] : "";
-    {
-        sb::set_config(cfgn::Config{});
-        auto posture = sb::claybin_posture_for_test();
-        if (std::string_view{isolate} == "no-net") posture.net_mode = 1;
-        if (std::string_view{isolate} == "no-wx") posture.wx_protect = false;
-        std::printf("\n=== live spawn (shipped posture%s%s)\n",
-                    *isolate ? " isolate=" : "", isolate);
-        std::fflush(stdout);
-        // the probe verdict IN THIS PROCESS, immediately before the spawn --
-        // caps_print (standalone) reports restricted_tokens=0 stably while the
-        // spawn below ran with rt_used=1; this pinpoints WHICH call disagrees.
-        {
-            const auto pv = ::clay::windows::probe_host();
-            std::printf("  probe: ac=%d rt=%d mit=%d build=%u\n",
-                        pv.app_container, pv.restricted_tokens,
-                        pv.mitigation_policies, pv.build);
-        }
-        SECURITY_ATTRIBUTES sa{sizeof(sa), nullptr, TRUE};
-        HANDLE r = nullptr, w = nullptr;
-        if (!::CreatePipe(&r, &w, &sa, 0)) {
-            std::printf("  pipe: gle=%lu\n", ::GetLastError());
-            return 1;
-        }
-        const int wfd = static_cast<int>(reinterpret_cast<intptr_t>(w));
-        auto res = cb::spawn_argv(posture,
-            {"cmd.exe", "/d", "/s", "/c", "echo audit-live"}, wfd, wfd, {});
-        ::CloseHandle(w);  // our write end goes, or the reader never sees EOF
-        if (!res.started) {
-            std::printf("  spawn failed: %s\n", res.start_error.c_str());
-            ::CloseHandle(r);
-            return 1;
-        }
-        std::printf("  pid=%d\n", res.pid);
-        char buf[512]{};
-        DWORD n = 0;
-        std::string out;
-        while (::ReadFile(r, buf, sizeof buf, &n, nullptr) && n) out.append(buf, n);
-        ::CloseHandle(r);
-        DWORD code = 0;
-        HANDLE ph = reinterpret_cast<HANDLE>(
-            static_cast<intptr_t>(res.pidfd));
-        ::WaitForSingleObject(ph, 20000);
-        ::GetExitCodeProcess(ph, &code);
-        std::printf("  exit=%lu (%s) output='%.*s'\n", code,
-                    code == 0 ? "RUNS" : "DIED  (0x hex below)",
-                    static_cast<int>(out.size()), out.c_str());
-        std::printf("  exit-hex=0x%08lx\n", code);
-        if (res.kill_tree) (void)res.kill_tree();
-        // NOTE: pidfd is a raw handle borrowed for the wait above; xibe's
-        // adapter owns it via the job/kill_tree closure in real runs. The
-        // audit is a tool, not a leak-free harness.
-    }
-#endif
 
     std::filesystem::remove_all(ws);
 }

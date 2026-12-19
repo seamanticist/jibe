@@ -81,13 +81,7 @@ bool has(const tools::ExecResult& r, std::string_view needle) {
 // The exec tools run through the platform shell: /bin/sh on POSIX, cmd.exe
 // on Windows. A case that exercises shell SEMANTICS picks the spelling for
 // the shell that will actually run it; the assertions stay identical.
-#if MAYA_OS_WINDOWS
-#define popen _popen
-#define pclose _pclose
-constexpr const char* posix_or_cmd(const char*, const char* cmd) { return cmd; }
-#else
 constexpr const char* posix_or_cmd(const char* posix, const char*) { return posix; }
-#endif
 
 void write_file(const fs::path& p, std::string_view body) {
     fs::create_directories(p.parent_path());

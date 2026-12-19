@@ -20,14 +20,10 @@
 #include <filesystem>
 #include <thread>
 
-#if !MAYA_OS_WINDOWS
-#  include <csignal>
-#  include <sys/wait.h>
-#  include <unistd.h>
-#  define HAVE_FORK 1
-#else
-#  define HAVE_FORK 0
-#endif
+#include <csignal>
+#include <sys/wait.h>
+#include <unistd.h>
+#define HAVE_FORK 1
 
 namespace fs  = std::filesystem;
 namespace sf  = xibe::persistence;

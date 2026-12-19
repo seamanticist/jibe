@@ -614,11 +614,7 @@ TEST_CASE("tool timeline adapter") {
     static constexpr std::array<int, 4> short_heights = {8, 10, 11, 12};
     for (int height : short_heights) {
         const auto height_text = std::to_string(height);
-#ifdef _WIN32
-        _putenv_s("LINES", height_text.c_str());
-#else
         setenv("LINES", height_text.c_str(), 1);
-#endif
         auto short_viewer = U::tool_output_panel(short_terminal_model);
         auto short_constrained = maya::dsl::vstack()
             .width(maya::Dimension::fixed(40))(short_viewer);
@@ -642,11 +638,7 @@ TEST_CASE("tool timeline adapter") {
         A::ui::panel::ToolOutput{{std::move(short_list_entries), 0, false}});
     for (int height : short_heights) {
         const auto height_text = std::to_string(height);
-#ifdef _WIN32
-        _putenv_s("LINES", height_text.c_str());
-#else
         setenv("LINES", height_text.c_str(), 1);
-#endif
         auto short_list = U::tool_output_panel(short_list_model);
         auto constrained = maya::dsl::vstack()
             .width(maya::Dimension::fixed(40))(short_list);
@@ -654,12 +646,8 @@ TEST_CASE("tool timeline adapter") {
         check(size.height.value <= height,
               "tool output list fits a " + height_text + "-row terminal");
     }
-#ifdef _WIN32
-    _putenv_s("LINES", old_lines.c_str());
-#else
     if (old_lines_raw) setenv("LINES", old_lines.c_str(), 1);
     else unsetenv("LINES");
-#endif
 }
 
 // A settled `edit` renders its ```diff fence as a GitDiff review card. Two

@@ -38,11 +38,9 @@ namespace xibe::tools::util::sandbox::claybin_backend {
                                  std::span<const std::string> keep,
                                  std::string_view value = {}) noexcept;
 
-#if !MAYA_OS_APPLE
 // clay::probe_host() calls made for spawns (each forks probe children).
 // A work budget for tests: back-to-back spawns must share one probe.
 [[nodiscard]] std::uint64_t host_probes_for_test() noexcept;
-#endif
 
 // What to build. Populated from the SHARED read-set constants in sandbox.cpp
 // rather than restated here -- see the note at the top of sandbox_claybin.cpp
@@ -228,12 +226,6 @@ struct SpawnResult {
 
 // The host's capabilities, probed once per process (probing forks). For the
 // preview and pickers; the spawn path probes live.
-#if MAYA_OS_APPLE
-#include "claybin/macos/backend.hpp"
-namespace xibe::tools::util::sandbox::claybin_backend {
-[[nodiscard]] const ::clay::macos::HostCapabilities& host();
-}
-#elif MAYA_OS_LINUX
 #include "claybin/plan/compile.hpp"
 namespace xibe::tools::util::sandbox::claybin_backend {
 [[nodiscard]] const ::clay::HostCapabilities& host();
@@ -244,7 +236,6 @@ namespace xibe::tools::util::sandbox::claybin_backend {
 [[nodiscard]] ::clay::HostCapabilities preview_host();
 void pin_host_for_preview(const ::clay::HostCapabilities& caps);
 }
-#endif
 
 namespace xibe::tools::util::sandbox::claybin_backend {
 
@@ -252,13 +243,11 @@ namespace xibe::tools::util::sandbox::claybin_backend {
 // anything.
 [[nodiscard]] Report describe(const Posture& p);
 
-#if MAYA_OS_LINUX
 // The same, against a DESCRIBED host rather than this one: what the shipped
 // posture would do on a machine with no user namespaces (Ubuntu 24.04's
 // AppArmor default), asked from a machine that has them. Tests use it; the
 // pane could, to preview "what you lose without userns".
 [[nodiscard]] Report describe_for_host(const Posture& p, const ::clay::HostCapabilities& h);
-#endif
 
 // Fork, apply the sandbox, exec `argv`. stdout_fd/stderr_fd are the CALLER's
 // descriptors (typically both ends of one pipe); they survive the sandbox's
@@ -280,21 +269,5 @@ namespace xibe::tools::util::sandbox::claybin_backend {
 [[nodiscard]] SpawnResult spawn_shell(const Posture& p, const std::string& shell_cmd,
                                       int stdout_fd, int stderr_fd, int stdin_fd = -1);
 
-#if MAYA_OS_APPLE
-// The posture compiled to seatbelt profile text -- exactly what spawn_shell
-// hands sandbox_init(). For spawners that cannot use claybin's fork (jaal on
-// darwin has no pidfd to adopt a foreign child by), so they run the same
-// profile through /usr/bin/sandbox-exec instead. Empty + `error` on failure:
-// callers must fail closed, never fall back to running unconfined.
-[[nodiscard]] std::string compile_profile(const Posture& p, std::string& error);
-
-// The darwin network gateway: xibe's filtering proxy on a kernel-chosen
-// 127.0.0.1 port, started on first use and shared by every guest. 0 if it
-// could not start, in which case Full network compiles to NO network.
-[[nodiscard]] std::uint16_t macos_proxy_port(const std::vector<std::string>& allow_hosts);
-// The http_proxy/https_proxy/ALL_PROXY assignments a guest under `p` needs
-// ("K=V"), empty unless the posture is Full network and the proxy is up.
-[[nodiscard]] std::vector<std::string> proxy_env(const Posture& p);
-#endif
 
 }  // namespace xibe::tools::util::sandbox::claybin_backend

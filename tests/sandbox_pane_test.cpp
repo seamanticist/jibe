@@ -114,33 +114,8 @@ void install(const sandbox_cfg::Config& cfg) {
 // Whether this host has a sandbox backend for these cases. Linux and macOS;
 // Windows previews through claybin too, but these cases pin POSIX paths, so
 // it has its own case below.
-#if MAYA_OS_LINUX || MAYA_OS_APPLE
 #define XIBE_TEST_SANDBOX_BACKEND 1
-#else
-#define XIBE_TEST_SANDBOX_BACKEND 0
-#endif
 
-#if MAYA_OS_WINDOWS
-TEST_CASE("sandbox pane: windows previews through claybin") {
-    // It used to fall through to "no sandbox backend on this platform" while
-    // commands really were confined. The preview has to report the walls the
-    // spawn path puts up.
-    sandbox_cfg::Config cfg;
-    cfg.configured = true;
-    cfg.backend = sandbox_cfg::LinuxBackend::Claybin;
-    cfg.memory_mb = 1024;
-    install(cfg);
-    const auto preview = pn::preview_sandbox(cfg);
-    REQUIRE_MESSAGE(preview.compiled, preview.error);
-    bool fs = false, mem = false;
-    for (const auto& w : preview.walls) {
-        if (w.name == "filesystem.read") fs = w.mechanism.find("appcontainer") != std::string::npos;
-        if (w.name == "resource.memory") mem = w.strength == "strong";
-    }
-    CHECK(fs);
-    CHECK(mem);
-}
-#endif
 
 TEST_CASE("sandbox pane: the General list has a door that opens it") {
     // The gap that made the pane dead code: it was reachable from nothing.
@@ -1015,14 +990,12 @@ TEST_CASE("sandbox pane: the posture row scores the walls") {
 #else
     (void)origin;   // no backend: annotate_sandbox_form scores nothing
 #endif
-#if MAYA_OS_LINUX
     if (preview.compiled) {
         // "N/M strong" -- the number is what makes two postures comparable at a
         // glance, where four safe-sounding names are not.
         CHECK(origin.find('/') != std::string::npos);
         CHECK(origin.find("strong") != std::string::npos);
     }
-#endif
 }
 
 TEST_CASE("sandbox pane: a cap nobody asked for is not reported as a gap") {
@@ -1042,7 +1015,6 @@ TEST_CASE("sandbox pane: a cap nobody asked for is not reported as a gap") {
     cfg.max_procs = 0;
 
     const auto preview = pn::preview_sandbox(cfg);
-#if MAYA_OS_LINUX
     if (preview.compiled) {
         for (const auto& w : preview.walls) {
             if (w.name == "resource.memory" || w.name == "resource.cpu" ||
@@ -1050,18 +1022,15 @@ TEST_CASE("sandbox pane: a cap nobody asked for is not reported as a gap") {
                 CHECK(w.not_requested);
         }
     }
-#endif
 
     // And asking for one flips it back: the flag tracks the REQUEST, not the
     // capability, so a cap that was asked for and failed is still a gap.
     cfg.memory_mb = 4096;
     const auto asked = pn::preview_sandbox(cfg);
-#if MAYA_OS_LINUX
     if (asked.compiled) {
         for (const auto& w : asked.walls)
             if (w.name == "resource.memory") CHECK_FALSE(w.not_requested);
     }
-#endif
 }
 
 TEST_CASE("sandbox pane: an unset cap row says so instead of showing none") {
@@ -1077,14 +1046,12 @@ TEST_CASE("sandbox pane: an unset cap row says so instead of showing none") {
     const int mem = row_of(form, pn::kSbMemoryMb);
     REQUIRE(mem >= 0);
     const auto& origin = form.fields[static_cast<std::size_t>(mem)].origin;
-#if MAYA_OS_LINUX
     if (preview.compiled) {
         // "none (none)" is accurate and useless -- it reads as a failure. The
         // row has to say the cap is unset, which is a choice.
         CHECK(origin.find("no cap") != std::string::npos);
         CHECK(origin.find("none") == std::string::npos);
     }
-#endif
 }
 
 TEST_CASE("sandbox pane: empty path rows say they are empty") {
@@ -2651,7 +2618,6 @@ TEST_CASE("sandbox pane: forecast walls are marked per row, not just in the head
     pn::annotate_sandbox_form(form, preview, cfg,
                               pn::engine_status(cfg, facts));
 
-#if MAYA_OS_LINUX
     if (preview.compiled) {
         const int sys = row_of(form, pn::kSbSyscalls);
         REQUIRE(sys >= 0);
@@ -2661,7 +2627,6 @@ TEST_CASE("sandbox pane: forecast walls are marked per row, not just in the head
         // pane exists to show -- but it must not read as present tense.
         CHECK(origin.find("restart") != std::string::npos);
     }
-#endif
 }
 
 // ── Per-row honesty ──────────────────────────────────────────────────────
@@ -2681,7 +2646,6 @@ TEST_CASE("sandbox pane: a row carries the wall that enforces it") {
     const auto preview = pn::preview_sandbox(cfg);
     pn::annotate_sandbox_form(form, preview, cfg, pn::EngineStatus::InForce);
 
-#if MAYA_OS_LINUX
     if (preview.compiled) {
         // The mechanism, not just the strength. "strong" alone is the same
         // unfalsifiable claim as "sandbox: active"; "strong via landlock abi
@@ -2693,7 +2657,6 @@ TEST_CASE("sandbox pane: a row carries the wall that enforces it") {
         CHECK(!origin.empty());
         CHECK(origin.find("via") != std::string::npos);
     }
-#endif
     // A row with no capability behind it must not borrow a neighbour's wall:
     // "Also readable" is a bind list, and labelling it with filesystem.read
     // would be a claim about the wrong thing. It may still carry a plain

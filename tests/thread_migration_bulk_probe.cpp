@@ -112,11 +112,7 @@ int main(int argc, char** argv) {
     // XIBE_HOME to a sandbox; override it so threads_dir() resolves
     // here instead.
     const auto home = dir.parent_path();
-#if MAYA_OS_WINDOWS
-    _putenv_s("XIBE_HOME", home.string().c_str());
-#else
     ::setenv("XIBE_HOME", home.string().c_str(), 1);
-#endif
     if (persistence::threads_dir() != dir) {
         std::printf("FAIL: threads_dir() is %s, expected %s\n",
                     persistence::threads_dir().string().c_str(),

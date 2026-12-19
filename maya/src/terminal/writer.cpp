@@ -12,9 +12,7 @@
 #include <variant>
 #include <vector>
 
-#if MAYA_PLATFORM_POSIX || MAYA_PLATFORM_MACOS
     #include <fcntl.h>     // F_GETFL, F_SETFL, O_NONBLOCK
-#endif
 
 #include "maya/core/expected.hpp"
 #include "maya/core/overload.hpp"
@@ -123,7 +121,6 @@ namespace detail {
 
 Writer::Writer(platform::NativeHandle h, bool nonblocking) noexcept : handle_(h) {
     ops_.reserve(kOpsReserveHint);
-#if MAYA_PLATFORM_POSIX || MAYA_PLATFORM_MACOS
     if (nonblocking && h >= 0) {
         int prev = ::fcntl(h, F_GETFL);
         if (prev >= 0 && (prev & O_NONBLOCK) == 0) {
@@ -132,15 +129,12 @@ Writer::Writer(platform::NativeHandle h, bool nonblocking) noexcept : handle_(h)
             }
         }
     }
-#endif
 }
 
 Writer::~Writer() {
-#if MAYA_PLATFORM_POSIX || MAYA_PLATFORM_MACOS
     if (prior_output_flags_ >= 0 && handle_ >= 0) {
         (void)::fcntl(handle_, F_SETFL, prior_output_flags_);
     }
-#endif
 }
 
 // Suspend/resume the O_NONBLOCK adjustment across a TUI suspend. The
@@ -150,17 +144,13 @@ Writer::~Writer() {
 // doubles as "we own the flag change" — when the ctor never adjusted
 // (Windows, fcntl failure, nonblocking=false) both calls are no-ops.
 void Writer::suspend_nonblocking() noexcept {
-#if MAYA_PLATFORM_POSIX || MAYA_PLATFORM_MACOS
     if (prior_output_flags_ >= 0 && handle_ >= 0)
         (void)::fcntl(handle_, F_SETFL, prior_output_flags_);
-#endif
 }
 
 void Writer::resume_nonblocking() noexcept {
-#if MAYA_PLATFORM_POSIX || MAYA_PLATFORM_MACOS
     if (prior_output_flags_ >= 0 && handle_ >= 0)
         (void)::fcntl(handle_, F_SETFL, prior_output_flags_ | O_NONBLOCK);
-#endif
 }
 
 Writer::Writer(Writer&& other) noexcept

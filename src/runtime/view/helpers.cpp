@@ -148,11 +148,7 @@ std::string model_display_label_qualified(std::string_view id,
 std::string timestamp_hh_mm(std::chrono::system_clock::time_point tp) {
     auto tt = std::chrono::system_clock::to_time_t(tp);
     std::tm tm{};
-#ifdef _WIN32
-    localtime_s(&tm, &tt);
-#else
     localtime_r(&tt, &tm);
-#endif
     char buf[8];
     std::snprintf(buf, sizeof(buf), "%02d:%02d", tm.tm_hour, tm.tm_min);
     return buf;
@@ -161,11 +157,7 @@ std::string timestamp_hh_mm(std::chrono::system_clock::time_point tp) {
 std::string timestamp_full(std::chrono::system_clock::time_point tp) {
     auto tt = std::chrono::system_clock::to_time_t(tp);
     std::tm tm{};
-#ifdef _WIN32
-    localtime_s(&tm, &tt);
-#else
     localtime_r(&tt, &tm);
-#endif
     // "Jan 14 09:15" — 12 visible cols, fixed-width on all locales
     // because we hand-format the month from a small table instead of
     // strftime %b (which is locale-dependent and can produce 3- or

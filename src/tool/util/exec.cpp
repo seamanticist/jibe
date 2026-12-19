@@ -28,29 +28,16 @@
 #include "xibe/tool/util/sandbox_claybin.hpp"
 #include "xibe/tool/host_call.hpp"   // the dispatcher's per-call data
 
-#if MAYA_OS_WINDOWS
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-#endif
 
-#if !MAYA_OS_WINDOWS
-#  include <fcntl.h>
-#  include <sys/stat.h>    // FullLog: mkdir/lstat
-#  include <unistd.h>
-#  include <cerrno>
-#  include <cstdint>
-#  include <cstdlib>      // mkstemp
-#  include <filesystem>
-#endif
-#if MAYA_OS_LINUX
-#  include <sys/mman.h>   // MFD_CLOEXEC
-#  include <sys/syscall.h>
-#endif
+#include <fcntl.h>
+#include <sys/stat.h>    // FullLog: mkdir/lstat
+#include <unistd.h>
+#include <cerrno>
+#include <cstdint>
+#include <cstdlib>      // mkstemp
+#include <filesystem>
+#include <sys/mman.h>   // MFD_CLOEXEC
+#include <sys/syscall.h>
 
 namespace xibe::tools::util {
 namespace {
@@ -92,7 +79,6 @@ void stop_trace(clock_t_::time_point since, const char* fmt, ...) {
 }
 
 
-#if MAYA_OS_LINUX || MAYA_OS_WINDOWS
 /// The sandbox's way in, or empty when no sandbox is active. Linux and
 /// Windows only: adopting a foreign child needs a pidfd or a process handle.
 /// Darwin confines by wrapping the argv instead (see JaalExec::confine).
@@ -127,7 +113,6 @@ sandbox_spawner(const std::vector<std::string>& argv, const std::string& cwd,
     }
     return {};
 }
-#endif
 
 struct started {
     process_t            proc;
@@ -145,20 +130,9 @@ struct started {
 [[nodiscard]] std::expected<started, std::string>
 start_child(const ChildRun& run) {
     if (run.argv.empty()) return std::unexpected(std::string{"empty command"});
-#if !MAYA_OS_WINDOWS
     if (run.spawn_adopted) {
         auto make_pipe = [](int fds[2]) -> bool {
-#if MAYA_OS_LINUX
             return ::pipe2(fds, O_CLOEXEC) == 0;
-#else
-            // No pipe2 on macOS/BSD: set CLOEXEC after the fact. The race
-            // with a concurrent fork is the same one every non-Linux spawner
-            // accepts; jaal closes every fd above stderr in the child anyway.
-            if (::pipe(fds) != 0) return false;
-            ::fcntl(fds[0], F_SETFD, FD_CLOEXEC);
-            ::fcntl(fds[1], F_SETFD, FD_CLOEXEC);
-            return true;
-#endif
         };
         int out[2] = {-1, -1}, err[2] = {-1, -1}, in[2] = {-1, -1};
         auto close_all = [&] { for (int f : {out[0], out[1], err[0], err[1], in[0], in[1]})
@@ -173,9 +147,7 @@ start_child(const ChildRun& run) {
         // at spawn time, and a pipe's write end held there means the guest
         // never reads EOF. A file has no write end. It also can't fill up.
         if (!run.stdin_data.empty()) {
-#if MAYA_OS_LINUX
             in[0] = static_cast<int>(::syscall(SYS_memfd_create, "xibe-stdin", MFD_CLOEXEC));
-#endif
             if (in[0] < 0) {
                 std::string tmpl = (std::filesystem::temp_directory_path() / "xibe-stdin-XXXXXX").string();
                 in[0] = ::mkstemp(tmpl.data());
@@ -216,55 +188,7 @@ start_child(const ChildRun& run) {
                        std::move(a.service_broker), std::move(a.kill_tree),
                        std::move(a.keepalive)};
     }
-#endif
 
-#if MAYA_OS_WINDOWS
-    if (run.spawn_adopted) {
-        // Anonymous pipes; the sandbox gets the child ends duplicated
-        // inheritable, we keep ours. Same shape as the posix arm, with
-        // HANDLEs, because that is what every windows API takes.
-        SECURITY_ATTRIBUTES sa{sizeof(sa), nullptr, TRUE};
-        HANDLE out_r = nullptr, out_w = nullptr, err_r = nullptr, err_w = nullptr,
-               in_r = nullptr, in_w = nullptr;
-        auto close_all = [&] { for (HANDLE h : {out_r, out_w, err_r, err_w, in_r, in_w})
-                                   if (h) ::CloseHandle(h); };
-        if (!::CreatePipe(&out_r, &out_w, &sa, 0)
-            || (run.split_stderr && !::CreatePipe(&err_r, &err_w, &sa, 0))
-            || (!run.stdin_data.empty() && !::CreatePipe(&in_r, &in_w, &sa, 0))) {
-            const std::string e = std::string{"pipe: "} + std::to_string(::GetLastError());
-            close_all();
-            return std::unexpected(e);
-        }
-        // Our ends must not leak into the child.
-        for (HANDLE h : {out_r, err_r, in_w})
-            if (h) ::SetHandleInformation(h, HANDLE_FLAG_INHERIT, 0);
-        auto as_int = [](HANDLE h) { return h ? static_cast<int>(reinterpret_cast<intptr_t>(h)) : -1; };
-        auto a = run.spawn_adopted(as_int(out_w), as_int(run.split_stderr ? err_w : out_w),
-                                   as_int(in_r));
-        // the spawner duplicated what it needed; the child ends go now, or
-        // the reader below never sees EOF.
-        for (HANDLE* h : {&out_w, &err_w, &in_r}) if (*h) { ::CloseHandle(*h); *h = nullptr; }
-        if (a.error.empty() && a.pid <= 0) a.error = "sandbox did not start";
-        if (!a.error.empty()) {
-            close_all();
-            return std::unexpected(a.error);
-        }
-        pf::windows_process::adopted_child c;
-        c.pid         = a.pid;
-        c.process     = reinterpret_cast<void*>(static_cast<intptr_t>(a.pidfd));
-        c.stdout_pipe = out_r;
-        c.stderr_pipe = err_r;
-        c.stdin_pipe  = in_w;
-        auto adopted = pf::windows_process::adopt(std::move(c));
-        if (!adopted) {
-            close_all();
-            return std::unexpected(std::string{adopted.error().what});
-        }
-        return started{std::move(*adopted), -1 /*no seccomp on windows*/,
-                       std::move(a.service_broker), std::move(a.kill_tree),
-                       std::move(a.keepalive)};
-    }
-#endif
 
     pf::process_spec spec;
     spec.argv         = run.argv;
@@ -282,9 +206,6 @@ start_child(const ChildRun& run) {
 
 /// Read up to `cap` bytes without blocking. 0 with `eof` = the writer closed.
 std::size_t read_ready(pf::borrowed_handle h, char* buf, std::size_t cap, bool& eof) {
-#if MAYA_OS_WINDOWS
-    return pf::read_some(h, buf, cap, eof);
-#else
     eof = false;
     for (;;) {
         const auto n = ::read(h.get(), buf, cap);
@@ -293,14 +214,10 @@ std::size_t read_ready(pf::borrowed_handle h, char* buf, std::size_t cap, bool& 
         if (n == 0) eof = true;
         return 0;   // EAGAIN: nothing left
     }
-#endif
 }
 
 /// Write without blocking past what the pipe takes. `closed` = reader gone.
 std::size_t write_ready(pf::borrowed_handle h, const char* buf, std::size_t len, bool& closed) {
-#if MAYA_OS_WINDOWS
-    return pf::write_some(h, buf, len, closed);
-#else
     closed = false;
     for (;;) {
         const auto n = ::write(h.get(), buf, len);
@@ -310,7 +227,6 @@ std::size_t write_ready(pf::borrowed_handle h, const char* buf, std::size_t len,
         closed = true;   // EPIPE
         return 0;
     }
-#endif
 }
 
 /// Read everything currently available. Never blocks: the handles are
@@ -384,13 +300,10 @@ class FullLog {
     FullLog(const FullLog&) = delete;
     FullLog& operator=(const FullLog&) = delete;
     ~FullLog() {
-#if !MAYA_OS_WINDOWS
         if (fd_ >= 0) ::close(fd_);
-#endif
     }
 
     void open() {
-#if !MAYA_OS_WINDOWS
         std::error_code ec;
         const auto base = std::filesystem::temp_directory_path(ec);
         if (ec || base.empty()) return;
@@ -414,12 +327,10 @@ class FullLog {
             fd_ = ::open(p.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600);
             if (fd_ >= 0) path_ = p.string();
         }
-#endif
     }
 
     // Pump thread only.
     void append(std::string_view s) noexcept {
-#if !MAYA_OS_WINDOWS
         if (fd_ < 0 || capped_ || s.empty()) return;
         const std::size_t room = kCap - written_;
         const std::size_t n = std::min(room, s.size());
@@ -429,15 +340,11 @@ class FullLog {
             write_all("\n[log truncated at 64 MiB]\n");
             capped_ = true;
         }
-#else
-        (void)s;
-#endif
     }
 
     [[nodiscard]] std::string path() const { return path_; }
 
   private:
-#if !MAYA_OS_WINDOWS
     void write_all(std::string_view s) noexcept {
         while (!s.empty()) {
             const auto w = ::write(fd_, s.data(), s.size());
@@ -461,7 +368,6 @@ class FullLog {
         std::sort(logs.begin(), logs.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
         for (std::size_t i = 31; i < logs.size(); ++i) std::filesystem::remove(logs[i].second, ec);
     }
-#endif
     int         fd_ = -1;
     std::string path_;
     std::size_t written_ = 0;
@@ -712,11 +618,9 @@ class JaalSession final : public mt::Session {
         // brokered syscall until it's answered, so this has to be watched
         // for as long as the child lives, same as run_child does. A POSIX fd:
         // Windows has no broker, and its reactor watches HANDLEs, not ints.
-#if !MAYA_OS_WINDOWS
         if (hooks.supervisor_fd >= 0 && hooks.service_broker)
             if (auto r = reactor.watch(hooks.supervisor_fd, pf::interest::read, kBrokerToken))
                 broker_reg = std::move(*r);
-#endif
         // SIGKILL for the whole tree: cgroup.kill when the sandbox gave us
         // one (a setsid() descendant can't leave it), else the group.
         auto kill_all = [&] {
@@ -735,11 +639,6 @@ class JaalSession final : public mt::Session {
             // Stop: asked by the handle, or the process is shutting down.
             const bool stopping = core->stop.load() || pool_stop.stop_requested();
             if (stopping && !kill_at && !exited) {
-#if MAYA_OS_WINDOWS
-                // A graceful stop only ends the leader here, and a surviving
-                // grandchild holds stdout open, so kill the job first.
-                if (hooks.kill_tree) (void)hooks.kill_tree();
-#endif
                 (void)proc.stop(pf::stop_mode::graceful, pf::stop_scope::tree);
                 kill_at = clock_t_::now() + kGrace;
             }
@@ -840,18 +739,9 @@ class JaalExec final : public mt::Exec {
     [[nodiscard]] static std::optional<std::string> confine(const mt::Call& call, ChildRun& run) {
         std::vector<std::string> roots;
         for (const auto& r : call.scope_extra_roots) roots.push_back(r.string());
-#if MAYA_OS_LINUX || MAYA_OS_WINDOWS
         run.spawn_adopted = sandbox_spawner(run.argv, run.cwd, roots,
                                             ::xibe::tools::host_call(call.host).trusted,
                                             run.env);
-#elif MAYA_OS_APPLE
-        namespace sb = xibe::tools::util::sandbox;
-        if (sb::is_active()) {
-            auto wrapped = sb::wrap_argv_for_exec(run.argv, run.cwd, roots);
-            if (!wrapped) return "sandbox: " + wrapped.error();
-            run.argv = std::move(*wrapped);
-        }
-#endif
         return std::nullopt;
     }
 
@@ -932,11 +822,7 @@ class JaalExec final : public mt::Exec {
     [[nodiscard]] bool stops_whole_tree() const noexcept override {
         // Windows: a job object holds the tree. POSIX: a process group is not
         // a tree, since a descendant that calls setsid() leaves it.
-#if MAYA_OS_WINDOWS
-        return true;
-#else
         return false;
-#endif
     }
 
   private:
@@ -983,10 +869,6 @@ ChildResult run_child(const ChildRun& run) {
     }
     std::optional<reactor_t::registration> out_reg, err_reg, in_reg, broker_reg;
     bool err_truncated = false;
-#if MAYA_OS_WINDOWS
-    ::xibe::util::WorkerGroup feeder{"exec.stdin_feed"};   // destroyed after the reap
-    bool feeder_started = false;   // a feeder job is running, so there's something to join
-#endif
     if (auto h = proc.stdout_handle())
         if (auto reg = reactor->watch(h->get(), pf::interest::read, kOutToken))
             out_reg = std::move(*reg);
@@ -994,13 +876,11 @@ ChildResult run_child(const ChildRun& run) {
         if (auto h = proc.stderr_handle())
             if (auto reg = reactor->watch(h->get(), pf::interest::read, kErrToken))
                 err_reg = std::move(*reg);
-#if !MAYA_OS_WINDOWS
     // The seccomp broker, when the policy delegates syscalls. It MUST be
     // serviced: the kernel blocks the guest until someone answers.
     if (st->supervisor_fd >= 0 && st->service_broker)
         if (auto reg = reactor->watch(st->supervisor_fd, pf::interest::read, kBrokerToken))
             broker_reg = std::move(*reg);
-#endif
 
     // stdin is fed from this loop, a chunk per wake, so a child that writes
     // before it reads cannot deadlock against us.
@@ -1020,35 +900,10 @@ ChildResult run_child(const ChildRun& run) {
         proc.close_stdin();
     };
     if (auto h = proc.stdin_handle()) {
-#if MAYA_OS_WINDOWS
-        // No writable readiness for an anonymous pipe, so the feed runs as a
-        // job with its own copy of the handle. The loop keeps draining output
-        // meanwhile; once the child ends, the write fails and the job ends.
-        // feeder.stop() after the reap is the join.
-        if (auto dup = maya::platform::duplicate_handle(h->get())) {
-            proc.close_stdin();
-            feeder_started = true;
-            feeder.post([](const maya::unlocked&, std::stop_token, maya::platform::owned_handle own,
-                           std::string data) {
-                std::size_t off = 0;
-                while (off < data.size()) {
-                    bool closed = false;
-                    const auto n = maya::platform::write_some(
-                        maya::platform::borrowed_handle{own.get()},
-                        data.data() + off, data.size() - off, closed);
-                    if (closed || n == 0) break;
-                    off += n;
-                }
-            }, maya::platform::owned_handle{*dup}, run.stdin_data);   // `own` closes at the end: EOF for the child
-        } else {
-            proc.close_stdin();
-        }
-#else
         ::fcntl(h->get(), F_SETFL, ::fcntl(h->get(), F_GETFL) | O_NONBLOCK);
         if (auto reg = reactor->watch(h->get(), pf::interest::write, kInToken))
             in_reg = std::move(*reg);
         feed();
-#endif
     }
 
     auto last_progress = clock_t_::time_point{};
@@ -1136,9 +991,6 @@ ChildResult run_child(const ChildRun& run) {
                 // A graceful stop only ends the leader on Windows, and a
                 // surviving grandchild holds stdout open, so kill the job first.
                 bool tree_killed = false;
-#if MAYA_OS_WINDOWS
-                tree_killed = st->kill_tree && st->kill_tree();
-#endif
                 // Ask first: a shell given SIGTERM reaps its own children.
                 (void)proc.stop(pf::stop_mode::graceful, pf::stop_scope::tree);
                 stopping = true;
@@ -1186,22 +1038,6 @@ ChildResult run_child(const ChildRun& run) {
         r.signalled = true;   // gone, and nothing to tell us how
     }
     stop_trace(started_at, "reaped");
-#if MAYA_OS_WINDOWS
-    // A grandchild can still hold the stdin pipe's read end, leaving the
-    // feeder blocked in WriteFile. Ending the job closes every copy, so the
-    // write fails and the barrier below can't hang.
-    (void)proc.stop(pf::stop_mode::forceful, pf::stop_scope::tree);
-    // run_child is a blocking leaf helper (it locks nothing of ours). Its
-    // callers are tool bodies, mcp-cpp's Exec, the keystore/clipboard CLI
-    // probes, and the RAG docs converter. That last one runs inside the RAG
-    // index lock, where a join can't be re-stated (#112), but it passes no
-    // stdin, so there is no feeder to join. Only a run that started one joins
-    // it, and those all come from outside every xibe lock.
-    if (feeder_started) {
-        maya::thread_root([&](const maya::unlocked& c) { feeder.stop(c); });
-        stop_trace(started_at, "feeder joined");
-    }
-#endif
     stamp();
     return r;
 }

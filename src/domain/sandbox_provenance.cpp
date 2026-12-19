@@ -23,11 +23,9 @@
 #include <string>
 #include <vector>
 
-#if MAYA_OS_LINUX
 #include <sys/inotify.h>   // SweepWatch: change detection for the mask sweep
 #include <sys/ioctl.h>
 #include <unistd.h>
-#endif
 
 #include <maya/runtime.hpp>
 
@@ -150,16 +148,6 @@ constexpr std::array kRules{
 
 bool is_host_trusted(std::string_view path, TrustKind* out_kind) {
     std::uint32_t t = 0;
-#if MAYA_OS_WINDOWS
-    // claybin's shape rules split on '/'. A Windows path from
-    // std::filesystem ("C:\\repo\\.git\\hooks\\post-commit") had no '/' at
-    // all, so NO trusted file ever matched and the handoff gate reported
-    // nothing on Windows. Match on the generic form; '\\' is never a legal
-    // filename byte there, so this cannot create a false match.
-    std::string generic{path};
-    std::ranges::replace(generic, '\\', '/');
-    path = generic;
-#endif
     if (!shape_matches(path, std::span<const ShapeRule>{kRules}, &t)) return false;
     if (out_kind) {
         *out_kind = static_cast<TrustKind>(t);
@@ -454,7 +442,6 @@ std::uint64_t dir_stamp(const std::filesystem::path& dir, int depth_left) {
     return h;
 }
 
-#if MAYA_OS_LINUX
 // "Has anything under the swept dirs changed?" -- answered without walking.
 //
 // dir_stamp re-walks every directory down to mask_scan_depth on EVERY spawn
@@ -554,7 +541,6 @@ SweepWatchSlot& sweep_watch_slot() {
     static auto* s = new SweepWatchSlot;   // leaked: outlives every spawner
     return *s;
 }
-#endif
 
 // How many times mask_paths had to walk the workspace (dir_stamp + maybe a
 // sweep) instead of answering from the watch. A spawn with nothing changed
@@ -563,7 +549,6 @@ maya::snapshot<std::uint64_t>& mask_tree_walks() {
     static maya::snapshot<std::uint64_t> n;
     return n;
 }
-#if MAYA_OS_LINUX
 
 // Re-arm if no one else is; 0 when another spawn holds the lane.
 std::uint64_t try_rearm(const std::filesystem::path& root, int depth) {
@@ -576,7 +561,6 @@ std::uint64_t try_rearm(const std::filesystem::path& root, int depth) {
     s.arming.store(0);
     return gen;
 }
-#endif
 
 }  // namespace
 
@@ -645,7 +629,6 @@ std::vector<std::string> mask_paths(const Config& cfg, std::string_view workspac
         const int depth = static_cast<int>(cfg.mask_scan_depth);
         std::vector<std::string> hits;
         bool done = false;
-#if MAYA_OS_LINUX
         // Fast path: a quiet watch that vouches for exactly this sweep.
         if (const auto gen = sweep_watch_slot().watch.quiet(workspace, depth); gen != 0) {
             auto cur = cache.load();
@@ -654,14 +637,11 @@ std::vector<std::string> mask_paths(const Config& cfg, std::string_view workspac
                 done = true;
             }
         }
-#endif
         if (!done) {
             mask_tree_walks().update([](const std::uint64_t& n) { return n + 1; });
             // Arm FIRST, so whatever changes while we walk is already queued.
             std::uint64_t gen = 0;
-#if MAYA_OS_LINUX
             gen = try_rearm(std::filesystem::path{workspace}, depth);
-#endif
             // OUTSIDE any lock: stat-ing the tree is the slow part, and
             // holding a lock across it would serialise every concurrent
             // spawn behind one filesystem walk.
@@ -736,19 +716,6 @@ constexpr std::string_view kEnvEssential[] = {
     // Who a commit is from. Identity, not a secret, and git ranks these above
     // every config file, so a user who exports them means it.
     "GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL",
-#if MAYA_OS_APPLE
-    // TMPDIR above points at the /var/folders dir the sandbox grants.
-    "__CF_USER_TEXT_ENCODING",
-#elif MAYA_OS_WINDOWS
-    // PATHEXT resolves `git` to git.exe; without SYSTEMROOT, Winsock and
-    // crypto fail to initialise in the child. MSYS* drive Git Bash's PATH.
-    "PATHEXT", "SYSTEMROOT", "WINDIR", "SYSTEMDRIVE", "COMSPEC", "TEMP", "TMP",
-    "USERPROFILE", "HOMEDRIVE", "HOMEPATH", "APPDATA", "LOCALAPPDATA",
-    "PROGRAMDATA", "PROGRAMFILES", "PROGRAMFILES(X86)", "PROGRAMW6432",
-    "COMMONPROGRAMFILES", "COMMONPROGRAMFILES(X86)", "USERNAME",
-    "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE", "OS",
-    "MSYSTEM", "MSYS", "MSYS2_PATH_TYPE",
-#endif
 };
 
 // Toolchain adds these names...
@@ -784,17 +751,6 @@ constexpr std::string_view kEnvToolchain[] = {
     // and CI flips a good share of test suites into their non-interactive mode.
     "COLORTERM", "NO_COLOR", "FORCE_COLOR", "CLICOLOR", "CLICOLOR_FORCE",
     "COLUMNS", "LINES", "CI",
-#if MAYA_OS_APPLE
-    // xcrun reads these.
-    "DEVELOPER_DIR", "SDKROOT", "MACOSX_DEPLOYMENT_TARGET",
-    "DYLD_LIBRARY_PATH", "DYLD_FALLBACK_LIBRARY_PATH",
-    "HOMEBREW_PREFIX", "HOMEBREW_CELLAR", "HOMEBREW_REPOSITORY",
-#elif MAYA_OS_WINDOWS
-    // MSVC's developer prompt: without these cl.exe finds no headers or libs.
-    "INCLUDE", "LIB", "LIBPATH", "VCINSTALLDIR", "VCTOOLSINSTALLDIR",
-    "VSINSTALLDIR", "WINDOWSSDKDIR", "WINDOWSSDKVERSION", "UCRTVERSION",
-    "UNIVERSALCRTSDKDIR", "VCPKG_ROOT",
-#endif
 };
 
 // ...and whole families. Prefix matches are where secrets hide (a registry
@@ -848,11 +804,7 @@ constexpr std::string_view kEnvSecretSuffixes[] = {"_KEY", "_PAT", "_PASS", "_PW
 }
 
 [[nodiscard]] bool env_name_eq(std::string_view a, std::string_view b) noexcept {
-#if MAYA_OS_WINDOWS
-    return ieq(a, b);
-#else
     return a == b;
-#endif
 }
 
 }  // namespace

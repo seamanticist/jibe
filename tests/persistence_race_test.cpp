@@ -68,11 +68,7 @@ int main() {
          std::to_string(std::chrono::steady_clock::now()
                             .time_since_epoch().count()));
     fs::create_directories(root);
-#ifdef _WIN32
-    _putenv_s("XIBE_HOME", root.string().c_str());
-#else
     ::setenv("XIBE_HOME", root.string().c_str(), 1);
-#endif
 
     std::printf("=== persistence_race_test ===\n");
 

@@ -16,13 +16,8 @@
 #include "maya/style/theme.hpp"
 #include "maya/terminal/ansi.hpp"
 
-#ifdef _WIN32
-#include <io.h>
-#define MAYA_ISATTY(f) (::_isatty(::_fileno(f)) != 0)
-#else
 #include <unistd.h>
 #define MAYA_ISATTY(f) (::isatty(::fileno(f)) == 1)
-#endif
 
 namespace maya::report {
 

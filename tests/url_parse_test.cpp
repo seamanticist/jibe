@@ -103,27 +103,11 @@ TEST_CASE("parse_num: whole-string, locale-free, never throws") {
 
 TEST_CASE("env_num: default when unset or junk, clamp when out of range") {
     const char* k = "XIBE_TEST_ENV_NUM";
-#if defined(_WIN32)
-    _putenv_s(k, "");
-#else
     unsetenv(k);
-#endif
     CHECK(env_num<int>(k, 5, 1, 10) == 5);
-#if defined(_WIN32)
-    _putenv_s(k, "junk");
-#else
     setenv(k, "junk", 1);
-#endif
     CHECK(env_num<int>(k, 5, 1, 10) == 5);
-#if defined(_WIN32)
-    _putenv_s(k, "99");
-#else
     setenv(k, "99", 1);
-#endif
     CHECK(env_num<int>(k, 5, 1, 10) == 10);
-#if defined(_WIN32)
-    _putenv_s(k, "");
-#else
     unsetenv(k);
-#endif
 }

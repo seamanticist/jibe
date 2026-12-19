@@ -45,12 +45,7 @@ bool pump(pf::native_reactor& r, F pred) {
 }
 
 std::vector<std::string> echo_child() {
-#if JAAL_OS_WINDOWS
-    // cmd reads a line, echoes it with a marker, and ends.
-    return {"cmd.exe", "/d", "/q", "/c", "set /p L= & call echo got:%L%"};
-#else
     return {"/bin/sh", "-c", "stty -echo; read L; echo \"got:$L\"; stty size"};
-#endif
 }
 
 int pty_test() {
@@ -93,9 +88,7 @@ int pty_test() {
     std::fprintf(stderr, "pty said: [%s]\n", out.c_str());
     CHECK(ended);
     CHECK(out.find("got:hello") != std::string::npos);
-#if !JAAL_OS_WINDOWS
     CHECK(out.find("40 120") != std::string::npos);
-#endif
     return 0;
 }
 

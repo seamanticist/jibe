@@ -21,26 +21,12 @@
 
 #include <maya/runtime.hpp>
 
-#if MAYA_OS_WINDOWS
-  #include <io.h>
-  #include <fcntl.h>
-  #include <sys/stat.h>
-  #include <direct.h>     // _mkdir
-  #ifndef WIN32_LEAN_AND_MEAN
-  #define WIN32_LEAN_AND_MEAN
-  #endif
-  #include <windows.h>
-  #define AGT_WRITE  ::_write
-  #define AGT_OPEN   ::_open
-  #define AGT_LSEEK  ::_lseeki64
-#else
   #include <fcntl.h>
   #include <sys/stat.h>
   #include <unistd.h>
   #define AGT_WRITE  ::write
   #define AGT_OPEN   ::open
   #define AGT_LSEEK  ::lseek
-#endif
 
 namespace xibe::logx {
 
@@ -48,13 +34,8 @@ namespace detail {
 
 // Is `p` an existing directory? (No <filesystem>: see the note at its use.)
 inline bool is_dir(const std::string& p) noexcept {
-#if MAYA_OS_WINDOWS
-    struct _stat st;
-    return ::_stat(p.c_str(), &st) == 0 && (st.st_mode & _S_IFDIR) != 0;
-#else
     struct stat st;
     return ::stat(p.c_str(), &st) == 0 && S_ISDIR(st.st_mode);
-#endif
 }
 
 std::atomic<std::uint8_t> g_min_level[kChannels];   // zero-init → Trace; init() raises
@@ -451,18 +432,7 @@ void parse_filter(std::string_view spec) noexcept {
 // the log grew without bound. Open through CreateFile with full sharing and
 // wrap the handle in a CRT fd so the rest of logx stays fd-based.
 int open_append(const char* path) noexcept {
-#if MAYA_OS_WINDOWS
-    HANDLE h = ::CreateFileA(path, FILE_APPEND_DATA,
-                             FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-                             nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (h == INVALID_HANDLE_VALUE) return -1;
-    const int fd = ::_open_osfhandle(reinterpret_cast<intptr_t>(h),
-                                     _O_WRONLY | _O_APPEND | _O_BINARY);
-    if (fd < 0) ::CloseHandle(h);
-    return fd;
-#else
     return AGT_OPEN(path, O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC, 0600);
-#endif
 }
 
 void open_sink(const char* path) noexcept {
@@ -542,16 +512,11 @@ void rotate_locked(Rotation&, std::int64_t limit) noexcept {
     // closed, and nothing else has ever seen it.
     const int nfd = open_append(g_path.c_str());
     if (nfd >= 0) {
-#if MAYA_OS_WINDOWS
-        (void)::_dup2(nfd, g_fd.load(std::memory_order_relaxed));
-        ::_close(nfd);
-#else
         g_rot_seq.fetch_add(1, std::memory_order_acq_rel);   // odd: swapping
         while (::dup2(nfd, g_fd.load(std::memory_order_relaxed)) < 0
                && errno == EINTR) {}
         g_rot_seq.fetch_add(1, std::memory_order_acq_rel);   // even: done
         ::close(nfd);
-#endif
     }
     g_bytes.store(0, std::memory_order_relaxed);
 }
@@ -642,11 +607,6 @@ bool init() {
             root = ah;
         else if (const char* home = std::getenv("HOME"); home && *home)
             root = std::string{home} + "/.xibe";
-#if MAYA_OS_WINDOWS
-        if (root.empty())
-            if (const char* prof = std::getenv("USERPROFILE"); prof && *prof)
-                root = std::string{prof} + "\\.xibe";
-#endif
         // The product was called agentty before it was xibe, and user_root()
         // moves ~/.agentty to ~/.xibe the first time it runs. This sink opens
         // before that, so creating ~/.xibe here would pre-empt the move and
@@ -666,31 +626,16 @@ bool init() {
         // one directory rather than one per launch directory.
         const char* logs_env = std::getenv("XIBE_LOGS_DIR");
         const bool have_env = logs_env && *logs_env;
-#if MAYA_OS_WINDOWS
-        const bool env_abs =
-            have_env && (logs_env[0] == '\\' || logs_env[0] == '/' ||
-                         (logs_env[0] != '\0' && logs_env[1] == ':'));
-#else
         const bool env_abs = have_env && logs_env[0] == '/';
-#endif
         // An absolute override needs no root, which is the case that keeps
         // logging alive on a host with no usable HOME.
         if (!root.empty() || env_abs) {
-#if MAYA_OS_WINDOWS
-            if (!root.empty()) ::_mkdir(root.c_str());
-            const std::string dir = !have_env  ? root + "\\logs"
-                                    : env_abs  ? std::string{logs_env}
-                                               : root + "\\" + logs_env;
-            ::_mkdir(dir.c_str());
-            open_sink((dir + "\\xibe.log").c_str());
-#else
             if (!root.empty()) ::mkdir(root.c_str(), 0700);
             const std::string dir = !have_env  ? root + "/logs"
                                     : env_abs  ? std::string{logs_env}
                                                : root + "/" + logs_env;
             ::mkdir(dir.c_str(), 0755);
             open_sink((dir + "/xibe.log").c_str());
-#endif
         }
     }
     return true;
@@ -761,11 +706,7 @@ void emit(Channel ch, Level lv, std::string_view site,
         const int  ms   = static_cast<int>(
             duration_cast<milliseconds>(now.time_since_epoch()).count() % 1000);
         std::tm tm{};
-#if MAYA_OS_WINDOWS
-        localtime_s(&tm, &secs);
-#else
         localtime_r(&secs, &tm);
-#endif
         static const auto t0 = steady_clock::now();
         const long long mono_ms = duration_cast<milliseconds>(
             steady_clock::now() - t0).count();
@@ -897,19 +838,10 @@ std::size_t dump_flight_recorder(int fd) noexcept {
 
 bool dump_flight_recorder_to(const char* path) noexcept {
     if (!path || !*path) return false;
-#if MAYA_OS_WINDOWS
-    int fd = AGT_OPEN(path, _O_WRONLY | _O_APPEND | _O_CREAT | _O_BINARY,
-                      _S_IREAD | _S_IWRITE);
-#else
     int fd = AGT_OPEN(path, O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC, 0600);
-#endif
     if (fd < 0) return false;
     const auto n = dump_flight_recorder(fd);
-#if MAYA_OS_WINDOWS
-    ::_close(fd);
-#else
     ::close(fd);
-#endif
     return n > 0;
 }
 

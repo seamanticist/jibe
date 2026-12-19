@@ -15,9 +15,7 @@
 #include <poll.h>
 #include <unistd.h>
 
-#if JAAL_OS_LINUX
-#  include <sys/eventfd.h>
-#endif
+#include <sys/eventfd.h>
 
 namespace jaal::platform {
 
@@ -31,24 +29,13 @@ struct wake_fds {
 };
 
 result<wake_fds> make_wake() {
-#if JAAL_OS_LINUX
     // eventfd: one fd, one syscall to signal, one to drain. Falls back to a
     // pipe when it's filtered (seccomp) or the fd table is tight.
     if (int e = ::eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC); e >= 0)
         return wake_fds{e, e, true};
-#endif
     int p[2];
-#if JAAL_OS_LINUX
     if (::pipe2(p, O_NONBLOCK | O_CLOEXEC) != 0)
         return std::unexpected(error::from_errno(errno, "pipe2 for reactor wake"));
-#else
-    if (::pipe(p) != 0)
-        return std::unexpected(error::from_errno(errno, "pipe for reactor wake"));
-    for (int fd : p) {
-        ::fcntl(fd, F_SETFL, ::fcntl(fd, F_GETFL) | O_NONBLOCK);
-        ::fcntl(fd, F_SETFD, FD_CLOEXEC);
-    }
-#endif
     return wake_fds{p[0], p[1], false};
 }
 
@@ -65,10 +52,7 @@ void drain_wake(const wake_fds& w) noexcept {
 
 // ppoll waits to the nanosecond (Linux, the BSDs, Android). The timespec
 // can't wrap: a chrono count fits a time_t of seconds.
-#if JAAL_OS_LINUX || JAAL_OS_FREEBSD || JAAL_OS_OPENBSD || \
-    defined(__NetBSD__) || defined(__ANDROID__)
-#  define JAAL_HAVE_PPOLL 1
-#endif
+#define JAAL_HAVE_PPOLL 1
 
 #ifndef JAAL_HAVE_PPOLL
 // poll() takes int milliseconds: round UP (D16), then clamp into

@@ -19,9 +19,6 @@
 #include <thread>
 #include <atomic>
 
-#if MAYA_OS_WINDOWS
-int main() { std::printf("mcp_http_test: SKIP (POSIX-only)\n"); return 0; }
-#else
 
 #include <netinet/in.h>
 #include <sys/socket.h>
@@ -346,4 +343,3 @@ int main() {
     return 1;
 }
 
-#endif // !MAYA_OS_WINDOWS

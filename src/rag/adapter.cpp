@@ -3219,7 +3219,7 @@ int eval(const std::string& eval_file, int k) {
 
 } // namespace xibe::rag
 
-#else  // !XIBE_HAS_RAGCPP  ─────────────────────────────────────────────
+#else
 
 // Retrieval unavailable on this platform (e.g. MSVC, until rag-cpp is
 // Windows-portable). Every public symbol from rag_adapter.hpp is defined here

@@ -277,13 +277,8 @@ int main(int argc, char** argv) {
     // that lookup silently answered 80, and every dump wider than 80
     // rendered single-column while the real app split into two. The tool
     // was lying, not the panel.
-#ifdef _WIN32
-    _putenv_s("LINES", "120");
-    _putenv_s("COLUMNS", std::to_string(w).c_str());
-#else
     setenv("LINES", "120", 1);
     setenv("COLUMNS", std::to_string(w).c_str(), 1);
-#endif
 
     Model m = realistic_thread();
     m.ui.panel.descend(pn::Stats{});

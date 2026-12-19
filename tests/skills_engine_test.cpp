@@ -60,17 +60,8 @@ TEST_CASE("skills engine") {
     fs::create_directories(home);
     fs::create_directories(work);
 
-#if MAYA_OS_WINDOWS
-    _putenv_s("HOME", home.string().c_str());
-    // The user-scope base is util::user_root() ($XIBE_HOME, falling
-    // back to $HOME/.xibe). Point it at THIS test's home so the
-    // skills the test writes under home/.xibe are the ones discovery
-    // finds — otherwise it resolves the shared per-binary sandbox.
-    _putenv_s("XIBE_HOME", "");   // fall back to $HOME/.xibe
-#else
     setenv("HOME", home.string().c_str(), 1);
     unsetenv("XIBE_HOME");   // fall back to $HOME/.xibe (this test's home)
-#endif
     fs::current_path(work);
     util::set_workspace_root(::xibe::IoAccess::grant(), work);
 
@@ -497,13 +488,8 @@ TEST_CASE("skills catalog cap: XIBE_MAX_SKILLS override") {
     fs::create_directories(home);
     fs::create_directories(work);
 
-#if MAYA_OS_WINDOWS
-    _putenv_s("HOME", home.string().c_str());
-    _putenv_s("XIBE_HOME", "");
-#else
     setenv("HOME", home.string().c_str(), 1);
     unsetenv("XIBE_HOME");
-#endif
     fs::current_path(work);
     util::set_workspace_root(::xibe::IoAccess::grant(), work);
 
@@ -519,13 +505,8 @@ TEST_CASE("skills catalog cap: XIBE_MAX_SKILLS override") {
     struct Restore {
         const bool had; const std::string val;
         ~Restore() {
-#if MAYA_OS_WINDOWS
-            if (had) _putenv_s("XIBE_MAX_SKILLS", val.c_str());
-            else     _putenv_s("XIBE_MAX_SKILLS", "");
-#else
             if (had) setenv("XIBE_MAX_SKILLS", val.c_str(), 1);
             else     unsetenv("XIBE_MAX_SKILLS");
-#endif
         }
     } _restore{had_old, old_val};
 
@@ -540,18 +521,10 @@ TEST_CASE("skills catalog cap: XIBE_MAX_SKILLS override") {
     } _restore_cap{old_cap};
 
     auto set_env = [](const char* v) {
-#if MAYA_OS_WINDOWS
-        _putenv_s("XIBE_MAX_SKILLS", v);   // empty value removes (CRT)
-#else
         setenv("XIBE_MAX_SKILLS", v, 1);
-#endif
     };
     auto unset_env = []() {
-#if MAYA_OS_WINDOWS
-        _putenv_s("XIBE_MAX_SKILLS", "");
-#else
         unsetenv("XIBE_MAX_SKILLS");
-#endif
     };
 
     // 80 skills — over the default cap in every scenario below.
@@ -744,13 +717,8 @@ TEST_CASE("skills: an oversized SKILL.md is reported, not dropped") {
     fs::path work = base / "work";
     fs::create_directories(home / ".xibe/skills", ec);
     fs::create_directories(work / ".xibe/skills", ec);
-#if MAYA_OS_WINDOWS
-    _putenv_s("HOME", home.string().c_str());
-    _putenv_s("XIBE_HOME", "");
-#else
     setenv("HOME", home.string().c_str(), 1);
     unsetenv("XIBE_HOME");
-#endif
     fs::current_path(work, ec);
 
     // One good skill beside one that is past the cap.
@@ -820,15 +788,9 @@ TEST_CASE("skills: unloadable files never take a real skill's cap slot") {
     fs::path work = base / "work";
     fs::create_directories(home, ec);
     fs::create_directories(work / ".xibe/skills", ec);
-#if MAYA_OS_WINDOWS
-    _putenv_s("HOME", home.string().c_str());
-    _putenv_s("XIBE_HOME", "");
-    _putenv_s("XIBE_MAX_SKILLS", "8");
-#else
     setenv("HOME", home.string().c_str(), 1);
     unsetenv("XIBE_HOME");
     setenv("XIBE_MAX_SKILLS", "8", 1);   // the floor
-#endif
     fs::current_path(work, ec);
 
     // Sorted names put the broken ones FIRST, so they are visited before any
@@ -857,11 +819,7 @@ TEST_CASE("skills: unloadable files never take a real skill's cap slot") {
     CHECK(probs[1].what == "3 SKILL.md files too large to load");
     CHECK(probs[2].what == "1 SKILL.md unreadable, empty or nameless");
 
-#if MAYA_OS_WINDOWS
-    _putenv_s("XIBE_MAX_SKILLS", "");
-#else
     unsetenv("XIBE_MAX_SKILLS");
-#endif
     fs::current_path(base, ec);
     fs::remove_all(base, ec);
 }
@@ -892,13 +850,8 @@ TEST_CASE("skills: a library larger than the walk bound is not a complete catalo
     const fs::path work = base.path() / "work";
     fs::create_directories(home, ec);
     fs::create_directories(work, ec);
-#if MAYA_OS_WINDOWS
-    _putenv_s("HOME", home.string().c_str());
-    _putenv_s("XIBE_HOME", "");
-#else
     setenv("HOME", home.string().c_str(), 1);
     unsetenv("XIBE_HOME");
-#endif
     fs::current_path(work, ec);
     util::set_workspace_root(::xibe::IoAccess::grant(), work);
 
@@ -910,20 +863,11 @@ TEST_CASE("skills: a library larger than the walk bound is not a complete catalo
     struct Restore {
         const bool had; const std::string val;
         ~Restore() {
-#if MAYA_OS_WINDOWS
-            if (had) _putenv_s("XIBE_MAX_SKILLS", val.c_str());
-            else     _putenv_s("XIBE_MAX_SKILLS", "");
-#else
             if (had) setenv("XIBE_MAX_SKILLS", val.c_str(), 1);
             else     unsetenv("XIBE_MAX_SKILLS");
-#endif
         }
     } _restore{had_old, old_val};
-#if MAYA_OS_WINDOWS
-    _putenv_s("XIBE_MAX_SKILLS", "");
-#else
     unsetenv("XIBE_MAX_SKILLS");
-#endif
     // The cap slot is process-global; leave it as we found it.
     const auto old_cap = skills::installed_cap();
     struct RestoreCap {
@@ -1026,13 +970,8 @@ TEST_CASE("skills: exactly the walk bound plus a trailing entry is a complete ca
     const fs::path work = base.path() / "work";
     fs::create_directories(home, ec);
     fs::create_directories(work, ec);
-#if MAYA_OS_WINDOWS
-    _putenv_s("HOME", home.string().c_str());
-    _putenv_s("XIBE_HOME", "");
-#else
     setenv("HOME", home.string().c_str(), 1);
     unsetenv("XIBE_HOME");
-#endif
     fs::current_path(work, ec);
     util::set_workspace_root(::xibe::IoAccess::grant(), work);
 
@@ -1044,20 +983,11 @@ TEST_CASE("skills: exactly the walk bound plus a trailing entry is a complete ca
     struct Restore {
         const bool had; const std::string val;
         ~Restore() {
-#if MAYA_OS_WINDOWS
-            if (had) _putenv_s("XIBE_MAX_SKILLS", val.c_str());
-            else     _putenv_s("XIBE_MAX_SKILLS", "");
-#else
             if (had) setenv("XIBE_MAX_SKILLS", val.c_str(), 1);
             else     unsetenv("XIBE_MAX_SKILLS");
-#endif
         }
     } _restore{had_old, old_val};
-#if MAYA_OS_WINDOWS
-    _putenv_s("XIBE_MAX_SKILLS", "");
-#else
     unsetenv("XIBE_MAX_SKILLS");
-#endif
     // The cap slot is process-global; leave it as we found it.
     const auto old_cap = skills::installed_cap();
     struct RestoreCap {

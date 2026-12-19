@@ -365,12 +365,8 @@ namespace {
 
 // nullptr removes the variable (an empty value is what the CRT calls removal).
 void set_cap_env(const char* v) {
-#if MAYA_OS_WINDOWS
-    _putenv_s("XIBE_MAX_SKILLS", v ? v : "");
-#else
     if (v) setenv("XIBE_MAX_SKILLS", v, 1);
     else   unsetenv("XIBE_MAX_SKILLS");
-#endif
 }
 
 // This shell exports XIBE_MAX_SKILLS=500 and compute_cap() reads it LIVE,

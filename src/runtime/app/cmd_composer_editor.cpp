@@ -11,7 +11,6 @@
 
 #include "xibe/runtime/msg.hpp"
 
-#if !MAYA_OS_WINDOWS
     #include <cerrno>
     #include <csignal>
     #include <cstring>
@@ -22,7 +21,6 @@
     #include <maya/runtime.hpp>
     #include "xibe/dirs/dirs.hpp"
     #include "xibe/io/shared_file.hpp"
-#endif
 
 namespace xibe::app::cmd {
 
@@ -30,7 +28,6 @@ namespace {
 
 using Result = std::expected<std::string, std::string>;
 
-#if !MAYA_OS_WINDOWS
 
 namespace fs = std::filesystem;
 
@@ -95,20 +92,13 @@ struct BufferFile {
     return edited;
 }
 
-#endif
 
 }  // namespace
 
 Cmd edit_in_editor(std::string text, std::string editor) {
-#if !MAYA_OS_WINDOWS
     return Cmd::suspend([text = std::move(text), editor = std::move(editor)]() -> Msg {
         return Msg{ComposerEditorDone{run_editor(text, editor)}};
     });
-#else
-    (void)text; (void)editor;
-    return Cmd::send(Msg{ComposerEditorDone{
-        std::unexpected(std::string{"^E editor is not supported on Windows yet"})}});
-#endif
 }
 
 }  // namespace xibe::app::cmd

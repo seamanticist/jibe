@@ -36,10 +36,6 @@
 #include <iostream>
 #include <string>
 
-#if MAYA_OS_WINDOWS
-#  include <fcntl.h>
-#  include <io.h>
-#endif
 
 
 namespace xibe::mcp {
@@ -177,11 +173,6 @@ int serve_stdio(const maya::unlocked& cap) {
         server.handle(note);
     };
     std::cout.flush();
-#if MAYA_OS_WINDOWS
-    // Text mode would turn every '\n' of the framing into "\r\n".
-    _setmode(_fileno(stdin),  _O_BINARY);
-    _setmode(_fileno(stdout), _O_BINARY);
-#endif
     rpc::Peer peer(rpc::fd_channel(0, 1), std::move(d), "mcp-serve");
     peer.start();
     peer.wait_closed(cap);   // run until stdin closes

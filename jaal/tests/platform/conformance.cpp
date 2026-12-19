@@ -26,29 +26,12 @@
 #include <optional>
 #include <thread>
 
-#if JAAL_OS_WINDOWS
-#  include <jaal/platform/windows/wait_reactor.hpp>
-#  ifndef WIN32_LEAN_AND_MEAN
-#    define WIN32_LEAN_AND_MEAN
-#  endif
-#  ifndef NOMINMAX
-#    define NOMINMAX
-#  endif
-#  include <windows.h>
-#else
-#  include <jaal/platform/posix/poll_reactor.hpp>
-#  if JAAL_OS_LINUX
-#    include <jaal/platform/linux/epoll_reactor.hpp>
-#  endif
-#  if JAAL_OS_APPLE || JAAL_OS_FREEBSD || JAAL_OS_NETBSD || JAAL_OS_OPENBSD
-#    include <jaal/platform/darwin/kqueue_reactor.hpp>
-#    define JAAL_TEST_KQUEUE 1
-#  endif
-#  include <csignal>
-#  include <fcntl.h>
-#  include <pthread.h>
-#  include <unistd.h>
-#endif
+#include <jaal/platform/posix/poll_reactor.hpp>
+#include <jaal/platform/linux/epoll_reactor.hpp>
+#include <csignal>
+#include <fcntl.h>
+#include <pthread.h>
+#include <unistd.h>
 
 using namespace std::chrono_literals;
 namespace pf = jaal::platform;
@@ -57,19 +40,6 @@ using clk = std::chrono::steady_clock;
 namespace {
 
 // ── per-OS fixture: a channel whose read end the reactor can watch ───────
-#if JAAL_OS_WINDOWS
-// An anonymous pipe is a byte-mode pipe: exactly the mintty/MSYS2 stdin
-// case, watched with watch_pipe.
-struct channel {
-    HANDLE r = nullptr, w = nullptr;
-    channel() { ::CreatePipe(&r, &w, nullptr, 0); }
-    ~channel() { close_read(); close_write(); }
-    void write1() { DWORD n; ::WriteFile(w, "x", 1, &n, nullptr); }
-    void close_read()  { if (r) { ::CloseHandle(r); r = nullptr; } }
-    void close_write() { if (w) { ::CloseHandle(w); w = nullptr; } }
-    template <class R> auto watch(R& re, std::uint64_t tok) { return re.watch_pipe(r, tok); }
-};
-#else
 struct channel {
     int r = -1, w = -1;
     channel() {
@@ -85,7 +55,6 @@ struct channel {
         return re.watch(r, pf::interest::read, tok);
     }
 };
-#endif
 
 template <pf::Reactor R>
 int wake_from_thread() {
@@ -140,11 +109,9 @@ int precise_timeouts() {
         if (got < want) return 82;                 // early: the one hard rule
         best = std::min(best, got);
     }
-#if JAAL_OS_LINUX
     // epoll_pwait2 / ppoll: the best of 20 lands well inside 17 ms. A
     // reactor still rounding to whole ms waits >= 17 ms every time.
     if (best >= std::chrono::milliseconds(17)) return 83;
-#endif
     // nanoseconds::max() must not wrap or overflow a timespec / DWORD /
     // 100 ns unit count: it still blocks until woken.
     auto w = r.waker();
@@ -318,7 +285,6 @@ int modify_after_the_reactor_is_gone_is_an_error() {
     return 0;
 }
 
-#if !JAAL_OS_WINDOWS
 extern "C" void noop_handler(int) {}
 
 template <pf::Reactor R>
@@ -371,7 +337,6 @@ int wake_is_signal_safe() {
     if (!res || !res->woken) return 101;
     return 0;
 }
-#endif
 
 template <pf::Reactor R>
 int suite(const char* name) {
@@ -384,9 +349,7 @@ int suite(const char* name) {
         modify_to_the_same_interest_is_fine<R>,
         modify_on_an_empty_registration_is_an_error<R>,
         modify_after_the_reactor_is_gone_is_an_error<R>,
-#if !JAAL_OS_WINDOWS
         eintr_doesnt_end_wait<R>, wake_is_signal_safe<R>,
-#endif
     };
     int n = 0;
     for (auto f : checks) {
@@ -403,16 +366,10 @@ int suite(const char* name) {
 }  // namespace
 
 int main() {
-#if JAAL_OS_WINDOWS
-    return suite<pf::wait_reactor>("wait_reactor");
-#else
     int r = suite<pf::poll_reactor>("poll_reactor");
-#  if JAAL_OS_LINUX
     r |= suite<pf::epoll_reactor>("epoll_reactor");
-#  endif
-#  if defined(JAAL_TEST_KQUEUE)
+#if defined(JAAL_TEST_KQUEUE)
     r |= suite<pf::kqueue_reactor>("kqueue_reactor");
-#  endif
-    return r;
 #endif
+    return r;
 }

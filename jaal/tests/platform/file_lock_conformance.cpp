@@ -35,9 +35,7 @@
 #include <jaal/platform/file_lock.hpp>
 #include <jaal/platform/sim/file_lock.hpp>
 
-#if !JAAL_OS_WINDOWS
-#  include <jaal/platform/posix/file_lock.hpp>
-#endif
+#include <jaal/platform/posix/file_lock.hpp>
 
 #include <chrono>
 #include <cstdio>
@@ -45,12 +43,10 @@
 #include <string>
 #include <thread>
 
-#if !JAAL_OS_WINDOWS
-#  include <cerrno>
-#  include <csignal>
-#  include <sys/wait.h>
-#  include <unistd.h>
-#endif
+#include <cerrno>
+#include <csignal>
+#include <sys/wait.h>
+#include <unistd.h>
 
 namespace pf = jaal::platform;
 
@@ -70,11 +66,7 @@ void ok(bool cond, const char* backend, const char* what) {
 std::string scratch(const char* backend) {
     return std::string{"/tmp/jaal_file_lock_"} + backend + "_"
            + std::to_string(
-#if JAAL_OS_WINDOWS
-               0
-#else
                ::getpid()
-#endif
            )
            + ".json";
 }
@@ -148,7 +140,6 @@ void check_shape(const char* backend, const std::string& target) {
 }
 
 // ── kernel rules: a real second process ─────────────────────────────────
-#if !JAAL_OS_WINDOWS
 
 // Does a forked child see the lock as taken? Returns the child's verdict.
 // The child uses try_acquire so it answers instead of blocking: a hung
@@ -278,7 +269,6 @@ void check_kernel(const std::string& target) {
         reap(pid);
     }
 }
-#endif
 
 // 8. a filesystem that cannot lock reports an error rather than a false
 //    success. Only the sim can stage this: making a real filesystem refuse
@@ -330,12 +320,10 @@ int main() {
     check_shape<pf::sim_file_lock>("sim", scratch("sim"));
     pf::sim_file_lock::script().reset();
 
-#if !JAAL_OS_WINDOWS
     const std::string target = scratch("posix");
     check_shape<pf::posix_file_lock>("posix", target);
     check_kernel(target);
     (void)std::remove(pf::lock_sidecar_for(target).c_str());
-#endif
 
     check_degrade();
 

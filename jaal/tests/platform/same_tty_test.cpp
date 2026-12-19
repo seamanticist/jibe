@@ -18,11 +18,7 @@
 #include <unistd.h>
 #include <fcntl.h>
 #include <termios.h>
-#if JAAL_OS_APPLE
-#include <util.h>
-#else
 #include <pty.h>
-#endif
 
 using namespace std::chrono_literals;
 

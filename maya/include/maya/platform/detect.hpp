@@ -8,10 +8,6 @@
 // All other maya code branches on the constexpr values or uses concept
 // dispatch.
 //
-// Usage:
-//   if constexpr (platform::is_posix) { ... }        // compile-time branch
-//   using T = std::conditional_t<platform::is_win32,  // type-level branch
-//                                Win32Impl, PosixImpl>;
 
 #include <cstdint>
 #include <type_traits>
@@ -19,34 +15,6 @@
 #include "../core/target.hpp"
 
 namespace maya::platform {
-
-// ============================================================================
-// Operating system
-// ============================================================================
-
-enum class Os : uint8_t {
-    Linux,
-    MacOS,
-    Windows,
-    FreeBSD,
-    OpenBSD,
-    Unknown,
-};
-
-inline constexpr Os os =
-#if MAYA_OS_LINUX
-    Os::Linux;
-#elif MAYA_OS_APPLE
-    Os::MacOS;
-#elif MAYA_OS_WINDOWS
-    Os::Windows;
-#elif MAYA_OS_FREEBSD
-    Os::FreeBSD;
-#elif MAYA_OS_OPENBSD
-    Os::OpenBSD;
-#else
-    Os::Unknown;
-#endif
 
 // ============================================================================
 // Architecture
@@ -67,26 +35,11 @@ inline constexpr Arch arch =
     Arch::Aarch64;
 #elif defined(__riscv) && (__riscv_xlen == 64)
     Arch::Riscv64;
-#elif defined(__wasm32__) || MAYA_OS_EMSCRIPTEN
+#elif defined(__wasm32__)
     Arch::Wasm32;
 #else
     Arch::Unknown;
 #endif
-
-// ============================================================================
-// OS family — tag types for type-level dispatch
-// ============================================================================
-
-struct Posix {};
-struct MacOS {};
-struct Win32 {};
-
-using OsFamily = std::conditional_t<os == Os::Windows, Win32,
-                 std::conditional_t<os == Os::MacOS,   MacOS, Posix>>;
-
-inline constexpr bool is_posix = std::is_same_v<OsFamily, Posix>;
-inline constexpr bool is_macos = std::is_same_v<OsFamily, MacOS>;
-inline constexpr bool is_win32 = std::is_same_v<OsFamily, Win32>;
 
 // ============================================================================
 // SIMD capability flags (compile-time)
@@ -126,68 +79,19 @@ inline constexpr SimdCaps simd_caps = {
 #endif
 };
 
-// ============================================================================
-// Compile-time platform assertions
-// ============================================================================
-
-static_assert(os != Os::Unknown || arch == Arch::Wasm32,
-    "maya: unsupported operating system. "
-    "Supported: Linux, macOS, Windows, FreeBSD, OpenBSD");
-
 } // namespace maya::platform
-
-// ============================================================================
-// Platform macros — ONLY for #if include guards and type definitions.
-// All behavioral branching uses constexpr values above.
-// ============================================================================
-
-#if MAYA_OS_WINDOWS
-    #define MAYA_PLATFORM_WIN32 1
-    #define MAYA_PLATFORM_MACOS 0
-    #define MAYA_PLATFORM_POSIX 0
-#elif MAYA_OS_APPLE
-    #define MAYA_PLATFORM_WIN32 0
-    #define MAYA_PLATFORM_MACOS 1
-    #define MAYA_PLATFORM_POSIX 0
-#else
-    #define MAYA_PLATFORM_WIN32 0
-    #define MAYA_PLATFORM_MACOS 0
-    #define MAYA_PLATFORM_POSIX 1
-#endif
 
 // ============================================================================
 // Compiler portability macros
 // ============================================================================
 
-// restrict qualifier — optimizer hint for non-aliasing pointers.
-// MSVC spells it __restrict, GCC/Clang spell it __restrict__.
-#if MAYA_CC_MSVC_ABI
-    #define MAYA_RESTRICT __restrict
-#else
-    #define MAYA_RESTRICT __restrict__
-#endif
-
-// __builtin_unreachable / __builtin_expect — GCC/Clang intrinsics the rest
-// of maya relies on. MSVC has __assume(0) for unreachability and no direct
-// equivalent for branch hinting (identity is the correct fallback — the
-// surrounding [[likely]]/[[unlikely]] attributes handle hot-path hinting
-// on C++20 compilers).
-#if MAYA_CC_MSVC
-    #ifndef __builtin_unreachable
-        #define __builtin_unreachable() __assume(0)
-    #endif
-    #ifndef __builtin_expect
-        #define __builtin_expect(expr, val) (expr)
-    #endif
-#endif
+// restrict qualifier: optimizer hint for non-aliasing pointers.
+#define MAYA_RESTRICT __restrict__
 
 // Force-inline hint — stronger than [[nodiscard]], used in hot paths.
 // Use MAYA_FORCEINLINE in place of 'inline' for free functions.
 // Use MAYA_ALWAYS_INLINE as an attribute on member functions.
-#if MAYA_CC_MSVC_ABI
-    #define MAYA_FORCEINLINE __forceinline
-    #define MAYA_ALWAYS_INLINE __forceinline
-#elif MAYA_CC_GNU_EXT
+#if MAYA_CC_GNU_EXT
     #define MAYA_FORCEINLINE inline __attribute__((always_inline))
     #define MAYA_ALWAYS_INLINE __attribute__((always_inline))
 #else

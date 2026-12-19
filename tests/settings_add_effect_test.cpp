@@ -40,12 +40,8 @@ int main() {
     const fs::path home = fs::temp_directory_path() / "xibe_settings_add_effect";
     fs::remove_all(home);
     fs::create_directories(home);
-#if MAYA_OS_WINDOWS
-    _putenv_s("XIBE_HOME", (home / ".xibe").string().c_str());
-#else
     ::setenv("XIBE_HOME", (home / ".xibe").c_str(), 1);
     ::setenv("HOME", home.c_str(), 1);
-#endif
     const fs::path mcp = home / ".xibe" / "mcp.json";
 
     Model m;

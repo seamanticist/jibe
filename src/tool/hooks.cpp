@@ -45,12 +45,8 @@
 #include <string>
 #include <vector>
 
-#ifndef _WIN32
 #include <sys/stat.h>   // chmod
 #include <unistd.h>     // getpid
-#else
-#include <process.h>    // _getpid
-#endif
 
 namespace fs = std::filesystem;
 using nlohmann::json;
@@ -64,11 +60,7 @@ constexpr std::size_t kMaxPayloadBytes   = 4 * 1024 * 1024;
 constexpr auto        kHookTimeout       = std::chrono::seconds{30};
 
 [[nodiscard]] inline std::uint64_t current_pid() {
-#ifdef _WIN32
-    return static_cast<std::uint64_t>(::_getpid());
-#else
     return static_cast<std::uint64_t>(::getpid());
-#endif
 }
 
 struct HookEntry {
@@ -358,7 +350,6 @@ struct Active {
     const std::string& cmd,
     std::initializer_list<std::pair<const char*, std::string>> vars) {
     std::string out;
-#ifndef _WIN32
     out = "export";
     for (const auto& [k, v] : vars) {
         out += ' ';
@@ -371,16 +362,6 @@ struct Active {
         out += '\'';
     }
     out += "; ";
-#else
-    for (const auto& [k, v] : vars) {
-        out += "set \"";
-        out += k;
-        out += '=';
-        out += v;
-        out += "\" && ";
-    }
-    out += "call ";
-#endif
     out += cmd;
     return out;
 }

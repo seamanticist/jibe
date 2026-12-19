@@ -37,13 +37,9 @@
 #include <type_traits>
 #include <variant>
 
-#if !MAYA_OS_WINDOWS
-#  include <sys/wait.h>
-#  include <unistd.h>
-#  define HAVE_FORK 1
-#else
-#  define HAVE_FORK 0
-#endif
+#include <sys/wait.h>
+#include <unistd.h>
+#define HAVE_FORK 1
 
 namespace k = maya;
 

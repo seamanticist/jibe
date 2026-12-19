@@ -46,12 +46,6 @@ constexpr std::string_view kTargetKeys[] = {
     auto c = fs::weakly_canonical(p, ec);
     std::string s = (ec || c.empty() ? p.lexically_normal() : c).generic_string();
     while (s.size() > 1 && s.back() == '/') s.pop_back();
-#ifdef _WIN32
-    // NTFS compares names case-insensitively; so must the lanes.
-    std::ranges::transform(s, s.begin(), [](unsigned char ch) {
-        return static_cast<char>(std::tolower(ch));
-    });
-#endif
     return s;
 }
 

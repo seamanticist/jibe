@@ -9,9 +9,6 @@
 
 #include "detect.hpp"
 
-#if MAYA_PLATFORM_MACOS
-#include <pthread.h>
-#endif
 
 namespace maya::platform {
 
@@ -37,9 +34,6 @@ namespace maya::platform {
 // ignored (best-effort hint).
 
 inline void set_ui_thread_priority() noexcept {
-#if MAYA_PLATFORM_MACOS
-    (void)::pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
-#endif
 }
 
 } // namespace maya::platform

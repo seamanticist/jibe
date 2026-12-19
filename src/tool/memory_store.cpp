@@ -35,11 +35,9 @@
 #include <unordered_map>
 #include <vector>
 
-#if !MAYA_OS_WINDOWS
-#  include <pwd.h>
-#  include <sys/types.h>
-#  include <unistd.h>
-#endif
+#include <pwd.h>
+#include <sys/types.h>
+#include <unistd.h>
 
 #include <maya/runtime.hpp>
 #include <nlohmann/json.hpp>
@@ -65,9 +63,6 @@ StoreLock& store() { static StoreLock f; return f; }
 
 [[nodiscard]] fs::path home_dir() noexcept {
     if (auto* h = std::getenv("HOME"); h && *h) return fs::path{h};
-#if MAYA_OS_WINDOWS
-    if (auto* h = std::getenv("USERPROFILE"); h && *h) return fs::path{h};
-#else
     // HOME can legitimately be unset (cron, systemd units with
     // ProtectHome=, containers launched without --env HOME). Fall
     // back to the password database for the current uid — every
@@ -91,7 +86,6 @@ StoreLock& store() { static StoreLock f; return f; }
         if (result && result->pw_dir && *result->pw_dir)
             return fs::path{result->pw_dir};
     }
-#endif
     return {};
 }
 
@@ -102,15 +96,6 @@ StoreLock& store() { static StoreLock f; return f; }
 // race between this and the actual write is harmless: the writer's own
 // errno surfaces if the race lands the wrong way.
 [[nodiscard]] bool dir_path_writable(const fs::path& dir) noexcept {
-#if MAYA_OS_WINDOWS
-    // ::access(W_OK) on Windows is famously unreliable for directory
-    // ACL checks. Defer to the write itself — return true and let the
-    // failure path produce the real Windows error message. The fall-
-    // back logic below is only there for POSIX hosts that mount /
-    // read-only or run as nobody.
-    (void)dir;
-    return true;
-#else
     std::error_code ec;
     fs::path probe = dir;
     while (!probe.empty() && !fs::exists(probe, ec)) {
@@ -120,7 +105,6 @@ StoreLock& store() { static StoreLock f; return f; }
     }
     if (probe.empty()) return false;
     return ::access(probe.c_str(), W_OK) == 0;
-#endif
 }
 
 // Generate an 8-char hex id. `random_device` is seeded once per

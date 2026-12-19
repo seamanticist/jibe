@@ -44,10 +44,8 @@
 #include <variant>
 #include <vector>
 
-#if !MAYA_OS_WINDOWS
 #include <sys/ioctl.h>
 #include <unistd.h>
-#endif
 
 using namespace maya;
 using namespace maya::dsl;
@@ -217,11 +215,9 @@ std::vector<Element> flatten_to_lines(const Element& root, int width) {
 
 // Terminal width for the one-shot dump (full columns, or 80 when not a TTY).
 int dump_width() {
-#if !MAYA_OS_WINDOWS
     struct winsize ws {};
     if (::ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) == 0 && ws.ws_col > 0)
         return std::max<int>(ws.ws_col, 40);
-#endif
     return 80;
 }
 

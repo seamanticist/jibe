@@ -32,11 +32,7 @@ endif()
 # CMake (as of 4.2) has no /std:c++26 mapping for MSVC yet. Ask for C++23
 # there and opt into /std:c++latest so MSVC 14.50+ exposes available C++26
 # library bits (std::expected, std::format, etc). Other compilers get C++26.
-if(MSVC)
-    set(CMAKE_CXX_STANDARD 23)
-else()
-    set(CMAKE_CXX_STANDARD 26)
-endif()
+set(CMAKE_CXX_STANDARD 26)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
@@ -48,10 +44,8 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 # than hard-FAIL configure with CMake's raw
 #     "Target ... requires the language dialect "CXX26" ... not supported"
 # on a compiler that doesn't advertise cxx_std_26 (clang < 18, gcc < 14),
-# fall back to C++23 and tell the user exactly what happened. Termux is the
-# common case here: a fresh `pkg install clang` is 18+, but older installs
-# and other embedded toolchains land at 17.
-if(NOT MSVC AND NOT "cxx_std_26" IN_LIST CMAKE_CXX_COMPILE_FEATURES)
+# fall back to C++23 and tell the user exactly what happened.
+if(NOT "cxx_std_26" IN_LIST CMAKE_CXX_COMPILE_FEATURES)
     if("cxx_std_23" IN_LIST CMAKE_CXX_COMPILE_FEATURES)
         set(CMAKE_CXX_STANDARD 23)
         message(STATUS
@@ -59,25 +53,11 @@ if(NOT MSVC AND NOT "cxx_std_26" IN_LIST CMAKE_CXX_COMPILE_FEATURES)
             "does not advertise C++26 — falling back to C++23 (fully supported; "
             "no C++26-only library facility is used).")
     else()
-        set(_xibe_is_termux OFF)
-        if(MAYA_TARGET_ANDROID
-                   OR DEFINED ENV{TERMUX_VERSION}
-                   OR EXISTS "/data/data/com.termux/files/usr")
-            set(_xibe_is_termux ON)
-        endif()
-        if(_xibe_is_termux)
-            message(FATAL_ERROR
-                "xibe needs at least C++23, but this Termux clang "
-                "(${CMAKE_CXX_COMPILER_VERSION}) is too old. Run "
-                "`pkg upgrade clang` (Termux ships clang 18+, which is more "
-                "than enough), then re-run cmake.")
-        else()
-            message(FATAL_ERROR
-                "xibe needs a compiler that supports C++23 (clang >= 16, "
-                "gcc >= 12). Detected ${CMAKE_CXX_COMPILER_ID} "
-                "${CMAKE_CXX_COMPILER_VERSION}, which advertises neither "
-                "cxx_std_26 nor cxx_std_23. Please upgrade the compiler.")
-        endif()
+        message(FATAL_ERROR
+            "xibe needs a compiler that supports C++23 (clang >= 16, "
+            "gcc >= 12). Detected ${CMAKE_CXX_COMPILER_ID} "
+            "${CMAKE_CXX_COMPILER_VERSION}, which advertises neither "
+            "cxx_std_26 nor cxx_std_23. Please upgrade the compiler.")
     endif()
 endif()
 
@@ -96,10 +76,7 @@ option(XIBE_OPTIMIZE_SIZE "Release builds use -Os instead of -O3 (maya keeps -O3
 # exception vtables/typeinfo, and the static link against libstdc++.a fails
 # with 42 duplicate symbols (v0.9.44 release, gcc 16.2). Apple's clang and
 # the other platforms are fine.
-if(MAYA_TARGET_APPLE AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-    set(XIBE_OPTIMIZE_SIZE OFF CACHE BOOL "" FORCE)
-endif()
-if(XIBE_OPTIMIZE_SIZE AND NOT MSVC)
+if(XIBE_OPTIMIZE_SIZE)
     foreach(_v CMAKE_CXX_FLAGS_RELEASE CMAKE_C_FLAGS_RELEASE)
         string(REGEX REPLACE "(^| )-O[0-3s]( |$)" " -Os " ${_v} "${${_v}}")
         string(STRIP "${${_v}}" ${_v})
@@ -112,15 +89,3 @@ endif()
 #    to handle /O2 ourselves so the per-target Release flags below are
 #    authoritative. /MD vs /MT is handled via CMAKE_MSVC_RUNTIME_LIBRARY
 #    at the top of this file — see below.
-if(MSVC)
-    foreach(flag_var
-            CMAKE_CXX_FLAGS_RELEASE
-            CMAKE_CXX_FLAGS_RELWITHDEBINFO
-            CMAKE_CXX_FLAGS_MINSIZEREL
-            CMAKE_C_FLAGS_RELEASE
-            CMAKE_C_FLAGS_RELWITHDEBINFO
-            CMAKE_C_FLAGS_MINSIZEREL)
-        string(REGEX REPLACE "/O2" "" ${flag_var} "${${flag_var}}")
-        string(REGEX REPLACE "/Ob[0-3]" "" ${flag_var} "${${flag_var}}")
-    endforeach()
-endif()

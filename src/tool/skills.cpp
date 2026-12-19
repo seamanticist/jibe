@@ -27,14 +27,7 @@
 #include <sstream>
 #include <system_error>
 
-#if MAYA_OS_WINDOWS
-#  ifndef WIN32_LEAN_AND_MEAN
-#  define WIN32_LEAN_AND_MEAN
-#  endif
-#  include <windows.h>
-#else
-#  include <sys/stat.h>
-#endif
+#include <sys/stat.h>
 
 namespace xibe::tools::skills {
 
@@ -733,30 +726,14 @@ void seed_cap(Io io) {
 // answers all of it from the directory entry without opening the file.
 struct StatSig { bool dir = false; bool file = false; long long mtime = 0; std::uintmax_t size = 0; };
 [[nodiscard]] std::optional<StatSig> stat_sig(const fs::path& p) noexcept {
-#if MAYA_OS_WINDOWS
-    WIN32_FILE_ATTRIBUTE_DATA a{};
-    if (!::GetFileAttributesExW(p.c_str(), GetFileExInfoStandard, &a)) return std::nullopt;
-    StatSig s;
-    s.dir   = (a.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
-    s.file  = !s.dir && (a.dwFileAttributes & FILE_ATTRIBUTE_DEVICE) == 0;
-    s.mtime = static_cast<long long>((static_cast<unsigned long long>(a.ftLastWriteTime.dwHighDateTime) << 32)
-                                     | a.ftLastWriteTime.dwLowDateTime);
-    s.size  = (static_cast<std::uintmax_t>(a.nFileSizeHigh) << 32) | a.nFileSizeLow;
-    return s;
-#else
     struct ::stat st{};
     if (::stat(p.c_str(), &st) != 0) return std::nullopt;
     StatSig s;
     s.dir   = S_ISDIR(st.st_mode);
     s.file  = S_ISREG(st.st_mode);
-#  if MAYA_OS_APPLE
-    s.mtime = static_cast<long long>(st.st_mtimespec.tv_sec) * 1'000'000'000LL + st.st_mtimespec.tv_nsec;
-#  else
     s.mtime = static_cast<long long>(st.st_mtim.tv_sec) * 1'000'000'000LL + st.st_mtim.tv_nsec;
-#  endif
     s.size  = static_cast<std::uintmax_t>(st.st_size);
     return s;
-#endif
 }
 
 void append_md_sig(const fs::path& dir, const StatSig& md, std::string& sig) {
@@ -777,30 +754,9 @@ void scan_root_signature(const fs::path& root, std::string& sig) {
     sig += "|";
 
     std::vector<fs::path> dirs;
-#if MAYA_OS_WINDOWS
-    // One FindFirstFile pass yields every child's name + attributes without
-    // a handle per entry; std::filesystem's iterator stats each entry again
-    // for is_directory(), which is most of the per-turn cost on Windows.
-    auto list_subdirs = [](const fs::path& d, std::vector<fs::path>& out) {
-        WIN32_FIND_DATAW fd{};
-        HANDLE h = ::FindFirstFileExW((d / L"*").c_str(), FindExInfoBasic, &fd,
-                                      FindExSearchNameMatch, nullptr,
-                                      FIND_FIRST_EX_LARGE_FETCH);
-        if (h == INVALID_HANDLE_VALUE) return;
-        do {
-            if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) continue;
-            const std::wstring_view n{fd.cFileName};
-            if (n == L"." || n == L"..") continue;
-            out.push_back(d / fd.cFileName);
-        } while (::FindNextFileW(h, &fd));
-        ::FindClose(h);
-    };
-    list_subdirs(root, dirs);
-#else
     for (fs::directory_iterator it(root, ec), end; !ec && it != end; it.increment(ec)) {
         if (it->is_directory(ec)) dirs.push_back(it->path());
     }
-#endif
     std::ranges::sort(dirs);   // stable order → stable signature
 
     for (const auto& d : dirs) {
@@ -810,13 +766,9 @@ void scan_root_signature(const fs::path& root, std::string& sig) {
             continue;
         }
         std::vector<fs::path> subs;
-#if MAYA_OS_WINDOWS
-        list_subdirs(d, subs);
-#else
         for (fs::directory_iterator it(d, ec), end; !ec && it != end; it.increment(ec)) {
             if (it->is_directory(ec)) subs.push_back(it->path());
         }
-#endif
         std::ranges::sort(subs);
         for (const auto& s : subs) {
             if (const auto smd = stat_sig(s / "SKILL.md"); smd && smd->file)

@@ -77,11 +77,9 @@ jaal_test(kernel_lock_order_test kernel/lock_order_test.cpp)
 jaal_test(kernel_keyed_task_test kernel/keyed_task_test.cpp)
 # Input through on(const Model&, const Event&), composed too.
 jaal_test(kernel_input_test kernel/input_test.cpp)
-if(JAAL_PLATFORM_POSIX)
-    # The audit's fixes: forged capabilities abort, shutdown is a barrier
-    # every time, no blocking post under a lock, no wake after teardown.
-    jaal_test(kernel_backstop_test kernel/backstop_test.cpp)
-endif()
+# The audit's fixes: forged capabilities abort, shutdown is a barrier
+# every time, no blocking post under a lock, no wake after teardown.
+jaal_test(kernel_backstop_test kernel/backstop_test.cpp)
 # snapshot<T>: the lock-free alternative for read-mostly values.
 jaal_test(kernel_snapshot_test kernel/snapshot_test.cpp)
 # A program that declares a Clock gets the step time as update's third
@@ -93,69 +91,54 @@ jaal_test(platform_conformance platform/conformance.cpp)
 jaal_test(platform_process_conformance platform/process_conformance.cpp)
 # The pty (forkpty / ConPTY) and the local socket (AF_UNIX everywhere), real.
 jaal_test(platform_pty_socket_test platform/pty_socket_test.cpp)
-if(JAAL_PLATFORM_POSIX)
-    # The same suite with pidfd_open denied, so the fallback exit watcher
-    # meets every check the pidfd path does. Without the fallback, a child's
-    # exit was never observed there and every run waited out its deadline.
-    if(JAAL_OS_LINUX)
-        enable_language(C)
-        add_library(jaal_no_pidfd_shim SHARED platform/no_pidfd_shim.c)
-        target_link_libraries(jaal_no_pidfd_shim PRIVATE ${CMAKE_DL_LIBS})
-        add_test(NAME platform_process_conformance_no_pidfd
-                 COMMAND platform_process_conformance)
-        # Under ASan the runtime must be first in the initial library list,
-        # ahead of any LD_PRELOAD; ask the compiler where it lives.
-        set(_no_pidfd_preload "$<TARGET_FILE:jaal_no_pidfd_shim>")
-        if(CMAKE_CXX_FLAGS MATCHES "-fsanitize=[^ ]*address")
-            execute_process(
-                COMMAND ${CMAKE_CXX_COMPILER} -print-file-name=libasan.so
-                OUTPUT_VARIABLE _asan_rt OUTPUT_STRIP_TRAILING_WHITESPACE)
-            if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
-                execute_process(
-                    COMMAND ${CMAKE_CXX_COMPILER} -print-file-name=libclang_rt.asan-x86_64.so
-                    OUTPUT_VARIABLE _asan_rt OUTPUT_STRIP_TRAILING_WHITESPACE)
-            endif()
-            if(EXISTS "${_asan_rt}")
-                set(_no_pidfd_preload "${_asan_rt}:${_no_pidfd_preload}")
-            endif()
-            if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
-                # clang links ASan STATICALLY, and a static runtime can't sit
-                # beside a preloaded shared one ("incompatible ASan runtimes").
-                # The no-pidfd fallback is plain syscalls; it runs in every
-                # non-ASan build. Here, skip it rather than report a false fail.
-                set_tests_properties(platform_process_conformance_no_pidfd PROPERTIES DISABLED TRUE)
-            endif()
-        endif()
-        set_tests_properties(platform_process_conformance_no_pidfd PROPERTIES
-            ENVIRONMENT "LD_PRELOAD=${_no_pidfd_preload};JAAL_EXPECT_NO_PIDFD=1")
-        add_dependencies(platform_process_conformance jaal_no_pidfd_shim)
+# The same suite with pidfd_open denied, so the fallback exit watcher
+# meets every check the pidfd path does. Without the fallback, a child's
+# exit was never observed there and every run waited out its deadline.
+enable_language(C)
+add_library(jaal_no_pidfd_shim SHARED platform/no_pidfd_shim.c)
+target_link_libraries(jaal_no_pidfd_shim PRIVATE ${CMAKE_DL_LIBS})
+add_test(NAME platform_process_conformance_no_pidfd
+         COMMAND platform_process_conformance)
+# Under ASan the runtime must be first in the initial library list,
+# ahead of any LD_PRELOAD; ask the compiler where it lives.
+set(_no_pidfd_preload "$<TARGET_FILE:jaal_no_pidfd_shim>")
+if(CMAKE_CXX_FLAGS MATCHES "-fsanitize=[^ ]*address")
+    execute_process(
+        COMMAND ${CMAKE_CXX_COMPILER} -print-file-name=libasan.so
+        OUTPUT_VARIABLE _asan_rt OUTPUT_STRIP_TRAILING_WHITESPACE)
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+        execute_process(
+            COMMAND ${CMAKE_CXX_COMPILER} -print-file-name=libclang_rt.asan-x86_64.so
+            OUTPUT_VARIABLE _asan_rt OUTPUT_STRIP_TRAILING_WHITESPACE)
     endif()
-    # The cross-process critical section. Checks 9-13 FORK, because the only
-    # statement a file lock makes is about the kernel arbitrating between
-    # real processes — a sim that modelled that would assert its own map.
-    jaal_test(platform_file_lock_conformance platform/file_lock_conformance.cpp)
+    if(EXISTS "${_asan_rt}")
+        set(_no_pidfd_preload "${_asan_rt}:${_no_pidfd_preload}")
+    endif()
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+        # clang links ASan STATICALLY, and a static runtime can't sit
+        # beside a preloaded shared one ("incompatible ASan runtimes").
+        # The no-pidfd fallback is plain syscalls; it runs in every
+        # non-ASan build. Here, skip it rather than report a false fail.
+        set_tests_properties(platform_process_conformance_no_pidfd PROPERTIES DISABLED TRUE)
+    endif()
 endif()
+set_tests_properties(platform_process_conformance_no_pidfd PROPERTIES
+    ENVIRONMENT "LD_PRELOAD=${_no_pidfd_preload};JAAL_EXPECT_NO_PIDFD=1")
+add_dependencies(platform_process_conformance jaal_no_pidfd_shim)
+# The cross-process critical section. Checks 9-13 FORK, because the only
+# statement a file lock makes is about the kernel arbitrating between
+# real processes — a sim that modelled that would assert its own map.
+jaal_test(platform_file_lock_conformance platform/file_lock_conformance.cpp)
 # modify() against a real socket send buffer. POSIX: uses socketpair().
-if(JAAL_PLATFORM_POSIX)
-    jaal_test(platform_modify_test platform/modify_test.cpp)
-    # A registration that outlives its fd can't silence a later watch.
-    jaal_test(platform_fd_reuse_test platform/fd_reuse_test.cpp)
-    jaal_test(platform_same_tty_test platform/same_tty_test.cpp)
-    if(NOT JAAL_OS_APPLE)
-        target_link_libraries(platform_same_tty_test PRIVATE util)
-    endif()
-    # owned_handle against real descriptors: closed exactly once, and
-    # observably still open when it was moved, released or only borrowed.
-    jaal_test(platform_handle_test platform/handle_test.cpp)
-endif()
+jaal_test(platform_modify_test platform/modify_test.cpp)
+# A registration that outlives its fd can't silence a later watch.
+jaal_test(platform_fd_reuse_test platform/fd_reuse_test.cpp)
+jaal_test(platform_same_tty_test platform/same_tty_test.cpp)
+target_link_libraries(platform_same_tty_test PRIVATE util)
+# owned_handle against real descriptors: closed exactly once, and
+# observably still open when it was moved, released or only borrowed.
+jaal_test(platform_handle_test platform/handle_test.cpp)
 jaal_test(platform_signals_test platform/signals_test.cpp)
-if(JAAL_PLATFORM_WINDOWS)
-    # The wait reactor on pipes: idle costs no wakeups, interest is real.
-    jaal_test(platform_windows_pipe_test platform/windows_pipe_test.cpp)
-    # The wait reactor on the thread's window-message queue (GUI loops).
-    jaal_test(platform_windows_message_test platform/windows_message_test.cpp)
-    target_link_libraries(platform_windows_message_test PRIVATE user32)
-endif()
 jaal_test(kernel_run_test kernel/run_test.cpp)
 jaal_test(kernel_pacing_test kernel/pacing_test.cpp)
 jaal_test(kernel_mailbox_race_test kernel/mailbox_race_test.cpp)
@@ -173,9 +156,7 @@ jaal_test(kernel_time_cache_test kernel/time_cache_test.cpp)
 jaal_test(kernel_subs_key_test kernel/subs_key_test.cpp)
 jaal_test(kernel_idle_gate_test kernel/idle_gate_test.cpp)
 # ^C during shutdown: needs fork() and a real signal, so POSIX only.
-if(JAAL_PLATFORM_POSIX)
-    jaal_test(kernel_signal_shutdown_test kernel/signal_shutdown_test.cpp)
-endif()
+jaal_test(kernel_signal_shutdown_test kernel/signal_shutdown_test.cpp)
 
 # ── compile-fail tests ───────────────────────────────────────────────────
 jaal_compile_fail(NAME meta_at_oob        SOURCE compile_fail/meta.cpp CASE 1)
@@ -511,8 +492,7 @@ add_test(NAME one_os
                  "-DROOTS=${PROJECT_SOURCE_DIR}/include;${PROJECT_SOURCE_DIR}/src;${PROJECT_SOURCE_DIR}/tests"
                  -DSOURCE=${PROJECT_SOURCE_DIR}/include/jaal/meta/target.hpp
                  -P ${CMAKE_CURRENT_SOURCE_DIR}/lint/one_os.cmake)
-# ...and the build asks it of the headers: no if(WIN32 / APPLE / UNIX) in a
-# CMakeLists (jaal_target_is, cmake/JaalTarget.cmake).
+# ...and no CMakeLists branches on the OS: no if(WIN32 / APPLE / UNIX).
 add_test(NAME one_os_cmake
          COMMAND ${CMAKE_COMMAND}
                  "-DFILES=${PROJECT_SOURCE_DIR}/CMakeLists.txt;${CMAKE_CURRENT_SOURCE_DIR}/CMakeLists.txt"
@@ -548,17 +528,15 @@ set_tests_properties(allowlist_tight_src PROPERTIES LABELS "static")
 # ships macOS libc headers, so they can at least COMPILE for arm64 macOS on
 # every build. That catches missing includes and wrong kqueue calls; it
 # proves nothing about behaviour.
-if(NOT JAAL_OS_APPLE)
-    find_program(JAAL_ZIG zig)
-    if(JAAL_ZIG)
-        foreach(src darwin/kqueue_reactor posix/poll_reactor posix/signals)
-            string(REPLACE "/" "_" tname "${src}")
-            add_test(NAME macos_compile.${tname}
-                     COMMAND ${JAAL_ZIG} c++ -target aarch64-macos -std=c++2c
-                             -I${PROJECT_SOURCE_DIR}/include -Wall -Wextra
-                             -c ${PROJECT_SOURCE_DIR}/src/platform/${src}.cpp
-                             -o ${CMAKE_CURRENT_BINARY_DIR}/macos_${tname}.o)
-            set_tests_properties(macos_compile.${tname} PROPERTIES LABELS "cross")
-        endforeach()
-    endif()
+find_program(JAAL_ZIG zig)
+if(JAAL_ZIG)
+    foreach(src darwin/kqueue_reactor posix/poll_reactor posix/signals)
+        string(REPLACE "/" "_" tname "${src}")
+        add_test(NAME macos_compile.${tname}
+                 COMMAND ${JAAL_ZIG} c++ -target aarch64-macos -std=c++2c
+                         -I${PROJECT_SOURCE_DIR}/include -Wall -Wextra
+                         -c ${PROJECT_SOURCE_DIR}/src/platform/${src}.cpp
+                         -o ${CMAKE_CURRENT_BINARY_DIR}/macos_${tname}.o)
+        set_tests_properties(macos_compile.${tname} PROPERTIES LABELS "cross")
+    endforeach()
 endif()

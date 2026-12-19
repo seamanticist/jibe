@@ -19,14 +19,8 @@
 #include <type_traits>
 #include <variant>
 
-#if defined(_WIN32)
-int main() {
-    std::puts("examples/host: POSIX only (it reads stdin as a raw fd)");
-    return 0;
-}
-#else
 
-#  include <unistd.h>
+#include <unistd.h>
 
 // ── what the host produces ───────────────────────────────────────────────
 struct Key {
@@ -134,4 +128,3 @@ int main() {
     return jaal::run<Counter>(h);
 }
 
-#endif

@@ -6,23 +6,10 @@
 #include "check.hpp"
 #include "agtest.hpp"
 #include <print>
-#if !MAYA_OS_WINDOWS
 #include <fcntl.h>    // ::open for the writer test
-#endif
 #include <string>
 #include <vector>
 
-#if MAYA_OS_WINDOWS
-namespace {
-// The writer test needs a writable sink it can open and close around the
-// flush. POSIX names /dev/null; windows names NUL, and the Writer takes a
-// NativeHandle (HANDLE here, not an fd), so the open is CreateFileW.
-[[nodiscard]] maya::platform::NativeHandle open_null_sink() noexcept {
-    return ::CreateFileW(L"NUL", GENERIC_WRITE, FILE_SHARE_WRITE, nullptr,
-                         OPEN_EXISTING, 0, nullptr);
-}
-}  // namespace
-#endif
 
 using namespace maya;
 using namespace maya::detail;
@@ -337,13 +324,8 @@ TEST_CASE("style transition") {
 TEST_CASE("writer") {
     std::println("--- test_writer ---");
     // Write to the null device to test the pipeline doesn't crash
-#if MAYA_OS_WINDOWS
-    const auto fd = open_null_sink();
-    assert(fd != maya::platform::invalid_handle);
-#else
     int fd = ::open("/dev/null", O_WRONLY);
     assert(fd >= 0);
-#endif
     Writer w(fd);
     w.push(render_op::CursorHide{});
     w.push(render_op::Write{"hello"});
@@ -351,11 +333,7 @@ TEST_CASE("writer") {
     w.push(render_op::StyleStr{"\x1b[1m"});
     w.push(render_op::CursorShow{});
     auto status = w.flush();
-#if MAYA_OS_WINDOWS
-    ::CloseHandle(fd);
-#else
     ::close(fd);
-#endif
     assert(status.has_value());
     std::println("PASS\n");
 }

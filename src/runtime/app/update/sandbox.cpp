@@ -72,36 +72,16 @@ namespace sb = xibe::tools::util::sandbox;
 // make the limitation invisible, which is the failure mode this whole pane
 // exists to avoid.
 [[nodiscard]] bool claybin_here() {
-#if MAYA_OS_LINUX || MAYA_OS_APPLE
     // The real probe on both platforms, and real in the same sense: on Linux
     // it forks and attempts the uid_map write; on macOS it forks and actually
     // calls sandbox_init(). Neither guesses from a feature flag, because
     // guessing is how issue #21 happened -- "sandbox: active" while every
     // command died on the denial.
     return sb::claybin_backend::available();
-#elif MAYA_OS_WINDOWS
-    // The windows backend APPLIES policies since the appcontainer/restricted-
-    // token integration: available() runs the real probe (it creates and
-    // deletes an appcontainer profile and runs a child under the walls) and
-    // its verdict is what sb::init() already used to put the startup banner
-    // at "active (claybin)". The old arm returned false unconditionally from
-    // before that integration -- which made this pane claim "claybin cannot
-    // start here" on a host where the banner and every exec call disagreed
-    // with it. The pane and the engine now answer the same probe.
-    return sb::claybin_backend::available();
-#else
-    // claybin compiles a plan on every platform but applies one on linux,
-    // macOS and windows only.
-    return false;
-#endif
 }
 
 [[nodiscard]] std::uint32_t landlock_abi_here() {
-#if MAYA_OS_LINUX
     return sb::claybin_backend::landlock_abi();   // 0 = absent, probed once
-#else
-    return 0;
-#endif
 }
 
 // Everything the pane needs to know about reality, in one place.
@@ -115,14 +95,8 @@ namespace sb = xibe::tools::util::sandbox;
     pn::HostFacts f;
     f.claybin_available = claybin_here();
     f.landlock_abi = landlock_abi_here();
-#if MAYA_OS_APPLE
-    f.per_port_net = f.claybin_available
-                     && sb::claybin_backend::host().sbpl_network_filters;
-    f.ipc_scoped = f.claybin_available;
-#elif MAYA_OS_LINUX
     f.per_port_net = f.landlock_abi >= 4;
     f.ipc_scoped = f.landlock_abi >= 6;
-#endif
     f.sandbox_active = sb::is_active();
     f.mode_off = sb::requested_mode() == sb::Mode::Off;
     f.running = sandbox_cfg::LinuxBackend::Claybin;

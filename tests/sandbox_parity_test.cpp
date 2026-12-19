@@ -17,12 +17,10 @@
 // Linux-only, like claybin's apply step. The userns case below compiles a
 // plan for a DESCRIBED host, which is portable, but the policy types it needs
 // are not.
-#if MAYA_OS_LINUX
 #include <claybin/plan/compile.hpp>
 #include <claybin/policy/policy.hpp>
 #include <claybin/policy/profiles.hpp>
 #include <unistd.h>   // getpid: a private home per run
-#endif
 
 #include <cstdlib>
 #include <algorithm>
@@ -35,7 +33,6 @@
 namespace ag = xibe::tools::util::sandbox;
 namespace sandbox_cfg = xibe::sandbox_cfg;
 
-#if MAYA_OS_LINUX
 TEST_CASE("sandbox: claybin does not need a user namespace to be useful") {
     // The Ubuntu 24.04 case (KhazAkar's issue). That host ships an AppArmor
     // profile denying the uid_map write to unconfined binaries, so bwrap dies
@@ -99,7 +96,6 @@ TEST_CASE("sandbox: claybin does not need a user namespace to be useful") {
     CHECK(compiled->guarantees.strength(CapId::proc_isolation) == Enforcement::none);
 }
 
-#if MAYA_OS_LINUX
 TEST_CASE("sandbox: xibe's own config is read-only in the box (roadmap step 4)") {
     // The workspace at $HOME exposes ~/.xibe through the workspace bind:
     // settings.json (the policy itself), mcp.json and the approval store. The
@@ -257,7 +253,6 @@ TEST_CASE("sandbox: only refuse makes trusted files read-only; git binds follow 
     ag::reset_config_for_test();
     fs::remove_all(ws, ec);
 }
-#endif
 
 TEST_CASE("sandbox: the SHIPPED posture compiles and masks on a no-userns host") {
     // The test above builds its own small policy, and that is how it missed
@@ -297,9 +292,7 @@ TEST_CASE("sandbox: the SHIPPED posture compiles and masks on a no-userns host")
     REQUIRE(net != nullptr);
     CHECK(net->mechanism.find("landlock net") != std::string::npos);
 }
-#endif  // MAYA_OS_LINUX
 
-#if MAYA_OS_LINUX
 TEST_CASE("sandbox: a microvm request is REFUSED, never downgraded") {
     // The invariant that makes "we do not implement kernel isolation" an honest
     // position rather than a gap.
@@ -361,7 +354,6 @@ TEST_CASE("sandbox: the kernel-isolation gap says whose fault it is") {
     CHECK(report_with(true).find("kvm available") != std::string::npos);
     CHECK(report_with(false).find("no kvm") != std::string::npos);
 }
-#endif  // MAYA_OS_LINUX
 
 TEST_CASE("sandbox: claybin is the default, and bwrap is still the fallback") {
     // The default flipped to claybin because the difference is MEASURED, not
@@ -404,14 +396,11 @@ TEST_CASE("sandbox: asking for claybin on a host that refuses it yields bwrap, n
     ag::reset_config_for_test();
     (void)ag::init(ag::Mode::Auto);
 
-#if MAYA_OS_LINUX
     if (ag::is_active()) {
         const auto b = ag::detected_backend();
-        // Exactly one of the two Linux engines. Never None while active, and
-        // never SandboxExec on Linux.
+        // The one engine. Never None while active.
         CHECK(b == ag::Backend::Claybin);
     }
-#endif
 }
 
 TEST_CASE("sandbox: the model is TOLD it is sandboxed") {
@@ -510,7 +499,6 @@ TEST_CASE("sandbox: the denied path is read out of the usual error shapes") {
     CHECK(ag::denied_paths("all good\n", "/").empty());
 }
 
-#if !MAYA_OS_WINDOWS
 TEST_CASE("sandbox: only a denial the host user would not have hit is recorded") {
     // The feed is "what the sandbox stopped". A file the user cannot write
     // anyway (/etc/shadow) is the file's own mode, not the box, and stays
@@ -536,7 +524,6 @@ TEST_CASE("sandbox: only a denial the host user would not have hit is recorded")
     std::error_code ec;
     fs::remove(own, ec);
 }
-#endif
 
 TEST_CASE("sandbox: a degraded wall is named in words, for the user and the model") {
     // "filesystem.write partial" was the banner's whole explanation. Each
@@ -644,7 +631,6 @@ TEST_CASE("sandbox masks: a suffix rule needs its marker to be a suffix") {
     CHECK_FALSE(has("scoped.npmrc"));
 }
 
-#if MAYA_OS_LINUX
 // ── the cgroup has to actually hold the guest ───────────────────────────
 //
 // describe() reports `resource.memory strong via cgroup2` whenever compile()
@@ -694,4 +680,3 @@ TEST_CASE("sandbox: a claybin guest runs inside its own cgroup") {
                   "does, spawn never attached it and both the limits and "
                   "cgroup.kill are fiction");
 }
-#endif

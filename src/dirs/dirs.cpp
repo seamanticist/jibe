@@ -18,10 +18,8 @@
 #include <utility>
 #include <vector>
 
-#if !MAYA_OS_WINDOWS
 #include <sys/stat.h>
 #include <unistd.h>
-#endif
 
 #include "xibe/tool/util/fs_helpers.hpp"
 #include "xibe/util/logx.hpp"
@@ -55,11 +53,7 @@ constexpr std::array<std::string_view, 5> kMarkers{
 [[nodiscard]] bool dir_is_writable(const fs::path& p) noexcept {
     std::error_code ec;
     if (!fs::is_directory(p, ec)) return false;
-#if MAYA_OS_WINDOWS
-    return true;  // no cheap W_OK; the write itself surfaces failure
-#else
     return ::access(p.c_str(), W_OK) == 0;
-#endif
 }
 
 // Warn at most once per variable, process-wide.
@@ -286,12 +280,10 @@ void warn_once(std::string_view env, const fs::path& bad,
         out.origin = Origin::OverrideFellBack;
     }
 
-#if !MAYA_OS_WINDOWS
     // The default inherits 0700 from the root; an override can point
     // anywhere, including a 0755 directory the user already created. This
     // is the one place the bit has to be set explicitly rather than assumed.
     if (spec.owner_only) ::chmod(chosen.c_str(), S_IRWXU);
-#endif
 
     // Make the PROJECT root self-ignoring, once, when we create it.
     //

@@ -1,28 +1,17 @@
 # XibeStandalone.cmake — the pre-submodule setup phase: standalone/static
-# link knobs, CPU ISA baseline, LTO/IPO gating, mimalloc/maya toggles, and the
-# platform aliases (macOS-GCC _Static_assert, Android/Termux deployment). ALL
+# link knobs, CPU ISA baseline, LTO/IPO gating and mimalloc/maya toggles. ALL
 # of this must run BEFORE add_subdirectory(maya/...) — it is included as one
 # contiguous block from the root to preserve that ordering exactly.
 
 # ── Standalone binary plumbing ─────────────────────────────────────────
 # XIBE_STANDALONE=ON produces a binary with no third-party shared-library
 # dependencies — drop it on any compatible machine (matching libc
-# version) and it runs. On every platform it forces the right static-
-# linking knobs:
-#
-#   Linux      OpenSSL + nghttp2 statically linked. libstdc++ and libgcc
-#              folded in via -static-libstdc++ / -static-libgcc. libc
-#              stays dynamic (fully-static glibc breaks the NSS resolver
-#              and DNS lookups; if you need a 100% static binary, build
-#              against musl with -DXIBE_FULLY_STATIC=ON).
-#   macOS      OpenSSL + nghttp2 statically linked. libSystem stays
-#              dynamic (the only ABI Apple supports for distribution).
-#   Windows    Forces XIBE_STATIC_RUNTIME=ON (/MT) so the MSVC CRT is
-#              statically embedded; nghttp2 + OpenSSL come from the
-#              x64-windows-static vcpkg triplet.
+# version) and it runs: OpenSSL + nghttp2 statically linked, libstdc++ and
+# libgcc folded in via -static-libstdc++ / -static-libgcc. libc stays dynamic
+# (fully-static glibc breaks the NSS resolver and DNS lookups; for a 100%
+# static binary, build against musl with -DXIBE_FULLY_STATIC=ON).
 #
 # Build with `cmake -B build-rel -DCMAKE_BUILD_TYPE=Release -DXIBE_STANDALONE=ON`.
-option(XIBE_STATIC_RUNTIME "Link the MSVC runtime statically (/MT)" OFF)
 option(XIBE_STANDALONE     "Produce a standalone binary with no third-party shared-library deps" OFF)
 option(XIBE_FULLY_STATIC   "Fully static link (Linux only, requires musl toolchain)" OFF)
 # By default a fully-static Linux build is `-static -no-pie` (ET_EXEC): a true
@@ -50,14 +39,6 @@ set(XIBE_ARCH "avx2" CACHE STRING
     "CPU baseline: native, avx2 (default), avx, or sse2.")
 set_property(CACHE XIBE_ARCH PROPERTY STRINGS native avx2 avx sse2)
 
-if(XIBE_STANDALONE AND MSVC)
-    # On Windows, standalone implies static MSVC runtime — there's no
-    # other way to ship a "drop it on any machine" .exe.
-    set(XIBE_STATIC_RUNTIME ON CACHE BOOL "" FORCE)
-endif()
-if(XIBE_STATIC_RUNTIME AND MSVC)
-    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-endif()
 
 # Tell find_package(OpenSSL) to prefer .a over .so/.dylib when standalone
 # is requested. We try static first (QUIET so a missing .a doesn't error
@@ -92,11 +73,6 @@ check_ipo_supported(RESULT XIBE_HAS_IPO OUTPUT XIBE_IPO_ERR)
 # are unaffected. macOS's real ceiling is AppleClang+ThinLTO, which can't
 # build this tree yet (no cxx_std_26 advertised), so -O3 is the macOS max.
 set(XIBE_IPO_OK ${XIBE_HAS_IPO})
-if(MAYA_TARGET_APPLE AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-    set(XIBE_IPO_OK FALSE)
-    message(STATUS "xibe: LTO disabled on macOS+GCC "
-                   "(Apple ld can't consume GCC LTO IR — would only bloat the binary)")
-endif()
 # MinGW / MSYS2 GCC (ucrt64) is an LTO minefield on GCC 16.x: linking the full
 # xibe.exe partitions whole-program GIMPLE into ~200 LTRANS jobs and lto1.exe
 # then dies mid-stream with an internal compiler error —
@@ -109,12 +85,6 @@ endif()
 # Per-TU -O3 code is what links here anyway (MinGW gains little from cross-TU
 # LTO), so dropping IPO for this combo makes the gate pass with byte-identical
 # optimization and zero risk to any shipped artifact.
-if(MAYA_TARGET_MINGW OR (MAYA_TARGET_WINDOWS AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU"))
-    set(XIBE_IPO_OK FALSE)
-    message(STATUS "xibe: LTO disabled on MinGW/MSYS2 GCC "
-                   "(GCC 16 lto1 ICE 'cannot read LTO_section_decls' on the "
-                   "whole-program link — toolchain bug, not code)")
-endif()
 # Whole-tree sanitizer builds (-DXIBE_SANITIZE_ALL=...) must also disable
 # LTO here, BEFORE add_subdirectory(maya) below compiles maya's objects.
 # XIBE_SANITIZE_ALL is read early on purpose: a `-D` on the cmake command
@@ -199,8 +169,7 @@ endif()
 # way and are excluded too. Belt-and-suspenders: also set the CMake property so
 # targets defined without xibe's helpers (imported/fetched deps that we
 # link) inherit PIC on this path.
-if(MAYA_TARGET_LINUX
-        AND NOT (XIBE_FULLY_STATIC AND NOT XIBE_STATIC_PIE))
+if(NOT (XIBE_FULLY_STATIC AND NOT XIBE_STATIC_PIE))
     message(STATUS "xibe: compiling -fPIC for the Linux dynamic (PIE) build "
                    "so OBJECT-lib objects link into the PIE exe + tests under "
                    "any linker incl. mold (fixes R_X86_64_32 PIE reloc, issue #20)")
@@ -232,88 +201,4 @@ endif()
 # so all of them, including future submodules, inherit it from one place
 # instead of each re-discovering the breakage. AppleClang doesn't need it
 # (and can't build this tree — it doesn't advertise cxx_std_26).
-if(MAYA_TARGET_APPLE AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-    add_compile_definitions(_Static_assert=static_assert)
-endif()
-
-# ── Android / Termux: raise the deployment API to 28 ───────────────────────
-# Two Bionic symbols xibe's dependency graph needs are API-gated:
-#   • <spawn.h> / posix_spawn*   → __INTRODUCED_IN(28)
-#   • strtod_l / strtof_l        → __INTRODUCED_IN(26)   (libc++ <locale>
-#     calls these UNCONDITIONALLY, pulled in transitively via <iostream> /
-#     <format>, so the whole C++ standard library fails to compile below 26)
-#
-# It is NOT enough to -D__ANDROID_API__=28: that only moves the preprocessor
-# macro, while clang's __attribute__((availability)) diagnostics compare
-# against the DEPLOYMENT TARGET baked into the target triple's API suffix
-# (e.g. aarch64-linux-android24). If that stays below the symbol's
-# introduction level you get:
-#     error: 'strtod_l' is unavailable: introduced in Android 26
-#     fatal error: 'spawn.h' file not found
-# even with the macro raised. The sanctioned Termux fix (termux-packages
-# #23401) is to pass --target=<arch>-linux-android28 so the deployment
-# target itself moves up. Modern Termux always runs on API ≥ 28 devices, so
-# deploying at 28 is safe.
-#
-# Derive <arch> from the compiler's own default triple so this works on
-# aarch64 / arm / x86_64 without hardcoding. Applied to BOTH compile and link
-# (the CRT objects carry the API level too). Directory-wide + before every
-# add_subdirectory so maya / acp-cpp / mcp-cpp and the xibe/test targets
-# all inherit it. No-op on every non-Android platform.
-if(MAYA_TARGET_ANDROID
-           OR DEFINED ENV{TERMUX_VERSION}
-           OR EXISTS "/data/data/com.termux/files/usr")
-    # Ask the compiler for its default target triple (e.g.
-    # "aarch64-linux-android24") and rewrite the trailing API number to 28.
-    execute_process(
-        COMMAND ${CMAKE_CXX_COMPILER} -dumpmachine
-        OUTPUT_VARIABLE _xibe_android_triple
-        OUTPUT_STRIP_TRAILING_WHITESPACE
-        ERROR_QUIET)
-    if(_xibe_android_triple MATCHES "^(.+-linux-android)[0-9]*$")
-        set(_xibe_android_target "${CMAKE_MATCH_1}28")
-    elseif(_xibe_android_triple MATCHES "android")
-        set(_xibe_android_target "${_xibe_android_triple}")
-    else()
-        # Fallback: derive from the processor if -dumpmachine gave us nothing
-        # android-shaped (unusual). aarch64 is the overwhelming Termux case.
-        set(_xibe_android_target "aarch64-linux-android28")
-    endif()
-    message(STATUS "xibe: Android/Termux detected — deploying at "
-                   "${_xibe_android_target} (exposes spawn.h + strtod_l)")
-    add_compile_options("--target=${_xibe_android_target}")
-    add_link_options("--target=${_xibe_android_target}")
-    # Keep the preprocessor macro in lock-step for any code that reads it
-    # directly (undef first so the toolchain's own -D doesn't conflict).
-    add_compile_options(
-        "$<$<COMPILE_LANGUAGE:C,CXX>:-U__ANDROID_API__>"
-        "$<$<COMPILE_LANGUAGE:C,CXX>:-D__ANDROID_API__=28>")
-
-    # BELT-AND-SUSPENDERS: also bake the target + API macro straight into
-    # CMAKE_<LANG>_FLAGS. add_compile_options() only reaches targets defined
-    # in THIS directory and subdirectories added AFTER the call; anything
-    # that slips in via a different mechanism (a FetchContent project that
-    # resets flags, a submodule that calls project() and re-detects the
-    # compiler, an out-of-order add_subdirectory) can miss it. CMAKE_*_FLAGS
-    # is string-prepended to EVERY compile in EVERY (sub)directory
-    # unconditionally, so mcp-cpp / maya / acp-cpp all get the deployment
-    # target no matter how their own CMake is structured. Idempotent: guard
-    # against double-append on reconfigure.
-    set(_xibe_android_flags
-        "--target=${_xibe_android_target} -U__ANDROID_API__ -D__ANDROID_API__=28")
-    if(NOT CMAKE_CXX_FLAGS MATCHES "--target=${_xibe_android_target}")
-        set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${_xibe_android_flags}")
-    endif()
-    if(NOT CMAKE_C_FLAGS MATCHES "--target=${_xibe_android_target}")
-        set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} ${_xibe_android_flags}")
-    endif()
-    if(NOT CMAKE_EXE_LINKER_FLAGS MATCHES "--target=${_xibe_android_target}")
-        set(CMAKE_EXE_LINKER_FLAGS
-            "${CMAKE_EXE_LINKER_FLAGS} --target=${_xibe_android_target}")
-    endif()
-    if(NOT CMAKE_SHARED_LINKER_FLAGS MATCHES "--target=${_xibe_android_target}")
-        set(CMAKE_SHARED_LINKER_FLAGS
-            "${CMAKE_SHARED_LINKER_FLAGS} --target=${_xibe_android_target}")
-    endif()
-endif()
 

@@ -44,7 +44,6 @@
 // claybin's design: one description of the boundary, compiled per platform,
 // with a guarantee report saying what each host could actually enforce. The
 // three spawn paths differ because the mechanisms differ; the POLICY does not.
-#if MAYA_OS_LINUX || MAYA_OS_APPLE || MAYA_OS_WINDOWS
 
 #include <algorithm>
 #include <cerrno>
@@ -57,43 +56,19 @@
 #include <utility>
 #include <vector>
 
-#if !MAYA_OS_WINDOWS
 #include <sys/wait.h>
 #include <unistd.h>
-#endif
-#if MAYA_OS_APPLE
-#include <arpa/inet.h>
-#include <fcntl.h>
-#include <netinet/in.h>
-#include <sys/socket.h>
-#include <map>
-// Darwin's <unistd.h> doesn't declare environ (glibc does under _GNU_SOURCE).
-extern "C" char** environ;
-#endif
 
 #include "claybin/plan/compile.hpp"
 #include "claybin/policy/policy.hpp"
 #include "claybin/policy/profiles.hpp"
 
-#if MAYA_OS_LINUX
 #include "claybin/policy/profiles_i386.hpp"
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include "claybin/broker/notify.hpp"
 #include "claybin/plan/spawn.hpp"
 #include <sys/syscall.h>   // SYS_kill: an i386 kill maps onto it
-#elif MAYA_OS_APPLE
-#include "claybin/macos/backend.hpp"
-#else
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-#include "claybin/windows/backend.hpp"
-#endif
 
 namespace xibe::tools::util::sandbox::claybin_backend {
 
@@ -129,7 +104,6 @@ constexpr std::uint16_t kProxyPort = 3128;   // the squid port, for familiarity
 //
 // 0 = could not read the machine's memory, so apply nothing.
 [[nodiscard]] std::uint64_t default_memory_high_bytes() noexcept {
-#if MAYA_OS_LINUX
     const long pages = ::sysconf(_SC_PHYS_PAGES);
     const long page_size = ::sysconf(_SC_PAGESIZE);
     if (pages <= 0 || page_size <= 0) return 0;
@@ -138,9 +112,6 @@ constexpr std::uint16_t kProxyPort = 3128;   // the squid port, for familiarity
     // let the OOM killer's score (oom_score_adj=500, set below) do the work.
     if (total < (2ull << 30)) return 0;
     return total / 4 * 3;
-#else
-    return 0;
-#endif
 }
 
 }  // namespace
@@ -185,99 +156,6 @@ bool box_env_keeps(std::string_view key, int env_scope,
     return cfg::env_allowed(static_cast<cfg::EnvScope>(env_scope), key, keep, value);
 }
 
-#if MAYA_OS_APPLE
-
-// The darwin proxy. ONE per xibe process, not one per command as on Linux:
-// macOS guests run through sandbox-exec in the argv (no adopt, see
-// run_shell_command), so there is no per-spawn lifetime to hang a proxy on.
-// It listens on a KERNEL-chosen loopback port, unlike Linux's fixed 3128:
-// here the guest shares the host's loopback, where a fixed port could already
-// belong to someone else -- and whoever owned it would be the guest's
-// gateway. Leaked on purpose: tearing down a WorkerGroup during static
-// destruction would race the logger it reports to.
-//
-// KEYED BY ALLOWLIST: the list is fixed per proxy (read lock-free by its
-// worker), and the user can edit it in settings mid-session. Each distinct
-// list gets its own proxy, so a command always runs against the list in
-// force when it STARTED -- in practice one or two lists per process.
-//
-// The registry is a maya::snapshot, not a mutex (the concurrency banlist
-// keeps raw locks out of xibe): read lock-free, published with update().
-// Two commands racing on a NEW list may each start a proxy; update() keeps
-// the first one published, and the loser's is an idle listener for the
-// rest of the process -- one socket, once, in a race that needs the list to
-// change between two concurrent spawns. Cheaper than a lock on every spawn.
-using ProxyPorts = std::map<std::vector<std::string>, std::uint16_t>;
-maya::snapshot<ProxyPorts>& proxy_ports() {
-    static maya::snapshot<ProxyPorts> s;
-    return s;
-}
-
-std::uint16_t macos_proxy_port(const std::vector<std::string>& allow_hosts) {
-    {
-        const auto cur = proxy_ports().load();
-        if (auto it = cur->find(allow_hosts); it != cur->end()) return it->second;
-    }
-    const std::uint16_t port = [&] () -> std::uint16_t {
-        const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
-        if (fd < 0) return 0;
-        ::fcntl(fd, F_SETFD, FD_CLOEXEC);
-        sockaddr_in a{};
-        a.sin_family = AF_INET;
-        a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-        a.sin_port = 0;
-        socklen_t len = sizeof a;
-        if (::bind(fd, reinterpret_cast<sockaddr*>(&a), sizeof a) != 0 ||
-            ::listen(fd, 128) != 0 ||
-            ::getsockname(fd, reinterpret_cast<sockaddr*>(&a), &len) != 0) {
-            ::close(fd);
-            return 0;
-        }
-        const std::uint16_t p = ntohs(a.sin_port);
-        auto* proxy = new netproxy::Proxy{};   // leaked, see above
-        if (!proxy->start(fd, allow_hosts)) {
-            AGT_LOG(Tool, Warn, "sandbox.proxy.start_failed", "darwin port={}", p);
-            return 0;
-        }
-        AGT_LOG(Tool, Debug, "sandbox.proxy.up", "darwin port={} hosts={}", p,
-                allow_hosts.size());
-        return p;
-    }();
-    // a failure is NOT cached: the next command retries rather than every
-    // command for the rest of the session running with no network.
-    if (port == 0) return 0;
-    const auto published = proxy_ports().update(
-        [](const ProxyPorts& old, const std::vector<std::string>& key, std::uint16_t p) {
-            ProxyPorts next = old;
-            next.emplace(key, p);   // emplace keeps an existing entry: first publish wins
-            return next;
-        },
-        allow_hosts, port);
-    const auto it = published->find(allow_hosts);
-    return it != published->end() ? it->second : port;
-}
-
-std::vector<std::string> proxy_env(const Posture& p) {
-    std::vector<std::string> out;
-    if (p.net_mode != 0 /* Full */) return out;
-    const auto port = macos_proxy_port(p.allow_hosts);
-    if (port == 0) return out;
-    const std::string addr = "http://127.0.0.1:" + std::to_string(port);
-    for (const char* k : {"http_proxy", "https_proxy", "HTTP_PROXY",
-                          "HTTPS_PROXY", "ALL_PROXY", "all_proxy"})
-        out.push_back(std::string{k} + "=" + addr);
-    // node's built-in fetch/undici ignores *_proxy unless told (node >= 24);
-    // without this every `fetch` in a script dies with ENOTFOUND, since the
-    // guest has no DNS. npm itself reads the vars and needs nothing.
-    out.emplace_back("NODE_USE_ENV_PROXY=1");
-    // an inherited no_proxy=* or =github.com would send those hosts DIRECT,
-    // which the seatbelt rule refuses: a confusing failure, never a bypass.
-    out.emplace_back("no_proxy=");
-    out.emplace_back("NO_PROXY=");
-    return out;
-}
-
-#endif
 
 namespace {
 
@@ -496,19 +374,9 @@ namespace {
             for (auto port : p.allow_ports) d = std::move(d).connect("", port);
             break;
         default:
-#if MAYA_OS_APPLE
-            // No private netns on darwin: the guest is pinned by seatbelt to
-            // ONE loopback port, which xibe's own proxy serves. If that
-            // proxy could not start, fail CLOSED (no network) -- compiling
-            // the bare connect("", 0) would be (allow network*), i.e. the
-            // exact hole the proxy exists to close.
-            if (const auto port = macos_proxy_port(p.allow_hosts); port != 0)
-                d = std::move(d).connect("", 0).proxied_netns(port);
-#else
             d = std::move(d).connect("", 0).proxied_netns(kProxyPort);
             if (host_proxy_port)
                 d = std::move(d).host_proxy_fallback(host_proxy_port);
-#endif
             break;  // Full
     }
 
@@ -556,7 +424,7 @@ namespace {
     // this is the same trade they were chosen for.
     if (p.wx_protect && p.syscall_mode == 2 /* Strict */)
         d = std::move(d).deny_write_execute();
-#if MAYA_OS_LINUX && (MAYA_CPU_X86_64 || MAYA_CPU_ARM64)
+#if (MAYA_CPU_X86_64 || MAYA_CPU_ARM64)
 #if MAYA_CPU_X86_64
     constexpr clay::SysNr kMmap = 9, kMprotect = 10;
 #else
@@ -593,17 +461,15 @@ namespace {
     // future reader does not have to work out whether `p.broker` means
     // something different on darwin -- there, it means nothing at all, and the
     // guarantee report says `syscall.filter: none` to match.
-#if MAYA_OS_LINUX
     if (p.broker && p.syscall_mode != 0) {
         for (auto nr : broker::brokered_syscalls()) sp.notify(nr);
     }
-#endif
 
     // socket(): only the address families real tools use. AF_NETLINK reads
     // the host's routes, links and addresses (the host netns is shared under
     // Full), and AF_VSOCK reaches a hypervisor -- neither is something a
     // build or a test needs. The family is arg 0, a 32-bit int.
-#if MAYA_OS_LINUX && (MAYA_CPU_X86_64 || MAYA_CPU_ARM64)
+#if (MAYA_CPU_X86_64 || MAYA_CPU_ARM64)
     if (p.syscall_mode != 0) {
         static constexpr std::uint32_t kFamilies[] = {
             1,   // AF_UNIX
@@ -620,7 +486,7 @@ namespace {
                             clay::SysAction::errno_, 97 /* EAFNOSUPPORT */);
     }
 #endif
-#if MAYA_OS_LINUX && MAYA_CPU_X86_64
+#if MAYA_CPU_X86_64
     // 32-bit programs get claybin's i386 profile, which allows the same calls
     // as the native one by name (claybin's x86_audit checks). It is a second
     // filter, chosen by the call's audit arch, so native numbers are never
@@ -695,7 +561,6 @@ namespace {
     return std::move(d).seal();
 }
 
-#if MAYA_OS_LINUX
 // execvp's lookup, done before the spawn: claybin's guest calls execve. A
 // name with a slash is a path already; anything not found stays as given,
 // so the guest's execve reports the real error. Linux-only: the macOS
@@ -715,19 +580,11 @@ std::string resolve_on_path(const std::string& name) {
     }
     return name;
 }
-#endif
 
 }  // namespace
 
 // The host's sandbox capabilities. Probed once (it forks), then reused: they
 // don't change while xibe runs, and the Sandbox pane asks on every key.
-#if MAYA_OS_APPLE
-const ::clay::macos::HostCapabilities& host() {
-    static const ::clay::macos::HostCapabilities h = ::clay::macos::probe_host();
-    return h;
-}
-std::uint32_t landlock_abi() { return 0; }
-#else
 const ::clay::HostCapabilities& host() {
     static const ::clay::HostCapabilities h = ::clay::probe_host();
     return h;
@@ -772,349 +629,7 @@ maya::snapshot<std::uint64_t>& host_probes() {
 }
 }  // namespace
 std::uint64_t host_probes_for_test() noexcept { return *host_probes().load(); }
-#endif
 
-#if MAYA_OS_APPLE
-
-// ─────────────────────────── macOS ────────────────────────────────────
-//
-// Shorter than the Linux path because seatbelt is one mechanism rather than
-// four, and because there is no broker: macOS has no seccomp user-notify, so
-// there is nothing to supervise and `SpawnResult::service_broker` stays empty.
-
-bool available() {
-    // probe_host() forks and actually calls sandbox_init() on a throwaway
-    // profile rather than testing for the symbol. Same discipline as the Linux
-    // probe and for the same reason: a capability that reads as present but
-    // fails on use is worse than absence, because Auto then degrades silently
-    // instead of loudly.
-    //
-    // In-process probing is not an option here. A seatbelt profile is
-    // IRREVERSIBLE -- once entered, a process cannot leave it -- so a probe
-    // that applied one would confine xibe itself.
-    return host().seatbelt;
-}
-
-Report describe(const Posture& p) {
-    Report r;
-    auto sealed = build_policy(p);
-    auto compiled = ::clay::macos::compile(sealed, host());
-    if (!compiled) {
-        r.ok = false;
-        r.detail = std::string{compiled.error().mechanism};
-        return r;
-    }
-    r.ok = true;
-    for (int i = 0; i < static_cast<int>(CapId::count_); ++i) {
-        auto id = static_cast<CapId>(i);
-        auto s = compiled->guarantees.strength(id);
-        Wall w;
-        w.name = ::clay::cap_name(id);
-        w.strength = s == Enforcement::strong    ? "strong"
-                     : s == Enforcement::partial ? "partial"
-                     : s == Enforcement::advisory ? "advisory"
-                                                  : "none";
-        // The receipt, same as Linux: "filesystem.read strong via seatbelt" is
-        // checkable in a way that "sandbox: active" is not. The mechanism
-        // strings differ per platform precisely because they are the truth.
-        w.mechanism = compiled->guarantees.mechanism(id);
-        r.walls.push_back(std::move(w));
-    }
-    return r;
-}
-
-SpawnResult spawn_shell(const Posture& p, const std::string& shell_cmd, int stdout_fd,
-                        int stderr_fd, int stdin_fd) {
-    SpawnResult out;
-
-    auto sealed = build_policy(p);
-    ::clay::macos::Options opts;
-    opts.profile_name = "xibe";
-    // Live probe at spawn: what this command gets must match the kernel now.
-    auto compiled = ::clay::macos::compile(sealed, ::clay::macos::probe_host(), opts);
-    if (!compiled) {
-        out.start_error =
-            "claybin: compile failed: " + std::string{compiled.error().mechanism};
-        return out;
-    }
-
-    // /bin/sh -c, matching the bwrap and Linux-claybin paths: pipes, redirects
-    // and globs are part of what an approved bash call means.
-    const char* argv[] = {"/bin/sh", "-c", shell_cmd.c_str(), nullptr};
-    // Same filtered environment as linux and windows (box_env_keeps).
-    std::vector<std::string> env_store;
-    for (char** e = ::environ; e && *e; ++e) {
-        const std::string_view kv{*e};
-        const auto eq = kv.find('=');
-        if (box_env_keeps(kv.substr(0, eq), p.env_scope, p.env_keep,
-                          eq == std::string_view::npos ? std::string_view{} : kv.substr(eq + 1)))
-            env_store.emplace_back(kv);
-    }
-    for (const auto& [k, v] : p.extra_env) env_store.push_back(k + "=" + v);
-    std::vector<const char*> envp;
-    envp.reserve(env_store.size() + 1);
-    for (const auto& s : env_store) envp.push_back(s.c_str());
-    envp.push_back(nullptr);
-    ::clay::macos::SpawnRequest req;
-    req.program = "/bin/sh";
-    req.argv = argv;
-    req.envp = envp.data();
-    req.stdout_fd = stdout_fd;
-    req.stderr_fd = stderr_fd;
-    // /dev/null unless the caller piped something in. -1 would inherit
-    // xibe's own terminal, and nothing a tool runs should read that.
-    req.stdin_fd = stdin_fd >= 0 ? stdin_fd : ::clay::macos::SpawnRequest::kDevNull;
-    if (!p.cwd.empty())
-        req.workdir = p.cwd;
-    else if (!p.workspace.empty())
-        req.workdir = p.workspace;
-
-    auto spawned = ::clay::macos::spawn(*compiled, req);
-    if (!spawned) {
-        out.start_error = "claybin: spawn failed: " +
-                          std::string{spawned.error().mechanism} + " (errno " +
-                          std::to_string(spawned.error().sys_errno) + ")";
-        return out;
-    }
-
-    out.started = true;
-    out.pid = spawned->pid;
-    // No pidfd on darwin and no broker to service: macOS has no seccomp
-    // user-notify, so there is no supervisor fd. Left at their defaults rather
-    // than faked, so the runner's `supervisor_fd >= 0` test does the right
-    // thing without needing to know which platform it is on.
-    return out;
-}
-
-std::string compile_profile(const Posture& p, std::string& error) {
-    auto sealed = build_policy(p);
-    ::clay::macos::Options opts;
-    opts.profile_name = "xibe";
-    auto compiled = ::clay::macos::compile(sealed, host(), opts);
-    if (!compiled) {
-        error = "claybin: compile failed: " + std::string{compiled.error().mechanism};
-        return {};
-    }
-    if (!compiled->use_seatbelt || compiled->profile.empty()) {
-        error = "claybin: compiled policy has no seatbelt profile";
-        return {};
-    }
-    return std::move(compiled->profile);
-}
-
-#elif MAYA_OS_WINDOWS
-
-// ─────────────────────────── Windows ──────────────────────────────
-//
-// appcontainer + restricted token + job object + mitigation policies, through
-// claybin's windows backend. The compiler is the same build_policy() the
-// other two platforms run; only the apply step differs, and the guarantee
-// report says which walls each host actually erected.
-//
-// What the caller gets back is HANDLES, not fds: process + job, both already
-// open, both owned by the caller. jaal's windows_process::adopt consumes them;
-// the job is the kill switch (KILL_ON_JOB_CLOSE), the process handle the
-// waitable exit.
-
-bool available() {
-    // The probe is real, like every other backend's: appcontainer profiles are
-    // created and deleted, restricted tokens are PROVEN by running a child
-    // under one, mitigation attributes by initializing the list. A capability
-    // that reads as present but fails on use is worse than absence, because
-    // Auto then degrades silently instead of loudly.
-    const auto host = ::clay::windows::probe_host();
-    // The floor is one real wall: the appcontainer token or a job object.
-    return host.app_container || host.job_objects;
-}
-
-Report describe(const Posture& p) {
-    Report r;
-    auto sealed = build_policy(p);
-    auto compiled = ::clay::windows::compile(sealed, ::clay::windows::probe_host());
-    if (!compiled) {
-        r.ok = false;
-        r.detail = std::string{compiled.error().mechanism};
-        return r;
-    }
-    r.ok = true;
-    for (int i = 0; i < static_cast<int>(CapId::count_); ++i) {
-        auto id = static_cast<CapId>(i);
-        auto s = compiled->guarantees.strength(id);
-        Wall w;
-        w.name = ::clay::cap_name(id);
-        w.strength = s == Enforcement::strong    ? "strong"
-                     : s == Enforcement::partial ? "partial"
-                                                 : "none";
-        // The receipt, per platform truth: "filesystem.read partial via
-        // appcontainer+DACL" is checkable; "sandbox active" is not.
-        w.mechanism = compiled->guarantees.mechanism(id);
-        r.walls.push_back(std::move(w));
-    }
-    return r;
-}
-
-SpawnResult spawn_argv(const Posture& p, const std::vector<std::string>& argv_in,
-                       int stdout_fd, int stderr_fd,
-                       const std::vector<std::pair<std::string, std::string>>& env,
-                       int stdin_fd) {
-    SpawnResult out;
-
-    if (argv_in.empty()) {
-        out.start_error = "claybin: empty argv";
-        return out;
-    }
-
-    auto sealed = build_policy(p);
-    ::clay::windows::Options opts;
-    opts.profile_name = "xibe";
-    // ACL stamping is a host-side mutation, so it stays opt-in at the API
-    // level -- and xibe opts in HERE, once, deliberately: the alternative
-    // is an appcontainer that can reach nothing the user asked the command to
-    // reach, which makes the sandbox useless rather than safe. The compile
-    // report still grades the walls honestly (partial, per-object semantics).
-    opts.allow_host_acl_mutation = true;
-
-    auto compiled = ::clay::windows::compile(sealed, ::clay::windows::probe_host(), opts);
-    if (!compiled) {
-        out.start_error = "claybin: compile failed: " +
-                          std::string{compiled.error().mechanism};
-        return out;
-    }
-
-    // The caller's argv reaches the child exactly as given -- argv[0] is the
-    // program NAME, the posix convention all three backends share, and
-    // claybin's windows spawner rebuilds the command line from it. No shell
-    // re-parsing of user data on the way in.
-    std::vector<const char*> argv;
-    argv.reserve(argv_in.size() + 1);
-    for (const auto& a : argv_in) argv.push_back(a.c_str());
-    argv.push_back(nullptr);
-
-    // PATH resolution: CreateProcessW searches the loader path like execvp,
-    // but only when no slash is present; keep the caller's program as given.
-    const std::string program = argv_in.front();
-
-    // The request's env, layered on a FILTERED copy of ours (box_env_keeps).
-    // The windows loader wants a sorted double-NUL block; claybin builds that
-    // (case-insensitive sort, "NAME=VALUE\0" pairs) from the char* list below.
-    std::vector<std::string> env_store;
-    std::vector<const char*> envp;
-    {
-        // ours first, so the caller's overrides land after and win the sort
-        if (wchar_t* wbase = ::GetEnvironmentStringsW()) {
-            for (const wchar_t* e = wbase; *e;) {
-                const std::wstring wide{e};
-                e += wide.size() + 1;
-                // only "NAME=VALUE" shapes, skip the odd special entries
-                const auto eq = wide.find(L'=');
-                if (eq == std::wstring::npos || eq == 0) continue;
-                const std::string name(wide.begin(), wide.begin() + eq);
-                std::string upper = name;  // windows names are case-blind
-                for (char& c : upper)
-                    if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 32);
-                // A cheap name-only pass first: most of the block is dropped
-                // here without paying for a UTF-8 conversion.
-                if (!box_env_keeps(upper, p.env_scope, p.env_keep)) continue;
-                // overridden names are supplied by the caller below; keep the
-                // name side ASCII-faithful (env var names are ASCII in
-                // practice) and convert the value losslessly via UTF-8
-                bool overridden = false;
-                for (const auto& [k, v] : env)
-                    if (_stricmp(k.c_str(), name.c_str()) == 0) { overridden = true; break; }
-                if (overridden) continue;
-                const int n = ::WideCharToMultiByte(
-                    CP_UTF8, 0, wide.c_str(), -1, nullptr, 0, nullptr, nullptr);
-                if (n > 0) {
-                    std::string line(n - 1, '\0');
-                    ::WideCharToMultiByte(CP_UTF8, 0, wide.c_str(), -1,
-                                          line.data(), n, nullptr, nullptr);
-                    // ...then the value check (URL credentials) on the UTF-8.
-                    if (const auto leq = line.find('=');
-                        leq != std::string::npos &&
-                        !box_env_keeps(upper, p.env_scope, p.env_keep,
-                                       std::string_view{line}.substr(leq + 1)))
-                        continue;
-                    env_store.push_back(std::move(line));
-                }
-            }
-            ::FreeEnvironmentStringsW(wbase);
-        }
-        for (const auto& [k, v] : env) env_store.push_back(k + "=" + v);
-        for (const auto& [k, v] : p.extra_env) {
-            bool overridden = false;
-            for (const auto& [rk, rv] : env)
-                if (_stricmp(rk.c_str(), k.c_str()) == 0) { overridden = true; break; }
-            if (!overridden) env_store.push_back(k + "=" + v);
-        }
-        for (const auto& line : env_store) envp.push_back(line.c_str());
-        envp.push_back(nullptr);
-    }
-
-    ::clay::windows::SpawnRequest req;
-    req.program = program.c_str();
-    req.argv = argv.data();
-    req.envp = envp.data();
-    // The caller's pipe handles arrive through the FdMap (they are HANDLES on
-    // windows, and the exec path maps them explicitly). The sentinel fields
-    // below cover the spawn_shell path where no map was provided: inherit
-    // stdout/stderr, NUL on stdin.
-    req.stdin_fd = ::clay::windows::SpawnRequest::kDevNull;
-    if (stdout_fd >= 0 || stderr_fd >= 0 || stdin_fd >= 0) {
-        int n = 0;
-        if (stdin_fd >= 0)
-            req.fds[n++] = {reinterpret_cast<void*>(static_cast<intptr_t>(stdin_fd)), 0};
-        if (stdout_fd >= 0)
-            req.fds[n++] = {reinterpret_cast<void*>(static_cast<intptr_t>(stdout_fd)), 1};
-        if (stderr_fd >= 0)
-            req.fds[n++] = {reinterpret_cast<void*>(static_cast<intptr_t>(stderr_fd)), 2};
-        req.fd_count = n;
-        req.stdout_fd = -1;  // mapped explicitly above
-        req.stderr_fd = -1;
-    } else {
-        req.stdout_fd = -1;
-        req.stderr_fd = -1;
-    }
-    if (!p.cwd.empty())
-        req.workdir = p.cwd;
-    else if (!p.workspace.empty())
-        req.workdir = p.workspace;
-
-    auto spawned = ::clay::windows::spawn(*compiled, req);
-    if (!spawned) {
-        out.start_error = "claybin: spawn failed: " +
-                          std::string{spawned.error().mechanism} + " (errno " +
-                          std::to_string(spawned.error().sys_errno) + ")";
-        return out;
-    }
-
-    out.started = true;
-    out.pid = spawned->pid;
-    // HANDLES, not descriptors. SpawnResult carries them as ints (its shape is
-    // shared with the posix paths); jaal's adopt reinterprets them. The job is
-    // the kill switch, the process handle the waitable exit -- both owned by
-    // the caller from here.
-    out.pidfd = static_cast<int>(reinterpret_cast<intptr_t>(spawned->process));
-    // The closure owns the job handle. Dropping it closes the job, and
-    // KILL_ON_JOB_CLOSE takes down anything the command left behind.
-    std::shared_ptr<void> job{spawned->job, [](void* h) {
-        if (h) ::CloseHandle(static_cast<HANDLE>(h));
-    }};
-    out.kill_tree = [job = std::move(job)]() -> bool {
-        if (!job) return false;
-        return ::TerminateJobObject(static_cast<HANDLE>(job.get()), 1) != FALSE;
-    };
-    // No broker on windows: seccomp user-notify has no equivalent, so
-    // supervisor_fd and service_broker keep their sentinel defaults.
-    return out;
-}
-
-SpawnResult spawn_shell(const Posture& p, const std::string& shell_cmd, int stdout_fd,
-                        int stderr_fd, int stdin_fd) {
-    return spawn_argv(p, {"cmd.exe", "/d", "/s", "/c", shell_cmd}, stdout_fd, stderr_fd,
-                      {}, stdin_fd);
-}
-
-#else  // MAYA_OS_LINUX
 
 bool available() {
     // The same question the bwrap probe asks, and for the same reason: a
@@ -1502,8 +1017,6 @@ SpawnResult spawn_shell(const Posture& p, const std::string& shell_cmd, int stdo
     return spawn_argv(p, {"/bin/sh", "-c", shell_cmd}, stdout_fd, stderr_fd, {}, stdin_fd);
 }
 
-#endif  // MAYA_OS_APPLE / MAYA_OS_LINUX
 
 }  // namespace xibe::tools::util::sandbox::claybin_backend
 
-#endif  // MAYA_OS_LINUX || MAYA_OS_APPLE

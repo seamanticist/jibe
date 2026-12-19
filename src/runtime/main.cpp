@@ -11,26 +11,6 @@
 // static library fetched by CMake when -DXIBE_USE_MIMALLOC=ON (the default).
 
 #include <maya/core/target.hpp>
-#if MAYA_OS_WINDOWS
-#  ifndef WIN32_LEAN_AND_MEAN
-#    define WIN32_LEAN_AND_MEAN
-#  endif
-#  ifndef NOMINMAX
-#    define NOMINMAX
-#  endif
-#  include <windows.h>
-#  include <shellapi.h>        // CommandLineToArgvW (UTF-8 argv recovery)
-#  include <mmsystem.h>          // timeBeginPeriod / timeEndPeriod
-#  include <io.h>               // _setmode
-#  include <fcntl.h>            // _O_BINARY
-#  if MAYA_CC_MSVC_ABI
-//   MSVC consumes the pragma and links winmm.lib automatically. GCC
-//   ignores it with a warning — we link winmm via target_link_libraries
-//   in CMakeLists.txt for the MinGW build, so the pragma is pointless
-//   noise there.
-#    pragma comment(lib, "winmm.lib")
-#  endif
-#endif
 
 #include <cstdio>
 #include <cstdlib>
@@ -45,37 +25,15 @@
 #include <utility>
 #include <vector>
 
-#if !MAYA_OS_WINDOWS
 #include <unistd.h>   // isatty (headless `run` stdin detection)
 #include <poll.h>     // poll (non-blocking stdin peek, see the run subcommand)
-#else
-#include <io.h>
-#include <process.h>  // _getpid
-#define isatty _isatty
-#define fileno _fileno
-#endif
 
 // Portable process-id helper (POSIX getpid / Windows _getpid).
 [[nodiscard]] inline long xibe_pid() {
-#if MAYA_OS_WINDOWS
-    return static_cast<long>(::_getpid());
-#else
     return static_cast<long>(::getpid());
-#endif
 }
 
-#if MAYA_OS_WINDOWS
-// Are we running under Wine rather than real Windows?
-//
-// Detected the way Wine itself documents: ntdll exports wine_get_version() and
-// nothing on genuine Windows does. Cheap, no registry poke, no side effects.
-[[nodiscard]] inline bool running_under_wine() {
-    auto* ntdll = ::GetModuleHandleA("ntdll.dll");
-    return ntdll && ::GetProcAddress(ntdll, "wine_get_version");
-}
-#else
 [[nodiscard]] inline bool running_under_wine() { return false; }
-#endif
 
 #include <maya/maya.hpp>
 #include <maya/widget/xibe/report.hpp>
@@ -162,7 +120,7 @@ namespace {
 // backtrace to stdout BEFORE the process dies. This catches crashes that
 // ASAN cannot intercept (e.g. mimalloc internal segfaults) and gives
 // the user a stack trace without needing GDB.
-#if !defined(NDEBUG) && !MAYA_OS_WINDOWS
+#if !defined(NDEBUG)
 #include <execinfo.h>
 #include <unistd.h>
 
@@ -243,27 +201,17 @@ extern "C" void xibe_release_crash_handler(int sig) {
     if (in_handler.test_and_set()) {
         std::signal(sig, SIG_DFL);
         std::raise(sig);
-#if !MAYA_OS_WINDOWS
         _exit(128 + sig);   // if the default was ignored, do not spin
-#endif
         return;
     }
 
-#if MAYA_OS_WINDOWS
-    (void)xibe::logx::dump_flight_recorder(2);
-#else
     static const char hdr[] = "\n=== xibe crash ===\n";
     (void)!write(2, hdr, sizeof(hdr) - 1);
     (void)xibe::logx::dump_flight_recorder(2);
-#endif
     std::signal(sig, SIG_DFL);
     std::raise(sig);   // re-raise for the default disposition (core dump etc.)
 }
 void install_crash_handler() {
-#if MAYA_OS_WINDOWS
-    (void)std::signal(SIGSEGV, xibe_release_crash_handler);
-    (void)std::signal(SIGABRT, xibe_release_crash_handler);
-#else
     // sigaction, not std::signal: we need SA_ONSTACK, and std::signal has
     // no way to ask for it.
     //
@@ -298,39 +246,10 @@ void install_crash_handler() {
     }
     (void)::sigaction(SIGSEGV, &sa, nullptr);
     (void)::sigaction(SIGABRT, &sa, nullptr);
-#endif
 }
 #endif
 
 void fputs_utf8(FILE* f, std::string_view s) {
-#if MAYA_OS_WINDOWS
-    const int fd = fileno(f);
-    if (fd >= 0 && ::_isatty(fd)) {
-        const intptr_t raw = ::_get_osfhandle(fd);
-        if (raw != -1) {
-            HANDLE h = reinterpret_cast<HANDLE>(raw);
-            DWORD mode = 0;
-            if (::GetConsoleMode(h, &mode)) {
-                const int need = ::MultiByteToWideChar(
-                    CP_UTF8, 0, s.data(), static_cast<int>(s.size()),
-                    nullptr, 0);
-                if (need > 0) {
-                    std::wstring wide(static_cast<size_t>(need), L'\0');
-                    if (::MultiByteToWideChar(
-                            CP_UTF8, 0, s.data(), static_cast<int>(s.size()),
-                            wide.data(), need) == need) {
-                        DWORD written = 0;
-                        if (::WriteConsoleW(h, wide.data(),
-                                            static_cast<DWORD>(wide.size()),
-                                            &written, nullptr)) {
-                            return;
-                        }
-                    }
-                }
-            }
-        }
-    }
-#endif
     std::fwrite(s.data(), 1, s.size(), f);
 }
 
@@ -377,13 +296,7 @@ int cmd_diagnostics() {
     section("xibe");
     out += std::string{"version: "} + ::xibe::version() + "\n";
     out += std::string{"os: "} +
-#if MAYA_OS_WINDOWS
-        "windows"
-#elif MAYA_OS_APPLE
-        "macos"
-#else
         "linux"
-#endif
         + "  arch: " +
 #if MAYA_CPU_ARM64
         "arm64"
@@ -731,18 +644,13 @@ void print_usage() {
         entry("  -w, --workspace DIR", "Sandbox filesystem tools to this directory "
                                        "(default: cwd). Tools refuse paths outside it. "
                                        "Pass `--workspace /` to disable the gate.", kOptGutter),
-        entry("      --sandbox MODE", "Wrap bash/diagnostics in an OS-native sandbox "
-                                      "(claybin; macOS falls back to sandbox-exec). "
+        entry("      --sandbox MODE", "Wrap bash/diagnostics in the claybin sandbox. "
                                       "MODE = auto "
                                       "(default: use if available), on (require backend; "
                                       "fail otherwise), off (disable wrapping).", kOptGutter),
-        entry("      --sandbox-backend B", "Sandbox implementation: claybin (the default "
-                                            "and only engine on Linux and Windows; Linux "
-                                            "adds seccomp + landlock + cgroup2, macOS uses "
-                                            "seatbelt + rlimits). On macOS a host that "
-                                            "cannot run claybin falls back to sandbox-exec "
-                                            "(one fixed profile), which ignores most Sandbox "
-                                            "settings. `bwrap` is accepted and runs claybin.",
+        entry("      --sandbox-backend B", "Sandbox implementation: claybin, the only "
+                                            "engine (seccomp + landlock + cgroup2). "
+                                            "`bwrap` is accepted and runs claybin.",
               kOptGutter),
         entry("      --log-file PATH", "Write the diagnostic log here instead of "
                                        "~/.xibe/logs/xibe.log (or "
@@ -1003,11 +911,7 @@ Args parse_args(int argc, char** argv) {
                     static_cast<int>(fmt.size()), fmt.data());
                 std::exit(2);
             }
-#if MAYA_OS_WINDOWS
-            _putenv_s("XIBE_EVENTS", "jsonl");
-#else
             ::setenv("XIBE_EVENTS", "jsonl", 1);
-#endif
         } else if (a == "--log-file" && i + 1 < argc) {
             // Applied immediately, not stashed on Args: the log sink
             // resolves lazily on its FIRST use, and something between
@@ -1062,70 +966,6 @@ Args parse_args(int argc, char** argv) {
 
 } // namespace
 
-#if MAYA_OS_WINDOWS
-// RAII guard for Windows-specific tuning that must be undone at process exit:
-//   - timeBeginPeriod(1): bumps the system-wide timer interrupt from the
-//     default 15.625 ms down to 1 ms. Every Sleep, WaitForSingleObject
-//     timeout, and std::this_thread::sleep_for respects this floor, so
-//     spinner ticks / streaming frame pacing / input-poll cadence become
-//     smooth instead of stepping on a ~16 ms grid. The effect is global,
-//     so we must pair it with timeEndPeriod(1) on teardown.
-//   - SetPriorityClass(ABOVE_NORMAL): interactive TUI — we want our
-//     render/input loop to preempt background compilation or Slack over
-//     the user's CPU. Doesn't affect a quiescent process; only buys
-//     contention-time responsiveness.
-struct Win32PerfTuning {
-    bool hi_res_timer = false;
-    Win32PerfTuning() {
-        if (::timeBeginPeriod(1) == TIMERR_NOERROR) hi_res_timer = true;
-        ::SetPriorityClass(::GetCurrentProcess(), ABOVE_NORMAL_PRIORITY_CLASS);
-    }
-    ~Win32PerfTuning() {
-        if (hi_res_timer) ::timeEndPeriod(1);
-    }
-};
-
-// Windows delivers narrow argv in the process ANSI/OEM codepage, so a
-// non-ASCII path argument (`-w C:\Users\Ünïcode`, an @-mentioned unicode
-// filename) arrives as mojibake and every downstream fs::path / getenv
-// comparison misses. Recover the REAL command line via GetCommandLineW +
-// CommandLineToArgvW (always UTF-16) and re-encode each arg to UTF-8, which
-// is what the whole codebase already assumes narrow strings are. The
-// returned storage owns the strings; callers point argv at c_str()s that
-// live as long as it does.
-struct Utf8Argv {
-    std::vector<std::string> store;
-    std::vector<char*>       ptrs;
-    int                      argc = 0;
-    char**                   argv = nullptr;
-};
-
-Utf8Argv recover_utf8_argv() {
-    Utf8Argv out;
-    int wargc = 0;
-    LPWSTR* wargv = ::CommandLineToArgvW(::GetCommandLineW(), &wargc);
-    if (!wargv || wargc <= 0) { if (wargv) ::LocalFree(wargv); return out; }
-    out.store.reserve(static_cast<size_t>(wargc));
-    for (int i = 0; i < wargc; ++i) {
-        int need = ::WideCharToMultiByte(CP_UTF8, 0, wargv[i], -1,
-                                         nullptr, 0, nullptr, nullptr);
-        std::string s;
-        if (need > 1) {
-            s.resize(static_cast<size_t>(need - 1));  // drop the NUL
-            ::WideCharToMultiByte(CP_UTF8, 0, wargv[i], -1, s.data(),
-                                  need, nullptr, nullptr);
-        }
-        out.store.push_back(std::move(s));
-    }
-    ::LocalFree(wargv);
-    out.ptrs.reserve(out.store.size() + 1);
-    for (auto& s : out.store) out.ptrs.push_back(s.data());
-    out.ptrs.push_back(nullptr);
-    out.argc = static_cast<int>(out.store.size());
-    out.argv = out.ptrs.data();
-    return out;
-}
-#endif
 
 namespace {
 // "xibe ~/path": the workspace (--workspace, default cwd) in the window
@@ -1193,11 +1033,7 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
     // gate abort was MAYA_NO_GATE_ABORT=0/false; translate it.
     if (const char* g = std::getenv("MAYA_NO_GATE_ABORT");
         g && (std::string_view{g} == "0" || std::string_view{g} == "false")) {
-#if MAYA_OS_WINDOWS
-        _putenv_s("MAYA_GATE_ABORT", "1");
-#else
         setenv("MAYA_GATE_ABORT", "1", /*overwrite=*/0);
-#endif
     }
 
     install_crash_handler();
@@ -1253,17 +1089,6 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
         }
     } teardown_guard{cap};
 
-#if MAYA_OS_WINDOWS
-    Win32PerfTuning win32_perf;
-    // Swap the ANSI-codepage narrow argv for a UTF-8 one recovered from the
-    // real UTF-16 command line, so non-ASCII path arguments survive. Keep the
-    // storage alive for the whole of main(); argc/argv below point into it.
-    Utf8Argv win32_argv = recover_utf8_argv();
-    if (win32_argv.argv && win32_argv.argc > 0) {
-        argc = win32_argv.argc;
-        argv = win32_argv.argv;
-    }
-#endif
 
     // ── Ignore SIGPIPE process-wide ────────────────────────────────────
     // xibe writes to many pipes it doesn't fully control: spawned MCP
@@ -1277,13 +1102,11 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
     // the stdio-pipe writes (MCP transport) can't, so ignore it globally and
     // handle write failures via EPIPE return codes instead. Must run FIRST,
     // before any child is spawned.
-#if !MAYA_OS_WINDOWS
     std::signal(SIGPIPE, SIG_IGN);
     // Dev bug-marker: `kill -USR1 $(pgrep xibe)` stamps the live log with
     // a MARK banner + flight-recorder snapshot at the moment a bug is SEEN.
     // signal_mark() is async-signal-safe (static bytes, raw write(2)s).
     std::signal(SIGUSR1, [](int) { xibe::logx::signal_mark(); });
-#endif
 
     auto args = parse_args(argc, argv);
     startup::mark("args parsed");
@@ -1325,13 +1148,7 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
     // Resolve OS / arch / build / pid with plain #if blocks here instead of
     // embedding the directives inside the AGT_LOG(...) macro args — a directive
     // within macro arguments is not portable and trips -Wpedantic.
-#if MAYA_OS_WINDOWS
-    const char* os_name   = "windows";
-#elif MAYA_OS_APPLE
-    const char* os_name   = "macos";
-#else
     const char* os_name   = "linux";
-#endif
 #if MAYA_CPU_ARM64
     const char* arch_name = "arm64";
 #else
@@ -1343,11 +1160,7 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
     const char* build_kind = "debug";
 #endif
     const long long pid_ll = static_cast<long long>(
-#if MAYA_OS_WINDOWS
-        _getpid()
-#else
         ::getpid()
-#endif
     );
 
     AGT_LOG(General, Warn, "startup",
@@ -1583,7 +1396,6 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
         // with full network. Ask the compiled posture what it can actually
         // enforce and refuse unless the wall is strong. Fail closed.
         if (args.subcommand == "run" && args.cli_run_no_network) {
-#if MAYA_OS_LINUX || MAYA_OS_APPLE
             const auto rep = tools::util::sandbox::claybin_backend::describe(
                 tools::util::sandbox::claybin_posture_for_test());
             bool net_strong = false;
@@ -1602,7 +1414,6 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
                     why.c_str());
                 return 2;
             }
-#endif  // claybin hosts; elsewhere the is_active() gate above already refused
         }
         // Status line so the user knows what they got. Stdout is fine —
         // maya runs after this returns, no clobbering.
@@ -1665,11 +1476,7 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
             if (::isatty(fileno(stderr))) {
                 // NativeHandle is an fd on POSIX but a HANDLE on Windows, so
                 // fileno() doesn't convert there.
-#if MAYA_OS_WINDOWS
-                const maya::platform::NativeHandle err_h = ::GetStdHandle(STD_ERROR_HANDLE);
-#else
                 const maya::platform::NativeHandle err_h = fileno(stderr);
-#endif
                 const auto sz = maya::platform::query_terminal_size(err_h);
                 if (sz.width.raw() > 0) width = std::clamp(sz.width.raw(), 24, 74);
             }
@@ -2187,16 +1994,12 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
         // distinguishes an empty-but-open pipe from a ready one on every
         // Windows console/redirect combination, and Windows CI never hit
         // this shape.
-#if !MAYA_OS_WINDOWS
         auto stdin_has_data = []() noexcept {
             pollfd pfd{fileno(stdin), POLLIN, 0};
             return ::poll(&pfd, 1, 0) > 0
                 && (pfd.revents & (POLLIN | POLLHUP | POLLERR)) != 0;
         };
         if (want_stdin || (!isatty(fileno(stdin)) && stdin_has_data())) {
-#else
-        if (want_stdin || !isatty(fileno(stdin))) {
-#endif
             std::ostringstream ss;
             ss << std::cin.rdbuf();
             piped = ss.str();
@@ -2273,11 +2076,7 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
     // The REAL stderr, kept across the redirect below. If maya can't take
     // the terminal there is no frame to protect, and a reason that only
     // lands in stderr.log is a silent exit 70 from the user's chair.
-#if MAYA_OS_WINDOWS
-    const int real_stderr = _dup(_fileno(stderr));
-#else
     const int real_stderr = ::dup(fileno(stderr));
-#endif
     if (!running_under_wine()) {
         if (const char* off = std::getenv("XIBE_NO_STDERR_REDIRECT");
             !(off && off[0] && off[0] != '0')) {
@@ -2387,11 +2186,7 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
                     "xibe: couldn't start the terminal UI (exit 70). "
                     "Is stdin/stdout a terminal? Details: "
                     + (util::user_logs_dir() / "stderr.log").string() + "\n";
-#if MAYA_OS_WINDOWS
-                (void)_write(real_stderr, msg.data(), static_cast<unsigned>(msg.size()));
-#else
                 (void)!::write(real_stderr, msg.data(), msg.size());
-#endif
             }
             return 70;
         }

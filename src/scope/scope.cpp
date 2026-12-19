@@ -19,9 +19,7 @@
 #include <fstream>
 #include <system_error>
 
-#if !MAYA_OS_WINDOWS
-#  include <unistd.h>   // access(), W_OK
-#endif
+#include <unistd.h>   // access(), W_OK
 
 namespace xibe::scope {
 
@@ -45,11 +43,7 @@ namespace {
         probe = parent;
     }
     if (probe.empty() || !fs::is_directory(probe, ec)) return false;
-#if MAYA_OS_WINDOWS
-    return true;  // no cheap W_OK; the write itself surfaces failure via Io
-#else
     return ::access(probe.c_str(), W_OK) == 0;
-#endif
 }
 
 [[nodiscard]] fs::path home_dir() noexcept {

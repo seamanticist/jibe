@@ -21,12 +21,8 @@
 #include "xibe/util/base64.hpp"
 #include "xibe/util/legacy_names.hpp"
 
-#if MAYA_OS_WINDOWS
-#  include <windows.h>
-#else
-#  include <termios.h>
-#  include <unistd.h>
-#endif
+#include <termios.h>
+#include <unistd.h>
 
 namespace xibe::auth::crypt {
 
@@ -68,27 +64,6 @@ void init_crypto() {
 std::string machine_seed(const Context& cx) {
     std::string seed;
 
-#if MAYA_OS_WINDOWS
-    // MachineGuid is a stable per-install identifier.
-    HKEY hk{};
-    if (RegOpenKeyExA(HKEY_LOCAL_MACHINE,
-                      "SOFTWARE\\Microsoft\\Cryptography", 0,
-                      KEY_READ | KEY_WOW64_64KEY, &hk) == ERROR_SUCCESS) {
-        char buf[256]; DWORD sz = sizeof(buf); DWORD type = 0;
-        if (RegQueryValueExA(hk, "MachineGuid", nullptr, &type,
-                             reinterpret_cast<BYTE*>(buf), &sz) == ERROR_SUCCESS
-            && type == REG_SZ && sz > 0) {
-            seed.assign(buf, sz - 1); // drop trailing NUL
-        }
-        RegCloseKey(hk);
-    }
-    if (seed.empty()) {
-        char name[256]; DWORD n = sizeof(name);
-        if (GetComputerNameA(name, &n)) seed.assign(name, n);
-    }
-    // Per-user salt: username is a reasonable stand-in for uid on Windows.
-    if (const char* u = std::getenv("USERNAME")) { seed += '\x1f'; seed += u; }
-#else
     for (const char* path : {"/etc/machine-id", "/var/lib/dbus/machine-id"}) {
         std::ifstream f(path);
         if (f) { std::getline(f, seed); if (!seed.empty()) break; }
@@ -103,7 +78,6 @@ std::string machine_seed(const Context& cx) {
     // Bind to the numeric uid so a shared machine keeps per-user isolation.
     seed += '\x1f';
     seed += std::to_string(static_cast<unsigned long>(::getuid()));
-#endif
 
     if (seed.empty()) seed = cx.fallback_seed;
     seed += '\x1f';
@@ -156,9 +130,6 @@ constexpr uint32_t kScryptP = 1;
 // doesn't paint on screen). Returns std::nullopt if there is no controlling
 // tty (e.g. piped/headless) — the caller then errors instead of prompting.
 std::optional<std::string> prompt_passphrase() {
-#if MAYA_OS_WINDOWS
-    return std::nullopt;   // interactive prompt unsupported here; use env var
-#else
     FILE* tty = std::fopen("/dev/tty", "r+");
     if (!tty) return std::nullopt;
     int fd = ::fileno(tty);
@@ -183,7 +154,6 @@ std::optional<std::string> prompt_passphrase() {
     if (!restored) { ::tcsetattr(fd, TCSAFLUSH, &old); std::fputc('\n', tty); }
     std::fclose(tty);
     return line;
-#endif
 }
 
 // Resolve the passphrase for this process, ONCE. Precedence:

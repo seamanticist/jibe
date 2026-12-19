@@ -8,19 +8,13 @@
 #include <utility>
 #include <vector>
 
-#ifndef _WIN32
 extern char** environ;      // Windows: <stdlib.h> declares _environ
-#endif
 
 namespace xibe::util {
 
 int adopt_legacy_env() noexcept {
     try {
-#ifdef _WIN32
-        char** env = _environ;
-#else
         char** env = environ;
-#endif
         if (!env) return 0;
         // Collect first: setenv() may move `environ` under the loop.
         std::vector<std::pair<std::string, std::string>> found;
@@ -37,11 +31,7 @@ int adopt_legacy_env() noexcept {
         for (const auto& [name, value] : found) {
             const std::string fresh = "XIBE_" + name;
             if (std::getenv(fresh.c_str())) continue;
-#ifdef _WIN32
-            if (_putenv_s(fresh.c_str(), value.c_str()) == 0) ++adopted;
-#else
             if (::setenv(fresh.c_str(), value.c_str(), 0) == 0) ++adopted;
-#endif
         }
         return adopted;
     } catch (...) {

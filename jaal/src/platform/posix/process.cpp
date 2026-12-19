@@ -25,9 +25,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-#if JAAL_OS_LINUX
-#  include <sys/syscall.h>
-#endif
+#include <sys/syscall.h>
 
 // POSIX requires the program to declare environ itself; glibc leaks it from
 // <unistd.h> under _GNU_SOURCE, macOS and the BSDs do not.
@@ -41,7 +39,7 @@ namespace {
 /// a bounded loop otherwise.
 void close_fds_above_stderr(int a, int b) noexcept {
     if (a > b) { const int t = a; a = b; b = t; }   // a <= b; -1 sorts first
-#if JAAL_OS_LINUX && defined(SYS_close_range)
+#if defined(SYS_close_range)
     unsigned lo = 3;
     bool ok = true;
     for (int k : {a, b}) {
@@ -66,15 +64,7 @@ struct pipe_pair {
 
     [[nodiscard]] bool open(bool cloexec) {
         int fds[2];
-#if JAAL_OS_LINUX
         if (::pipe2(fds, cloexec ? O_CLOEXEC : 0) != 0) return false;
-#else
-        if (::pipe(fds) != 0) return false;
-        if (cloexec) {
-            ::fcntl(fds[0], F_SETFD, FD_CLOEXEC);
-            ::fcntl(fds[1], F_SETFD, FD_CLOEXEC);
-        }
-#endif
         r = fds[0];
         w = fds[1];
         return true;
@@ -84,7 +74,6 @@ struct pipe_pair {
     void close_both()  { close_read(); close_write(); }
 };
 
-#if JAAL_OS_LINUX
 /// In the forked child: every disposition back to the default, async-signal-
 /// safe. Linux takes the kernel call directly, because glibc's signal() and
 /// sigaction() refuse the signals NPTL reserves for itself (32, 33): a
@@ -104,14 +93,7 @@ void default_every_signal() noexcept {
         ::syscall(SYS_rt_sigaction, sig, &sa, nullptr, sizeof sa.mask);
     }
 }
-#else
-void default_every_signal() noexcept {
-    for (int sig = 1; sig < NSIG; ++sig)
-        if (sig != SIGKILL && sig != SIGSTOP) ::signal(sig, SIG_DFL);
-}
-#endif
 
-#if JAAL_OS_LINUX
 [[nodiscard]] int open_pidfd(::pid_t pid) {
     return static_cast<int>(::syscall(SYS_pidfd_open, pid, 0u));
 }
@@ -122,7 +104,6 @@ void default_every_signal() noexcept {
     if (pidfd < 0) return false;
     return ::syscall(SYS_pidfd_send_signal, pidfd, sig, nullptr, 0u) == 0;
 }
-#endif
 
 /// The exit as a handle, exactly: the LEADER's exit, not "every process
 /// that inherited a pipe let go". Linux uses a pidfd when it has one; every
@@ -157,26 +138,13 @@ struct exit_watch { int ev = -1; int gone = -1; };
 /// help on macOS -- a thread-pending SIGPIPE left when the detached thread
 /// ends is re-delivered to the PROCESS, which then dies at its next fork.
 [[nodiscard]] bool quiet_channel(int fds[2]) {
-#if JAAL_OS_LINUX
     if (::socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, fds) != 0) return false;
-#else
-    if (::socketpair(AF_UNIX, SOCK_STREAM, 0, fds) != 0) return false;
-    for (int i = 0; i < 2; ++i) {
-        ::fcntl(fds[i], F_SETFD, FD_CLOEXEC);
-        const int one = 1;
-        (void)::setsockopt(fds[i], SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof one);
-    }
-#endif
     return true;
 }
 /// One byte down a quiet channel: EPIPE, never a signal.
 void quiet_write(int fd) {
     const char one = 1;
-#if JAAL_OS_LINUX
     while (::send(fd, &one, 1, MSG_NOSIGNAL) < 0 && errno == EINTR) {}
-#else
-    while (::write(fd, &one, 1) < 0 && errno == EINTR) {}
-#endif
 }
 [[nodiscard]] exit_watch start_exit_watcher(::pid_t pid) {
     exit_watch w;
@@ -270,11 +238,7 @@ struct posix_process::impl {
         // closed fd number could hit whatever another thread opened there.
         if (pid > 0 && !reaped) {
             if (leads_own_group()) ::kill(-pid, SIGKILL);
-#if JAAL_OS_LINUX
             if (!signal_via_pidfd(pidfd, SIGKILL)) ::kill(pid, SIGKILL);
-#else
-            ::kill(pid, SIGKILL);
-#endif
             // A watcher waits on this pid with WNOWAIT and reaps it itself
             // once we let go (the exit_gone EOF below), so we must not: a
             // reap here would free the number while it still waits on it.
@@ -305,11 +269,7 @@ struct posix_process::impl {
     /// else the watcher (every other POSIX system). False only when neither
     /// could be had.
     [[nodiscard]] bool watch_exit(int given_pidfd) {
-#if JAAL_OS_LINUX
         pidfd = given_pidfd >= 0 ? given_pidfd : open_pidfd(pid);
-#else
-        if (given_pidfd >= 0) close_handle(given_pidfd);   // no pidfds here
-#endif
         if (!is_valid(pidfd)) {
             const auto w = start_exit_watcher(pid);
             exit_ev   = w.ev;
@@ -438,16 +398,7 @@ result<posix_process> posix_process::spawn(const process_spec& spec) {
 
         if (envp.empty()) ::execvp(argv[0], argv.data());
         else {
-#if JAAL_OS_LINUX
             ::execvpe(argv[0], argv.data(), envp.data());
-#else
-            // No execvpe off glibc. Swapping environ is a single pointer
-            // store -- async-signal-safe -- and execvp both searches PATH
-            // and hands the new environment to the program. PATH lookup
-            // then uses the child's PATH, same as execvpe on glibc.
-            environ = envp.data();
-            ::execvp(argv[0], argv.data());
-#endif
         }
         die(errno);
     }
@@ -573,10 +524,8 @@ result<void> posix_process::stop(stop_mode mode, stop_scope scope) {
         if (errno != ESRCH)
             return std::unexpected(error::from_errno(errno, "posix_process: killpg"));
     }
-#if JAAL_OS_LINUX
     // Preferred for the leader: unambiguous, and correct across namespaces.
     if (signal_via_pidfd(p_->pidfd, sig)) return {};
-#endif
     if (::kill(p_->pid, sig) != 0 && errno != ESRCH)
         return std::unexpected(error::from_errno(errno, "posix_process: kill"));
     return {};

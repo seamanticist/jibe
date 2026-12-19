@@ -451,9 +451,6 @@ make_provider(const std::string& name, const json& spec) {
     // if it doesn't exist — no fork, no exec, no terminal corruption.
     {
         const bool has_slash = command.find('/') != std::string::npos
-#ifdef _WIN32
-                            || command.find('\\') != std::string::npos
-#endif
             ;
         bool resolvable = false;
         std::error_code ec;
@@ -522,9 +519,6 @@ make_provider(const std::string& name, const json& spec) {
     const std::string root = tools::util::workspace_root().generic_string();
     if (!root.empty()) {
         std::string uri = "file://" + root;
-#ifdef _WIN32
-        if (root.size() > 1 && root[1] == ':') uri = "file:///" + root;
-#endif
         cfg.roots.push_back(
             ::mcp::Root{std::move(uri), std::string{"workspace"}, json::object()});
     }

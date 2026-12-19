@@ -37,12 +37,7 @@
 #include <termios.h>
 #include <unistd.h>
 
-#if JAAL_OS_LINUX
-#  include <sys/syscall.h>
-#endif
-#if JAAL_OS_APPLE
-#  include <libproc.h>   // proc_name, proc_pidinfo: what /proc says on Linux
-#endif
+#include <sys/syscall.h>
 
 extern "C" char** environ;
 
@@ -57,7 +52,7 @@ void set_nonblocking(int fd) noexcept { ::fcntl(fd, F_SETFL, ::fcntl(fd, F_GETFL
 
 /// In the forked child: close every fd above stderr but `keep`.
 void close_above_stderr(int keep) noexcept {
-#if JAAL_OS_LINUX && defined(SYS_close_range)
+#if defined(SYS_close_range)
     if (keep > 3 && ::syscall(SYS_close_range, 3u, static_cast<unsigned>(keep) - 1, 0u) == 0
         && ::syscall(SYS_close_range, static_cast<unsigned>(keep) + 1, ~0u, 0u) == 0)
         return;
@@ -135,37 +130,19 @@ std::string default_shell() {
 std::string process_name(std::uint64_t id) {
     if (id == 0) return {};
     const auto pid = static_cast<::pid_t>(id);
-#if JAAL_OS_APPLE
-    char buf[256];
-    const int n = ::proc_name(pid, buf, sizeof buf);
-    return n > 0 ? std::string(buf, static_cast<std::size_t>(n)) : std::string{};
-#elif JAAL_OS_LINUX
     std::ifstream f("/proc/" + std::to_string(pid) + "/comm");
     std::string name;
     std::getline(f, name);
     return name;
-#else
-    (void)pid;
-    return {};
-#endif
 }
 
 std::string process_cwd(std::uint64_t id) {
     if (id == 0) return {};
     const auto pid = static_cast<::pid_t>(id);
-#if JAAL_OS_APPLE
-    proc_vnodepathinfo vpi{};
-    if (::proc_pidinfo(pid, PROC_PIDVNODEPATHINFO, 0, &vpi, sizeof vpi) != static_cast<int>(sizeof vpi)) return {};
-    return vpi.pvi_cdir.vip_path;
-#elif JAAL_OS_LINUX
     char buf[4096];
     const std::string link = "/proc/" + std::to_string(pid) + "/cwd";
     const ssize_t n = ::readlink(link.c_str(), buf, sizeof buf - 1);
     return n > 0 ? std::string(buf, static_cast<std::size_t>(n)) : std::string{};
-#else
-    (void)pid;
-    return {};
-#endif
 }
 
 // ── the pty ─────────────────────────────────────────────────────────────
@@ -229,14 +206,7 @@ result<posix_pty> posix_pty::spawn(const pty_spec& spec) {
     if (::grantpt(master) != 0 || ::unlockpt(master) != 0)
         return std::unexpected(errno_error("posix_pty: grantpt/unlockpt"));
     char name[256];
-#if JAAL_OS_LINUX
     if (::ptsname_r(master, name, sizeof name) != 0) return std::unexpected(errno_error("posix_pty: ptsname_r"));
-#else  // (not before fork: nothing else in this process opens ptys concurrently enough to matter)
-    const char* pn = ::ptsname(master);
-    if (!pn) return std::unexpected(errno_error("posix_pty: ptsname"));
-    std::strncpy(name, pn, sizeof name - 1);
-    name[sizeof name - 1] = '\0';
-#endif
     const int slave = ::open(name, O_RDWR | O_NOCTTY);
     if (slave < 0) return std::unexpected(errno_error("posix_pty: open slave"));
     set_cloexec(slave);

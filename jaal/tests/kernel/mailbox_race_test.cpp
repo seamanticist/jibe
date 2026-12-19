@@ -23,17 +23,14 @@
 #include <memory>
 #include <thread>
 
-#if !JAAL_OS_WINDOWS
-#  include <fcntl.h>
-#  include <unistd.h>
-#endif
+#include <fcntl.h>
+#include <unistd.h>
 
 using namespace std::chrono_literals;
 
 struct M { int v; };
 
 int main() {
-#if !JAAL_OS_WINDOWS
     int stray = 0;
     for (int round = 0; round < 20; ++round) {
         int p[2];
@@ -63,6 +60,5 @@ int main() {
         std::fprintf(stderr, "mailbox_race_test: %d/20 wakes landed in a reused fd\n", stray);
         return 1;
     }
-#endif
     return 0;
 }

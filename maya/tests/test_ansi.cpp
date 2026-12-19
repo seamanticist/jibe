@@ -7,24 +7,10 @@
 #include "agtest.hpp"
 #include <cstdlib>   // setenv / unsetenv (sync-detection test)
 #include <print>
-#if MAYA_OS_WINDOWS
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#include <windows.h>
-namespace {
-// The sync-detection test fabricates an environment per case. POSIX
-// setenv/unsetenv; the CRT's _putenv_s has the same contract (name, value,
-// replace) and an empty value drops the variable for getenv.
-void set_env(const char* k, const char* v, int) noexcept { (void)_putenv_s(k, v); }
-void unset_env(const char* k) noexcept { (void)_putenv_s(k, ""); }
-}  // namespace
-#else
 namespace {
 void set_env(const char* k, const char* v, int replace) noexcept { ::setenv(k, v, replace); }
 void unset_env(const char* k) noexcept { ::unsetenv(k); }
 }  // namespace
-#endif
 
 using namespace maya;
 

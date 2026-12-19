@@ -35,21 +35,11 @@ namespace jaal::platform {
 // int on POSIX, HANDLE (void*) on Windows: the same type each reactor
 // already declares as `Reactor::handle`, so a handle can be watched without
 // a cast. Spelled here without <windows.h>, which is the point.
-#if JAAL_OS_WINDOWS
-using native_handle = void*;
-inline constexpr native_handle invalid_handle = nullptr;
-#else
 using native_handle = int;
 inline constexpr native_handle invalid_handle = -1;
-#endif
 
 [[nodiscard]] constexpr bool is_valid(native_handle h) noexcept {
-#if JAAL_OS_WINDOWS
-    // INVALID_HANDLE_VALUE is (HANDLE)-1 as well as null; both mean "no".
-    return h != nullptr && h != reinterpret_cast<native_handle>(-1);
-#else
     return h >= 0;
-#endif
 }
 
 /// Close one handle. Implemented per OS in src/platform/<os>/handle.cpp.

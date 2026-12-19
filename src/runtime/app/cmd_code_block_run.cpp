@@ -17,7 +17,6 @@
 
 #include "xibe/runtime/app/update/internal.hpp"
 
-#if !MAYA_OS_WINDOWS
     #include <cerrno>
     #include <csignal>
     #include <cstdio>
@@ -28,13 +27,6 @@
     #include <termios.h>
     #include <unistd.h>
     #include <maya/runtime.hpp>
-#else
-    #include <chrono>
-    #include <cstdio>
-    #include <io.h>
-    #include <stop_token>
-    #include <maya/runtime.hpp>
-#endif
 
 #include <string>
 #include <utility>
@@ -43,7 +35,6 @@
 #include <maya/widget/xibe/run_transcript.hpp>
 
 #include "xibe/runtime/panel/code_blocks.hpp"
-#include "xibe/runtime/win_shell_encode.hpp"
 #include "xibe/tool/util/subprocess.hpp"
 
 namespace xibe::app::cmd {
@@ -54,7 +45,6 @@ namespace {
 // the real terminal with a stdout/stderr tee — fully interactive, output
 // captured. Windows: non-interactive captured runner (subprocess), same
 // as the bash tool.
-#if !MAYA_OS_WINDOWS
 
 // Run `command` via /bin/sh -c on the REAL terminal (we're inside maya's
 // suspend: cooked tty, TUI escapes torn down). stdin is inherited — the
@@ -277,169 +267,6 @@ namespace runner_ui {
         });
 }
 
-#else  // MAYA_OS_WINDOWS — non-interactive fallback via the shared subprocess runner
-
-#include <maya/runtime.hpp>
-
-// Wrap the block body for the chosen Windows interpreter. cmd.exe is the
-// default shell of run_command_s (it wraps in `cmd.exe /S /C "..."`), so
-// a Cmd block passes through verbatim. A PowerShell block is handed to
-// powershell -NoProfile -Command; we base64-encode it via -EncodedCommand
-// so arbitrary quoting/newlines survive the cmd.exe wrapper intact
-// (nested quotes through cmd /C are the classic breakage). Multi-line
-// scripts Just Work because the whole body is one encoded argument.
-[[nodiscard]] std::string wrap_for_windows_shell(cbp::BlockShell shell,
-                                                 const std::string& body) {
-    if (shell != cbp::BlockShell::PowerShell) return body;  // Cmd: verbatim
-    // PowerShell -EncodedCommand contract (base64 of UTF-16LE) lives in a
-    // shared, platform-independent header so it can be verified off Windows
-    // — the header carries a compile-time known-answer static_assert block
-    // that fails THIS build if the transform ever regresses.
-    return win_shell::powershell_command(body);
-}
-
-// The task BODY for the Windows runner. jaal requires a task body to capture
-// nothing (`TaskBody<Body, Msg, Args...>` resolves to a plain function
-// pointer), so everything it needs arrives as Sendable arguments after the
-// stop_token. This used to be a capturing lambda, which is why the msys2 leg
-// — the only CI lane with a compiler new enough to instantiate jaal's checks
-// — failed with "a task body must not capture anything" while MSVC reported
-// the same thing as a Sendable static_assert.
-//
-// The console-echo helper below is also deliberately NOT named `out`: the
-// Sink parameter owns that name, and shadowing it made `out.send(...)`
-// resolve to the echo lambda.
-static void run_block_body(const maya::unlocked& cap, maya::Sink<Msg> out, std::stop_token stop,
-                           std::string cmd, cbp::BlockShell shell) {
-    const std::string wrapped = wrap_for_windows_shell(shell, cmd);
-
-    // Windows parity for "what's happening while it runs": the
-    // shared subprocess runner (run_command_s) is blocking and
-    // non-streaming — output only appears in the Result card at the
-    // end — so we can't tee live. But we CAN show the run is alive:
-    // print a header, spin a background thread that ticks an
-    // elapsed-time heartbeat (OSC-2 title + an in-place line;
-    // modern Windows Terminal / conhost with VT processing render
-    // both), run the command, then a footer. All decoration is
-    // console-only and never enters the captured buffer.
-    const bool con = (::_isatty(_fileno(stdout)) != 0);
-    const maya::RunTranscript chrome{{.styled = con}};
-    auto echo = [](const std::string& s) {
-        if (!s.empty()) { std::fwrite(s.data(), 1, s.size(), stdout); std::fflush(stdout); }
-    };
-    if (con) {
-        echo(chrome.captured_header(cmd));
-    }
-
-    std::string label = cmd.substr(0, cmd.find_first_of(" \t\n"));
-    if (label.size() > 24) label.resize(24);
-
-    // The heartbeat runs in a maya::scope, not a bare std::thread.
-    //
-    // The old shape was `std::thread ticker; ... ticker.join()` with the
-    // blocking run_command_s between them. Two problems, both invisible until
-    // they bite: if anything in that window threw, ~thread ran on a joinable
-    // thread and the process called std::terminate (no stack, no message);
-    // and the helper captured `done_flag` and `label` by reference, which is
-    // only safe because of that same join nobody was guaranteed to reach.
-    //
-    // scope() joins every helper on EVERY exit path — normal return, early
-    // return, exception — which is what makes the [&] capture of locals
-    // legitimate rather than lucky. There is also no detach() to reach for,
-    // so the helper cannot be made to outlive the frame it borrows from.
-    //
-    // The task's own stop_token is passed in as the parent, so Esc (or
-    // shutdown) cancels the heartbeat through the same path as everything
-    // else instead of needing its own flag. done_flag stays for the normal
-    // "the command finished" stop, which is not a cancellation.
-    struct Outcome {
-        tools::util::SubprocessResult r;
-        long                          secs = 0;
-    };
-
-    // What the heartbeat shares with this thread: one stop flag. Sync
-    // (const stop_source), held by a co_owned so neither side can free it
-    // under the other. request_stop() is non-const in the standard (only
-    // libstdc++ marks it const), so it goes through a copy: copies share the
-    // stop state, and copying a const source is allowed from any thread.
-    struct Beat { const std::stop_source done; };
-    auto beat_state = maya::co_owned<Beat>::make();
-
-    auto outcome = maya::scope(cap, stop, [&](maya::nursery& n) {
-        // The helper's own token comes from the scope's, so Esc reaches the
-        // spinner too; the callback folds it into `done`.
-        auto beat = n.spawn([](const maya::unlocked& hcap, std::stop_token st, maya::co_owned<Beat> b, std::string label,
-                               bool con) {
-            if (!con) return;
-            const std::stop_callback on_stop(st, [&b] { std::stop_source(b->done).request_stop(); });
-            const maya::RunTranscript chrome{{.styled = true}};
-            int spin = 0;
-            const auto start = std::chrono::steady_clock::now();
-            do {
-                const long secs = static_cast<long>(
-                    std::chrono::duration_cast<std::chrono::seconds>(
-                        std::chrono::steady_clock::now() - start).count());
-                const std::string s = chrome.inline_tick(secs, label, spin++);
-                std::fwrite(s.data(), 1, s.size(), stdout); std::fflush(stdout);
-            } while (!maya::delay_for(hcap, b->done.get_token(), std::chrono::milliseconds(250)));
-        }, beat_state, label, con);
-
-        // However the command ends (or throws), stop the spinner before the
-        // handle joins it.
-        struct StopBeat {
-            const Beat& b;
-            ~StopBeat() { std::stop_source(b.done).request_stop(); }
-        } stop_beat{*beat_state};
-
-        const auto start = std::chrono::steady_clock::now();
-        Outcome o;
-        o.r = tools::util::run_command_s(wrapped);
-        o.secs = static_cast<long>(
-            std::chrono::duration_cast<std::chrono::seconds>(
-                std::chrono::steady_clock::now() - start).count());
-
-        std::stop_source(beat_state->done).request_stop();
-        beat.join();          // explicit, so a throwing helper surfaces here
-        return o;
-    });
-
-    auto r          = std::move(outcome.r);
-    const long secs = outcome.secs;
-
-    CodeBlockRunFinished fin;
-    fin.command   = cmd;   // show the ORIGINAL body in the card
-    fin.timed_out = r.timed_out;
-    if (!r.started) {
-        fin.output    = "[failed to start: " + r.start_error + "]";
-        fin.exit_code = -1;
-    } else {
-        fin.output    = std::move(r.output);
-        fin.exit_code = r.exit_code;
-        if (r.truncated) fin.output += "\n[output truncated]";
-    }
-
-    if (con) {
-        using O = maya::RunTranscript::Outcome;
-        const O o = r.timed_out ? O::TimedOut : fin.exit_code == 0 ? O::Done : O::Failed;
-        echo(chrome.end_inline() + chrome.footer(o, fin.exit_code, secs, /*fresh_line=*/false));
-    }
-
-    out.send(Msg{std::move(fin)});
-}
-
-[[nodiscard]] Cmd run_block_cmd(std::string command, cbp::BlockShell shell) {
-    // Body is a captureless lambda over the plain function, so jaal hands it
-    // the worker's `unlocked` (the heartbeat scope joins: it needs one); the
-    // command and shell ride along as Sendable arguments.
-    return Cmd::task_isolated(
-        [](const maya::unlocked& cap, maya::Sink<Msg> out, std::stop_token stop,
-           std::string cmd, cbp::BlockShell sh) {
-            run_block_body(cap, std::move(out), std::move(stop), std::move(cmd), sh);
-        },
-        std::move(command), shell);
-}
-
-#endif
 } // namespace
 
 Cmd run_code_block(std::string command, cbp::BlockShell shell) {

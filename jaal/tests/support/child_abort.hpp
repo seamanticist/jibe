@@ -35,11 +35,7 @@ template <class Cases>
 bool run_child(int argc, char** argv, const Cases& cases) {
     self_path() = argv[0];
     if (argc < 3 || std::strcmp(argv[1], "--child") != 0) return false;
-    std::freopen(JAAL_OS_WINDOWS ? "NUL" : "/dev/null", "w", stderr);   // the abort message is expected
-#if JAAL_OS_WINDOWS
-    // no "abort() was called" dialog, no Windows Error Reporting
-    _set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
-#endif
+    std::freopen("/dev/null", "w", stderr);   // the abort message is expected
     if (auto it = cases.find(argv[2]); it != cases.end()) it->second();
     std::_Exit(0);
 }
@@ -60,11 +56,7 @@ inline bool aborts(const char* name) {
     }
     for (int i = 0; i < 500; ++i) {
         if (auto st = p->reap()) {
-#if JAAL_OS_WINDOWS
-            return st->how == pf::exit_status::kind::exited && st->code == 3;
-#else
             return st->how == pf::exit_status::kind::signalled && st->code == SIGABRT;
-#endif
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }

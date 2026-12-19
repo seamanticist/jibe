@@ -16,10 +16,8 @@
 #include <fstream>
 #include <string>
 
-#ifndef _WIN32
 #include <sys/stat.h>
 #include <unistd.h>   // getpid
-#endif
 
 #include "xibe/util/user_root.hpp"
 
@@ -78,11 +76,9 @@ int main() {
     const fs::path root = xibe::util::user_root();
     if (root != home / ".xibe") return fail("root != ~/.xibe");
 
-#ifndef _WIN32
     struct stat st{};
     if (::stat(root.c_str(), &st) != 0) return fail("root missing");
     if ((st.st_mode & 0777) != 0700) return fail("root not 0700");
-#endif
 
     // Migrated secrets → credentials/ …
     if (read_file(root / "credentials" / "accounts.json") != "ACCOUNTS")
@@ -114,11 +110,9 @@ int main() {
         return fail("user_cache_dir mismatch");
     if (xibe::util::user_logs_dir() != root / "logs")
         return fail("user_logs_dir mismatch");
-#ifndef _WIN32
     if (::stat((root / "credentials").c_str(), &st) != 0
         || (st.st_mode & 0777) != 0700)
         return fail("credentials/ not 0700");
-#endif
 
     // 3: idempotence — second call (same process; the once-flag makes it a
     // pure resolve) must not disturb anything.
@@ -157,12 +151,10 @@ int main() {
         return fail("credentials followed a bulk override");
     if (xibe::util::user_root() != override_root)
         return fail("root moved under a subdir override");
-#ifndef _WIN32
     // Threads are conversation history; an override must not land them
     // world-readable just because the user pre-made the directory 0755.
     if (::stat((drive2 / "t").c_str(), &st) != 0 || (st.st_mode & 0777) != 0700)
         return fail("overridden threads dir not 0700");
-#endif
 
     // 7: a RELATIVE override resolves against the root, not the CWD.
     // Otherwise one setting would mean a different directory for every
@@ -193,10 +185,8 @@ int main() {
         return fail("XIBE_CREDENTIALS_DIR ignored");
     if (xibe::util::user_state_dir() != drive2 / "st")
         return fail("XIBE_STATE_DIR ignored");
-#ifndef _WIN32
     if (::stat((drive2 / "secrets").c_str(), &st) != 0 || (st.st_mode & 0777) != 0700)
         return fail("overridden credentials dir not 0700");
-#endif
     ::unsetenv("XIBE_CREDENTIALS_DIR");
     ::unsetenv("XIBE_STATE_DIR");
     if (xibe::util::user_state_dir() != override_root / "state")

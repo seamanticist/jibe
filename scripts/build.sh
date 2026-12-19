@@ -86,23 +86,11 @@ heal() {
     fi
 }
 
-if command -v flock >/dev/null 2>&1; then
-    exec 9>"$lock"
-    if ! flock -n 9; then
-        echo "xibe: another build holds $build_dir — waiting for it to finish…" >&2
-        flock 9
-    fi
-    configure
-    # fd 9 is inherited across exec, so the lock lasts as long as the build.
-    exec cmake --build "$build_dir" "$@"
-else
-    # macOS has no flock(1): fall back to an atomic mkdir lock.
-    ldir="$lock.d"
-    while ! mkdir "$ldir" 2>/dev/null; do
-        echo "xibe: another build holds $build_dir — waiting (stale? rmdir $ldir)…" >&2
-        sleep 2
-    done
-    trap 'rmdir "$ldir"' EXIT INT TERM
-    configure
-    cmake --build "$build_dir" "$@"
+exec 9>"$lock"
+if ! flock -n 9; then
+    echo "xibe: another build holds $build_dir — waiting for it to finish…" >&2
+    flock 9
 fi
+configure
+# fd 9 is inherited across exec, so the lock lasts as long as the build.
+exec cmake --build "$build_dir" "$@"

@@ -41,15 +41,6 @@ int main(int argc, char** argv) {
     const bool on = !(argc > 2 && std::string{argv[2]} == "off");
     sb::init(on ? sb::Mode::On : sb::Mode::Off);
     std::printf("sandbox %s: %s\n", on ? "on" : "off", sb::describe_state().c_str());
-#if MAYA_OS_APPLE
-    // PROBE_DUMP=1: print the exact sandbox-exec argv a command gets.
-    if (std::getenv("PROBE_DUMP") && on) {
-        auto w = sb::wrap_argv_for_exec({"/bin/sh", "-c", "true"}, {}, {});
-        if (!w) std::printf("wrap failed: %s\n", w.error().c_str());
-        else for (const auto& a : *w) std::printf("ARG: %s\n", a.c_str());
-        return 0;
-    }
-#endif
 
     std::vector<std::string> cmds = {
         "true",

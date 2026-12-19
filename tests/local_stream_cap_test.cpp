@@ -17,39 +17,24 @@
 #include "xibe/provider/stream_scaffold.hpp"
 #include "xibe/util/io.hpp"
 
-#if MAYA_OS_WINDOWS
-#  include <winsock2.h>
-#  include <ws2tcpip.h>
-#else
-#  include <arpa/inet.h>
-#  include <netinet/in.h>
-#  include <sys/socket.h>
-#  include <unistd.h>
-#endif
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <unistd.h>
 
 using namespace xibe;
 using namespace std::chrono_literals;
 
 namespace {
 
-#if MAYA_OS_WINDOWS
-using socket_t = SOCKET;
-constexpr socket_t kInvalid = INVALID_SOCKET;
-void close_socket(socket_t s) { if (s != kInvalid) ::closesocket(s); }
-#else
 using socket_t = int;
 constexpr socket_t kInvalid = -1;
 void close_socket(socket_t s) { if (s != kInvalid) ::close(s); }
-#endif
 
 // One connection: answers 200 and sends a token every `gap`, `n` times.
 class TrickleServer {
 public:
     TrickleServer(int n, std::chrono::milliseconds gap) : n_(n), gap_(gap) {
-#if MAYA_OS_WINDOWS
-        WSADATA d{};
-        (void)::WSAStartup(MAKEWORD(2, 2), &d);
-#endif
         fd_ = ::socket(AF_INET, SOCK_STREAM, 0);
         sockaddr_in a{};
         a.sin_family = AF_INET;
@@ -61,11 +46,7 @@ public:
             fd_ = kInvalid;
             return;
         }
-#if MAYA_OS_WINDOWS
-        int len = sizeof(a);
-#else
         socklen_t len = sizeof(a);
-#endif
         (void)::getsockname(fd_, reinterpret_cast<sockaddr*>(&a), &len);
         port_ = ntohs(a.sin_port);
         worker_ = std::thread([this] { serve(); });
@@ -74,9 +55,6 @@ public:
         stop_.store(true);
         close_socket(fd_);   // unblocks accept() if the client never came
         if (worker_.joinable()) worker_.join();
-#if MAYA_OS_WINDOWS
-        ::WSACleanup();
-#endif
     }
     [[nodiscard]] bool valid() const { return fd_ != kInvalid; }
     [[nodiscard]] std::uint16_t port() const { return port_; }
@@ -85,13 +63,9 @@ private:
     void send_all(socket_t c, const std::string& s) {
         std::size_t off = 0;
         while (off < s.size()) {
-#if MAYA_OS_WINDOWS
-            const auto r = ::send(c, s.data() + off, static_cast<int>(s.size() - off), 0);
-#else
             // The capped client hangs up mid-stream; that must not SIGPIPE
             // the whole test binary.
             const auto r = ::send(c, s.data() + off, s.size() - off, MSG_NOSIGNAL);
-#endif
             if (r <= 0) return;
             off += static_cast<std::size_t>(r);
         }

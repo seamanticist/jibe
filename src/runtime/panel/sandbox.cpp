@@ -28,18 +28,10 @@
 // Linux meant that on a mac the pane silently dropped every one of them: the
 // policy still compiled and was still enforced, but the user had no row to
 // see or change it with.
-#if MAYA_OS_LINUX || MAYA_OS_APPLE || MAYA_OS_WINDOWS
 #include "claybin/policy/policy.hpp"
 #include "claybin/policy/profiles.hpp"
-#if MAYA_OS_APPLE
-#include "claybin/macos/backend.hpp"
-#elif MAYA_OS_WINDOWS
-#include "claybin/windows/backend.hpp"
-#else
 #include "claybin/plan/compile.hpp"
-#endif
 #include "xibe/tool/util/sandbox_claybin.hpp"   // host(): the cached probe
-#endif
 
 namespace xibe::ui::panel {
 
@@ -240,13 +232,8 @@ std::string describe_running(const HostFacts& facts) {
         return "sandboxing is OFF (--sandbox off) \xc2\xb7 nothing below is enforced";
     if (!facts.sandbox_active)
         return "no sandbox \xc2\xb7 commands run unconfined";
-#if MAYA_OS_WINDOWS
-    // landlock/seccomp/cgroup2 are linux words; name what windows puts up.
-    return "claybin \xc2\xb7 appcontainer \xc2\xb7 job limits \xc2\xb7 mitigation policies";
-#else
     return "claybin \xc2\xb7 landlock abi " + std::to_string(facts.landlock_abi) +
            " \xc2\xb7 seccomp \xc2\xb7 cgroup2";
-#endif
 }
 
 form::Form build_sandbox_form(const sandbox_cfg::Config& cfg,
@@ -491,15 +478,14 @@ form::Form build_sandbox_form(const sandbox_cfg::Config& cfg,
         "on: the command cannot talk to host processes over an abstract "
         "socket or signal them",
         "off: it can reach any listening host process, sandbox or not"));
-    // The engine decides this, not the user: always on with landlock abi 6+
-    // or under seatbelt, never possible below abi 6. The row reports it.
+    // The engine decides this, not the user: always on with landlock abi 6+,
+    // never possible below abi 6. The row reports it.
     if (!claybin_live)
         lock_row(form, kSbScopeIpc, why_locked);
     else {
         lock_row(form, kSbScopeIpc,
                  facts.ipc_scoped
-                     ? std::string{landlock_abi > 0 ? "always on with landlock abi 6+"
-                                                    : "always on under seatbelt"}
+                     ? std::string{"always on with landlock abi 6+"}
                      : "needs landlock abi 6, host has " + std::to_string(landlock_abi));
         if (auto* t = std::get_if<form::field::Toggle>(&form.fields.back().value))
             t->on = facts.ipc_scoped;
@@ -972,7 +958,6 @@ std::vector<std::string> read_sandbox_list(const SandboxListPane& p) {
     return uniq;
 }
 
-#if MAYA_OS_LINUX || MAYA_OS_APPLE || MAYA_OS_WINDOWS
 
 Preview preview_sandbox(const sandbox_cfg::Config& cfg) {
     using namespace ::clay;
@@ -984,13 +969,7 @@ Preview preview_sandbox(const sandbox_cfg::Config& cfg) {
     // Only the axes that change the WALLS need to be faithful here; the exact
     // bind list does not move a guarantee, so the preview uses the shape
     // rather than the full read set. (The spawn path builds the real thing.)
-#if MAYA_OS_WINDOWS
-    // Windows rejects a path with no drive, so the shape needs a native root.
-    // Which root doesn't move a wall, so a fixed one keeps this pure.
-    d = std::move(d).ro_bind("C:\\Windows", "C:\\Windows");
-#else
     d = std::move(d).ro_bind("/usr", "/usr");
-#endif
     d = std::move(d).proc_fs("/proc");
     d = std::move(d).dev_fs("/dev");
     d = std::move(d).tmpfs("/tmp", Bytes{cfg.tmp_mb * 1024 * 1024});
@@ -1052,34 +1031,16 @@ Preview preview_sandbox(const sandbox_cfg::Config& cfg) {
     // `plan_ops` is a linux concept (claybin's plan is a byte arena of
     // opcodes); the macOS backend hands the kernel a profile STRING, so there
     // is no op count and the row stays 0 rather than reporting a fiction.
-#if MAYA_OS_APPLE
-    ::clay::macos::Options mopts;
-    mopts.profile_name = "xibe";
-    auto compiled = ::clay::macos::compile(std::move(d).seal(),
-                                           tools::util::sandbox::claybin_backend::host(),
-                                           mopts);
-#elif MAYA_OS_WINDOWS
-    // Same options as the spawn path (sandbox_claybin.cpp spawn_argv): ACL
-    // stamping on, so the filesystem walls read what commands really get.
-    // probe_host() caches its verdict, so this costs one probe per process.
-    ::clay::windows::Options wopts;
-    wopts.allow_host_acl_mutation = true;
-    auto compiled = ::clay::windows::compile(std::move(d).seal(),
-                                             ::clay::windows::probe_host(), wopts);
-#else
     // The cached probe: this runs on every key in the pane, and probing forks.
     auto compiled = compile(std::move(d).seal(),
                             tools::util::sandbox::claybin_backend::preview_host());
-#endif
     if (!compiled) {
         out.compiled = false;
         out.error = std::string{compiled.error().mechanism};
         return out;
     }
     out.compiled = true;
-#if MAYA_OS_LINUX
     out.plan_ops = compiled->plan.op_count();
-#endif
     for (int i = 0; i < static_cast<int>(CapId::count_); ++i) {
         auto id = static_cast<CapId>(i);
         Wall w;
@@ -1380,27 +1341,5 @@ void annotate_host_risks(form::Form& f, const HostFacts& facts) {
                          "hook-named files are protected");
 }
 
-#else
-
-Preview preview_sandbox(const sandbox_cfg::Config&) {
-    // claybin is always linked, but it applies a policy only on Linux, macOS
-    // and Windows. Anywhere else there is nothing for this pane to preview.
-    Preview out;
-    out.compiled = false;
-    out.error = "no sandbox backend on this platform";
-    return out;
-}
-
-void annotate_sandbox_form(form::Form&, const Preview&,
-                           const sandbox_cfg::Config&, EngineStatus) {
-    // Nothing to annotate: there are no walls to report and every row is
-    // already locked by build_sandbox_form on a host with no backend. A
-    // per-row "none" next to a row that already says why would be the same
-    // fact twice.
-}
-
-void annotate_host_risks(form::Form&, const HostFacts&) {}
-
-#endif
 
 }  // namespace xibe::ui::panel

@@ -13,12 +13,9 @@ fs::path home_dir() {
 }
 
 fs::path home_dir_or_empty() {
-    // $HOME first (POSIX/MSYS2/mintty/Cygwin), then $USERPROFILE (native
-    // Windows). Empty when neither is set — the caller decides what that means.
+    // Empty when $HOME is unset: the caller decides what that means.
     if (const char* home = std::getenv("HOME"); home && *home)
         return fs::path(home);
-    if (const char* up = std::getenv("USERPROFILE"); up && *up)
-        return fs::path(up);
     return {};
 }
 

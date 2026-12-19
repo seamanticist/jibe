@@ -1588,11 +1588,7 @@ static std::string turn_meta_now(int turn_number) {
     // same encoding xibe uses for the header meta strip.
     std::time_t now = std::time(nullptr);
     std::tm     tm{};
-#if MAYA_OS_WINDOWS
-    localtime_s(&tm, &now);
-#else
     localtime_r(&now, &tm);
-#endif
     char buf[16];
     std::snprintf(buf, sizeof(buf), "%02d:%02d", tm.tm_hour, tm.tm_min);
     std::string meta = buf;

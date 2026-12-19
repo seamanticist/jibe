@@ -11,7 +11,6 @@
 #include <string_view>
 #include <utility>
 
-#if MAYA_OS_LINUX
 #include <sys/ptrace.h>
 #include <sys/syscall.h>
 #include <signal.h>
@@ -22,13 +21,11 @@
 #include <cstdlib>          // strtol
 #include <cstring>
 #include <vector>
-#endif
 
 namespace xibe::tools::util::sandbox::broker {
 
 namespace {
 
-#if MAYA_OS_LINUX
 
 // ptrace(2) requests we are willing to reason about. The rest are denied, not
 // because each is dangerous but because a supervisor that allows requests it
@@ -220,7 +217,6 @@ struct NsIds { std::int32_t pid = -1, pgid = -1; };
     return out;
 }
 
-#endif  // MAYA_OS_LINUX
 
 }  // namespace
 
@@ -302,7 +298,7 @@ void clear_blocked_feed() {
 }
 
 std::vector<std::uint32_t> brokered_syscalls() {
-#if MAYA_OS_LINUX && defined(SYS_ptrace) && defined(SYS_kill)
+#if defined(SYS_ptrace) && defined(SYS_kill)
     // Exactly two, and the shortness of this list is the design.
     //
     // A syscall belongs here only if ALL of:
@@ -336,7 +332,7 @@ Verdict decide(std::uint32_t nr, const std::uint64_t args[6],
         return allowed ? Verdict::Allow : Verdict::Deny;
     };
 
-#if MAYA_OS_LINUX && defined(SYS_ptrace) && defined(SYS_kill)
+#if defined(SYS_ptrace) && defined(SYS_kill)
     if (nr == static_cast<std::uint32_t>(SYS_ptrace)) {
         const std::uint64_t request = args[0];
         const auto target = static_cast<std::uint32_t>(args[1]);

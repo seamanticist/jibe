@@ -32,11 +32,7 @@
 #include <utility>
 #include <vector>
 
-#if MAYA_OS_WINDOWS
-#include <io.h>
-#else
 #include <unistd.h>
-#endif
 
 #include "xibe/util/dbglog.hpp"
 #include "xibe/util/sendable.hpp"   // nlohmann::json
@@ -70,23 +66,15 @@ Channel fd_channel(int in_fd, int out_fd) {
     Channel ch;
     ch.read = [in_fd](const maya::unlocked&, char* buf, std::size_t cap) -> std::size_t {
         for (;;) {
-#if MAYA_OS_WINDOWS
-            const int n = ::_read(in_fd, buf, static_cast<unsigned>(cap));
-#else
             const auto n = ::read(in_fd, buf, cap);
             if (n < 0 && errno == EINTR) continue;
-#endif
             return n > 0 ? static_cast<std::size_t>(n) : 0;
         }
     };
     ch.write = [out_fd](const maya::unlocked&, std::string_view bytes) {
         while (!bytes.empty()) {
-#if MAYA_OS_WINDOWS
-            const int n = ::_write(out_fd, bytes.data(), static_cast<unsigned>(bytes.size()));
-#else
             const auto n = ::write(out_fd, bytes.data(), bytes.size());
             if (n < 0 && errno == EINTR) continue;
-#endif
             if (n <= 0) return false;
             bytes.remove_prefix(static_cast<std::size_t>(n));
         }

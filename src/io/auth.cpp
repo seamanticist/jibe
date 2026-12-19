@@ -51,19 +51,11 @@
 #include "xibe/io/http.hpp"
 #include "xibe/util/env.hpp"
 
-#if MAYA_OS_WINDOWS
-#  include <io.h>
-#  include <windows.h>
-#  include <shellapi.h>
-#  include <aclapi.h>          // SetNamedSecurityInfoW, SetEntriesInAclW
-#  include <sddl.h>            // (SID helpers)
-#else
-#  include <fcntl.h>
-#  include <sys/file.h>
-#  include <sys/stat.h>
-#  include <unistd.h>
-#  include "xibe/tool/util/exec.hpp"   // run_child: the browser opener
-#endif
+#include <fcntl.h>
+#include <sys/file.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#include "xibe/tool/util/exec.hpp"   // run_child: the browser opener
 
 namespace xibe::auth {
 
@@ -215,48 +207,7 @@ void prewarm_anthropic() {
 // ---------------------------------------------------------------------------
 
 static void restrict_perms(const fs::path& p) {
-#if MAYA_OS_WINDOWS
-    // The credentials file is already AES-256-GCM sealed and bound to this
-    // (machine, user), so a copy is cryptographically useless elsewhere. This
-    // is the matching defence-in-depth for the POSIX 0600: replace the file's
-    // inherited DACL with one that grants FULL control to ONLY the current
-    // user's SID (the token owner), so another local account can't even read
-    // the ciphertext. Best-effort — any failure leaves the inherited ACL and
-    // the encryption remains the real barrier.
-    HANDLE token = nullptr;
-    if (!::OpenProcessToken(::GetCurrentProcess(), TOKEN_QUERY, &token)) return;
-    DWORD len = 0;
-    ::GetTokenInformation(token, TokenOwner, nullptr, 0, &len);
-    if (len == 0) { ::CloseHandle(token); return; }
-    std::vector<unsigned char> buf(len);
-    if (!::GetTokenInformation(token, TokenOwner, buf.data(), len, &len)) {
-        ::CloseHandle(token);
-        return;
-    }
-    ::CloseHandle(token);
-    PSID owner = reinterpret_cast<TOKEN_OWNER*>(buf.data())->Owner;
-    if (!owner) return;
-
-    EXPLICIT_ACCESSW ea{};
-    ea.grfAccessPermissions = GENERIC_ALL;
-    ea.grfAccessMode        = SET_ACCESS;
-    ea.grfInheritance       = NO_INHERITANCE;
-    ea.Trustee.TrusteeForm  = TRUSTEE_IS_SID;
-    ea.Trustee.TrusteeType  = TRUSTEE_IS_USER;
-    ea.Trustee.ptstrName    = reinterpret_cast<LPWSTR>(owner);
-
-    PACL dacl = nullptr;
-    if (::SetEntriesInAclW(1, &ea, nullptr, &dacl) != ERROR_SUCCESS) return;
-    // PROTECTED_DACL_SECURITY_INFORMATION strips inherited ACEs so ONLY our
-    // explicit owner-only entry applies.
-    ::SetNamedSecurityInfoW(
-        const_cast<LPWSTR>(p.wstring().c_str()), SE_FILE_OBJECT,
-        DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
-        nullptr, nullptr, dacl, nullptr);
-    if (dacl) ::LocalFree(dacl);
-#else
     ::chmod(p.c_str(), S_IRUSR | S_IWUSR);
-#endif
 }
 
 // Secrets are born 0600 (no chmod window) and replaced atomically.
@@ -939,12 +890,6 @@ AuthHeader fresh_auth_header_locked(Io io, const maya::held<locks::auth_refresh>
 // ---------------------------------------------------------------------------
 
 void open_browser(const std::string& url) {
-#if MAYA_OS_WINDOWS
-    // ShellExecuteA passes the URL as a single argument to the shell's URL
-    // handler — no command line is composed, so there is no shell-quoting
-    // surface. Safe as-is.
-    ::ShellExecuteA(nullptr, "open", url.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
-#else
     // Launch the platform opener with the URL as a distinct argv element,
     // NOT interpolated into a `/bin/sh -c` string. This removes the shell
     // entirely from the code path: the URL can never be word-split, globbed,
@@ -952,11 +897,7 @@ void open_browser(const std::string& url) {
     // carries. (The OAuth URL is all url-escaped today, so this is
     // defense-in-depth — but it keeps a future caller who passes an
     // arbitrary URL here safe by construction rather than by luck.)
-#  if MAYA_OS_APPLE
-    const char* opener = "open";
-#  else
     const char* opener = "xdg-open";
-#  endif
     // stdin is /dev/null and its output is captured and dropped, so it
     // cannot scribble on the terminal xibe owns. The opener forks the real
     // browser and exits promptly; the browser keeps running after it.
@@ -966,7 +907,6 @@ void open_browser(const std::string& url) {
     run.wall = std::chrono::seconds{20};
     run.max_output_bytes = 4096;
     (void)tools::util::run_child(run);
-#endif
 }
 
 // ---------------------------------------------------------------------------

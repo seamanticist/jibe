@@ -1917,14 +1917,6 @@ namespace {
                     return;
                 }
                 auto normal = p.generic_string();
-#ifdef _WIN32
-                // NTFS and the Win32 API are case-insensitive by default;
-                // compare scheduler resource identities the same way so
-                // File.cpp and FILE.CPP cannot race a writer.
-                std::ranges::transform(normal, normal.begin(), [](unsigned char c) {
-                    return static_cast<char>(std::tolower(c));
-                });
-#endif
                 out.push_back(std::move(normal));
             } catch (...) {
                 uncertain = true;

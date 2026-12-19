@@ -50,13 +50,10 @@ function(jaal_compile_fail)
     # of the diagnostic under test) — which a PASS_REGULAR_EXPRESSION check
     # reports as a failure, correctly but confusingly.
     set(_sysroot "")
-    if(APPLE AND CMAKE_OSX_SYSROOT)
-        list(APPEND _sysroot -isysroot "${CMAKE_OSX_SYSROOT}")
-    endif()
     foreach(_arch IN LISTS CMAKE_OSX_ARCHITECTURES)
         list(APPEND _sysroot -arch "${_arch}")
     endforeach()
-    if(CMAKE_SYSROOT AND NOT APPLE)
+    if(CMAKE_SYSROOT)
         list(APPEND _sysroot "--sysroot=${CMAKE_SYSROOT}")
     endif()
     set(_cmd ${CMAKE_CXX_COMPILER} ${CMAKE_CXX_COMPILER_ARG1} ${_flags} ${_std}

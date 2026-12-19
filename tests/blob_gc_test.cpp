@@ -203,11 +203,7 @@ TEST_CASE("blob gc: an unlistable threads dir deletes nothing") {
     // Root can read anything, so this would pass vacuously there. Windows
     // can't express "unlistable" through fs::permissions at all (it only
     // toggles the read-only attribute), so the precondition can't be built.
-#if MAYA_OS_WINDOWS
-    return;
-#else
     if (::geteuid() == 0) return;
-#endif
 
     const auto dir = make_dir("unlistable");
     const auto blob = put_in(dir, std::string(256, 'u'));

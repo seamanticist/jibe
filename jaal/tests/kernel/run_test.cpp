@@ -12,11 +12,9 @@
 #include <thread>
 #include <variant>
 
-#if !JAAL_OS_WINDOWS
-#  include <csignal>
-#  include <sys/resource.h>
-#  include <unistd.h>
-#endif
+#include <csignal>
+#include <sys/resource.h>
+#include <unistd.h>
 
 using namespace std::chrono_literals;
 using jaal::sig;
@@ -67,17 +65,14 @@ struct Idle {
     static Cmd update(Model&, Wake) { return Cmd::quit(0); }
 };
 
-#if !JAAL_OS_WINDOWS
 static double cpu_seconds() {
     rusage u{};
     ::getrusage(RUSAGE_SELF, &u);
     return static_cast<double>(u.ru_utime.tv_sec + u.ru_stime.tv_sec)
          + static_cast<double>(u.ru_utime.tv_usec + u.ru_stime.tv_usec) / 1e6;
 }
-#endif
 
 static int idle_sleeps() {
-#if !JAAL_OS_WINDOWS
     const double c0 = cpu_seconds();
     const auto t0 = clk::now();
     if (jaal::run<Idle>() != 0) return 201;
@@ -89,11 +84,9 @@ static int idle_sleeps() {
                      cpu, std::chrono::duration<double>(wall).count());
         return 203;
     }
-#endif
     return 0;
 }
 
-#if !JAAL_OS_WINDOWS
 // ── 3. a handled signal becomes a Msg ────────────────────────────────────
 struct Handles {
     struct Model { bool got_int = false; };
@@ -148,7 +141,6 @@ static int default_signal_exit() {
     if (jaal::run<Ignores2>(opt) != 0) return 403;   // survived the Ctrl+C
     return 0;
 }
-#endif
 
 // ── 5. tasks outliving the program don't crash the shutdown ─────────────
 struct Busy {
@@ -194,9 +186,7 @@ int main() {
     });
     int (*const checks[])() = {
         timers_and_tasks, idle_sleeps,
-#if !JAAL_OS_WINDOWS
         subscribed_signal, default_signal_exit,
-#endif
         shutdown_with_live_tasks,
     };
     for (auto f : checks)

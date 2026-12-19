@@ -217,18 +217,10 @@ TEST_CASE("web search policy: the row a user sees first is the master switch") {
 
 TEST_CASE("web search policy: XIBE_WEB_SEARCH accepts boolean spellings") {
     const auto with = [](const char* v) {
-#ifdef _WIN32
-        _putenv_s("XIBE_WEB_SEARCH", v);
-#else
         ::setenv("XIBE_WEB_SEARCH", v, 1);
-#endif
         sc::Config c;
         reg::apply_env(::xibe::IoAccess::grant(), c);
-#ifdef _WIN32
-        _putenv_s("XIBE_WEB_SEARCH", "");
-#else
         ::unsetenv("XIBE_WEB_SEARCH");
-#endif
         return sc::mode(c);
     };
     // Old spellings: false is off; true was "available, model picks the

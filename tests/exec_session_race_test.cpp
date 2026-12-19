@@ -41,13 +41,6 @@ claybin_backend::SpawnResult spawn_in_sandbox(const std::vector<std::string>&, s
                                               int /*err_fd*/, int /*in_fd*/) {
     return {};
 }
-#if MAYA_OS_APPLE
-std::expected<std::vector<std::string>, std::string>
-wrap_argv_for_exec(const std::vector<std::string>& argv, std::string_view,
-                   const std::vector<std::string>&, std::string_view) {
-    return argv;   // unreachable: is_active() is false above
-}
-#endif
 }  // namespace xibe::tools::util::sandbox
 #endif  // !EXEC_RACE_REAL_SANDBOX
 
@@ -72,24 +65,6 @@ struct Scripts {
     const char* print_fail;
     const char* short_then_print;
 };
-#if MAYA_OS_WINDOWS
-constexpr Scripts kS{
-    "echo x",
-    "ping -n 1 127.0.0.1 >nul & echo y& exit /b 3",
-    "for /l %i in (1,1,3000) do @echo yyyyyy",
-    "ping -n 6 127.0.0.1 >nul",
-    "echo a",
-    "echo b& exit /b 1",
-    "ping -n 1 127.0.0.1 >nul & echo z",
-};
-
-mt::ExecRequest sh(const std::string& script) {
-    mt::ExecRequest r;
-    r.program = {"cmd.exe", {"/S", "/C", script}};
-    r.max_output_bytes = 64 * 1024;
-    return r;
-}
-#else
 constexpr Scripts kS{
     "echo x",
     // kill -0 on itself: a brokered syscall when the sandbox is on.
@@ -107,7 +82,6 @@ mt::ExecRequest sh(const std::string& script) {
     r.max_output_bytes = 64 * 1024;
     return r;
 }
-#endif
 
 // Start, read until it ends (or give up), stop, drop. The session's last
 // reference dies on whichever thread happens to hold it.
@@ -191,7 +165,6 @@ int main() {
     std::thread dropper([p = std::move(pile)]() mutable { p.clear(); });
     dropper.join();
 
-#if !MAYA_OS_WINDOWS
     using clk = std::chrono::steady_clock;
     const auto ms_since = [](clk::time_point t0) {
         return std::chrono::duration_cast<std::chrono::milliseconds>(clk::now() - t0).count();
@@ -255,7 +228,6 @@ int main() {
             check(ms_since(t0) < 1000, "stop reaches the child promptly");
         }
     }
-#endif
 
     if (failures.load()) {
         std::fprintf(stderr, "exec_session_race_test: %d failure(s)\n", failures.load());

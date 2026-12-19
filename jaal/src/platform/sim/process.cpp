@@ -14,12 +14,8 @@
 #include <cstdlib>
 #include <utility>
 
-#if JAAL_OS_WINDOWS
-#  error "sim_process is POSIX-only for now; the Windows backend lands with wait_reactor support"
-#else
-#  include <fcntl.h>
-#  include <unistd.h>
-#endif
+#include <fcntl.h>
+#include <unistd.h>
 
 namespace jaal::platform {
 namespace {

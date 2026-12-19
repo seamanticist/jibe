@@ -47,10 +47,8 @@
 #include <jaal/platform/process.hpp>
 #include <jaal/platform/signal.hpp>
 #include <jaal/platform/select.hpp>
-#if !MAYA_OS_WINDOWS
-#  include <jaal/platform/posix/process.hpp>
-#  include <jaal/platform/posix/poll_reactor.hpp>
-#endif
+#include <jaal/platform/posix/process.hpp>
+#include <jaal/platform/posix/poll_reactor.hpp>
 
 namespace maya {
 
@@ -189,19 +187,9 @@ using ::jaal::platform::stream_to;
 using ::jaal::platform::interest;
 using ::jaal::platform::readiness;
 using ::jaal::platform::wait_result;
-#if !MAYA_OS_WINDOWS
 using ::jaal::platform::posix_process;
 using ::jaal::platform::posix_pty;       // + release()/adopt(): a pty across exec
 using ::jaal::platform::poll_reactor;
-#else
-using ::jaal::platform::windows_process;
-using ::jaal::platform::read_some;
-using ::jaal::platform::write_some;
-using ::jaal::platform::quote_arg;
-using ::jaal::platform::join_command_line;
-using ::jaal::platform::cmd_command_line;
-using ::jaal::platform::resolves_to_batch;
-#endif
 using ::jaal::platform::native_process;   // posix_process or windows_process
 using ::jaal::platform::native_reactor;
 // OS signals as a handle a reactor can watch; take() hands them over.

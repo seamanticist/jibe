@@ -14,10 +14,8 @@
 
 #include <nlohmann/json.hpp>
 
-#ifndef _WIN32
 #include <sys/wait.h>   // waitpid — cross-process race case
 #include <unistd.h>     // fork, _exit
-#endif
 
 #include <filesystem>
 #include <fstream>
@@ -26,12 +24,7 @@
 #include <thread>
 #include <vector>
 
-#ifdef _WIN32
-#include <process.h>
-#define getpid _getpid
-#else
 #include <unistd.h>
-#endif
 
 namespace fs = std::filesystem;
 namespace plug = xibe::tools::plugin;
@@ -365,10 +358,6 @@ void concurrent_mutations_safe(const fs::path& dir) {
 // and nothing in the tree revokes one.
 void approvals_merge_across_processes(const fs::path& dir) {
     std::println("--- approvals_merge_across_processes ---");
-#ifdef _WIN32
-    std::println("SKIP (no fork)\n");
-    (void)dir;
-#else
     const fs::path home = dir / "aprhome";
     fs::create_directories(home);
     const std::string prev = std::getenv("XIBE_HOME")
@@ -429,7 +418,6 @@ void approvals_merge_across_processes(const fs::path& dir) {
     if (had) ::setenv("XIBE_HOME", prev.c_str(), 1);
     else     ::unsetenv("XIBE_HOME");
     std::println("PASS\n");
-#endif
 }
 
 // Two xibe PROCESSES mutating one mcp.json must not lose an update.
@@ -445,10 +433,6 @@ void approvals_merge_across_processes(const fs::path& dir) {
 // load->modify->store cycle, which is where the lost update lives.
 void cross_process_mutations_safe(const fs::path& dir) {
     std::println("--- cross_process_mutations_safe ---");
-#ifdef _WIN32
-    std::println("SKIP (no fork)\n");
-    (void)dir;
-#else
     const fs::path cfg = dir / "xproc" / "mcp.json";
     fs::create_directories(cfg.parent_path());
 
@@ -485,7 +469,6 @@ void cross_process_mutations_safe(const fs::path& dir) {
           "cross-process adds all survive (lost rounds: "
               + std::to_string(lost) + "/" + std::to_string(kRounds) + ")");
     std::println("PASS\n");
-#endif
 }
 
 // A config path that is a DIRECTORY must not take the process down.

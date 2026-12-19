@@ -14,9 +14,7 @@
 #include "xibe/util/logx.hpp"
 #include "xibe/util/storage_lock.hpp"
 
-#if !MAYA_OS_WINDOWS
 #include <unistd.h>
-#endif
 #if XIBE_MCP
 #include "xibe/mcp/import.hpp"   // foreign configs, named with their fix
 #endif
@@ -595,9 +593,7 @@ int cmd_move(std::span<const std::string> argv) {
     } else {
         std::printf("  renamed in place (same disk)\n");
     }
-#if !MAYA_OS_WINDOWS
     if (entry->write->owner_only) fs::permissions(to, fs::perms::owner_all, ec);
-#endif
     print_export();
     return 0;
 }
@@ -628,7 +624,6 @@ int cmd_doctor() {
         const fs::path& p = r->path;
         if (!fs::exists(p, ec)) { good(name + ": " + p.string() + " (made on first use)"); continue; }
         if (!fs::is_directory(p, ec)) { bad(name + ": " + p.string() + " is not a folder"); continue; }
-#if !MAYA_OS_WINDOWS
         if (::access(p.c_str(), W_OK) != 0) { bad(name + ": " + p.string() + " is not writable"); continue; }
         if (e.write->owner_only) {
             const auto perms = fs::status(p, ec).permissions();
@@ -637,11 +632,9 @@ int cmd_doctor() {
                 continue;
             }
         }
-#endif
         good(name + ": " + p.string() + (r->origin == dirs::Origin::Override ? "  (moved)" : ""));
     }
 
-#if !MAYA_OS_WINDOWS
     // Secrets must be 0600 each, wherever the folder is.
     if (auto c = dirs::resolve_dry(kCredentialsSpec)) {
         std::error_code ec;
@@ -655,7 +648,6 @@ int cmd_doctor() {
                     " is readable by others; fix: chmod 600 '" + it->path().string() + "'");
         }
     }
-#endif
 
     // Retention set but unusable is worth saying out loud.
     if (const char* kd = std::getenv("XIBE_THREADS_KEEP_DAYS"); kd && *kd) {

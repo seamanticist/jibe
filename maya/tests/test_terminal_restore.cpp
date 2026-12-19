@@ -25,7 +25,6 @@
     }                                                                    \
 } while (0)
 
-#if MAYA_OS_POSIX
 
 #include <maya/terminal/terminal.hpp>
 
@@ -37,11 +36,7 @@
 #include <vector>
 
 #include <fcntl.h>
-#if MAYA_OS_APPLE
-#  include <util.h>   // forkpty() lives in <util.h> on macOS/BSD
-#else
-#  include <pty.h>    // forkpty() lives in <pty.h> on Linux (glibc)
-#endif
+#include <pty.h>    // forkpty() lives in <pty.h> on Linux (glibc)
 #include <sys/select.h>
 #include <sys/wait.h>
 #include <termios.h>
@@ -187,8 +182,3 @@ int main() {
     return 0;
 }
 
-#else  // non-POSIX
-
-int main() { return 0; }
-
-#endif

@@ -41,19 +41,11 @@ class EnvVar {
 public:
     EnvVar(const char* key, const char* value) : key_(key) {
         if (const char* old = std::getenv(key)) { had_ = true; old_ = old; }
-#if MAYA_OS_WINDOWS
-        _putenv_s(key, value ? value : "");
-#else
         if (value) ::setenv(key, value, 1); else ::unsetenv(key);
-#endif
     }
     ~EnvVar() {
-#if MAYA_OS_WINDOWS
-        _putenv_s(key_.c_str(), had_ ? old_.c_str() : "");
-#else
         if (had_) ::setenv(key_.c_str(), old_.c_str(), 1);
         else      ::unsetenv(key_.c_str());
-#endif
     }
     EnvVar(const EnvVar&) = delete;
     EnvVar& operator=(const EnvVar&) = delete;

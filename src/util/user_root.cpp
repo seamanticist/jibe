@@ -13,11 +13,9 @@
 #include <system_error>
 #include <utility>
 
-#ifndef _WIN32
-#  include <sys/stat.h>   // chmod
-#  include <pwd.h>        // getpwuid — env-proof home for the test tripwire
-#  include <unistd.h>     // getuid
-#endif
+#include <sys/stat.h>   // chmod
+#include <pwd.h>        // getpwuid — env-proof home for the test tripwire
+#include <unistd.h>     // getuid
 
 namespace xibe::util {
 
@@ -32,13 +30,11 @@ namespace {
 // platforms/paths where it can't be determined, which disarms the
 // guard rather than risking a false abort.
 fs::path passwd_home() {
-#ifndef _WIN32
     if (const char* p = std::getenv("XIBE_TEST_FAKE_PASSWD_HOME"))
         return fs::path{p};                 // escape hatch for the guard's own test
     if (const struct passwd* pw = ::getpwuid(::getuid());
         pw && pw->pw_dir && *pw->pw_dir)
         return fs::path{pw->pw_dir};
-#endif
     return {};
 }
 
@@ -95,9 +91,7 @@ fs::path adopt_legacy_root(const fs::path& home) {
         }
         fs::remove_all(husk, ec);
     }
-#ifndef _WIN32
     fs::create_directory_symlink(fresh, legacy, ec);   // best effort
-#endif
     return fresh;
 }
 
@@ -147,10 +141,8 @@ void migrate_file(const fs::path& from, const fs::path& to_dir) {
         fs::remove(to, ec);
         return;
     }
-#ifndef _WIN32
     // Credentials keep owner-only bits; harmless for the cache files.
     ::chmod(to.c_str(), S_IRUSR | S_IWUSR);
-#endif
     fs::remove(from, ec);
 }
 
@@ -264,9 +256,7 @@ fs::path subdir_under(const fs::path& root, const char* env, const char* leaf,
         p = root / leaf;
         fs::create_directories(p, ec);
     }
-#ifndef _WIN32
     if (owner_only) ::chmod(p.c_str(), S_IRWXU);
-#endif
     return p;
 }
 
@@ -330,12 +320,10 @@ fs::path user_root() {
     if (const auto e = ensured.current(); !e || *e != root) {
         std::error_code ec;
         fs::create_directories(root, ec);
-#ifndef _WIN32
         // Owner-only: the root holds conversation history, learned memory and
         // (post-consolidation) credentials. One chmod is the whole security
         // story of the single-root design.
         ::chmod(root.c_str(), S_IRWXU);
-#endif
         if (!ec) ensured.publish(std::make_shared<const fs::path>(root));
     }
     maya::once(once, [&] { migrate_legacy_config(root); });

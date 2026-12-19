@@ -42,11 +42,7 @@
 #include <fstream>
 #include <string>
 
-#if MAYA_OS_WINDOWS
-#  include <process.h>
-#else
-#  include <unistd.h>
-#endif
+#include <unistd.h>
 
 namespace {
 
@@ -82,28 +78,18 @@ fs::path isolate_config_dir() {
     auto dir = fs::temp_directory_path()
              / ("xibe_smarttune_" + std::to_string(now_ms())
                 + "_" + std::to_string(
-#if MAYA_OS_WINDOWS
-                      static_cast<long>(::_getpid())
-#else
                       static_cast<long>(::getpid())
-#endif
                   )
                 + "_" + std::to_string(seq.fetch_add(1)));
     fs::create_directories(dir);
-#if MAYA_OS_WINDOWS
-    _putenv_s("XIBE_HOME", dir.string().c_str());
-#else
     setenv("XIBE_HOME", dir.string().c_str(), 1);
-#endif
     return dir;
 }
 
 void clear_env() {
-#if !MAYA_OS_WINDOWS
     unsetenv("XIBE_SMART_COMPLEX_THRESHOLD");
     unsetenv("XIBE_SMART_DEEP_MARGIN");
     unsetenv("XIBE_SMART_BIAS_CLAMP");
-#endif
 }
 
 } // namespace
@@ -259,7 +245,6 @@ TEST_CASE("smart tuning: the rows live in the SMART MODE pane") {
     CHECK(num->max == tun::kComplexMax);
 }
 
-#if !MAYA_OS_WINDOWS
 TEST_CASE("smart tuning: an env override locks the row in the pane") {
     // Provenance and locking are the REGISTRY's, not the pane's. The pane used
     // to compute "is an env var shadowing this?" itself and pass three lock
@@ -289,7 +274,6 @@ TEST_CASE("smart tuning: an env override locks the row in the pane") {
 
     clear_env();
 }
-#endif
 
 TEST_CASE("smart tuning: the pane advertises the key that reveals them") {
     // Hidden rows plus an unadvertised key is an env var with extra steps.
@@ -483,7 +467,6 @@ TEST_CASE("smart tuning: registry::apply_env is the one resolution rule") {
         CHECK(c.bias_clamp == 3);
         CHECK(c.complex_threshold == 7);
     }
-#if !MAYA_OS_WINDOWS
     // An env override beats the stored value — the same layering the locked
     // row in the pane advertises.
     {
@@ -495,10 +478,8 @@ TEST_CASE("smart tuning: registry::apply_env is the one resolution rule") {
         CHECK(c.deep_margin == 6);         // others untouched
         clear_env();
     }
-#endif
 }
 
-#if !MAYA_OS_WINDOWS
 TEST_CASE("smart tuning: an env var overrides the stored value") {
     isolate_config_dir();
     clear_env();
@@ -542,4 +523,3 @@ TEST_CASE("smart tuning: an env var applies to a config with no smart block") {
     CHECK(xibe::persistence::load_settings(::xibe::IoAccess::grant()).smart.deep_margin == 6);
     clear_env();
 }
-#endif

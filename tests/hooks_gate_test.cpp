@@ -23,12 +23,7 @@
 #include <print>
 #include <string>
 
-#ifdef _WIN32
-#include <process.h>
-#define getpid _getpid
-#else
 #include <unistd.h>
-#endif
 
 namespace fs = std::filesystem;
 namespace hooks = xibe::tools::hooks;
@@ -51,11 +46,7 @@ void write_file(const fs::path& p, const std::string& body) {
 // A hook command that creates `marker`. cmd.exe (the Windows hook shell) has
 // no `touch`; `type nul >` is its spelling.
 [[nodiscard]] std::string touch_cmd(const fs::path& marker) {
-#ifdef _WIN32
-    return "type nul > \"" + marker.string() + "\"";
-#else
     return "touch " + marker.string();
-#endif
 }
 
 // Approve the CURRENT bytes of the hooks file by writing the approval map
@@ -96,15 +87,9 @@ void approved_runs_and_blocks(const fs::path& sandbox, const fs::path& home) {
                    {"pre_tool",
                     {{{"match", "shell"},
                       {"run",
-#ifdef _WIN32
-                       "findstr /c:\"rm -rf\" \"%XIBE_HOOK_PAYLOAD_FILE%\" >nul "
-                       "&& (echo dangerous command blocked& exit /b 1) "
-                       "|| exit /b 0"
-#else
                        "grep -q 'rm -rf' \"$XIBE_HOOK_PAYLOAD_FILE\" "
                        "&& { echo 'dangerous command blocked'; exit 1; } "
                        "|| exit 0"
-#endif
                       }}}},
                    {"post_tool", {{{"match", "shell"},
                                    {"run", touch_cmd(marker)}}}},
@@ -155,19 +140,11 @@ void kill_switch(const fs::path& sandbox, const fs::path& home) {
                                   {"run", touch_cmd(marker)}}}},
                }.dump());
     approve_current(sandbox / ".xibe" / "hooks.json", home);
-#ifdef _WIN32
-    _putenv_s("XIBE_NO_HOOKS", "1");
-#else
     ::setenv("XIBE_NO_HOOKS", "1", 1);
-#endif
     check(!hooks::pending_approval(::xibe::IoAccess::grant()), "kill switch silences pending notice");
     (void)hooks::run_pre_tool("shell", nlohmann::json::object());
     check(!fs::exists(marker), "XIBE_NO_HOOKS=1 disables approved hooks");
-#ifdef _WIN32
-    _putenv_s("XIBE_NO_HOOKS", "");   // empty value removes it
-#else
     ::unsetenv("XIBE_NO_HOOKS");
-#endif
     std::println("PASS\n");
 }
 
@@ -265,7 +242,6 @@ void global_and_project_merge(const fs::path& sandbox, const fs::path& home) {
 
 } // namespace
 
-#ifndef _WIN32
 namespace {
 
 // A hooks file in Claude Code's shape, approved.
@@ -378,16 +354,13 @@ void claude_code_protocol(const fs::path& sandbox, const fs::path& home) {
 }
 
 } // namespace
-#endif
 
 TEST_CASE("hooks_gate") {
-#ifndef _WIN32
     // xibe's main() ignores SIGPIPE process-wide; a hook that exits
     // before reading its stdin JSON (`true`, `exit 2`) otherwise kills THIS
     // test binary when the write lands after the exit -- a load-dependent
     // race that flaked it under `ctest -j12`. Match production.
     std::signal(SIGPIPE, SIG_IGN);
-#endif
     const fs::path sandbox =
         fs::temp_directory_path() / ("xibe_hooks_test_" +
                                      std::to_string(::getpid()));
@@ -400,9 +373,6 @@ TEST_CASE("hooks_gate") {
     // home/.xibe are the ones the loader reads. Setting only USERPROFILE
     // on Windows lost to an inherited $HOME (MSYS2, Git Bash shells).
     ::setenv("HOME", home.string().c_str(), 1);
-#ifdef _WIN32
-    _putenv_s("USERPROFILE", home.string().c_str());
-#endif
     ::unsetenv("XIBE_HOME");   // fall back to home_dir()/.xibe
     // Hooks run through the sandbox, whose mode and workspace are process-wide
     // and may be left set by an earlier test case (with a workspace that is
@@ -416,9 +386,7 @@ TEST_CASE("hooks_gate") {
     kill_switch(sandbox, home);
     oversized_file_is_reported(sandbox);
     global_and_project_merge(sandbox, home);
-#ifndef _WIN32
     claude_code_protocol(sandbox, home);
-#endif
 
     std::error_code ec;
     fs::current_path(fs::temp_directory_path(), ec);

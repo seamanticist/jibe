@@ -62,8 +62,7 @@ enum class Mode : std::uint8_t {
 
 enum class Backend : std::uint8_t {
     None,         // no backend detected / sandbox disabled
-    Claybin,      // Linux, in-process via the claybin library
-    SandboxExec,  // macOS sandbox-exec
+    Claybin,      // in-process via the claybin library
 };
 
 // There is ONE Linux engine, and it is claybin.
@@ -323,21 +322,6 @@ struct DegradedWall {
     int err_fd = -1,    // -1: stderr shares out_fd
     int in_fd = -1);    // -1: stdin is /dev/null
 
-#if MAYA_OS_APPLE
-// macOS counterpart of spawn_in_sandbox for the jaal exec path. jaal cannot
-// adopt a child someone else forked on darwin (no pidfd, so no watchable
-// exit), so instead of handing back a pid this hands back the argv to spawn:
-// `/usr/bin/sandbox-exec -p <profile> <argv...>`. The profile is claybin's
-// compiled posture when claybin is the backend -- same read/write paths,
-// masks and extra roots as spawn_shell -- and the legacy fixed profile when
-// sandbox-exec is. Error (never the bare argv) when no profile can be made:
-// the caller must fail closed. `workspace` overrides workspace_root() for the
-// posture (xibe's own git over a repo above the workspace).
-[[nodiscard]] std::expected<std::vector<std::string>, std::string>
-wrap_argv_for_exec(const std::vector<std::string>& argv, std::string_view cwd,
-                   const std::vector<std::string>& extra_roots = {},
-                   std::string_view workspace = {});
-#endif
 
 // Testing hook: the REAL claybin posture this process would build from the
 // sealed config snapshot right now, including the non-configurable masks and

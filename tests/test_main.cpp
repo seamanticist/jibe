@@ -19,11 +19,7 @@
 #include <filesystem>
 #include <string>
 
-#if MAYA_OS_WINDOWS
-#  include <process.h>   // _getpid
-#else
-#  include <unistd.h>    // getpid
-#endif
+#include <unistd.h>    // getpid
 
 #include <maya/core/anim_clock.hpp>
 #include <maya/runtime.hpp>
@@ -63,11 +59,7 @@ int main(int argc, char** argv) {
         // ctest workers starting in the same tick (coarse clocks, -j N on a
         // busy box) got the SAME home and stomped each other's threads,
         // images and indexes -- the source of a family of -j-only flakes.
-#if MAYA_OS_WINDOWS
-        const auto pid = static_cast<long long>(_getpid());
-#else
         const auto pid = static_cast<long long>(::getpid());
-#endif
         sandbox = fs::temp_directory_path() /
             ("xibe_tests_home_" + std::to_string(pid) + "_" + std::to_string(stamp));
         std::error_code ec;
@@ -76,12 +68,6 @@ int main(int argc, char** argv) {
         // never its parent: xibe refuses writes into its own config
         // (handoff::is_own_config), so a TMPDIR inside the root made every
         // test workspace read as xibe's config.
-#if MAYA_OS_WINDOWS
-        _putenv_s("XIBE_HOME", (sandbox / "home").string().c_str());
-        _putenv_s("XIBE_UNDER_TEST", "1");
-        _putenv_s("XIBE_NO_PREWARM", "1");
-        _putenv_s("XIBE_NO_UPDATE_CHECK", "1");
-#else
         ::setenv("XIBE_HOME", (sandbox / "home").string().c_str(), 1);
         ::setenv("XIBE_UNDER_TEST", "1", 1);
         // A prewarm is a background TLS dial to a real host. A test that runs
@@ -93,7 +79,6 @@ int main(int argc, char** argv) {
         // PROJECT_VERSION makes it auto-download and rename a release over
         // self_exe_path(), which here is the test binary.
         ::setenv("XIBE_NO_UPDATE_CHECK", "1", 1);
-#endif
     }
     // Sweep anything an EARLIER run abandoned (a crash or a SIGKILL skips the
     // cleanup below, and those are exactly the runs worth investigating — so
@@ -148,14 +133,12 @@ int main(int argc, char** argv) {
     // Tests make their own temp dirs with temp_directory_path(). Point it
     // inside the sandbox so they all go when the sandbox does. Set after the
     // sweep above, which must look at the real /tmp.
-#if !MAYA_OS_WINDOWS
     {
         const fs::path tmp = sandbox / "tmp";
         std::error_code ec;
         fs::create_directories(tmp, ec);
         if (!ec) ::setenv("TMPDIR", tmp.c_str(), 1);
     }
-#endif
     // Removed at exit, including a test that calls std::exit itself.
     static fs::path g_sandbox = sandbox;
     std::atexit([] {

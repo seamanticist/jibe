@@ -41,8 +41,8 @@ endif()
 
 # ── linker ───────────────────────────────────────────────────────────────
 # CMAKE_LINKER_TYPE picks the right flag per compiler (-fuse-ld=... for
-# GCC/Clang). Apple's ld64 and MSVC's link.exe are already fast; leave them.
-if(JAAL_FAST_LINKER AND NOT DEFINED CMAKE_LINKER_TYPE AND NOT APPLE AND NOT WIN32)
+# GCC/Clang).
+if(JAAL_FAST_LINKER AND NOT DEFINED CMAKE_LINKER_TYPE)
     find_program(JAAL_MOLD_EXE mold)
     find_program(JAAL_LLD_EXE  ld.lld)
     if(JAAL_MOLD_EXE)
@@ -58,7 +58,7 @@ else()
 endif()
 
 # ── split debug info ─────────────────────────────────────────────────────
-if(JAAL_SPLIT_DWARF AND NOT APPLE AND NOT WIN32
+if(JAAL_SPLIT_DWARF
    AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     set(_dbg "$<CONFIG:Debug,RelWithDebInfo>")
     add_compile_options("$<${_dbg}:-gsplit-dwarf>")

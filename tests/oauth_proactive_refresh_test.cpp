@@ -46,13 +46,8 @@ void isolate_config_dir() {
     auto dir = fs::temp_directory_path() /
                ("xibe_proactive_" + std::to_string(now_ms()));
     fs::create_directories(dir);
-#if MAYA_OS_WINDOWS
-    _putenv_s("XIBE_HOME", dir.string().c_str());
-    _putenv_s("XIBE_USE_KEYSTORE", "0");
-#else
     ::setenv("XIBE_HOME", dir.string().c_str(), 1);
     ::setenv("XIBE_USE_KEYSTORE", "0", 1);
-#endif
 }
 
 } // namespace

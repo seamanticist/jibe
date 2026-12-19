@@ -58,27 +58,12 @@
 #include <string>
 #include <vector>
 
-#if MAYA_OS_WINDOWS
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#include <windows.h>
-namespace maya::sweep {
-// COLUMNS probing: the sweeps set a width, paint, and unset. POSIX has
-// setenv; the CRT's _putenv_s is the same contract (name, value, replace).
-inline void set_env(const char* k, const char* v, int) noexcept {
-    (void)_putenv_s(k, v);
-}
-inline void unset_env(const char* k) noexcept { (void)_putenv_s(k, ""); }
-}  // namespace maya::sweep
-#else
 namespace maya::sweep {
 inline void set_env(const char* k, const char* v, int replace) noexcept {
     ::setenv(k, v, replace);
 }
 inline void unset_env(const char* k) noexcept { ::unsetenv(k); }
 }  // namespace maya::sweep
-#endif
 
 namespace maya::sweep {
 
@@ -215,14 +200,6 @@ public:
         // paint into canvases, not to any terminal, so nothing else reads
         // them. (POSIX isatty answered false for a pipe all along, which is
         // why this never mattered there.)
-#if MAYA_OS_WINDOWS
-        static const char* kIdentity[] = {
-            "WT_SESSION", "WT_PROFILE_ID", "ConEmuANSI", "MSYSTEM",
-            "TERM_PROGRAM", "TERM", "COLORTERM", "ALACRITTY_WINDOW_ID",
-            "KONSOLE_VERSION", "VTE_VERSION", "GHOSTTY_RESOURCES_DIR",
-            "WEZTERM_EXECUTABLE", "TMUX"};
-        for (const char* k : kIdentity) (void)_putenv_s(k, "");
-#endif
         for (int w : kWidths) {
             // COLUMNS is how a widget discovers the terminal outside a
             // render pass — Panel clamps its own min-width against it, and

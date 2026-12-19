@@ -26,7 +26,7 @@ template <class Sig>
 using MoveOnlyFunction = std::move_only_function<Sig>;
 } // namespace maya
 
-#else // fallback for standard libraries without std::move_only_function
+#else
 
 #include <concepts>
 #include <cstddef>

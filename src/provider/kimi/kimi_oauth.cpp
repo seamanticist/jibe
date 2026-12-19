@@ -22,13 +22,9 @@
 #include <utility>
 #include <vector>
 
-#if MAYA_OS_WINDOWS
-#  include <windows.h>
-#else
-#  include <sys/stat.h>    // chmod
-#  include <sys/utsname.h>
-#  include <unistd.h>
-#endif
+#include <sys/stat.h>    // chmod
+#include <sys/utsname.h>
+#include <unistd.h>
 
 #include <nlohmann/json.hpp>
 
@@ -74,34 +70,21 @@ std::string ascii_header(std::string_view v, const char* fallback = "unknown") {
 
 std::string host_name() {
     char buf[256] = {0};
-#if MAYA_OS_WINDOWS
-    DWORD n = sizeof(buf);
-    if (::GetComputerNameA(buf, &n)) return ascii_header(buf);
-#else
     if (::gethostname(buf, sizeof(buf) - 1) == 0) return ascii_header(buf);
-#endif
     return "unknown";
 }
 
 std::string os_version() {
-#if MAYA_OS_WINDOWS
-    return "Windows";
-#else
     struct utsname u{};
     if (::uname(&u) == 0) return ascii_header(u.release);
     return "unknown";
-#endif
 }
 
 std::string device_model() {
-#if MAYA_OS_WINDOWS
-    return "Windows";
-#else
     struct utsname u{};
     if (::uname(&u) == 0)
         return ascii_header(std::string{u.sysname} + " " + u.release + " " + u.machine);
     return "unknown";
-#endif
 }
 
 // A stable per-machine device id (RFC 4122 v4 UUID), minted once and persisted

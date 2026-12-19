@@ -31,11 +31,7 @@
 #include <vector>
 
 #include <fcntl.h>
-#if MAYA_OS_APPLE
-#include <util.h>       // openpty on macOS
-#else
 #include <pty.h>        // openpty on glibc (link -lutil)
-#endif
 #include <sys/ioctl.h>
 #include <termios.h>
 #include <unistd.h>

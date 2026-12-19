@@ -54,13 +54,8 @@ int main(int argc, char** argv) {
         std::error_code ec;
         fs::create_directories(sandbox / "home", ec);
         // home/ beside tmp/, never tmp/ inside the root: see test_main.cpp.
-#if MAYA_OS_WINDOWS
-        _putenv_s("XIBE_HOME", (sandbox / "home").string().c_str());
-        _putenv_s("XIBE_UNDER_TEST", "1");
-#else
         ::setenv("XIBE_HOME", (sandbox / "home").string().c_str(), 1);
         ::setenv("XIBE_UNDER_TEST", "1", 1);
-#endif
     }
     // Sweep sandboxes an EARLIER run abandoned (a crash or SIGKILL skips the
     // cleanup at exit, and those runs are exactly the ones worth
@@ -109,10 +104,6 @@ int main(int argc, char** argv) {
     // calls join_prewarm(), so that thread would outlive main() and race
     // libcrypto/allocator atexit teardown — an intermittent shutdown SIGSEGV
     // (e.g. fork_test's ForkThread reducer). Tests don't need the latency win.
-#if MAYA_OS_WINDOWS
-    _putenv_s("XIBE_NO_PREWARM", "1");
-    _putenv_s("XIBE_NO_UPDATE_CHECK", "1");
-#else
     ::setenv("XIBE_NO_PREWARM", "1", 1);
     // Never let init()'s release check replace this binary.
     ::setenv("XIBE_NO_UPDATE_CHECK", "1", 1);
@@ -123,7 +114,6 @@ int main(int argc, char** argv) {
         fs::create_directories(tmp, ec);
         if (!ec) ::setenv("TMPDIR", tmp.c_str(), 1);
     }
-#endif
     if (argc < 2) {
         std::fprintf(stderr,
             "usage: %s <test-name> [args…]\n\nAvailable tests:\n", argv[0]);

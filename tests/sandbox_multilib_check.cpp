@@ -20,9 +20,7 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
-#if MAYA_OS_LINUX
 #include <unistd.h>
-#endif
 
 namespace sb = xibe::tools::util::sandbox;
 namespace util = xibe::tools::util;
@@ -68,7 +66,7 @@ int main(int argc, char** argv) {
             return 1;
         }
     }
-#if !MAYA_OS_LINUX || !MAYA_CPU_X86_64
+#if !MAYA_CPU_X86_64
     return skip(require, "requires native Linux x86_64");
 #else
     // The scratch workspace can't live in /tmp: the sandbox mounts its own

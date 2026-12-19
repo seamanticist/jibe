@@ -28,17 +28,7 @@
 #include <unordered_set>
 #include <vector>
 
-#ifdef _WIN32
-#  ifndef WIN32_LEAN_AND_MEAN
-#    define WIN32_LEAN_AND_MEAN
-#  endif
-#  ifndef NOMINMAX
-#    define NOMINMAX
-#  endif
-#  include <windows.h>   // GetCurrentProcessId
-#else
-#  include <unistd.h>    // getpid
-#endif
+#include <unistd.h>    // getpid
 
 namespace xibe::workspace {
 
@@ -168,11 +158,7 @@ std::string prepare_scratch_index() {
     const unsigned n = seq.fetch_add(1, std::memory_order_relaxed);
     if (n % 16 == 0) sweep_stale_scratch_indexes();
     // pid in the name too: two xibe in one repo must not share a file.
-#ifdef _WIN32
-    const unsigned long pid = ::GetCurrentProcessId();
-#else
     const unsigned long pid = static_cast<unsigned long>(::getpid());
-#endif
     const fs::path idx = fs::path(repo().git_dir)
         / ("xibe-checkpoint-index." + std::to_string(pid)
            + "." + std::to_string(n));

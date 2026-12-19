@@ -37,16 +37,11 @@
 
 #include <nlohmann/json.hpp>
 
-#if MAYA_OS_WINDOWS
-#  include <winsock2.h>
-#  include <ws2tcpip.h>
-#else
-#  include <arpa/inet.h>
-#  include <netinet/in.h>
-#  include <sys/socket.h>
-#  include <sys/time.h>
-#  include <unistd.h>
-#endif
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <sys/time.h>
+#include <unistd.h>
 
 namespace fs = std::filesystem;
 
@@ -59,21 +54,12 @@ static void write_file(const fs::path& p, const std::string& body) {
 namespace {
 
 using json = nlohmann::json;
-#if MAYA_OS_WINDOWS
-using socket_t = SOCKET;
-constexpr socket_t kInvalidSocket = INVALID_SOCKET;
-#else
 using socket_t = int;
 constexpr socket_t kInvalidSocket = -1;
-#endif
 
 void close_socket(socket_t s) noexcept {
     if (s == kInvalidSocket) return;
-#if MAYA_OS_WINDOWS
-    ::closesocket(s);
-#else
     ::close(s);
-#endif
 }
 
 class LoopbackEmbeddingServer {
@@ -82,11 +68,6 @@ public:
     // overlap (and what else is possible meanwhile).
     explicit LoopbackEmbeddingServer(std::chrono::milliseconds delay = std::chrono::milliseconds{0})
         : delay_(delay) {
-#if MAYA_OS_WINDOWS
-        WSADATA data{};
-        if (::WSAStartup(MAKEWORD(2, 2), &data) != 0) return;
-        winsock_started_ = true;
-#endif
         listener_ = ::socket(AF_INET, SOCK_STREAM, 0);
         if (listener_ == kInvalidSocket) return;
         int one = 1;
@@ -102,11 +83,7 @@ public:
             listener_ = kInvalidSocket;
             return;
         }
-#if MAYA_OS_WINDOWS
-        int len = sizeof(addr);
-#else
         socklen_t len = sizeof(addr);
-#endif
         if (::getsockname(listener_, reinterpret_cast<sockaddr*>(&addr), &len) != 0) {
             close_socket(listener_);
             listener_ = kInvalidSocket;
@@ -134,9 +111,6 @@ public:
         for (auto& t : handlers_)
             if (t.joinable()) t.join();
         close_socket(listener_);
-#if MAYA_OS_WINDOWS
-        if (winsock_started_) ::WSACleanup();
-#endif
     }
 
     LoopbackEmbeddingServer(const LoopbackEmbeddingServer&) = delete;
@@ -182,11 +156,7 @@ private:
         std::size_t sent = 0;
         while (sent < bytes.size()) {
             const auto left = bytes.size() - sent;
-#if MAYA_OS_WINDOWS
-            const int n = ::send(fd, bytes.data() + sent, static_cast<int>(left), 0);
-#else
             const auto n = ::send(fd, bytes.data() + sent, left, 0);
-#endif
             if (n <= 0) return false;
             sent += static_cast<std::size_t>(n);
         }
@@ -199,11 +169,7 @@ private:
         std::size_t header_end = std::string::npos;
         std::size_t content_length = 0;
         for (;;) {
-#if MAYA_OS_WINDOWS
-            const int n = ::recv(fd, buf, sizeof(buf), 0);
-#else
             const auto n = ::recv(fd, buf, sizeof(buf), 0);
-#endif
             if (n <= 0) return;
             request.append(buf, static_cast<std::size_t>(n));
             if (header_end == std::string::npos) {
@@ -234,11 +200,7 @@ private:
 
     void serve() {
         while (!stop_.load(std::memory_order_acquire)) {
-#if MAYA_OS_WINDOWS
             const socket_t client = ::accept(listener_, nullptr, nullptr);
-#else
-            const socket_t client = ::accept(listener_, nullptr, nullptr);
-#endif
             if (client == kInvalidSocket) {
                 if (stop_.load(std::memory_order_acquire)) break;
                 continue;
@@ -246,14 +208,8 @@ private:
             // A client that connects and never sends (or a kept-alive socket
             // the client forgot) must not wedge this thread: the destructor
             // joins it, and a stuck join hangs ctest instead of failing.
-#if MAYA_OS_WINDOWS
-            const DWORD ms = 5000;
-            (void)::setsockopt(client, SOL_SOCKET, SO_RCVTIMEO,
-                               reinterpret_cast<const char*>(&ms), sizeof(ms));
-#else
             timeval tv{5, 0};
             (void)::setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
-#endif
             if (stop_.load(std::memory_order_acquire)) {
                 close_socket(client);
                 break;
@@ -278,9 +234,6 @@ private:
     std::chrono::milliseconds delay_{0};
     std::string only_model_;
     std::atomic<int> refused_{0};
-#if MAYA_OS_WINDOWS
-    bool winsock_started_ = false;
-#endif
 };
 
 class EnvironmentRestore {
@@ -294,12 +247,8 @@ public:
 
     ~EnvironmentRestore() {
         for (const auto& [name, value] : saved_) {
-#if MAYA_OS_WINDOWS
-            _putenv_s(name.c_str(), value ? value->c_str() : "");
-#else
             if (value) ::setenv(name.c_str(), value->c_str(), 1);
             else ::unsetenv(name.c_str());
-#endif
         }
     }
 
@@ -311,11 +260,7 @@ private:
 };
 
 void set_test_env(const char* name, const std::string& value) {
-#if MAYA_OS_WINDOWS
-    _putenv_s(name, value.c_str());
-#else
     ::setenv(name, value.c_str(), 1);
-#endif
 }
 
 }  // namespace
@@ -559,23 +504,6 @@ TEST_CASE("rag adapter") {
     const auto old_ws = ::xibe::tools::util::workspace_root();
     ::xibe::tools::util::set_workspace_root(::xibe::IoAccess::grant(), tmp);
 
-#if MAYA_OS_WINDOWS
-    _putenv_s("XIBE_DOCS_DIR", docs.string().c_str());
-    // Force the offline path: one bounded probe, then BM25-only retrieval.
-    _putenv_s("XIBE_OLLAMA_HOST", "127.0.0.1:1");
-    // Isolate ranking from the AMBIENT environment: the developer's installed
-    // skills and learned memory would otherwise be indexed alongside the tiny
-    // temp docs and can out-rank them, and a stale .ragdb / feedback TSV under
-    // the repo's own .xibe/ would perturb results. Disable both knowledge
-    // sources, persistence, and the learning loop for the deterministic
-    // ranking assertions.
-    _putenv_s("XIBE_RAG_SKILLS", "0");
-    _putenv_s("XIBE_RAG_MEMORY", "0");
-    _putenv_s("XIBE_RAG_PERSIST", "1");
-    _putenv_s("XIBE_RAG_LEARN", "0");
-    _putenv_s("XIBE_RAG_GRAPH", "0");
-    _putenv_s("XIBE_RAG_PRF", "0");
-#else
     ::setenv("XIBE_DOCS_DIR", docs.string().c_str(), 1);
     ::setenv("XIBE_OLLAMA_HOST", "127.0.0.1:1", 1);   // bounded probe, then BM25
     ::setenv("XIBE_RAG_SKILLS", "0", 1);
@@ -584,7 +512,6 @@ TEST_CASE("rag adapter") {
     ::setenv("XIBE_RAG_LEARN", "0", 1);
     ::setenv("XIBE_RAG_GRAPH", "0", 1);
     ::setenv("XIBE_RAG_PRF", "0", 1);
-#endif
 
     {
         xibe::rag::Retriever r;
@@ -671,11 +598,7 @@ TEST_CASE("rag adapter") {
 
         // Generator seam is callable and drives HyDE when enabled.
         {
-#if MAYA_OS_WINDOWS
-            _putenv_s("XIBE_RAG_HYDE", "1");
-#else
             ::setenv("XIBE_RAG_HYDE", "1", 1);
-#endif
             bool gen_called = false;
             xibe::rag::Retriever r2;
             r2.set_generator([&](const std::string&, int n) {
@@ -688,11 +611,7 @@ TEST_CASE("rag adapter") {
             auto hy = r2.retrieve("how to authenticate", 5);
             check(hy.error.empty(), "HyDE-enabled retrieve succeeds");
             check(gen_called, "generator seam is invoked when HyDE is on");
-#if MAYA_OS_WINDOWS
-            _putenv_s("XIBE_RAG_HYDE", "0");
-#else
             ::setenv("XIBE_RAG_HYDE", "0", 1);
-#endif
         }
 
         // Learning is intentionally opt-in: merely surfacing results must not
@@ -878,11 +797,7 @@ TEST_CASE("rag adapter") {
         while (blob.size() < 3u * 1024 * 1024) blob += "filler filler filler\n";
         write_file(big / "huge.md", blob);
 
-#if MAYA_OS_WINDOWS
-        _putenv_s("XIBE_DOCS_DIR", big.string().c_str());
-#else
         ::setenv("XIBE_DOCS_DIR", big.string().c_str(), 1);
-#endif
         xibe::rag::Retriever r;
         auto res = r.retrieve("alpha beta gamma delta", 5);
         check(res.error.empty(), "large-corpus retrieve() does not crash or error");
@@ -898,15 +813,9 @@ TEST_CASE("rag adapter") {
     {
         fs::path empty_dir = tmp / "empty";
         fs::create_directories(empty_dir);
-#if MAYA_OS_WINDOWS
-        _putenv_s("XIBE_DOCS_DIR", empty_dir.string().c_str());
-        _putenv_s("XIBE_RAG_SKILLS", "0");
-        _putenv_s("XIBE_RAG_MEMORY", "0");
-#else
         ::setenv("XIBE_DOCS_DIR", empty_dir.string().c_str(), 1);
         ::setenv("XIBE_RAG_SKILLS", "0", 1);
         ::setenv("XIBE_RAG_MEMORY", "0", 1);
-#endif
         xibe::rag::Retriever r;
         auto res = r.retrieve("anything at all", 5);
         check(!res.error.empty(), "empty knowledge set reports an error");

@@ -251,15 +251,7 @@ local_listener local_listener::adopt(native_handle h) noexcept {
 
 result<std::optional<local_stream>> local_listener::accept() {
     for (;;) {
-#if JAAL_OS_LINUX
         const int fd = ::accept4(h_.get(), nullptr, nullptr, SOCK_NONBLOCK | SOCK_CLOEXEC);
-#else
-        const int fd = ::accept(h_.get(), nullptr, nullptr);
-        if (fd >= 0) {
-            ::fcntl(fd, F_SETFD, FD_CLOEXEC);
-            ::fcntl(fd, F_SETFL, ::fcntl(fd, F_GETFL) | O_NONBLOCK);
-        }
-#endif
         if (fd >= 0) {
             no_sigpipe(fd);
             return std::optional<local_stream>{local_stream{socket_handle{fd}}};

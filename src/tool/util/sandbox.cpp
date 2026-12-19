@@ -22,10 +22,8 @@
 #include <memory>   // shared_ptr — the config snapshot
 #include <optional>
 #include <string_view>
-#if MAYA_OS_LINUX
 #include <fcntl.h>    // pipe2, open: spawn_long_lived's pipes
 #include <unistd.h>
-#endif
 
 #include <maya/runtime.hpp>
 #include <set>
@@ -46,10 +44,8 @@
 // compiles a plan anywhere, and can APPLY one on Linux (namespaces, landlock,
 // seccomp, cgroup2) and on macOS (seatbelt, rlimits). Windows compiles the
 // policy and refuses to apply it, so the include stays out there.
-#if MAYA_OS_LINUX || MAYA_OS_APPLE || MAYA_OS_WINDOWS
 #include "xibe/tool/util/sandbox_claybin.hpp"
 #include "xibe/tool/util/handoff_gate.hpp"   // snapshot_trusted: ONE path table
-#endif
 
 namespace xibe::tools::util::sandbox {
 
@@ -139,24 +135,7 @@ maya::published<const std::string> g_degraded_reason;
 // Only the macOS sandbox-exec backend needs the "can we run this binary?"
 // probe: Linux asks bwrap for a real namespace instead (see below), and the
 // Windows/unsupported branch just hard-codes Backend::None.
-#if MAYA_OS_APPLE
 
-// One-shot probe: try to spawn `<exe> --version` and observe the
-// outcome. Replaces a fragile PATH walk with the actual semantic
-// check we care about ("can we run this binary?"). The result is
-// thrown away — exit code 0 just means the binary exists and starts.
-[[nodiscard]] bool can_invoke(const char* exe) {
-    SubprocessOptions opts;
-    opts.command = SubprocessOptions::Argv{{exe, "--version"}};
-    opts.timeout = std::chrono::seconds{2};
-    opts.max_bytes = 4096;
-    auto r = Subprocess::run(std::move(opts));
-    return r.started && r.exit_code == 0;
-}
-
-#endif // MAYA_OS_APPLE
-
-#if MAYA_OS_LINUX
 
 // A GENUINE minimal-sandbox probe. `bwrap --version` (the old check via
 // can_invoke) only proved the BINARY EXISTS — it never creates a namespace, so
@@ -187,9 +166,7 @@ maya::published<const std::string> g_degraded_reason;
     // boundary and the syscall filter here. The wall report says per
     // capability what a given host did not reach, so a reduced posture is
     // visible rather than silent.
-#if MAYA_OS_LINUX
     if (claybin_backend::available()) return Backend::Claybin;
-#endif
     return Backend::None;
 }
 
@@ -228,30 +205,12 @@ maya::published<const std::string> g_degraded_reason;
 // Visible to BOTH platform arms, because the claybin backend consumes them on
 // Linux and on macOS alike. That is the point of the list: one boundary
 // definition, extended rather than paraphrased, however many backends read it.
-#endif  // MAYA_OS_LINUX (reopened below)
 
-#if MAYA_OS_LINUX || MAYA_OS_APPLE
 
 // System roots: the toolchain and shared libraries. Read-only, and no /etc —
 // see kEtcReadable.
 constexpr const char* kSystemReadRoots[] = {
     "/usr", "/bin", "/lib", "/lib64", "/sbin", "/opt",
-#if MAYA_OS_APPLE
-    // darwin's toolchain is NOT under /usr: /usr/bin/git, cc, python3, make
-    // are xcrun shims that dlopen libxcrun from the active developer dir
-    // and re-exec the real tool there. Without these every one of them died
-    // with "xcrun: error: unable to load libxcrun" -- under the default
-    // posture, since the sandbox was first turned on for macOS. The
-    // developer dir is resolved at posture time (xcode-select can point it
-    // anywhere); these are the two fixed places it lives.
-    "/System", "/Library/Developer/CommandLineTools",
-    // the whole bundle, not just Contents/Developer: xcrun loads
-    // SharedFrameworks and SystemFrameworks next to it.
-    "/Applications/Xcode.app/Contents",
-    "/private/var/select",
-    // localtime(3): every `date`, git log and python datetime.
-    "/private/var/db/timezone",
-#endif
 };
 
 // /etc: the specific files a shell + toolchain + name resolution need, NOT the
@@ -303,40 +262,14 @@ constexpr const char* kHomeToolSubdirs[] = {
     // read.
     "/.gitconfig", "/.config/git",
 };
-#endif  // MAYA_OS_LINUX || MAYA_OS_APPLE
 
 // Windows' names for the same three lists, resolved at posture build time:
 // the toolchain and shell live under the system root and Program Files, and
 // the user profile is where the credential hygiene still bites (a Windows
 // .ssh is at %USERPROFILE%\\.ssh, .aws at %USERPROFILE%\\.aws, just like
 // posix). claybin's windows compiler takes NATIVE paths; these are native.
-#if MAYA_OS_WINDOWS
-// {env var, fallback}. Windows isn't always on C:, so read the real roots.
-constexpr std::pair<const char*, const char*> kSystemReadRootsWin[] = {
-    {"SystemRoot", "C:\\Windows"},                  // loader, DLLs, System32
-    {"ProgramFiles", "C:\\Program Files"},           // installed tools
-    {"ProgramFiles(x86)", "C:\\Program Files (x86)"},
-};
-// "readable machine config", the %ProgramData% half of what /etc is on posix.
-constexpr std::pair<const char*, const char*> kEtcReadableWin[] = {
-    {"ProgramData", "C:\\ProgramData"},  // package manager metadata, host ssh config
-};
-[[nodiscard]] std::string win_dir(const std::pair<const char*, const char*>& d) {
-    const char* v = std::getenv(d.first);
-    return v && *v ? std::string{v} : std::string{d.second};
-}
-constexpr const char* kHomeToolSubdirsWin[] = {
-    "\\.cargo\\bin", "\\.rustup",   // Rust
-    "\\go\\bin",                     // Go
-    "\\.nvm",                        // Node version manager
-    "\\.pyenv", "\\.rbenv",          // version managers
-    "\\.bun\\bin", "\\.deno\\bin",   // Bun / Deno
-    "\\.dotnet",                     // .NET
-};
-#endif  // MAYA_OS_WINDOWS
 
 // Back into the per-platform arm the shared read set interrupted.
-#if MAYA_OS_LINUX
 
 
 // The read set, handed to claybin as DATA rather than restated in its backend.
@@ -356,7 +289,6 @@ constexpr const char* kHomeToolSubdirsWin[] = {
 // Hence the #endif immediately below, closing the Linux arm that opened far
 // above: this one function has to be visible to BOTH the Linux and the macOS
 // run_wrapped(), and the per-platform arm reopens right after it.
-#endif  // MAYA_OS_LINUX (reopened below)
 
 // Below Strict, a JIT command gets W^X lifted or it cannot start at all.
 // Strict (Hardened, Airgapped) keeps the wall and the build fails instead.
@@ -484,7 +416,6 @@ void relax_wx_for_jit(claybin_backend::Posture& p, std::string_view cmd) {
     return file.string();
 }
 
-#if MAYA_OS_LINUX || MAYA_OS_APPLE || MAYA_OS_WINDOWS
 // The directory a trusted file under one of these is protected through, or
 // nullopt. These hold many files (and running binaries), so one read-only
 // bind of the directory replaces a bind per file.
@@ -533,23 +464,7 @@ void relax_wx_for_jit(claybin_backend::Posture& p, std::string_view cmd) {
     // by the mask list, but your other projects are readable by an approved
     // command. On Windows the lists are native paths (kSystemReadRootsWin etc.);
     // the home env var is USERPROFILE there and HOME nowhere else.
-#if MAYA_OS_WINDOWS
-    for (const auto& r : kSystemReadRootsWin) p.system_read_roots.push_back(win_dir(r));
-    for (const auto& f : kEtcReadableWin) p.etc_readable.push_back(win_dir(f));
-    if (cfg.fs_scope == sandbox_cfg::FsScope::Toolchain) {
-        if (const char* home = std::getenv("USERPROFILE"); home && *home) {
-            for (const char* sub : kHomeToolSubdirsWin)
-                p.home_tool_dirs.emplace_back(std::string{home} + sub);
-        }
-    } else if (cfg.fs_scope == sandbox_cfg::FsScope::HostReadable) {
-        if (const char* drive = std::getenv("SystemDrive"); drive && *drive)
-            p.system_read_roots.emplace_back(std::string{drive} + "\\");
-        else
-            p.system_read_roots.emplace_back("C:\\");
-    }
-#else
     for (const char* r : kSystemReadRoots) p.system_read_roots.emplace_back(r);
-#if MAYA_OS_LINUX
     // /usr/lib32 (and Debian's /usr/lib/i386-linux-gnu) are already under
     // the read-only /usr bind. Separate top-level multilib roots are optional.
     for (const char* r : {"/lib32", "/libx32"}) {
@@ -570,7 +485,6 @@ void relax_wx_for_jit(claybin_backend::Posture& p, std::string_view cmd) {
         p.system_links.emplace_back(root, target.string());
         return true;
     });
-#endif
     for (const char* f : kEtcReadable) p.etc_readable.emplace_back(f);
     if (cfg.fs_scope == sandbox_cfg::FsScope::Toolchain) {
         if (const char* home = std::getenv("HOME"); home && *home) {
@@ -584,16 +498,11 @@ void relax_wx_for_jit(claybin_backend::Posture& p, std::string_view cmd) {
         p.system_links.clear();
         p.etc_readable.clear();
     }
-#endif
     // Whatever the user added on top, made absolute (claybin ignores `~` and
     // relative paths).
     p.workspace = ws;
     {
-#if MAYA_OS_WINDOWS
-        const char* h = std::getenv("USERPROFILE");
-#else
         const char* h = std::getenv("HOME");
-#endif
         const std::string_view home = h ? h : "";
         for (const auto& r : cfg.read_paths)
             if (auto a = sandbox_cfg::resolve_user_path(r, p.workspace, home); !a.empty())
@@ -613,23 +522,6 @@ void relax_wx_for_jit(claybin_backend::Posture& p, std::string_view cmd) {
             p.handoff_ro.push_back(*f);
         }
 
-#if MAYA_OS_APPLE
-    // darwin's per-user temp and cache dirs (/var/folders/xx/yyy/{T,C}).
-    // This is where $TMPDIR points, NOT /tmp: mktemp, python's tempfile,
-    // xcrun's tool cache, clang's module cache, swift and every Cocoa tool
-    // write there, and without it /usr/bin/git and cc failed with "couldn't
-    // create cache file". The tmp-equivalent of the Linux tmpfs: private to
-    // this uid, and holding nothing a command could not have written itself.
-    for (int which : {_CS_DARWIN_USER_TEMP_DIR, _CS_DARWIN_USER_CACHE_DIR}) {
-        char buf[1024];
-        const std::size_t n = ::confstr(which, buf, sizeof buf);
-        if (n > 1 && n <= sizeof buf) {
-            std::string d{buf};
-            while (d.size() > 1 && d.back() == '/') d.pop_back();
-            p.write_paths.push_back(std::move(d));
-        }
-    }
-#endif
 
     p.workspace = ws;
     p.cwd = p.workspace;
@@ -645,11 +537,7 @@ void relax_wx_for_jit(claybin_backend::Posture& p, std::string_view cmd) {
     // prefix differs (%USERPROFILE% instead of $HOME); the list is POSIX
     // vocabulary, so each platform prefixes its own home onto the same names.
     {
-#if MAYA_OS_WINDOWS
-        const char* home = std::getenv("USERPROFILE");
-#else
         const char* home = std::getenv("HOME");
-#endif
         auto masks = sandbox_cfg::mask_paths(cfg, p.workspace,
                                             home ? home : "");
         p.masked.insert(p.masked.end(),
@@ -657,7 +545,6 @@ void relax_wx_for_jit(claybin_backend::Posture& p, std::string_view cmd) {
                         std::make_move_iterator(masks.end()));
     }
 
-#if !MAYA_OS_WINDOWS
     // ── /dev/tty: the controlling terminal is xibe's own screen ────
     //
     // Not a credential, so it is not in kAlwaysMasked (that list is $HOME
@@ -678,7 +565,6 @@ void relax_wx_for_jit(claybin_backend::Posture& p, std::string_view cmd) {
     // terminal, while a masked one still opens and still accepts writes --
     // they just go nowhere. Captured stdout/stderr are untouched.
     p.masked.emplace_back("/dev/tty");
-#endif
 
     // ── trust-handoff prevention: bind host-trusted paths read-only ─────
     //
@@ -887,7 +773,6 @@ void relax_wx_for_jit(claybin_backend::Posture& p, std::string_view cmd) {
     out.kill_tree     = std::move(r.kill_tree);
     return out;
 }
-#endif  // MAYA_OS_LINUX || MAYA_OS_APPLE || MAYA_OS_WINDOWS
 
 // Back into the per-platform arm the posture builder interrupted.
 //
@@ -895,7 +780,6 @@ void relax_wx_for_jit(claybin_backend::Posture& p, std::string_view cmd) {
 // the third. The guard must stay linux-ONLY: a `|| _WIN32` here would take
 // the linux branch on Windows and the probe() definition below would never
 // compile -- the one thing init() needs.
-#if MAYA_OS_LINUX
 
 [[nodiscard]] SubprocessResult run_wrapped(std::string_view cmd,
                                            std::size_t max_bytes,
@@ -908,7 +792,6 @@ void relax_wx_for_jit(claybin_backend::Posture& p, std::string_view cmd) {
     opts.stdin_data = std::move(stdin_data);
     opts.split_stderr = split_stderr;
 
-#if MAYA_OS_LINUX || MAYA_OS_APPLE
     if (detected_backend() == Backend::Claybin) {
         // claybin is a library, so there is no argv prefix to build. It forks,
         // applies the plan, and execs itself -- but only the SPAWN; the
@@ -931,7 +814,6 @@ void relax_wx_for_jit(claybin_backend::Posture& p, std::string_view cmd) {
         };
         return Subprocess::run(std::move(opts));
     }
-#endif
 
     // No backend: run_wrapped is only reached when the sandbox is active,
     // and on Linux "active" means claybin. Reaching here would mean the
@@ -961,7 +843,6 @@ void relax_wx_for_jit(claybin_backend::Posture& p, std::string_view cmd) {
     opts.max_bytes   = max_bytes;
     opts.timeout     = timeout;
 
-#if MAYA_OS_LINUX || MAYA_OS_WINDOWS
     if (detected_backend() == Backend::Claybin) {
         opts.command = SubprocessOptions::Argv{user_argv};
         std::vector<std::string> argv = user_argv;
@@ -972,7 +853,6 @@ void relax_wx_for_jit(claybin_backend::Posture& p, std::string_view cmd) {
         };
         return Subprocess::run(std::move(opts));
     }
-#endif
 
     SubprocessResult unconfined;
     unconfined.started     = false;
@@ -981,270 +861,12 @@ void relax_wx_for_jit(claybin_backend::Posture& p, std::string_view cmd) {
     return unconfined;
 }
 
-#elif MAYA_OS_APPLE
-
-[[nodiscard]] Backend probe() {
-    // claybin first, when asked for AND usable.
-    //
-    // Both engines here are seatbelt -- claybin calls sandbox_init() directly
-    // from a compiled policy, sandbox-exec is Apple's CLI wrapper around the
-    // same kernel mechanism -- so this is not a choice about strength. It is a
-    // choice about what survives the trip.
-    //
-    // build_profile() below concatenates a fixed profile string, so it can
-    // express exactly what it was written to express: the workspace, /tmp, the
-    // caches. The claybin path compiles the same Posture the Linux backend
-    // consumes, so the pane's read_paths, write_paths, masks and resource caps
-    // mean something on a mac instead of being Linux-only settings that
-    // silently do nothing here. It also produces the guarantee report, which
-    // is the part worth having: "filesystem.read strong via seatbelt" is
-    // checkable in a way that "sandbox: active" is not.
-    //
-    // The preference is shared with Linux rather than given a second knob. A
-    // user's answer to "which engine applies my policy" does not change when
-    // they move between a mac and a Linux box.
-    //
-    // claybin first where it can build, sandbox-exec otherwise. Both are
-    // real boundaries here; the order just prefers the one whose policy
-    // vocabulary the pane actually speaks.
-    if (claybin_backend::available()) return Backend::Claybin;
-    if (can_invoke("sandbox-exec")) return Backend::SandboxExec;
-    // And the other direction, for symmetry with the Ubuntu 24.04 case: if
-    // sandbox-exec is somehow missing (SIP damage, a stripped image), claybin
-    // still talks to the kernel directly and does not need the binary.
-    if (claybin_backend::available()) return Backend::Claybin;
-    return Backend::None;
-}
-
-// Generate a minimal sandbox-exec profile. Allows reads broadly,
-// limits writes to workspace + tmp + system caches, allows network
-// (same rationale as bwrap: agent-typical commands need it).
-//
-// Apple deprecated `sandbox-exec` in public docs but the binary keeps
-// working. The profile language is Scheme-ish; we keep it small so a
-// future Apple removal is easy to spot.
-[[nodiscard]] std::string build_profile(std::string_view workspace) {
-    std::string p;
-    p += "(version 1)\n";
-    p += "(deny default)\n";
-    // Process / signals
-    p += "(allow process-exec)\n";
-    p += "(allow process-fork)\n";
-    p += "(allow signal (target same-sandbox))\n";
-    // Reads: broad. Credential paths are denied at the end of the profile.
-    p += "(allow file-read*)\n";
-    // Writes: workspace + tmp/cache regions only. The workspace path is
-    // SBPL-escaped (see sbpl_escape). If it can't be represented safely (a
-    // control char), the workspace write clause is OMITTED entirely rather
-    // than risk a broken/injected profile — sandboxed bash then gets no
-    // workspace write access, which is safe (fail closed), not a bypass.
-    if (std::string ws = sbpl_escape(workspace); !ws.empty())
-        p += "(allow file-write* (subpath \"" + ws + "\"))\n";
-    p += "(allow file-write* (subpath \"/tmp\"))\n";
-    p += "(allow file-write* (subpath \"/private/tmp\"))\n";
-    p += "(allow file-write* (subpath \"/private/var/folders\"))\n";   // user caches
-    p += "(allow file-write* (subpath \"/dev/null\"))\n";
-    // /dev/tty is deliberately NOT allowed — see the long note on the bwrap
-    // backend's --dev-bind /dev/null /dev/tty. It is the controlling
-    // terminal, i.e. xibe's own screen, and it bypasses the pipe that
-    // clean_capture() scrubs. A child writing \033[2J\033[3J there wipes the
-    // transcript. Captured stdout/stderr are unaffected; this only removes a
-    // child's ability to paint the UI directly.
-    // Network: open. Restricting would break git push / curl / npm.
-    p += "(allow network*)\n";
-    p += "(allow system-socket)\n";
-    // Mach services BY NAME. A bare (allow mach-lookup) lets a guest read the
-    // pasteboard and enumerate keychains through launchd daemons that run
-    // outside the sandbox. Same allowlist claybin's macOS backend emits:
-    // directory lookups, logging, prefs, plus DNS/TLS since network is open.
-    p += "(allow mach-lookup\n"
-         "  (global-name \"com.apple.system.opendirectoryd.libinfo\")\n"
-         "  (global-name \"com.apple.system.logger\")\n"
-         "  (global-name \"com.apple.logd\")\n"
-         "  (global-name \"com.apple.diagnosticd\")\n"
-         "  (global-name \"com.apple.PowerManagement.control\")\n"
-         "  (global-name \"com.apple.cfprefsd.daemon\")\n"
-         "  (global-name \"com.apple.cfprefsd.agent\")\n"
-         "  (global-name \"com.apple.dnssd.service\")\n"
-         "  (global-name \"com.apple.mDNSResponder\")\n"
-         "  (global-name \"com.apple.SystemConfiguration.DNSConfiguration\")\n"
-         "  (global-name \"com.apple.SystemConfiguration.configd\")\n"
-         "  (global-name \"com.apple.networkd\")\n"
-         "  (global-name \"com.apple.trustd\")\n"
-         "  (global-name \"com.apple.trustd.agent\")\n"
-         "  (global-name \"com.apple.ocspd\"))\n";
-    p += "(allow pseudo-tty)\n";
-    p += "(allow file-read* file-write* file-ioctl (literal \"/dev/ptmx\"))\n";
-    p += "(allow ipc-posix-sem)\n";
-    p += "(allow iokit-open)\n";
-    p += "(allow sysctl-read)\n";
-    // Credential paths, the same list claybin masks. Last, because a later
-    // rule wins in SBPL and the workspace write allow above would reopen them.
-    {
-        const char* home = std::getenv("HOME");
-        const auto snap = config_snapshot();
-        for (const auto& m : sandbox_cfg::mask_paths(*snap, workspace, home ? home : ""))
-            if (std::string esc = sbpl_escape(m); !esc.empty())
-                p += "(deny file-read* file-write* (subpath \"" + esc + "\"))\n";
-    }
-    return p;
-}
-
-[[nodiscard]] SubprocessResult run_wrapped(std::string_view cmd,
-                                           std::size_t max_bytes,
-                                           std::chrono::seconds timeout,
-                                           std::string stdin_data = {},
-                                           bool split_stderr = false) {
-    SubprocessOptions opts;
-    opts.max_bytes = max_bytes;
-    opts.timeout = timeout;
-    opts.stdin_data = std::move(stdin_data);
-    opts.split_stderr = split_stderr;
-
-    if (detected_backend() == Backend::Claybin) {
-        // NOT claybin's spawn + adopt, as on Linux: darwin has no pidfd, so
-        // jaal's posix_process::adopt refuses every foreign child ("the exit
-        // is not watchable"). That refusal came AFTER the spawn, so the guest
-        // ran unsupervised while the caller got exit 128 and no output --
-        // every sandboxed hook and ACP terminal command silently failed.
-        // Instead put claybin's compiled profile into the argv via
-        // sandbox-exec, exactly as the bash tool does (JaalExec::confine):
-        // same posture, and the child is our own fork, so it is watchable.
-        auto wrapped = wrap_argv_for_exec({"/bin/sh", "-c", std::string{cmd}}, {}, {});
-        if (!wrapped) {
-            SubprocessResult r;
-            r.started = false;
-            r.start_error = "sandbox: " + wrapped.error();
-            return r;
-        }
-        opts.command = SubprocessOptions::Argv{std::move(*wrapped)};
-        return Subprocess::run(std::move(opts));
-    }
-
-    auto profile = build_profile(workspace_root().string());
-    opts.command = SubprocessOptions::Argv{{
-        "sandbox-exec", "-p", std::move(profile),
-        "/bin/sh", "-c", std::string{cmd}
-    }};
-    return Subprocess::run(std::move(opts));
-}
-
-[[nodiscard]] SubprocessResult run_wrapped_argv(const std::vector<std::string>& user_argv,
-                                                std::size_t max_bytes,
-                                                std::chrono::seconds timeout) {
-    if (user_argv.empty()) {
-        SubprocessResult r;
-        r.started = false; r.start_error = "empty argv";
-        return r;
-    }
-    SubprocessOptions opts;
-    auto profile = build_profile(workspace_root().string());
-    std::vector<std::string> argv{"sandbox-exec", "-p", std::move(profile)};
-    for (const auto& a : user_argv) argv.push_back(a);
-    opts.command = SubprocessOptions::Argv{std::move(argv)};
-    opts.max_bytes = max_bytes;
-    opts.timeout = timeout;
-    return Subprocess::run(std::move(opts));
-}
-
-#elif MAYA_OS_WINDOWS
-
-// A REAL capability probe, not a table lookup: claybin's probe_host() creates
-// and deletes an appcontainer profile, proves a restricted token by RUNNING a
-// child under it, and initializes the mitigation attribute list. The floor is
-// one working wall -- appcontainer or job objects -- so Auto degrades only
-// when there is genuinely nothing to build a boundary from.
-[[nodiscard]] Backend probe() {
-    if (claybin_backend::available()) return Backend::Claybin;
-    return Backend::None;
-}
-
-[[nodiscard]] SubprocessResult run_wrapped(std::string_view cmd,
-                                           std::size_t max_bytes,
-                                           std::chrono::seconds timeout,
-                                           std::string stdin_data = {},
-                                           bool split_stderr = false) {
-    SubprocessOptions opts;
-    opts.command = SubprocessOptions::Shell{std::string{cmd}};
-    opts.max_bytes = max_bytes;
-    opts.timeout   = timeout;
-    opts.stdin_data = std::move(stdin_data);
-    opts.split_stderr = split_stderr;
-
-    if (detected_backend() == Backend::Claybin) {
-        opts.spawner = [shell_cmd = std::string{cmd}](
-                           const SubprocessOptions&, int out_fd, int err_fd,
-                           int in_fd) -> SubprocessOptions::SpawnedChild {
-            // The window HANDLEs arrive as ints (the runner's pipes were
-            // HANDLEs); the adapter maps them onto the child's std streams.
-            return adopt_spawn(claybin_backend::spawn_shell(
-                command_posture(shell_cmd), shell_cmd, out_fd, err_fd, in_fd));
-        };
-    }
-    return Subprocess::run(std::move(opts));
-}
-
-// argv-form: the user's argv reaches claybin's spawner exactly as given -- no
-// cmd.exe /S /C re-parsing of quotes or %vars% on the way in. Same contract as
-// the linux and macOS arms.
-[[nodiscard]] SubprocessResult run_wrapped_argv(const std::vector<std::string>& user_argv,
-                                                std::size_t max_bytes,
-                                                std::chrono::seconds timeout) {
-    if (user_argv.empty()) {
-        SubprocessResult r;
-        r.started = false; r.start_error = "empty argv";
-        return r;
-    }
-    SubprocessOptions opts;
-    opts.command = SubprocessOptions::Argv{user_argv};
-    opts.max_bytes = max_bytes;
-    opts.timeout   = timeout;
-
-    if (detected_backend() == Backend::Claybin) {
-        opts.spawner = [argv = user_argv](
-                           const SubprocessOptions&, int out_fd, int err_fd,
-                           int in_fd) -> SubprocessOptions::SpawnedChild {
-            return adopt_spawn(claybin_backend::spawn_argv(
-                command_posture(join_argv(argv)), argv, out_fd, err_fd, {}, in_fd));
-        };
-    }
-    return Subprocess::run(std::move(opts));
-}
-
-#else // Windows / unsupported
-
-[[nodiscard]] Backend probe() { return Backend::None; }
-
-[[nodiscard]] SubprocessResult run_wrapped(std::string_view cmd,
-                                           std::size_t max_bytes,
-                                           std::chrono::seconds timeout,
-                                           std::string stdin_data = {},
-                                           bool split_stderr = false) {
-    // Should never be called — is_active() returns false on this
-    // platform — but defensively fall through to the unsandboxed path.
-    SubprocessOptions opts;
-    opts.command = SubprocessOptions::Shell{std::string{cmd}};
-    opts.max_bytes = max_bytes;
-    opts.timeout = timeout;
-    opts.stdin_data = std::move(stdin_data);
-    opts.split_stderr = split_stderr;
-    return Subprocess::run(std::move(opts));
-}
-
-[[nodiscard]] SubprocessResult run_wrapped_argv(const std::vector<std::string>& user_argv,
-                                                std::size_t max_bytes,
-                                                std::chrono::seconds timeout) {
-    return run_argv_s(user_argv, max_bytes, timeout);
-}
-
-#endif
 
 } // namespace
 
 bool init(Mode requested) {
     g_mode.store(requested, std::memory_order_release);
     auto found = (requested == Mode::Off) ? Backend::None : probe();
-#if MAYA_OS_LINUX || MAYA_OS_APPLE || MAYA_OS_WINDOWS
     // "A backend exists" is not "the posture we ship compiles here". A host
     // that can build SOME wall but refuses THIS policy (a mask that cannot be
     // expressed, a network promise that cannot be kept) used to report
@@ -1264,18 +886,15 @@ bool init(Mode requested) {
         // One cause covers nearly every degraded host: no user namespaces
         // (Ubuntu 24.04's AppArmor default, most containers). Name it once.
         std::string reason;
-#if MAYA_OS_LINUX
         if (!degraded.empty()) {
             const auto& h = claybin_backend::host();
             if (!h.user_namespaces || !h.mount_namespaces) reason = "no user namespaces";
         }
-#endif
         g_degraded_reason.publish(std::make_shared<const std::string>(std::move(reason)));
         g_posture_degraded.publish(
             std::make_shared<const std::vector<DegradedWall>>(std::move(degraded)));
         if (!rep.ok) found = Backend::None;
     }
-#endif
     g_backend.store(found, std::memory_order_release);
     if (requested == Mode::On && found == Backend::None) {
         // Strict mode + no backend = init failure. Caller decides
@@ -1396,14 +1015,10 @@ bool config_enforceable() noexcept {
     // Nothing configured ⇒ nothing to ignore. A default config is exactly the
     // posture the bwrap argv already builds, so both backends "enforce" it.
     if (!cfg->configured) return true;
-#if MAYA_OS_LINUX || MAYA_OS_APPLE || MAYA_OS_WINDOWS
     // Off is not a failure to enforce, it is a choice not to sandbox, which
     // the banner already reports on its own.
     if (requested_mode() == Mode::Off) return true;
     return detected_backend() == Backend::Claybin;
-#else
-    return false;
-#endif
 }
 
 bool is_active() noexcept {
@@ -1480,7 +1095,6 @@ std::string describe_state() {
     const char* tag = nullptr;
     switch (b) {
         case Backend::Claybin:     tag = "claybin";      break;
-        case Backend::SandboxExec: tag = "sandbox-exec"; break;
         case Backend::None:        tag = nullptr;        break;
     }
     if (tag) {
@@ -1510,29 +1124,11 @@ std::string describe_state() {
              + *err + ")";
     if (m == Mode::On)
         return "sandbox: requested but no backend "
-#if MAYA_OS_LINUX
                "(the kernel offers neither landlock nor seccomp \xe2\x80\x94 "
                "nothing left to build a boundary from; run with --sandbox off)";
-#elif MAYA_OS_APPLE
-               "(sandbox-exec missing \xe2\x80\x94 system integrity issue)";
-#elif MAYA_OS_WINDOWS
-               "(no sandbox wall could be built on this host \xe2\x80\x94 "
-               "appcontainer profiles unavailable and no job objects; "
-               "run with --sandbox off)";
-#else
-               "(unsupported on this platform)";
-#endif
     // Mode::Auto + no backend → falling through unsandboxed
     return "sandbox: unavailable, running unsandboxed "
-#if MAYA_OS_LINUX
            "(the kernel offers neither landlock nor seccomp)";
-#elif MAYA_OS_APPLE
-           "(sandbox-exec missing)";
-#elif MAYA_OS_WINDOWS
-           "(no sandbox wall available: appcontainer unavailable)";
-#else
-           "(no backend on this platform)";
-#endif
 }
 
 // Does this output look like the SANDBOX refused something?
@@ -1664,7 +1260,6 @@ std::vector<std::string> denied_paths(std::string_view out, std::string_view cwd
 }
 
 void record_denials(std::string_view out, std::string_view cwd) {
-#if !MAYA_OS_WINDOWS
     for (const auto& p : denied_paths(out, cwd)) {
         // Could the host user have done it? If the file allows read+write,
         // or does not exist and its directory allows creating it, the
@@ -1684,9 +1279,6 @@ void record_denials(std::string_view out, std::string_view cwd) {
         broker::record(ev);
         AGT_LOG(Tool, Info, "sandbox.denied", "file {}", logx::body(p));
     }
-#else
-    (void)out; (void)cwd;
-#endif
 }
 
 // The note appended to a denied command's output.
@@ -1716,10 +1308,6 @@ void record_denials(std::string_view out, std::string_view cwd) {
     } else
         n += " Private, loopback and cloud-metadata addresses are refused.";
     n += " The workspace is writable; most paths outside it are not.";
-#if MAYA_OS_APPLE
-    n += " Opening apps, Finder or URLs (open, osascript) needs macOS "
-         "services the sandbox blocks.";
-#endif
     n += " Approving a command, or the Write profile running it unasked, "
          "doesn't widen the sandbox. Do not retry the same command unchanged. Say "
          "the sandbox is the likely cause (not certain), then offer next "
@@ -1943,29 +1531,6 @@ SubprocessResult run_git_confined(const std::string& repo_root,
     }
 
     if (!confined) {
-#if MAYA_OS_WINDOWS
-        // cmd's `set X=` deletes X, so an empty value cannot ride in GIT_CONFIG_*
-        // here; `-c` splits at the first '=', so a driver name holding one cannot
-        // be overridden either, and the call is refused.
-        for (const auto& [k, v] : overrides) {
-            if (k.find('=') != std::string::npos)
-                return git_refused("a filter driver name holds '=': `-c` cannot turn it off");
-            git.emplace_back("-c");
-            git.push_back(k + "=" + v);
-        }
-        git.insert(git.end(), args.begin(), args.end());
-        if (!env.empty()) {
-            std::string cmd;
-            for (const auto& [k, v] : env) cmd += "set " + k + "=" + v + "&& ";
-            for (const auto& a : git) {
-                cmd += '"';
-                for (char c : a) { if (c == '"') cmd += '\\'; cmd += c; }
-                cmd += "\" ";
-            }
-            return run_command_s(cmd, max_bytes, timeout);
-        }
-        return run_argv_s(git, max_bytes, timeout);
-#else
         // GIT_CONFIG_* rather than `-c`: the key is taken whole, so a driver
         // named `a=b` is still emptied, and it reaches submodule gits too.
         std::vector<std::string> argv{"env"};
@@ -1978,14 +1543,12 @@ SubprocessResult run_git_confined(const std::string& repo_root,
         argv.insert(argv.end(), git.begin(), git.end());
         argv.insert(argv.end(), args.begin(), args.end());
         return run_argv_s(argv, max_bytes, timeout);
-#endif
     }
     git.insert(git.end(), args.begin(), args.end());
 
     SubprocessOptions opts;
     opts.max_bytes = max_bytes;
     opts.timeout   = timeout;
-#if MAYA_OS_LINUX || MAYA_OS_WINDOWS
     if (detected_backend() == Backend::Claybin) {
         opts.command = SubprocessOptions::Argv{git};
         // `trusted` is the caller's, alive for this call; the spawn runs inside it.
@@ -1998,20 +1561,6 @@ SubprocessResult run_git_confined(const std::string& repo_root,
         };
         return Subprocess::run(std::move(opts));
     }
-#elif MAYA_OS_APPLE
-    {
-        std::vector<std::string> inner;
-        if (!env.empty()) {
-            inner.emplace_back("/usr/bin/env");
-            for (const auto& [k, v] : env) inner.push_back(k + "=" + v);
-        }
-        inner.insert(inner.end(), git.begin(), git.end());
-        auto wrapped = wrap_argv_for_exec(inner, repo_root, {}, box);
-        if (!wrapped) return git_refused("sandbox: " + wrapped.error());
-        opts.command = SubprocessOptions::Argv{std::move(*wrapped)};
-        return Subprocess::run(std::move(opts));
-    }
-#endif
     (void)trusted;
     // Active but nothing can wrap it: refuse rather than run the repo's
     // config on the host, the same rule run_wrapped follows.
@@ -2025,63 +1574,20 @@ claybin_backend::SpawnResult spawn_in_sandbox(
         const handoff::TrustedSnapshot* trusted,
         const std::vector<std::pair<std::string, std::string>>& env,
         int err_fd, int in_fd) {
-#if MAYA_OS_LINUX || MAYA_OS_WINDOWS
     if (detected_backend() == Backend::Claybin) {
         return claybin_backend::spawn_argv(
             command_posture(join_argv(argv), cwd, extra_roots, trusted), argv, out_fd,
             err_fd >= 0 ? err_fd : out_fd, env, in_fd);
     }
-#else
-    (void)argv; (void)cwd; (void)out_fd; (void)extra_roots; (void)trusted; (void)env;
-    (void)err_fd; (void)in_fd;
-#endif
     claybin_backend::SpawnResult r;
     r.started = false;
     r.start_error = "no claybin backend active";
     return r;
 }
 
-#if MAYA_OS_APPLE
-std::expected<std::vector<std::string>, std::string>
-wrap_argv_for_exec(const std::vector<std::string>& argv, std::string_view cwd,
-                   const std::vector<std::string>& extra_roots,
-                   std::string_view workspace) {
-    if (argv.empty()) return std::unexpected(std::string{"empty argv"});
-    std::string profile;
-    std::vector<std::string> proxy_env;
-    if (detected_backend() == Backend::Claybin) {
-        const auto posture = command_posture(join_argv(argv), cwd, extra_roots, nullptr, workspace);
-        std::string err;
-        profile = claybin_backend::compile_profile(posture, err);
-        if (profile.empty()) return std::unexpected(std::move(err));
-        proxy_env = claybin_backend::proxy_env(posture);
-    } else {
-        profile = build_profile(workspace_root().string());
-        // The fixed profile has no notion of extra roots; append them the
-        // same way it writes the workspace (escaped, omitted if unsafe).
-        for (const auto& r : extra_roots)
-            if (std::string e = sbpl_escape(r); !e.empty())
-                profile += "(allow file-write* (subpath \"" + e + "\"))\n";
-    }
-    std::vector<std::string> out{"/usr/bin/sandbox-exec", "-p", std::move(profile)};
-    // The guest's only route out is the proxy port, so it has to be TOLD the
-    // address: env(1) inside the sandbox, so it applies to exactly this
-    // command and every tool it runs, and nothing in xibe's own env.
-    if (!proxy_env.empty()) {
-        out.emplace_back("/usr/bin/env");
-        for (auto& kv : proxy_env) out.push_back(std::move(kv));
-    }
-    out.insert(out.end(), argv.begin(), argv.end());
-    return out;
-}
-#endif
 
 claybin_backend::Posture claybin_posture_for_test() {
-#if MAYA_OS_LINUX || MAYA_OS_APPLE || MAYA_OS_WINDOWS
     return build_claybin_posture();
-#else
-    return {};
-#endif
 }
 
 namespace {
@@ -2121,14 +1627,9 @@ constexpr std::string_view kRunnerCaches[] = {
 }  // namespace
 
 claybin_backend::Posture posture_for(Role role, const std::vector<std::string>& argv) {
-#if MAYA_OS_LINUX || MAYA_OS_APPLE || MAYA_OS_WINDOWS
     // Role::Command's posture, then what the role changes.
     auto p = command_posture(argv.empty() ? std::string{} : join_argv(argv));
-#if MAYA_OS_WINDOWS
-    const char* home_env = std::getenv("USERPROFILE");
-#else
     const char* home_env = std::getenv("HOME");
-#endif
     const std::string home = home_env ? home_env : "";
     auto give_back = [&](const std::string& path) {
         // un-mask a path this role owns, and let it write there.
@@ -2209,11 +1710,6 @@ claybin_backend::Posture posture_for(Role role, const std::vector<std::string>& 
     // stands in (a server has no business debugging or signalling anyone).
     if (role != Role::Command) p.broker = false;
     return p;
-#else
-    (void)role;
-    (void)argv;
-    return {};
-#endif
 }
 
 std::expected<std::optional<LongLived>, std::string>
@@ -2223,7 +1719,6 @@ spawn_long_lived(Role role, const std::vector<std::string>& argv,
     if (argv.empty()) return std::unexpected(std::string{"empty argv"});
     // Off is the user's choice: spawn plainly, as before.
     if (requested_mode() == Mode::Off) return std::optional<LongLived>{};
-#if MAYA_OS_LINUX
     if (!is_active() || detected_backend() != Backend::Claybin) {
         // Auto on a host with no usable sandbox: the banner already says
         // commands run unsandboxed, and the same goes for servers. On never
@@ -2264,12 +1759,6 @@ spawn_long_lived(Role role, const std::vector<std::string>& argv,
     ll.kill_tree = std::move(r.kill_tree);
     if (r.supervisor_fd >= 0) ::close(r.supervisor_fd);   // posture_for: no broker
     return std::optional<LongLived>{std::move(ll)};
-#else
-    // macOS / Windows: long-lived children are not sandboxed yet. Said in
-    // SANDBOX.md and the Plugins pane rather than silently pretended.
-    (void)role; (void)env; (void)cwd; (void)quiet_stderr;
-    return std::optional<LongLived>{};
-#endif
 }
 
 std::function<std::optional<::xibe::util::ChildProcess::Spawn::Adopt>(
@@ -2313,9 +1802,7 @@ bool command_needs_jit(std::string_view cmd) noexcept {
         "!", "{",
     };
     auto base = [](std::string_view w) {
-        if (auto s = w.find_last_of("/\\"); s != std::string_view::npos) w = w.substr(s + 1);
-        for (std::string_view ext : {".exe", ".cmd", ".bat"})
-            if (w.size() > ext.size() && w.ends_with(ext)) w.remove_suffix(ext.size());
+        if (auto s = w.find_last_of('/'); s != std::string_view::npos) w = w.substr(s + 1);
         return w;
     };
     auto is_jit = [&](std::string_view w) {
@@ -2336,11 +1823,7 @@ bool command_needs_jit(std::string_view cmd) noexcept {
     bool have = false;
     auto flush = [&] { if (have) toks.push_back({cur, false}); cur.clear(); have = false; };
     // sh escapes with backslash; cmd.exe (Windows) treats it as a path char.
-#if MAYA_OS_WINDOWS
-    constexpr bool kBackslashEscapes = false;
-#else
     constexpr bool kBackslashEscapes = true;
-#endif
     for (std::size_t i = 0; i < cmd.size(); ++i) {
         const char c = cmd[i];
         if (kBackslashEscapes && c == '\\' && i + 1 < cmd.size()) { cur += cmd[++i]; have = true; }

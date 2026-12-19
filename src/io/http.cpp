@@ -51,10 +51,6 @@
 // MSVC doesn't provide ssize_t (POSIX-only). nghttp2.h uses it for the legacy
 // read callback typedef guarded by NGHTTP2_NO_SSIZE_T. Define it from BaseTsd
 // before the include so nghttp2.h compiles cleanly without skipping the typedef.
-#if MAYA_CC_MSVC
-#  include <BaseTsd.h>
-   using ssize_t = SSIZE_T;
-#endif
 #include <nghttp2/nghttp2.h>
 #include <openssl/err.h>
 #include <openssl/ssl.h>
@@ -64,43 +60,18 @@
 // `int` that supports read/write/poll/close; BSD + Winsock agree on the
 // surface, they differ on the headers and a couple of lifecycle calls.
 // ---------------------------------------------------------------------------
-#if MAYA_OS_WINDOWS
-#  ifndef WIN32_LEAN_AND_MEAN
-#    define WIN32_LEAN_AND_MEAN
-#  endif
-#  ifndef NOMINMAX
-#    define NOMINMAX
-#  endif
-#  include <winsock2.h>
-#  include <ws2tcpip.h>
-#  include <windows.h>
-#  if MAYA_CC_MSVC_ABI
-#    pragma comment(lib, "ws2_32.lib")
-#  endif
-using socket_t = SOCKET;
-constexpr socket_t kBadSocket = INVALID_SOCKET;
-static int sock_last_err() { return WSAGetLastError(); }
-static int sock_close(socket_t s) { return ::closesocket(s); }
-static int sock_poll(pollfd* fds, unsigned n, int ms) { return ::WSAPoll(fds, n, ms); }
-// errno-equivalent constants used in error-classifying retries.
-static bool sock_in_progress(int e) { return e == WSAEWOULDBLOCK || e == WSAEINPROGRESS; }
-static bool sock_intr(int e) { return e == WSAEINTR; }
-static void sock_set_nonblock(socket_t s) {
-    u_long nb = 1; ::ioctlsocket(s, FIONBIO, &nb);
-}
-#else
-#  include <arpa/inet.h>
-#  include <errno.h>
-#  include <fcntl.h>
-#  include <netdb.h>
-#  include <netinet/in.h>
-#  include <netinet/tcp.h>
-#  include <poll.h>
-#  include <pthread.h>
-#  include <signal.h>
-#  include <sys/socket.h>
-#  include <sys/types.h>
-#  include <unistd.h>
+#include <arpa/inet.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <netdb.h>
+#include <netinet/in.h>
+#include <netinet/tcp.h>
+#include <poll.h>
+#include <pthread.h>
+#include <signal.h>
+#include <sys/socket.h>
+#include <sys/types.h>
+#include <unistd.h>
 using socket_t = int;
 constexpr socket_t kBadSocket = -1;
 static int sock_last_err() { return errno; }
@@ -112,7 +83,6 @@ static void sock_set_nonblock(socket_t s) {
     int fl = ::fcntl(s, F_GETFL, 0);
     if (fl >= 0) ::fcntl(s, F_SETFL, fl | O_NONBLOCK);
 }
-#endif
 
 namespace xibe::http {
 
@@ -201,13 +171,6 @@ namespace {
 // kills in-flight requests in ways that are hard to diagnose.
 // -----------------------------------------------------------------------
 void ensure_net_init() {
-#if MAYA_OS_WINDOWS
-    static std::once_flag once;
-    maya::once(once, []{
-        WSADATA data;
-        (void)WSAStartup(MAKEWORD(2, 2), &data);
-    });
-#endif
 }
 
 // -----------------------------------------------------------------------
@@ -636,12 +599,7 @@ socks5_send_all(socket_t fd, const unsigned char* data, size_t len,
     while (len > 0) {
         if (cancel && cancel->is_cancelled())
             return std::unexpected(HttpError::cancelled("socks5 send"));
-#if MAYA_OS_WINDOWS
-        int n = ::send(fd, reinterpret_cast<const char*>(data),
-                       static_cast<int>(len), 0);
-#else
         ssize_t n = ::send(fd, data, len, MSG_NOSIGNAL);
-#endif
         if (n > 0) { data += n; len -= static_cast<size_t>(n); continue; }
         int e = sock_last_err();
         if (sock_intr(e)) continue;
@@ -668,12 +626,7 @@ socks5_recv_exact(socket_t fd, unsigned char* out, size_t want,
     while (want > 0) {
         if (cancel && cancel->is_cancelled())
             return std::unexpected(HttpError::cancelled("socks5 recv"));
-#if MAYA_OS_WINDOWS
-        int n = ::recv(fd, reinterpret_cast<char*>(out),
-                       static_cast<int>(want), 0);
-#else
         ssize_t n = ::recv(fd, out, want, 0);
-#endif
         if (n > 0) { out += n; want -= static_cast<size_t>(n); continue; }
         if (n == 0)
             return std::unexpected(HttpError::peer_closed(
@@ -908,13 +861,12 @@ dial_tcp(const Endpoint& ep, Timeouts tos, CancelToken* cancel) {
         }
         socket_t fd = ::socket(p->ai_family, p->ai_socktype, p->ai_protocol);
         if (fd == kBadSocket) { last_err = "socket() failed"; continue; }
-#if !MAYA_OS_WINDOWS
         // Lower Nagle + keep stream responsive.  Anthropic's SSE frames are
         // small and bursty; we want them flushed to user space immediately.
         int one = 1;
         ::setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
         ::setsockopt(fd, SOL_SOCKET, SO_KEEPALIVE, &one, sizeof(one));
-#  if MAYA_OS_LINUX && defined(TCP_QUICKACK)
+#if defined(TCP_QUICKACK)
         // Disable delayed ACKs. Linux only — kernel coalesces ACKs by
         // default to amortize wakeups, which adds 40 ms to every SSE
         // frame round-trip when the receiver isn't sending data back.
@@ -923,27 +875,6 @@ dial_tcp(const Endpoint& ep, Timeouts tos, CancelToken* cancel) {
         // window segment immediately. Effect: ~10-40 ms tighter token
         // cadence on bursty deltas.
         ::setsockopt(fd, IPPROTO_TCP, TCP_QUICKACK, &one, sizeof(one));
-#  endif
-#else
-        BOOL one = 1;
-        ::setsockopt(fd, IPPROTO_TCP, TCP_NODELAY,
-                     reinterpret_cast<const char*>(&one), sizeof(one));
-        ::setsockopt(fd, SOL_SOCKET, SO_KEEPALIVE,
-                     reinterpret_cast<const char*>(&one), sizeof(one));
-        // Windows defaults to a 64 KiB receive buffer; that's cramped for
-        // Anthropic's SSE bursts, where a single content_block_delta chunk
-        // can be 8–32 KiB and the TCP window capping the receive side
-        // forces the sender to pause for round-trip ACKs mid-frame. A 1 MiB
-        // buffer lets the kernel soak up 10+ back-to-back segments without
-        // flow-control stalls; measurable on wall-clock TTFT of longer
-        // completions. Send buffer bumped similarly for request bodies
-        // (bash tool output, large Edit payloads going back to the API).
-        int rcvbuf = 1 << 20;            // 1 MiB
-        int sndbuf = 256 << 10;          // 256 KiB
-        ::setsockopt(fd, SOL_SOCKET, SO_RCVBUF,
-                     reinterpret_cast<const char*>(&rcvbuf), sizeof(rcvbuf));
-        ::setsockopt(fd, SOL_SOCKET, SO_SNDBUF,
-                     reinterpret_cast<const char*>(&sndbuf), sizeof(sndbuf));
 #endif
         sock_set_nonblock(fd);
         int r = ::connect(fd, p->ai_addr, static_cast<int>(p->ai_addrlen));
@@ -981,14 +912,8 @@ dial_tcp(const Endpoint& ep, Timeouts tos, CancelToken* cancel) {
                 break;
             }
             int soerr = 0;
-#if MAYA_OS_WINDOWS
-            int sl = sizeof(soerr);
-            ::getsockopt(fd, SOL_SOCKET, SO_ERROR,
-                         reinterpret_cast<char*>(&soerr), &sl);
-#else
             socklen_t sl = sizeof(soerr);
             ::getsockopt(fd, SOL_SOCKET, SO_ERROR, &soerr, &sl);
-#endif
             if (soerr != 0) {
                 sock_close(fd);
                 last_err = "connect: SO_ERROR=" + std::to_string(soerr);
@@ -1608,11 +1533,7 @@ plain_send_all(socket_t fd, const char* data, size_t len,
     while (off < len) {
         if (cancel && cancel->is_cancelled())
             return std::unexpected(HttpError::cancelled("h1 plain write"));
-#if MAYA_OS_WINDOWS
-        int n = ::send(fd, data + off, static_cast<int>(len - off), 0);
-#else
         ssize_t n = ::send(fd, data + off, len - off, MSG_NOSIGNAL);
-#endif
         if (n > 0) { off += static_cast<size_t>(n); continue; }
         int e = sock_last_err();
         if (sock_intr(e)) continue;
@@ -1885,11 +1806,7 @@ plain_stream(const Endpoint& ep, const Request& req, StreamHandler& handler,
             return std::unexpected(HttpError::timeout(
                 "h1 plain stream operation deadline exceeded"));
         }
-#if MAYA_OS_WINDOWS
-        int r = ::recv(fd, buf, sizeof(buf), 0);
-#else
         ssize_t r = ::recv(fd, buf, sizeof(buf), 0);
-#endif
         if (r > 0) {
             last_rx = clock_t_::now();
             if (handler.on_activity
@@ -2054,11 +1971,7 @@ plain_unary_send(const Endpoint& ep, const Request& req, Timeouts tos,
             return std::unexpected(HttpError::body(
                 "h1 plain response exceeds max_body_bytes"));
         }
-#if MAYA_OS_WINDOWS
-        int r = ::recv(fd, buf, sizeof(buf), 0);
-#else
         ssize_t r = ::recv(fd, buf, sizeof(buf), 0);
-#endif
         if (r > 0) { in.append(buf, static_cast<size_t>(r)); continue; }
         if (r == 0) break;   // EOF — Connection: close
         int e = sock_last_err();
@@ -2627,11 +2540,7 @@ constexpr std::size_t kMaxPoolEntriesPerEndpoint = 16;
     if (pfd.revents & POLLIN) {
         // Peek 1 byte. EOF (0) → peer closed; data → fine; EAGAIN → fine.
         char b;
-#if MAYA_OS_WINDOWS
-        int n = ::recv(fd, &b, 1, MSG_PEEK);
-#else
         ssize_t n = ::recv(fd, &b, 1, MSG_PEEK | MSG_DONTWAIT);
-#endif
         if (n == 0) return false;
         if (n < 0 && !sock_in_progress(sock_last_err())) return false;
     }
@@ -3213,7 +3122,6 @@ void Client::prewarm(std::string host, uint16_t port,
     impl_->prewarm_pool.post_isolated(
         [](std::stop_token st, PoolRef pool, CancelTokenPtr cancel,
            std::string host, uint16_t port, std::string dial_host, uint16_t dial_port) {
-#if !MAYA_OS_WINDOWS
         // Block every signal so SIGWINCH / SIGINT / SIGTERM route to the
         // main thread's handlers instead of being delivered here mid
         // SSL_connect. On glibc this is belt-and-suspenders; on musl-
@@ -3222,7 +3130,6 @@ void Client::prewarm(std::string host, uint16_t port,
         sigset_t all;
         sigfillset(&all);
         pthread_sigmask(SIG_BLOCK, &all, nullptr);
-#endif
         // Bridge the pool's stop to the app's cancel token, so a shutdown
         // reaches the dial's poll loops even if join_prewarm() was never
         // called — which is exactly the standalone-binary case documented at

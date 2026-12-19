@@ -14,23 +14,9 @@
 
 #include "xibe/util/logx.hpp"
 
-#if MAYA_OS_WINDOWS
-#  ifndef WIN32_LEAN_AND_MEAN
-#    define WIN32_LEAN_AND_MEAN
-#  endif
-#  ifndef NOMINMAX
-#    define NOMINMAX
-#  endif
-#  include <windows.h>
-#  include <fcntl.h>
-#  include <io.h>
-#  include <share.h>
-#  include <sys/stat.h>
-#else
-#  include <fcntl.h>
-#  include <sys/stat.h>
-#  include <unistd.h>
-#endif
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 namespace xibe::persistence {
 
@@ -57,11 +43,7 @@ bool first_failure_for(const std::string& path) {
 fs::path temp_for(const fs::path& target) {
     static maya::snapshot<unsigned long long> seq{0ull};
     const auto n = *seq.update([](const unsigned long long& v) { return v + 1; });
-#if MAYA_OS_WINDOWS
-    const unsigned long pid = ::GetCurrentProcessId();
-#else
     const unsigned long pid = static_cast<unsigned long>(::getpid());
-#endif
     fs::path t = target;
     t += ".tmp." + std::to_string(pid) + "." + std::to_string(n);
     return t;
@@ -69,12 +51,8 @@ fs::path temp_for(const fs::path& target) {
 
 bool write_all(int fd, const char* p, std::size_t n) {
     while (n > 0) {
-#if MAYA_OS_WINDOWS
-        const int w = ::_write(fd, p, static_cast<unsigned>(n > 0x40000000u ? 0x40000000u : n));
-#else
         const ssize_t w = ::write(fd, p, n);
         if (w < 0 && errno == EINTR) continue;
-#endif
         if (w <= 0) return false;
         p += w;
         n -= static_cast<std::size_t>(w);
@@ -83,69 +61,29 @@ bool write_all(int fd, const char* p, std::size_t n) {
 }
 
 bool sync_fd(int fd) {
-#if MAYA_OS_WINDOWS
-    return ::_commit(fd) == 0;
-#elif MAYA_OS_APPLE
-    // fsync on macOS only reaches the drive cache; F_FULLFSYNC reaches media.
-    return ::fcntl(fd, F_FULLFSYNC) == 0 || ::fsync(fd) == 0;
-#else
     return ::fdatasync(fd) == 0;
-#endif
 }
 
 void sync_dir(const fs::path& dir) {
-#if !MAYA_OS_WINDOWS
     if (dir.empty()) return;
     const int d = ::open(dir.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
     if (d >= 0) { (void)::fsync(d); ::close(d); }
-#else
-    (void)dir;   // NTFS journals the rename itself
-#endif
 }
 
 int open_new(const fs::path& p, unsigned mode, bool append) {
-#if MAYA_OS_WINDOWS
-    (void)mode;
-    int fd = -1;
-    const int flags = _O_WRONLY | _O_CREAT | _O_BINARY | _O_NOINHERIT
-                    | (append ? _O_APPEND : _O_EXCL);
-    (void)::_wsopen_s(&fd, p.wstring().c_str(), flags, _SH_DENYNO, _S_IREAD | _S_IWRITE);
-    return fd;
-#else
     const int flags = O_WRONLY | O_CREAT | O_CLOEXEC | (append ? O_APPEND : O_EXCL);
     int fd;
     do { fd = ::open(p.c_str(), flags, static_cast<mode_t>(mode)); }
     while (fd < 0 && errno == EINTR);
     return fd;
-#endif
 }
 
 void close_fd(int fd) {
-#if MAYA_OS_WINDOWS
-    ::_close(fd);
-#else
     ::close(fd);
-#endif
 }
 
 bool publish(const fs::path& tmp, const fs::path& target) {
-#if MAYA_OS_WINDOWS
-    // Windows won't replace a file another process has open without
-    // FILE_SHARE_DELETE, and plain readers (ifstream) open without it. They
-    // hold it for microseconds, so retry briefly instead of dropping the
-    // write (measured: 24 concurrent mcp.json edits, 2 lost without this).
-    for (int attempt = 0;; ++attempt) {
-        if (::MoveFileExW(tmp.wstring().c_str(), target.wstring().c_str(),
-                          MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
-            return true;
-        const DWORD e = ::GetLastError();
-        if ((e != ERROR_SHARING_VIOLATION && e != ERROR_ACCESS_DENIED) || attempt >= 50)
-            return false;
-        ::Sleep(static_cast<DWORD>(1 + attempt));
-    }
-#else
     return ::rename(tmp.c_str(), target.c_str()) == 0;
-#endif
 }
 
 }  // namespace
@@ -187,20 +125,16 @@ bool write_atomic(Io, const fs::path& target, std::string_view bytes, WriteOptio
     if (const auto dir = target.parent_path(); !dir.empty()) fs::create_directories(dir, ec);
 
     unsigned mode = o.mode;
-#if !MAYA_OS_WINDOWS
     if (o.keep_mode) {
         struct stat st{};
         if (::stat(target.c_str(), &st) == 0) mode = st.st_mode & 07777;
     }
-#endif
 
     const fs::path tmp = temp_for(target);
     const int fd = open_new(tmp, mode, /*append=*/false);
     if (fd < 0) return false;
-#if !MAYA_OS_WINDOWS
     // O_CREAT's mode is masked by the umask; a kept mode must be exact.
     if (o.keep_mode) (void)::fchmod(fd, static_cast<mode_t>(mode));
-#endif
 
     bool ok = write_all(fd, bytes.data(), bytes.size());
     if (ok && o.durability == Durability::Durable) ok = sync_fd(fd);
@@ -264,11 +198,6 @@ bool create_exclusive(Io io, const fs::path& target, std::string_view bytes, uns
     bool ok = write_all(fd, bytes.data(), bytes.size()) && sync_fd(fd);
     close_fd(fd);
     if (ok) {
-#if MAYA_OS_WINDOWS
-        // MoveFileEx without REPLACE_EXISTING fails if the name is taken.
-        ok = ::MoveFileExW(tmp.wstring().c_str(), target.wstring().c_str(),
-                           MOVEFILE_WRITE_THROUGH) != 0;
-#else
         ok = ::link(tmp.c_str(), target.c_str()) == 0;
         // FAT, some FUSE and SMB mounts have no hard links. Fall back to an
         // exclusive create of the target itself: still first-wins, and only a
@@ -282,7 +211,6 @@ bool create_exclusive(Io io, const fs::path& target, std::string_view bytes, uns
                 if (!ok) fs::remove(target, ec);
             }
         }
-#endif
     }
     fs::remove(tmp, ec);
     if (ok) sync_dir(target.parent_path());
@@ -298,22 +226,14 @@ std::optional<std::uint64_t> append_record(Io, const fs::path& target, std::stri
     if (fd < 0) return std::nullopt;
     bool ok = write_all(fd, bytes.data(), bytes.size());
     if (ok && d == Durability::Durable) ok = sync_fd(fd);
-#if MAYA_OS_WINDOWS
-    const long long end = ok ? ::_lseeki64(fd, 0, SEEK_CUR) : -1;
-#else
     const off_t end = ok ? ::lseek(fd, 0, SEEK_CUR) : -1;
-#endif
     close_fd(fd);
     if (!ok || end < static_cast<long long>(bytes.size())) return std::nullopt;
     return static_cast<std::uint64_t>(end) - bytes.size();
 }
 
 std::optional<std::string> read_file(Io, const fs::path& p) {
-#if MAYA_OS_WINDOWS
-    FILE* f = ::_wfopen(p.wstring().c_str(), L"rb");
-#else
     FILE* f = std::fopen(p.c_str(), "rb");
-#endif
     if (!f) {
         if (errno != ENOENT)
             AGT_LOG(Persist, Debug, "shared_file.read", "file={} err={}",

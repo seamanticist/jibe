@@ -66,11 +66,7 @@ static_assert(xibe::tools::skills::kApprovalsLeaf
 #include <string_view>
 #include <vector>
 
-#if MAYA_OS_WINDOWS
-#  include <io.h>
-#else
-#  include <unistd.h>
-#endif
+#include <unistd.h>
 
 namespace fs = std::filesystem;
 
@@ -82,11 +78,7 @@ namespace {
 // Is stdin a terminal? xibe ships on Windows too, so this can't just be
 // isatty() from <unistd.h>.
 [[nodiscard]] bool stdin_is_tty() noexcept {
-#if MAYA_OS_WINDOWS
-    return ::_isatty(::_fileno(stdin)) != 0;
-#else
     return ::isatty(STDIN_FILENO) != 0;
-#endif
 }
 
 // One size limit, used by BOTH the pre-install check and the copy. Two

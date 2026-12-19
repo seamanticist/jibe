@@ -5,9 +5,6 @@
 // Uses termios for raw mode, ioctl(TIOCGWINSZ) for size, and
 // read()/write() for byte-level I/O.
 
-#if !MAYA_PLATFORM_POSIX
-#error "This header is for POSIX platforms only"
-#endif
 
 #include <cerrno>
 #include <string>

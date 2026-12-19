@@ -20,12 +20,7 @@
 #include <thread>
 #include <vector>
 
-#ifndef _WIN32
 #include <unistd.h>   // getpid
-#else
-#include <process.h>
-#define getpid _getpid
-#endif
 
 #include "xibe/workspace/checkpoint.hpp"
 #include "xibe/tool/util/subprocess.hpp"

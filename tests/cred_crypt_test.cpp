@@ -11,13 +11,9 @@
 #include <cstdlib>
 #include <string>
 
-#if !MAYA_OS_WINDOWS
-#  include <sys/wait.h>
-#  include <unistd.h>
-#  define HAVE_FORK 1
-#else
-#  define HAVE_FORK 0
-#endif
+#include <sys/wait.h>
+#include <unistd.h>
+#define HAVE_FORK 1
 
 namespace cc = ::xibe::auth::crypt;
 

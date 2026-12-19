@@ -93,26 +93,6 @@ SubprocessResult Subprocess::run(SubprocessOptions opts) {
     SubprocessResult r;
 
     // Build a final command line appropriate for this platform.
-#ifdef _WIN32
-    namespace pf = maya::platform;
-    std::string cmdline;
-    if (const std::string* sh = opts.shell_if()) {
-        cmdline = pf::cmd_command_line(*sh);
-    } else {
-        const std::vector<std::string>& av = *opts.argv_if();
-        if (av.empty()) {
-            r.started = false; r.start_error = "empty command"; return r;
-        }
-        // CreateProcess cannot start a .cmd/.bat (npx, npm, yarn); those go
-        // through cmd.exe.
-        cmdline = pf::join_command_line(av);
-        if (pf::resolves_to_batch(av[0])) cmdline = pf::cmd_command_line(cmdline);
-    }
-    // No trailing "no command specified" arm: the variant has exactly two
-    // alternatives, so shell_if() being null means argv_if() is not.
-    const std::string prog = opts.shell_if() ? std::string{"cmd.exe"} : (*opts.argv_if())[0];
-    return run_via_child({prog}, opts, std::move(cmdline));
-#else
     // Exactly two alternatives, so the null check on one IS the other:
     // there is no "neither form set" arm to write, because that state no
     // longer exists. The old chain ended in a `"no command specified"`
@@ -132,7 +112,6 @@ SubprocessResult Subprocess::run(SubprocessOptions opts) {
     // every byte of every arg, which is what callers like git_commit
     // (commit messages with $vars / quotes / newlines) actually need.
     return run_via_child(av, opts);
-#endif
 }
 
 // ── Convenience wrappers ────────────────────────────────────────────────

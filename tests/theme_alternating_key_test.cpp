@@ -150,11 +150,7 @@ int main() {
     // fine. MAYA_COLOR is checked above every other signal (detect_tier
     // step 0), so this makes the harness ask the question it means to ask:
     // given a palette the terminal CAN paint, does a keystroke repaint?
-#if MAYA_OS_WINDOWS
-    _putenv_s("MAYA_COLOR", "truecolor");
-#else
     ::setenv("MAYA_COLOR", "truecolor", 1);
-#endif
 
     std::printf("=== theme_alternating_key_test ===\n\n");
     std::printf("one renderer across frames (pool + component cache persist)\n\n");

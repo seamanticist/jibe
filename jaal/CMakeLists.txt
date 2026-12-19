@@ -29,7 +29,7 @@ option(JAAL_UNITY          "Unity build (for CI; slower incremental)"    OFF)
 # build, probe the flag and pass it directly (JAAL_STD_FLAG). Consumers are
 # unaffected: the public target still only requires C++23.
 set(JAAL_STD_FLAG "")
-if(PROJECT_IS_TOP_LEVEL AND NOT MSVC
+if(PROJECT_IS_TOP_LEVEL
    AND NOT "cxx_std_26" IN_LIST CMAKE_CXX_COMPILE_FEATURES)
     include(CheckCXXCompilerFlag)
     check_cxx_compiler_flag("-std=c++2c" JAAL_HAS_CXX2C)
@@ -37,7 +37,7 @@ if(PROJECT_IS_TOP_LEVEL AND NOT MSVC
         set(JAAL_STD_FLAG "-std=c++2c")
     endif()
 endif()
-if("cxx_std_26" IN_LIST CMAKE_CXX_COMPILE_FEATURES AND NOT MSVC)
+if("cxx_std_26" IN_LIST CMAKE_CXX_COMPILE_FEATURES)
     set(JAAL_CXX_STANDARD 26)
 else()
     set(JAAL_CXX_STANDARD 23)
@@ -53,55 +53,25 @@ include(JaalWarnings)
 
 # ── the library ──────────────────────────────────────────────────────────
 # core/ and kernel/ are header-only templates over the user's Msg. The
-# platform backends are compiled: OS headers (<poll.h>, <windows.h>) live
-# ONLY in src/platform/<os>/, so they never leak into user code. The
+# platform backends are compiled: OS headers (<poll.h>, <sys/epoll.h>) live
+# ONLY in src/platform/, so they never leak into user code. The
 # library is STATIC; there's no stable ABI to promise yet.
 set(JAAL_PLATFORM_SOURCES "")
-# Which backend this OS runs is decided ONCE, in C++
-# (include/jaal/platform/backend.hpp, which platform/select.hpp reads too).
-# The source list asks that header -- it never re-derives the answer from
-# WIN32 / APPLE / CMAKE_SYSTEM_NAME, which is how a list drifts from the
-# header (this one compiled kqueue for every "*BSD" while the header chose
-# poll on DragonFly).
-include(${PROJECT_SOURCE_DIR}/cmake/JaalTarget.cmake)
-jaal_target_is(JAAL_PLATFORM_WINDOWS JAAL_PLATFORM_WINDOWS)
-jaal_target_is(JAAL_PLATFORM_POSIX   JAAL_PLATFORM_POSIX)
-jaal_target_is(JAAL_PLATFORM_EPOLL   JAAL_PLATFORM_EPOLL)
-jaal_target_is(JAAL_PLATFORM_KQUEUE  JAAL_PLATFORM_KQUEUE)
-jaal_target_is(JAAL_OS_LINUX         JAAL_OS_LINUX)
-jaal_target_is(JAAL_OS_APPLE         JAAL_OS_APPLE)
-if(JAAL_PLATFORM_WINDOWS)
-    list(APPEND JAAL_PLATFORM_SOURCES
-         src/platform/windows/wait_reactor.cpp
-         src/platform/windows/display_clock.cpp
-         src/platform/windows/console_signals.cpp
-         src/platform/windows/file_lock.cpp
-         src/platform/windows/handle.cpp
-         src/platform/windows/process.cpp
-         src/platform/windows/pty.cpp
-         src/platform/windows/local_socket.cpp
-         src/platform/windows/session.cpp)
-elseif(JAAL_PLATFORM_POSIX)
-    list(APPEND JAAL_PLATFORM_SOURCES
-         src/platform/posix/poll_reactor.cpp
-         src/platform/posix/display_clock.cpp
-         src/platform/posix/signals.cpp
-         src/platform/posix/handle.cpp
-         src/platform/posix/process.cpp
-         src/platform/posix/pty.cpp
-         src/platform/posix/local_socket.cpp
-         src/platform/posix/session.cpp
-         src/platform/posix/file_lock.cpp
-         src/platform/sim/process.cpp
-         src/platform/sim/file_lock.cpp)
-    if(JAAL_PLATFORM_EPOLL)
-        list(APPEND JAAL_PLATFORM_SOURCES src/platform/linux/epoll_reactor.cpp)
-    elseif(JAAL_PLATFORM_KQUEUE)
-        list(APPEND JAAL_PLATFORM_SOURCES src/platform/darwin/kqueue_reactor.cpp)
-    endif()
-else()
-    message(FATAL_ERROR "jaal: no platform backend for this OS (include/jaal/platform/backend.hpp)")
-endif()
+# GNU/Linux only (include/jaal/meta/target.hpp refuses anything else): the
+# POSIX backends plus the epoll reactor (platform/select.hpp).
+list(APPEND JAAL_PLATFORM_SOURCES
+     src/platform/posix/poll_reactor.cpp
+     src/platform/posix/display_clock.cpp
+     src/platform/posix/signals.cpp
+     src/platform/posix/handle.cpp
+     src/platform/posix/process.cpp
+     src/platform/posix/pty.cpp
+     src/platform/posix/local_socket.cpp
+     src/platform/posix/session.cpp
+     src/platform/posix/file_lock.cpp
+     src/platform/sim/process.cpp
+     src/platform/sim/file_lock.cpp
+     src/platform/linux/epoll_reactor.cpp)
 
 add_library(jaal STATIC ${JAAL_PLATFORM_SOURCES})
 add_library(jaal::jaal ALIAS jaal)
@@ -130,9 +100,9 @@ target_sources(jaal PUBLIC
 # errors about its own messages. Require 26 where the compiler has it, so a
 # consumer's target is raised to it automatically. MSVC keeps 23 (it has no
 # binding packs yet and jaal runs it on shallow rules).
-if(NOT MSVC AND "cxx_std_26" IN_LIST CMAKE_CXX_COMPILE_FEATURES)
+if("cxx_std_26" IN_LIST CMAKE_CXX_COMPILE_FEATURES)
     target_compile_features(jaal PUBLIC cxx_std_26)
-elseif(NOT MSVC)
+else()
     # A CMake older than the compiler (CMake 3.31 with AppleClang 21) doesn't
     # know cxx_std_26, and REQUIRING a feature it doesn't know is a hard
     # configure error for every consumer (maya's MAYA_WITH_JAAL build broke on
@@ -147,20 +117,9 @@ elseif(NOT MSVC)
         message(WARNING "jaal: this compiler has no C++26 (-std=c++2c): consumers "
                         "will fail Sendable checks on their messages")
     endif()
-else()
-    target_compile_features(jaal PUBLIC cxx_std_23)
 endif()
 find_package(Threads REQUIRED)
 target_link_libraries(jaal PUBLIC Threads::Threads)
-if(JAAL_PLATFORM_WINDOWS)
-    # winmm: timeBeginPeriod/timeEndPeriod, used by the wait_reactor to raise
-    # the process timer resolution to 1 ms so sub-frame timers are honoured.
-    target_link_libraries(jaal PUBLIC winmm)
-    # ws2_32: local sockets (AF_UNIX) and the reactor's socket waits.
-    # shell32/ole32: SHGetKnownFolderPath, CoTaskMemFree (session.cpp).
-    # wbemuuid/oleaut32: WMI, to start a daemon outside a job (session.cpp).
-    target_link_libraries(jaal PUBLIC ws2_32 shell32 ole32 oleaut32 wbemuuid)
-endif()
 # jaal's own sources get the strict warnings. Taken as a genex over the
 # private target's options rather than linking it: a PRIVATE link on a
 # STATIC library still lands in the install export set.

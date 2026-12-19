@@ -30,11 +30,7 @@
 #include <string>
 #include <vector>
 
-#if MAYA_OS_WINDOWS
-#  include <process.h>   // _getpid
-#else
-#  include <unistd.h>    // getpid
-#endif
+#include <unistd.h>    // getpid
 
 using namespace xibe;
 
@@ -73,21 +69,12 @@ void isolate_config_dir() {
     auto dir = fs::temp_directory_path()
              / ("xibe_acctsw_" + std::to_string(now_ms())
                 + "_" + std::to_string(
-#if MAYA_OS_WINDOWS
-                      static_cast<long>(::_getpid())
-#else
                       static_cast<long>(::getpid())
-#endif
                   )
                 + "_" + std::to_string(seq.fetch_add(1)));
     fs::create_directories(dir);
-#if MAYA_OS_WINDOWS
-    _putenv_s("XIBE_HOME", dir.string().c_str());
-    _putenv_s("XIBE_USE_KEYSTORE", "0");
-#else
     ::setenv("XIBE_HOME", dir.string().c_str(), 1);
     ::setenv("XIBE_USE_KEYSTORE", "0", 1);
-#endif
 }
 
 store::Settings g_settings;

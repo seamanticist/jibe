@@ -16,12 +16,7 @@
 #include <print>
 #include <string>
 
-#ifdef _WIN32
-#include <process.h>
-#define getpid _getpid
-#else
 #include <unistd.h>
-#endif
 
 namespace fs = std::filesystem;
 namespace cmds = xibe::tools::commands;
@@ -151,9 +146,6 @@ TEST_CASE("slash commands") {
     // home_dir() reads $HOME first, then $USERPROFILE: set both so an
     // inherited $HOME (MSYS2/Git Bash) can't win, and clear XIBE_HOME.
     ::setenv("HOME", home.string().c_str(), 1);
-#ifdef _WIN32
-    _putenv_s("USERPROFILE", home.string().c_str());
-#endif
     ::unsetenv("XIBE_HOME");
 
     std::println("=== slash_commands_test ===");

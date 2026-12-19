@@ -5,7 +5,6 @@
 #include "xibe/util/background.hpp"
 #include "xibe/util/logx.hpp"
 
-#if MAYA_OS_LINUX || MAYA_OS_APPLE
 #include <arpa/inet.h>
 #include <fcntl.h>
 #include <netdb.h>
@@ -13,7 +12,6 @@
 #include <poll.h>
 #include <sys/socket.h>
 #include <unistd.h>
-#endif
 
 #include <algorithm>
 #include <atomic>
@@ -91,7 +89,6 @@ bool v6_blocked(const unsigned char b[16]) noexcept {
 }  // namespace
 
 bool is_blocked_address(std::string_view addr) noexcept {
-#if MAYA_OS_LINUX || MAYA_OS_APPLE
     // A string_view is not nul-terminated; inet_pton needs a C string.
     char buf[64];
     if (addr.empty() || addr.size() >= sizeof buf) return true;
@@ -105,10 +102,6 @@ bool is_blocked_address(std::string_view addr) noexcept {
     // Not an address at all. Refuse: every caller here has already resolved,
     // so an unparseable string is a bug, and a bug must fail closed.
     return true;
-#else
-    (void)addr;
-    return true;
-#endif
 }
 
 namespace hostmatch {
@@ -402,7 +395,7 @@ HttpRequest parse_http_request(std::string_view head) {
 
 }  // namespace xibe::tools::util::sandbox::netproxy
 
-#if !(MAYA_OS_LINUX || MAYA_OS_APPLE) || defined(XIBE_NETPROXY_PARSERS_ONLY)
+#if defined(XIBE_NETPROXY_PARSERS_ONLY)
 
 // The parsers above are the whole file when XIBE_NETPROXY_PARSERS_ONLY is
 // set (the fuzz harness) or when this is not Linux. A Proxy still has to
@@ -428,21 +421,8 @@ namespace {
 // socket opts out itself (SO_NOSIGPIPE). The flags are applied right after
 // creation; the fork-without-exec window that leaves is closed by claybin's
 // close_inherited_fds in every guest anyway.
-#if MAYA_OS_APPLE
-void sock_prep(int fd) {
-    ::fcntl(fd, F_SETFD, FD_CLOEXEC);
-    int one = 1;
-    ::setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof one);
-}
-#endif
 int sock_stream(int family) {
-#if MAYA_OS_APPLE
-    const int s = ::socket(family, SOCK_STREAM, 0);
-    if (s >= 0) sock_prep(s);
-    return s;
-#else
     return ::socket(family, SOCK_STREAM | SOCK_CLOEXEC, 0);
-#endif
 }
 
 // Resolve `host` and return the first address that passes the filter, as a
@@ -796,17 +776,8 @@ bool Proxy::start(int listen_fd, std::vector<std::string> allow_hosts) {
                 if (fds[0].revents & (POLLERR | POLLNVAL)) break;
                 if (fds[0].revents & POLLIN) {
                     for (;;) {
-#if MAYA_OS_APPLE
-                        const int c = ::accept(lfd, nullptr, nullptr);
-                        if (c >= 0) {
-                            sock_prep(c);
-                            const int fl = ::fcntl(c, F_GETFL, 0);
-                            if (fl >= 0) ::fcntl(c, F_SETFL, fl | O_NONBLOCK);
-                        }
-#else
                         const int c = ::accept4(lfd, nullptr, nullptr,
                                                 SOCK_CLOEXEC | SOCK_NONBLOCK);
-#endif
                         if (c < 0) break;   // EAGAIN: drained
                         st->served.fetch_add(1, std::memory_order_relaxed);
                         if (conns.size() >= 256) {   // a cap, not a policy
@@ -930,4 +901,4 @@ std::uint64_t Proxy::served() const noexcept {
 
 }  // namespace xibe::tools::util::sandbox::netproxy
 
-#endif  // (MAYA_OS_LINUX || MAYA_OS_APPLE) && !XIBE_NETPROXY_PARSERS_ONLY
+#endif  // !XIBE_NETPROXY_PARSERS_ONLY

@@ -4,11 +4,7 @@ project(maya
     DESCRIPTION "A fast immediate-mode terminal UI + markdown renderer in modern C++"
     LANGUAGES   CXX)
 
-if(MSVC)
-    set(CMAKE_CXX_STANDARD 23)
-else()
-    set(CMAKE_CXX_STANDARD 26)
-endif()
+set(CMAKE_CXX_STANDARD 26)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 # maya uses no C++ modules, in any target (see the `maya` target below for
@@ -19,16 +15,13 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 # xibe sets the same, for the same reason.
 set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
-# What platform this build is for, asked of the C++ headers (jaal decides it
-# once; maya/core/target.hpp re-exports it). Every platform branch below reads
-# MAYA_TARGET_*, never WIN32 / APPLE / UNIX / CMAKE_SYSTEM_NAME.
-include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/MayaTarget.cmake)
-maya_target_facts()
+# GNU/Linux only (jaal/meta/target.hpp refuses anything else): no build file
+# branches on the OS.
 
 # Fall back to C++23 when the compiler doesn't advertise C++26 (older Termux
 # clang < 18, gcc < 14). maya uses no C++26-only library facility, so C++23
 # builds cleanly. Matches the same guard on the target_compile_features below.
-if(NOT MSVC AND NOT "cxx_std_26" IN_LIST CMAKE_CXX_COMPILE_FEATURES
+if(NOT "cxx_std_26" IN_LIST CMAKE_CXX_COMPILE_FEATURES
             AND "cxx_std_23" IN_LIST CMAKE_CXX_COMPILE_FEATURES)
     set(CMAKE_CXX_STANDARD 23)
     message(STATUS "maya: C++26 not advertised by "
@@ -109,7 +102,7 @@ if(NOT DEFINED MAYA_HEAVY_OPT)
     endif()
 endif()
 
-if(MAYA_TARGET_LINUX AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU"
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU"
    AND MAYA_HEAVY_OPT)
     # LTO across all translation units — lets GCC inline across .cpp boundaries,
     # devirtualize, and eliminate dead code globally. Respect a caller-supplied
@@ -166,50 +159,6 @@ if(MAYA_TARGET_LINUX AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU"
         -Wl,-z,now                   # resolve all symbols at load time (RELRO)
         -Wl,-z,relro                 # read-only relocations
     )
-elseif(MAYA_TARGET_APPLE AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND MAYA_HEAVY_OPT)
-    # macOS + GCC (Homebrew g++). Same intent as the Linux block — wring
-    # the rendering hot paths — but Mach-O, not ELF, so the flag set is the
-    # subset that's meaningful here. NO LTO (Apple ld can't consume GCC LTO
-    # IR; xibe's top-level CMake already forces IPO off for this combo).
-    #
-    # No -march/-mtune=native: Homebrew GCC on Apple Silicon resolves
-    # `native` to `apple-m1`, which its aarch64 backend doesn't accept as an
-    # -march value ("unknown value 'apple-m1'"), so it hard-errors the
-    # compile. We fall back to GCC's armv8-a baseline — which still has NEON,
-    # so -ftree-vectorize keeps emitting SIMD; we just forgo CPU-specific
-    # instruction scheduling. (This is a GCC/Apple-Silicon gap, not a choice.)
-
-    # Excluded vs the Linux set, on purpose:
-    #   -fno-plt / -fno-semantic-interposition — ELF symbol-interposition
-    #     concepts with no Mach-O meaning (GCC warns or silently ignores).
-    #   -fgraphite-identity / -floop-nest-optimize — polyhedral passes are
-    #     the least-exercised on macOS GCC; the marginal gain isn't worth
-    #     the correctness risk on a TUI's render loop. Kept Linux-only.
-    set(MAYA_MACOS_CXX_FLAGS
-        -O3
-        -funroll-loops
-        -ftree-vectorize             # auto-vectorize (NEON on arm64)
-        -fprefetch-loop-arrays
-        -fomit-frame-pointer
-        -fvisibility=hidden          # proven safe on the Linux static-link path
-        -fvisibility-inlines-hidden
-        -ffunction-sections          # pairs with -dead_strip below
-        -fdata-sections
-        -fmerge-all-constants
-        -fdevirtualize-speculatively
-        -fipa-pta                    # interprocedural pointer analysis
-        -ftree-loop-distribution
-        -fno-math-errno
-        -fno-trapping-math
-        -fno-stack-protector         # TUI app, not a network daemon
-    )
-
-    # Apple's ld doesn't speak GNU-ld flags (--gc-sections / --as-needed /
-    # -z now / --hash-style all error out). The one equivalent that matters
-    # for the -ffunction-sections/-fdata-sections pairing is -dead_strip.
-    set(MAYA_MACOS_LINK_FLAGS
-        -Wl,-dead_strip              # discard unreferenced sections (≈ --gc-sections)
-    )
 endif()
 
 set(MAYA_LIB_SOURCES
@@ -230,7 +179,6 @@ set(MAYA_LIB_SOURCES
     src/terminal/scrollback.cpp
     src/terminal/input.cpp
     src/terminal/writer.cpp
-    src/terminal/shared_tty_win32.cpp   # (empty off Windows)
     src/layout/yoga.cpp
     src/render/canvas.cpp
     src/render/renderer.cpp
@@ -358,28 +306,15 @@ if(Python3_Interpreter_FOUND)
         VERBATIM
     )
 endif()
-if(MSVC)
-    # CMake has no /std:c++26 for MSVC yet. Publicly require C++23 and
-    # opt PRIVATEly into /std:c++latest — consumers linking maya stay
-    # on C++23 but maya's own TUs get the newer library surface.
-    target_compile_features(maya PUBLIC cxx_std_23)
-    # Force-include the platform detect header so __builtin_unreachable /
-    # __builtin_expect polyfills are visible to every maya TU AND every
-    # downstream consumer (propagated via PUBLIC /FI).
-    target_compile_options(maya PUBLIC
-        /FI${CMAKE_CURRENT_SOURCE_DIR}/include/maya/platform/detect.hpp
-    )
+# Publicly require C++26 where the compiler advertises it, else fall back
+# to C++23. maya uses no C++26-only LIBRARY facility, so C++23 builds the
+# whole target cleanly. This requirement is PUBLIC — it propagates to
+# every consumer (xibe), so gating it here is what actually lets an
+# older Termux clang (< 18, i.e. no cxx_std_26) compile the tree.
+if("cxx_std_26" IN_LIST CMAKE_CXX_COMPILE_FEATURES)
+    target_compile_features(maya PUBLIC cxx_std_26)
 else()
-    # Publicly require C++26 where the compiler advertises it, else fall back
-    # to C++23. maya uses no C++26-only LIBRARY facility, so C++23 builds the
-    # whole target cleanly. This requirement is PUBLIC — it propagates to
-    # every consumer (xibe), so gating it here is what actually lets an
-    # older Termux clang (< 18, i.e. no cxx_std_26) compile the tree.
-    if("cxx_std_26" IN_LIST CMAKE_CXX_COMPILE_FEATURES)
-        target_compile_features(maya PUBLIC cxx_std_26)
-    else()
-        target_compile_features(maya PUBLIC cxx_std_23)
-    endif()
+    target_compile_features(maya PUBLIC cxx_std_23)
 endif()
 
 if(DEFINED MAYA_LINUX_CXX_FLAGS)
@@ -389,34 +324,6 @@ elseif(DEFINED MAYA_MACOS_CXX_FLAGS)
     target_compile_options(maya PRIVATE ${MAYA_MACOS_CXX_FLAGS})
     target_link_options(maya PRIVATE ${MAYA_MACOS_LINK_FLAGS})
 else()
-    if(MSVC)
-        # These four are not "how maya is built", they are what it takes to
-        # PARSE maya's public headers at all, so consumers need them too:
-        #
-        #   /utf-8            the headers are UTF-8 and contain char32_t box
-        #                     glyphs (U'─' in element/builder.hpp). Without
-        #                     this MSVC reads them as the system codepage and
-        #                     a single glyph becomes a multi-byte character
-        #                     constant — C2015, "too many characters in
-        #                     constant".
-        #   /std:c++latest    maya::app needs C++26; CMake has no cxx_std_26
-        #                     for MSVC yet, so the flag can't come from
-        #                     target_compile_features.
-        #   /Zc:preprocessor  the conforming preprocessor the variadic macros
-        #                     in the DSL assume.
-        #   /Zc:__cplusplus   without it __cplusplus reports 199711L and the
-        #                     headers' own version checks misfire.
-        #
-        # They were PRIVATE, so libmaya.lib built fine while every example
-        # and test including the same headers failed — which is exactly what
-        # the examples (windows-msvc) lane was reporting.
-        target_compile_options(maya INTERFACE
-            /utf-8
-            /std:c++latest
-            /Zc:preprocessor
-            /Zc:__cplusplus
-        )
-    endif()
 
     target_compile_options(maya PRIVATE
         $<$<CXX_COMPILER_ID:GNU,Clang>:
@@ -450,59 +357,7 @@ else()
             $<$<CXX_COMPILER_ID:Clang>:-Wno-unused-private-field>
             $<$<BOOL:${MAYA_WERROR}>:-Werror>
         >
-        $<$<CXX_COMPILER_ID:MSVC>:
-            /utf-8
-            /std:c++latest
-            /permissive-
-            /Zc:preprocessor
-            /Zc:__cplusplus
-            /Zc:inline
-            /Zc:throwingNew
-            /EHsc
-            /bigobj
-            /MP
-            /W4                # match -Wall -Wextra
-            $<$<BOOL:${MAYA_WERROR}>:/WX>
-            /wd4100
-            /wd4127
-            /wd4324
-            /wd4244  # conversion, possible loss of data
-            /wd4267  # size_t -> int
-        >
-        # ── MSVC Release-only aggressive optimization ─────────────────
-        $<$<AND:$<CXX_COMPILER_ID:MSVC>,$<CONFIG:Release,RelWithDebInfo,MinSizeRel>>:
-            /O2
-            /Ob3               # aggressive inlining
-            /Oi                # intrinsics
-            /Ot                # favor speed over size
-            /Oy                # omit frame pointer
-            /GL                # whole-program optimization
-            /GF                # string pooling
-            /Gy                # function-level linking
-            /Gw                # data-level linking
-            /GS-               # disable stack cookies (TUI, not a daemon)
-            /fp:fast           # relax FP — fine for layout math
-            /arch:AVX2         # baseline AVX2/BMI2/FMA (consistent with SIMD caps)
-            /Qpar              # auto-parallelizer for hot loops
-        >
     )
-    target_link_options(maya PRIVATE
-        $<$<AND:$<CXX_COMPILER_ID:MSVC>,$<CONFIG:Release,RelWithDebInfo,MinSizeRel>>:
-            /LTCG
-            /OPT:REF
-            /OPT:ICF=3
-            /INCREMENTAL:NO
-            /DEBUG:NONE
-        >
-    )
-    if(MSVC)
-        target_compile_definitions(maya PUBLIC
-            _CRT_SECURE_NO_WARNINGS
-            NOMINMAX
-            WIN32_LEAN_AND_MEAN
-            $<$<CONFIG:Release,RelWithDebInfo,MinSizeRel>:NDEBUG>
-        )
-    endif()
 endif()
 
 # ── maya::app: maya on jaal ─────────────────────────────────────────────
@@ -517,7 +372,7 @@ if(MAYA_BUILD_APP)
     # CMake is the wrong test: probe the flag itself. jaal's own build does
     # the same (../jaal/CMakeLists.txt, JAAL_STD_FLAG).
     set(MAYA_APP_STD_FLAG "")
-    if(NOT MSVC AND NOT "cxx_std_26" IN_LIST CMAKE_CXX_COMPILE_FEATURES)
+    if(NOT "cxx_std_26" IN_LIST CMAKE_CXX_COMPILE_FEATURES)
         include(CheckCXXCompilerFlag)
         check_cxx_compiler_flag("-std=c++2c" MAYA_HAS_CXX2C)
         if(NOT MAYA_HAS_CXX2C)
@@ -565,11 +420,6 @@ if(MAYA_BUILD_EXAMPLES AND MAYA_BUILD_APP)
     # about the host OS, not about maya, so there is nothing to port: skip
     # them on MSVC instead of letting the glob hand the compiler a
     # <sys/wait.h> it will never find (C1083).
-    if(MSVC)
-        foreach(posix_only terminal_fx markup)
-            list(FILTER MAYA_EXAMPLE_SOURCES EXCLUDE REGEX "/${posix_only}\\.cpp$")
-        endforeach()
-    endif()
     add_custom_target(maya_examples COMMENT "every example program")
     foreach(src ${MAYA_EXAMPLE_SOURCES})
         get_filename_component(name ${src} NAME_WE)
@@ -614,7 +464,6 @@ if(MAYA_BUILD_EXAMPLES AND MAYA_BUILD_APP)
                     $<$<BOOL:${MAYA_NATIVE_TUNING}>:-march=native>
                     -funroll-loops
                 >
-                $<$<CXX_COMPILER_ID:MSVC>:/O2 /GL>
             )
         endif()
     endforeach()
@@ -633,7 +482,7 @@ if(MAYA_BUILD_TESTS)
     # sources but with LTO disabled and -O0 — so a header edit recompiles
     # only the touched .o at -O0 and the test links in milliseconds instead
     # of waiting on whole-program LTO. Production `maya` is left alone.
-    if(MAYA_FAST_TESTS AND NOT MSVC)
+    if(MAYA_FAST_TESTS)
         add_library(maya_test STATIC EXCLUDE_FROM_ALL ${MAYA_LIB_SOURCES})
         set_target_properties(maya_test PROPERTIES CXX_SCAN_FOR_MODULES OFF)
         target_include_directories(maya_test PUBLIC
@@ -748,14 +597,12 @@ if(MAYA_BUILD_TESTS)
     # probes can be skipped rather than mis-run on MSVC.
     target_compile_definitions(maya_tests PRIVATE
         MAYA_CXX_COMPILER="${CMAKE_CXX_COMPILER}")
-    if(NOT MSVC)
-        target_compile_definitions(maya_tests PRIVATE MAYA_CXX_GNULIKE=1)
-        # The probes run the compiler by hand: on macOS it needs the same
-        # SDK the build uses, or <cstddef> isn't found and every probe
-        # "refuses". Pass the sysroot through when there is one.
-        if(CMAKE_OSX_SYSROOT)
-            target_compile_definitions(maya_tests PRIVATE MAYA_CXX_SYSROOT="${CMAKE_OSX_SYSROOT}")
-        endif()
+    target_compile_definitions(maya_tests PRIVATE MAYA_CXX_GNULIKE=1)
+    # The probes run the compiler by hand: on macOS it needs the same
+    # SDK the build uses, or <cstddef> isn't found and every probe
+    # "refuses". Pass the sysroot through when there is one.
+    if(CMAKE_OSX_SYSROOT)
+        target_compile_definitions(maya_tests PRIVATE MAYA_CXX_SYSROOT="${CMAKE_OSX_SYSROOT}")
     endif()
     target_compile_options(maya_tests PRIVATE
         $<$<CXX_COMPILER_ID:GNU,Clang>:${MAYA_TEST_OPT}>)
@@ -835,256 +682,238 @@ set_tests_properties(
     #     SIGINT. Linux-only: it drives POSIX signal/pty surface the macOS
     #     toolchain doesn't expose cleanly from this TU, and the restore
     #     behaviour it guards is platform-identical.
-    if(MAYA_TARGET_POSIX)
-        # The layering rule, as a test: nothing outside include/maya/host/ may
-        # depend on jaal. Reads the tree, so it needs no build.
-        add_test(NAME seam
-                 COMMAND ${CMAKE_COMMAND} -E env sh ${PROJECT_SOURCE_DIR}/tests/seam.sh)
-        set_tests_properties(seam PROPERTIES TIMEOUT 60)
+    # The layering rule, as a test: nothing outside include/maya/host/ may
+    # depend on jaal. Reads the tree, so it needs no build.
+    add_test(NAME seam
+             COMMAND ${CMAKE_COMMAND} -E env sh ${PROJECT_SOURCE_DIR}/tests/seam.sh)
+    set_tests_properties(seam PROPERTIES TIMEOUT 60)
 
-        # The generated width table still matches data/ + the generator.
-        # unicode_width_table.hpp is the kind of file review skims, so a bad
-        # entry can outlive releases (xibe#55: Korean measured 4 columns
-        # per syllable instead of 2). Regenerates into a temp dir and diffs;
-        # reads the tree, so it needs no build.
-        add_test(NAME unicode_table_fresh
-                 COMMAND ${CMAKE_COMMAND} -E env sh
-                         ${PROJECT_SOURCE_DIR}/tests/unicode_table_fresh.sh)
-        set_tests_properties(unicode_table_fresh PROPERTIES TIMEOUT 120)
+    # The generated width table still matches data/ + the generator.
+    # unicode_width_table.hpp is the kind of file review skims, so a bad
+    # entry can outlive releases (xibe#55: Korean measured 4 columns
+    # per syllable instead of 2). Regenerates into a temp dir and diffs;
+    # reads the tree, so it needs no build.
+    add_test(NAME unicode_table_fresh
+             COMMAND ${CMAKE_COMMAND} -E env sh
+                     ${PROJECT_SOURCE_DIR}/tests/unicode_table_fresh.sh)
+    set_tests_properties(unicode_table_fresh PROPERTIES TIMEOUT 120)
 
-        # End-to-end key-to-first-byte latency: PTY write -> device drain
-        # -> parse -> on(model, KeyEvent) -> Msg -> update -> view -> Element -> the
-        # renderer -> PTY back. The microbenches in bench/ hold each stage
-        # tight; this one catches a regression that only shows up when the
-        # whole pipeline runs together (a stray reconcile per key, a slow
-        # renderer walk, a Sub firing too eagerly).
-        #
-        # Baseline on a workstation: median ~0.2 ms, p95 ~0.4 ms. Thresholds
-        # carry a lot of headroom (3 / 5 ms) so a shared CI runner does not
-        # trip; if either breaches, something got dramatically slower.
-        # Needs a PTY, so POSIX only. maya_counter must be built.
-        if(TARGET maya_counter AND Python3_Interpreter_FOUND)
-            add_test(NAME input_latency_gate
-                     COMMAND ${Python3_EXECUTABLE}
-                             ${PROJECT_SOURCE_DIR}/tests/input_latency_gate.py
-                             $<TARGET_FILE:maya_counter>)
-            set_tests_properties(input_latency_gate PROPERTIES
-                TIMEOUT 60
-                LABELS "perf"
-                RUN_SERIAL TRUE)  # wall-clock probe, do not race other tests
-        endif()
+    # End-to-end key-to-first-byte latency: PTY write -> device drain
+    # -> parse -> on(model, KeyEvent) -> Msg -> update -> view -> Element -> the
+    # renderer -> PTY back. The microbenches in bench/ hold each stage
+    # tight; this one catches a regression that only shows up when the
+    # whole pipeline runs together (a stray reconcile per key, a slow
+    # renderer walk, a Sub firing too eagerly).
+    #
+    # Baseline on a workstation: median ~0.2 ms, p95 ~0.4 ms. Thresholds
+    # carry a lot of headroom (3 / 5 ms) so a shared CI runner does not
+    # trip; if either breaches, something got dramatically slower.
+    # Needs a PTY, so POSIX only. maya_counter must be built.
+    if(TARGET maya_counter AND Python3_Interpreter_FOUND)
+        add_test(NAME input_latency_gate
+                 COMMAND ${Python3_EXECUTABLE}
+                         ${PROJECT_SOURCE_DIR}/tests/input_latency_gate.py
+                         $<TARGET_FILE:maya_counter>)
+        set_tests_properties(input_latency_gate PROPERTIES
+            TIMEOUT 60
+            LABELS "perf"
+            RUN_SERIAL TRUE)  # wall-clock probe, do not race other tests
+    endif()
 
-        # ── Concurrency banlist ────────────────────────────────────
-        # Raw threads / mutexes / atomics / thread_locals are allowed only
-        # in files a human signed off on in tests/lint/allowlist.txt.
-        #
-        # This is jaal's own check pointed at maya. jaal runs it over ITS
-        # tree and xibe over xibe's, which left maya — the layer in
-        # between, and the one with the most raw primitives by far — as the
-        # only unchecked tree in the chain. The render caches, the palette
-        # publish and the markdown async worker all live here, so that was
-        # the wrong place for the gap: seam.sh catches a `.detach()` and
-        # nothing caught anything else.
-        #
-        # Every primitive in the allowlist today was already deliberate and
-        # already correct. The point of the gate is that the NEXT one has to
-        # be argued for instead of merely compiling.
-        #
-        # Two roots because the allowlist keys on paths relative to the root
-        # it scans. ROOT must be absolute: it is a file(GLOB_RECURSE) prefix,
-        # so a relative path silently matches zero files.
-        set(_MAYA_BANLIST ${MAYA_JAAL_DIR}/tests/lint/banlist.cmake)
-        # xibe → maya → jaal: maya names nothing above it, and only
-        # host/ + runtime.hpp touch jaal. tests/lint/layering.cmake.
-        add_test(NAME layering
-                 COMMAND ${CMAKE_COMMAND} -DROOT=${PROJECT_SOURCE_DIR}
-                         -P ${PROJECT_SOURCE_DIR}/tests/lint/layering.cmake)
-        set_tests_properties(layering PROPERTIES TIMEOUT 120 LABELS "static")
-        # one_os: jaal decides the platform once (jaal/meta/target.hpp) and
-        # maya re-exports it (core/target.hpp); no other maya file reads a
-        # raw _WIN32 / __APPLE__ / _MSC_VER / __x86_64__. jaal's own lint,
-        # through maya's door (tests/lint/one_os.cmake), which xibe uses too.
-        add_test(NAME one_os
+    # ── Concurrency banlist ────────────────────────────────────
+    # Raw threads / mutexes / atomics / thread_locals are allowed only
+    # in files a human signed off on in tests/lint/allowlist.txt.
+    #
+    # This is jaal's own check pointed at maya. jaal runs it over ITS
+    # tree and xibe over xibe's, which left maya — the layer in
+    # between, and the one with the most raw primitives by far — as the
+    # only unchecked tree in the chain. The render caches, the palette
+    # publish and the markdown async worker all live here, so that was
+    # the wrong place for the gap: seam.sh catches a `.detach()` and
+    # nothing caught anything else.
+    #
+    # Every primitive in the allowlist today was already deliberate and
+    # already correct. The point of the gate is that the NEXT one has to
+    # be argued for instead of merely compiling.
+    #
+    # Two roots because the allowlist keys on paths relative to the root
+    # it scans. ROOT must be absolute: it is a file(GLOB_RECURSE) prefix,
+    # so a relative path silently matches zero files.
+    set(_MAYA_BANLIST ${MAYA_JAAL_DIR}/tests/lint/banlist.cmake)
+    # xibe → maya → jaal: maya names nothing above it, and only
+    # host/ + runtime.hpp touch jaal. tests/lint/layering.cmake.
+    add_test(NAME layering
+             COMMAND ${CMAKE_COMMAND} -DROOT=${PROJECT_SOURCE_DIR}
+                     -P ${PROJECT_SOURCE_DIR}/tests/lint/layering.cmake)
+    set_tests_properties(layering PROPERTIES TIMEOUT 120 LABELS "static")
+    # one_os: jaal decides the platform once (jaal/meta/target.hpp) and
+    # maya re-exports it (core/target.hpp); no other maya file reads a
+    # raw _WIN32 / __APPLE__ / _MSC_VER / __x86_64__. jaal's own lint,
+    # through maya's door (tests/lint/one_os.cmake), which xibe uses too.
+    add_test(NAME one_os
+             COMMAND ${CMAKE_COMMAND}
+                     "-DROOTS=${PROJECT_SOURCE_DIR}/include;${PROJECT_SOURCE_DIR}/src;${PROJECT_SOURCE_DIR}/tests;${PROJECT_SOURCE_DIR}/examples;${PROJECT_SOURCE_DIR}/bench"
+                     -DSELF=ON
+                     -P ${PROJECT_SOURCE_DIR}/tests/lint/one_os.cmake)
+    set_tests_properties(one_os PROPERTIES TIMEOUT 60 LABELS "static")
+    # ...and no build file branches on the OS: no if(WIN32 / APPLE / UNIX).
+    add_test(NAME one_os_cmake
+             COMMAND ${CMAKE_COMMAND}
+                     "-DFILES=${PROJECT_SOURCE_DIR}/CMakeLists.txt"
+                     -P ${PROJECT_SOURCE_DIR}/tests/lint/one_os_cmake.cmake)
+    set_tests_properties(one_os_cmake PROPERTIES TIMEOUT 60 LABELS "static")
+    if(EXISTS ${_MAYA_BANLIST})
+        add_test(NAME concurrency_banlist_src
                  COMMAND ${CMAKE_COMMAND}
-                         "-DROOTS=${PROJECT_SOURCE_DIR}/include;${PROJECT_SOURCE_DIR}/src;${PROJECT_SOURCE_DIR}/tests;${PROJECT_SOURCE_DIR}/examples;${PROJECT_SOURCE_DIR}/bench"
-                         -DSELF=ON
-                         -P ${PROJECT_SOURCE_DIR}/tests/lint/one_os.cmake)
-        set_tests_properties(one_os PROPERTIES TIMEOUT 60 LABELS "static")
-        # ...and the build asks the headers too: no if(WIN32 / APPLE / UNIX)
-        # in a build file (cmake/MayaTarget.cmake).
-        add_test(NAME one_os_cmake
+                         -DROOT=${PROJECT_SOURCE_DIR}/src
+                         -DALLOW=${PROJECT_SOURCE_DIR}/tests/lint/allowlist.txt
+                         -P ${_MAYA_BANLIST})
+        add_test(NAME concurrency_banlist_include
                  COMMAND ${CMAKE_COMMAND}
-                         "-DFILES=${PROJECT_SOURCE_DIR}/CMakeLists.txt;${PROJECT_SOURCE_DIR}/cmake/MayaTarget.cmake"
-                         -P ${PROJECT_SOURCE_DIR}/tests/lint/one_os_cmake.cmake)
-        set_tests_properties(one_os_cmake PROPERTIES TIMEOUT 60 LABELS "static")
-        if(EXISTS ${_MAYA_BANLIST})
-            add_test(NAME concurrency_banlist_src
+                         -DROOT=${PROJECT_SOURCE_DIR}/include/maya
+                         -DALLOW=${PROJECT_SOURCE_DIR}/tests/lint/allow_include.txt
+                         -P ${_MAYA_BANLIST})
+        set_tests_properties(concurrency_banlist_src concurrency_banlist_include
+                             PROPERTIES TIMEOUT 120 LABELS "static")
+
+        # The banlist only ever LOOKS UP the allowlist, so a grant whose
+        # justification is gone is silently ignored rather than
+        # reported. That rots one way: the exemption outlives the code,
+        # and the next person to add a mutex to that file inherits a
+        # pass nobody granted them. This fails the build on a dead or
+        # stale entry, using the banlist's own matching rules.
+        set(_MAYA_PRUNE ${MAYA_JAAL_DIR}/tests/lint/prune_allowlist.cmake)
+        if(EXISTS ${_MAYA_PRUNE})
+            add_test(NAME allowlist_tight_src
                      COMMAND ${CMAKE_COMMAND}
                              -DROOT=${PROJECT_SOURCE_DIR}/src
                              -DALLOW=${PROJECT_SOURCE_DIR}/tests/lint/allowlist.txt
-                             -P ${_MAYA_BANLIST})
-            add_test(NAME concurrency_banlist_include
+                             -P ${_MAYA_PRUNE})
+            add_test(NAME allowlist_tight_include
                      COMMAND ${CMAKE_COMMAND}
                              -DROOT=${PROJECT_SOURCE_DIR}/include/maya
                              -DALLOW=${PROJECT_SOURCE_DIR}/tests/lint/allow_include.txt
-                             -P ${_MAYA_BANLIST})
-            set_tests_properties(concurrency_banlist_src concurrency_banlist_include
+                             -P ${_MAYA_PRUNE})
+            set_tests_properties(allowlist_tight_src allowlist_tight_include
                                  PROPERTIES TIMEOUT 120 LABELS "static")
+        endif()
+    endif()
 
-            # The banlist only ever LOOKS UP the allowlist, so a grant whose
-            # justification is gone is silently ignored rather than
-            # reported. That rots one way: the exemption outlives the code,
-            # and the next person to add a mutex to that file inherits a
-            # pass nobody granted them. This fails the build on a dead or
-            # stale entry, using the banlist's own matching rules.
-            set(_MAYA_PRUNE ${MAYA_JAAL_DIR}/tests/lint/prune_allowlist.cmake)
-            if(EXISTS ${_MAYA_PRUNE})
-                add_test(NAME allowlist_tight_src
-                         COMMAND ${CMAKE_COMMAND}
-                                 -DROOT=${PROJECT_SOURCE_DIR}/src
-                                 -DALLOW=${PROJECT_SOURCE_DIR}/tests/lint/allowlist.txt
-                                 -P ${_MAYA_PRUNE})
-                add_test(NAME allowlist_tight_include
-                         COMMAND ${CMAKE_COMMAND}
-                                 -DROOT=${PROJECT_SOURCE_DIR}/include/maya
-                                 -DALLOW=${PROJECT_SOURCE_DIR}/tests/lint/allow_include.txt
-                                 -P ${_MAYA_PRUNE})
-                set_tests_properties(allowlist_tight_src allowlist_tight_include
-                                     PROPERTIES TIMEOUT 120 LABELS "static")
+    set(_maya_posix_tests test_inline_frame test_composer_caret_shrink
+        test_fresh_oversized_scrollback
+        test_scrollback_replay test_placed test_tty_modes
+        test_suspend_scrollback)
+    list(APPEND _maya_posix_tests test_terminal_restore)
+    foreach(tgt ${_maya_posix_tests})
+        add_executable(${tgt} tests/${tgt}.cpp)
+        target_link_libraries(${tgt} PRIVATE ${MAYA_TEST_LIB})
+        target_compile_definitions(${tgt} PRIVATE
+            MAYA_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+        target_compile_options(${tgt} PRIVATE
+            $<$<CXX_COMPILER_ID:GNU,Clang>:${MAYA_TEST_OPT}>)
+        add_test(NAME ${tgt} COMMAND ${tgt})
+        set_tests_properties(${tgt} PROPERTIES TIMEOUT 120)
+    endforeach()
+    # Not a test: times a cold/warm scrollback replay. Links the
+    # production (-O3) library so the numbers mean something.
+    add_executable(bench_scrollback_replay EXCLUDE_FROM_ALL
+        tests/bench_scrollback_replay.cpp)
+    target_link_libraries(bench_scrollback_replay PRIVATE maya)
+    # Pure detection over fake env/config: runs everywhere.
+    add_executable(test_terminal_scrollback tests/test_terminal_scrollback.cpp)
+    target_link_libraries(test_terminal_scrollback PRIVATE ${MAYA_TEST_LIB})
+    add_test(NAME test_terminal_scrollback COMMAND test_terminal_scrollback)
+    set_tests_properties(test_terminal_scrollback PROPERTIES TIMEOUT 60)
+    # forkpty() needs -lutil on Linux/glibc.
+    target_link_libraries(test_terminal_restore PRIVATE util)
+
+    # test_host drives terminal_host against a fake device, so it needs
+    # jaal (maya_app), unlike every other test here. It opens no terminal
+    # and runs in microseconds — the scheduling logic that used to be
+    # reachable only through a real pty.
+    if(TARGET maya_app)
+        add_executable(test_host tests/test_host.cpp)
+        target_link_libraries(test_host PRIVATE ${MAYA_TEST_LIB} maya_app)
+        target_compile_definitions(test_host PRIVATE
+            MAYA_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+        target_compile_options(test_host PRIVATE
+            $<$<CXX_COMPILER_ID:GNU,Clang>:${MAYA_TEST_OPT}>)
+        if(MAYA_APP_STD_FLAG)
+            target_compile_options(test_host PRIVATE ${MAYA_APP_STD_FLAG})
+        endif()
+        add_test(NAME test_host COMMAND test_host)
+        set_tests_properties(test_host PROPERTIES TIMEOUT 120)
+
+        # test_shared_host: maya::shared_host (a terminal shared with
+        # relayed output, a multiplexer's shape) in a real pty. macOS
+        # too: its crash rescue is where macOS differs (a sent SIGSEGV
+        # looks like a fault there), and forkpty is in libSystem.
+        add_executable(test_shared_host tests/test_shared_host.cpp)
+        target_link_libraries(test_shared_host PRIVATE maya_app)
+        target_link_libraries(test_shared_host PRIVATE util)
+        if(MAYA_APP_STD_FLAG)
+            target_compile_options(test_shared_host PRIVATE ${MAYA_APP_STD_FLAG})
+        endif()
+        add_test(NAME test_shared_host COMMAND test_shared_host)
+        set_tests_properties(test_shared_host PROPERTIES TIMEOUT 60)
+
+        # host_pty_test drives host_probe in a real pty: keys, a timer that
+        # comes and goes, SIGWINCH, quit. Needs pyte; skips without it.
+        add_executable(host_probe tests/host_probe.cpp)
+        target_link_libraries(host_probe PRIVATE maya_app)
+        if(MAYA_APP_STD_FLAG)
+            target_compile_options(host_probe PRIVATE ${MAYA_APP_STD_FLAG})
+        endif()
+        if(Python3_Interpreter_FOUND)
+            add_test(NAME host_pty_test
+                     COMMAND ${Python3_EXECUTABLE}
+                             ${PROJECT_SOURCE_DIR}/tests/host_pty_test.py
+                             $<TARGET_FILE:host_probe>)
+            set_tests_properties(host_pty_test PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE
+                                 SKIP_RETURN_CODE 77)
+            add_test(NAME ctrl_c_test
+                     COMMAND ${Python3_EXECUTABLE}
+                             ${PROJECT_SOURCE_DIR}/tests/ctrl_c_test.py
+                             $<TARGET_FILE:host_probe>)
+            set_tests_properties(ctrl_c_test PROPERTIES TIMEOUT 30 RUN_SERIAL TRUE)
+        endif()
+
+        # Seam mistakes that must not compile (tests/compile_fail/seam.cpp).
+        # Each MATCH is the diagnostic, so a case can't pass by failing for
+        # the wrong reason. Case 0 is a control that must compile.
+        set(_cf_std "-std=c++2c")
+        set(_cf_inc "${PROJECT_SOURCE_DIR}/include;${MAYA_JAAL_DIR}/include")
+        set(_cf_cases
+            "0|"
+            "1|use SpecialKey::Tab"
+            "2|use SpecialKey::Escape"
+            "3|arrive as Ctrl\\+letter"
+            "4|lists input the terminal never sends"
+            "5|no overload takes an event this host sends"
+            "6|lists a kind of input with no on\\(\\) for it"
+            "7|on_key")
+        foreach(_c IN LISTS _cf_cases)
+            string(REPLACE "|" ";" _parts "${_c}")
+            list(GET _parts 0 _n)
+            list(LENGTH _parts _len)
+            set(_m "")
+            if(_len GREATER 1)
+                list(GET _parts 1 _m)
             endif()
-        endif()
-
-        set(_maya_posix_tests test_inline_frame test_composer_caret_shrink
-            test_fresh_oversized_scrollback
-            test_scrollback_replay test_placed test_tty_modes
-            test_suspend_scrollback)
-        if(NOT MAYA_TARGET_APPLE)
-            list(APPEND _maya_posix_tests test_terminal_restore)
-        endif()
-        foreach(tgt ${_maya_posix_tests})
-            add_executable(${tgt} tests/${tgt}.cpp)
-            target_link_libraries(${tgt} PRIVATE ${MAYA_TEST_LIB})
-            target_compile_definitions(${tgt} PRIVATE
-                MAYA_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
-            target_compile_options(${tgt} PRIVATE
-                $<$<CXX_COMPILER_ID:GNU,Clang>:${MAYA_TEST_OPT}>)
-            add_test(NAME ${tgt} COMMAND ${tgt})
-            set_tests_properties(${tgt} PROPERTIES TIMEOUT 120)
+            set(_ok "")
+            if(_n EQUAL 0)
+                set(_ok 1)
+            endif()
+            add_test(NAME seam_compile_fail_${_n}
+                     COMMAND ${CMAKE_COMMAND}
+                             -DCXX=${CMAKE_CXX_COMPILER} -DSTD=${_cf_std}
+                             "-DINC=${_cf_inc}"
+                             -DSRC=${PROJECT_SOURCE_DIR}/tests/compile_fail/seam.cpp
+                             -DCASE=${_n} "-DMATCH=${_m}" -DEXPECT_OK=${_ok}
+                             "-DSYSROOT=${CMAKE_OSX_SYSROOT}"
+                             -P ${PROJECT_SOURCE_DIR}/tests/compile_fail/run_case.cmake)
+            set_tests_properties(seam_compile_fail_${_n} PROPERTIES LABELS "static" TIMEOUT 120)
         endforeach()
-        # Not a test: times a cold/warm scrollback replay. Links the
-        # production (-O3) library so the numbers mean something.
-        add_executable(bench_scrollback_replay EXCLUDE_FROM_ALL
-            tests/bench_scrollback_replay.cpp)
-        target_link_libraries(bench_scrollback_replay PRIVATE maya)
-        # Pure detection over fake env/config: runs everywhere.
-        add_executable(test_terminal_scrollback tests/test_terminal_scrollback.cpp)
-        target_link_libraries(test_terminal_scrollback PRIVATE ${MAYA_TEST_LIB})
-        add_test(NAME test_terminal_scrollback COMMAND test_terminal_scrollback)
-        set_tests_properties(test_terminal_scrollback PROPERTIES TIMEOUT 60)
-        # forkpty() needs -lutil on Linux/glibc.
-        if(NOT MAYA_TARGET_APPLE)
-            target_link_libraries(test_terminal_restore PRIVATE util)
-        endif()
-
-        # test_host drives terminal_host against a fake device, so it needs
-        # jaal (maya_app), unlike every other test here. It opens no terminal
-        # and runs in microseconds — the scheduling logic that used to be
-        # reachable only through a real pty.
-        if(TARGET maya_app)
-            add_executable(test_host tests/test_host.cpp)
-            target_link_libraries(test_host PRIVATE ${MAYA_TEST_LIB} maya_app)
-            target_compile_definitions(test_host PRIVATE
-                MAYA_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
-            target_compile_options(test_host PRIVATE
-                $<$<CXX_COMPILER_ID:GNU,Clang>:${MAYA_TEST_OPT}>)
-            if(MAYA_APP_STD_FLAG)
-                target_compile_options(test_host PRIVATE ${MAYA_APP_STD_FLAG})
-            endif()
-            add_test(NAME test_host COMMAND test_host)
-            set_tests_properties(test_host PROPERTIES TIMEOUT 120)
-
-            # test_shared_host: maya::shared_host (a terminal shared with
-            # relayed output, a multiplexer's shape) in a real pty. macOS
-            # too: its crash rescue is where macOS differs (a sent SIGSEGV
-            # looks like a fault there), and forkpty is in libSystem.
-            if(NOT MAYA_TARGET_WINDOWS)
-                add_executable(test_shared_host tests/test_shared_host.cpp)
-                target_link_libraries(test_shared_host PRIVATE maya_app)
-                if(NOT MAYA_TARGET_APPLE)
-                    target_link_libraries(test_shared_host PRIVATE util)
-                endif()
-                if(MAYA_APP_STD_FLAG)
-                    target_compile_options(test_shared_host PRIVATE ${MAYA_APP_STD_FLAG})
-                endif()
-                add_test(NAME test_shared_host COMMAND test_shared_host)
-                set_tests_properties(test_shared_host PROPERTIES TIMEOUT 60)
-            endif()
-
-            # host_pty_test drives host_probe in a real pty: keys, a timer that
-            # comes and goes, SIGWINCH, quit. Needs pyte; skips without it.
-            if(NOT MAYA_TARGET_WINDOWS)
-                add_executable(host_probe tests/host_probe.cpp)
-                target_link_libraries(host_probe PRIVATE maya_app)
-                if(MAYA_APP_STD_FLAG)
-                    target_compile_options(host_probe PRIVATE ${MAYA_APP_STD_FLAG})
-                endif()
-                if(Python3_Interpreter_FOUND)
-                    add_test(NAME host_pty_test
-                             COMMAND ${Python3_EXECUTABLE}
-                                     ${PROJECT_SOURCE_DIR}/tests/host_pty_test.py
-                                     $<TARGET_FILE:host_probe>)
-                    set_tests_properties(host_pty_test PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE
-                                         SKIP_RETURN_CODE 77)
-                    add_test(NAME ctrl_c_test
-                             COMMAND ${Python3_EXECUTABLE}
-                                     ${PROJECT_SOURCE_DIR}/tests/ctrl_c_test.py
-                                     $<TARGET_FILE:host_probe>)
-                    set_tests_properties(ctrl_c_test PROPERTIES TIMEOUT 30 RUN_SERIAL TRUE)
-                endif()
-            endif()
-
-            # Seam mistakes that must not compile (tests/compile_fail/seam.cpp).
-            # Each MATCH is the diagnostic, so a case can't pass by failing for
-            # the wrong reason. Case 0 is a control that must compile.
-            set(_cf_std "-std=c++2c")
-            if(MSVC)
-                set(_cf_std "/std:c++latest")
-            endif()
-            set(_cf_inc "${PROJECT_SOURCE_DIR}/include;${MAYA_JAAL_DIR}/include")
-            set(_cf_cases
-                "0|"
-                "1|use SpecialKey::Tab"
-                "2|use SpecialKey::Escape"
-                "3|arrive as Ctrl\\+letter"
-                "4|lists input the terminal never sends"
-                "5|no overload takes an event this host sends"
-                "6|lists a kind of input with no on\\(\\) for it"
-                "7|on_key")
-            if(NOT MSVC)
-                foreach(_c IN LISTS _cf_cases)
-                    string(REPLACE "|" ";" _parts "${_c}")
-                    list(GET _parts 0 _n)
-                    list(LENGTH _parts _len)
-                    set(_m "")
-                    if(_len GREATER 1)
-                        list(GET _parts 1 _m)
-                    endif()
-                    set(_ok "")
-                    if(_n EQUAL 0)
-                        set(_ok 1)
-                    endif()
-                    add_test(NAME seam_compile_fail_${_n}
-                             COMMAND ${CMAKE_COMMAND}
-                                     -DCXX=${CMAKE_CXX_COMPILER} -DSTD=${_cf_std}
-                                     "-DINC=${_cf_inc}"
-                                     -DSRC=${PROJECT_SOURCE_DIR}/tests/compile_fail/seam.cpp
-                                     -DCASE=${_n} "-DMATCH=${_m}" -DEXPECT_OK=${_ok}
-                                     "-DSYSROOT=${CMAKE_OSX_SYSROOT}"
-                                     -P ${PROJECT_SOURCE_DIR}/tests/compile_fail/run_case.cmake)
-                    set_tests_properties(seam_compile_fail_${_n} PROPERTIES LABELS "static" TIMEOUT 120)
-                endforeach()
-            endif()
-        endif()
     endif()
 endif()
 

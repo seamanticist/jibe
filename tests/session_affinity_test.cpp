@@ -20,41 +20,25 @@
 #include "xibe/provider/openai/provider.hpp"
 #include "xibe/provider/openai/transport.hpp"
 
-#if MAYA_OS_WINDOWS
-#  include <winsock2.h>
-#  include <ws2tcpip.h>
-#else
-#  include <arpa/inet.h>
-#  include <netinet/in.h>
-#  include <sys/socket.h>
-#  include <sys/time.h>
-#  include <unistd.h>
-#endif
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <sys/time.h>
+#include <unistd.h>
 
 using namespace xibe;
 namespace oai = xibe::provider::openai;
 
 namespace {
 
-#if MAYA_OS_WINDOWS
-using socket_t = SOCKET;
-constexpr socket_t kInvalid = INVALID_SOCKET;
-void close_socket(socket_t s) { if (s != kInvalid) ::closesocket(s); }
-#else
 using socket_t = int;
 constexpr socket_t kInvalid = -1;
 void close_socket(socket_t s) { if (s != kInvalid) ::close(s); }
-#endif
 
 // Answers each POST with a one-word SSE turn and keeps the request heads.
 class ChatServer {
 public:
     ChatServer() {
-#if MAYA_OS_WINDOWS
-        WSADATA d{};
-        if (::WSAStartup(MAKEWORD(2, 2), &d) != 0) return;
-        wsa_ = true;
-#endif
         fd_ = ::socket(AF_INET, SOCK_STREAM, 0);
         if (fd_ == kInvalid) return;
         sockaddr_in a{};
@@ -66,11 +50,7 @@ public:
             fd_ = kInvalid;
             return;
         }
-#if MAYA_OS_WINDOWS
-        int len = sizeof(a);
-#else
         socklen_t len = sizeof(a);
-#endif
         (void)::getsockname(fd_, reinterpret_cast<sockaddr*>(&a), &len);
         port_ = ntohs(a.sin_port);
         worker_ = std::thread([this] { serve(); });
@@ -91,9 +71,6 @@ public:
         }
         if (worker_.joinable()) worker_.join();
         close_socket(fd_);
-#if MAYA_OS_WINDOWS
-        if (wsa_) ::WSACleanup();
-#endif
     }
 
     [[nodiscard]] bool valid() const { return fd_ != kInvalid; }
@@ -133,14 +110,8 @@ private:
             const socket_t c = ::accept(fd_, nullptr, nullptr);
             if (c == kInvalid) continue;
             if (stop_.load()) { close_socket(c); break; }
-#if MAYA_OS_WINDOWS
-            const DWORD ms = 5000;
-            (void)::setsockopt(c, SOL_SOCKET, SO_RCVTIMEO,
-                               reinterpret_cast<const char*>(&ms), sizeof(ms));
-#else
             timeval tv{5, 0};
             (void)::setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
-#endif
             handle(c);
             close_socket(c);
         }
@@ -202,9 +173,6 @@ private:
     mutable std::mutex mu_;
     std::string last_head_, last_body_, required_;
     std::atomic<int> requests_{0};
-#if MAYA_OS_WINDOWS
-    bool wsa_ = false;
-#endif
 };
 
 // A custom host (no registry row): the shape a self-run bifrost has.

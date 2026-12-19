@@ -115,7 +115,7 @@ inline constexpr std::size_t index_of_v<list<Ts...>, T> =
 // on any type built through it -- e.g. returning a jaal::Cmd from a TU that
 // includes jaal via a PCH. Upstream clang (23) is fine.
 namespace detail {
-#if defined(__cpp_pack_indexing) && __cpp_pack_indexing >= 202311L && !JAAL_CC_APPLE_CLANG
+#if defined(__cpp_pack_indexing) && __cpp_pack_indexing >= 202311L
 template <std::size_t I, class... Ts>
 using at_impl = Ts...[I];
 #else

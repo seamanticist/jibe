@@ -33,10 +33,8 @@
 #include <fstream>
 #include <string>
 
-#ifndef _WIN32
 #include <sys/stat.h>
 #include <unistd.h>
-#endif
 
 #include "xibe/dirs/dirs.hpp"
 #include "xibe/tool/util/fs_helpers.hpp"
@@ -61,13 +59,11 @@ void touch(const fs::path& p) {
     f << "x";
 }
 
-#ifndef _WIN32
 unsigned mode_of(const fs::path& p) {
     struct stat st{};
     if (::stat(p.c_str(), &st) != 0) return 0;
     return st.st_mode & 07777;
 }
-#endif
 
 }  // namespace
 
@@ -180,7 +176,6 @@ int main() {
     }
 
     // ── 7. owner_only forces 0700 on an override we did not create ───────
-#ifndef _WIN32
     {
         const fs::path loose = g_sandbox / "loose";
         fs::create_directories(loose);
@@ -195,7 +190,6 @@ int main() {
         if (r) check(mode_of(r->path) == 0700, "owner_only: tightened to 0700");
         ::unsetenv("XIBE_TEST_DIR");
     }
-#endif
 
     // ── 8. the anchor WALKS UP to a marker ───────────────────────────────
     // The #61 duplicate-index bug, and the whole reason this is not

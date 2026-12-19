@@ -12,13 +12,8 @@
 #include <cstdlib>
 #include <string>
 
-#if MAYA_OS_WINDOWS
-static void set_env(const char* k, const char* v) { _putenv_s(k, v); }
-static void unset_env(const char* k)              { _putenv_s(k, ""); }
-#else
 static void set_env(const char* k, const char* v) { ::setenv(k, v, 1); }
 static void unset_env(const char* k)              { ::unsetenv(k); }
-#endif
 
 namespace host = xibe::ui::host;
 

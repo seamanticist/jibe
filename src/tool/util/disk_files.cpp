@@ -14,27 +14,10 @@
 #include <system_error>
 #include <vector>
 
-#if MAYA_OS_WINDOWS
-#  ifndef WIN32_LEAN_AND_MEAN
-#    define WIN32_LEAN_AND_MEAN
-#  endif
-#  ifndef NOMINMAX
-#    define NOMINMAX
-#  endif
-#  include <windows.h>
-#  include <io.h>
-#  include <fcntl.h>
-#  include <share.h>
-#  include <process.h>
-#  include <sys/stat.h>
-#else
-#  include <fcntl.h>
-#  include <unistd.h>
-#  include <sys/stat.h>
-#  if MAYA_OS_LINUX
-#    include <sys/vfs.h>   // statfs: rename_orders_data
-#  endif
-#endif
+#include <fcntl.h>
+#include <unistd.h>
+#include <sys/stat.h>
+#include <sys/vfs.h>   // statfs: rename_orders_data
 
 namespace xibe::tools::util {
 
@@ -43,7 +26,6 @@ using ::mcp::tools::FileStat;
 using ::mcp::tools::WalkStep;
 
 namespace {
-#if MAYA_OS_LINUX
 // Does a rename that REPLACES a file on this filesystem commit only after
 // the new file's data is on disk? btrfs always; ext4 under its default
 // auto_da_alloc. Anything else (xfs, f2fs, nfs, tmpfs, overlay...) answers
@@ -69,10 +51,6 @@ namespace {
     }();
     return !noauto;
 }
-#else
-[[nodiscard]] bool rename_orders_data(const fs::path&) { return false; }
-
-#endif
 
 // Translate the most common filesystem errno values to a sentence the
 // model can act on. Raw `strerror` reads as "Permission denied" /
@@ -110,44 +88,6 @@ std::string read_file(const fs::path& p) {
     // (e.g. /proc, pipes) — those produce file_size==0 or throw.
     std::error_code ec;
     auto sz = fs::file_size(p, ec);
-#if MAYA_OS_WINDOWS
-    // Native Win32 path: CreateFileW with FILE_FLAG_SEQUENTIAL_SCAN tells
-    // the cache manager to read ahead aggressively (larger prefetch window,
-    // pages discarded after use). For the read / grep / edit hot path —
-    // one linear pass, no seeks — this is materially faster than the CRT
-    // ReadFile that std::ifstream lowers to. Also avoids the CRT's
-    // per-char buffer translation overhead on large files.
-    if (!ec && sz > 0) {
-        HANDLE h = ::CreateFileW(p.wstring().c_str(),
-                                 GENERIC_READ,
-                                 FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-                                 nullptr,
-                                 OPEN_EXISTING,
-                                 FILE_ATTRIBUTE_NORMAL | FILE_FLAG_SEQUENTIAL_SCAN,
-                                 nullptr);
-        if (h != INVALID_HANDLE_VALUE) {
-            std::string out;
-            out.resize(sz);
-            char*  buf   = out.data();
-            size_t total = 0;
-            const size_t want = static_cast<size_t>(sz);
-            while (total < want) {
-                DWORD chunk = static_cast<DWORD>(
-                    std::min<size_t>(want - total, 1u << 20));   // 1 MiB reads
-                DWORD got = 0;
-                if (!::ReadFile(h, buf + total, chunk, &got, nullptr) || got == 0)
-                    break;
-                total += got;
-            }
-            ::CloseHandle(h);
-            if (total != want) out.resize(total);
-            return out;
-        }
-        // Fall through to ifstream on CreateFileW failure (rare: locked /
-        // permission-denied files where the CRT might still retry through
-        // a different path). Better to degrade gracefully than refuse.
-    }
-#endif
     std::ifstream ifs(p, std::ios::binary);
     if (!ifs) return {};
     if (!ec && sz > 0) {
@@ -203,11 +143,7 @@ std::string write_file(const fs::path& p, std::string_view content) {
     // retrying with a new suffix if it exists, so no counter is shared
     // between concurrent writers. The suffix mixes pid, a stack address and
     // the attempt, which is enough to make collisions rare.
-#if MAYA_OS_WINDOWS
-    const unsigned long pid = static_cast<unsigned long>(::GetCurrentProcessId());
-#else
     const unsigned long pid = static_cast<unsigned long>(::getpid());
-#endif
     const auto salt = static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(&pid));
     fs::path tmp;
     auto tmp_name = [&](int attempt) {
@@ -218,7 +154,6 @@ std::string write_file(const fs::path& p, std::string_view content) {
     };
 
     // Preserve existing mode on POSIX so the rename doesn't regress perms.
-#if !MAYA_OS_WINDOWS
     mode_t target_mode = 0644;
     bool   had_mode    = false;
     nlink_t links      = 1;
@@ -261,40 +196,16 @@ std::string write_file(const fs::path& p, std::string_view content) {
             d += n;
             left -= static_cast<std::size_t>(n);
         }
-#if MAYA_OS_APPLE
-        (void)::fsync(fd);
-#else
         (void)::fdatasync(fd);
-#endif
         ::close(fd);
         return {};
     }
-#endif
 
     // Drop down to the POSIX/Win32 fd so we can fsync before the rename.
     // ofstream::flush only empties the libstdc++ streambuf into the OS —
     // power-loss / crash can still lose the bytes, and on some FUSE and
     // network filesystems the data isn't readable by the next open until
     // fsync completes.
-#if MAYA_OS_WINDOWS
-    // Use the wide-char variant so Unicode paths (e.g. under a non-ASCII
-    // %USERPROFILE%) round-trip correctly. `_sopen_s` takes an ANSI/MBCS
-    // path which silently corrupts multi-byte sequences on some MinGW
-    // ucrt configurations.
-    int fd = -1;
-    for (int attempt = 0; attempt < 16 && fd < 0; ++attempt) {
-        tmp = tmp_name(attempt);
-        auto ws = tmp.wstring();
-        if (::_wsopen_s(&fd, ws.c_str(),
-                        _O_WRONLY | _O_CREAT | _O_EXCL | _O_BINARY,
-                        _SH_DENYNO, _S_IREAD | _S_IWRITE) != 0) {
-            fd = -1;
-            if (errno != EEXIST) break;
-        }
-    }
-    if (fd < 0)
-        return "cannot open '" + p.string() + "' for writing";
-#else
     int fd = -1;
     for (int attempt = 0; attempt < 16 && fd < 0; ++attempt) {
         tmp = tmp_name(attempt);
@@ -304,7 +215,6 @@ std::string write_file(const fs::path& p, std::string_view content) {
     if (fd < 0)
         return std::string("cannot open '") + p.string() + "' for writing: "
              + explain_errno(errno);
-#endif
 
     auto cleanup_tmp = [&] {
         std::error_code ec;
@@ -314,21 +224,12 @@ std::string write_file(const fs::path& p, std::string_view content) {
     const char* data = content.data();
     size_t remaining = content.size();
     while (remaining > 0) {
-#if MAYA_OS_WINDOWS
-        int n2 = _write(fd, data, static_cast<unsigned>(
-            remaining > 0x7fffffff ? 0x7fffffff : remaining));
-#else
         ssize_t n2 = ::write(fd, data, remaining);
         if (n2 < 0 && errno == EINTR) continue;
-#endif
         if (n2 <= 0) {
             std::string err = std::string("write to '") + p.string()
                 + "' failed: " + explain_errno(errno);
-#if MAYA_OS_WINDOWS
-            _close(fd);
-#else
             ::close(fd);
-#endif
             cleanup_tmp();
             return err;
         }
@@ -337,18 +238,11 @@ std::string write_file(const fs::path& p, std::string_view content) {
     }
 
     // fsync temp: data is durable before the rename publishes it.
-#if MAYA_OS_WINDOWS
-    (void)_commit(fd);
-    _close(fd);
-#else
     if (had_mode) (void)::fchmod(fd, target_mode);
     // Linux/FreeBSD have fdatasync (skips metadata flush, slightly faster);
     // macOS only has fsync. The durability guarantee we need is the same —
     // file contents committed to disk before the rename publishes them —
     // so falling back to fsync on Apple costs a metadata block at most.
-#if MAYA_OS_APPLE
-    (void)::fsync(fd);
-#else
     // btrfs and ext4 (data=ordered, auto_da_alloc: the default) flush a
     // file's data before a rename that REPLACES an existing file commits, so
     // a crash leaves the old or the new content, never a torn or empty file
@@ -357,23 +251,11 @@ std::string write_file(const fs::path& p, std::string_view content) {
     // and every other filesystem keep it.
     if (!(had_mode && rename_orders_data(real.parent_path())))
         (void)::fdatasync(fd);
-#endif
     ::close(fd);
-#endif
 
     // Atomic publish. Windows MoveFileExW with REPLACE_EXISTING is atomic on
     // NTFS (single MFT update); WRITE_THROUGH flushes the directory entry.
     // POSIX rename() is atomic by spec when src/dst are on the same FS.
-#if MAYA_OS_WINDOWS
-    auto tmp_w = tmp.wstring();
-    auto dst_w = real.wstring();
-    if (!::MoveFileExW(tmp_w.c_str(), dst_w.c_str(),
-                       MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
-        DWORD e = ::GetLastError();
-        cleanup_tmp();
-        return "atomic rename to '" + p.string() + "' failed (GLE=" + std::to_string(e) + ")";
-    }
-#else
     if (::rename(tmp.c_str(), real.c_str()) != 0) {
         std::string err = std::string("atomic rename to '") + p.string()
             + "' failed: " + explain_errno(errno);
@@ -388,7 +270,6 @@ std::string write_file(const fs::path& p, std::string_view content) {
         int dfd = ::open(parent.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
         if (dfd >= 0) { (void)::fsync(dfd); ::close(dfd); }
     }
-#endif
     return {};
 }
 

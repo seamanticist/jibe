@@ -392,11 +392,6 @@ endif()
 # commit can't brick every build on the platforms where mimalloc IS enabled.
 set(XIBE_MIMALLOC_TAG "v3.4.5" CACHE STRING
     "mimalloc git tag to fetch. Pin to a stable release; do NOT track main/HEAD.")
-if(MAYA_TARGET_APPLE AND XIBE_USE_MIMALLOC)
-    message(STATUS "xibe: mimalloc DISABLED on Apple — its macOS malloc-zone "
-                   "override corrupts the heap; using the system allocator.")
-    set(XIBE_USE_MIMALLOC OFF CACHE BOOL "" FORCE)
-endif()
 # Sanitizers bring their own allocator. Under TSan, mimalloc's malloc
 # override crashes at startup (tsan's dlsym mallocs into mimalloc before
 # tsan's pthread hooks exist), so keep it out of sanitizer builds.
@@ -483,11 +478,7 @@ if(NOT TARGET nghttp2::nghttp2)
     # nghttp2_static.lib); regular builds prefer the shared library so
     # devs don't need a static archive installed.
     if(XIBE_STANDALONE)
-        if(MSVC)
-            find_library(NGHTTP2_LIBRARY NAMES nghttp2_static nghttp2)
-        else()
-            find_library(NGHTTP2_LIBRARY NAMES libnghttp2.a nghttp2_static nghttp2)
-        endif()
+        find_library(NGHTTP2_LIBRARY NAMES libnghttp2.a nghttp2_static nghttp2)
     else()
         find_library(NGHTTP2_LIBRARY NAMES nghttp2 nghttp2_static)
     endif()

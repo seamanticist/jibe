@@ -330,11 +330,7 @@ bool contains(const std::string& s, std::string_view needle) {
         return false;
     }
 
-    // Explicit non-supporters first — short-circuits the positive list
-    // and prevents a stray $TERM=xterm-256color from misleading us on
-    // Apple Terminal.
     const auto term_program = env_str("TERM_PROGRAM");
-    if (term_program == "Apple_Terminal") return false;
 
     // Per-terminal env markers. Presence is unambiguous — these vars
     // are only set by the named terminal.
@@ -343,7 +339,6 @@ bool contains(const std::string& s, std::string_view needle) {
     if (!env_str("ALACRITTY_WINDOW_ID").empty())     return true;
     if (!env_str("GHOSTTY_RESOURCES_DIR").empty())   return true;
     if (!env_str("WEZTERM_EXECUTABLE").empty())      return true;
-    if (!env_str("WT_SESSION").empty())              return true; // Windows Terminal
     if (!env_str("KONSOLE_VERSION").empty())         return true; // Konsole 22.04+
 
     // VTE 0.62.0 (libvte 6200) is when sync output landed. The
@@ -358,16 +353,6 @@ bool contains(const std::string& s, std::string_view needle) {
     if (term_program == "ghostty")     return true;
     if (term_program == "vscode")      return true;
     if (term_program == "Hyper")       return true;
-    if (term_program == "iTerm.app") {
-        // iTerm 3.5+ supports sync. Pre-3.5 is rare in 2024+, but the
-        // env tells us — TERM_PROGRAM_VERSION is "3.5.6" / "3.4.23".
-        auto ver = env_str("TERM_PROGRAM_VERSION");
-        int major = 0, minor = 0;
-        if (std::sscanf(ver.c_str(), "%d.%d", &major, &minor) >= 1) {
-            return (major > 3) || (major == 3 && minor >= 5);
-        }
-        return false; // unknown version on iTerm — be safe
-    }
 
     // $TERM-based fallbacks for terminals that don't set a dedicated env
     // var (or for users who set TERM explicitly via a wrapper).

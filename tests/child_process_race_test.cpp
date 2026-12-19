@@ -24,12 +24,7 @@ void check(bool ok, const char* what) {
 
 xibe::util::ChildProcess::Spawn cat_spawn() {
     xibe::util::ChildProcess::Spawn s;
-#if MAYA_OS_WINDOWS
-    s.command = "cmd";   // `more` echoes stdin and exits on EOF, like cat
-    s.args    = {"/c", "more"};
-#else
     s.command = "cat";   // echoes stdin; exits on EOF
-#endif
     return s;
 }
 

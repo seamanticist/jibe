@@ -21,9 +21,7 @@
 #include <utility>
 #include <vector>
 
-#if !MAYA_OS_WINDOWS
 #include <sys/stat.h>   // stat_entry: one lstat per watched path
-#endif
 
 #include "xibe/tool/util/sandbox.hpp"
 #include "xibe/util/home_dir.hpp"
@@ -570,7 +568,6 @@ constexpr auto kRacyWindow = std::chrono::seconds{2};
     return sandbox_cfg::is_host_trusted(p + "/probe", &k);
 }
 
-#if !MAYA_OS_WINDOWS
 // What record() and review() measure about one watched path, in one or two
 // syscalls: exists (the link itself counts), and the size + mtime of what it
 // resolves to, which is what fs::file_size / last_write_time reported.
@@ -587,18 +584,13 @@ struct EntryStat {
     if (S_ISLNK(st.st_mode) && ::stat(p.c_str(), &st) != 0) return s;   // dangling
     s.regular = S_ISREG(st.st_mode);
     s.size = s.regular ? static_cast<std::uintmax_t>(st.st_size) : 0;
-#if MAYA_OS_APPLE
-    const auto& ts = st.st_mtimespec;
-#else
     const auto& ts = st.st_mtim;
-#endif
     // Raw ns since the unix epoch. Only ever compared with another
     // stat_entry (record vs review), so the clock just has to be the same on
     // both sides -- not file_clock's, whose epoch differs by library.
     s.mtime_ns = static_cast<std::int64_t>(ts.tv_sec) * 1'000'000'000 + ts.tv_nsec;
     return s;
 }
-#endif
 
 // The listing of `dir`, from the cache when its mtime hasn't moved. One stat
 // on a hit. No lock is held while touching the filesystem.
@@ -1112,24 +1104,10 @@ TrustedSnapshot snapshot_trusted(std::string_view root) {
         // existed=false is a watched-but-absent path (a git include that
         // does not exist yet): review() reports it if it appears and the
         // sandbox does not try to bind it.
-#if MAYA_OS_WINDOWS
-        std::error_code xec;
-        entry.existed = fs::exists(fs::symlink_status(p, xec));
-        if (!entry.existed) { snap.entries.push_back(std::move(entry)); return; }
-        std::error_code sec;
-        entry.size    = fs::file_size(p, sec);
-        if (sec) entry.size = 0;
-        std::error_code tec;
-        const auto t = fs::last_write_time(p, tec);
-        entry.mtime_ns = tec ? 0
-            : std::chrono::duration_cast<std::chrono::nanoseconds>(
-                  t.time_since_epoch()).count();
-#else
         const auto s = stat_entry(p);
         entry.existed  = s.exists;
         entry.size     = s.size;
         entry.mtime_ns = s.mtime_ns;
-#endif
         snap.entries.push_back(std::move(entry));
     };
 
@@ -1457,13 +1435,8 @@ std::size_t review_impl(const TrustedSnapshot& before, std::string_view tool,
         }
     }
     for (const auto& e : before.entries) {
-#if !MAYA_OS_WINDOWS
         const auto now = stat_entry(e.path);
         const bool exists = now.exists && now.regular;
-#else
-        std::error_code ec;
-        const bool exists = fs::is_regular_file(e.path, ec);
-#endif
 
         const char* what = nullptr;
         if (!e.existed) {
@@ -1472,24 +1445,10 @@ std::size_t review_impl(const TrustedSnapshot& before, std::string_view tool,
         } else if (!exists) {
             what = "deleted";
         } else {
-#if !MAYA_OS_WINDOWS
             // Size OR mtime: a same-length rewrite is the case a size check
             // alone misses, and flipping one character in a hook script is
             // exactly that.
             if (now.size != e.size || now.mtime_ns != e.mtime_ns) what = "modified";
-#else
-            std::error_code sec, tec;
-            const auto sz = fs::file_size(e.path, sec);
-            const auto t = fs::last_write_time(e.path, tec);
-            const auto ns = tec ? std::int64_t{0}
-                                : std::chrono::duration_cast<std::chrono::nanoseconds>(
-                                      t.time_since_epoch())
-                                      .count();
-            // Size OR mtime: a same-length rewrite is the case a size check
-            // alone misses, and flipping one character in a hook script is
-            // exactly that.
-            if ((!sec && sz != e.size) || ns != e.mtime_ns) what = "modified";
-#endif
         }
         if (!what) continue;
 

@@ -27,9 +27,6 @@
 #  define JAAL_HAVE_BACKTRACE 0
 #endif
 
-#if JAAL_OS_APPLE
-#  include <mach-o/dyld.h>   // _NSGetExecutablePath
-#endif
 
 extern "C" char** environ;
 
@@ -103,16 +100,9 @@ result<void> write_file_atomic(const std::string& path, const std::string& bytes
 
 std::string current_exe() {
     char buf[PATH_MAX];
-#if JAAL_OS_APPLE
-    std::uint32_t size = sizeof buf;
-    char real[PATH_MAX];
-    if (::_NSGetExecutablePath(buf, &size) != 0 || !::realpath(buf, real)) return {};
-    std::string p(real);
-#else
     const ssize_t n = ::readlink("/proc/self/exe", buf, sizeof buf - 1);
     if (n <= 0) return {};
     std::string p(buf, static_cast<std::size_t>(n));
-#endif
     // replaced since it started (an upgrade): the path is the new binary's
     if (constexpr std::string_view gone = " (deleted)"; p.ends_with(gone)) p.resize(p.size() - gone.size());
     return p;
@@ -206,11 +196,7 @@ void std_write(int which, std::string_view bytes) noexcept {
 }
 
 result<owned_handle> anonymous_file(std::string_view bytes) {
-#if JAAL_OS_LINUX
     int fd = ::memfd_create("jaal-anon", 0);
-#else
-    int fd = -1;
-#endif
     if (fd < 0) {
         const char* t = std::getenv("TMPDIR");
         std::string tmpl = std::string(t && *t ? t : "/tmp") + "/jaal-anon-XXXXXX";
@@ -327,11 +313,7 @@ bool path_exists(const std::string& path) noexcept {
 }
 
 std::vector<std::string> opener_argv(const std::string& what) {
-#if JAAL_OS_APPLE
-    return {"open", what};
-#else
     return {"xdg-open", what};
-#endif
 }
 
 result<void> exec_replace(const std::vector<std::string>& argv) {

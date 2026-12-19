@@ -20,23 +20,6 @@
 
 #include <maya/runtime.hpp>
 
-#if MAYA_OS_APPLE
-#  include <Security/Security.h>
-#  include <CoreFoundation/CoreFoundation.h>
-#elif MAYA_OS_WINDOWS
-// Declared before windows.h to quiet min/max + cert cruft.
-#  ifndef WIN32_LEAN_AND_MEAN
-#    define WIN32_LEAN_AND_MEAN
-#  endif
-#  ifndef NOMINMAX
-#    define NOMINMAX
-#  endif
-#  include <windows.h>
-#  include <wincrypt.h>
-#  if MAYA_CC_MSVC_ABI
-#    pragma comment(lib, "crypt32.lib")
-#  endif
-#endif
 
 namespace xibe::tls {
 
@@ -154,78 +137,6 @@ int new_session_cb(SSL* ssl, SSL_SESSION* sess) {
 // the union — belt and suspenders.
 // --------------------------------------------------------------------------
 
-#if MAYA_OS_APPLE
-// macOS: enumerate the admin + system keychain trust settings.  Any cert
-// marked with kSecTrustSettingsResultTrustRoot or TrustAsRoot goes into
-// OpenSSL's store.  Not all roots have explicit trust settings (the system
-// ones use implicit trust from /System/Library/Keychains/SystemRootCertificates),
-// so we also pull that keychain directly.
-bool load_system_roots(SSL_CTX* ctx) {
-    X509_STORE* store = SSL_CTX_get_cert_store(ctx);
-    if (!store) return false;
-
-    auto add_cfdata = [&](CFDataRef data) {
-        const unsigned char* bytes =
-            reinterpret_cast<const unsigned char*>(CFDataGetBytePtr(data));
-        long len = static_cast<long>(CFDataGetLength(data));
-        X509* x = d2i_X509(nullptr, &bytes, len);
-        if (x) {
-            // Ignore the success/failure — duplicates are benign and a single
-            // bad cert shouldn't nuke the whole store.
-            X509_STORE_add_cert(store, x);
-            X509_free(x);
-        }
-    };
-
-    auto copy_from_domain = [&](SecTrustSettingsDomain domain) {
-        CFArrayRef certs = nullptr;
-        if (SecTrustSettingsCopyCertificates(domain, &certs) != errSecSuccess || !certs)
-            return;
-        CFIndex n = CFArrayGetCount(certs);
-        for (CFIndex i = 0; i < n; ++i) {
-            SecCertificateRef cert =
-                static_cast<SecCertificateRef>(
-                    const_cast<void*>(CFArrayGetValueAtIndex(certs, i)));
-            if (CFDataRef data = SecCertificateCopyData(cert)) {
-                add_cfdata(data);
-                CFRelease(data);
-            }
-        }
-        CFRelease(certs);
-    };
-
-    copy_from_domain(kSecTrustSettingsDomainSystem);
-    copy_from_domain(kSecTrustSettingsDomainAdmin);
-    copy_from_domain(kSecTrustSettingsDomainUser);
-    return true;
-}
-
-#elif MAYA_OS_WINDOWS
-// Windows: pull every cert out of the system ROOT store and add to OpenSSL.
-// We go through CertEnumCertificatesInStore instead of the legacy A-variant
-// so unicode cert names don't trip us up.
-bool load_system_roots(SSL_CTX* ctx) {
-    X509_STORE* store = SSL_CTX_get_cert_store(ctx);
-    if (!store) return false;
-
-    HCERTSTORE sys = CertOpenSystemStoreW(0, L"ROOT");
-    if (!sys) return false;
-
-    PCCERT_CONTEXT ctxt = nullptr;
-    while ((ctxt = CertEnumCertificatesInStore(sys, ctxt)) != nullptr) {
-        const unsigned char* enc = ctxt->pbCertEncoded;
-        long n = static_cast<long>(ctxt->cbCertEncoded);
-        X509* x = d2i_X509(nullptr, &enc, n);
-        if (x) {
-            X509_STORE_add_cert(store, x);
-            X509_free(x);
-        }
-    }
-    CertCloseStore(sys, 0);
-    return true;
-}
-
-#else
 // Linux / BSD: OpenSSL's default paths already cover this.  Some distros
 // ship the trusted CA bundle under odd paths (Alpine: /etc/ssl/cert.pem,
 // some container bases: /etc/pki/tls/certs/ca-bundle.crt); SSL_CTX_set_default_verify_paths
@@ -247,7 +158,6 @@ bool load_system_roots(SSL_CTX* ctx) {
     }
     return true;
 }
-#endif
 
 // --------------------------------------------------------------------------
 // Opt-in SPKI public-key pinning (SECURITY_AUDIT).

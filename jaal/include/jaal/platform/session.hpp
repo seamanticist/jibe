@@ -45,11 +45,7 @@ void make_parent_dirs(const std::string& path) noexcept;
 
 /// The path separator ('/' or '\\'), and the path joined.
 inline constexpr char path_sep =
-#if JAAL_OS_WINDOWS
-    '\\';
-#else
     '/';
-#endif
 [[nodiscard]] inline std::string join_path(std::string a, const std::string& b) {
     if (!a.empty() && a.back() != '/' && a.back() != '\\') a.push_back(path_sep);
     return a + b;

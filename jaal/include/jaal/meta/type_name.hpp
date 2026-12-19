@@ -17,8 +17,6 @@ template <class T>
 consteval std::string_view raw_signature() noexcept {
 #if JAAL_CC_GNU_EXT
     return __PRETTY_FUNCTION__;
-#elif JAAL_CC_MSVC_ABI
-    return __FUNCSIG__;
 #else
     return {};
 #endif
@@ -36,10 +34,6 @@ consteval std::string_view type_name() noexcept {
     // "... raw_signature() [with T = X; std::string_view = ...]"
     constexpr auto b = s.find("T = ") + 4;
     constexpr auto e = s.find_first_of(";]", b);
-#elif JAAL_CC_MSVC_ABI
-    // "... raw_signature<X>(void) noexcept"
-    constexpr auto b = s.find("raw_signature<") + 14;
-    constexpr auto e = s.rfind(">(");
 #else
     constexpr std::size_t b = 0, e = 0;
 #endif

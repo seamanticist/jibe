@@ -6,40 +6,6 @@
 #undef NDEBUG
 #include "agtest.hpp"
 #include <print>
-#if MAYA_OS_WINDOWS
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#include <windows.h>
-namespace {
-// The Writer takes a NativeHandle -- a HANDLE on windows, an fd on posix --
-// and every test below wants the same thing: a sink that accepts bytes and
-// is gone by the end of the case. The RAII guard closes whichever open the
-// platform got; the POSIX spelling of open/close stays untouched below.
-struct null_sink {
-    maya::platform::NativeHandle h;
-    explicit null_sink() {
-#if MAYA_OS_WINDOWS
-        h = ::CreateFileW(L"NUL", GENERIC_WRITE, FILE_SHARE_WRITE, nullptr,
-                          OPEN_EXISTING, 0, nullptr);
-        assert(h != INVALID_HANDLE_VALUE);
-#else
-        h = ::open("/dev/null", O_WRONLY);
-        assert(h >= 0);
-#endif
-    }
-    ~null_sink() {
-#if MAYA_OS_WINDOWS
-        if (h != INVALID_HANDLE_VALUE) ::CloseHandle(h);
-#else
-        if (h >= 0) ::close(h);
-#endif
-    }
-    null_sink(const null_sink&)            = delete;
-    null_sink& operator=(const null_sink&) = delete;
-};
-}  // namespace
-#else
 #include <fcntl.h>
 #include <unistd.h>
 namespace {
@@ -51,7 +17,6 @@ struct null_sink {
     null_sink& operator=(const null_sink&) = delete;
 };
 }  // namespace
-#endif
 
 using namespace maya;
 

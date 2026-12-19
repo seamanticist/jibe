@@ -66,11 +66,7 @@ int main() {
     // Linux, so the same healthy pass measures ~3 ms there. The re-parse
     // regression this guards against costs several times that again (every
     // SKILL.md opened, read and hashed), so the shape still shows.
-#if MAYA_OS_WINDOWS
-    constexpr long long kBudgetUs = 6000;
-#else
     constexpr long long kBudgetUs = 1500;
-#endif
     const bool ok = per < kBudgetUs;
     if (!ok) {
         std::printf("FAIL: %lld us/call exceeds the %lld us budget.\n", per, kBudgetUs);

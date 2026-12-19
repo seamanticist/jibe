@@ -29,12 +29,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
-#if MAYA_OS_WINDOWS
-#include <process.h>
-#define getpid _getpid
-#else
 #include <unistd.h>   // getpid
-#endif
 
 #include "agtest.hpp"
 
@@ -65,19 +60,11 @@ Skill effectful_skill() {
 }
 
 void set_env(const char* name, const std::string& value) {
-#if MAYA_OS_WINDOWS
-    _putenv_s(name, value.c_str());
-#else
     ::setenv(name, value.c_str(), 1);
-#endif
 }
 
 void unset_env(const char* name) {
-#if MAYA_OS_WINDOWS
-    _putenv_s(name, "");
-#else
     ::unsetenv(name);
-#endif
 }
 
 } // namespace

@@ -38,7 +38,6 @@ inline constexpr bool kSanitized = false;
 inline constexpr bool kSanitized = false;
 #endif
 
-#if MAYA_OS_POSIX
 
 #include <maya/runtime.hpp>
 
@@ -50,11 +49,7 @@ inline constexpr bool kSanitized = false;
 #include <variant>
 
 #include <fcntl.h>
-#if MAYA_OS_APPLE
-#include <util.h>  // forkpty
-#else
 #include <pty.h>
-#endif
 #include <sys/ioctl.h>
 #include <sys/wait.h>
 #include <termios.h>
@@ -310,6 +305,3 @@ int main() {
     return 0;
 }
 
-#else
-int main() { std::puts("  skip  shared_host: POSIX (Linux) only"); return 0; }
-#endif

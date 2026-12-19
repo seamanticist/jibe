@@ -33,12 +33,7 @@
 #include <string>
 #include <vector>
 
-#if MAYA_OS_WINDOWS
-#  include <process.h>
-#  define getpid _getpid
-#else
-#  include <unistd.h>
-#endif
+#include <unistd.h>
 
 namespace fs = std::filesystem;
 namespace u  = xibe::util;

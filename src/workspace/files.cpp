@@ -23,13 +23,9 @@
 #include "xibe/workspace/checkpoint.hpp"   // git_toplevel: the sandbox covers the whole repo
 #include "xibe/tool/util/subprocess.hpp"
 
-#if MAYA_OS_LINUX
-#  include <pthread.h>
-#  include <sched.h>
-#endif
-#if MAYA_OS_POSIX
-#  include <sys/resource.h>
-#endif
+#include <pthread.h>
+#include <sched.h>
+#include <sys/resource.h>
 
 namespace xibe {
 
@@ -443,7 +439,6 @@ void prewarm_workspace_files(std::stop_token stop, std::size_t cap) {
 }
 
 void deprioritize_prewarm_thread() noexcept {
-#if MAYA_OS_LINUX
     // SCHED_IDLE, not nice(19): a niced thread still competes for
     // timeslices, while SCHED_IDLE only runs when the runqueue is otherwise
     // empty. That is exactly the contract a speculative prewarm wants — use
@@ -452,10 +447,7 @@ void deprioritize_prewarm_thread() noexcept {
     p.sched_priority = 0;
     if (::pthread_setschedparam(::pthread_self(), SCHED_IDLE, &p) == 0) return;
     // Some containers refuse sched_setscheduler; fall through to nice().
-#endif
-#if MAYA_OS_POSIX
     (void)::setpriority(PRIO_PROCESS, 0, 19);
-#endif
 }
 
 bool files_ready() {

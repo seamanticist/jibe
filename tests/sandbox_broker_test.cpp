@@ -25,7 +25,6 @@
 // Guarded rather than ported, because there is no macOS broker to test -- the
 // seatbelt backend reports `syscall.filter: none` precisely because the
 // mechanism does not exist on this platform.
-#if MAYA_OS_LINUX
 
 #include "xibe/tool/util/sandbox_broker.hpp"
 
@@ -292,4 +291,3 @@ TEST_CASE("broker feed: concurrent writers do not corrupt it") {
     CHECK(br::blocked_feed().size() <= 64);
 }
 
-#endif  // MAYA_OS_LINUX

@@ -53,11 +53,7 @@ namespace {
 // Point the user store at a scratch root for this case.
 void use_store(const fs::path& root) {
     fs::create_directories(root);
-#ifdef _WIN32
-    _putenv_s("XIBE_HOME", root.string().c_str());
-#else
     ::setenv("XIBE_HOME", root.string().c_str(), 1);
-#endif
 }
 
 fs::path scratch(const char* name) {
@@ -219,20 +215,12 @@ TEST_CASE("settings: resetting web search to defaults persists") {
 TEST_CASE("settings: a web search env override is never written to settings.json") {
     const auto root = scratch("search-env");
     use_store(root);
-#ifdef _WIN32
-    _putenv_s("XIBE_WEB_SEARCH_COUNT", "4");
-#else
     ::setenv("XIBE_WEB_SEARCH_COUNT", "4", 1);
-#endif
     auto s = ps::load_settings(::xibe::IoAccess::grant());
     CHECK(s.web_search.count == 4);                // the export is in force
     s.model_id = xibe::ModelId{"gpt-5"};
     ps::save_settings(::xibe::IoAccess::grant(), agtest::cap(), s);                      // any save at all
-#ifdef _WIN32
-    _putenv_s("XIBE_WEB_SEARCH_COUNT", "");
-#else
     ::unsetenv("XIBE_WEB_SEARCH_COUNT");
-#endif
 
     const auto after = read_raw(root);
     CHECK((!after.contains("web_search") || !after["web_search"].contains("count")));

@@ -2,15 +2,10 @@
 #
 #   cmake -DFILES="<CMakeLists.txt>;..." -DALLOW="<file>:<count>;..." -P one_os_cmake.cmake
 #
-# The C++ decides what the platform is (jaal/meta/target.hpp, and from it
-# jaal/platform/backend.hpp and mayag/core/target.hpp). A build script that
-# branched on WIN32 / APPLE / UNIX / CMAKE_SYSTEM_NAME would be a second
-# copy of that decision, free to drift from it (jaal's source list compiled
-# kqueue for every "*BSD" while its header chose poll on one of them). So
-# an if() on those is an error, except where ALLOW grants a file an exact
-# count: the bootstrap that has no compiler to ask yet, or nothing.
-# Everything else asks the headers (cmake/JaalTarget.cmake: jaal_target_is)
-# or reads what was asked (MAYAG_SYSTEM, JAAL_PLATFORM_*).
+# The stack is GNU/Linux only (jaal/meta/target.hpp refuses anything else),
+# so a build script has no OS to branch on. An if() on WIN32 / APPLE / UNIX /
+# CMAKE_SYSTEM_NAME is an error, except where ALLOW grants a file an exact
+# count.
 #
 # Toolchain questions (MSVC, CMAKE_CXX_COMPILER_ID: which flags this
 # compiler takes) are a different axis and stay allowed.
@@ -38,7 +33,7 @@ foreach(f ${FILES})
         set(want ${allow_${f}})
     endif()
     if(NOT n EQUAL want)
-        message(SEND_ERROR "one_os_cmake: ${f} branches on the OS ${n} time(s), ${want} granted; ask the headers (jaal_target_is) or read MAYAG_SYSTEM / JAAL_PLATFORM_*:\n${found}")
+        message(SEND_ERROR "one_os_cmake: ${f} branches on the OS ${n} time(s), ${want} granted; there is one OS (GNU/Linux):\n${found}")
         math(EXPR bad "${bad}+1")
     endif()
 endforeach()

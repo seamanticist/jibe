@@ -248,27 +248,10 @@ std::string agents_md_block(std::string_view intro, const AgentsMd& a) {
 // The system prompt the model gets each turn: the identity line, then every
 // section the Composition turns on, always in the same order.
 std::string compose(const Composition& c, const Inputs& in) {
-#if MAYA_OS_WINDOWS
-    constexpr const char* os_name  = "Windows";
-    constexpr const char* shell    = "cmd.exe (Windows Command Prompt)";
-    constexpr const char* shell_hint =
-        "Prefer native Windows equivalents: `dir` / `where` / `systeminfo` / "
-        "`type` / `findstr` / `powershell -c`. Do NOT use POSIX-only tools "
-        "like `uname`, `cat /etc/os-release`, `sw_vers`, `ls`, `grep`, `sed`, "
-        "`awk`, or shell heredocs (`<<EOF`) — they will fail. "
-        "Commands chain with `&&` and `||` under cmd.exe, but path separators "
-        "are backslashes and paths with spaces must be quoted.";
-#elif MAYA_OS_APPLE
-    constexpr const char* os_name  = "macOS (Darwin)";
-    constexpr const char* shell    = "sh";
-    constexpr const char* shell_hint =
-        "Use POSIX tools; `sw_vers` gives macOS version, `uname -a` gives kernel.";
-#else
     constexpr const char* os_name  = "Linux";
     constexpr const char* shell    = "sh";
     constexpr const char* shell_hint =
         "Use POSIX tools; `/etc/os-release` gives distro info, `uname -a` gives kernel.";
-#endif
 
     const std::string& cwd = in.cwd;
 

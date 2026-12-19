@@ -14,9 +14,7 @@
 #include <utility>  // std::exchange: drain grid_pending_commit_
 #include <thread>   // DSR cursor-position query: brief sleep between polls
 
-#if MAYA_PLATFORM_POSIX || MAYA_PLATFORM_MACOS
     #include <unistd.h>   // isatty, getpid, fileno
-#endif
 
 #include "maya/core/overload.hpp"
 #include "maya/core/scope_exit.hpp"
@@ -133,16 +131,12 @@ inline FILE* frame_prof_out() {
             FILE* fp = std::fopen(env, "a");
             return fp ? fp : nullptr;
         }
-#if MAYA_PLATFORM_POSIX || MAYA_PLATFORM_MACOS
         if (!::isatty(::fileno(stderr))) return stderr;
         char path[64];
         std::snprintf(path, sizeof(path), "/tmp/maya-frame-prof-%d.log",
                       static_cast<int>(::getpid()));
         FILE* fp = std::fopen(path, "a");
         return fp ? fp : nullptr;   // suppress if we can't open; corrupting the tty is worse
-#else
-        return stderr;
-#endif
     }();
     return out;
 }

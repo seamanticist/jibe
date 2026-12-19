@@ -27,12 +27,10 @@
 // jaal's now), so depend on it directly rather than on an accident.
 #include "../platform/detect.hpp"
 
-#if MAYA_PLATFORM_POSIX || MAYA_PLATFORM_MACOS
     #include <cerrno>       // errno, EINTR (for emergency_emit's retry loop)
     #include <unistd.h>     // ::write, STDOUT_FILENO
     #include <csignal>      // sigaction, raise — restore tty on fatal signals
     #include <termios.h>    // tcsetattr — restore cooked mode in emergency
-#endif
 
 #include "../core/expected.hpp"
 #include "../core/types.hpp"
@@ -72,7 +70,6 @@ struct EmergencyState {
     std::array<char, 128>       seq{};
     std::size_t                 seq_len{0};
     std::terminate_handler      prior_terminate{nullptr};
-#if MAYA_PLATFORM_POSIX || MAYA_PLATFORM_MACOS
     // Cooked termios to restore, so a crash/kill doesn't leave the tty in raw
     // mode (no echo/line-editing). Set when raw mode is enabled.
     bool                        have_termios{false};
@@ -81,7 +78,6 @@ struct EmergencyState {
     // Prior dispositions for the fatal signals we hook, so we can chain to a
     // host's handler (or the default) after restoring the terminal.
     std::array<struct sigaction, 16> prior_signal{};
-#endif
 };
 
 inline EmergencyState& emergency_state() {
@@ -90,7 +86,6 @@ inline EmergencyState& emergency_state() {
 }
 
 inline void emergency_emit() noexcept {
-#if MAYA_PLATFORM_POSIX || MAYA_PLATFORM_MACOS
     auto& s = emergency_state();
     if (!s.active.load(std::memory_order_acquire)) return;
     // Write the escape restore (alt-screen leave, mouse/paste/focus off, show
@@ -114,7 +109,6 @@ inline void emergency_emit() noexcept {
     if (s.have_termios && s.termios_fd >= 0) {
         while (::tcsetattr(s.termios_fd, TCSANOW, &s.cooked) < 0 && errno == EINTR) {}
     }
-#endif
 }
 
 [[noreturn]] inline void emergency_terminate_handler() noexcept {
@@ -130,7 +124,6 @@ inline void emergency_atexit() noexcept {
     emergency_emit();
 }
 
-#if MAYA_PLATFORM_POSIX || MAYA_PLATFORM_MACOS
 // Fatal signals whose default action terminates the process WITHOUT running
 // atexit handlers or C++ destructors — so without this, a `kill`, a closed
 // terminal (SIGHUP), or a crash would strand the tty in alt-screen + raw +
@@ -193,9 +186,7 @@ inline void emergency_signal_handler(int sig) noexcept {
         (void)std::signal(sig, SIG_DFL);
     (void)::raise(sig);
 }
-#endif
 
-#if MAYA_PLATFORM_POSIX || MAYA_PLATFORM_MACOS
 // Register the cooked termios to restore on an emergency exit. Called when raw
 // mode is enabled (POSIX only — Windows console restore rides the escape seq).
 inline void install_emergency_termios(int fd, const struct termios& cooked) noexcept {
@@ -204,10 +195,8 @@ inline void install_emergency_termios(int fd, const struct termios& cooked) noex
     s.termios_fd   = fd;
     s.have_termios = true;
 }
-#endif
 
 inline void install_emergency_restore(std::string_view seq) noexcept {
-#if MAYA_PLATFORM_POSIX || MAYA_PLATFORM_MACOS
     auto& s = emergency_state();
     const std::size_t n = std::min(seq.size(), s.seq.size());
     if (n > 0) std::memcpy(s.seq.data(), seq.data(), n);
@@ -266,9 +255,6 @@ inline void install_emergency_restore(std::string_view seq) noexcept {
         }
     });
     s.active.store(true, std::memory_order_release);
-#else
-    (void)seq;
-#endif
 }
 
 inline void clear_emergency_restore() noexcept {
@@ -430,11 +416,9 @@ public:
             restore += ansi::reset;
             restore += "\r\n";
             detail::install_emergency_restore(restore);
-#if MAYA_PLATFORM_POSIX || MAYA_PLATFORM_MACOS
             if constexpr (requires { self.backend_.cooked_termios(); })
                 detail::install_emergency_termios(self.backend_.input_handle(),
                                                   self.backend_.cooked_termios());
-#endif
         }
         Terminal<InlineMode, Backend> result{PrivateTag{}, std::move(self.backend_)};
         self.moved_from_ = true;
@@ -479,11 +463,9 @@ public:
             restore += ansi::show_cursor;
             restore += ansi::alt_screen_leave;
             detail::install_emergency_restore(restore);
-#if MAYA_PLATFORM_POSIX || MAYA_PLATFORM_MACOS
             if constexpr (requires { self.backend_.cooked_termios(); })
                 detail::install_emergency_termios(self.backend_.input_handle(),
                                                   self.backend_.cooked_termios());
-#endif
         }
 
         Terminal<AltScreen, Backend> result{PrivateTag{}, std::move(self.backend_)};

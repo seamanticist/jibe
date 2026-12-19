@@ -66,12 +66,7 @@ int late_unwatch_spares_the_new_watch(const char* name, bool refuses) {
 
 int main() {
     int rc = 0;
-#if JAAL_OS_LINUX
     rc |= late_unwatch_spares_the_new_watch<pf::epoll_reactor>("epoll", false);
-#endif
-#if JAAL_OS_APPLE || JAAL_OS_FREEBSD
-    rc |= late_unwatch_spares_the_new_watch<pf::kqueue_reactor>("kqueue", true);
-#endif
     rc |= late_unwatch_spares_the_new_watch<pf::poll_reactor>("poll", true);
     return rc;
 }

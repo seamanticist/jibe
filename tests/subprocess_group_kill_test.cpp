@@ -10,7 +10,6 @@
 
 #include "xibe/tool/util/subprocess.hpp"
 
-#if !MAYA_OS_WINDOWS
 #include <cerrno>
 #include <chrono>
 #include <csignal>
@@ -111,9 +110,7 @@ TEST_CASE("subprocess normal exit is unaffected") {
     CHECK(r.exit_code == 3);
     CHECK(r.output.find("hi") != std::string::npos);
 }
-#endif
 
-#if !MAYA_OS_WINDOWS
 // ── the wall-clock ceiling ───────────────────────────────────────────────
 //
 // The idle watchdog caps SILENCE, so a child that never stops printing
@@ -188,4 +185,3 @@ TEST_CASE("subprocess: the derived ceiling is generous, not tight") {
     // 60s idle would derive max(1200s, 600s) = 20 minutes.
     static_assert(60 * 20 > 600, "the floor must not be the binding term here");
 }
-#endif

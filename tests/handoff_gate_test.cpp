@@ -29,9 +29,7 @@
 #include <thread>
 #include <vector>
 
-#if !MAYA_OS_WINDOWS
 #include <unistd.h>   // getpid — unique symlink sandbox per run
-#endif
 
 #include "xibe/tool/util/handoff_gate.hpp"
 #include "xibe/tool/util/sandbox.hpp"   // Mode::Off, for the "off means off" case
@@ -434,7 +432,6 @@ TEST_CASE("handoff: a symlinked directory cannot hide a trusted shape") {
 
 // ── step 4: the agent cannot loosen its own box ──────────────────────────────
 
-#if !MAYA_OS_WINDOWS // setenv/getpid/symlinks; the logic is not platform code
 namespace {
 // A private $XIBE_HOME for one case, restored on the way out.
 struct OwnRoot {
@@ -527,7 +524,6 @@ TEST_CASE("handoff: removing or moving the own config aside is refused") {
     CHECK(hg::check_own_removal((own.dir.parent_path() / "unrelated-xyz").string(),
                                 "remove").allowed);
 }
-#endif  // !MAYA_OS_WINDOWS
 
 TEST_CASE("handoff: another agent's server list is a handoff, not ordinary") {
     Fresh fresh;

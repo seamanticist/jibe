@@ -7,9 +7,8 @@
 //   [scrolling] history 10000 · foot [scrollback] lines 1000 · Ghostty
 //   scrollback-limit-lines (else a 50 MB byte cap) · Konsole HistoryMode /
 //   HistorySize 10000 · GNOME Terminal (VTE) scrollback-lines 10000 ·
-//   xfce4-terminal ScrollingLines 1000 · Windows Terminal historySize 9001 ·
-//   VS Code terminal.integrated.scrollback 1000 · iTerm2 "Scrollback Lines"
-//   1000 · Terminal.app unlimited.
+//   xfce4-terminal ScrollingLines 1000 · VS Code
+//   terminal.integrated.scrollback 1000.
 
 #include <maya/core/target.hpp>
 #include "maya/terminal/scrollback.hpp"
@@ -25,14 +24,7 @@
 #include <string_view>
 
 
-#if MAYA_OS_WINDOWS
-#  ifndef WIN32_LEAN_AND_MEAN
-#    define WIN32_LEAN_AND_MEAN
-#  endif
-#  include <windows.h>
-#else
-#  include <unistd.h>
-#endif
+#include <unistd.h>
 
 namespace maya::terminal {
 
@@ -84,9 +76,7 @@ struct Ctx {
     std::string file(const std::string& p) const { return in.read_file ? in.read_file(p) : std::string{}; }
     std::string ask(const char* q) const { return in.ask ? in.ask(q) : std::string{}; }
     std::string home() const {
-        auto h = env("HOME");
-        if (h.empty()) h = env("USERPROFILE");
-        return h;
+        return env("HOME");
     }
     std::string xdg_config() const {
         auto x = env("XDG_CONFIG_HOME");
@@ -158,7 +148,6 @@ std::optional<Scrollback> alacritty(const Ctx& c) {
     std::string text = c.file(c.xdg_config() + "/alacritty/alacritty.toml");
     if (text.empty()) text = c.file(c.xdg_config() + "/alacritty.toml");
     if (text.empty()) text = c.file(c.home() + "/.alacritty.toml");
-    if (text.empty()) text = c.file(c.env("APPDATA") + "/alacritty/alacritty.toml");
     std::optional<Scrollback> got;
     std::string section;
     each_line(text, '#', [&](const std::string& l) {
@@ -194,8 +183,6 @@ std::optional<Scrollback> foot(const Ctx& c) {
 // bytes, which can't be turned into rows, so those read as a default.
 std::optional<Scrollback> ghostty(const Ctx& c) {
     std::string text = c.file(c.xdg_config() + "/ghostty/config");
-    if (text.empty())
-        text = c.file(c.home() + "/Library/Application Support/com.mitchellh.ghostty/config");
     std::optional<Scrollback> got;
     each_line(text, '#', [&](const std::string& l) {
         auto eq = l.find('=');
@@ -270,42 +257,10 @@ std::optional<Scrollback> gnome(const Ctx& c) {
     return std::nullopt;
 }
 
-// Windows Terminal: settings.json, `"historySize": N` in profiles.defaults
-// (or a profile). Without parsing which profile we're in, take the
-// defaults value, else the first one set.
-std::optional<Scrollback> windows_terminal(const Ctx& c) {
-    const std::string local = c.env("LOCALAPPDATA");
-    if (local.empty()) return std::nullopt;
-    std::string text = c.file(local + "/Packages/Microsoft.WindowsTerminal_8wekyb3d8bbwe/LocalState/settings.json");
-    if (text.empty()) text = c.file(local + "/Packages/Microsoft.WindowsTerminalPreview_8wekyb3d8bbwe/LocalState/settings.json");
-    if (text.empty()) text = c.file(local + "/Microsoft/Windows Terminal/settings.json");
-    if (text.empty()) return std::nullopt;
-    std::optional<Scrollback> first, in_defaults;
-    const auto defaults_at = text.find("\"defaults\"");
-    std::size_t pos = 0;
-    while ((pos = text.find("\"historySize\"", pos)) != std::string::npos) {
-        const auto colon = text.find(':', pos);
-        if (colon == std::string::npos) break;
-        if (auto v = leading_int(sv{text}.substr(colon + 1)); v && *v >= 0) {
-            auto s = known(static_cast<int>(std::min<long long>(*v, 32767)), "Windows Terminal settings");
-            if (!first) first = s;
-            if (defaults_at != std::string::npos && pos > defaults_at && !in_defaults) in_defaults = s;
-        }
-        pos = colon;
-    }
-    return in_defaults ? in_defaults : first;
-}
-
 // VS Code: "terminal.integrated.scrollback" in the user settings.json.
 std::optional<Scrollback> vscode(const Ctx& c) {
     std::string base;
-#if MAYA_OS_WINDOWS
-    base = c.env("APPDATA") + "/Code/User/settings.json";
-#elif MAYA_OS_APPLE
-    base = c.home() + "/Library/Application Support/Code/User/settings.json";
-#else
     base = c.xdg_config() + "/Code/User/settings.json";
-#endif
     const std::string text = c.file(base);
     const auto k = text.find("\"terminal.integrated.scrollback\"");
     if (k == std::string::npos) return std::nullopt;
@@ -313,44 +268,6 @@ std::optional<Scrollback> vscode(const Ctx& c) {
     if (colon == std::string::npos) return std::nullopt;
     if (auto v = leading_int(sv{text}.substr(colon + 1)); v && *v >= 0)
         return known(static_cast<int>(*v), "VS Code settings");
-    return std::nullopt;
-}
-
-// iTerm2: the default profile's "Scrollback Lines" / "Unlimited Scrollback".
-// `ask("iterm-plist-json")` is the profiles array as JSON (plutil), and
-// `ask("iterm-default-guid")` the default profile's Guid. Without a Guid,
-// the first profile is the default.
-std::optional<Scrollback> iterm(const Ctx& c) {
-    const std::string json = c.ask("iterm-plist-json");
-    if (json.empty()) return std::nullopt;
-    const std::string guid = trim(c.ask("iterm-default-guid"));
-    // Find the profile object: the one containing the Guid, else the first.
-    std::size_t at = 0;
-    if (!guid.empty()) {
-        const auto g = json.find("\"" + guid + "\"");
-        if (g != std::string::npos) {
-            const auto open = json.rfind("{", g);
-            if (open != std::string::npos) at = open;
-        }
-    }
-    // The object ends at the next top-level `},{` or `}]`; keys are looked
-    // up only inside it.
-    auto end = json.find("},{", at);
-    if (end == std::string::npos) end = json.size();
-    const sv obj{json.data() + at, end - at};
-    auto value_of = [&](sv key) -> std::string {
-        const auto k = obj.find(key);
-        if (k == sv::npos) return {};
-        const auto colon = obj.find(':', k);
-        if (colon == sv::npos) return {};
-        auto v = obj.substr(colon + 1);
-        const auto stop = v.find_first_of(",}");
-        return trim(v.substr(0, stop));
-    };
-    const std::string unl = value_of("\"Unlimited Scrollback\"");
-    if (unl == "true" || unl == "1") return unlimited("iTerm2 profile", true);
-    if (auto v = leading_int(value_of("\"Scrollback Lines\"")); v && *v >= 0)
-        return known(static_cast<int>(*v), "iTerm2 profile");
     return std::nullopt;
 }
 
@@ -385,7 +302,7 @@ std::optional<Scrollback> screen(const Ctx& c) {
 
 enum class Term {
     Unknown, Kitty, WezTerm, Alacritty, Foot, Ghostty, Konsole, Xfce, Vte,
-    WindowsTerminal, VSCode, ITerm, AppleTerminal, WinConsole,
+    VSCode,
 };
 
 Term identify(const Ctx& c) {
@@ -399,10 +316,7 @@ Term identify(const Ctx& c) {
     if (prog == "ghostty" || !c.env("GHOSTTY_RESOURCES_DIR").empty() || term == "xterm-ghostty")
         return Term::Ghostty;
     if (!c.env("KONSOLE_VERSION").empty()) return Term::Konsole;
-    if (!c.env("WT_SESSION").empty()) return Term::WindowsTerminal;
     if (prog == "vscode") return Term::VSCode;
-    if (prog == "iTerm.app" || !c.env("ITERM_SESSION_ID").empty()) return Term::ITerm;
-    if (prog == "Apple_Terminal") return Term::AppleTerminal;
     if (!c.env("VTE_VERSION").empty()) {
         // xfce4-terminal, GNOME Terminal and Ptyxis are all VTE and set the
         // same variables. The terminal is our parent (or grandparent, via a
@@ -413,11 +327,7 @@ Term identify(const Ctx& c) {
             return Term::Xfce;
         return Term::Vte;
     }
-#if MAYA_OS_WINDOWS
-    return Term::WinConsole;
-#else
     return Term::Unknown;
-#endif
 }
 
 }  // namespace
@@ -449,17 +359,7 @@ Scrollback detect_scrollback(const ScrollbackInputs& in) {
         case Term::Konsole:   return pick(konsole,   fallback(10000, "Konsole default"));
         case Term::Xfce:      return pick(xfce,      fallback(1000,  "xfce4-terminal default"));
         case Term::Vte:       return pick(gnome,     fallback(10000, "VTE default"));
-        case Term::WindowsTerminal:
-            return pick(windows_terminal, fallback(9001, "Windows Terminal default"));
         case Term::VSCode:    return pick(vscode,    fallback(1000,  "VS Code default"));
-        case Term::ITerm:     return pick(iterm,     fallback(1000,  "iTerm2 default"));
-        case Term::AppleTerminal: return unlimited("Terminal.app default", false);
-        case Term::WinConsole: {
-            // Classic conhost: the screen buffer height IS the scrollback.
-            if (auto v = leading_int(c.ask("win-console-buffer-rows")); v && *v > 0)
-                return known(static_cast<int>(*v), "console buffer");
-            return fallback(9001, "Windows console");
-        }
         case Term::Unknown: break;
     }
     return Scrollback{};   // unknown
@@ -487,7 +387,6 @@ std::string real_file(const std::string& p) {
     return s;
 }
 
-#if !MAYA_OS_WINDOWS
 std::string run(const std::string& cmd) {
     std::FILE* p = ::popen((cmd + " 2>/dev/null").c_str(), "r");
     if (!p) return {};
@@ -497,7 +396,6 @@ std::string run(const std::string& cmd) {
     ::pclose(p);
     return out;
 }
-#endif
 
 bool safe_id(sv s) {
     for (char ch : s)
@@ -507,7 +405,6 @@ bool safe_id(sv s) {
 
 std::string real_ask(const char* what) {
     const sv w{what};
-#if MAYA_OS_LINUX
     if (w == "terminal-process") {
         // Walk up from our parent; the first ancestor that isn't a shell or
         // launcher is the terminal. A few /proc reads, no spawn.
@@ -527,16 +424,6 @@ std::string real_ask(const char* what) {
         }
         return {};
     }
-#endif
-#if MAYA_OS_WINDOWS
-    if (w == "win-console-buffer-rows") {
-        CONSOLE_SCREEN_BUFFER_INFO info{};
-        HANDLE h = GetStdHandle(STD_OUTPUT_HANDLE);
-        if (h != INVALID_HANDLE_VALUE && GetConsoleScreenBufferInfo(h, &info))
-            return std::to_string(info.dwSize.Y);
-    }
-    return {};
-#else
     if (w == "gsettings-gnome-default-profile")
         return run("gsettings get org.gnome.Terminal.ProfilesList default");
     if (w.rfind("gsettings-gnome-", 0) == 0) {
@@ -549,18 +436,7 @@ std::string real_ask(const char* what) {
         return run("gsettings get org.gnome.Terminal.Legacy.Profile:/org/gnome/terminal/legacy/profiles:/:"
                    + std::string{id} + "/ " + gkey);
     }
-#  if MAYA_OS_APPLE
-    // iTerm2 keeps profiles in "New Bookmarks"; the default one is the entry
-    // whose Guid matches "Default Bookmark Guid". One `plutil` call converts
-    // the plist to JSON, parsed in iterm() below.
-    if (w == "iterm-plist-json")
-        return run("/usr/bin/plutil -extract 'New Bookmarks' json -o - "
-                   "\"$HOME/Library/Preferences/com.googlecode.iterm2.plist\"");
-    if (w == "iterm-default-guid")
-        return run("/usr/bin/defaults read com.googlecode.iterm2 'Default Bookmark Guid'");
-#  endif
     return {};
-#endif
 }
 
 }  // namespace

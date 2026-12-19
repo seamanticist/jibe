@@ -104,25 +104,6 @@ int main() {
       f.answers["gsettings-gnome-lines:b1dcc9dd-5262-4d8d-a863-c897e6d979b9"] = "30000\n";
       check("gnome-terminal gsettings", f, 30000, true); }
     { auto f = base(); f.env["VTE_VERSION"] = "8401"; check("VTE default", f, 10000, false); }
-    { auto f = base(); f.env["WT_SESSION"] = "x"; f.env["LOCALAPPDATA"] = "C:/L";
-      f.files["C:/L/Packages/Microsoft.WindowsTerminal_8wekyb3d8bbwe/LocalState/settings.json"] =
-          R"({"profiles": {"defaults": {"historySize": 20000}, "list": [{"historySize": 100}]}})";
-      check("Windows Terminal defaults", f, 20000, true); }
-    { auto f = base(); f.env["WT_SESSION"] = "x"; check("Windows Terminal default", f, 9001, false); }
-    { auto f = base(); f.env["TERM_PROGRAM"] = "iTerm.app";
-      f.answers["iterm-plist-json"] =
-          R"([{"Guid":"AAA","Scrollback Lines":1000,"Unlimited Scrollback":false},)"
-          R"({"Guid":"BBB","Name":"Work","Scrollback Lines":10000,"Unlimited Scrollback":false}])";
-      f.answers["iterm-default-guid"] = "BBB\n";
-      check("iTerm2 default profile by Guid", f, 10000, true); }
-    { auto f = base(); f.env["TERM_PROGRAM"] = "iTerm.app";
-      f.answers["iterm-plist-json"] = R"([{"Guid":"AAA","Scrollback Lines":2500}])";
-      check("iTerm2 first profile", f, 2500, true); }
-    { auto f = base(); f.env["TERM_PROGRAM"] = "iTerm.app";
-      f.answers["iterm-plist-json"] = R"([{"Guid":"AAA","Unlimited Scrollback":true,"Scrollback Lines":1000}])";
-      check("iTerm2 unlimited", f, 0, true, true); }
-    { auto f = base(); f.env["TERM_PROGRAM"] = "iTerm.app"; check("iTerm2 default", f, 1000, false); }
-    { auto f = base(); f.env["TERM_PROGRAM"] = "Apple_Terminal"; check("Terminal.app", f, 0, false, true); }
     { auto f = base(); f.env["TERM_PROGRAM"] = "vscode"; check("VS Code default", f, 1000, false); }
 
     std::printf("--- fast path reads no config ---\n");

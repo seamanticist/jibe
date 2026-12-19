@@ -54,14 +54,6 @@ std::string normalize_path_candidate(std::string_view in) {
             in.remove_prefix(1);  // keep the '/'
         }
     }
-#ifdef _WIN32
-    // On Windows the backslash is the PATH SEPARATOR, not a shell escape:
-    // a dropped native path `C:\Users\foo\bar` must survive verbatim.
-    // Stripping `\` here would mangle it to `C:Usersfoobar`. Take the
-    // whole remainder as-is (drag/drop sources on Windows don't
-    // shell-escape).
-    s.append(in);
-#else
     for (std::size_t i = 0; i < in.size(); ++i) {
         if (in[i] == '\\' && i + 1 < in.size()) {
             // Shell-style escape (macOS / Linux file managers backslash
@@ -72,7 +64,6 @@ std::string normalize_path_candidate(std::string_view in) {
         }
         s.push_back(in[i]);
     }
-#endif
     return s;
 }
 

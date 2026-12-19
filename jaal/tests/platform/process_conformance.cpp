@@ -32,17 +32,9 @@
 #include <jaal/meta/target.hpp>
 #include <jaal/platform/concepts.hpp>
 #include <jaal/platform/process.hpp>
-#if !JAAL_OS_WINDOWS
-#  include <jaal/platform/sim/process.hpp>
-#endif
+#include <jaal/platform/sim/process.hpp>
 
-#if JAAL_OS_WINDOWS
-#  include <windows.h>
-#  include <jaal/platform/windows/process.hpp>
-#  include <jaal/platform/windows/wait_reactor.hpp>
-#else
-#  include <jaal/platform/posix/process.hpp>
-#endif
+#include <jaal/platform/posix/process.hpp>
 
 #include <chrono>
 #include <cerrno>
@@ -53,19 +45,15 @@
 #include <thread>
 #include <vector>
 
-#if !JAAL_OS_WINDOWS
-#  include <dirent.h>
-#  include <jaal/platform/posix/poll_reactor.hpp>
-#  include <csignal>
-#  include <fcntl.h>
-#  include <pthread.h>
-#  include <unistd.h>
-#endif
-#if JAAL_OS_LINUX
-#  include <sys/syscall.h>
-#  ifndef SYS_pidfd_open
-#    define SYS_pidfd_open 434
-#  endif
+#include <dirent.h>
+#include <jaal/platform/posix/poll_reactor.hpp>
+#include <csignal>
+#include <fcntl.h>
+#include <pthread.h>
+#include <unistd.h>
+#include <sys/syscall.h>
+#ifndef SYS_pidfd_open
+#  define SYS_pidfd_open 434
 #endif
 
 using namespace std::chrono_literals;
@@ -73,11 +61,7 @@ namespace pf = jaal::platform;
 
 namespace {
 
-#if JAAL_OS_WINDOWS
-using native_reactor = pf::wait_reactor;
-#else
 using native_reactor = pf::poll_reactor;
-#endif
 
 // Defined with the helpers below; the real fixtures need it to wait.
 template <pf::Reactor R>
@@ -89,7 +73,6 @@ bool readable_now(pf::borrowed_handle h);
 // to move it forward. "Forward" is a step for a scripted child and a short
 // wait for a real one, which is the only place the two differ.
 
-#if !JAAL_OS_WINDOWS
 struct sim_fixture {
     using process = pf::sim_process;
     static constexpr const char* name = "sim_process";
@@ -129,9 +112,7 @@ struct sim_fixture {
     static void advance(process& p) { p.step(); }
     static void run_out(process& p) { p.run_to_completion(); }
 };
-#endif
 
-#if !JAAL_OS_WINDOWS
 /// The same children, as real programs.
 ///
 /// "Forward" is a short wait rather than a step: a real child runs on the
@@ -178,54 +159,7 @@ struct posix_fixture {
     }
     static void advance(process& p) { ::usleep(50000); (void)p; }
 };
-#endif
 
-#if JAAL_OS_WINDOWS
-/// The same children on Windows, through cmd.exe.
-struct windows_fixture {
-    using process = pf::windows_process;
-    static constexpr const char* name = "windows_process";
-
-    static pf::process_spec cmd(std::string script) {
-        pf::process_spec s;
-        s.argv = {"cmd.exe", "/d", "/c", std::move(script)};
-        return s;
-    }
-
-    static process writes_then_exits(std::string bytes, int code) {
-        // `<nul set /p =x` prints x with no newline.
-        std::string s = bytes.empty() ? std::string{}
-                                      : "<nul set /p =" + bytes + "& ";
-        return process::spawn(cmd(s + "exit /b " + std::to_string(code))).value();
-    }
-
-    static process fills_pipe_and_runs() {
-        // Far more than the 64 KiB pipe, then idle.
-        return process::spawn(cmd(
-            "for /l %i in (1,1,20000) do @echo xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
-            " & ping -n 30 127.0.0.1 >nul")).value();
-    }
-
-    static process runs_silently() {
-        return process::spawn(cmd("ping -n 30 127.0.0.1 >nul")).value();
-    }
-
-    static process merged_streams() {
-        // Redirect first: `... =x 1>&2` would print "x ".
-        auto spec = cmd("1>&2 <nul set /p =to-stderr");
-        spec.merge_stderr = true;
-        return process::spawn(spec).value();
-    }
-
-    static void run_out(process& p) {
-        for (int i = 0; i < 400; ++i) {
-            if (readable_now<native_reactor>(p.exit_handle())) return;
-            std::this_thread::sleep_for(5ms);
-        }
-    }
-    static void advance(process& p) { std::this_thread::sleep_for(200ms); (void)p; }
-};
-#endif
 
 // ── helpers ─────────────────────────────────────────────────────────────
 
@@ -243,21 +177,6 @@ bool readable_now(pf::borrowed_handle h) {
     return false;
 }
 
-#if JAAL_OS_WINDOWS
-std::string drain(pf::borrowed_handle h) {
-    std::string out;
-    char buf[1024];
-    for (;;) {
-        bool eof = false;
-        const auto n = pf::read_some(h, buf, sizeof buf, eof);
-        if (n > 0) { out.append(buf, n); continue; }
-        break;
-    }
-    return out;
-}
-
-int open_fd_count() { return -1; }   // no /proc: the leak check skips itself
-#else
 std::string drain(pf::borrowed_handle h) {
     std::string out;
     char buf[1024];
@@ -278,7 +197,6 @@ int open_fd_count() {
     }
     return -1;   // not Linux; the check skips itself
 }
-#endif
 
 // ── the checks ──────────────────────────────────────────────────────────
 
@@ -443,75 +361,6 @@ int suite(const char* name) {
 }  // namespace
 
 int main() {
-#if JAAL_OS_WINDOWS
-    // sim_process is POSIX-only (its handles are pipes), so here the suite
-    // runs the real backend alone.
-    int r = suite<windows_fixture>(windows_fixture::name);
-
-    // close_stdin() is EOF for the child: `findstr` ends by itself.
-    {
-        auto spec = windows_fixture::cmd("findstr x & <nul set /p =done");
-        spec.stdin_from = pf::stream_to::pipe;
-        auto p = windows_fixture::process::spawn(spec).value();
-        p.close_stdin();
-        windows_fixture::run_out(p);
-        const std::string got = drain(*p.stdout_handle());
-        auto st = p.reap();
-        if (got != "done" || !st) {
-            std::fprintf(stderr, "process conformance[windows_process]: close_stdin did not end findstr (%s)\n",
-                         got.c_str());
-            r |= 1;
-        } else {
-            std::puts("process conformance[windows_process]: close_stdin gives the child EOF");
-        }
-    }
-
-    // Our ends of a child's pipes are never inheritable, so nothing spawned
-    // later can hold them open.
-    {
-        auto spec = windows_fixture::cmd("exit /b 0");
-        spec.stdin_from = pf::stream_to::pipe;
-        auto p = windows_fixture::process::spawn(spec).value();
-        DWORD fo = 0, fi = 0;
-        ::GetHandleInformation(static_cast<HANDLE>(p.stdout_handle()->get()), &fo);
-        ::GetHandleInformation(static_cast<HANDLE>(p.stdin_handle()->get()), &fi);
-        windows_fixture::run_out(p);
-        (void)p.reap();
-        if ((fo | fi) & HANDLE_FLAG_INHERIT) {
-            std::fputs("process conformance[windows_process]: our pipe end is inheritable\n", stderr);
-            r |= 1;
-        } else {
-            std::puts("process conformance[windows_process]: our pipe ends are not inheritable");
-        }
-    }
-
-    // A child gets its std handles and nothing else. An inheritable handle
-    // this process holds -- standing in for another thread's spawn caught
-    // between CreatePipe and CreateProcess -- must not reach it, or that
-    // pipe's reader sees no EOF until our unrelated child exits.
-    {
-        SECURITY_ATTRIBUTES sa{sizeof(sa), nullptr, TRUE};
-        HANDLE rd = nullptr, wr = nullptr;
-        ::CreatePipe(&rd, &wr, &sa, 0);
-        auto kid = windows_fixture::runs_silently();
-        ::CloseHandle(wr);                // ours was the only writer
-        // EOF (broken pipe) at once, unless the child holds a copy.
-        DWORD avail = 0;
-        const bool eof = !::PeekNamedPipe(rd, nullptr, 0, nullptr, &avail, nullptr)
-                         && ::GetLastError() == ERROR_BROKEN_PIPE;
-        ::CloseHandle(rd);
-        (void)kid.stop(pf::stop_mode::forceful, pf::stop_scope::tree);
-        windows_fixture::run_out(kid);
-        (void)kid.reap();
-        if (!eof) {
-            std::fputs("process conformance[windows_process]: a child inherited an unrelated handle\n", stderr);
-            r |= 1;
-        } else {
-            std::puts("process conformance[windows_process]: a child inherits only its std handles");
-        }
-    }
-    return r;
-#else
     // The same checks, both backends. That is the contract: a backend is
     // correct when it passes the suite, and sim is not exempt from it.
     int r = suite<sim_fixture>(sim_fixture::name);
@@ -546,7 +395,6 @@ int main() {
         }
     }
 
-#if JAAL_OS_LINUX
     // The no-pidfd lane must actually BE one: if the shim silently stopped
     // working, this run would just repeat the pidfd path and prove nothing.
     if (const char* e = std::getenv("JAAL_EXPECT_NO_PIDFD"); e && *e == '1') {
@@ -592,7 +440,6 @@ int main() {
             std::puts("process conformance[posix_process]: a dropped child leaves no zombie");
         }
     }
-#endif
 
     // A descriptor the parent opened WITHOUT close-on-exec must still not
     // reach the child: hosts hold logs and credential files open while they
@@ -627,14 +474,12 @@ int main() {
         sigemptyset(&block);
         sigaddset(&block, SIGTERM);
         ::pthread_sigmask(SIG_BLOCK, &block, &old_mask);
-#if JAAL_OS_LINUX
         // What GitHub's containers hand a process: signal 32 (reserved by
         // NPTL, so glibc's own calls can't set it) already ignored.
         struct ksa { void (*h)(int); unsigned long flags; void (*r)(); unsigned long mask; };
         ksa ign32{}, old32{};
         ign32.h = SIG_IGN;
         ::syscall(SYS_rt_sigaction, 32, &ign32, &old32, sizeof ign32.mask);
-#endif
 
         // SigIgn/SigBlk are hex masks in /proc; all zero means clean.
         auto p = posix_fixture::process::spawn(posix_fixture::sh(
@@ -645,9 +490,7 @@ int main() {
 
         ::pthread_sigmask(SIG_SETMASK, &old_mask, nullptr);
         ::sigaction(SIGINT, &old_int, nullptr);
-#if JAAL_OS_LINUX
         ::syscall(SYS_rt_sigaction, 32, &old32, nullptr, sizeof old32.mask);
-#endif
         if (!got.empty()) {
             std::fprintf(stderr, "process conformance[posix_process]: child inherited ignored/blocked signals (%s)\n",
                          got.c_str());
@@ -675,5 +518,4 @@ int main() {
         }
     }
     return r;
-#endif
 }

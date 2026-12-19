@@ -105,7 +105,6 @@ TEST_CASE("IDENTITY.md: broken files are never approved") {
     check(!big && big.error() == pf::IdentityError::TooLarge, "oversized file refused");
 }
 
-#ifndef _WIN32
 TEST_CASE("IDENTITY.md: a symlink out of the user root is refused") {
     ScratchHome home;
     const fs::path outside = home.dir.parent_path() / ("xibe_identity_outside_" + std::to_string(::getpid()));
@@ -118,4 +117,3 @@ TEST_CASE("IDENTITY.md: a symlink out of the user root is refused") {
     check(!r && r.error() == pf::IdentityError::OutsideRoot, "escape never approved");
     fs::remove(outside, ec);
 }
-#endif

@@ -1163,21 +1163,15 @@ namespace detail {
 // quantise into garish solid blocks.
 inline constexpr std::string_view kTrueColorTerms[] = {
     "kitty", "ghostty", "wezterm", "alacritty", "foot",
-    "iterm",  "konsole", "contour", "rio",
+    "konsole", "contour", "rio",
 };
 
 // Host applications that set their own marker instead of COLORTERM.
 // Checked only as a LAST resort before the TERM heuristics, because a
 // program name is weaker evidence than a capability claim.
 [[nodiscard]] inline bool truecolor_host() {
-    // Windows Terminal and ConEmu both do 24-bit and neither reliably
-    // sets COLORTERM.
-    if (env_set("WT_SESSION")) return true;
-    if (env_or("ConEmuANSI") == "ON") return true;
     const std::string_view tp = env_or("TERM_PROGRAM");
-    // Apple Terminal is deliberately ABSENT: it is 256-colour only, and
-    // claiming truecolor there produces visibly wrong hues.
-    return tp == "iTerm.app" || tp == "WezTerm" || tp == "ghostty"
+    return tp == "WezTerm" || tp == "ghostty"
         || tp == "vscode"    || tp == "Hyper"   || tp == "rio";
 }
 
@@ -1274,20 +1268,7 @@ inline constexpr std::string_view kTrueColorTerms[] = {
 
     if (contains(term, "256color")) return ColorTier::Ansi256;
     if (term.empty()) {
-#if MAYA_OS_WINDOWS
-        // A native Windows console (cmd.exe / PowerShell under conhost) leaves
-        // TERM unset, yet modern conhost — Win10 1607+, which maya's Win32
-        // backend already requires and switches into ENABLE_VIRTUAL_TERMINAL_
-        // PROCESSING — renders 24-bit colour. Reaching here means a real
-        // console: a redirect with no host marker already returned Mono at the
-        // handle-probe gate above, and every self-identifying host (WT_SESSION,
-        // ConEmu, TERM_PROGRAM) returned TrueColor earlier. So the correct
-        // answer is TrueColor, not the POSIX "empty TERM = not a terminal"
-        // Mono that left xibe monochrome in plain cmd/PowerShell.
-        return ColorTier::TrueColor;
-#else
         return ColorTier::Mono;
-#endif
     }
 
     // ── 6. The xterm/screen/tmux family ───────────────────────────────

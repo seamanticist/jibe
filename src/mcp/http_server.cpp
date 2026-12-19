@@ -518,9 +518,6 @@ make_http_provider(const std::string& name, const HttpConfig& cfg, std::string& 
     cc.call_timeout      = cfg.call_timeout;
     if (!cfg.workspace_root.empty()) {
         std::string uri = "file://" + cfg.workspace_root;
-#ifdef _WIN32
-        if (cfg.workspace_root.size() > 1 && cfg.workspace_root[1] == ':') uri = "file:///" + cfg.workspace_root;
-#endif
         cc.roots.push_back(::mcp::Root{std::move(uri), std::string{"workspace"}, nlohmann::json::object()});
     }
     Link link;

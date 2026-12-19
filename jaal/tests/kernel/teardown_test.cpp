@@ -27,9 +27,7 @@
 
 #include <chrono>
 #include <csignal>
-#if !JAAL_OS_WINDOWS
-#  include <signal.h>   // struct sigaction / ::sigaction (POSIX only)
-#endif
+#include <signal.h>   // struct sigaction / ::sigaction (POSIX only)
 #include <cstdio>
 #include <stdexcept>
 #include <string>
@@ -52,21 +50,9 @@ namespace {
 std::vector<std::string> log;
 
 bool sigint_is_default() {
-#if JAAL_OS_WINDOWS
-    // Windows has no sigaction(). The CRT signal() returns the CURRENT
-    // handler while installing the new one, so query-and-restore reads the
-    // live disposition without disturbing it. jaal's teardown restores the
-    // default (or leaves it ignored), which is what this pins.
-    using handler_t = void (*)(int);
-    handler_t prev = std::signal(SIGINT, SIG_DFL);
-    if (prev == SIG_ERR) return true;
-    std::signal(SIGINT, prev);          // put back exactly what was there
-    return prev == SIG_DFL || prev == SIG_IGN;
-#else
     struct sigaction sa {};
     ::sigaction(SIGINT, nullptr, &sa);
     return sa.sa_handler == SIG_DFL || sa.sa_handler == SIG_IGN;
-#endif
 }
 
 struct Quick {

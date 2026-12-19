@@ -8,11 +8,7 @@
 #pragma once
 
 #include <maya/core/target.hpp>
-#if MAYA_OS_POSIX || MAYA_OS_WINDOWS
-#  define XIBE_HAVE_CHILD_PROCESS 1
-#else
-#  define XIBE_HAVE_CHILD_PROCESS 0
-#endif
+#define XIBE_HAVE_CHILD_PROCESS 1
 
 #if XIBE_HAVE_CHILD_PROCESS
 
@@ -32,19 +28,9 @@
 
 #include <maya/runtime.hpp>
 
-#if MAYA_OS_WINDOWS
-#  ifndef WIN32_LEAN_AND_MEAN
-#    define WIN32_LEAN_AND_MEAN
-#  endif
-#  ifndef NOMINMAX
-#    define NOMINMAX
-#  endif
-#  include <windows.h>
-#else
 #  include <cerrno>
 #  include <poll.h>
 #  include <unistd.h>
-#endif
 
 namespace xibe::util {
 
@@ -158,18 +144,11 @@ protected:
     int_type underflow() override {
         for (;;) {
             if (interrupted_.load(std::memory_order_acquire)) return traits_type::eof();
-#if MAYA_OS_WINDOWS
-            bool eof = false;
-            const auto n = maya::platform::read_some(h_, in_, sizeof(in_), eof);
-            if (n > 0) { setg(in_, in_, in_ + n); return traits_type::to_int_type(in_[0]); }
-            if (eof) return traits_type::eof();
-#else
             const auto n = ::read(h_.get(), in_, sizeof(in_));
             if (n > 0) { setg(in_, in_, in_ + n); return traits_type::to_int_type(in_[0]); }
             if (n == 0) return traits_type::eof();
             if (errno == EINTR) continue;
             if (errno != EAGAIN && errno != EWOULDBLOCK) return traits_type::eof();
-#endif
             if (!reactor_->wait(std::nullopt)) return traits_type::eof();
         }
     }
@@ -254,20 +233,11 @@ private:
 
     static int write_all(maya::platform::borrowed_handle h, const char* p, std::size_t left) {
         while (left > 0) {
-#if MAYA_OS_WINDOWS
-            DWORD put = 0;
-            if (!::WriteFile(static_cast<HANDLE>(h.get()), p, static_cast<DWORD>(left), &put, nullptr)
-                || put == 0)
-                return -1;
-            p += put;
-            left -= put;
-#else
             const auto n = ::write(h.get(), p, left);
             if (n < 0 && errno == EINTR) continue;
             if (n <= 0) return -1;
             p += n;
             left -= static_cast<std::size_t>(n);
-#endif
         }
         return 0;
     }
@@ -310,14 +280,12 @@ public:
 
     explicit ChildProcess(const Spawn& s) {
         namespace pf = maya::platform;
-#if !MAYA_OS_WINDOWS
         if (s.spawner) {
             if (auto a = s.spawner(s)) {
                 adopt(std::move(*a), s.command);
                 return;
             }
         }
-#endif
         pf::process_spec spec;
         spec.argv.reserve(s.args.size() + 1);
         spec.argv.push_back(s.command);
@@ -395,7 +363,6 @@ public:
     }
 
 private:
-#if !MAYA_OS_WINDOWS
     // Take over a child the sandbox started. The pipes and pidfd are TAKEN;
     // after this the object is indistinguishable from a plain spawn.
     void adopt(Spawn::Adopt a, const std::string& command) {
@@ -423,7 +390,6 @@ private:
         out_stream_ = std::make_unique<std::istream>(out_buf_.get());
         in_stream_  = std::make_unique<std::ostream>(in_buf_.get());
     }
-#endif
 
     [[nodiscard]] bool exited() const noexcept { return proc_->reaped(); }
 
@@ -433,15 +399,10 @@ private:
     // Is the exit handle signalled within `d`? Level-triggered, so any
     // thread may ask without a shared reactor.
     [[nodiscard]] bool exit_ready(std::chrono::milliseconds d) noexcept {
-#if MAYA_OS_WINDOWS
-        return ::WaitForSingleObject(static_cast<HANDLE>(exit_h_.get()),
-                                     static_cast<DWORD>(d.count())) == WAIT_OBJECT_0;
-#else
         pollfd pfd{exit_h_.get(), POLLIN, 0};
         int rc;
         do rc = ::poll(&pfd, 1, static_cast<int>(d.count())); while (rc < 0 && errno == EINTR);
         return rc > 0;
-#endif
     }
 
     // Wait up to `d` for the exit, and reap once it fires (under the lock,

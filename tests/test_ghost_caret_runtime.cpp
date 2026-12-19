@@ -27,11 +27,7 @@
 
 #include <fcntl.h>
 #include <poll.h>
-#if MAYA_OS_APPLE
-#include <util.h>
-#else
 #include <pty.h>
-#endif
 #include <sys/ioctl.h>
 #include <unistd.h>
 

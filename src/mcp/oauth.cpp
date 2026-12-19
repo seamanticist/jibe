@@ -30,21 +30,12 @@
 #include <string_view>
 #include <thread>
 
-#if MAYA_OS_WINDOWS
-#  ifndef WIN32_LEAN_AND_MEAN
-#    define WIN32_LEAN_AND_MEAN
-#  endif
-#  include <winsock2.h>
-#  include <ws2tcpip.h>
-#  include <process.h>
-#else
-#  include <arpa/inet.h>
-#  include <fcntl.h>
-#  include <netinet/in.h>
-#  include <sys/socket.h>
-#  include <sys/stat.h>
-#  include <unistd.h>
-#endif
+#include <arpa/inet.h>
+#include <fcntl.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 #include <nlohmann/json.hpp>
 #include <mcp/auth.hpp>
@@ -137,21 +128,11 @@ struct Callback {
 
 struct CallbackResult { std::string code, state, iss, error; };
 
-#if MAYA_OS_WINDOWS
-using sock_t = SOCKET;
-#else
 using sock_t = int;
-#endif
 
 // Bind 127.0.0.1:0, return the socket + assigned port. kInvalid on failure.
 sock_t open_loopback(std::uint16_t& out_port, std::string& err) {
-#if MAYA_OS_WINDOWS
-    static std::once_flag wsa_once;
-    maya::once(wsa_once, []{ WSADATA w; WSAStartup(MAKEWORD(2,2), &w); });
-    const sock_t kInvalid = INVALID_SOCKET;
-#else
     const sock_t kInvalid = -1;
-#endif
     sock_t srv = ::socket(AF_INET, SOCK_STREAM, 0);
     if (srv == kInvalid) { err = "cannot create callback socket"; return kInvalid; }
     int yes = 1;
@@ -161,29 +142,17 @@ sock_t open_loopback(std::uint16_t& out_port, std::string& err) {
     addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     addr.sin_port = htons(0);                       // ephemeral
     if (::bind(srv, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0) {
-#if MAYA_OS_WINDOWS
-        closesocket(srv);
-#else
         ::close(srv);
-#endif
         err = "cannot bind loopback callback port"; return kInvalid;
     }
     sockaddr_in bound{}; socklen_t blen = sizeof(bound);
     if (::getsockname(srv, reinterpret_cast<sockaddr*>(&bound), &blen) != 0) {
-#if MAYA_OS_WINDOWS
-        closesocket(srv);
-#else
         ::close(srv);
-#endif
         err = "getsockname failed"; return kInvalid;
     }
     out_port = ntohs(bound.sin_port);
     if (::listen(srv, 1) != 0) {
-#if MAYA_OS_WINDOWS
-        closesocket(srv);
-#else
         ::close(srv);
-#endif
         err = "listen failed"; return kInvalid;
     }
     return srv;
@@ -222,13 +191,8 @@ std::string query_param(std::string_view target, std::string_view key) {
 // Borrows `srv`: the caller's SockGuard closes it on every path.
 CallbackResult wait_for_callback(sock_t srv, int timeout_s) {
     CallbackResult out;
-#if MAYA_OS_WINDOWS
-    const sock_t kInvalid = INVALID_SOCKET;
-    auto close_sock = [](sock_t s){ closesocket(s); };
-#else
     const sock_t kInvalid = -1;
     auto close_sock = [](sock_t s){ ::close(s); };
-#endif
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(timeout_s);
     for (;;) {
         const auto left = deadline - std::chrono::steady_clock::now();
@@ -258,11 +222,7 @@ CallbackResult wait_for_callback(sock_t srv, int timeout_s) {
             const int ready = ::select(static_cast<int>(cli + 1), &cfds, nullptr, nullptr, &rtv);
             if (ready < 0) break;
             if (ready == 0) continue;
-#if MAYA_OS_WINDOWS
-            int n = ::recv(cli, buf, sizeof(buf), 0);
-#else
             auto n = ::recv(cli, buf, sizeof(buf), 0);
-#endif
             if (n <= 0) break;
             reqbuf.append(buf, static_cast<std::size_t>(n));
             if (reqbuf.find("\r\n\r\n") != std::string::npos) break;
@@ -445,11 +405,7 @@ LoginResult login(Io io, const std::string& server_name, const std::string& endp
     // 4. Open the loopback callback FIRST (need the port for the redirect URI).
     std::uint16_t port = 0; std::string sockerr;
     sock_t srv = open_loopback(port, sockerr);
-#if MAYA_OS_WINDOWS
-    if (srv == INVALID_SOCKET) { r.message = sockerr; return r; }
-#else
     if (srv < 0) { r.message = sockerr; return r; }
-#endif
     // Every return below used to leak the listener (registration failure,
     // bad CIMD id, a throw from random_urlsafe...) and keep its port bound
     // for the life of the process. Own it here; wait_for_callback borrows it.
@@ -457,11 +413,7 @@ LoginResult login(Io io, const std::string& server_name, const std::string& endp
         sock_t s;
         explicit SockGuard(sock_t v) : s(v) {}
         ~SockGuard() {
-#if MAYA_OS_WINDOWS
-            closesocket(s);
-#else
             ::close(s);
-#endif
         }
         SockGuard(const SockGuard&)            = delete;
         SockGuard& operator=(const SockGuard&) = delete;
