@@ -41,6 +41,8 @@
 #include <filesystem>
 
 #include <chrono>
+#include <fstream>
+#include <iterator>
 #include <string>
 #include <thread>
 #include <variant>
@@ -298,6 +300,68 @@ TEST_CASE("exec: a sandboxed background session gets its brokered syscalls answe
 }
 
 // ── a session: started here, polled later ───────────────────────────────
+//
+// A program that exits while a child it started still holds the output: with
+// leftover_grace the child is killed and the exit published after it, and
+// the log ends with the trailer before anyone sees the end.
+TEST_CASE("exec: a session kills the children its program left behind") {
+    const auto log = std::filesystem::temp_directory_path()
+                   / ("jibe-leftover-" + std::to_string(::getpid()) + ".log");
+    std::filesystem::remove(log);
+    mt::ExecRequest req{.program = "/bin/sh", .args = {"-c", "sleep 30 & echo started"}};
+    req.log = log;
+    req.leftover_grace = 0ms;
+    req.log_trailer = [](const mt::ExecOutcome& o, std::chrono::milliseconds, bool killed) {
+        return std::string{std::holds_alternative<mt::Exited>(o) ? "[exited" : "[other"}
+             + (killed ? ", killed]" : "]");
+    };
+    auto s = exec()->start(mt::CallScope{}, req);
+    REQUIRE(s.has_value());
+
+    mt::Session::Read last;
+    std::string out;
+    for (int i = 0; i < 100; ++i) {
+        last = (*s)->read(200ms, 64 * 1024);
+        out += last.output;
+        if (last.outcome && last.eof) break;
+    }
+    REQUIRE(last.outcome.has_value());
+    CHECK(*last.outcome == mt::ExecOutcome{mt::Exited{0}});
+    CHECK(last.leftovers_killed);
+    CHECK(out == "started\n");
+
+    std::ifstream in{log};
+    const std::string logged{std::istreambuf_iterator<char>{in}, {}};
+    CHECK(logged == "started\n[exited, killed]");
+    std::filesystem::remove(log);
+}
+
+// Without leftover_grace the children are left alone until stop(), which
+// then kills them even though the program itself is gone.
+TEST_CASE("exec: stopping a session after its program exited kills what it left") {
+    auto s = exec()->start(mt::CallScope{},
+                           {.program = "/bin/sh", .args = {"-c", "sleep 30 & echo started"}});
+    REQUIRE(s.has_value());
+    mt::Session::Read r;
+    std::string out;
+    // The exit is published at once while the child holds the pipe.
+    for (int i = 0; i < 100; ++i) {
+        r = (*s)->read(200ms, 64 * 1024);
+        out += r.output;
+        if (r.outcome) break;
+    }
+    REQUIRE(r.outcome.has_value());
+    CHECK_FALSE(r.eof);
+    (*s)->stop();
+    for (int i = 0; i < 100; ++i) {
+        r = (*s)->read(200ms, 64 * 1024);
+        if (r.outcome && r.eof) break;
+    }
+    CHECK(out == "started\n");
+    CHECK(r.eof);
+    CHECK(r.leftovers_killed);
+}
+
 //
 // process_start/poll/stop used to own a thread per session and spawn
 // through a different code path from every other tool — which after the

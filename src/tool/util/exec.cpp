@@ -279,6 +279,9 @@ struct SandboxHooks {
     std::function<bool()> kill_tree;        // false = fall back to the group
     std::shared_ptr<void> keepalive;        // the sandbox's own resources
     std::shared_ptr<FullLog> log;           // pump-only after the move
+    // The request's leftover policy and log trailer (ExecRequest).
+    std::optional<std::chrono::milliseconds> leftover_grace;
+    std::function<std::string(const ExecOutcome&, std::chrono::milliseconds, bool)> log_trailer;
 };
 
 // A session's complete output, beside the bounded window read() serves
@@ -444,8 +447,10 @@ class JaalSession final : public Session {
 
     [[nodiscard]] Read read(std::chrono::milliseconds wait, std::size_t max) override {
         return maya::thread_root([&](const maya::unlocked& c) {
+            // Ended with a child still holding the pipe is not the end yet: wait
+            // for its output or the pipe to close, rather than return at once.
             auto [t, _] = core_->s.wait_with_for(c, wait,
-                [](const Stream& s, std::size_t) { return s.fresh() || s.ended; },
+                [](const Stream& s, std::size_t) { return s.fresh() || (s.ended && s.eof); },
                 [](Stream& s, std::size_t m) { return s.take(m); }, max);
             Read r;
             r.output  = std::move(t.output);
@@ -453,6 +458,7 @@ class JaalSession final : public Session {
             r.running = t.running;
             r.eof     = t.eof;
             r.outcome = std::move(t.outcome);
+            r.leftovers_killed = t.leftovers_killed;
             r.uptime  = std::chrono::duration_cast<std::chrono::seconds>(
                 (t.running ? clock_t_::now() : t.ended_at) - core_->started);
             return r;
@@ -494,6 +500,7 @@ class JaalSession final : public Session {
         std::size_t  cap  = 128 * 1024;
         bool         eof   = false;     // pipe closed: no more output
         bool         ended = false;     // child reaped
+        bool         leftovers_killed = false;
         ExecOutcome outcome = Exited{0};
         clock_t_::time_point ended_at{};
         std::filesystem::path log_path; // full-output log; set once at construction
@@ -522,6 +529,7 @@ class JaalSession final : public Session {
             bool         eof = false;
             std::optional<ExecOutcome> outcome;
             clock_t_::time_point ended_at{};
+            bool         leftovers_killed = false;
         };
 
         Taken take(std::size_t max) {
@@ -536,6 +544,7 @@ class JaalSession final : public Session {
             r.eof     = eof;
             if (ended) r.outcome = outcome;
             r.ended_at = ended_at;
+            r.leftovers_killed = leftovers_killed;
             return r;
         }
     };
@@ -586,7 +595,8 @@ class JaalSession final : public Session {
         };
 
         constexpr auto kGrace = std::chrono::seconds{2};
-        bool exited = false, eof = !out_reg;
+        bool exited = false, eof = !out_reg, leftovers_killed = false;
+        std::optional<clock_t_::time_point> exited_at;
         std::optional<clock_t_::time_point> kill_at;
         // After a stop, the pipe can stay open forever if a descendant left
         // the process group. Stop waiting for EOF this long after the exit.
@@ -603,7 +613,17 @@ class JaalSession final : public Session {
                 kill_all();
                 kill_at = clock_t_::time_point::max();   // once
             }
-            if (exited && stopping && !give_up_eof)
+            // Children it left still hold the output: kill them when asked,
+            // or once the grace is over. Before the reap, so the group still
+            // names them (a reaped leader can no longer be signalled).
+            if (exited && !eof && !leftovers_killed
+                && (stopping || (hooks.leftover_grace
+                                 && clock_t_::now() >= *exited_at + *hooks.leftover_grace))) {
+                kill_all();
+                leftovers_killed = true;
+                core->s.with(cap, [](Stream& s) { s.leftovers_killed = true; });
+            }
+            if (exited && (stopping || leftovers_killed) && !give_up_eof)
                 give_up_eof = clock_t_::now() + std::chrono::milliseconds{500};
             if (give_up_eof && clock_t_::now() >= *give_up_eof) break;
 
@@ -612,6 +632,9 @@ class JaalSession final : public Session {
                 wait = std::chrono::ceil<std::chrono::milliseconds>(*kill_at - clock_t_::now());
             if (give_up_eof)
                 wait = std::chrono::ceil<std::chrono::milliseconds>(*give_up_eof - clock_t_::now());
+            else if (exited && !eof && hooks.leftover_grace)
+                wait = std::chrono::ceil<std::chrono::milliseconds>(
+                    *exited_at + *hooks.leftover_grace - clock_t_::now());
             if (wait && wait->count() < 0) wait = std::chrono::milliseconds{0};
 
             auto res = reactor.wait(wait);
@@ -633,6 +656,7 @@ class JaalSession final : public Session {
                     if (closed) { out_reg.reset(); eof = true; }
                 } else if (r.token == kExitToken && (r.readable || r.hangup)) {
                     exited = true;
+                    exited_at = clock_t_::now();
                     exit_reg = {};
                 } else if (r.token == kBrokerToken && (r.readable || r.hangup)) {
                     // false: the listener is done (guest gone). Stop watching
@@ -640,44 +664,55 @@ class JaalSession final : public Session {
                     if (!hooks.service_broker()) broker_reg.reset();
                 }
             }
-            if (exited && !eof) {
+            if (exited && !eof && !hooks.leftover_grace) {
                 // Publish the end now; output may keep coming from a child
                 // that inherited the pipe, and read() reports both.
                 publish_exit(cap, proc, core);
             }
         }
+        std::optional<ExecOutcome> last = reaped(proc);
         if (!exited) {
             // Reactor failure, or the EOF give-up with the child alive: make
             // sure it's dead, then give the kernel a moment to make it
             // reapable (reap() refuses rather than block).
             kill_all();
-            for (int i = 0; i < 100; ++i) {
-                publish_exit(cap, proc, core);
-                if (core->s.read(cap, [](const Stream& s) { return s.ended; })) break;
+            for (int i = 0; i < 100 && !last; ++i) {
                 (void)maya::delay_for(cap, std::stop_token{}, std::chrono::milliseconds{20});
+                last = reaped(proc);
             }
         }
-        publish_exit(cap, proc, core);
-        core->s.with(cap, [](Stream& s) {
+        // Published early (an exit while a child held the pipe) or now. Still
+        // not reapable after 2 s of SIGKILL: report it ended anyway, so no
+        // caller waits on it forever.
+        const ExecOutcome outcome =
+            core->s.read(cap, [](const Stream& s) {
+                return s.ended ? std::optional<ExecOutcome>{s.outcome} : std::nullopt;
+            }).value_or(last.value_or(ExecOutcome{Signalled{9}}));
+        // The trailer goes in before the end is published, so a reader that
+        // sees the end sees a complete log.
+        if (hooks.log && hooks.log_trailer)
+            hooks.log->append(hooks.log_trailer(
+                outcome,
+                std::chrono::duration_cast<std::chrono::milliseconds>(clock_t_::now() - core->started),
+                leftovers_killed));
+        core->s.with(cap, [](Stream& s, ExecOutcome o) {
             s.eof = true;
-            // Still not reapable after 2 s of SIGKILL: report it ended
-            // anyway, so no caller waits on it forever.
-            if (!s.ended) s.end(ExecOutcome{Signalled{9}});
-        });
+            if (!s.ended) s.end(std::move(o));
+        }, outcome);
+    }
+
+    [[nodiscard]] static std::optional<ExecOutcome> reaped(process_t& proc) {
+        auto s = proc.reap();
+        if (!s) return std::nullopt;   // not reapable yet
+        return s->how == pf::exit_status::kind::exited ? ExecOutcome{Exited{s->code}}
+                                                       : ExecOutcome{Signalled{s->code}};
     }
 
     // Reap once and publish the outcome. Idempotent.
     static void publish_exit(const maya::unlocked& cap, process_t& proc, const core_t& core) {
         if (core->s.read(cap, [](const Stream& s) { return s.ended; })) return;
-        ExecOutcome oc = Signalled{0};
-        if (auto s = proc.reap())
-            oc = (s->how == pf::exit_status::kind::exited)
-                     ? ExecOutcome{Exited{s->code}}
-                     : ExecOutcome{Signalled{s->code}};
-        else
-            return;   // not reapable yet
-        core->s.with(cap, [](Stream& s, ExecOutcome o) { s.end(std::move(o)); },
-                     std::move(oc));
+        if (auto oc = reaped(proc))
+            core->s.with(cap, [](Stream& s, ExecOutcome o) { s.end(std::move(o)); }, std::move(*oc));
     }
 
     core_t core_ = core_t::make();
@@ -754,6 +789,8 @@ class JaalExec final : public Exec {
         session_detail::SandboxHooks hooks{st->supervisor_fd, std::move(st->service_broker),
                                            std::move(st->kill_tree),
                                            std::move(st->keepalive)};
+        hooks.leftover_grace = req.leftover_grace;
+        hooks.log_trailer    = req.log_trailer;
         return std::static_pointer_cast<Session>(std::make_shared<JaalSession>(
             std::move(st->proc), req.max_output_bytes.value_or(d_.max_output_bytes),
             std::move(hooks), req.log));

@@ -67,24 +67,6 @@ struct CallScope {
     const handoff::TrustedSnapshot* trusted = nullptr;
 };
 
-/// A program to run, and what the caller will wait for.
-struct ExecRequest {
-    std::string              program;   ///< argv[0]
-    std::vector<std::string> args;
-    std::string              cwd;       ///< empty: ours
-    std::vector<std::pair<std::string, std::string>> env;   ///< layered on ours
-    /// Budgets (see THE TWO CLOCKS). nullopt: ExecDefaults. Sessions keep
-    /// none: whoever polls one owns its clock.
-    std::optional<std::chrono::seconds> idle;
-    std::optional<std::chrono::seconds> wall;
-    /// run(): bytes kept in the result. start(): bytes the read window holds.
-    std::optional<std::size_t> max_output_bytes;
-    /// run() only: given the output so far, true stops it as done early.
-    std::function<bool(std::string_view)> stop_when;
-    /// start() only: every byte is also appended to this file, created 0600
-    /// (it must not exist; a symlink is refused). Empty: no file.
-    std::filesystem::path log;
-};
 
 // How a run ended: one arm per outcome, each with only what it means.
 struct Exited {
@@ -115,6 +97,33 @@ struct StoppedEarly {
 };
 using ExecOutcome = std::variant<Exited, Signalled, NotStarted, TimedOut, Cancelled, StoppedEarly>;
 
+/// A program to run, and what the caller will wait for.
+struct ExecRequest {
+    std::string              program;   ///< argv[0]
+    std::vector<std::string> args;
+    std::string              cwd;       ///< empty: ours
+    std::vector<std::pair<std::string, std::string>> env;   ///< layered on ours
+    /// Budgets (see THE TWO CLOCKS). nullopt: ExecDefaults. Sessions keep
+    /// none: whoever polls one owns its clock.
+    std::optional<std::chrono::seconds> idle;
+    std::optional<std::chrono::seconds> wall;
+    /// run(): bytes kept in the result. start(): bytes the read window holds.
+    std::optional<std::size_t> max_output_bytes;
+    /// run() only: given the output so far, true stops it as done early.
+    std::function<bool(std::string_view)> stop_when;
+    /// start() only: every byte is also appended to this file, created 0600
+    /// (it must not exist; a symlink is refused). Empty: no file.
+    std::filesystem::path log;
+    /// start() only: once the program has exited, how long a child it left
+    /// behind may keep the output open before the whole tree is killed.
+    /// nullopt: until stop(). Set, the exit is published only after that.
+    std::optional<std::chrono::milliseconds> leftover_grace;
+    /// start() only: text appended to `log` once, after the last byte of
+    /// output. Called on the session's own thread.
+    std::function<std::string(const ExecOutcome&, std::chrono::milliseconds elapsed,
+                              bool leftovers_killed)> log_trailer;
+};
+
 struct RunResult {
     std::string output;          ///< stdout+stderr interleaved, valid UTF-8
     ExecOutcome outcome;
@@ -143,6 +152,8 @@ class Session {
         /// left behind can hold the pipe open after it exits.
         bool        eof = false;
         std::optional<ExecOutcome> outcome;   ///< set once reaped
+        /// Children it left holding the output were killed (leftover_grace or stop()).
+        bool        leftovers_killed = false;
         std::chrono::seconds uptime{0};
     };
 
