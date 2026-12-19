@@ -55,6 +55,12 @@ namespace jibe::tools::util::sandbox::netproxy {
 // Pure and exported for the test: every entry in the list above is pinned.
 [[nodiscard]] bool is_blocked_address(std::string_view addr) noexcept;
 
+// Reads what `fd` (non-blocking) has until `in` holds `cap` bytes; the rest
+// stays in the socket for the next poll. false = the peer closed or failed,
+// never "too much": a cap reached is backpressure, not a hangup.
+// Exported for the test: the relay that uses it needs a real upstream.
+[[nodiscard]] bool read_available(int fd, std::string& in, std::size_t cap);
+
 // Is `host` (as the guest asked for it, before resolution) on the user's
 // allowlist? An EMPTY list allows every name -- the address filter above
 // still applies -- so this only ever narrows.

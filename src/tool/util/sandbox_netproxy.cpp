@@ -413,6 +413,22 @@ std::uint64_t Proxy::served() const noexcept { return 0; }
 
 namespace jibe::tools::util::sandbox::netproxy {
 
+bool read_available(int fd, std::string& in, std::size_t cap) {
+    char buf[4096];
+    while (in.size() < cap) {
+        const std::size_t want = std::min(sizeof buf, cap - in.size());
+        const ssize_t n = ::read(fd, buf, want);
+        if (n > 0) {
+            in.append(buf, static_cast<std::size_t>(n));
+            continue;
+        }
+        if (n == 0) return false;                     // orderly close
+        if (errno == EINTR) continue;
+        return errno == EAGAIN || errno == EWOULDBLOCK;
+    }
+    return true;
+}
+
 namespace {
 
 // darwin has neither accept4 nor SOCK_CLOEXEC, and its sockets raise SIGPIPE
@@ -524,22 +540,10 @@ struct Conn {
     }
 };
 
-// Read whatever is available, without blocking. false = the client is gone.
-bool conn_fill(Conn& c) {
-    char buf[4096];
-    for (;;) {
-        const ssize_t n = ::read(c.client, buf, sizeof buf);
-        if (n > 0) {
-            if (c.in.size() + static_cast<std::size_t>(n) > 64 * 1024) return false;
-            c.in.append(buf, static_cast<std::size_t>(n));
-            continue;
-        }
-        if (n == 0) return false;                     // orderly close
-        if (errno == EINTR) continue;
-        if (errno == EAGAIN || errno == EWOULDBLOCK) return true;
-        return false;
-    }
-}
+// The CONNECT/SOCKS/HTTP head must fit in this; it is also the most read per tick.
+inline constexpr std::size_t kMaxBuffered = 64 * 1024;
+
+bool conn_fill(Conn& c) { return read_available(c.client, c.in, kMaxBuffered); }
 
 // Non-blocking write of everything we can; what is left stays queued.
 void conn_flush(int fd, std::string& out, bool& open) {
@@ -810,8 +814,10 @@ bool Proxy::start(int listen_fd, std::vector<std::string> allow_hosts) {
                         conn_step(c, st->refused, st->allow_hosts);
                         if (c.phase == Conn::Phase::done) continue;
                         // A client that hung up before finishing its request
-                        // has nothing more to say.
-                        if (!c.client_open && c.phase != Conn::Phase::relay) {
+                        // has nothing more to say; one whose head does not fit
+                        // the buffer never will.
+                        if ((!c.client_open || c.in.size() >= kMaxBuffered)
+                            && c.phase != Conn::Phase::relay) {
                             c.close_all();
                             continue;
                         }

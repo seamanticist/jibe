@@ -6,7 +6,17 @@
 
 #include "jibe/tool/util/sandbox_netproxy.hpp"
 
+#include <poll.h>
+#include <sys/ioctl.h>
+#include <sys/socket.h>
+#include <sys/time.h>
+#include <sys/un.h>
+#include <unistd.h>
+
+#include <cerrno>
+#include <cstddef>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace np = jibe::tools::util::sandbox::netproxy;
@@ -120,4 +130,110 @@ TEST_CASE("netproxy: a normalised entry matches what the raw one meant") {
     const std::vector<std::string> w{norm(".github.com")};
     CHECK(np::host_allowed("api.github.com", w));
     CHECK_FALSE(np::host_allowed("github.com", w));
+}
+
+// ── the live proxy: requests larger than its read buffer ────────────────────
+
+namespace {
+
+// The proxy accepts on whatever listener it is given; an abstract Unix socket
+// needs no TCP port, which a Landlock port policy (jibe's own `ports` mode)
+// would refuse to bind. The refused address below is rejected before any dial.
+struct Live {
+    np::Proxy proxy;
+    sockaddr_un addr{};
+    socklen_t len = 0;
+    Live() {
+        static int n = 0;
+        const std::string name = "jibe-netproxy-test-" + std::to_string(::getpid()) + "-" + std::to_string(++n);
+        addr.sun_family = AF_UNIX;
+        name.copy(addr.sun_path + 1, sizeof addr.sun_path - 2);   // sun_path[0] = 0: abstract
+        len = static_cast<socklen_t>(offsetof(sockaddr_un, sun_path) + 1 + name.size());
+        const int fd = ::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+        ::bind(fd, reinterpret_cast<sockaddr*>(&addr), len);
+        ::listen(fd, 8);
+        proxy.start(fd);
+    }
+};
+
+// Sends `head` + `body_bytes` of payload from a thread, then reads until the
+// proxy ends the connection. true = it ended it (EOF or reset), false = the
+// 30 s hang guard fired.
+bool send_and_drain(const Live& l, const std::string& head, std::size_t body_bytes) {
+    const int c = ::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    if (::connect(c, reinterpret_cast<const sockaddr*>(&l.addr), l.len) != 0) { ::close(c); return false; }
+    timeval tv{30, 0};
+    ::setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
+    ::setsockopt(c, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
+    std::thread writer([c, msg = head + std::string(body_bytes, 'x')] {
+        std::size_t off = 0;
+        while (off < msg.size()) {
+            const ssize_t w = ::send(c, msg.data() + off, msg.size() - off, MSG_NOSIGNAL);
+            if (w <= 0) break;   // the proxy answered and closed: the rest is moot
+            off += static_cast<std::size_t>(w);
+        }
+    });
+    char buf[4096];
+    bool ended = false;
+    for (;;) {
+        const ssize_t n = ::recv(c, buf, sizeof buf, 0);
+        if (n > 0) continue;
+        ended = n == 0 || errno != EAGAIN;
+        break;
+    }
+    ::shutdown(c, SHUT_RDWR);
+    writer.join();
+    ::close(c);
+    return ended;
+}
+
+}  // namespace
+
+TEST_CASE("netproxy: a full read buffer is backpressure, not a hangup") {
+    // The relay used to treat more than 64 KiB of pending client bytes as the
+    // client hanging up: it closed with bytes unread and the kernel reset the
+    // connection, so every HTTPS request body past 64 KiB failed.
+    int sv[2];
+    REQUIRE(::socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0, sv) == 0);
+    const std::size_t total = 1u << 20;
+    std::thread writer([w = sv[1], total] {
+        const std::string msg(total, 'x');
+        std::size_t off = 0;
+        while (off < msg.size()) {
+            pollfd p{w, POLLOUT, 0};
+            ::poll(&p, 1, -1);
+            const ssize_t n = ::send(w, msg.data() + off, msg.size() - off, MSG_NOSIGNAL);
+            if (n > 0) off += static_cast<std::size_t>(n);
+        }
+        ::shutdown(w, SHUT_WR);
+    });
+    // Wait until more than the cap is pending, so the first read hits it.
+    for (int pending = 0; pending <= 64 * 1024;) {
+        pollfd p{sv[0], POLLIN, 0};
+        ::poll(&p, 1, -1);
+        ::ioctl(sv[0], FIONREAD, &pending);
+    }
+    std::string in;
+    CHECK(np::read_available(sv[0], in, 64 * 1024));
+    CHECK(in.size() == 64 * 1024);
+    // Drained cap by cap, everything arrives; false only at the writer's EOF.
+    std::size_t got = in.size();
+    for (;;) {
+        in.clear();
+        pollfd p{sv[0], POLLIN, 0};
+        ::poll(&p, 1, -1);
+        const bool open = np::read_available(sv[0], in, 64 * 1024);
+        got += in.size();
+        if (!open) break;
+    }
+    CHECK(got == total);
+    writer.join();
+    ::close(sv[0]);
+    ::close(sv[1]);
+}
+
+TEST_CASE("netproxy: a head that does not fit the buffer is closed, not spun on") {
+    Live l;
+    CHECK(send_and_drain(l, "GET http://example.invalid/" + std::string(70 * 1024, 'a'), 0));
+    CHECK(l.proxy.refused() == 0);
 }
