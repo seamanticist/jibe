@@ -3,9 +3,7 @@
 //
 // Not in settings.json, for the reason embed_secret.hpp gives: a credential in
 // a plaintext config file is a leak waiting for a screen-share or a dotfiles
-// commit. Same two tiers as the rest of xibe's credential handling:
-//   1. the OS keystore, when available and enabled (XIBE_USE_KEYSTORE);
-//   2. otherwise a sealed file (auth::crypt::seal, machine-bound AEAD).
+// commit. It lives in a sealed file (auth::crypt::seal, machine-bound AEAD).
 //
 // Why not the provider-key vault (auth::keys): persistence rewrites that vault
 // wholesale from Model.provider_keys on every settings save, which would wipe
@@ -31,8 +29,7 @@ namespace xibe::tools::web_search_secret {
 // The variable that would override `service`'s key.
 [[nodiscard]] std::string env_name(std::string_view service);
 
-// The key to use ("" when none). Environment first, then keystore, then the
-// sealed file. Never throws.
+// The key to use ("" when none). Environment first, then the sealed file. Never throws.
 [[nodiscard]] std::string load(std::string_view service);
 
 // True when load() would return something.
@@ -54,10 +51,7 @@ namespace xibe::tools::web_search_secret {
 bool store(Io, const lock_levels::below_file_lane&, std::string_view service,
            std::string_view key);
 
-// Remove from the keystore (when enabled) and the sealed file. A key stored
-// while XIBE_USE_KEYSTORE was on and erased while it is off stays in the
-// OS keystore: that store is only consulted while the variable is set, and is
-// not ours to scan otherwise.
+// Remove from the sealed file.
 bool erase(Io, const lock_levels::below_file_lane&, std::string_view service);
 
 } // namespace xibe::tools::web_search_secret

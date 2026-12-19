@@ -961,16 +961,6 @@ add_test(NAME logx_rotation_test COMMAND logx_rotation_test)
 set_tests_properties(logx_rotation_test PROPERTIES TIMEOUT 30
     ENVIRONMENT "XIBE_LOG=trace;XIBE_HOME=${CMAKE_CURRENT_BINARY_DIR}/logx_rotation_test.home")
 
-# keystore.cpp spawns its helper through run_child, which sits on the
-# sandbox and the tool layer, so this needs the full link. Not in the
-# sanitizer lane: it skips without XIBE_USE_KEYSTORE and a keyring, which
-# CI has neither of, and its full link made that lane compile all of xibe
-# under ASan (~390 files) until the runner was killed.
-xibe_test(keystore_test MODE standalone)
-if(MAYA_TARGET_WINDOWS AND TARGET keystore_test)
-    target_link_libraries(keystore_test PRIVATE advapi32)   # CredReadW & co
-endif()
-
 xibe_test(host_escape_test MODE raw)
 add_executable(host_escape_test EXCLUDE_FROM_ALL
     tests/host_escape_test.cpp src/runtime/view/host_escape.cpp)
@@ -1049,7 +1039,7 @@ add_executable(dirs_test EXCLUDE_FROM_ALL
 # all (it is EXCLUDE_FROM_ALL, so a plain `ninja` never noticed).
 target_include_directories(dirs_test PRIVATE include
     $<TARGET_PROPERTY:maya::app,INTERFACE_INCLUDE_DIRECTORIES>)
-# Same transitive deps keystore_test needs for the same reason: logx pulls
+# Full transitive deps, for the same reason as above: logx pulls
 # nlohmann + maya, and fs_helpers.cpp includes mcp-cpp's util header to
 # mirror the workspace root into it.
 target_link_libraries(dirs_test PRIVATE maya::maya maya::runtime nlohmann_json::nlohmann_json)

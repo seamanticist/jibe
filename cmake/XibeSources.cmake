@@ -31,7 +31,6 @@ set(XIBE_IO_SOURCES
     src/io/keys.cpp
     src/io/vault.cpp
     src/io/cred_crypt.cpp
-    src/io/keystore.cpp
     src/io/persistence.cpp
     src/io/shared_file.cpp
     src/io/blob_store.cpp

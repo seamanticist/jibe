@@ -36,7 +36,6 @@ namespace {
         {"provider.",    logx::Channel::Wire},
         {"auth.",        logx::Channel::Auth},
         {"oauth.",       logx::Channel::Auth},
-        {"keystore.",    logx::Channel::Auth},
         {"accounts.",    logx::Channel::Auth},
         {"persistence.", logx::Channel::Persist},
         {"settings.",    logx::Channel::Persist},

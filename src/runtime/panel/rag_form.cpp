@@ -128,7 +128,7 @@ form::Form build_form(const eb::EmbedConfig& c, store::RagMode mode,
         b.toggle(kFieldTls, "HTTPS", c.tls, "use TLS for the endpoint");
         b.text(kFieldPath, "Path", c.path, "request path; blank = /v1/embeddings");
         b.secret(kFieldApiKey, "API key", c.api_key,
-                 "stored in the OS keystore, never in settings.json");
+                 "stored sealed, never in settings.json");
     }
 
     if (c.backend == eb::Backend::LlamaCpp)

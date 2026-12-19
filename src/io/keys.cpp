@@ -2,10 +2,8 @@
 // keys.hpp for the security rationale.
 //
 // Persistence mirrors auth.cpp's credentials store exactly: seal the JSON
-// payload with crypt::seal (machine-bound AES-256-GCM), mirror the sealed
-// envelope into the OS keystore when enabled, then write the file
-// atomically at 0600. Load prefers the keystore (it holds the same
-// envelope) and falls back to the file; a legacy plaintext body is never
+// payload with crypt::seal (machine-bound AES-256-GCM), then write the file
+// atomically at 0600; a legacy plaintext body is never
 // written back — the caller migrates it out of settings.json instead.
 
 #include "xibe/auth/keys.hpp"
@@ -20,7 +18,6 @@
 
 #include "xibe/auth/auth.hpp"        // config_dir()
 #include "xibe/auth/cred_crypt.hpp"  // crypt::seal / unseal / looks_sealed
-#include "xibe/auth/keystore.hpp"
 #include "xibe/io/shared_file.hpp"
 #include "xibe/util/dbglog.hpp"
 
@@ -71,23 +68,11 @@ std::optional<KeyMap> parse(const std::string& body) {
 std::string path() { return vault_path().string(); }
 
 KeyMap load() {
-    // The sealed FILE is the source of truth: every save writes it, while the
-    // keystore mirror is best-effort (a locked keychain refuses the write).
-    // Preferring the keystore let a stale mirror shadow a newer file — a
-    // removed key came back, a rotated one reverted. The keystore is read
-    // only when the file is absent or can't be authenticated.
+    // The sealed FILE is the only store.
     if (auto file = persistence::peek_file(vault_path()); file && !file->empty()) {
         if (auto body = crypt::looks_sealed(*file) ? crypt::unseal(*file) : std::nullopt)
             if (auto parsed = parse(*body)) return std::move(*parsed);
-        util::dbglog("keys.load", "unauthenticated vault file; trying the keystore");
-    }
-    if (keystore::available()) {
-        std::string raw;
-        if (keystore::retrieve("provider-keys", raw) == keystore::Status::Ok
-            && !raw.empty()) {
-            if (auto body = crypt::unseal(raw))
-                if (auto parsed = parse(*body)) return std::move(*parsed);
-        }
+        util::dbglog("keys.load", "unauthenticated vault file");
     }
     return {};
 }
@@ -95,7 +80,7 @@ KeyMap load() {
 bool save(const KeyMap& keys) {
     // An empty map is AUTHORITATIVE (a sign-out must leave no recoverable
     // key at rest), so it wipes the vault rather than writing an empty
-    // envelope — no ghost file, no stale keystore item.
+    // envelope — no ghost file.
     if (keys.empty()) {
         clear();
         return true;
@@ -110,8 +95,6 @@ bool save(const KeyMap& keys) {
         util::dbglog("keys.save", "seal failed; vault left unchanged");
         return false;
     }
-    if (keystore::available())
-        keystore::store("provider-keys", *sealed);
     return write_private(vault_path(), *sealed);
 }
 
@@ -128,8 +111,6 @@ std::optional<KeyMap> save_merged(const KeyMap& baseline, const KeyMap& keys) {
 }
 
 void clear() {
-    if (keystore::available())
-        keystore::remove("provider-keys");
     std::error_code ec;
     fs::remove(vault_path(), ec);
 }

@@ -4,7 +4,6 @@
 
 #include "xibe/auth/auth.hpp"
 #include "xibe/auth/cred_crypt.hpp"
-#include "xibe/auth/keystore.hpp"
 #include "xibe/io/shared_file.hpp"
 #include "xibe/util/legacy_names.hpp"
 
@@ -24,7 +23,7 @@ namespace {
 
 namespace fs = std::filesystem;
 
-// service -> key as last read from the keystore or sealed file.
+// service -> key as last read from the sealed file.
 using KeyCache = std::unordered_map<std::string, std::string>;
 // A snapshot, not a guarded map: tiny, read per search, written rarely, and
 // load()/store() are called from tool bodies that should not need a capability.
@@ -46,16 +45,6 @@ void forget(std::string_view service) {
 // One file for every service's key, sealed as a unit.
 [[nodiscard]] fs::path secrets_path() {
     return auth::config_dir() / "web_search_keys.json";
-}
-
-[[nodiscard]] std::string keystore_key(std::string_view service) {
-    return "xibe:web_search:" + std::string{service};
-}
-
-// The same item as filed by agentty, before the rename. Read when the xibe
-// one is absent; removed whenever this service's key is replaced or dropped.
-[[nodiscard]] std::string legacy_keystore_key(std::string_view service) {
-    return std::string{util::legacy::kKeystorePrefix} + "web_search:" + std::string{service};
 }
 
 // The sealed file, opened. nullopt when a file IS there but cannot be read
@@ -106,15 +95,6 @@ persistence::Update update_key(Io io, const lock_levels::below_file_lane& cap,
 }
 
 [[nodiscard]] std::string from_store(std::string_view service) {
-    if (auth::keystore::available()) {
-        std::string out;
-        if (auth::keystore::retrieve(keystore_key(service), out)
-                == auth::keystore::Status::Ok && !out.empty())
-            return out;
-        if (auth::keystore::retrieve(legacy_keystore_key(service), out)
-                == auth::keystore::Status::Ok && !out.empty())
-            return out;
-    }
     const auto all = read_all();
     if (!all) return {};
     if (auto it = all->find(std::string{service}); it != all->end() && it->is_string())
@@ -135,8 +115,7 @@ std::string env_name(std::string_view service) {
 std::string load(std::string_view service) {
     if (service.empty()) return {};
     if (auto e = from_env(service); !e.empty()) return e;
-    // A search reads up to three keys per call, and a store read may spawn
-    // secret-tool. Keep what we read, per secrets file (a different
+    // A search reads up to three keys per call. Keep what we read, per secrets file (a different
     // XIBE_HOME is a different store); store()/erase() drop the entry.
     const std::string ck = secrets_path().string() + '\n' + std::string{service};
     {
@@ -180,36 +159,14 @@ bool store(Io io, const lock_levels::below_file_lane& cap, std::string_view serv
     if (key.empty()) return erase(io, cap, service);
     if (!plausible(key)) return false;
 
-    if (auth::keystore::available()
-        && auth::keystore::store(keystore_key(service), std::string{key})
-               == auth::keystore::Status::Ok) {
-        // One home for the secret: drop any stale sealed copy.
-        (void)update_key(io, cap, std::string{service}, {});
-        (void)auth::keystore::remove(legacy_keystore_key(service));
-        return true;
-    }
-    if (update_key(io, cap, std::string{service}, std::string{key})
-        != persistence::Update::Written)
-        return false;
-    // The keystore is enabled but refused the write: an OLDER copy there would
-    // still win over the file (load() asks the keystore first), so drop it.
-    if (auth::keystore::available()) {
-        (void)auth::keystore::remove(keystore_key(service));
-        (void)auth::keystore::remove(legacy_keystore_key(service));
-    }
-    return true;
+    return update_key(io, cap, std::string{service}, std::string{key})
+           == persistence::Update::Written;
 }
 
 bool erase(Io io, const lock_levels::below_file_lane& cap, std::string_view service) {
     if (service.empty()) return false;
     forget(service);
-    bool any = false;
-    if (auth::keystore::available()) {
-        any = auth::keystore::remove(keystore_key(service)) == auth::keystore::Status::Ok;
-        (void)auth::keystore::remove(legacy_keystore_key(service));
-    }
-    if (update_key(io, cap, std::string{service}, {}) == persistence::Update::Written) any = true;
-    return any;
+    return update_key(io, cap, std::string{service}, {}) == persistence::Update::Written;
 }
 
 } // namespace xibe::tools::web_search_secret

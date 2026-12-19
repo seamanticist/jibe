@@ -109,7 +109,6 @@ io/tls.cpp: const_cast
 # Not reducer code: these run on a worker a task already put them on, or on
 # CLI paths with no loop at all.
 io/auth.cpp: const_cast
-io/keystore.cpp: const_cast
 io/cred_crypt.cpp: const_cast
 
 # ── Tools ────────────────────────────────────────────────────────────────

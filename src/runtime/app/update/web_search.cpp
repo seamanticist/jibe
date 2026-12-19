@@ -217,7 +217,7 @@ Cmd web_search_update(Model& m, msg::WebSearchMsg wm) {
         [&](WebSearchKeyRemoved& e) -> Cmd {
             Cmd toast = set_status_toast(m, label_of(e.service) + (e.ok
                 ? ": key removed"
-                : ": key NOT removed \xe2\x80\x94 the keystore refused; it is still stored"));
+                : ": key NOT removed \xe2\x80\x94 the sealed file could not be written"));
             auto* o = m.ui.panel.get<pn::WebSearch>();
             if (!o) return toast;
             return Cmd::batch(std::move(toast), read_key_origins(*o));

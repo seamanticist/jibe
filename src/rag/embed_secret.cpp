@@ -5,11 +5,8 @@
 // and this one is pasted by users who are explicitly working around a locked
 // -down environment — exactly the population that can least afford it.
 //
-// Two tiers, same shape as the rest of xibe's credential handling:
-//   1. the OS keystore (libsecret / macOS Keychain) when it is available and
-//      enabled, so the secret never touches xibe's own files;
-//   2. otherwise a sealed file under the config dir (auth::crypt::seal —
-//      machine-bound AEAD), which is what credentials.json already uses.
+// A sealed file under the config dir (auth::crypt::seal — machine-bound
+// AEAD), which is what credentials.json already uses.
 //
 // Keyed by ENDPOINT, not by "the embeddings key": a user may point different
 // projects at different gateways, and the key that authenticates one must not
@@ -19,7 +16,6 @@
 
 #include "xibe/auth/auth.hpp"
 #include "xibe/auth/cred_crypt.hpp"
-#include "xibe/auth/keystore.hpp"
 #include "xibe/io/shared_file.hpp"
 #include "xibe/util/legacy_names.hpp"
 
@@ -36,16 +32,6 @@ namespace fs = std::filesystem;
 // One file for every endpoint's key, sealed as a unit.
 [[nodiscard]] fs::path secrets_path() {
     return auth::config_dir() / "embed_keys.json";
-}
-
-[[nodiscard]] std::string keystore_key(const std::string& endpoint) {
-    return "xibe:embed:" + endpoint;
-}
-
-// The same item as filed by agentty, before the rename. Read when the xibe
-// one is absent; removed whenever this endpoint's key is replaced or dropped.
-[[nodiscard]] std::string legacy_keystore_key(const std::string& endpoint) {
-    return std::string{util::legacy::kKeystorePrefix} + "embed:" + endpoint;
 }
 
 [[nodiscard]] nlohmann::json parse_all(const std::optional<std::string>& file) {
@@ -93,14 +79,6 @@ bool update_key(Io io, const lock_levels::below_file_lane& cap, const std::strin
 
 std::string load_key(const std::string& endpoint) {
     if (endpoint.empty()) return {};
-    if (auth::keystore::available()) {
-        std::string out;
-        if (auth::keystore::retrieve(keystore_key(endpoint), out) == auth::keystore::Status::Ok)
-            return out;
-        if (auth::keystore::retrieve(legacy_keystore_key(endpoint), out)
-                == auth::keystore::Status::Ok)
-            return out;
-    }
     const auto all = read_all();
     if (auto it = all.find(endpoint); it != all.end() && it->is_string())
         return it->get<std::string>();
@@ -112,24 +90,12 @@ bool store_key(Io io, const lock_levels::below_file_lane& cap, const std::string
     if (endpoint.empty()) return false;
     if (key.empty()) return erase_key(io, cap, endpoint);
 
-    if (auth::keystore::available()
-        && auth::keystore::store(keystore_key(endpoint), key) == auth::keystore::Status::Ok) {
-        // Belt and braces: drop any stale sealed copy so there is exactly one
-        // home for this secret.
-        (void)update_key(io, cap, endpoint, {});
-        (void)auth::keystore::remove(legacy_keystore_key(endpoint));
-        return true;
-    }
     return update_key(io, cap, endpoint, key);
 }
 
 bool erase_key(Io io, const lock_levels::below_file_lane& cap, const std::string& endpoint) {
     if (endpoint.empty()) return false;
     bool any = false;
-    if (auth::keystore::available()) {
-        any = auth::keystore::remove(keystore_key(endpoint)) == auth::keystore::Status::Ok;
-        (void)auth::keystore::remove(legacy_keystore_key(endpoint));
-    }
     const bool had = read_all().contains(endpoint);
     if (had) any = update_key(io, cap, endpoint, {}) || any;
     return any;

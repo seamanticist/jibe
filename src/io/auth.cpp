@@ -48,7 +48,6 @@
 #include <openssl/sha.h>
 
 #include "xibe/auth/cred_crypt.hpp"
-#include "xibe/auth/keystore.hpp"
 #include "xibe/io/http.hpp"
 #include "xibe/util/env.hpp"
 
@@ -269,26 +268,14 @@ static bool write_private(const fs::path& p, const std::string& content) {
 
 std::optional<Credentials> load_credentials(Io) {
     std::string raw;
-    // The sealed FILE is the source of truth: save_credentials always writes
-    // it, while the keystore mirror is best-effort (its store() result can't
-    // fail the save). Reading the keystore first let a mirror that missed a
-    // write shadow the newer file — after a token rotation that is a stale
-    // refresh token, i.e. a logout. The keystore is the fallback for a
-    // missing or unauthenticated file.
+    // The sealed FILE is the only store.
     {
         std::ifstream ifs(credentials_path(), std::ios::binary);
         if (ifs)
             raw.assign((std::istreambuf_iterator<char>(ifs)),
                         std::istreambuf_iterator<char>());
         if (!raw.empty() && crypt::looks_sealed(raw) && !crypt::unseal(raw))
-            raw.clear();   // unauthenticated file: let the keystore answer
-    }
-    if (raw.empty() && keystore::available()) {
-        std::string ks;
-        if (keystore::retrieve("credentials", ks) == keystore::Status::Ok
-            && !ks.empty()) {
-            raw = std::move(ks);
-        }
+            raw.clear();   // unauthenticated file
     }
     if (raw.empty()) return std::nullopt;
 
@@ -332,12 +319,10 @@ std::optional<Credentials> load_credentials(Io) {
 
 // Cheap, cached "is there an Anthropic credential on disk?" for hot paths like
 // the provider-picker VIEW (rendered once per frame while open). The naive
-// approach — call load_credentials() → keystore/disk read + AES-unseal + JSON
+// approach — call load_credentials() → disk read + AES-unseal + JSON
 // parse — costs real work every frame; this caches the boolean keyed on the
 // credentials file's (mtime, size). A stat is ~1us and invalidates correctly on
-// login, logout (file removed), token refresh, and cross-process changes, since
-// save_credentials always (re)writes the encrypted file even when the keystore
-// is enabled.
+// login, logout (file removed), token refresh, and cross-process changes.
 bool anthropic_signed_in(Io io) {
     struct Cache {
         bool           ok = false;
@@ -393,21 +378,12 @@ bool save_credentials(Io, const Credentials& c) {
     std::string payload = j.dump(2);
     auto sealed = crypt::seal(payload);
     if (!sealed) return false;
-    // When the OS keystore is enabled, it becomes the primary store for the
-    // sealed envelope. We still write the encrypted file too, so a later run
-    // with the keystore disabled (or a keychain that won't unlock) can still
-    // load. The file is already machine-bound-encrypted, so this is not a
-    // downgrade — it's the same protection that shipped before the keystore.
-    if (keystore::available())
-        keystore::store("credentials", *sealed);
     if (!write_private(p, *sealed)) return false;
     restrict_perms(p);
     return true;
 }
 
 bool clear_credentials(Io) {
-    if (keystore::available())
-        keystore::remove("credentials");
     std::error_code ec;
     fs::remove(credentials_path(), ec);
     return !ec;
@@ -781,7 +757,7 @@ TokenResult refresh_in_section(Io io, bool cross, std::string rt) {
     if (!save_credentials(io, refreshed))
         util::dbglog("auth.refresh.save",
                      "failed to persist rotated OAuth token; next launch may "
-                     "require re-login (keystore locked / disk full / perms?)");
+                     "require re-login (disk full / perms?)");
     return tr;
 }
 }  // namespace
@@ -1210,11 +1186,6 @@ int cmd_status(Io io, const maya::unlocked&) {
                         : "machine-bound; set XIBE_PASSPHRASE or "
                           "XIBE_ENCRYPT_PASSPHRASE=1 to add a passphrase")
                   << ")\n";
-        // OS keystore backing (opt-in via XIBE_USE_KEYSTORE).
-        std::cout << "OS keystore: " << keystore::backend_name();
-        if (!keystore::available())
-            std::cout << " (set XIBE_USE_KEYSTORE=1 to enable)";
-        std::cout << "\n";
     }
 
     return 0;

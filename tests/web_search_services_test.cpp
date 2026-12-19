@@ -14,7 +14,6 @@
 #include "agtest_cap.hpp"
 #include "agtest.hpp"
 
-#include "xibe/auth/keystore.hpp"
 #include "xibe/io/persistence.hpp"
 #include "xibe/runtime/panel/web_search_form.hpp"
 #include "xibe/runtime/settings_registry.hpp"
@@ -47,14 +46,8 @@ const reg::EnvSnapshot kNoEnv{};
 
 namespace {
 
-// A private XIBE_HOME with the OS keystore off, so the sealed FILE is what
-// the assertions read and nothing leaves the temp dir.
-//
-// "Off" has a catch: auth::keystore::available() caches its answer for the
-// life of the process, so if XIBE_USE_KEYSTORE was already set when an
-// earlier test asked, setting it to 0 here changes nothing and a store()
-// would land in the developer's REAL keyring. `real_keyring` reports that,
-// and the tests that write a key skip rather than touch it.
+// A private XIBE_HOME, so the sealed FILE is what the assertions read and
+// nothing leaves the temp dir.
 struct TmpHome {
     fs::path    dir;
     std::string old_home, old_keystore, old_exa;
@@ -70,9 +63,7 @@ struct TmpHome {
         ::setenv("XIBE_HOME", (dir / "home").c_str(), 1);
         ::setenv("XIBE_USE_KEYSTORE", "0", 1);
         ::unsetenv("XIBE_WEB_SEARCH_KEY_EXA_API");
-        real_keyring = xibe::auth::keystore::available();
     }
-    bool real_keyring = false;
     ~TmpHome() {
         if (had_home) ::setenv("XIBE_HOME", old_home.c_str(), 1);
         else          ::unsetenv("XIBE_HOME");
@@ -268,7 +259,6 @@ TEST_CASE("web search settings: a dial entry must look like <service>.<dial>") {
 
 TEST_CASE("web search secret: a key round-trips, sealed, and is never in plaintext") {
     TmpHome home;
-    if (home.real_keyring) { MESSAGE("skipped: OS keystore armed for this process"); return; }
     const std::string key = "exa-LIVE-0123456789abcdef";
     CHECK(!ss::has("exa-api"));
     CHECK(ss::origin("exa-api").empty());
@@ -289,7 +279,6 @@ TEST_CASE("web search secret: a key round-trips, sealed, and is never in plainte
 
 TEST_CASE("web search secret: the environment beats the store and is named, not shown") {
     TmpHome home;
-    if (home.real_keyring) { MESSAGE("skipped: OS keystore armed for this process"); return; }
     REQUIRE(ss::store(::xibe::IoAccess::grant(), agtest::cap(), "exa-api", "stored-key-0123456789"));
     ::setenv("XIBE_WEB_SEARCH_KEY_EXA_API", "env-key-9876543210", 1);
     CHECK(ss::load("exa-api") == "env-key-9876543210");
@@ -301,7 +290,6 @@ TEST_CASE("web search secret: the environment beats the store and is named, not 
 
 TEST_CASE("web search secret: an unreadable key file is never overwritten") {
     TmpHome home;
-    if (home.real_keyring) { MESSAGE("skipped: OS keystore armed for this process"); return; }
     REQUIRE(ss::store(::xibe::IoAccess::grant(), agtest::cap(), "exa-api", "exa-FIRST-0123456789"));
     // Find the sealed file and damage it, as a disk error or a machine-id
     // change would: it exists but can no longer be opened.
@@ -546,7 +534,6 @@ TEST_CASE("web search form: off locks every service row too") {
 
 TEST_CASE("web search settings: dials and slots persist, and a key never does") {
     TmpHome home;
-    if (home.real_keyring) { MESSAGE("skipped: OS keystore armed for this process"); return; }
     store::Settings s;
     s.web_search.primary = "exa-api";
     s.web_search.secondary = "none";

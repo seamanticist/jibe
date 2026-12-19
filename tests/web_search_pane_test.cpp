@@ -21,7 +21,6 @@
 #include "xibe/runtime/panel/web_search_form.hpp"
 #include "xibe/runtime/settings_registry.hpp"
 
-#include "xibe/auth/keystore.hpp"
 #include "xibe/tool/web_search_secret.hpp"
 
 #include <unistd.h>
@@ -418,11 +417,7 @@ struct KeyHome {
         ::setenv("XIBE_HOME", (dir / "home").c_str(), 1);
         ::setenv("XIBE_USE_KEYSTORE", "0", 1);
         ::unsetenv("XIBE_WEB_SEARCH_KEY_EXA_API");
-        // keystore::available() is cached per process; if it was armed before
-        // this ran, a store() would reach the developer's real keyring.
-        real_keyring = xibe::auth::keystore::available();
     }
-    bool real_keyring = false;
     ~KeyHome() {
         if (had_home) ::setenv("XIBE_HOME", old_home.c_str(), 1);
         else          ::unsetenv("XIBE_HOME");
@@ -467,7 +462,6 @@ void type_text(Model& m, std::string_view text) {
 
 TEST_CASE("web search pane: a typed API key is stored, not kept in the Model") {
     KeyHome home;
-    if (home.real_keyring) { MESSAGE("skipped: OS keystore armed for this process"); return; }
     Model m = with_exa_primary();
     REQUIRE(pane_of(m).form.find("web_search.key.exa-api") != nullptr);
     CHECK(pane_of(m).form.find("web_search.key.exa-api")->origin.empty(),
@@ -510,7 +504,6 @@ TEST_CASE("web search pane: a typed API key is stored, not kept in the Model") {
 
 TEST_CASE("web search pane: a paste on a focused, empty key row lands without a keystroke first") {
     KeyHome home;
-    if (home.real_keyring) { MESSAGE("skipped: OS keystore armed for this process"); return; }
     Model m = with_exa_primary();
     focus_row(m, "web_search.key.exa-api");
     REQUIRE(!pane_of(m).form.editing());
@@ -547,7 +540,6 @@ TEST_CASE("web search pane: a paste on a row that takes no text is dropped") {
 
 TEST_CASE("web search pane: a paste on a locked key row is dropped") {
     KeyHome home;
-    if (home.real_keyring) { MESSAGE("skipped: OS keystore armed for this process"); return; }
     REQUIRE(xibe::tools::web_search_secret::store(::xibe::IoAccess::grant(), agtest::cap(), "exa-api", "exa-STORED-0123456789"));
     Model m = with_exa_primary();
     focus_row(m, "web_search.key.exa-api");
@@ -559,7 +551,6 @@ TEST_CASE("web search pane: a paste on a locked key row is dropped") {
 
 TEST_CASE("web search pane: opening reads key origins on a worker, not in the reducer") {
     KeyHome home;
-    if (home.real_keyring) { MESSAGE("skipped: OS keystore armed for this process"); return; }
     REQUIRE(xibe::tools::web_search_secret::store(::xibe::IoAccess::grant(), agtest::cap(), "exa-api", "exa-STORED-0123456789"));
     Model m;
     m.d.persisted.web_search.primary = "exa-api";
@@ -583,7 +574,6 @@ TEST_CASE("web search pane: opening reads key origins on a worker, not in the re
 
 TEST_CASE("web search pane: a stale key read does not undo a newer change") {
     KeyHome home;
-    if (home.real_keyring) { MESSAGE("skipped: OS keystore armed for this process"); return; }
     Model m;
     m.d.persisted.web_search.primary = "exa-api";
     auto [opened_m, open_cmd] = app::update(std::move(m), Msg{OpenWebSearch{}});
@@ -603,7 +593,6 @@ TEST_CASE("web search pane: a stale key read does not undo a newer change") {
 
 TEST_CASE("web search pane: key origins that arrive mid-edit are shown when the edit ends") {
     KeyHome home;
-    if (home.real_keyring) { MESSAGE("skipped: OS keystore armed for this process"); return; }
     REQUIRE(xibe::tools::web_search_secret::store(::xibe::IoAccess::grant(), agtest::cap(), "exa-api", "exa-STORED-0123456789"));
     Model m;
     m.d.persisted.web_search.primary = "exa-api";
@@ -624,7 +613,6 @@ TEST_CASE("web search pane: key origins that arrive mid-edit are shown when the 
 
 TEST_CASE("web search pane: a key that does not look like one is refused, not stored") {
     KeyHome home;
-    if (home.real_keyring) { MESSAGE("skipped: OS keystore armed for this process"); return; }
     Model m = with_exa_primary();
     focus_row(m, "web_search.key.exa-api");
     m = send(std::move(m), key(form::keys::Intent::Activate));
@@ -638,7 +626,6 @@ TEST_CASE("web search pane: a key that does not look like one is refused, not st
 
 TEST_CASE("web search pane: Remove key forgets a stored key") {
     KeyHome home;
-    if (home.real_keyring) { MESSAGE("skipped: OS keystore armed for this process"); return; }
     REQUIRE(xibe::tools::web_search_secret::store(::xibe::IoAccess::grant(), agtest::cap(), "exa-api", "exa-STORED-0123456789"));
     Model m = with_exa_primary();
     REQUIRE(pane_of(m).form.find("web_search.keyclear.exa-api") != nullptr);
@@ -657,7 +644,6 @@ TEST_CASE("web search pane: Remove key forgets a stored key") {
 
 TEST_CASE("web search pane: picking a keyed service for a slot brings its key row") {
     KeyHome home;
-    if (home.real_keyring) { MESSAGE("skipped: OS keystore armed for this process"); return; }
     Model m = opened();
     CHECK(pane_of(m).form.find("web_search.key.exa-api") == nullptr);
     // Primary dropdown: open, step to a keyed service, commit.
@@ -678,7 +664,6 @@ TEST_CASE("web search pane: picking a keyed service for a slot brings its key ro
 
 TEST_CASE("web search pane: choosing a dial value persists it") {
     KeyHome home;
-    if (home.real_keyring) { MESSAGE("skipped: OS keystore armed for this process"); return; }
     Model m = opened();
     focus_row(m, "web_search.dial.brave-free.freshness");
     m = send(std::move(m), key(form::keys::Intent::Activate));

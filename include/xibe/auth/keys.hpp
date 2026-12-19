@@ -11,9 +11,7 @@
 //
 // Every provider key now persists through THIS module into
 // <credentials>/provider-keys.json — the same machine-bound AES-256-GCM
-// envelope credentials.json uses, mirrored into the OS keystore when
-// XIBE_USE_KEYSTORE is enabled (same keystore-first + file-fallback
-// pattern as auth::save/load_credentials). settings.json stops carrying
+// envelope credentials.json uses. settings.json stops carrying
 // keys entirely; on first load a legacy plaintext "provider_keys" object
 // is imported into the vault and stripped from settings.json (see
 // persistence::load_settings for the one-time migration).
@@ -38,13 +36,13 @@ using KeyMap = std::map<std::string, std::string>;
 // credentials.json / accounts.json stores it now matches.
 [[nodiscard]] std::string path();
 
-// Read the vault: keystore first (when enabled), sealed file as fallback.
+// Read the sealed vault file.
 // Returns {} when nothing is stored — or when the envelope can't be
 // authenticated (wrong machine / corrupt), mirroring unseal()'s
 // fail-closed contract: no keys, never a guess.
 [[nodiscard]] KeyMap load();
 
-// Seal `keys` and persist (keystore mirror + atomic 0600 file write).
+// Seal `keys` and persist (atomic 0600 file write).
 // Returns false when sealing or the write fails — callers should surface
 // that rather than silently falling back to plaintext.
 bool save(const KeyMap& keys);
@@ -58,7 +56,7 @@ bool save(const KeyMap& keys);
 // merged map that was written, or nullopt on a write failure.
 [[nodiscard]] std::optional<KeyMap> save_merged(const KeyMap& baseline, const KeyMap& keys);
 
-// Best-effort wipe: keystore item + sealed file.
+// Best-effort wipe of the sealed file.
 void clear();
 
 } // namespace xibe::auth::keys
