@@ -99,6 +99,8 @@ set(JIBE_PROVIDER_SOURCES
 set(JIBE_MCP_SOURCES
     src/foreign/sessions.cpp
     src/tool/mcp_exec.cpp
+    src/tool/shell/args.cpp
+    src/tool/shell/laws.cpp
     src/tool/mcp_tools_bridge.cpp
     src/tool/mcp_tools_backends.cpp
 )
