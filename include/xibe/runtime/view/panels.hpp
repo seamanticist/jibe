@@ -26,12 +26,10 @@ namespace xibe::ui {
 [[nodiscard]] maya::Element code_block_result_panel(const Model& m);
 [[nodiscard]] maya::Element tool_output_panel(const Model& m);
 [[nodiscard]] maya::Element checkpoints_panel(const Model& m);
-[[nodiscard]] maya::Element rag_panel(const Model& m);
 [[nodiscard]] maya::Element stats_panel(const Model& m);
 [[nodiscard]] maya::Element skills_panel(const Model& m);
 [[nodiscard]] maya::Element skills_settings_panel(const Model& m);
 [[nodiscard]] maya::Element settings_list_panel(const Model& m);
-[[nodiscard]] maya::Element fork_panel(const Model& m);
 [[nodiscard]] maya::Element todo_panel(const Model& m);
 
 } // namespace xibe::ui

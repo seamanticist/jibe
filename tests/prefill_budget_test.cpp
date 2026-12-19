@@ -3,7 +3,6 @@
 #include "agtest.hpp"
 
 #include "xibe/domain/prefill_config.hpp"
-#include "xibe/domain/retrieved_context.hpp"
 #include "xibe/prefill/budget.hpp"
 #include "xibe/prefill/compose.hpp"
 #include "xibe/prefill/gather.hpp"
@@ -83,15 +82,6 @@ TEST_CASE("prefill budget: text bytes equal compose() for every preset") {
               == pf::compose({full.identity, full.sections, {}, false, pf::assumed_reach(no_task)}, world()).size()
                      - pf::tally(busy, no_task).yours_bytes,
           "no `task`, no block, and the blocks naming it are shorter");
-
-    // The retrieval notice is appended after compose(), so the tally adds
-    // exactly its bytes, and only for a thread whose requests carry it.
-    const auto noticed = pf::measure(world(), natives(), {}, false, true);
-    check(noticed.retrieval_notice_bytes == xibe::retrieved_context::kNotice.size(),
-          "the notice is measured");
-    check(pf::tally(b, full).text_bytes == idle, "no retrieval, no notice");
-    check(pf::tally(noticed, full).text_bytes == idle + noticed.retrieval_notice_bytes,
-          "proactive retrieval adds the notice");
 }
 
 // Any single tool off, from the full preset: the tally follows each block's

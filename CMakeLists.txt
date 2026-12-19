@@ -93,7 +93,7 @@ include(XibeToolchain)
 include(XibeStandalone)
 
 # Dependency acquisition: submodule auto-pull, FetchContent, add_subdirectory
-# for acp/mcp/rag, nghttp2 discovery. See cmake/XibeSubmodules.cmake.
+# for mcp, nghttp2 discovery. See cmake/XibeSubmodules.cmake.
 include(XibeSubmodules)
 
 # Per-domain source group lists (XIBE_*_SOURCES). See cmake/XibeSources.cmake.
@@ -372,15 +372,6 @@ function(xibe_objlib name)
         target_link_libraries(${name} PRIVATE mimalloc-static)
         target_compile_definitions(${name} PRIVATE XIBE_USE_MIMALLOC=1)
     endif()
-    # The RAG adapter (xibe_rag_obj) includes <rag/rag.hpp>; other objlibs
-    # only need the header path resolvable for transitive includes. Linking
-    # the target as an INTERFACE dep gives every objlib ragcpp's include dir.
-    if(XIBE_HAS_RAGCPP)
-        target_link_libraries(${name} PRIVATE ragcpp::ragcpp)
-        target_compile_definitions(${name} PRIVATE XIBE_HAS_RAGCPP=1)
-    else()
-        target_compile_definitions(${name} PRIVATE XIBE_HAS_RAGCPP=0)
-    endif()
     # The claybin sandbox backend. A required submodule, so it links
     # unconditionally and there is no define to get half-applied -- which is
     # what the old XIBE_HAVE_CLAYBIN guard risked: sandbox.hpp's Backend
@@ -405,7 +396,6 @@ xibe_objlib(xibe_workspace_obj ${XIBE_WORKSPACE_SOURCES})
 xibe_objlib(xibe_prefill_obj   ${XIBE_PREFILL_SOURCES})
 xibe_objlib(xibe_provider_obj  ${XIBE_PROVIDER_SOURCES})
 xibe_objlib(xibe_diff_obj      ${XIBE_DIFF_SOURCES})
-xibe_objlib(xibe_rag_obj       ${XIBE_RAG_SOURCES})
 xibe_objlib(xibe_tool_obj      ${XIBE_TOOL_SOURCES})
 xibe_objlib(xibe_runtime_obj   ${XIBE_RUNTIME_NOMAIN_SOURCES})
 # MCP glue — only built when XIBE_MCP is on. Confines the heavy mcp-cpp
@@ -428,7 +418,6 @@ set(XIBE_SHARED_OBJECTS
     $<TARGET_OBJECTS:xibe_prefill_obj>
     $<TARGET_OBJECTS:xibe_provider_obj>
     $<TARGET_OBJECTS:xibe_diff_obj>
-    $<TARGET_OBJECTS:xibe_rag_obj>
     $<TARGET_OBJECTS:xibe_tool_obj>
     $<TARGET_OBJECTS:xibe_runtime_obj>
 )
@@ -484,13 +473,6 @@ if(XIBE_HAS_MIMALLOC)
     target_compile_definitions(xibe PRIVATE XIBE_USE_MIMALLOC=1)
     message(STATUS "xibe: mimalloc allocator override enabled.")
 endif()
-if(XIBE_HAS_RAGCPP)
-    # The RAG engine. The adapter TU (in xibe_rag_obj) is already in the
-    # shared object set; the exe links the library so its symbols resolve.
-    target_link_libraries(xibe PRIVATE ragcpp::ragcpp)
-    message(STATUS "xibe: rag-cpp retrieval engine enabled (vendored).")
-endif()
-
 # ── Standalone link knobs (per-platform) ───────────────────────────────
 if(XIBE_STANDALONE)
     # Fold libstdc++ and libgcc into the binary so it runs on machines

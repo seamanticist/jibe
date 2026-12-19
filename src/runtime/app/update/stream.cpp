@@ -3262,66 +3262,6 @@ Cmd stream_update(Model& m, msg::StreamMsg sm) {
                 return status_cmd;
             }
         },
-        [&](ProactiveContextReady pcr) -> Cmd {
-            // The deferred pre-turn retrieval (submit_message held this turn's
-            // stream launch behind it) has landed. Inject the grounding into
-            // THIS turn — right before the trailing assistant placeholder, so
-            // it reads as retrieved context for the question just asked — and
-            // launch the stream now. Same-turn grounding, no stale-context or
-            // wrong-question cost.
-            //
-            // Drop a stale arrival: the turn it was for was cancelled, and
-            // maybe a new one started (which must not get its block or a
-            // second launch_stream). Only the waiting turn's id matches.
-            auto* wait = active_ctx(m.s.phase);
-            if (!wait || pcr.id == 0 || wait->awaiting_retrieval != pcr.id)
-                return Cmd::none();
-            wait->awaiting_retrieval = 0;
-
-            // The trailing message is the empty assistant placeholder pushed
-            // by submit_message. Insert the proactive User message just
-            // before it so wire order stays User(question) → User(context) →
-            // Assistant(reply). If the shape isn't what we expect (defensive),
-            // fall back to appending before launch.
-            if (!pcr.block.empty()) {
-                Message ctx_msg;
-                ctx_msg.role = Role::User;
-                // One assignment: the message IS a retrieved-context
-                // message and carries its confidence, rather than a flag
-                // and a number set independently two lines apart.
-                ctx_msg.proactive = Message::ProactiveContext{
-                    .confidence = pcr.confidence, .expanded = false};
-                ctx_msg.text = std::move(pcr.block);
-                auto& msgs = m.d.current.messages;
-                if (!msgs.empty() && msgs.back().role == Role::Assistant
-                        && msgs.back().text.empty()
-                        && msgs.back().tool_calls.empty()) {
-                    msgs.insert(msgs.end() - 1, std::move(ctx_msg));
-                } else {
-                    msgs.push_back(std::move(ctx_msg));
-                }
-                // submit_message froze through the user turn (the placeholder
-                // it pushed afterward is the LIVE assistant tail and was left
-                // unfrozen). Extend the frozen prefix over the just-inserted
-                // context message too — but NOT through the trailing
-                // placeholder, which must stay live so its stream reveal
-                // isn't sealed. So freeze through size()-1 when the tail is
-                // the placeholder, else through the full count.
-                const auto& mm = m.d.current.messages;
-                const bool tail_is_placeholder =
-                    !mm.empty() && mm.back().role == Role::Assistant
-                    && mm.back().text.empty() && mm.back().tool_calls.empty();
-                freeze_through(m, tail_is_placeholder ? mm.size() - 1
-                                                      : mm.size());
-            }
-            // Clear the "retrieving context…" status and fire the request the
-            // model has been waiting on. launch_stream requires the active
-            // phase already set — submit_message left us in Streaming{ctx},
-            // untouched, so active_ctx is live here.
-            m.s.status.clear();
-            m.s.status_until = {};
-            return cmd::launch_stream(m);
-        },
     }, sm);
 }
 

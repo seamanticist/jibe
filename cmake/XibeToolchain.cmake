@@ -4,8 +4,8 @@
 
 # ── Compiler cache (ccache / sccache) auto-detect ──────────────────────────
 # Placed right after project() so it applies to EVERY target in the tree,
-# including the submodules pulled in via add_subdirectory (maya, mcp-cpp,
-# rag-cpp, acp-cpp). Those submodules are header-heavy: a synced upstream
+# including the submodules pulled in via add_subdirectory (maya, mcp-cpp).
+# Those submodules are header-heavy: a synced upstream
 # commit that touches one widely-included header (e.g. maya/widget/input.hpp)
 # otherwise recompiles all ~41 maya TUs plus the ~64 xibe TUs that include
 # a maya header, even when a given TU's preprocessed content didn't actually

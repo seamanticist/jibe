@@ -470,15 +470,6 @@ json message_to_json(const Message& m) {
     // turn died and why. UTF-8 scrubbed for the same reason as `text`.
     if (m.error) j["error"] = tools::util::to_valid_utf8(*m.error);
     if (m.is_compact_summary) j["is_compact_summary"] = true;
-    // Proactive-retrieval marker + the confidence that gated it. Persisted
-    // so a reloaded thread still renders the quiet "Retrieved context" card
-    // (with its source list + confidence bar) instead of surfacing the raw
-    // <retrieved-context> block as if the user had typed it.
-    if (m.proactive) {
-        j["proactive_context"] = true;
-        if (m.proactive->confidence)
-            j["proactive_confidence"] = *m.proactive->confidence;
-    }
     // Fork provenance card. Persisted so a reloaded fork still renders the
     // "\u2443 Forked" event card and the model still sees the transcript pointer
     // (it's a real wire User message, so it must round-trip like one).
@@ -908,19 +899,6 @@ std::expected<Message, DeserializeError> message_from_json(const json& j) {
         const auto& v = j["is_compact_summary"];
         if (v.is_boolean()) m.is_compact_summary = v.get<bool>();
     }
-    // The on-disk shape is nested (confidence only inside a proactive
-    // message), and now the in-memory shape matches it. Reading them as two
-    // independent keys used to allow a stray `proactive_confidence` with no
-    // `proactive_context` to land a confidence on an ordinary message; the
-    // grouping makes that unrepresentable rather than merely unlikely.
-    if (auto it = j.find("proactive_context");
-        it != j.end() && it->is_boolean() && it->get<bool>()) {
-        Message::ProactiveContext pc;
-        if (auto ct = j.find("proactive_confidence");
-            ct != j.end() && ct->is_number())
-            pc.confidence = ct->get<double>();
-        m.proactive = std::move(pc);
-    }
     if (auto it = j.find("fork_note");
         it != j.end() && it->is_boolean())
         m.fork_note = it->get<bool>();
@@ -1027,16 +1005,6 @@ parse_thread_meta_only(const json& j) {
             im.messages = static_cast<std::uint32_t>(
                 std::min<std::uint64_t>(f->get<std::uint64_t>(), UINT32_MAX));
         if (!im.source.empty()) t.imported = std::move(im);
-    }
-    // On-disk form is unchanged: key absent = inherit, else the RagMode's
-    // integer. Anything outside the enum is treated as "inherit" rather than
-    // cast blindly — a corrupt or future value must not become a mode.
-    if (const auto it = j.find("rag_mode_override");
-        it != j.end() && it->is_number_integer()) {
-        const int v = it->get<int>();
-        if (v >= static_cast<int>(store::RagMode::On)
-            && v <= static_cast<int>(store::RagMode::Off))
-            t.rag_mode_override = static_cast<store::RagMode>(v);
     }
     if (j.contains("created_at"))
         t.created_at = std::chrono::system_clock::time_point{
@@ -1733,8 +1701,6 @@ json thread_meta_to_json(const Thread& t) {
                          {"size", t.imported->size},
                          {"mtime", t.imported->mtime},
                          {"messages", t.imported->messages}};
-    if (t.rag_mode_override)
-        j["rag_mode_override"] = static_cast<int>(*t.rag_mode_override);
     j["created_at"] = std::chrono::duration_cast<std::chrono::seconds>(
         t.created_at.time_since_epoch()).count();
     j["updated_at"] = std::chrono::duration_cast<std::chrono::seconds>(
@@ -2196,11 +2162,6 @@ static std::uint64_t message_fingerprint(const Message& m) {
     f.num(m.error.has_value());
     if (m.error) f.str(*m.error);
     f.num(m.is_compact_summary);
-    f.num(m.proactive.has_value());
-    if (m.proactive) {
-        f.num(m.proactive->confidence.has_value());
-        if (m.proactive->confidence) f.num(*m.proactive->confidence);
-    }
     f.num(m.telemetry.has_value());
     if (m.telemetry) {
         const auto& t = *m.telemetry;
@@ -2527,7 +2488,6 @@ Thread thread_header(const Thread& t) {
     h.title             = t.title;
     h.forked_from       = t.forked_from;
     h.imported          = t.imported;
-    h.rag_mode_override = t.rag_mode_override;
     h.created_at        = t.created_at;
     h.updated_at        = t.updated_at;
     h.renamed_at        = t.renamed_at;
@@ -3636,62 +3596,6 @@ store::Settings load_settings_from_disk() {
                 }
             }
         }
-        if (j.contains("rag") && j["rag"].is_object()) {
-            const auto& r = j["rag"];
-            auto& c = s.rag;
-            c.configured        = r.value("configured", true); // present ⇒ user-set
-            c.mode              = static_cast<store::RagMode>(
-                                      r.value("mode", static_cast<int>(c.mode)));
-            c.skills            = r.value("skills", c.skills);
-            c.memory            = r.value("memory", c.memory);
-            c.mcp_resources     = r.value("mcp_resources", c.mcp_resources);
-            c.contextual        = r.value("contextual", c.contextual);
-            c.dedup             = r.value("dedup", c.dedup);
-            c.mmr               = r.value("mmr", c.mmr);
-            c.stitch            = r.value("stitch", c.stitch);
-            c.autocut           = r.value("autocut", c.autocut);
-            c.prf               = r.value("prf", c.prf);
-            c.corrective        = r.value("corrective", c.corrective);
-            c.graph             = r.value("graph", c.graph);
-            c.expand            = r.value("expand", c.expand);
-            c.hyde              = r.value("hyde", c.hyde);
-            c.fusion            = r.value("fusion", c.fusion);
-            c.adaptive_fusion   = r.value("adaptive_fusion", c.adaptive_fusion);
-            c.proactive         = r.value("proactive", c.proactive);
-            c.proactive_min_conf= r.value("proactive_min_conf", c.proactive_min_conf);
-            c.proactive_bytes   = r.value("proactive_bytes", c.proactive_bytes);
-            c.persist           = r.value("persist", c.persist);
-            c.learn             = r.value("learn", c.learn);
-            c.trace             = r.value("trace", c.trace);
-            // Registry-owned rows, read by walking the table — a knob added
-            // there is loaded here with no edit. Keys are the row ids
-            // ("rag.mmr_lambda"), stored flat so a rename is visible in the
-            // file rather than silently resetting to the default.
-            for (const auto& d : settings::registry::kSettings) {
-                const std::string key{d.id};
-                if (!r.contains(key)) continue;
-                const auto& v = r.at(key);
-                std::string as_text;
-                if      (v.is_boolean())        as_text = v.get<bool>() ? "true" : "false";
-                else if (v.is_number_integer()) as_text = std::to_string(v.get<long long>());
-                else if (v.is_number())         as_text = std::to_string(v.get<double>());
-                else if (v.is_string())         as_text = v.get<std::string>();
-                else continue;
-                (void)settings::registry::set(c, d, as_text);
-            }
-            // Embeddings. Absent keys leave the env-derived default intact.
-            c.embed_backend        = r.value("embed_backend", c.embed_backend);
-            c.embed_model          = r.value("embed_model", c.embed_model);
-            c.embed_host           = r.value("embed_host", c.embed_host);
-            c.embed_port           = static_cast<std::uint16_t>(
-                                        r.value("embed_port", static_cast<int>(c.embed_port)));
-            c.embed_tls            = r.value("embed_tls", c.embed_tls);
-            c.embed_path           = r.value("embed_path", c.embed_path);
-            c.embed_model_path     = r.value("embed_model_path", c.embed_model_path);
-            c.embed_tokenizer_path = r.value("embed_tokenizer_path", c.embed_tokenizer_path);
-            c.embed_dim            = static_cast<std::uint32_t>(
-                                        r.value("embed_dim", static_cast<int>(c.embed_dim)));
-        }
         if (j.contains("smart") && j["smart"].is_object()) {
             const auto& sm = j["smart"];
             s.smart.enabled = sm.value("enabled", false);
@@ -3861,12 +3765,12 @@ namespace {
 //
 // tests/settings_roundtrip_test.cpp checks that the writer emits nothing
 // outside this list, so a new setting can't silently become "unknown".
-constexpr std::array<std::string_view, 35> kSettingsKeys{
+constexpr std::array<std::string_view, 34> kSettingsKeys{
     "always_allow_tools", "auto_compact", "auto_title", "commit_attribution",
     "compact_at", "context_overrides", "effort", "entitlements", "favorite_models",
     "keep_retrying", "learned_effort_sets", "max_skills", "model_id", "prefill",
     "probe_hosts",
-    "profile", "provider", "provider_keys", "provider_models", "questions", "rag",
+    "profile", "provider", "provider_keys", "provider_models", "questions",
     "reasoning_echo", "reasoning_effort_overrides", "recent_models",
     "rejected_fields", "sandbox", "session_headers", "show_changes_strip",
     "show_reasoning", "smart", "subagents", "tool_loading", "tool_profile", "ui", "web_search"};
@@ -4069,64 +3973,6 @@ json settings_document(const store::Settings& s) {
         sb["git_pin_dirs"] = c.git_pin_dirs;
         sb["git_report_repos"] = c.git_report_repos;
         j["sandbox"] = std::move(sb);
-    }
-    if (s.rag.configured) {
-        const auto& c = s.rag;
-        // The picker only sets `mode`; the rest are internal defaults, still
-        // round-tripped so an env/power-user override survives a save.
-        j["rag"] = {
-            {"configured",         true},
-            {"mode",               static_cast<int>(c.mode)},
-            {"skills",             c.skills},
-            {"memory",             c.memory},
-            {"mcp_resources",      c.mcp_resources},
-            {"contextual",         c.contextual},
-            {"dedup",              c.dedup},
-            {"mmr",                c.mmr},
-            {"stitch",             c.stitch},
-            {"autocut",            c.autocut},
-            {"prf",                c.prf},
-            {"corrective",         c.corrective},
-            {"graph",              c.graph},
-            {"expand",             c.expand},
-            {"hyde",               c.hyde},
-            {"fusion",             c.fusion},
-            {"adaptive_fusion",    c.adaptive_fusion},
-            {"proactive",          c.proactive},
-            {"proactive_min_conf", c.proactive_min_conf},
-            {"proactive_bytes",    c.proactive_bytes},
-            {"persist",            c.persist},
-            {"learn",              c.learn},
-            {"trace",              c.trace},
-        };
-        // Registry-owned rows: written by walking the table, and ONLY when
-        // they differ from the shipped default. A config that never touched a
-        // knob stays clean, and a future change to a default reaches users
-        // who never overrode it.
-        {
-            auto& r = j["rag"];
-            for (const auto& d : settings::registry::kSettings) {
-                if (settings::registry::is_default(c, d)) continue;
-                if (auto v = settings::registry::to_json(c, d); !v.is_null())
-                    r[std::string{d.id}] = std::move(v);
-            }
-        }
-        // Embeddings: written only once the user has actually chosen a
-        // backend, so a config that never touched the pane stays clean and
-        // keeps following the env/default path. The API key is NEVER written
-        // here — it lives in the OS keystore.
-        if (!c.embed_backend.empty()) {
-            auto& r = j["rag"];
-            r["embed_backend"] = c.embed_backend;
-            if (!c.embed_model.empty())          r["embed_model"]          = c.embed_model;
-            if (!c.embed_host.empty())           r["embed_host"]           = c.embed_host;
-            if (c.embed_port != 0)               r["embed_port"]           = c.embed_port;
-            if (c.embed_tls)                     r["embed_tls"]            = true;
-            if (!c.embed_path.empty())           r["embed_path"]           = c.embed_path;
-            if (!c.embed_model_path.empty())     r["embed_model_path"]     = c.embed_model_path;
-            if (!c.embed_tokenizer_path.empty()) r["embed_tokenizer_path"] = c.embed_tokenizer_path;
-            if (c.embed_dim != 0)                r["embed_dim"]            = c.embed_dim;
-        }
     }
     // Smart Mode: persist only when meaningfully configured (enabled, any
     // slot pinned, or a tuning row moved off its default) so a fresh config

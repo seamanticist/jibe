@@ -40,7 +40,6 @@
 #include "xibe/io/clipboard.hpp"   // ClipboardItem
 #include "xibe/provider/kimi/kimi_oauth.hpp"
 #include "xibe/prefill/budget.hpp"
-#include "xibe/runtime/panel/fork.hpp"
 #include "xibe/runtime/panel/form_keys.hpp"
 #include "xibe/runtime/panel/settings/categories.hpp"
 #include "xibe/runtime/model.hpp"
@@ -189,7 +188,7 @@ struct ComposerImagePasteFromClipboard {};
 // request. 0 means "unstamped" (a synthetic event built by a reducer, or a
 // test driving the reducer directly) and is accepted as before. The field is
 // LAST in each struct so positional aggregate init is unchanged.
-// CancelStream / RetryStream / ProactiveContextReady are reducer-originated
+// CancelStream / RetryStream are reducer-originated
 // and identified otherwise, so they carry none.
 using StreamSeq = std::uint64_t;
 
@@ -842,7 +841,7 @@ struct CloseTodoModal {};
 // Enter on a slot row opens the model picker in slot-assign mode. All changes
 // persist to settings.json.
 //
-// ONE key message, like the Retrieval pane: navigation, the master toggle and
+// ONE key message, like every form pane: navigation, the master toggle and
 // the picker hand-off are all resolved by the shared form layer, so this pane
 // cannot drift from that one.
 // `focus`: open with the cursor on this row id (settings search). Empty =
@@ -864,7 +863,7 @@ struct SmartModeClearSlot {};     // 'x' on a slot row: reset it to auto
 // every committed edit persists and is published to the tool layer as an
 // effect.
 //
-// ONE key message like Smart Mode and Retrieval: navigation, toggles and
+// ONE key message like Smart Mode: navigation, toggles and
 // text editing all come from the shared form layer.
 struct OpenWebSearch { std::string focus; };   // focus: row id, as OpenSmartMode
 struct CloseWebSearch {};
@@ -908,7 +907,7 @@ struct PrefillIdentityApproved { std::string status; };
 // Opened from the Plugins settings list: `e` on a server row → detail form
 // for THAT server; `a` → add form (kind-first: the kind choice rebuilds the
 // field set as the user picks stdio/http/sse/passthrough). Same shared form
-// layer as SmartMode/Rag — one key message, paste routed to the focused
+// layer as SmartMode — one key message, paste routed to the focused
 // field, close via nav so Esc restores the settings list.
 struct OpenPluginEdit {
     std::string server;   // "" = add mode
@@ -1143,17 +1142,6 @@ struct AuthViewLoaded {
     std::map<std::string, std::string> provider_keys;
 };
 
-// Proactive pre-turn retrieval landed off-thread. Proactive RAG runs on the
-// submit path under a small wall-clock hedge so Enter never freezes (see
-// proactive_retrieve). When the funnel overruns the hedge on a large/slow
-// corpus, the worker keeps running detached and dispatches THIS when the
-// grounding is ready. `block` is the fenced <retrieved-context> text; empty
-// means the late retrieval cleared no confidence bar (nothing to inject).
-// The reducer STAGES it (m.d.staged_proactive_context) so the next user
-// submit flushes it into the transcript at a safe boundary — a slow first
-// turn's grounding is deferred by one turn instead of being dropped.
-struct ProactiveContextReady { std::string block; double confidence = -1.0; std::uint64_t id = 0; };
-
 // ── Stats viewer ───────────────────────────────────────
 // A read-only, tabbed projection of what the session actually did. Three
 // messages is the whole surface: it opens, it steps between tabs, it
@@ -1183,57 +1171,6 @@ struct StatsTab { int delta = +1; };
 // is in rows rather than in items: the body is a rendered sheet, not a
 // list, and "the next row" is the only unit that means anything on it.
 struct StatsScroll { int delta = +1; };
-
-// ── RAG mode picker ────────────────────────────────────────────────
-// One decision: how proactive (pre-turn) retrieval behaves — On / First turn
-// only / Off. Selecting commits the mode (persist + live-apply) and closes.
-struct OpenRag { std::string focus; };         // focus: row id, as OpenSmartMode
-struct CloseRag {};
-// Reveal/hide the Tier::Advanced rows (^A). The pane rebuilds its form; the
-// flag is view state, not config, so it is not persisted.
-struct RagAdvanced {};
-
-// ── Embeddings sub-form (RAG picker → Embeddings) ──────────────────
-// Which embedder retrieval uses, configured entirely in the TUI.
-//
-// There is ONE key message, not fifteen. Navigation, editing and the dropdown
-// are owned by the shared form layer (runtime/panel/form_keys.hpp), which turns a
-// KeyEvent into a pane-agnostic intent; the reducer applies it and handles
-// only what is genuinely embeddings-specific. A pane that spelled out
-// Char/Backspace/CursorLeft/… messages would be re-deriving that key map, and
-// two panes doing so is how they drift apart.
-struct RagEmbedClose {};                   // leave one level (menu/field/pane)
-struct RagEmbedKey   { form::keys::Action action; };
-// Bracketed paste while a Retrieval field is being edited (API keys, hosts,
-// paths — the fields pasting was born for).
-struct RagEmbedPaste { std::string text; };
-struct RagEmbedTest  {};                   // run the probe (worker thread)
-// Probe result. Carries the MEASURED dimension — the only trustworthy source
-// for it, since a wrong dim makes rag-cpp's HNSW silently drop every vector.
-struct RagEmbedTestDone {
-    bool          ok = false;
-    std::uint32_t dim = 0;
-    int           latency_ms = 0;
-    std::string   error;
-    // Echo of EmbedForm::probe_gen at launch — the reducer drops answers
-    // from a superseded launch (config edited / re-tested meanwhile).
-    std::uint64_t gen = 0;
-};
-struct RagEmbedSave  {};                    // persist + live-apply
-// The stored API key for the pane's endpoint, read on a worker after open.
-struct RagEmbedKeyLoaded { std::string endpoint; std::string key; };
-// What the live retriever reported when the pane opened, read on a worker.
-// `gen` is the form's probe_gen then; a later edit or test supersedes it.
-struct RagEmbedStatusRead {
-    std::uint64_t gen = 0;
-    bool          ready = false;
-    bool          failed = false;
-    std::uint32_t dim = 0;
-    int           latency_ms = 0;
-    std::string   reason;
-};
-// The key write the save asked for; false when there was no secure store.
-struct RagEmbedKeySaved  { bool ok = true; };
 
 // ── Settings pickers (Ctrl+K → Plugins/Commands/Agents/Hooks) ──────
 // One shared list modal, parameterised by the config concern. Opening
@@ -1317,23 +1254,16 @@ struct SettingsAddDone {
     std::string        message;
 };
 
-// ── Fork picker ──────────────────────────────────────────────
-// Branch the current thread into a FRESH one (near-zero context) and choose
-// how proactive RAG behaves in the fork. The parent's transcript is written
-// to disk and the fork carries a read-on-demand pointer to it — no copy, no
-// summary. ForkThread does the branch. See docs/FORK.md.
-struct OpenFork  {};
-struct CloseFork {};
-struct ForkMove  { int delta; };
-// Fork with the CURRENTLY-highlighted choice (the reducer reads the picker's
-// cursor). A leaf with no payload keeps the key handler from needing Model.
+// ── Fork ─────────────────────────────────────────────────────
+// Branch the current thread into a FRESH one (near-zero context). The
+// parent's transcript is written to disk and the fork carries a
+// read-on-demand pointer to it — no copy, no summary. See docs/FORK.md.
 struct ForkThread      {};
 // The worker wrote the parent's transcript (and let the read tool see it).
 // `path` is empty when the write failed. The fork is built on this reply.
 struct ForkTranscriptWritten {
-    std::string        parent_id;
-    fork_panel::Choice choice = fork_panel::Choice::RagOff;
-    std::string        path;
+    std::string parent_id;
+    std::string path;
 };
 
 // ── Diff review ──────────────────────────────────────────────────────────
@@ -1441,11 +1371,6 @@ struct TerminalFocus { bool focused = true; };
 // The terminal's size, from the host: once at attach, then on every SIGWINCH.
 // The reducers' row math reads it from the Model instead of asking the tty.
 struct TerminalResized { int cols = 0; int rows = 0; };
-// Ctrl+U on the transcript — flip the newest retrieved-context card between
-// its compact one-line-per-source form and a full-passage-text expansion.
-// Carries the target message id so the reducer mutates exactly that card
-// (id-addressed mutation + render-key bump).
-struct ToggleRetrievedExpanded { MessageId id; };
 struct Tick {};
 struct Quit {};
 struct NoOp {};
@@ -1504,7 +1429,7 @@ using StreamMsg = std::variant<
     StreamThinkingDelta,
     StreamReasoning,
     StreamUsage, StreamFinished, StreamError, StreamHeartbeat,
-    StreamBufferedWait, CancelStream, RetryStream, ProactiveContextReady>;
+    StreamBufferedWait, CancelStream, RetryStream>;
 
 using ToolMsg = std::variant<
     ToolExecOutput, ToolExecProgress, ToolExecChildren, ToolTimeoutCheck, PreToolHooksDone,
@@ -1575,15 +1500,6 @@ using CheckpointMsg = std::variant<
     OpenCheckpoints, CloseCheckpoints, CheckpointsMove,
     CheckpointsSelect, CheckpointDiffLoaded, RepoProbed, TerminalScrollbackProbed, LibraryLoaded>;
 
-using RagMsg = std::variant<
-    OpenRag, CloseRag, RagAdvanced,
-    RagEmbedClose, RagEmbedKey, RagEmbedPaste,
-    RagEmbedTest, RagEmbedTestDone, RagEmbedSave,
-    RagEmbedKeyLoaded, RagEmbedKeySaved, RagEmbedStatusRead>;
-
-// Its own domain, not a corner of RagMsg: the stats viewer shares no state
-// and no reducer with retrieval, and folding unrelated panels into one
-// variant is how a reducer grows arms it has no business owning.
 using StatsMsg = std::variant<
     OpenStats, CloseStats, StatsTab, StatsScroll,
     OpenSkills, CloseSkills, SkillsMove>;
@@ -1600,7 +1516,7 @@ using SettingsListMsg = std::variant<
     SettingsAddDone>;
 
 using ForkMsg = std::variant<
-    OpenFork, CloseFork, ForkMove, ForkThread, ForkTranscriptWritten>;
+    ForkThread, ForkTranscriptWritten>;
 
 using TodoMsg = std::variant<
     OpenTodoModal, CloseTodoModal>;
@@ -1659,7 +1575,6 @@ using SandboxMsg = std::variant<
 using MetaMsg = std::variant<
     CompactContext, CycleProfile, ToggleChangesStrip, ToggleAutoTitle, CycleCompactAt, ToggleCommitAttribution, ToggleKeepRetrying, ToggleQuestions, CycleToolLoading,
     RestoreCheckpoint, CheckpointRestored,
-    ToggleRetrievedExpanded,
     TerminalFocus,
     TerminalResized,
     Tick, Quit, NoOp, ClearStatus, RedrawScreen,
@@ -1695,7 +1610,6 @@ using MsgBase = std::variant<
     msg::SymbolMsg,
     msg::CodeBlockMsg,
     msg::CheckpointMsg,
-    msg::RagMsg,
     msg::StatsMsg,
     msg::SettingsListMsg,
     msg::ForkMsg,
@@ -1752,7 +1666,6 @@ consteval int leaf_domain_count() {
          + int{in_variant_v<L, msg::SymbolMsg>}
          + int{in_variant_v<L, msg::CodeBlockMsg>}
          + int{in_variant_v<L, msg::CheckpointMsg>}
-         + int{in_variant_v<L, msg::RagMsg>}
          + int{in_variant_v<L, msg::StatsMsg>}
          + int{in_variant_v<L, msg::ForkMsg>}
          + int{in_variant_v<L, msg::TodoMsg>}
@@ -1800,8 +1713,6 @@ static_assert(leaf_domain_count<CodeBlocksSelect>()     == 1,
               "CodeBlocksSelect must belong to exactly one Msg domain");
 static_assert(leaf_domain_count<CheckpointsSelect>()    == 1,
               "CheckpointsSelect must belong to exactly one Msg domain");
-static_assert(leaf_domain_count<OpenRag>()           == 1,
-              "OpenRag must belong to exactly one Msg domain");
 static_assert(leaf_domain_count<OpenStats>()         == 1,
               "OpenStats must belong to exactly one Msg domain");
 static_assert(leaf_domain_count<OpenSkills>()        == 1,
@@ -1830,7 +1741,7 @@ static_assert(leaf_domain_count<OpenSkillsSettings>()        == 1,
 // `std::visit(overload{...})` in update() that calls one detail::*_update per
 // domain, plus the matching XibeApp overload). Mismatch → the new domain
 // has no arm and dispatch loses it silently.
-static_assert(std::variant_size_v<MsgBase> == 27,
+static_assert(std::variant_size_v<MsgBase> == 26,
               "Msg domain count changed — update the dispatcher in "
               "src/runtime/app/update.cpp and this proof to match");
 

@@ -100,7 +100,7 @@ TEST_CASE("settings defaults + persistence round-trip") {
         std::ofstream ofs(settings_json, std::ios::trunc);
         ofs << R"({"profile":1,"sandbox":{"configured":true,"net_mode":9,)"
                R"("syscall_mode":-1,"memory_mb":"lots","wx_protect":"yes"},)"
-               R"("rag":{"configured":true}})";
+               R"("smart":{"enabled":true}})";
     }
     {
         const auto s = persistence::load_settings(::xibe::IoAccess::grant());
@@ -109,7 +109,7 @@ TEST_CASE("settings defaults + persistence round-trip") {
         check(s.sandbox.syscall_mode == def.syscall_mode, "negative syscall_mode keeps the default");
         check(s.sandbox.memory_mb == def.memory_mb, "string memory_mb keeps the default");
         check(s.sandbox.wx_protect == def.wx_protect, "string wx_protect keeps the default");
-        check(s.rag.configured, "a bad sandbox value doesn't drop later sections");
+        check(s.smart.enabled, "a bad sandbox value doesn't drop later sections");
     }
 
     fs::remove_all(tmp);

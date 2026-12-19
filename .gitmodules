@@ -6,10 +6,6 @@
 	path = third_party/mcp-cpp
 	url = https://github.com/sail3r/mcp-cpp.git
 	branch = tool-blocks
-[submodule "rag-cpp"]
-	path = third_party/rag-cpp
-	url = https://github.com/xibe-ai/rag-cpp.git
-	branch = main
 [submodule "claybin"]
 	path = third_party/claybin
 	url = https://github.com/xibe-ai/claybin.git

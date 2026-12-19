@@ -30,7 +30,7 @@ form::Form build_form(const Inputs& in) {
     // hand-written (they are model pickers, not table rows), so the walk starts
     // fresh and emits its own header.
     bool first = true;
-    auto last_group = settings::registry::Group::Sources;
+    auto last_group = settings::registry::Group::Routing;
     b.subtitle(in.enabled
         ? "routing each turn to the cheapest model that can do it"
         : "every turn goes to the main model");

@@ -37,7 +37,7 @@ builder-only check while still deciding how things look in xibe:
 - **raw escapes**: no `"\x1b["` / `"\033["` / `"\x1b]"` string literal anywhere
 - **styled runs**: no `maya::StyledRun` and no `.runs =`. A line made of
   differently coloured segments is a maya data type (`RouteLine`,
-  `RetrievalMeta`, `SourceRow`, `ToolViewer::output_span`…) that takes the
+  `ToolViewer::output_span`…) that takes the
   fields and picks the colours
 - **CLI layout**: no `printf` / `fprintf` / `fputs` / `puts` / `std::cout`
   whose text pads columns (`%-16s`, `%3d`, `{:<16}`) or draws marks and

@@ -20,7 +20,7 @@ import os
 import re
 import sys
 
-LIBS = ["mcp-cpp", "rag-cpp", "jsonrpc-cpp", "claybin"]
+LIBS = ["mcp-cpp", "jsonrpc-cpp", "claybin"]
 EXTS = (".cpp", ".hpp", ".h", ".c", ".mm", ".cc")
 
 

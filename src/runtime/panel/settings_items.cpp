@@ -70,15 +70,6 @@ std::vector<Item> general(const Model& m) {
         i.action    = Action::OpenSmart;
         out.push_back(std::move(i));
     }
-    // RAG proactive retrieval.
-    {
-        Item i;
-        i.primary   = "Proactive retrieval (RAG)";
-        i.secondary = "pre-turn context injection";
-        i.hint      = "Enter: configure";
-        i.action    = Action::OpenRag;
-        out.push_back(std::move(i));
-    }
     // Changes strip. A display preference, not an action — it decides
     // whether a persistent banner sits above the composer after edits. It
     // used to live in the palette beside "Accept all changes", which put a
@@ -655,7 +646,6 @@ std::vector<Item> items_for(const Model& m, Category cat) {
 
 const char* pane_label(ListOpen::Pane p) noexcept {
     switch (p) {
-        case ListOpen::Pane::Rag:        return "Retrieval";
         case ListOpen::Pane::Smart:      return "Smart Mode";
         case ListOpen::Pane::Appearance: return "Appearance";
         case ListOpen::Pane::Sandbox:    return "Sandbox";

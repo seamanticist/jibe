@@ -253,9 +253,6 @@ missing_required_field(std::string_view tool_name, const nlohmann::json& args) {
         case K::FindDefinition:
             if (!is_nonempty_string("symbol")) return "symbol";
             return {};
-        case K::SearchDocs:
-            if (!is_nonempty_string("query")) return "query";
-            return {};
         case K::WebFetch:
             if (!is_nonempty_string("url")) return "url";
             return {};
@@ -329,7 +326,6 @@ missing_required_field(std::string_view tool_name, const nlohmann::json& args) {
         case K::Test:
         case K::WebSearch:
         case K::RepoMap:
-        case K::SearchCode:
         case K::Todo:
             return {};
     }

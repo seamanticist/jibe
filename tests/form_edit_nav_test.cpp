@@ -19,7 +19,6 @@
 #include "xibe/runtime/panel/form_keys.hpp"
 #include "xibe/runtime/panel/smart_form.hpp"
 #include "xibe/runtime/view/view.hpp"
-#include "xibe/runtime/panel/rag.hpp"
 #include "xibe/store/store.hpp"
 
 using namespace xibe;
@@ -44,7 +43,7 @@ static void render_once(const Model& m, const char* what) {
 
 int main() {
     // Watchdog: any hang -> exit 42. A detached thread rather than
-    // alarm()/SIGALRM so it works on Windows too; it dies with the process
+    // alarm()/SIGALRM; it dies with the process
     // when main returns normally.
     std::thread([] {
         std::this_thread::sleep_for(std::chrono::seconds(10));
@@ -90,35 +89,35 @@ int main() {
         render_once(m, "after enter walk");
     }
 
-    // ── Rag pane: Enter opens the mode dropdown / edits text fields ───
-    m = step(std::move(m), Msg{OpenRag{}}, "open rag");
-    render_once(m, "rag open");
+    // ── Web Search pane: Enter opens a dropdown / edits text fields ───
+    m = step(std::move(m), Msg{OpenWebSearch{}}, "open web search");
+    render_once(m, "web search open");
     // ── The screenshot case: Enter on the Choice row opens the dropdown,
     // then Up/Down must move the menu highlight. ───────────────────
     {
-        auto* r = m.ui.panel.get<pn::Rag>();
-        if (!r) { std::fprintf(stderr, "no rag pane for dropdown test\n"); return 1; }
+        auto* r = m.ui.panel.get<pn::WebSearch>();
+        if (!r) { std::fprintf(stderr, "no web search pane for dropdown test\n"); return 1; }
         // Cursor is on row 0 (Proactive, a Choice). Enter -> dropdown.
-        if (auto enter = form::keys::translate(r->embed.form, maya::KeyEvent{K::Enter}))
-            m = step(std::move(m), Msg{RagEmbedKey{*enter}}, "dropdown: enter");
-        r = m.ui.panel.get<pn::Rag>();
+        if (auto enter = form::keys::translate(r->form, maya::KeyEvent{K::Enter}))
+            m = step(std::move(m), Msg{WebSearchKey{*enter}}, "dropdown: enter");
+        r = m.ui.panel.get<pn::WebSearch>();
         if (!r) { std::fprintf(stderr, "pane gone after enter\n"); return 1; }
-        std::fprintf(stderr, "choosing=%d\n", r->embed.form.choosing() ? 1 : 0);
-        if (!r->embed.form.choosing()) {
+        std::fprintf(stderr, "choosing=%d\n", r->form.choosing() ? 1 : 0);
+        if (!r->form.choosing()) {
             std::fprintf(stderr, "FAIL: Enter did not open the dropdown\n");
             return 1;
         }
         const auto hl_before = [&] {
-            const auto* d = r->embed.form.dropdown();
+            const auto* d = r->form.dropdown();
             return d ? d->highlighted : -999;
         }();
-        if (auto down = form::keys::translate(r->embed.form, maya::KeyEvent{K::Down}))
-            m = step(std::move(m), Msg{RagEmbedKey{*down}}, "dropdown: down");
+        if (auto down = form::keys::translate(r->form, maya::KeyEvent{K::Down}))
+            m = step(std::move(m), Msg{WebSearchKey{*down}}, "dropdown: down");
         else
             std::fprintf(stderr, "FAIL: Down not translated while choosing\n");
-        r = m.ui.panel.get<pn::Rag>();
+        r = m.ui.panel.get<pn::WebSearch>();
         const auto hl_after = [&] {
-            const auto* d = r ? r->embed.form.dropdown() : nullptr;
+            const auto* d = r ? r->form.dropdown() : nullptr;
             return d ? d->highlighted : -999;
         }();
         std::fprintf(stderr, "highlight %d -> %d\n", hl_before, hl_after);
@@ -128,35 +127,35 @@ int main() {
         }
         render_once(m, "dropdown after down");
         // Close it again for the walk below.
-        if (auto esc = form::keys::translate(r->embed.form, maya::KeyEvent{K::Escape}))
-            m = step(std::move(m), Msg{RagEmbedKey{*esc}}, "dropdown: esc");
+        if (auto esc = form::keys::translate(r->form, maya::KeyEvent{K::Escape}))
+            m = step(std::move(m), Msg{WebSearchKey{*esc}}, "dropdown: esc");
     }
 
     // ── THE reported freeze: Enter on a text field starts editing; ↑/↓
     // must still navigate (leave the field + move), not go dead. ─────
     {
-        auto* r = m.ui.panel.get<pn::Rag>();
-        if (!r) { std::fprintf(stderr, "no rag pane for edit test\n"); return 1; }
+        auto* r = m.ui.panel.get<pn::WebSearch>();
+        if (!r) { std::fprintf(stderr, "no web search pane for edit test\n"); return 1; }
         // Walk down to the Model row (a Text field).
         for (int i = 0; i < 2; ++i)
-            if (auto down = form::keys::translate(r->embed.form, maya::KeyEvent{K::Down})) {
-                m = step(std::move(m), Msg{RagEmbedKey{*down}}, "to text row");
-                r = m.ui.panel.get<pn::Rag>();
+            if (auto down = form::keys::translate(r->form, maya::KeyEvent{K::Down})) {
+                m = step(std::move(m), Msg{WebSearchKey{*down}}, "to text row");
+                r = m.ui.panel.get<pn::WebSearch>();
             }
-        const int at = r->embed.form.cursor;
-        if (auto enter = form::keys::translate(r->embed.form, maya::KeyEvent{K::Enter}))
-            m = step(std::move(m), Msg{RagEmbedKey{*enter}}, "enter on text row");
-        r = m.ui.panel.get<pn::Rag>();
-        std::fprintf(stderr, "editing=%d at=%d\n", r->embed.form.editing() ? 1 : 0, at);
+        const int at = r->form.cursor;
+        if (auto enter = form::keys::translate(r->form, maya::KeyEvent{K::Enter}))
+            m = step(std::move(m), Msg{WebSearchKey{*enter}}, "enter on text row");
+        r = m.ui.panel.get<pn::WebSearch>();
+        std::fprintf(stderr, "editing=%d at=%d\n", r->form.editing() ? 1 : 0, at);
         // Now the screenshot keystroke: Down, while editing.
-        if (auto down = form::keys::translate(r->embed.form, maya::KeyEvent{K::Down}))
-            m = step(std::move(m), Msg{RagEmbedKey{*down}}, "down while editing");
+        if (auto down = form::keys::translate(r->form, maya::KeyEvent{K::Down}))
+            m = step(std::move(m), Msg{WebSearchKey{*down}}, "down while editing");
         else
             std::fprintf(stderr, "note: Down not translated while editing\n");
-        r = m.ui.panel.get<pn::Rag>();
+        r = m.ui.panel.get<pn::WebSearch>();
         std::fprintf(stderr, "cursor %d -> %d, editing now=%d\n",
-                     at, r->embed.form.cursor, r->embed.form.editing() ? 1 : 0);
-        if (r->embed.form.cursor == at) {
+                     at, r->form.cursor, r->form.editing() ? 1 : 0);
+        if (r->form.cursor == at) {
             std::fprintf(stderr, "FAIL: Down while editing did not move the cursor\n");
             return 1;
         }
@@ -164,21 +163,21 @@ int main() {
     }
 
     for (int i = 0; i < 16; ++i) {
-        auto* r = m.ui.panel.get<pn::Rag>();
+        auto* r = m.ui.panel.get<pn::WebSearch>();
         if (!r) break;
-        if (auto enter = form::keys::translate(r->embed.form, maya::KeyEvent{K::Enter}))
-            m = step(std::move(m), Msg{RagEmbedKey{*enter}}, "rag enter");
-        render_once(m, "rag after enter");
-        r = m.ui.panel.get<pn::Rag>();
+        if (auto enter = form::keys::translate(r->form, maya::KeyEvent{K::Enter}))
+            m = step(std::move(m), Msg{WebSearchKey{*enter}}, "web search enter");
+        render_once(m, "web search after enter");
+        r = m.ui.panel.get<pn::WebSearch>();
         if (!r) break;
         // Esc out of any edit/dropdown Enter started, then move on.
-        if (auto esc = form::keys::translate(r->embed.form, maya::KeyEvent{K::Escape}))
-            m = step(std::move(m), Msg{RagEmbedKey{*esc}}, "rag esc");
-        r = m.ui.panel.get<pn::Rag>();
+        if (auto esc = form::keys::translate(r->form, maya::KeyEvent{K::Escape}))
+            m = step(std::move(m), Msg{WebSearchKey{*esc}}, "web search esc");
+        r = m.ui.panel.get<pn::WebSearch>();
         if (!r) break;
-        if (auto down = form::keys::translate(r->embed.form, maya::KeyEvent{K::Down}))
-            m = step(std::move(m), Msg{RagEmbedKey{*down}}, "rag down");
-        render_once(m, "rag after down");
+        if (auto down = form::keys::translate(r->form, maya::KeyEvent{K::Down}))
+            m = step(std::move(m), Msg{WebSearchKey{*down}}, "web search down");
+        render_once(m, "web search after down");
     }
 
     // ── Stale-snapshot batch: subscribe.cpp translates a whole input
@@ -186,26 +185,26 @@ int main() {
     // of "x\nzz": the Enter leaves the field, but the following chars
     // still arrive as Insert intents. They must NOT mutate the row. ──
     {
-        auto* r = m.ui.panel.get<pn::Rag>();
-        if (!r) { std::fprintf(stderr, "no rag pane for race test\n"); return 1; }
+        auto* r = m.ui.panel.get<pn::WebSearch>();
+        if (!r) { std::fprintf(stderr, "no web search pane for race test\n"); return 1; }
         // Walk until the cursor is on a text-like row (previous sections
         // left it wherever their walk ended — possibly a Toggle, whose
         // Enter would FLIP it instead of editing).
         for (int i = 0; i < 20; ++i) {
-            const auto* fr = r->embed.form.focused();
+            const auto* fr = r->form.focused();
             if (fr && fr->is_text_like() && !fr->locked) break;
-            if (auto down = form::keys::translate(r->embed.form, maya::KeyEvent{K::Down})) {
-                m = step(std::move(m), Msg{RagEmbedKey{*down}}, "race: seek text row");
-                r = m.ui.panel.get<pn::Rag>();
+            if (auto down = form::keys::translate(r->form, maya::KeyEvent{K::Down})) {
+                m = step(std::move(m), Msg{WebSearchKey{*down}}, "race: seek text row");
+                r = m.ui.panel.get<pn::WebSearch>();
             }
         }
         // Start editing the focused text row, insert 'x', then Enter (leave).
-        if (auto enter = form::keys::translate(r->embed.form, maya::KeyEvent{K::Enter}))
-            m = step(std::move(m), Msg{RagEmbedKey{*enter}}, "race: start edit");
-        r = m.ui.panel.get<pn::Rag>();
+        if (auto enter = form::keys::translate(r->form, maya::KeyEvent{K::Enter}))
+            m = step(std::move(m), Msg{WebSearchKey{*enter}}, "race: start edit");
+        r = m.ui.panel.get<pn::WebSearch>();
         // Snapshot taken HERE (editing=true) — like subscribe.cpp's capture.
-        const bool snap_editing  = r->embed.form.editing();
-        const bool snap_choosing = r->embed.form.choosing();
+        const bool snap_editing  = r->form.editing();
+        const bool snap_choosing = r->form.choosing();
         auto tr = [&](maya::KeyEvent ev) {
             return form::keys::translate(snap_editing, snap_choosing, ev);
         };
@@ -218,12 +217,12 @@ int main() {
             return {};
         };
         if (auto a = tr(maya::KeyEvent{maya::CharKey{U'x'}}))
-            m = step(std::move(m), Msg{RagEmbedKey{*a}}, "race: insert x");
+            m = step(std::move(m), Msg{WebSearchKey{*a}}, "race: insert x");
         if (auto a = tr(maya::KeyEvent{K::Enter}))
-            m = step(std::move(m), Msg{RagEmbedKey{*a}}, "race: enter (leaves)");
+            m = step(std::move(m), Msg{WebSearchKey{*a}}, "race: enter (leaves)");
         // Value AFTER the edit ended:
-        r = m.ui.panel.get<pn::Rag>();
-        const auto val_after_leave = text_of(r->embed.form.focused());
+        r = m.ui.panel.get<pn::WebSearch>();
+        const auto val_after_leave = text_of(r->form.focused());
         // Sanity: the in-edit insert must have LANDED, or this test is
         // checking nothing. (Catches the probe reading the wrong variant.)
         if (val_after_leave.find('x') == std::string::npos) {
@@ -233,12 +232,12 @@ int main() {
         }
         // The paste tail: still translated with the STALE snapshot.
         if (auto a = tr(maya::KeyEvent{maya::CharKey{U'z'}}))
-            m = step(std::move(m), Msg{RagEmbedKey{*a}}, "race: stale insert z");
-        r = m.ui.panel.get<pn::Rag>();
-        const auto val_now = text_of(r->embed.form.focused());
+            m = step(std::move(m), Msg{WebSearchKey{*a}}, "race: stale insert z");
+        r = m.ui.panel.get<pn::WebSearch>();
+        const auto val_now = text_of(r->form.focused());
         std::fprintf(stderr, "race: '%s' -> '%s' (editing=%d)\n",
                      val_after_leave.c_str(), val_now.c_str(),
-                     r->embed.form.editing() ? 1 : 0);
+                     r->form.editing() ? 1 : 0);
         if (val_now != val_after_leave) {
             std::fprintf(stderr, "FAIL: stale Insert mutated a left field\n");
             return 1;
@@ -247,31 +246,31 @@ int main() {
 
     // ── Home/End/PgDn: jump keys work while browsing, and clamp. ────
     {
-        auto* r = m.ui.panel.get<pn::Rag>();
-        if (!r) { std::fprintf(stderr, "no rag pane for jump test\n"); return 1; }
+        auto* r = m.ui.panel.get<pn::WebSearch>();
+        if (!r) { std::fprintf(stderr, "no web search pane for jump test\n"); return 1; }
         auto key = [&](maya::SpecialKey k) {
-            if (auto a = form::keys::translate(r->embed.form, maya::KeyEvent{k})) {
-                m = step(std::move(m), Msg{RagEmbedKey{*a}}, "jump key");
-                r = m.ui.panel.get<pn::Rag>();
+            if (auto a = form::keys::translate(r->form, maya::KeyEvent{k})) {
+                m = step(std::move(m), Msg{WebSearchKey{*a}}, "jump key");
+                r = m.ui.panel.get<pn::WebSearch>();
             }
         };
         key(K::End);
-        const int at_end = r->embed.form.cursor;
+        const int at_end = r->form.cursor;
         key(K::Down);   // wrap-guard: End then Down wraps to top by move();
         key(K::End);    // back to the end
-        if (r->embed.form.cursor != at_end) {
+        if (r->form.cursor != at_end) {
             std::fprintf(stderr, "FAIL: End not idempotent (%d vs %d)\n",
-                         r->embed.form.cursor, at_end);
+                         r->form.cursor, at_end);
             return 1;
         }
         key(K::PageDown);   // at the end: must CLAMP, not wrap
-        if (r->embed.form.cursor != at_end) {
+        if (r->form.cursor != at_end) {
             std::fprintf(stderr, "FAIL: PgDn at the end wrapped (%d vs %d)\n",
-                         r->embed.form.cursor, at_end);
+                         r->form.cursor, at_end);
             return 1;
         }
         key(K::Home);
-        const int at_home = r->embed.form.cursor;
+        const int at_home = r->form.cursor;
         if (at_home >= at_end) {
             std::fprintf(stderr, "FAIL: Home did not go above End (%d vs %d)\n",
                          at_home, at_end);
@@ -314,54 +313,6 @@ int main() {
             return 1;
         }
         std::fprintf(stderr, "chain: second esc closed to thread\n");
-    }
-
-    // ── Async-probe race: Test launches a worker; the user EDITS the
-    // config before the completion lands. The stale TestDone must NOT
-    // stamp Ok/dim onto a config the probe never saw. ─────────────
-    {
-        auto* r = m.ui.panel.get<pn::Rag>();
-        if (!r) { std::fprintf(stderr, "no rag pane for probe race\n"); return 1; }
-        // Walk to an editable text row — the previous section left the
-        // cursor at End (an Action/locked row where Insert no-ops, which
-        // would make this test assert nothing).
-        for (int i = 0; i < 24; ++i) {
-            const auto* fr = r->embed.form.focused();
-            if (fr && fr->is_text_like() && !fr->locked) break;
-            if (auto up = form::keys::translate(r->embed.form, maya::KeyEvent{K::Up})) {
-                m = step(std::move(m), Msg{RagEmbedKey{*up}}, "probe race: seek");
-                r = m.ui.panel.get<pn::Rag>();
-            }
-        }
-        const auto gen_at_launch = ++r->embed.probe_gen;   // simulate launch
-        r->embed.probe = xibe::rag_settings::EmbedForm::Testing{};
-        // The user edits a field → invalidate_probe bumps the generation.
-        if (auto enter = form::keys::translate(r->embed.form, maya::KeyEvent{K::Enter}))
-            m = step(std::move(m), Msg{RagEmbedKey{*enter}}, "probe race: edit");
-        if (auto a = form::keys::translate(true, false, maya::KeyEvent{maya::CharKey{U'x'}}))
-            m = step(std::move(m), Msg{RagEmbedKey{*a}}, "probe race: type");
-        // The worker's answer arrives, stamped with the OLD generation.
-        m = step(std::move(m),
-                 Msg{RagEmbedTestDone{true, 768, 42, "", gen_at_launch}},
-                 "probe race: stale done");
-        r = m.ui.panel.get<pn::Rag>();
-        if (std::holds_alternative<xibe::rag_settings::EmbedForm::Ok>(r->embed.probe)) {
-            std::fprintf(stderr,
-                         "FAIL: stale probe completion verified an edited config\n");
-            return 1;
-        }
-        // And a CURRENT-generation completion still lands.
-        const auto gen_now = ++r->embed.probe_gen;
-        r->embed.probe = xibe::rag_settings::EmbedForm::Testing{};
-        m = step(std::move(m),
-                 Msg{RagEmbedTestDone{true, 768, 42, "", gen_now}},
-                 "probe race: fresh done");
-        r = m.ui.panel.get<pn::Rag>();
-        if (!std::holds_alternative<xibe::rag_settings::EmbedForm::Ok>(r->embed.probe)) {
-            std::fprintf(stderr, "FAIL: fresh probe completion was dropped\n");
-            return 1;
-        }
-        std::fprintf(stderr, "probe race: stale dropped, fresh landed\n");
     }
 
     // ── Filter paste: with the palette open, a pasted string lands in the

@@ -36,7 +36,7 @@ namespace {
 
 // The inventory. Each row points AT the constants in the header; it never
 // copies one, so there is exactly one definition per concern.
-constexpr std::array<Entry, 12> kEntries{{
+constexpr std::array<Entry, 10> kEntries{{
     {"mcp",      "MCP servers",          &kMcpLayout,      nullptr},
     {"skills",   "skills",               &kSkillsLayout,   nullptr},
     {"agents",   "subagent definitions", &kAgentsLayout,   nullptr},
@@ -47,8 +47,6 @@ constexpr std::array<Entry, 12> kEntries{{
     {"state",    "approvals",            nullptr,          &kStateSpec},
     {"cache",    "refetchable caches",   nullptr,          &kCacheSpec},
     {"logs",     "diagnostics",          nullptr,          &kLogsSpec},
-    {"rag",      "retrieval indexes",    nullptr,          &kRagSpec},
-    {"feedback", "retrieval learning",   nullptr,          &kFeedbackSpec},
 }};
 
 // The full dialect product, for computing what a feature SKIPS. The only
@@ -262,8 +260,7 @@ Report describe(const Entry& e) {
             w.origin = got->origin;
             std::error_code sec;
             if (fs::exists(got->path, sec)) {
-                // Specs that share a resolved directory (rag and feedback
-                // both land on <project>/.xibe) must not each claim the
+                // Specs that share a resolved directory must not each claim the
                 // whole tree, or the column sums to double the real disk.
                 // The FIRST row for a path owns the measurement; later ones
                 // say so rather than repeating a number that isn't theirs.
@@ -442,16 +439,6 @@ struct Stale { fs::path path; const char* why; };
         const fs::path& r = u->path;
         add(r / "settings.json~", "old settings backup");
         add(r / ".settings.lock", "old settings lock");
-        for (fs::directory_iterator it{r, ec}, end; !ec && it != end; it.increment(ec)) {
-            const auto n = it->path().filename().string();
-            if (n.starts_with("rag_") && n.find(".ragdb") != std::string::npos)
-                add(it->path(), "index from a run in your home dir");
-        }
-    }
-    if (auto t = dirs::resolve_dry(kThreadsSpec)) {
-        for (fs::directory_iterator it{t->path, ec}, end; !ec && it != end; it.increment(ec))
-            if (it->path().filename().string().ends_with(".thread.ragdb"))
-                add(it->path(), "per-thread index, no longer used");
     }
     if (auto p = dirs::resolve_dry(dirs::Spec{.root = dirs::Root::Project})) {
         add(p->path / "routing_memory.tsv", "old routing memory");

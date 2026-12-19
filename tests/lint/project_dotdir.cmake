@@ -53,12 +53,11 @@ set(_config
 set(_local settings.local.json)
 
 # DATA -- accumulated from use, NOT regenerable. Deleting loses something.
-set(_data memory.jsonl rag_feedback.tsv routing_memory.tsv state)
+set(_data memory.jsonl routing_memory.tsv state)
 
 # DERIVED / RUNTIME -- rebuildable or process-scoped. Safe to delete.
-# Matched by pattern, since the embedder tag and lock suffixes vary.
-set(_derived_globs
-    "*.ragdb" "*.ragdb.meta.json" "*.lock" "cache")
+# Matched by pattern, since the lock suffixes vary.
+set(_derived_globs "*.lock" "cache")
 
 set(_known ${_config} ${_local} ${_data})
 
@@ -95,7 +94,7 @@ if(_unknown)
         "  config   hand-authored, committed        (skills/, mcp.json)\n"
         "  local    hand-authored, gitignored       (settings.local.json)\n"
         "  data     accumulated, NOT regenerable    (memory.jsonl)\n"
-        "  derived  rebuildable, safe to delete     (*.ragdb, cache/)\n\n"
+        "  derived  rebuildable, safe to delete     (cache/)\n\n"
         "See docs/design/dot-xibe.md for the decision procedure.")
 endif()
 

@@ -30,7 +30,7 @@ inline void peek_lines_of(const Message& msg, PeekTurn& out,
                           std::string_view agent = "xibe") {
     const bool user = msg.typed_by_user();
     if (!user && msg.role != Role::Assistant) return;
-    if (msg.smart_routing || msg.is_proactive_context()) return;
+    if (msg.smart_routing) return;
     const std::string who = user ? "you" : std::string{agent};
     bool first = true;
     int blank = 0;

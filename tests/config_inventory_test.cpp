@@ -160,19 +160,6 @@ TEST_CASE("anchors are derived, and honest") {
         CHECK(!cfg::moves_whole_root(*e.write),
               "no Spec's own variable relocates a whole root");
     }
-
-    // rag and feedback share the project root but not a leaf: one is
-    // rebuildable and swept, the other accumulates and never is.
-    const cfg::Entry* rag = cfg::find("rag");
-    const cfg::Entry* fb  = cfg::find("feedback");
-    REQUIRE(rag != nullptr, "rag is in the inventory");
-    REQUIRE(fb  != nullptr, "feedback is in the inventory");
-    REQUIRE(rag->write != nullptr, "rag writes");
-    REQUIRE(fb->write  != nullptr, "feedback writes");
-    CHECK(rag->write->leaf != fb->write->leaf,
-          "separate leaves — opposite retention must not share a directory");
-    CHECK(rag->write->life.rebuildable);
-    CHECK(!fb->write->life.rebuildable);
 }
 
 TEST_CASE("only executable concerns report trust") {

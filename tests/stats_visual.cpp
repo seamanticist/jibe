@@ -162,11 +162,7 @@ Model realistic_thread() {
         push("commit it", std::move(a));
     }
 
-    // A proactive-retrieval injection on the last question.
-    auto& q = m.d.current.messages.emplace_back(user_turn("why is it slow?"));
-    Message::ProactiveContext pc;
-    pc.confidence = 0.82;
-    q.proactive = pc;
+    m.d.current.messages.push_back(user_turn("why is it slow?"));
     m.d.current.messages.push_back(
         turn("claude-sonnet-4-5", R::Implementation, 1000, 1600, 16400, 0,
              300, 4400));

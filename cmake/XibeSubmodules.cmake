@@ -1,13 +1,13 @@
 # XibeSubmodules.cmake — dependency acquisition phase: the submodule
 # auto-pull helper, FetchContent for maya/json/simdjson/doctest/mimalloc, the
-# mcp/rag add_subdirectory() calls with their per-submodule toggles, and
+# mcp add_subdirectory() calls with their per-submodule toggles, and
 # the nghttp2 imported-target discovery. Included as one contiguous block so
 # ordering (toggles BEFORE add_subdirectory; deps BEFORE the targets that link
 # them) is preserved exactly. include() keeps CMAKE_CURRENT_SOURCE_DIR at the
 # top level, so add_subdirectory() paths resolve from the repository root.
 #
 # Every remaining submodule lives under third_party/ (mcp-cpp,
-# rag-cpp, ...); maya and jaal are in-tree at maya/ and jaal/. The
+# jsonrpc-cpp, claybin); maya and jaal are in-tree at maya/ and jaal/. The
 # helper below takes the BARE name (it keys target names and the per-submodule
 # overrides off it) and resolves the checkout under XIBE_THIRD_PARTY_DIR.
 set(XIBE_THIRD_PARTY_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party")
@@ -116,11 +116,7 @@ function(xibe_pull_submodule_latest sub branch lib)
     # fetch or reset a submodule (that perturbs header mtimes and needlessly
     # rebuilds the ~64 TUs that include it). When ON, the pull runs before the
     # library compiles so freshly-pulled sources are picked up the same build.
-    # rag-cpp additionally honours its own XIBE_AUTO_PULL_RAGCPP override.
     set(_auto_pull ${XIBE_AUTO_PULL_SUBMODULES})
-    if(sub STREQUAL "rag-cpp" AND XIBE_AUTO_PULL_RAGCPP)
-        set(_auto_pull ON)
-    endif()
     if(sub STREQUAL "maya" AND XIBE_AUTO_PULL_MAYA)
         set(_auto_pull ON)
     endif()
@@ -278,8 +274,8 @@ endif()
 
 # ── claybin — the in-process sandbox backend ───────────────────
 #
-# A REQUIRED submodule, on the same footing as mcp-cpp and
-# rag-cpp: always present, always compiled, no feature toggle.
+# A REQUIRED submodule, on the same footing as mcp-cpp:
+# always present, always compiled, no feature toggle.
 #
 # It used to be an option (XIBE_CLAYBIN, and for a while defaulted OFF),
 # and that was a mistake worth naming. An optional backend is a backend that
@@ -423,53 +419,6 @@ if(XIBE_USE_MIMALLOC)
     )
     FetchContent_MakeAvailable(mimalloc)
     set(XIBE_HAS_MIMALLOC TRUE)
-endif()
-
-# ── rag-cpp: the retrieval (RAG) engine ────────────────────────────────────
-# xibe's retrieval is powered by the external rag-cpp library (submodule
-# third_party/rag-cpp/, target ragcpp::ragcpp) — a production-grade hybrid engine
-# (contextual chunking, BM25 + dense/HNSW, RRF fusion, CRAG, HyDE, MMR /
-# dartboard rerank, GraphRAG, .ragdb persistence). The thin adapter in
-# src/rag/adapter.cpp maps xibe's retrieval boundary onto rag::Engine, so
-# the rest of the app never sees a rag:: type. Built from source in-tree so
-# xibe carries its RAG engine with it and compiles ANYWHERE.
-set(XIBE_HAS_RAGCPP FALSE)
-if(EXISTS "${XIBE_THIRD_PARTY_DIR}/rag-cpp/CMakeLists.txt")
-    # rag-cpp is portable across GCC, Clang, MinGW, and MSVC. Its durability
-    # layer uses posix_compat.hpp on Windows, while SIMD/prefetch kernels use
-    # compiler-specific wrappers and retain scalar/runtime-dispatched fallbacks.
-    # Keep retrieval enabled in the official MSVC release: a platform package
-    # must not silently replace search_docs/search_code with no-op stubs.
-    set(RAGCPP_BUILD_TESTS    OFF CACHE BOOL "" FORCE)
-    set(RAGCPP_BUILD_BENCH    OFF CACHE BOOL "" FORCE)
-    set(RAGCPP_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
-    set(RAGCPP_BUILD_CLI      OFF CACHE BOOL "" FORCE)
-    set(RAGCPP_WITH_RCP       OFF CACHE BOOL "" FORCE)
-    # No GPU backends. xibe's retrieval is CPU HNSW + BM25; it never issues
-    # the batch-score call the GPU paths accelerate. Leaving them at rag-cpp's
-    # defaults is a liability, not a feature:
-    #   * METAL defaults ON on Apple and enable_language(OBJCXX) drags Apple
-    #     clang into the build via a try_compile probe. That probe inherits our
-    #     CMAKE_EXE_LINKER_FLAGS (the GCC-static release passes -static-libgcc /
-    #     -static-libstdc++), and Apple clang rejects -static-libgcc — so the
-    #     whole macOS standalone configure died at third_party/rag-cpp/CMakeLists.txt.
-    #   * OPENCL auto-detects any system libOpenCL and would silently add a
-    #     dynamic dependency to a binary that's meant to be standalone.
-    set(RAGCPP_WITH_METAL     OFF CACHE BOOL "" FORCE)
-    set(RAGCPP_WITH_OPENCL    OFF CACHE BOOL "" FORCE)
-    add_subdirectory(third_party/rag-cpp EXCLUDE_FROM_ALL)
-    set(XIBE_HAS_RAGCPP TRUE)
-    # Opt-in upstream tracking, off by default so local rag-cpp edits compile
-    # without CMake changing the submodule checkout. Called UNCONDITIONALLY so
-    # rag-cpp is always part of the on-demand `submodules_sync` target; the
-    # per-build auto-pull stays gated inside the function by
-    # XIBE_AUTO_PULL_SUBMODULES (and the rag-specific override below).
-    option(XIBE_AUTO_PULL_RAGCPP "Fast-forward third_party/rag-cpp/ to origin/master on every build" OFF)
-    xibe_pull_submodule_latest(rag-cpp main ragcpp)
-else()
-    message(FATAL_ERROR "xibe: third_party/rag-cpp/ submodule is empty. Run "
-                        "`git submodule update --init --recursive` to vendor "
-                        "the RAG engine, then reconfigure.")
 endif()
 
 if(NOT TARGET nghttp2::nghttp2)

@@ -42,7 +42,6 @@
 #include "xibe/store/store.hpp"          // store::Settings (the persisted record)
 #include "xibe/domain/auth_view.hpp"     // auth::AuthView
 #include "xibe/runtime/library.hpp"      // Library: what is installed on disk
-#include "xibe/rag/embed_backend.hpp"    // Env::embed_defaults
 
 namespace xibe {
 
@@ -813,7 +812,6 @@ struct Model {
         mutable maya::ScrollState symbol_palette_scroll   = routed_scroll();
         mutable maya::ScrollState code_blocks_scroll      = routed_scroll();
         mutable maya::ScrollState checkpoints_scroll      = routed_scroll();
-        mutable maya::ScrollState rag_settings_scroll     = routed_scroll();
         // NB: the stats viewer's offset is NOT here. It lives on
         // pn::Stats, which is what makes the frame gate see it (the slot
         // walk covers panel members; this bag is reachable only by a
@@ -995,15 +993,9 @@ struct Model {
         ui_prefs::Detected terminal;
         // Env overrides for settings rows, and the XIBE_SMART_MODE pin.
         settings::registry::EnvSnapshot settings;
-        // The embedder config the XIBE_EMBED_* / XIBE_OLLAMA_HOST vars
-        // describe, layered on the defaults. The RAG pane starts from this.
-        rag::embed::EmbedConfig embed_defaults;
         // xibe's per-user root (~/.xibe, or $XIBE_HOME), resolved
         // once. Paths the reducers name (the user mcp.json) derive from it.
         std::string user_root;
-        // XIBE_RAG_PROACTIVE, if set: forces proactive injection on/off
-        // for one run, over the saved RAG setting.
-        std::optional<bool> rag_proactive_override;
 
         // Where paths are shown relative to: the launch cwd ("src/x.cpp")
         // and the home dir ("~/notes"). Captured once so a tool card names a

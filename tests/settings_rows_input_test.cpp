@@ -15,7 +15,6 @@
 #include "xibe/runtime/app/update.hpp"
 #include "xibe/runtime/panel/form.hpp"
 #include "xibe/runtime/panel/nav.hpp"
-#include "xibe/runtime/panel/rag.hpp"
 #include "xibe/runtime/panel/settings/categories.hpp"
 #include "xibe/runtime/panel/settings/items.hpp"
 #include "xibe/runtime/panel/step.hpp"
@@ -199,7 +198,7 @@ TEST_CASE("settings rows: list keys move, open and come back") {
 }
 
 TEST_CASE("settings rows: a paste lands in the open pane, never the composer") {
-    // Appearance and Sandbox were missing from the paste router, and RAG,
+    // Appearance and Sandbox were missing from the paste router, and
     // Smart Mode and Plugin only took a paste mid-edit; the rest fell
     // through to the composer hidden behind the pane.
     install_stub_deps();
@@ -215,7 +214,6 @@ TEST_CASE("settings rows: a paste lands in the open pane, never the composer") {
     CHECK_MESSAGE(composer_after(Msg{OpenAppearance{}}), "Appearance");
     CHECK_MESSAGE(composer_after(Msg{OpenSandbox{}}, std::move(sb)), "Sandbox");
     CHECK_MESSAGE(composer_after(Msg{OpenSmartMode{}}), "Smart Mode");
-    CHECK_MESSAGE(composer_after(Msg{OpenRag{}}), "RAG");
     CHECK_MESSAGE(composer_after(Msg{OpenWebSearch{}}), "Web Search");
     CHECK_MESSAGE(composer_after(Msg{OpenSkillsSettings{}}), "Skills");
 }
@@ -298,8 +296,7 @@ TEST_CASE("settings search: every indexed row exists in the pane it names") {
                           "General / " << h.label);
             continue;
         }
-        Msg open = h.pane == P::Rag        ? Msg{OpenRag{h.row}}
-                 : h.pane == P::Smart      ? Msg{OpenSmartMode{h.row}}
+        Msg open = h.pane == P::Smart      ? Msg{OpenSmartMode{h.row}}
                  : h.pane == P::Appearance ? Msg{OpenAppearance{h.row}}
                  : h.pane == P::Sandbox    ? Msg{OpenSandbox{h.row}}
                  : h.pane == P::Prefill    ? Msg{OpenPrefill{h.row}}
@@ -307,7 +304,6 @@ TEST_CASE("settings search: every indexed row exists in the pane it names") {
                                            : Msg{OpenWebSearch{h.row}};
         m = app::update(std::move(m), std::move(open)).first;
         const form::Form* f = nullptr;
-        if (auto* x = m.ui.panel.get<pn::Rag>())        f = &x->embed.form;
         if (auto* x = m.ui.panel.get<pn::SmartMode>())  f = &x->form;
         if (auto* x = m.ui.panel.get<pn::Appearance>()) f = &x->pane.form;
         if (auto* x = m.ui.panel.get<pn::Sandbox>())    f = &x->pane.form;
@@ -1126,20 +1122,18 @@ TEST_CASE("threads: opening a renamed thread before the rename lands keeps it") 
     CHECK(m.d.current.title == "kept");
 }
 
-TEST_CASE("settings rows: a cleared Embeddings port takes any number (#97)") {
-    // The report: RAG > Embeddings > Port, Backspace to empty, then type a
-    // number. Only numbers starting with 1 went in. Through the real pane,
-    // real keys, and the render gate: every keystroke must also repaint.
+TEST_CASE("settings rows: a cleared number row takes any number (#97)") {
+    // The report: Backspace a number row to empty, then type a number. Only
+    // numbers starting with 1 went in. Through the real pane, real keys, and
+    // the render gate: every keystroke must also repaint.
     install_stub_deps();
-    Model start;
-    start.d.persisted.rag.embed_backend = "ollama";   // has a Port row
-    Model m = app::update(std::move(start),
-                          Msg{OpenRag{std::string{rag_settings::kFieldPort}}}).first;
-    auto* rag = m.ui.panel.get<pn::Rag>();
-    REQUIRE(rag != nullptr);
-    auto* row = rag->embed.form.focused();
+    constexpr std::string_view kRow = "web_search.max_count";
+    Model m = app::update(Model{}, Msg{OpenWebSearch{std::string{kRow}}}).first;
+    auto* pane = m.ui.panel.get<pn::WebSearch>();
+    REQUIRE(pane != nullptr);
+    auto* row = pane->form.focused();
     REQUIRE(row != nullptr);
-    REQUIRE(row->id == rag_settings::kFieldPort);
+    REQUIRE(row->id == kRow);
 
     auto h = app::XibeApp::visual_hash(m);
     const auto step = [&](const maya::KeyEvent& ev, const char* what) {
@@ -1149,14 +1143,14 @@ TEST_CASE("settings rows: a cleared Embeddings port takes any number (#97)") {
         h = h2;
     };
     step(sk(maya::SpecialKey::Enter), "Enter");
-    for (int i = 0; i < 5; ++i) step(sk(maya::SpecialKey::Backspace), "Backspace");
-    for (char32_t c : std::u32string{U"8080"}) step(ch(c), "digit");
+    for (int i = 0; i < 2; ++i) step(sk(maya::SpecialKey::Backspace), "Backspace");
+    for (char32_t c : std::u32string{U"35"}) step(ch(c), "digit");
     m = press(std::move(m), sk(maya::SpecialKey::Enter));
-    rag = m.ui.panel.get<pn::Rag>();
-    REQUIRE(rag != nullptr);
-    const auto* port = rag->embed.form.find(rag_settings::kFieldPort);
-    REQUIRE(port != nullptr);
-    CHECK(form::number_value(std::get<form::field::Number>(port->value)) == 8080);
+    pane = m.ui.panel.get<pn::WebSearch>();
+    REQUIRE(pane != nullptr);
+    const auto* got = pane->form.find(kRow);
+    REQUIRE(got != nullptr);
+    CHECK(form::number_value(std::get<form::field::Number>(got->value)) == 35);
 }
 
 TEST_CASE("settings rows: every Appearance row takes input") {
@@ -1186,14 +1180,6 @@ TEST_CASE("settings rows: every Smart Mode row takes input") {
              [](Model& m) -> form::Form* {
                  auto* o = m.ui.panel.get<pn::SmartMode>();
                  return o ? &o->form : nullptr;
-             });
-}
-
-TEST_CASE("settings rows: every RAG row takes input") {
-    exercise("RAG", Msg{OpenRag{}},
-             [](Model& m) -> form::Form* {
-                 auto* o = m.ui.panel.get<pn::Rag>();
-                 return o ? &o->embed.form : nullptr;
              });
 }
 

@@ -89,28 +89,6 @@ TEST_CASE("visual walk: secret bytes never reach the hash") {
     { auto g = f; std::get<form::field::Secret>(
           g.fields[0].value).placeholder = "\xe2\x9c\x93 key saved";
       CHECK(walk(g) != h0); }
-
-    // EmbedConfig::api_key: same rule at the config layer.
-    rag::embed::EmbedConfig c;
-    c.api_key = "sk-aaaaaaaa";
-    const auto e0 = walk(c);
-    { auto d = c; d.api_key = "sk-bbbbbbbb";       // same length
-      CHECK(walk(d) == e0); }
-    { auto d = c; d.api_key = "sk-longer-than-before";
-      CHECK(walk(d) != e0); }
-    { auto d = c; d.host = "other-host";           // non-secret: visible
-      CHECK(walk(d) != e0); }
-}
-
-TEST_CASE("visual walk: rag pane probe + form ride in structurally") {
-    pn::Rag r;
-    const auto h0 = walk(r);
-    { auto q = r; q.embed.probe = rag_settings::EmbedForm::Testing{};
-      CHECK(walk(q) != h0); }
-    { auto q = r; q.embed.probe = rag_settings::EmbedForm::Ok{768, 42};
-      CHECK(walk(q) != h0); }
-    { auto q = r; q.advanced = true;          CHECK(walk(q) != h0); }
-    { auto q = r; q.embed.form.dirty = true;  CHECK(walk(q) != h0); }
 }
 
 TEST_CASE("visual walk: exempt facets are exempt (From does not churn)") {

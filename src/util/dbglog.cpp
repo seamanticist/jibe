@@ -46,7 +46,6 @@ namespace {
         {"skills.",      logx::Channel::Tool},
         {"plugin.",      logx::Channel::Mcp},
         {"mcp.",         logx::Channel::Mcp},
-        {"rag.",         logx::Channel::Rag},
         {"http.",        logx::Channel::Net},
         {"tls.",         logx::Channel::Net},
         {"net.",         logx::Channel::Net},

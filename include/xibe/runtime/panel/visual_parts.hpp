@@ -98,24 +98,6 @@ static_assert(visual::parts_cover_all<Secret>);
 
 } // namespace xibe::form::field
 
-namespace xibe::rag::embed {
-
-// EmbedConfig carries a PLAINTEXT api_key — the second secret the walk
-// must never see. Everything else is visible verbatim (the form rows
-// render it), so this list is: every field walked, the key as a length.
-inline auto visual_parts(const EmbedConfig& c) {
-    return std::make_tuple(c.backend, visual::ref(c.model),
-                           visual::ref(c.host), c.port, c.tls,
-                           visual::ref(c.path),
-                           visual::ref(c.model_path),
-                           visual::ref(c.tokenizer_path),
-                           c.api_key.size(),          // LENGTH, never bytes
-                           visual::ref(c.dim));
-}
-static_assert(visual::parts_cover_all<EmbedConfig>);
-
-} // namespace xibe::rag::embed
-
 // ── domain: the fused-model catalog + panel-adjacent snapshots ───────
 namespace xibe {
 
@@ -397,26 +379,12 @@ inline auto visual_parts(const Checkpoints& p) {
 }
 static_assert(visual::parts_cover_all<Checkpoints>);
 
-inline auto visual_parts(const Rag& p) {
-    return std::make_tuple(
-        visual::ref(static_cast<const xibe::rag_settings::Open&>(p)),
-        visual::ref(static_cast<const WithFrom&>(p)));
-}
-static_assert(visual::parts_cover_all<Rag>);
-
 inline auto visual_parts(const SettingsList& p) {
     return std::make_tuple(
         visual::ref(static_cast<const xibe::settings::ListOpen&>(p)),
         visual::ref(static_cast<const WithFrom&>(p)));
 }
 static_assert(visual::parts_cover_all<SettingsList>);
-
-inline auto visual_parts(const Fork& p) {
-    return std::make_tuple(
-        visual::ref(static_cast<const xibe::fork_panel::Open&>(p)),
-        visual::ref(static_cast<const WithFrom&>(p)));
-}
-static_assert(visual::parts_cover_all<Fork>);
 
 inline auto visual_parts(const DiffReview& p) {
     return std::make_tuple(

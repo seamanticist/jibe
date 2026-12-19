@@ -1,4 +1,4 @@
-// fork_update — reducer for the fork picker.
+// fork_update — reducer for forking a thread.
 //
 // Forking ESCAPES a full context window. It branches the current thread
 // into a brand-new one (new id, forked_from = parent) that starts FRESH
@@ -13,13 +13,6 @@
 // This is the entire fork mechanism: no summarization, no verbatim copy,
 // no up-front token cost — just a pointer the agent can follow lazily.
 //
-// The picker's only choice is how proactive RAG behaves in the fork,
-// stored as the fork's per-thread rag_mode_override:
-//
-//   RAG per turn   → override = On
-//   First-turn RAG → override = FirstTurnOnly
-//   RAG off        → override = Off
-//
 // The original thread is saved and left completely untouched — a fork is
 // non-destructive by construction.
 
@@ -33,9 +26,7 @@
 
 #include <maya/core/overload.hpp>
 
-#include "xibe/runtime/panel/fork.hpp"
 #include "xibe/runtime/panel/common.hpp"
-#include "xibe/runtime/panel/palette.hpp"
 #include "xibe/store/store.hpp"
 #include "xibe/io/persistence.hpp"
 #include "xibe/tool/skills.hpp"
@@ -45,65 +36,11 @@ namespace pn = xibe::ui::panel;
 
 namespace xibe::app::detail {
 
-namespace fp   = xibe::fork_panel;
-namespace pick = xibe::ui::pick;
 using maya::overload;
-
-namespace {
-
-// Map a picker Choice to the fork's per-thread RAG override.
-store::RagMode rag_mode_of(fp::Choice c) {
-    switch (c) {
-        case fp::Choice::RagPerTurn:   return store::RagMode::On;
-        case fp::Choice::FirstTurnRag: return store::RagMode::FirstTurnOnly;
-        case fp::Choice::RagOff:       return store::RagMode::Off;
-    }
-    return store::RagMode::Off;
-}
-
-const char* label_of(fp::Choice c) {
-    switch (c) {
-        case fp::Choice::RagPerTurn:   return "RAG per turn";
-        case fp::Choice::FirstTurnRag: return "first-turn RAG";
-        case fp::Choice::RagOff:       return "RAG off";
-    }
-    return "";
-}
-
-} // namespace
 
 Cmd fork_update(Model& m, msg::ForkMsg fm) {
     return std::visit(overload{
-        [&](OpenFork) -> Cmd {
-            if (m.d.current.messages.empty())
-                return set_status_toast(m, "nothing to fork yet");
-            if (!m.s.is_idle() || m.s.compacting || m.s.thread_loading)
-                return set_status_toast(m, "cannot fork while the agent is working");
-            // descend() already replaced whatever was open (the palette, if
-            // ^F came from there) and stashed it as this panel's parent, so
-            // Esc unwinds back to it. A close<Palette>() here used to follow,
-            // left over from when opening was an assignment: it is a no-op
-            // now (the slot holds Fork), and if it ever stopped being one it
-            // would be deleting the parent we just saved.
-            m.ui.panel.descend(pn::Fork{{fp::Choice::RagPerTurn}});
-            return Cmd::none();
-        },
-        [&](CloseFork) -> Cmd {
-            ascend(m);   // Esc: back to the palette that opened this, or close
-            return Cmd::none();
-        },
-        [&](ForkMove& e) -> Cmd {
-            if (auto* o = m.ui.panel.get<pn::Fork>())
-                o->choice = fp::next_choice(o->choice, e.delta);
-            return Cmd::none();
-        },
         [&](ForkThread&) -> Cmd {
-            const auto* picked = m.ui.panel.get<pn::Fork>();
-            // No int->enum cast: the cursor already IS the choice, so a
-            // reordered or resized row list cannot silently remap it.
-            const fp::Choice choice = picked ? picked->choice
-                                             : fp::Choice::RagOff;
-            m.ui.panel.close<pn::Fork>();
             if (m.d.current.messages.empty())
                 return set_status_toast(m, "nothing to fork yet");
             if (!m.s.is_idle() || m.s.compacting || m.s.thread_loading)
@@ -116,7 +53,7 @@ Cmd fork_update(Model& m, msg::ForkMsg fm) {
             //    needs it. The write runs on a worker; the fork is built when
             //    ForkTranscriptWritten comes back.
             return Cmd::batch(save_current_whole(m),
-                              cmd::write_fork_transcript(m.d.current, choice));
+                              cmd::write_fork_transcript(m.d.current));
         },
         [&](ForkTranscriptWritten& e) -> Cmd {
             // The user may have moved on while the transcript was written
@@ -126,18 +63,16 @@ Cmd fork_update(Model& m, msg::ForkMsg fm) {
             if (m.d.current.messages.empty()) return Cmd::none();
             if (!m.s.is_idle() || m.s.compacting || m.s.thread_loading)
                 return Cmd::none();
-            const fp::Choice choice = e.choice;
             const std::string& parent_id = e.parent_id;
             const std::string& transcript = e.path;
 
-            // 3. Build the fork: a FRESH, EMPTY thread with provenance +
-            //    per-thread RAG override. No messages carried over.
+            // 3. Build the fork: a FRESH, EMPTY thread with provenance.
+            //    No messages carried over.
             Thread fork;
             fork.id = persistence::new_id();
             fork.forked_from = parent_id;
             fork.workspace = m.d.current.workspace.empty() ? m.env.cwd
                                                            : m.d.current.workspace;
-            fork.rag_mode_override = rag_mode_of(choice);
             fork.created_at = fork.updated_at = m.wall_now();
             fork.title = m.d.current.title.rfind("Fork: ", 0) == 0
                              ? m.d.current.title
@@ -152,14 +87,13 @@ Cmd fork_update(Model& m, msg::ForkMsg fm) {
             //    (a) tells the MODEL the prior context exists and how to
             //    reach it, and (b) renders as a visible "\u2443 Forked" card so
             //    the fresh thread isn't a blank screen. It is a USER (not
-            //    System) message on purpose: the ChatGPT/Responses transport
-            //    DROPS mid-thread System messages (folds them into the
-            //    top-level `instructions`), so a System note could silently
+            //    System) message on purpose: some transports DROP mid-thread
+            //    System messages, so a System note could silently
             //    vanish and the model would never learn the transcript
             //    exists. A User message survives every provider path. The
             //    `fork_note`/`fork_transcript` flags give it a quiet card
             //    identity and keep every "newest real user turn" scan
-            //    (routing / RAG / history / loop-break) from mistaking it
+            //    (routing / history / loop-break) from mistaking it
             //    for the user's prompt — see conversation.hpp.
             {
                 Message note;
@@ -204,9 +138,7 @@ Cmd fork_update(Model& m, msg::ForkMsg fm) {
             m.ui.needs_warmup_render = !m.ui.frozen.empty();
 
             auto toast = set_status_toast(
-                m, std::string{"forked \xc2\xb7 fresh context · "} +
-                       label_of(choice) +
-                       " · prior transcript readable on demand",
+                m, "forked \xc2\xb7 fresh context \xc2\xb7 prior transcript readable on demand",
                 std::chrono::seconds{5});
             // The fork's first turn hits the network fresh, and the idle TTL
             // has usually evicted the launch-time socket — so warm it, as an

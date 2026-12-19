@@ -31,13 +31,6 @@ void push_capped(std::vector<double>& v, double x) {
 void Facts::fold(const Message& msg) {
     if (msg.role == Role::User) {
         ++session.user_turns;
-        if (msg.proactive) {
-            ++retrieval.injections;
-            if (msg.proactive->confidence) {
-                ++retrieval.with_confidence;
-                retrieval.confidence_sum += *msg.proactive->confidence;
-            }
-        }
         return;
     }
     if (msg.role != Role::Assistant) return;
@@ -262,10 +255,6 @@ void Facts::merge(const Facts& o) {
     if (o.context.peak_input > context.peak_input)
         context.peak_input = o.context.peak_input;
     for (double x : o.context.prefix_series) push_capped(context.prefix_series, x);
-
-    retrieval.injections      += o.retrieval.injections;
-    retrieval.with_confidence += o.retrieval.with_confidence;
-    retrieval.confidence_sum  += o.retrieval.confidence_sum;
 }
 
 const Facts& Projection::refresh(const Thread& t) {

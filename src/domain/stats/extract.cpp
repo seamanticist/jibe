@@ -613,26 +613,6 @@ void context_plot(const Facts& f, std::vector<Metric>& out) {
                          .series = f.context.prefix_series});
 }
 
-// ── Retrieval ───────────────────────────────────────────────────────────
-
-void retrieval_rows(const Facts& f, std::vector<Metric>& out) {
-    kv(out, "Context injections", Unit::Count,
-       static_cast<double>(f.retrieval.injections));
-    if (f.retrieval.with_confidence) {
-        const double avg = f.retrieval.confidence_sum
-                         / static_cast<double>(f.retrieval.with_confidence);
-        // A confidence is a share of a KNOWN whole (1.0), so unlike the
-        // section-scaled bars this one is measured against the real
-        // ceiling — "82% confident" against a full meter says whether the
-        // funnel was sure, where 82% of the section's largest ratio would
-        // always read as full.
-        out.push_back(Metric{.label = "Average confidence",
-                             .unit  = Unit::Ratio,
-                             .value = avg,
-                             .of    = 1.0});
-    }
-}
-
 }  // namespace
 
 namespace sections {
@@ -716,10 +696,6 @@ const std::array<Section, 6> stream{{
 const std::array<Section, 2> context{{
     {"",      Viz::Kv,   &context_rows},
     {"Trend", Viz::Plot, &context_plot},
-}};
-
-const std::array<Section, 1> retrieval{{
-    {"", Viz::Bars, &retrieval_rows},
 }};
 
 }  // namespace sections

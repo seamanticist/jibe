@@ -10,9 +10,8 @@
 #   * prompt TEXT lives in prefill/ (blocks/), and tool/ asks for it.
 #
 # The one exception is the host composition in src/tool/mcp_tools_backends.cpp:
-# it wires the subagent runner and proactive retrieval to the app, and those
-# need a finished prompt (prefill::subagent_prompt) and the ids a prompt shows
-# (prefill::learned_ids_in_prompt). It is the composition root of the tool
+# it wires the subagent runner to the app, and that needs a finished prompt
+# (prefill::subagent_prompt). It is the composition root of the tool
 # layer, not part of its core. Anything else that needs prefill/ belongs there
 # or above (runtime/).
 #

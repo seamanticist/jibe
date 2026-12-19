@@ -49,7 +49,6 @@ set(XIBE_IO_SOURCES
     src/domain/complexity.cpp
     src/domain/sandbox_provenance.cpp
     src/domain/prefill_config.cpp
-    src/domain/retrieved_context.cpp
     src/domain/compact_at.cpp
     src/domain/web_search_config.cpp
     src/domain/question.cpp
@@ -118,17 +117,6 @@ set(XIBE_MCP_SOURCES
 
 set(XIBE_DIFF_SOURCES
     src/diff/diff.cpp
-)
-
-# The RAG engine is now the external rag-cpp library (submodule rag-cpp/,
-# target ragcpp::ragcpp). Only the thin xibe adapter that maps the app's
-# retrieval boundary onto rag::Engine remains in-tree.
-set(XIBE_RAG_SOURCES
-    src/rag/adapter.cpp
-    src/rag/embed_backend.cpp
-    src/rag/embed_secret.cpp
-    src/rag/rag_host.cpp
-    src/rag/vector_cache.cpp
 )
 
 set(XIBE_TOOL_SOURCES
@@ -220,7 +208,6 @@ set(XIBE_RUNTIME_NOMAIN_SOURCES
     src/runtime/app/update/symbol.cpp
     src/runtime/app/update/code_blocks.cpp
     src/runtime/app/update/checkpoints.cpp
-    src/runtime/app/update/rag.cpp
     src/runtime/app/update/stats.cpp
     src/runtime/app/update/settings_list.cpp
     src/runtime/panel/settings_items.cpp
@@ -230,7 +217,6 @@ set(XIBE_RUNTIME_NOMAIN_SOURCES
     src/runtime/view/panels/form_common.cpp
     src/runtime/panel/appearance_form.cpp
     src/runtime/panel/sandbox.cpp
-    src/runtime/panel/rag_form.cpp
     src/runtime/settings_registry.cpp
     src/runtime/panel/smart_form.cpp
     src/runtime/panel/web_search_form.cpp
@@ -297,11 +283,9 @@ set(XIBE_RUNTIME_NOMAIN_SOURCES
     src/runtime/view/panels/tool_output.cpp
     src/runtime/view/panels/checkpoints.cpp
     src/runtime/view/panels/todo.cpp
-    src/runtime/view/panels/rag.cpp
     src/runtime/view/panels/stats.cpp
     src/runtime/view/panels/skills.cpp
     src/runtime/view/panels/settings_list.cpp
-    src/runtime/view/panels/fork.cpp
     src/runtime/view/diff_review.cpp
     src/runtime/view/login.cpp
     src/runtime/view/view.cpp

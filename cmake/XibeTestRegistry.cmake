@@ -89,12 +89,6 @@ function(_xibe_test_link_full name)
     # without the library any test that links the tool layer fails to resolve
     # clay::* at link time. Unconditional, like the submodule.
     target_link_libraries(${name} PRIVATE claybin)
-    if(XIBE_HAS_RAGCPP)
-        target_link_libraries(${name} PRIVATE ragcpp::ragcpp)
-        target_compile_definitions(${name} PRIVATE XIBE_HAS_RAGCPP=1)
-    else()
-        target_compile_definitions(${name} PRIVATE XIBE_HAS_RAGCPP=0)
-    endif()
     if(XIBE_HAS_MIMALLOC)
         target_link_libraries(${name} PRIVATE mimalloc-static)
         target_compile_definitions(${name} PRIVATE XIBE_USE_MIMALLOC=1)

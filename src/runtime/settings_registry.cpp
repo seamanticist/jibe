@@ -21,14 +21,6 @@ namespace xibe::settings::registry {
 
 namespace {
 
-// The shipped defaults, as a default-constructed config. Comparing against
-// this is how `is_default` avoids a second hand-maintained list of defaults —
-// the struct's member initialisers are already the single source of truth.
-const store::RagConfig& defaults() {
-    static const store::RagConfig d{};
-    return d;
-}
-
 [[nodiscard]] std::string lower(std::string_view s) {
     std::string out;
     out.reserve(s.size());
@@ -78,8 +70,8 @@ const store::RagConfig& defaults() {
 //
 // Generic over the OWNING STRUCT. A row binds to exactly one, so half the
 // variant's alternatives do not apply to any given `C`; those are SKIPPED, not
-// an error — `apply_env(Settings&)` walking the whole table and passing over
-// every rag.* row is the intended behaviour. Returns whether the row was ours,
+// an error — `apply_env(RoleConfig&)` walking the whole table and passing over
+// every web_search.* row is the intended behaviour. Returns whether the row was ours,
 // so a caller that needs to know can answer honestly rather than hand back a
 // default that reads like real data.
 template <class C, class Visit>
@@ -119,10 +111,6 @@ std::string get_impl(const C& c, const SettingDef& d) {
 
 } // namespace
 
-std::string get(const store::RagConfig& c, const SettingDef& d) {
-    return get_impl(c, d);
-}
-
 std::string get(const smart::RoleConfig& s, const SettingDef& d) {
     return get_impl(s, d);
 }
@@ -153,9 +141,6 @@ nlohmann::json to_json_impl(const C& c, const SettingDef& d) {
 
 } // namespace
 
-nlohmann::json to_json(const store::RagConfig& c, const SettingDef& d) {
-    return to_json_impl(c, d);
-}
 nlohmann::json to_json(const smart::RoleConfig& c, const SettingDef& d) {
     return to_json_impl(c, d);
 }
@@ -271,10 +256,6 @@ void apply_env_impl(C& c, const EnvSnapshot& env) {
 
 } // namespace
 
-bool set(store::RagConfig& c, const SettingDef& d, std::string_view value) {
-    return set_impl(c, d, value);
-}
-
 bool set(smart::RoleConfig& s, const SettingDef& d, std::string_view value) {
     return set_impl(s, d, value);
 }
@@ -286,10 +267,6 @@ bool set(web_search_cfg::Config& c, const SettingDef& d, std::string_view value)
 
 // ── Defaults ─────────────────────────────────────────────────
 
-bool is_default(const store::RagConfig& c, const SettingDef& d) {
-    return is_default_impl(c, defaults(), d);
-}
-
 bool is_default(const smart::RoleConfig& s, const SettingDef& d) {
     static const smart::RoleConfig kDefaults{};
     return is_default_impl(s, kDefaults, d);
@@ -300,10 +277,6 @@ bool is_default(const web_search_cfg::Config& c, const SettingDef& d) {
     return is_default_impl(c, kDefaults, d);
 }
 
-
-void reset(store::RagConfig& c, const SettingDef& d) {
-    reset_impl(c, defaults(), d);
-}
 
 void reset(smart::RoleConfig& s, const SettingDef& d) {
     static const smart::RoleConfig kDefaults{};
@@ -334,14 +307,12 @@ EnvSnapshot read_env(Io) {
     return e;
 }
 
-void apply_env(store::RagConfig& c, const EnvSnapshot& env) { apply_env_impl(c, env); }
 void apply_env(smart::RoleConfig& s, const EnvSnapshot& env) {
     apply_env_impl(s, env);
     s.no_internal    = env.smart_no_internal;
     s.no_orchestrate = env.smart_no_orchestrate;
     s.no_subagents   = env.smart_no_subagents;
 }
-void apply_env(Io io, store::RagConfig& c) { apply_env(c, read_env(io)); }
 void apply_env(Io io, smart::RoleConfig& s) { apply_env(s, read_env(io)); }
 void apply_env(web_search_cfg::Config& c, const EnvSnapshot& env) {
     apply_env_impl(c, env);

@@ -22,102 +22,6 @@
 
 namespace xibe::store {
 
-// Persisted RAG configuration. The USER-FACING surface is a single mode
-// (the RAG picker cycles it); every other field is an internal default the
-// adapter still honours (tunable via env for power users) but the UI no
-// longer exposes — keeping the picker to one decision. `configured=false`
-// means the user never touched the picker, so the adapter keeps its
-// env-derived defaults; once the picker commits it flips true and `mode`
-// becomes authoritative for the proactive/pre-turn behaviour.
-// RagMode is DOMAIN vocabulary, defined in domain/rag_mode.hpp — a Thread
-// carries a per-thread override, and this header includes conversation.hpp,
-// so defining it here made the field unable to name its own type without a
-// cycle. Aliased so every existing `store::RagMode` spelling still compiles.
-using RagMode = xibe::RagMode;
-using xibe::to_string;
-
-[[nodiscard]] constexpr std::string_view describe(RagMode m) noexcept {
-    switch (m) {
-        case RagMode::On:            return "inject retrieved context before every turn";
-        case RagMode::FirstTurnOnly: return "ground the first turn, then stay quiet";
-        case RagMode::Off:           return "no pre-turn injection (tools still work)";
-    }
-    return "";
-}
-
-struct RagConfig {
-    bool     configured = false;   // has the user ever saved RAG settings?
-    RagMode  mode       = RagMode::On;
-
-    // ── Internal defaults (not picker-exposed; env-tunable) ──
-    // Knowledge sources.
-    bool  skills        = true;
-    bool  memory        = true;
-    bool  mcp_resources = false;
-
-    // Pipeline stages.
-    bool  contextual = true;
-    bool  dedup      = true;
-    bool  mmr        = true;
-    bool  stitch     = true;
-    bool  autocut    = true;
-
-    // Numeric tuning for the stages above. These lived only in rag::Config
-    // and were reachable only through environment variables — so they were
-    // undiscoverable and reset every shell. They are persisted now because
-    // the settings registry exposes them as rows; see
-    // runtime/settings_registry.hpp for the table that owns their ranges.
-    float mmr_lambda          = 0.65f;
-    float dedup_threshold     = 0.92f;
-    float autocut_sensitivity = 2.0f;
-
-    // Power modes (latency / round-trip cost).
-    bool  prf        = false;   // pseudo-relevance-feedback expansion
-    bool  corrective = false;   // CRAG grading
-    bool  graph      = false;   // GraphRAG expansion
-    bool  expand     = false;   // multi-query / RAG-Fusion
-    bool  hyde       = false;   // HyDE
-
-    // Fusion.
-    std::string fusion = "convex";   // "convex" | "rrf"
-    bool  adaptive_fusion = true;
-    // RRF-mode weights (ignored under convex fusion).
-    float dense_weight = 1.0f;
-    float bm25_weight  = 1.0f;
-
-    // Proactive / pre-turn injection tuning. `proactive` is DERIVED from
-    // `mode` (On/FirstTurnOnly ⇒ true, Off ⇒ false) at apply time; the bar
-    // and byte cap stay internal defaults.
-    bool   proactive          = true;
-    double proactive_min_conf = 0.35;
-    int    proactive_bytes    = 6144;
-
-    // Infrastructure.
-    bool  persist = true;   // .ragdb cache under .xibe/
-    bool  learn   = false;  // implicit file-open feedback loop
-    bool  trace   = false;  // fold per-stage trace into the mode label
-
-    // ── Embeddings (RAG picker → Embeddings) ──
-    // WHICH embedder retrieval uses. An empty `embed_backend` means "never
-    // configured" — the env-derived default stands, so upgrading users keep
-    // exactly today's behaviour.
-    //
-    // The API KEY IS DELIBERATELY ABSENT: it lives in the OS keystore keyed
-    // by endpoint, never in settings.json. A credential in a plaintext config
-    // file is a leak waiting for a screen-share or a bug-report attachment.
-    std::string   embed_backend;             // "auto" | "ollama" | "openai" | …
-    std::string   embed_model;
-    std::string   embed_host;
-    std::uint16_t embed_port = 0;            // 0 = backend default
-    bool          embed_tls  = false;
-    std::string   embed_path;
-    std::string   embed_model_path;
-    std::string   embed_tokenizer_path;
-    // The MEASURED dimension from the last successful probe. Persisted so a
-    // restart can reuse the warm index; never user-typed (see embed_backend.hpp).
-    std::uint32_t embed_dim = 0;
-};
-
 // Persisted user settings — model + profile + favorites.  Lives with the
 // Store concept because it's what the Store reads/writes, not because
 // settings are themselves a first-class domain.
@@ -264,10 +168,6 @@ struct Settings {
     // (identity and capability are account-blind; entitlement is not).
     // Only negative facts are stored: absent ⇒ not known to be blocked.
     std::map<std::string, bool> entitlements;
-    // User-configured RAG behaviour (the RAG settings picker). Defaults to
-    // configured=false ⇒ the adapter keeps its env-derived config.
-    RagConfig rag;
-
     // web_search policy (Settings → Web Search). Every field is a registry
     // row, so the shipped defaults ARE "never touched" — no `configured` flag;
     // save writes only rows that moved off their default.
@@ -305,8 +205,8 @@ struct Settings {
     // save, startup, the settings pane). Every one of those mappings was a
     // place to forget a field, and several were.
     //
-    // store -> domain is the direction this codebase already allows (see
-    // domain/rag_mode.hpp for the rule); domain never looks back this way.
+    // store -> domain is the direction this codebase allows; domain never
+    // looks back this way.
     smart::RoleConfig    smart;
 
     // The model each subagent type runs on (Settings → Subagents), keyed by

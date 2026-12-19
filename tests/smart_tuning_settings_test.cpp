@@ -7,9 +7,8 @@
 // now, which means four things have to hold at once, and this file asserts
 // each of them:
 //
-//   1. the row reaches store::Settings, not store::RagConfig — and a row
-//      belonging to the OTHER config struct is unreachable rather than
-//      silently writing somewhere,
+//   1. the row reaches smart::RoleConfig — and a row belonging to another
+//      config struct is unreachable rather than silently writing somewhere,
 //   2. values are CLAMPED to the row's range at every entry point, so the
 //      config cannot hold a value the UI could not produce,
 //   3. a row survives save -> load,
@@ -29,7 +28,6 @@
 #include "xibe/runtime/app/update.hpp"            // publish_derived
 #include "xibe/runtime/app/update/internal.hpp"   // apply_smart
 #include "xibe/runtime/model.hpp"
-#include "xibe/runtime/panel/rag.hpp"
 #include "xibe/runtime/settings_registry.hpp"
 #include "xibe/runtime/panel/smart_form.hpp"
 #include "xibe/store/store.hpp"
@@ -111,36 +109,26 @@ TEST_CASE("smart tuning: rows bind to the config struct that owns them") {
     CHECK(reg::is_default(s.smart, *cut));
     CHECK(s.smart.complex_threshold == tun::kComplexDefault);
 
-    // The other half of the table is unreachable through Settings, and the
-    // barrier is stronger than a runtime check: `reg::set(settings, rag_row,
-    // …)` does not COMPILE. get/set are overloaded per owner, so a call
-    // naming the wrong struct has no viable overload — the mistake cannot
-    // reach a test at all.
+    // The other owner's rows are unreachable through RoleConfig, and the
+    // barrier is stronger than a runtime check: `reg::set(smart, web_row, …)`
+    // does not COMPILE. get/set are overloaded per owner.
     //
     // What remains worth asserting is the tag the walkers branch on, and the
-    // fact that both halves are non-empty (an owner() that answered `Rag` for
-    // everything would still compile and would silently drop every routing
-    // row from save, load and apply_env).
-    const auto* rag_row = reg::find("rag.mmr");
-    REQUIRE(rag_row != nullptr);
-    CHECK(rag_row->owner() == reg::Owner::Rag);
-
-    int settings_rows = 0, rag_rows = 0, web_search_rows = 0;
+    // fact that both halves are non-empty.
+    int settings_rows = 0, web_search_rows = 0;
     for (const auto& d : reg::kSettings) {
         switch (d.owner()) {
             case reg::Owner::Smart:  ++settings_rows; break;
-            case reg::Owner::Rag:    ++rag_rows;      break;
             case reg::Owner::WebSearch: ++web_search_rows;   break;
         }
     }
     // Both halves non-empty is the actual invariant — an owner() that
-    // answered `Rag` for everything would still compile and would silently
+    // answered `WebSearch` for everything would still compile and would silently
     // drop every routing row from save, load and apply_env. The exact count
     // is NOT the invariant: it was pinned at 3 and had to be edited the
     // first time a routing knob was added, which is a test that fails for
     // being right. Name the rows that must exist instead.
     CHECK(settings_rows > 0);
-    CHECK(rag_rows > 0);
     CHECK(web_search_rows > 0);
     for (auto id : {"smart.complex_threshold", "smart.deep_margin",
                     "smart.bias_clamp", "smart.route_main_turn",
@@ -186,31 +174,13 @@ TEST_CASE("smart tuning: a configured value survives save and load") {
     CHECK(back.smart.bias_clamp == tun::kBiasClampDefault);
 }
 
-TEST_CASE("smart tuning: the Retrieval pane does not carry the routing rows") {
-    // They were briefly put here — the pane that happened to already walk the
-    // registry — which made them reachable and unfindable at the same time.
-    // A knob belongs beside the thing it governs; these govern Smart Mode.
-    namespace rs = xibe::rag_settings;
-    xibe::rag::embed::EmbedConfig cfg;
-    const Settings s;
-
-    for (bool advanced : {false, true}) {
-        const auto f = rs::build_form(cfg, xibe::store::RagMode::On, s, {},
-                                      advanced);
-        for (const char* id : {kCut, kDeep, kBias})
-            CHECK(f.find(id) == nullptr);
-        // The Retrieval rows are still there — this is not "the walk broke".
-        CHECK(f.find("rag.mmr") != nullptr);
-    }
-}
-
 TEST_CASE("smart tuning: the rows live in the SMART MODE pane") {
     // Where a setting lives is part of whether it works. These knobs decide how
     // Smart Mode routes, so they belong beside the switch that turns routing on
     // and the slots it fills — a user asking "how eagerly does it escalate?"
-    // opens ^S, not the Retrieval pane. Putting them under Retrieval made them
-    // technically reachable and practically invisible, which is the same
-    // failure as leaving them in an env var.
+    // opens ^S. Putting them in another pane made them technically reachable
+    // and practically invisible, which is the same failure as leaving them in
+    // an env var.
     //
     // Advanced-gated: four rows that matter should not compete with three that
     // mostly should not be touched.
@@ -250,7 +220,7 @@ TEST_CASE("smart tuning: an env override locks the row in the pane") {
     // to compute "is an env var shadowing this?" itself and pass three lock
     // strings in — a second implementation of a rule the table already
     // enforces for every other row. Walking the table means the Smart Mode
-    // rows get the same treatment the Retrieval rows always had, for free.
+    // rows get the same treatment as every other row, for free.
     namespace sf = xibe::smart_form;
 
     clear_env();

@@ -41,12 +41,7 @@ using auth_refresh = maya::rank<15, "auth.refresh">;
 // from inside the provider's refresh lane, so it ranks above it.
 using cred_file = maya::rank<17, "auth.cred_file">;
 
-// The RAG index: held for a whole retrieve/refresh, which reads the skills
-// catalog, the memory store and other caches inside.
-using rag_index = maya::rank<20, "rag.index">;
-
-// A memory scope file's read-modify-write (takes the id rng inside). Read
-// by a RAG reindex, so it ranks above the index.
+// A memory scope file's read-modify-write (takes the id rng inside).
 using memory_store = maya::rank<25, "memory.store">;
 
 // One thread's log (.jsonl/.ofs/.meta.json) while the drain worker writes
@@ -71,7 +66,6 @@ using settings_cache = maya::rank<40, "settings_cache.state">;
 using below_mcp_connecting = maya::below<mcp_connecting>;
 using below_auth_refresh   = maya::below<auth_refresh>;
 using below_cred_file      = maya::below<cred_file>;
-using below_rag_index      = maya::below<rag_index>;
 using below_memory_store   = maya::below<memory_store>;
 using below_thread_log     = maya::below<thread_log>;
 using below_file_lane      = maya::below<file_lane>;

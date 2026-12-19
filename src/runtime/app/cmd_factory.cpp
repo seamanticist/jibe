@@ -20,7 +20,6 @@
 #include "xibe/domain/catalog.hpp"
 #include "xibe/runtime/app/deps.hpp"
 #include "xibe/runtime/app/update/internal.hpp"
-#include "xibe/domain/retrieved_context.hpp"
 #include "xibe/io/http.hpp"
 #include "xibe/provider/kimi/kimi_oauth.hpp"
 #include "xibe/prefill/compose.hpp"          // smart_mode_block
@@ -41,7 +40,7 @@
 #include "xibe/tool/tool_loading.hpp"
 #include "xibe/tool/tool_plan.hpp"
 #include "xibe/tool/skills.hpp"   // active_in: derived "already active" set
-#include "xibe/tool/mcp_tools_backends.hpp"   // rag_apply_settings_now
+#include "xibe/tool/mcp_tools_backends.hpp"
 #include "xibe/runtime/panel/settings/items.hpp"   // add_plugin_from_line / create_starter
 #include "xibe/mcp/client.hpp"   // plugin_model(), reload_mcp_plugins via registry
 #include "xibe/tool/hooks.hpp"
@@ -666,11 +665,10 @@ TurnRouting resolve_turn_routing(const Model& m) {
     r.subagents   = m.d.smart.subagent_routing();
     if (!r.orchestrate) return r;
 
-    // The newest REAL user turn. Skips three things that can sit after it:
+    // The newest REAL user turn. Skips two things that can sit after it:
     // the zero-text 🧠 routing card (submit inserts it before the assistant
-    // placeholder, so classifying it would score an empty string), a
-    // proactive-context block (spliced in by deferred retrieval), and a fork
-    // provenance note. None is the user's prompt.
+    // placeholder, so classifying it would score an empty string) and a fork
+    // provenance note. Neither is the user's prompt.
     //
     // That skip set is also what makes this decision safe to compute once and
     // read later — it covers everything that lands between submit and a
@@ -680,8 +678,7 @@ TurnRouting resolve_turn_routing(const Model& m) {
     int         nu_images = 0;
     for (auto it = m.d.current.messages.rbegin();
          it != m.d.current.messages.rend(); ++it)
-        if (it->role == Role::User && !it->is_proactive_context()
-            && !it->smart_routing && !it->fork_note) {
+        if (it->role == Role::User && !it->smart_routing && !it->fork_note) {
             newest_user = it->text;
             for (const auto& a : it->attachments) nu_attach_bytes += a.body.bytes().size();
             nu_images = static_cast<int>(it->images.size());
@@ -787,8 +784,8 @@ std::optional<Message> build_smart_routing_card(const Model& m) {
 
     Message card;
     // Message.id auto-inits via new_message_id().
-    // User role → renders as a STANDALONE single-message turn (like the
-    // proactive card), not grouped into the assistant run. It is wire-inert
+    // User role → renders as a STANDALONE single-message turn (like the fork
+    // note), not grouped into the assistant run. It is wire-inert
     // (stripped in strip_view_only) and skipped by every loop/wire walk
     // via the smart_routing flag, so the role is a pure rendering choice.
     card.role          = Role::User;
@@ -864,7 +861,7 @@ Cmd launch_stream(Model& m) {
 
         // Start the per-stream clock HERE, at the one point every stream
         // launch passes through -- submit, retry, truncation retry, the
-        // post-tool continuation, proactive-context release, compaction.
+        // post-tool continuation, compaction.
         //
         // It used to be (re)started only by the StreamStarted event, and only
         // two transport families emit that: Anthropic (on message_start) and
@@ -923,7 +920,6 @@ Cmd launch_stream(Model& m) {
         thread_snapshot.id          = cur.id;
         thread_snapshot.title       = cur.title;
         thread_snapshot.forked_from = cur.forked_from;
-        thread_snapshot.rag_mode_override = cur.rag_mode_override;
         thread_snapshot.created_at  = cur.created_at;
         thread_snapshot.updated_at  = cur.updated_at;
         std::size_t start = 0;
@@ -1197,8 +1193,6 @@ Cmd launch_stream(Model& m) {
         // Captured from the model like the selection, so a settings change
         // mid-turn cannot reach a turn already launched.
         prefill::Config prefill;
-        // Proactive retrieval is on for this thread: send the retrieval notice.
-        bool retrieval_notice = false;
         // Tools the whole thread has loaded, compacted prefix included.
         tools::plan::Loaded loaded_tools;
     };
@@ -1363,13 +1357,6 @@ Cmd launch_stream(Model& m) {
         //                  reply with text — a tool_use during compaction
         //                  would have nowhere to land (we don't surface
         //                  the synthetic turn in the UI).
-        // Retrieved context stays where it was inserted, like every other
-        // message: history on the wire is append-only. Dropping an older block
-        // rewrote the transcript right after the previous question, so the
-        // next turn missed the cache for that whole earlier turn (its tool
-        // loop included), a cost far above re-reading a capped block from the
-        // cache. Repeats are prevented at retrieval instead: the funnel skips
-        // any passage a block still on the wire carries (proactive_seen_keys).
         auto strip_view_only = [](std::vector<Message>& messages) {
             // Strip Smart Mode routing cards — they are view-only
             // telemetry (no wire content), never sent to the model.
@@ -1539,9 +1526,6 @@ Cmd launch_stream(Model& m) {
                 else text_cfg.identity = prefill::Identity::Xibe;
             }
             req.system_prompt = prefill::system_prompt_for(io, sel_now, text_cfg, identity, reach, prompt_pin);
-            // Whole-thread, not per-block, so the cached prompt is the same on
-            // every turn of a thread that can receive a retrieved block.
-            if (in.retrieval_notice) req.system_prompt += retrieved_context::kNotice;
         }
         // Layer 3a (orchestration): teach the Strategic model to keep the
         // thinking and DELEGATE mechanical work to subagents — the
@@ -1627,7 +1611,6 @@ Cmd launch_stream(Model& m) {
             .stream_seq              = stream_seq,
             .selection               = m.d.selection,
             .prefill                 = prefill::effective_prefill(m.d.persisted.prefill),
-            .retrieval_notice        = detail::proactive_enabled_for_thread(m),
             .loaded_tools            = compacting ? tools::plan::Loaded{}
                                                   : tools::plan::loaded_in(m.d.current),
         });
@@ -2118,10 +2101,7 @@ std::optional<LoopBreak> agent_loop_should_break(
     // human turn boundary.)
     std::size_t run_start = 0;
     for (std::size_t i = messages.size(); i-- > 0;) {
-        // A proactively-retrieved context message is a synthetic User turn,
-        // NOT a human turn boundary — skip it so the run-start lands on the
-        // real user message it was injected after.
-        if (messages[i].role == Role::User && !messages[i].is_proactive_context()
+        if (messages[i].role == Role::User
             && !messages[i].smart_routing && !messages[i].fork_note) {
             run_start = i + 1; break;
         }
@@ -3077,36 +3057,6 @@ Cmd settings_add(settings::Category concern, std::string line) {
         }, concern, std::move(line));
 }
 
-Cmd read_rag_embed_status(std::uint64_t gen) {
-    return cmd::io_task_isolated([](Io io, maya::Sink<Msg> out, std::stop_token, std::uint64_t g) {
-        const auto st = tools::rag_embed_status(io);
-        RagEmbedStatusRead r;
-        r.gen        = g;
-        r.ready      = st.state == tools::RagEmbedStatus::State::Ready;
-        r.failed     = st.state == tools::RagEmbedStatus::State::Unavailable;
-        r.dim        = st.dim;
-        r.latency_ms = st.latency_ms;
-        r.reason     = st.reason;
-        out.send(Msg{std::move(r)});
-    }, gen);
-}
-
-Cmd apply_rag_settings(store::RagConfig cfg) {
-    // Isolated: the embedder re-probe is a network dial that may never
-    // return, and must not occupy a shared worker. The stop_token is the
-    // kernel's, so app shutdown reaches it with no registration on our side.
-    return Cmd::task_isolated(
-        [](maya::Sink<Msg>, std::stop_token st, store::RagConfig cfg) {
-            if (st.stop_requested()) return;
-            try {
-                tools::rag_apply_settings_now(cfg);
-            } catch (const std::exception& e) {
-                util::dbglog("rag.apply_settings", e.what());
-            } catch (...) {}
-        },
-        std::move(cfg));
-}
-
 Cmd edit_plugin(std::filesystem::path path, PluginEdited reply,
                 tools::plugin::ServerSpec spec) {
     // task, not task_isolated: one small file rewrite, bounded, so a warm
@@ -3170,11 +3120,10 @@ Cmd edit_plugin(std::filesystem::path path, PluginEdited reply,
         path.string(), std::move(reply), std::move(spec));
 }
 
-Cmd write_fork_transcript(Thread parent, fork_panel::Choice choice) {
+Cmd write_fork_transcript(Thread parent) {
     return cmd::io_task(
-        [](Io io, maya::Sink<Msg> out, std::stop_token, Thread t,
-           fork_panel::Choice choice) {
-            ForkTranscriptWritten r{.parent_id = t.id.value, .choice = choice};
+        [](Io io, maya::Sink<Msg> out, std::stop_token, Thread t) {
+            ForkTranscriptWritten r{.parent_id = t.id.value};
             try {
                 r.path = persistence::write_thread_transcript_md(io, t).string();
             } catch (...) {
@@ -3188,7 +3137,7 @@ Cmd write_fork_transcript(Thread parent, fork_panel::Choice choice) {
                 tools::util::allow_fork_transcripts(io, persistence::threads_dir(), {r.path});
             out.send(Msg{msg::ForkMsg{std::move(r)}});
         },
-        std::move(parent), choice);
+        std::move(parent));
 }
 
 Cmd prewarm_provider(const Model& m) {
@@ -3294,7 +3243,6 @@ Cmd open_foreign_async(ThreadId id, Thread::Import im) {
                     fresh->name_is_auto = keep->name_is_auto;
                 }
                 fresh->created_at        = keep->created_at;
-                fresh->rag_mode_override = keep->rag_mode_override;
                 persistence::summarise_for_picker(fresh->messages, *fresh);
                 if (keep->updated_at > fresh->updated_at) fresh->updated_at = keep->updated_at;
             }

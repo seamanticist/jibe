@@ -17,7 +17,6 @@
 #include <nlohmann/json.hpp>
 
 #include "xibe/domain/id.hpp"
-#include "xibe/domain/rag_mode.hpp"
 #include "xibe/domain/lazy_bytes.hpp"
 #include "xibe/domain/smart_mode.hpp"
 #include "xibe/runtime/composer_attachment.hpp"
@@ -819,58 +818,11 @@ struct Message {
     // post-compact message (binary near offset 92759504).
     bool is_compact_summary = false;
 
-    // Proactive RETRIEVED-CONTEXT injection, if this message is one.
-    //
-    // Set on the synthetic User message that carries PROACTIVELY RETRIEVED
-    // context (SOTA "active retrieval", FLARE/Self-RAG family): when the
-    // user submits a knowledge-shaped question, submit_message silently
-    // runs the RAG pipeline and, only on a HIGH-confidence hit, inserts one
-    // of these just before the assistant placeholder. On the wire it is a
-    // normal User message whose text is a fenced <retrieved-context> block
-    // the model can ground on; in the transcript the view renders a compact
-    // one-line "retrieved context" affordance instead of the raw block.
-    // Never shown as the user's own words, and skipped by the doom-loop /
-    // run-start walk (not a real human turn boundary — see
-    // agent_loop_should_break).
-    //
-    // This was three independent fields — `bool proactive_context`, plus a
-    // `double proactive_confidence = -1.0` and a `bool proactive_expanded`
-    // documented as "only meaningful when proactive_context is true". Three
-    // fields describe eight states when only two shapes are real, and the
-    // confidence carried a sentinel INSIDE its own domain: the field is a
-    // probability in [0,1], so -1.0 was a value the type said was a
-    // confidence and the reader had to know was not. Grouping them says it
-    // once: absent = an ordinary message, engaged = these facts are real.
-    //
-    // The persisted shape is unchanged — it was already nested this way
-    // (`if (proactive_context) { … confidence … }`), so on-disk the sum
-    // type existed and only the in-memory type disagreed.
-    struct ProactiveContext {
-        // Retrieval confidence that gated the injection, from the RAG funnel
-        // (ProactiveHit.confidence), so the transcript card can render a
-        // real bar. Absent when the funnel did not report one. Wire-inert.
-        std::optional<double> confidence;
-        // View-only: show each source's FULL passage text instead of the
-        // one-line snippet. Toggled by Ctrl+U (ToggleRetrievedExpanded) on
-        // the newest such card. Wire-inert and NOT persisted — a display
-        // preference that resets to collapsed on reload. Folded into
-        // compute_render_key so flipping it invalidates the cached Element.
-        bool expanded = false;
-    };
-    std::optional<ProactiveContext> proactive;
-
-    // Is this a retrieved-context message? The question every consumer
-    // actually asks; reads better than `.proactive.has_value()` at the ~8
-    // sites that only need the boolean.
-    [[nodiscard]] bool is_proactive_context() const noexcept {
-        return proactive.has_value();
-    }
-
     // Did the user type this? The fork note, compaction summaries, injected
     // context and routing cards are User messages too, but nobody wrote them.
     [[nodiscard]] bool typed_by_user() const noexcept {
         return role == Role::User && !fork_note && !is_compact_summary
-            && !proactive.has_value() && !smart_routing;
+            && !smart_routing;
     }
 
     // Smart Mode's size for the turn this user message opened, stamped once
@@ -885,8 +837,8 @@ struct Message {
     // renders the per-turn ROUTING DECISION as a first-class thread event
     // (🧠 "Smart Mode"): which model + effort the turn was routed to, the
     // classified complexity that scaled it, and which layers are active. It
-    // is NOT a real user/assistant turn — skipped by every wire/loop walk
-    // exactly like proactive_context. The actual subagent delegations render
+    // is NOT a real user/assistant turn — skipped by every wire/loop walk.
+    // The actual subagent delegations render
     // as ordinary `task` tool cards; this card is the DECISION, they are the
     // execution.
     bool        smart_routing        = false;
@@ -906,10 +858,10 @@ struct Message {
     //      "Forked" label + a one-line body) so a brand-new fork is NOT a
     //      blank screen — the user sees, as a thread event, that the fork
     //      happened and that the parent transcript is readable on demand.
-    //   2. WIRE: unlike smart_routing/proactive_context, this message IS
+    //   2. WIRE: unlike smart_routing, this message IS
     //      sent to the model (its `text` is the transcript pointer). It is
-    //      a User message on purpose — the ChatGPT/Responses transport
-    //      DROPS mid-thread System messages (folded into `instructions`),
+    //      a User message on purpose — some transports
+    //      DROP mid-thread System messages,
     //      so a System note could vanish and the model would never learn
     //      the parent transcript exists. A User message survives every
     //      provider path. `fork_transcript` holds the path for the card's
@@ -977,8 +929,6 @@ struct Message {
         for (const auto& tc : tool_calls) mix(tc.compute_render_key());
         mix(error ? error->size() + 1 : 0ULL);   // distinguish empty vs absent
         mix(is_compact_summary ? 1ULL : 0ULL);
-        mix(proactive ? 2ULL : 0ULL);
-        mix(proactive && proactive->expanded ? 4ULL : 0ULL);
         // Reasoning block: its text grows during streaming, and the block
         // switches from the live thought stream to a settled one-line summary
         // once the answer starts. Mixing the length + a "has answer body"
@@ -1010,11 +960,6 @@ struct Message {
             mix(64ULL);
             mix(fork_transcript.size());
         }
-        // Quantize confidence to a bar-relevant bucket so a card whose
-        // confidence changed (re-injection) invalidates the cache, without
-        // churning on float noise. Only proactive messages carry it.
-        if (proactive && proactive->confidence)
-            mix(static_cast<std::uint64_t>(*proactive->confidence * 100.0) + 1ULL);
         return k;
     }
 };
@@ -1055,22 +1000,6 @@ struct Thread {
     // Runtime only: a picker row for a session not opened yet. Its id is the
     // one opening it will use; there's no xibe file behind it.
     bool foreign_only = false;
-    // Per-thread proactive-RAG override. Absent = inherit the global RAG
-    // mode; engaged = this thread's own behaviour. Set by the fork picker.
-    //
-    // This was `int rag_mode_override = -1`, with the comment obliged to
-    // spell out the encoding ("-1 inherit, 0 On, 1 FirstTurnOnly, 2 Off") —
-    // which is the tell: a comment documenting which integers are legal is a
-    // type that has not been written down. Consumers cast back to compare,
-    // so a value outside the enum was representable and silently meant
-    // "inherit". optional says both halves in the type: whether there is an
-    // override at all, and — if so — that it is a RagMode and nothing else.
-    //
-    // The enum lives in domain/rag_mode.hpp rather than store/, because
-    // store/store.hpp includes THIS header — depending on it from here would
-    // be a cycle. It is vocabulary, not storage, so domain/ is where it
-    // belongs; store:: keeps an alias so existing spellings still compile.
-    std::optional<RagMode> rag_mode_override;
     std::chrono::system_clock::time_point created_at = std::chrono::system_clock::now();
     std::chrono::system_clock::time_point updated_at = std::chrono::system_clock::now();
     // When the user last renamed the thread (0 = never). A save only writes

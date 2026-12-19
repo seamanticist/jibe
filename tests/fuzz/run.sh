@@ -14,8 +14,7 @@ mkdir -p "$OUT"
 # -isystem breaks libstdc++'s #include_next); else one cmake fetched.
 NJ=${NLOHMANN_INCLUDE:-}
 if [ -z "$NJ" ]; then
-    for d in build/_deps/nlohmann_json-src/include \
-             third_party/rag-cpp/build/_deps/nlohmann_json-src/include; do
+    for d in build/_deps/nlohmann_json-src/include; do
         [ -f "$d/nlohmann/json.hpp" ] && { NJ=$d; break; }
     done
 fi

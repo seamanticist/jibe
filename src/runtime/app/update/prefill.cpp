@@ -94,10 +94,10 @@ constexpr std::size_t kReviewWidth = 64;
         case pf::Section::Shell:              return "write for the host shell; native tools";
         case pf::Section::OutputFormatting:   return "GFM tables, LaTeX math";
         case pf::Section::ToolBatching:       return "independent calls in one message";
-        case pf::Section::SearchStrategy:     return "grep > structural > semantic";
+        case pf::Section::SearchStrategy:     return "grep, then structural";
         case pf::Section::ContextEconomy:     return "bounded reads, spill files";
         case pf::Section::BigCodebases:       return "repo_map first, then go direct";
-        case pf::Section::InHouseLanguages:   return "search_docs, imitate real files";
+        case pf::Section::InHouseLanguages:   return "find its docs, imitate real files";
         case pf::Section::ConversationMemory: return "use earlier messages";
         case pf::Section::ToolRules:          return "when and how to call tools";
         case pf::Section::DoingWork:          return "act with tools, never paste";
@@ -453,7 +453,7 @@ void rebuild(const Model& m, pn::Prefill& o, std::string_view prefer = {}) {
 [[nodiscard]] Cmd measure(const Model& m, pn::Prefill& o) {
     return cmd::io_task_isolated(
         [](Io io, const maya::unlocked&, maya::Sink<Msg> out, std::stop_token,
-           std::uint64_t gen, bool orchestrating, bool retrieval_notice) {
+           std::uint64_t gen, bool orchestrating) {
             PrefillMeasured r;
             r.gen = gen;
             const auto id = pf::load_identity(io);
@@ -471,10 +471,10 @@ void rebuild(const Model& m, pn::Prefill& o, std::string_view prefer = {}) {
                 }
             }
             r.budget = pf::measure(pf::gather(io, pf::kAllSections), pf::priced_catalog(), id ? std::string_view{*id} : std::string_view{},
-                                   orchestrating, retrieval_notice);
+                                   orchestrating);
             out.send(Msg{std::move(r)});
         },
-        ++o.gen, m.d.smart.orchestration(), proactive_enabled_for_thread(m));
+        ++o.gen, m.d.smart.orchestration());
 }
 
 // Apply one settled row to the stored config. Returns false for a row that

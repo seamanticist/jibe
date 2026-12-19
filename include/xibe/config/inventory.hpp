@@ -77,20 +77,6 @@ inline constexpr dirs::Spec kStateSpec{
     .root = dirs::Root::User, .leaf = "state", .env = "XIBE_STATE_DIR",
     .retention = "approval hashes, kept until revoked"};
 
-// Derived: a sweep may reclaim it. keep_last=1 spares the previous
-// embedder's index so switching backends doesn't force a full rebuild.
-inline constexpr dirs::Spec kRagSpec{
-    .root = dirs::Root::Project, .leaf = "cache", .env = "XIBE_RAG_DIR",
-    .life = {.rebuildable = true, .keep_last = 1,
-             .min_age = std::chrono::seconds{3600}}};
-
-// Accumulated from use, nothing regenerates it, so never swept. A separate
-// leaf from the indexes because the retention differs.
-inline constexpr dirs::Spec kFeedbackSpec{
-    .root = dirs::Root::Project, .leaf = "state",
-    .env = "XIBE_PROJECT_STATE_DIR",
-    .life = {}, .retention = "search learning tallies, delete to forget"};
-
 // Both roots resolve their anchor in dirs::root_for, so no Spec declares
 // one — which keeps a new category from advertising itself as an anchor.
 [[nodiscard]] constexpr bool moves_whole_root(const dirs::Spec&) noexcept {

@@ -183,16 +183,8 @@ TEST_CASE("report::Table widths line up rows printed one at a time") {
 TEST_CASE("turn_lines are one row at any width") {
     const RouteLine r{.model = "claude-sonnet-4-5-with-a-long-name", .effort = "high",
                       .complexity = "complex", .note = "a long note that would wrap a narrow row"};
-    RetrievalMeta m;
-    m.confidence = 0.46;
-    m.kinds = {{"docs", 2}, {"memory", 1}};
-    m.passages = 3;
     for (int w : {20, 40, 120}) {
         CHECK(lines_of(render_to_string(r.build(), w)).size() == 1);
-        CHECK(lines_of(render_to_string(m.build(), w)).size() == 1);
         CHECK(lines_of(render_to_string(ForkNote{.path = "/very/long/path/to/a/thread/transcript.md"}.build(), w)).size() == 1);
     }
-    const auto wide = lines_of(render_to_string(m.build(), 120)).at(0);
-    CHECK(wide.find("46%\xc2\xb7moderate") != std::string::npos);
-    CHECK(wide.find("2 doc \xc2\xb7 1 mem  (3)") != std::string::npos);
 }

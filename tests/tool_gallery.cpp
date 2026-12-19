@@ -899,14 +899,12 @@ static void render_all_panels(int cols) {
         {"smart mode",     Msg{OpenSmartMode{}}},
         {"web search",     Msg{OpenWebSearch{}}},
         {"sandbox",        Msg{OpenSandbox{}}},
-        {"rag",            Msg{OpenRag{}}},
         {"stats",          Msg{OpenStats{}}},
         {"skills",         Msg{OpenSkills{}}},
         {"skills settings", Msg{OpenSkillsSettings{}}},
         {"todo",           Msg{OpenTodoModal{}}},
         {"code blocks",    Msg{OpenCodeBlocks{}}},
         {"checkpoints",    Msg{OpenCheckpoints{}}},
-        {"fork",           Msg{OpenFork{}}},
         {"tool output",    Msg{OpenToolOutput{}}},
     };
     for (const auto& o : opens) {

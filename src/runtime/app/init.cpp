@@ -22,7 +22,6 @@
 #include "xibe/util/modelsdev.hpp"
 #include "xibe/util/dbglog.hpp"
 #include "xibe/util/logx.hpp"
-#include "xibe/tool/mcp_tools_backends.hpp"   // rag_embed_status: warm retriever off-thread
 #include "xibe/tool/subagent.hpp"   // set_smart: push pins to the task router
 
 #include <cstdlib>
@@ -500,21 +499,6 @@ std::pair<Model, Cmd> init(const LaunchFlags& flags) {
     cmds.push_back(Cmd::task_isolated(
         [](maya::Sink<Msg>, std::stop_token st) { prewarm_workspace_files(st); }));
 
-    // Warm the RAG retriever OFF the reducer thread. The first call to
-    // shared_retriever() runs its function-local static ctor, which
-    // apply_config()s and re-probes the embedder — a network dial with a
-    // multi-second timeout. That first call otherwise happens INSIDE
-    // submit_message() on the very first turn (the proactive gate used to
-    // call into shared_retriever() for every send, even a 2-char "hi";
-    // it reads the Model now), so a slow/unreachable embed endpoint stalled the reducer
-    // ~1.2 s between Enter and the stream launch — the real first-Enter hang
-    // (measured: submit.stage pre_launch_stream ms=1202 next to a
-    // rag.embed:unavailable on the SAME thread). Forcing the static init
-    // here moves that probe to a background thread; by the first turn the
-    // retriever is warm (or has already cached its Unavailable verdict) and
-    // the gate is a cheap snapshot read.
-    cmds.push_back(cmd::io_task_isolated(
-        [](Io io, maya::Sink<Msg>, std::stop_token) { (void)tools::rag_embed_status(io); }));
     cmds.push_back(Cmd::task_isolated(
         [](const maya::unlocked& cap, maya::Sink<Msg>, std::stop_token st) { prewarm_workspace_symbols(cap, st); }));
 

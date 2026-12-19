@@ -286,7 +286,7 @@ constexpr auto kPeekSettle = std::chrono::milliseconds{40};
         std::string first;
         for (const auto& msg : src.messages)
             if (msg.role == Role::User && !msg.fork_note && !msg.is_compact_summary
-                && !msg.proactive.has_value() && !msg.text.empty()) {
+                && !msg.text.empty()) {
                 first = msg.text;
                 break;
             }

@@ -1378,12 +1378,6 @@ long_lived:
                 std::chrono::steady_clock::now() - t0).count();
             expect(ms < 2500, "mcp server: exits on stdin EOF, without being killed");
         }
-        {
-            auto c = start(sb::Role::RagPeer);
-            expect(ask(*c, "ping") == "pong", "rag peer: answers over its pipes");
-            expect(ask(*c, "write") == "DENIED", "rag peer: the workspace is read-only");
-            expect(ask(*c, "ssh") == "DENIED", "rag peer: cannot read ~/.ssh");
-        }
         std::filesystem::remove(ws + "/.env");
 
         // Fail closed: with the sandbox on, a child it cannot build is an

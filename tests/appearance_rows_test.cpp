@@ -285,7 +285,6 @@ TEST_CASE("settings: every row that opens a pane shows the door arrow") {
     // pins the three that exist, and that nothing else claims to be a door.
     namespace se = xibe::settings;
 
-    CHECK(se::opens_pane(se::Action::OpenRag));
     CHECK(se::opens_pane(se::Action::OpenAppearance));
     CHECK(se::opens_pane(se::Action::OpenSmart));
     CHECK(se::opens_pane(se::Action::OpenSandbox));

@@ -44,7 +44,7 @@ enum class Section : std::uint8_t {
 // Native tools by capability. A native tool missing from kToolTable is Other.
 enum class ToolGroup : std::uint8_t {
     Core, FsOps, CodeIntel, Refactor, Verify, Plan, Git, Process,
-    Docs, Data, Web, Memory, Agents, Other,
+    Data, Web, Memory, Agents, Other,
 };
 
 // Hand-written enumerator lists. Each pairs with a size check on its last
@@ -68,7 +68,7 @@ inline constexpr std::array kSections{
 inline constexpr std::array kToolGroups{
     ToolGroup::Core, ToolGroup::FsOps, ToolGroup::CodeIntel, ToolGroup::Refactor,
     ToolGroup::Verify, ToolGroup::Plan, ToolGroup::Git, ToolGroup::Process,
-    ToolGroup::Docs, ToolGroup::Data, ToolGroup::Web, ToolGroup::Memory,
+    ToolGroup::Data, ToolGroup::Web, ToolGroup::Memory,
     ToolGroup::Agents, ToolGroup::Other,
 };
 static_assert(std::to_underlying(Profile::Custom) + 1u == kProfiles.size());
@@ -137,7 +137,6 @@ inline constexpr std::array kToolTable{
     ToolEntry{"find_definition", ToolGroup::CodeIntel},
     ToolEntry{"outline", ToolGroup::CodeIntel},  ToolEntry{"repo_map", ToolGroup::CodeIntel},
     ToolEntry{"search_structural", ToolGroup::CodeIntel},
-    ToolEntry{"search_code", ToolGroup::CodeIntel},
     ToolEntry{"read_filter", ToolGroup::CodeIntel},
     ToolEntry{"replace", ToolGroup::Refactor},   ToolEntry{"rewrite_structural", ToolGroup::Refactor},
     ToolEntry{"diagnostics", ToolGroup::Verify}, ToolEntry{"test", ToolGroup::Verify},
@@ -150,7 +149,6 @@ inline constexpr std::array kToolTable{
     ToolEntry{"process_start", ToolGroup::Process},
     ToolEntry{"process_poll", ToolGroup::Process},
     ToolEntry{"process_stop", ToolGroup::Process},
-    ToolEntry{"search_docs", ToolGroup::Docs},
     ToolEntry{"aggregate", ToolGroup::Data},     ToolEntry{"extract", ToolGroup::Data},
     ToolEntry{"json_query", ToolGroup::Data},
     ToolEntry{"web_fetch", ToolGroup::Web},      ToolEntry{"web_search", ToolGroup::Web},
@@ -335,7 +333,7 @@ inline constexpr ToolGroupSet kRefineTools =
     kDraftTools | ToolGroupSet{ToolGroup::CodeIntel, ToolGroup::Refactor,
                                ToolGroup::Verify, ToolGroup::Plan};
 inline constexpr ToolGroupSet kBuildTools =
-    kRefineTools | ToolGroupSet{ToolGroup::Git, ToolGroup::Process, ToolGroup::Docs};
+    kRefineTools | ToolGroupSet{ToolGroup::Git, ToolGroup::Process};
 inline constexpr ToolGroupSet kAllTools =
     kBuildTools | ToolGroupSet{ToolGroup::Data, ToolGroup::Web, ToolGroup::Memory,
                                ToolGroup::Agents, ToolGroup::Other};
@@ -588,12 +586,10 @@ static_assert(std::to_underlying(WireToolProfile::Custom) + 1u == kWireToolProfi
     return std::nullopt;
 }
 
-// Tags xibe wraps user content in, and the retrieval notice's tag, besides
-// the section tags above.
-inline constexpr std::array<std::string_view, 8> kWrapperTags{
+// Tags xibe wraps user content in, besides the section tags above.
+inline constexpr std::array<std::string_view, 7> kWrapperTags{
     "agents-md-global", "agents-md-package", "user-memory",
-    "project-memory", "local-memory", "subagent", "retrieval-policy",
-    "turn-size",
+    "project-memory", "local-memory", "subagent", "turn-size",
 };
 
 namespace detail {
@@ -734,7 +730,6 @@ verify_identity(std::string_view bytes, bool approved) {
         case ToolGroup::Plan:      return "plan";
         case ToolGroup::Git:       return "git";
         case ToolGroup::Process:   return "process";
-        case ToolGroup::Docs:      return "docs";
         case ToolGroup::Data:      return "data";
         case ToolGroup::Web:       return "web";
         case ToolGroup::Memory:    return "memory";

@@ -32,7 +32,6 @@ enum class Tab : std::uint8_t {
     Reasoning,
     Stream,
     Context,
-    Retrieval,
 };
 
 struct TabDesc {
@@ -58,10 +57,9 @@ extern const std::array<Section, 4> tools;
 extern const std::array<Section, 6> reasoning;
 extern const std::array<Section, 6> stream;
 extern const std::array<Section, 2> context;
-extern const std::array<Section, 1> retrieval;
 }  // namespace sections
 
-inline constexpr std::array<TabDesc, 10> kTabs{{
+inline constexpr std::array<TabDesc, 9> kTabs{{
     {Tab::Session,  "Session",   "what this thread actually did",
      sections::session,
      [](const Facts&) { return true; }},
@@ -89,9 +87,6 @@ inline constexpr std::array<TabDesc, 10> kTabs{{
     {Tab::Context,  "Context",   "how close this thread is to the window",
      sections::context,
      [](const Facts& f) { return f.context.peak_input > 0; }},
-    {Tab::Retrieval, "Retrieval", "is proactive retrieval finding anything",
-     sections::retrieval,
-     [](const Facts& f) { return f.retrieval.injections > 0; }},
 }};
 
 inline constexpr int kTabCount = static_cast<int>(kTabs.size());

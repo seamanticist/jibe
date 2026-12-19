@@ -213,8 +213,6 @@ void repair_arg_keys(const std::string& tool, json& args) {
         remap({{"url", {"uri", "link", "address", "href"}}});
     } else if (tool == "web_search") {
         remap({{"query", {"q", "search", "term", "text", "prompt"}}});
-    } else if (tool == "search_docs") {
-        remap({{"query", {"q", "search", "term", "text", "question"}}});
     }
 }
 
@@ -1504,7 +1502,7 @@ json build_options(const Request& req) {
 void set_memory_salvage_intent(StreamCtx& ctx, const Request& req) {
     std::string text;
     for (auto it = req.messages.rbegin(); it != req.messages.rend(); ++it) {
-        if (it->role == Role::User && !it->is_proactive_context()) {
+        if (it->role == Role::User) {
             text = it->text;
             break;
         }

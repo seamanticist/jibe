@@ -89,7 +89,6 @@ namespace {
 [[nodiscard]] Msg open_hit(const se::ListOpen::Hit& h) {
     using P = se::ListOpen::Pane;
     switch (h.pane) {
-        case P::Rag:        return Msg{OpenRag{h.row}};
         case P::Smart:      return Msg{OpenSmartMode{h.row}};
         case P::Appearance: return Msg{OpenAppearance{h.row}};
         case P::Sandbox:    return Msg{OpenSandbox{h.row}};
@@ -98,7 +97,7 @@ namespace {
         case P::Skills:     return Msg{OpenSkillsSettings{h.row}};
         case P::General:    break;   // handled in place by the caller
     }
-    return Msg{OpenRag{h.row}};
+    return Msg{NoOp{}};
 }
 }  // namespace
 
@@ -106,7 +105,6 @@ namespace {
 std::vector<se::ListOpen::Hit> settings_search_index(const Model& m) {
     using P = se::ListOpen::Pane;
     std::vector<se::ListOpen::Hit> out;
-    se::index_form(out, rag_form_for_search(m),        P::Rag);
     se::index_form(out, build_smart_form(m, true),     P::Smart);
     se::index_form(out, appearance_form_for_search(m), P::Appearance);
     se::index_form(out, sandbox_form_for_search(m),    P::Sandbox);
@@ -292,14 +290,9 @@ Cmd settings_list_update(Model& m, msg::SettingsListMsg sm) {
             switch (row.action) {
                 case se::Action::CycleProfile:
                     return reenter(m, Msg{CycleProfile{}});
-                case se::Action::OpenRag: {
-                    // Descending, not jumping: OpenRag runs with the
-                    // list still open, so descend() stashes it — category,
-                    // cursor and its own parent chain — as the pane's Esc
-                    // target. No hand-stamped origin, nothing to forget.
-                    return reenter(m, Msg{OpenRag{}});
-                }
                 case se::Action::OpenSmart: {
+                    // Descending, not jumping: the pane opens with the list
+                    // still open, so descend() stashes it as the Esc target.
                     return reenter(m, Msg{OpenSmartMode{}});
                 }
                 case se::Action::OpenAppearance: {

@@ -37,7 +37,6 @@ enum class Action : std::uint8_t {
     // Settings was the only door without a handle, reading as a value row
     // that happened to do something on Enter. A range check cannot be
     // half-updated the way a case list can.
-    OpenRag,       // General: open the RAG mode picker
     OpenAppearance,// General: open the Appearance pane (theme, density, motion)
     OpenSmart,     // General: open Smart Mode config
     OpenSandbox,   // General: open the Sandbox pane (walls, syscalls, limits)
@@ -88,7 +87,7 @@ enum class Action : std::uint8_t {
 // went wrong before: Appearance was added to the enum, wired to a reducer,
 // given a row, and left out of the one switch that paints the handle.
 [[nodiscard]] constexpr bool opens_pane(Action a) noexcept {
-    return a >= Action::OpenRag && a <= Action::OpenList;
+    return a >= Action::OpenAppearance && a <= Action::OpenList;
 }
 
 struct Item {
@@ -140,7 +139,7 @@ struct Item {
     bool        untrusted = false;
 };
 
-// The rows for one category, live. `m` supplies profile/RAG/Smart state
+// The rows for one category, live. `m` supplies profile/Smart state
 // for the General category; the rest come from the tools:: loaders.
 [[nodiscard]] std::vector<Item> items_for(const Model& m, Category cat);
 

@@ -1,10 +1,9 @@
 // settings_nav_test — Esc is BACK ONE LEVEL, not "exit".
 //
 // The settings panes are reachable three ways: a direct chord (^S), a Ctrl+K
-// palette row, and the settings list (Ctrl+K → Settings → Retrieval / Smart
-// Mode). Where Esc should land depends on which of those you used, so a pane
+// palette row, and the settings list (Ctrl+K → Settings → Smart Mode). Where Esc should land depends on which of those you used, so a pane
 // cannot answer it from a constant — and each close handler used to try:
-// CloseRag always reopened the palette, CloseSmartMode always dropped
+// one close handler always reopened the palette, CloseSmartMode always dropped
 // to the thread. Each was right for one entry point and wrong for the rest,
 // and the settings-list hand-offs were outright trapdoors (they closed the
 // list before opening the target, so Esc lost your place entirely).
@@ -22,7 +21,6 @@
 #include "xibe/runtime/panel/form_keys.hpp"
 #include "xibe/runtime/panel/settings/categories.hpp"
 #include "xibe/runtime/panel/settings/items.hpp"   // items_for, Action
-#include "xibe/runtime/panel/rag.hpp"
 #include "xibe/runtime/settings_registry.hpp"
 #include "xibe/runtime/view/palette.hpp"   // ui::palette_context
 
@@ -53,21 +51,11 @@ void install_stub_deps() {
 }
 
 // Esc, as the user presses it: through the real key→intent→reducer path.
-//
-// The RAG pane defers its close through a Cmd (the form layer's `applied.close`
-// becomes a RagEmbedClose message on the next tick), which a synchronous test
-// never runs — so the follow-up is dispatched here. That is a property of the
-// pane's async plumbing, not of the navigation being tested.
+
 Model press_escape(Model m) {
     const auto esc = form::keys::Action{form::keys::Intent::Close};
     if (m.ui.panel.is<pn::SmartMode>())
         return app::update(std::move(m), Msg{SmartModeKey{esc}}).first;
-    if (m.ui.panel.is<pn::Rag>()) {
-        m = app::update(std::move(m), Msg{RagEmbedKey{esc}}).first;
-        if (m.ui.panel.is<pn::Rag>())
-            m = app::update(std::move(m), Msg{RagEmbedClose{}}).first;
-        return m;
-    }
     if (m.ui.panel.is<pn::SettingsList>())
         return app::update(std::move(m), Msg{CloseSettingsList{}}).first;
     if (m.ui.panel.is<pn::Stats>())
@@ -195,15 +183,6 @@ TEST_CASE("settings nav: settings list → pane → Esc returns to the list") {
               == settings::Category::General);
         CHECK(m.ui.panel.get<pn::SettingsList>()->index == idx);
     }
-    {
-        auto [m, idx] = descend(settings::Action::OpenRag);
-        REQUIRE(m.ui.panel.is<pn::Rag>());
-        m = press_escape(std::move(m));
-        REQUIRE(m.ui.panel.is<pn::SettingsList>());
-        CHECK(m.ui.panel.get<pn::SettingsList>()->concern
-              == settings::Category::General);
-        CHECK(m.ui.panel.get<pn::SettingsList>()->index == idx);
-    }
 }
 
 namespace {
@@ -222,22 +201,21 @@ form::keys::Action digit(char32_t c) {
 
 } // namespace
 
-TEST_CASE("settings fields: a RAG pipeline toggle saves on its own") {
+TEST_CASE("settings fields: a toggle row saves on its own") {
     // Toggles never set left_field, and only left_field used to save, so
-    // every pipeline switch reverted on reopen.
+    // every switch reverted on reopen.
     install_stub_deps();
     g_settings = {};
     Model m;
-    m.d.persisted.rag.dedup = true;
-    m = app::update(std::move(m), Msg{OpenRag{}}).first;
-    auto* rag = m.ui.panel.get<pn::Rag>();
-    REQUIRE(rag != nullptr);
-    auto* f = &rag->embed.form;
-    focus_on(*f, "rag.dedup");
+    m.d.smart.enabled = true;
+    const bool before = m.d.smart.route_main_turn;
+    m = app::update(std::move(m), Msg{OpenSmartMode{}}).first;
+    auto* o = m.ui.panel.get<pn::SmartMode>();
+    REQUIRE(o != nullptr);
+    focus_on(o->form, "smart.route_main_turn");
     auto next = app::update(std::move(m),
-                    Msg{RagEmbedKey{intent(form::keys::Intent::AdjustUp)}}).first;
-    CHECK(next.d.persisted.rag.dedup == false);
-    CHECK(next.d.persisted.rag.configured);
+                    Msg{SmartModeKey{intent(form::keys::Intent::AdjustUp)}}).first;
+    CHECK(next.d.smart.route_main_turn != before);
 }
 
 TEST_CASE("settings fields: typing a Smart Mode number keeps the edit, commits on leave") {

@@ -84,7 +84,6 @@ std::pair<Model, Cmd> update(Model m, Msg msg,
         [&](msg::SymbolMsg sm)       { return detail::symbol_update       (m, std::move(sm)); },
         [&](msg::CodeBlockMsg cm)    { return detail::codeblock_update    (m, std::move(cm)); },
         [&](msg::CheckpointMsg cm)   { return detail::checkpoint_update   (m, std::move(cm)); },
-        [&](msg::RagMsg rm)          { return detail::rag_settings_update (m, std::move(rm)); },
         [&](msg::StatsMsg sm)        { return detail::stats_update        (m, std::move(sm)); },
         [&](msg::SettingsListMsg sm) { return detail::settings_list_update(m, std::move(sm)); },
         [&](msg::ForkMsg fm)         { return detail::fork_update         (m, std::move(fm)); },
@@ -295,7 +294,6 @@ XIBE_DOMAIN_UPDATE(MentionMsg,      mention_update)
 XIBE_DOMAIN_UPDATE(SymbolMsg,       symbol_update)
 XIBE_DOMAIN_UPDATE(CodeBlockMsg,    codeblock_update)
 XIBE_DOMAIN_UPDATE(CheckpointMsg,   checkpoint_update)
-XIBE_DOMAIN_UPDATE(RagMsg,          rag_settings_update)
 XIBE_DOMAIN_UPDATE(StatsMsg,        stats_update)
 XIBE_DOMAIN_UPDATE(SettingsListMsg, settings_list_update)
 XIBE_DOMAIN_UPDATE(ForkMsg,         fork_update)

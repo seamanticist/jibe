@@ -10,7 +10,7 @@
 //   into xibe's ToolOutput. The diff-review UI, changes-strip, and
 //   permission policy keep seeing exactly the types they always did.
 //
-//   Host-coupled tools (remember/forget/wipe, todo, skill, search_docs, task)
+//   Host-coupled tools (remember/forget/wipe, todo, skill, task)
 //   are SHELLS owned by mcp-cpp; xibe injects their backends via
 //   HostServices adapters built here.
 
@@ -26,7 +26,7 @@ namespace xibe::tools {
 
 // Build the xibe-facing ToolDef list from the mcp-cpp provider. Called
 // once by build_registry(). Constructs the HostServices adapters (memory/
-// todo/skill/retriever/subagent/http), spins up make_provider(), keeps the
+// todo/skill/subagent/http), spins up make_provider(), keeps the
 // provider alive for the process lifetime (its handlers are captured in the
 // returned ToolDef::execute closures), and returns one ToolDef per advertised
 // tool. Tool order follows the provider's list() order.

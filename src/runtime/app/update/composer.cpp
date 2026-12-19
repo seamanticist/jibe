@@ -230,12 +230,8 @@ std::vector<HistoryEntryRef> previous_user_texts(const Model& m) {
     out.reserve(m.d.current.messages.size() / 2);
     for (auto it = m.d.current.messages.rbegin();
          it != m.d.current.messages.rend(); ++it) {
-        // Proactive <retrieved-context> blocks are synthetic User messages
-        // (Role::User + proactive_context) the model treats as reference, not
-        // the user's words. They must NEVER surface in the composer's ↑/↓
-        // history recall — recalling one would paste the raw fenced block as
-        // if the user had typed it.
-        if (it->role == Role::User && !it->is_proactive_context() && !it->fork_note && !it->text.empty())
+        // A fork note is a synthetic User message, not the user's words.
+        if (it->role == Role::User && !it->fork_note && !it->text.empty())
             out.push_back({&it->text, &it->attachments});
     }
     return out;

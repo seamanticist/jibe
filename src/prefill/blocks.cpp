@@ -278,15 +278,15 @@ static_assert(unchanged(blocks::kFileEditing, 0x73dcc5d9a712a75aull));
 static_assert(unchanged(blocks::kShell, 0xb8b5d7bea1b8378eull));
 static_assert(unchanged(blocks::kOutputFormatting, 0x8c3c9ccd9711e965ull));
 static_assert(unchanged(blocks::kToolBatching, 0xc3ca9d256214bed4ull));
-static_assert(unchanged(blocks::kSearchStrategy, 0x692f2587c166f9f5ull));
+static_assert(unchanged(blocks::kSearchStrategy, 0xae9575dd9806a74full));
 static_assert(unchanged(blocks::kContextEconomy, 0xfd35289ba0d2f59bull));
 static_assert(unchanged(blocks::kBigCodebases, 0x34df8a0ede5aecb8ull));
-static_assert(unchanged(blocks::kInHouseLanguages, 0xa51047067849403bull));
+static_assert(unchanged(blocks::kInHouseLanguages, 0x7e0befccfdf8189dull));
 static_assert(unchanged(blocks::kConversationMemory, 0xd3596b4f345720fbull));
-static_assert(unchanged(blocks::kToolRules, 0x0864a00ba6fda30dull));
+static_assert(unchanged(blocks::kToolRules, 0x873ca515863635bdull));
 static_assert(unchanged(blocks::kDoingWork, 0x3f5f30f20af1ae34ull));
 static_assert(unchanged(blocks::kOutputRules, 0x76fb7f5570131cd3ull));
-static_assert(unchanged(blocks::kMemoryTools, 0xde6e47d27b2dec40ull));
+static_assert(unchanged(blocks::kMemoryTools, 0xb9980e3f9102a20bull));
 static_assert(unchanged(blocks::kXibeIdentity, 0xcbbe5572f7ba42adull));
 static_assert(unchanged(blocks::kCompactIdentity, 0x9cda0fb002cd183eull));
 
@@ -373,9 +373,8 @@ static_assert(mn::fault("@@@task\n").empty());
 static_assert(mn::render("@@@task", with({"task"})) == "@task");
 static_assert(mn::needs(mn::parse("@@@task")) == std::vector<std::string_view>{"task"});
 
-// The pane notes, per preset; the local profile's tool-rules loses its
-// tool_search line when no plan sends it. A tool on demand is reachable, so
-// only one the user turns off shortens a block.
+// The pane notes, per preset. A tool on demand is reachable, so only one the
+// user turns off shortens a block.
 constexpr std::string note(Section s, const Reach& on) {
     return fixed_note(mn::parse_checked(*marked_block(s)), on);
 }
@@ -388,8 +387,6 @@ static_assert(note(Section::BigCodebases, assumed_reach(apply_profile({}, Profil
 static_assert(note(Section::BigCodebases, assumed_reach(without(Profile::Build, "task")))
               == "`task` off: shorter");
 static_assert(note(Section::BigCodebases, assumed_reach(apply_profile({}, Profile::Full))).empty());
-static_assert(note(Section::ToolRules, Reach{apply_profile({}, Profile::Local).tools, false, true})
-              == "`tool_search` off: shorter");
 static_assert(!sends_dynamic(Section::Skills, assumed_reach(without(Profile::Build, "skill"))));
 
 } // namespace

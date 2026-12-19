@@ -65,8 +65,6 @@ std::string tool_display_name(const std::string& n) {
     if (n == "wipe_memory")     return "Wipe Memory";
     if (n == "task")            return "Agent";
     if (n == "skill")           return "Skill";
-    if (n == "search_docs")     return "Docs Search";
-    if (n == "search_code")     return "Code Search";
     if (n == "tool_search")         return "Tool Search";
     if (n == "mcp__resources__read") return "MCP Resource";
     if (n == "mcp__prompts__get")    return "MCP Prompt";
@@ -849,7 +847,7 @@ static std::string tool_timeline_detail_base(const ToolUse& tc) {
         auto name = safe("name");
         return name.empty() ? std::string{ui::mark::ellipsis} : name;
     }
-    if (n == "search_docs" || n == "search_code" || n == "tool_search") {
+    if (n == "tool_search") {
         auto query = safe("query");
         if (query.empty()) return ui::mark::ellipsis;
         if (auto nl = query.find('\n'); nl != std::string::npos)

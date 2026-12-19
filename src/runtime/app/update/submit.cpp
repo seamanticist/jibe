@@ -23,7 +23,6 @@
 #include "xibe/runtime/slash.hpp"
 #include "xibe/runtime/app/update.hpp"   // re-enter update() for /actions
 #include "xibe/io/persistence.hpp"   // title_from_first_message (pure)
-#include "xibe/domain/retrieved_context.hpp"   // seen_keys: the proactive dedup
 #include "xibe/prefill/policy.hpp"   // effective_prefill: the sections this turn's prompt shows
 #include "xibe/provider/registry.hpp"
 #include "xibe/provider/selection.hpp"
@@ -38,91 +37,6 @@
 namespace pn = xibe::ui::panel;
 
 namespace xibe::app::detail {
-
-bool wants_proactive_retrieval(std::string_view message) {
-    // Words: ASCII alphanumeric runs, and runs of other letters (UTF-8 bytes
-    // >= 0x80). A CJK ideograph or kana counts as a word by itself, since
-    // those scripts don't separate words with spaces: a Japanese or Chinese
-    // question used to count as zero words and never retrieve.
-    int words = 0;
-    bool in = false;
-    for (std::size_t i = 0; i < message.size(); ++i) {
-        const auto c = static_cast<unsigned char>(message[i]);
-        // U+2E80..U+9FFF and U+F900..U+FAFF start with E2 BA..E9 or EF A4..AB.
-        const bool cjk = i + 1 < message.size()
-            && ((c == 0xE2 && static_cast<unsigned char>(message[i + 1]) >= 0xBA)
-                || (c >= 0xE3 && c <= 0xE9)
-                || (c == 0xEF && static_cast<unsigned char>(message[i + 1]) >= 0xA4
-                              && static_cast<unsigned char>(message[i + 1]) <= 0xAB));
-        if (cjk) { ++words; in = false; i += 2; continue; }
-        const bool w = std::isalnum(c) || c >= 0x80;
-        if (w && !in) ++words;
-        in = w;
-    }
-    if (words < 3) return false;
-
-    // The leading ASCII words, lowercased, to find the verb under a polite
-    // wrapper: "please fix the test" and "can you list the files" are the
-    // same tasks as "fix the test" and "list the files".
-    std::vector<std::string> lead;
-    bool stop = false;
-    for (std::size_t i = 0; i < message.size() && lead.size() < 4 && !stop;) {
-        while (i < message.size() && !std::isalpha(static_cast<unsigned char>(message[i]))) {
-            if (static_cast<unsigned char>(message[i]) >= 0x80) {
-                if (lead.empty()) return true;   // opens in another script: no verb list
-                stop = true;                     // "fix the naïve bug": keep "fix"
-                break;
-            }
-            ++i;
-        }
-        if (stop) break;
-        std::string w;
-        while (i < message.size() && std::isalpha(static_cast<unsigned char>(message[i])))
-            w += static_cast<char>(std::tolower(static_cast<unsigned char>(message[i++])));
-        if (!w.empty()) lead.push_back(std::move(w));
-    }
-    std::size_t v = 0;
-    static constexpr std::string_view kFiller[] = {
-        "please", "pls", "plz", "hey", "ok", "okay", "so", "also", "just", "then", "and"};
-    auto filler = [](std::string_view w) {
-        for (auto f : kFiller) if (w == f) return true;
-        return false;
-    };
-    while (v < lead.size() && filler(lead[v])) ++v;
-    // "can/could/would/will you <verb>" asks for a task; "can I ..." is a question.
-    if (v + 1 < lead.size() && lead[v + 1] == "you"
-        && (lead[v] == "can" || lead[v] == "could" || lead[v] == "would" || lead[v] == "will"))
-        v += 2;
-    while (v < lead.size() && filler(lead[v])) ++v;
-    const std::string first = v < lead.size() ? lead[v] : std::string{};
-
-    // Tasks for the tools. The first group changes things; the second looks
-    // things up in the workspace (measured: "list the files", "show me the
-    // git log" match the docs' words without the docs answering them).
-    static constexpr std::string_view kTaskVerbs[] = {
-        "edit", "write", "fix", "run", "add", "remove", "delete", "create",
-        "make", "build", "commit", "refactor", "rename", "move", "install",
-        "update", "change", "implement", "test", "format", "rebase", "merge",
-        "revert", "push", "pull", "bump", "replace", "rewrite", "clean",
-        "list", "find", "show", "search", "grep", "open", "read", "look",
-        "count", "convert", "sort", "give", "translate", "summarise",
-        "summarize", "check", "review", "now"};
-    for (std::string_view verb : kTaskVerbs)
-        if (first == verb) return false;
-    return true;
-}
-
-std::unordered_set<std::string> proactive_seen_keys(const Thread& t) {
-    std::size_t start = 0;
-    if (!t.compactions.empty() && t.compactions.back().up_to_index <= t.messages.size())
-        start = t.compactions.back().up_to_index;
-    std::unordered_set<std::string> seen;
-    for (std::size_t i = start; i < t.messages.size(); ++i)
-        if (t.messages[i].is_proactive_context())
-            for (auto& k : retrieved_context::seen_keys(t.messages[i].text))
-                seen.insert(std::move(k));
-    return seen;
-}
 
 namespace {
 
@@ -152,7 +66,7 @@ void clear_composer(Model& m) {
         case A::New:      return emit_msg(m, Msg{NewThread{}});
         case A::Compact:  return emit_msg(m, Msg{CompactContext{}});
         case A::Model:    return emit_msg(m, Msg{OpenModels{}});
-        case A::Fork:     return emit_msg(m, Msg{OpenFork{}});
+        case A::Fork:     return emit_msg(m, Msg{ForkThread{}});
         case A::Rewind:   return emit_msg(m, Msg{OpenCheckpoints{}});
         case A::Review:   return emit_msg(m, Msg{OpenDiffReview{}});
         case A::Threads:  return emit_msg(m, Msg{OpenThreadList{}});
@@ -539,53 +453,6 @@ Cmd submit_message(Model& m) {
         checkpoint_to_create = user.id.value;
     }
 
-    // Optional proactive grounding. It is OFF by default because automatic
-    // transcript injection spends context on the user's behalf. When enabled,
-    // run exactly one isolated retrieval and defer this turn's launch until it
-    // settles; do not race a synchronous hedge against a duplicate fallback.
-    std::string proactive_probe;
-    {
-        // Effective proactive gate = per-thread override (set by the fork
-        // picker) if present, else the global RAG mode. FirstTurnOnly injects
-        // only when the thread has no prior assistant turn yet (this user
-        // message is the first). Off never injects; On always. A shell
-        // XIBE_RAG_PROACTIVE override (Model::env) beats the global mode.
-        bool proactive_on = false;
-        {
-            const bool first_turn = std::none_of(
-                m.d.current.messages.begin(), m.d.current.messages.end(),
-                [](const Message& mm) {
-                    return mm.role == Role::Assistant && !mm.text.empty();
-                });
-            // Enabled for the thread (shared with the retrieval notice), then
-            // narrowed to the first turn when that is the mode in force.
-            proactive_on = proactive_enabled_for_thread(m);
-            const auto& rag = m.d.persisted.rag;
-            const bool first_only = m.d.current.rag_mode_override
-                ? *m.d.current.rag_mode_override == store::RagMode::FirstTurnOnly
-                : (rag.configured && rag.mode == store::RagMode::FirstTurnOnly);
-            if (proactive_on && first_only) proactive_on = first_turn;
-        }
-        // Human-readable view of the query: strip chip placeholders so the
-        // retriever probes real words, not sentinel bytes. Skip when the
-        // turn is a slash-command / skill activation (already handled) or a
-        // plain @file drop with no prose.
-        std::string probe;
-        probe.reserve(user.text.size());
-        for (std::size_t i = 0; i < user.text.size();) {
-            if (static_cast<unsigned char>(user.text[i]) == attachment::kSentinel) {
-                auto len = attachment::placeholder_len_at(user.text, i);
-                if (len > 0) { i += len; continue; }
-            }
-            probe.push_back(user.text[i++]);
-        }
-        // Knowledge-shaped gate (wording only); the corpus-side bar is applied
-        // inside proactive_retrieve.
-        const bool slash = !user.text.empty() && user.text.front() == '/';
-        if (proactive_on && !slash && wants_proactive_retrieval(probe)) {
-            proactive_probe = std::move(probe);
-        }
-    }
     // instead of being re-built every frame for the whole run, and the
     // settle-time freeze has one fewer seam to hand off.
     // CORRECTION SIGNAL (session cascade): if this new user turn looks like a
@@ -668,48 +535,9 @@ Cmd submit_message(Model& m) {
 
     auto trim = trim_frozen_if_oversized(m);
 
-    // ── Same-turn grounding with live feedback ──────────────────────────
-    // The synchronous hedge above missed (a large/slow corpus whose dense
-    // query-embed round-trip can't clear the small budget). Rather than (a)
-    // freeze the submit thread waiting for it or (b) inject a STALE block on
-    // some later, possibly-unrelated turn, we DEFER this turn's stream launch
-    // behind the retrieval: run the un-hedged funnel on an isolated worker
-    // and hold the request until it lands, then inject the block SAME-TURN
-    // and launch. The phase is already Streaming{ctx} (set above), so the
-    // status-bar spinner + activity indicator are live the whole time — the
-    // user sees "retrieving context…", never a hung UI. A couple hundred ms
-    // (occasionally a second or two) reads as the model thinking, which the
-    // user has told us is fine as long as there's feedback.
-    //
-    // When there's no probe (fast hedge hit, or a non-knowledge query) we
-    // launch immediately as before — zero added latency on the common path.
-    const bool defer_for_retrieval = !proactive_probe.empty();
-    Cmd launch;
-    if (defer_for_retrieval) {
-        m.s.hold_status("retrieving context\xE2\x80\xA6",   // …
-                        StreamState::StatusHold::Retrieval);
-        const std::uint64_t rid = ++m.s.retrieval_seq;
-        if (auto* c = active_ctx(m.s.phase)) c->awaiting_retrieval = rid;
-        // The launch is issued by the ProactiveContextReady handler once the
-        // grounding is in the transcript. Here we only kick the retrieval.
-        // The funnel keeps a memory fact out of the block only when the
-        // prompt this turn is sent with already shows it.
-        launch = Cmd::task_isolated(
-            [](maya::Sink<Msg> out, std::stop_token, std::string probe,
-               std::uint64_t id, prefill::SectionSet shown,
-               std::unordered_set<std::string> seen) {
-                auto hit = tools::proactive_retrieve_blocking(probe, shown, /*k=*/3, seen);
-                out.send(Msg{ProactiveContextReady{
-                    hit ? std::move(hit->block) : std::string{},
-                    hit ? hit->confidence : -1.0, id}});
-            }, std::move(proactive_probe), rid,
-            prefill::effective_prefill(m.d.persisted.prefill).sections,
-            proactive_seen_keys(m.d.current));
-    } else {
-        perf_stamp("pre_launch_stream");
-        launch = cmd::launch_stream(m);
-        perf_stamp("post_launch_stream");
-    }
+    perf_stamp("pre_launch_stream");
+    Cmd launch = cmd::launch_stream(m);
+    perf_stamp("post_launch_stream");
     // No commit_scrollback_overflow here. Submit is not a wholesale
     // model swap — it appends to the existing transcript, so maya's
     // normal row diff handles the composer-shrink + new-turn-rows

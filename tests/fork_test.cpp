@@ -65,30 +65,20 @@ Model make_parent() {
     return m;
 }
 
-Model fork_with(Model m, int choice_index) {
-    auto s1 = detail::step(detail::fork_update, std::move(m), OpenFork{});
-    Model m1 = std::move(s1.first);
-    for (int i = 0; i < choice_index; ++i) {
-        auto s = detail::step(detail::fork_update, std::move(m1), ForkMove{+1});
-        m1 = std::move(s.first);
-    }
-    const auto choice = m1.ui.panel.get<ui::panel::Fork>()
-                            ? m1.ui.panel.get<ui::panel::Fork>()->choice
-                            : fork_panel::Choice::RagOff;
-    const std::string parent_id = m1.d.current.id.value;
-    auto s2 = detail::step(detail::fork_update, std::move(m1), ForkThread{});
+Model fork_of(Model m) {
+    const std::string parent_id = m.d.current.id.value;
+    auto s2 = detail::step(detail::fork_update, std::move(m), ForkThread{});
     // ForkThread only saves the parent and starts the transcript write. Play
     // the worker's part with the reply it would send, if it was asked to.
     if (agtest::fx::count<xibe::SaveThread>(s2.second) == 0) return std::move(s2.first);
     auto s3 = detail::step(detail::fork_update, std::move(s2.first),
-        ForkTranscriptWritten{parent_id, choice, "/tmp/" + parent_id + ".transcript.md"});
+        ForkTranscriptWritten{parent_id, "/tmp/" + parent_id + ".transcript.md"});
     return std::move(s3.first);
 }
 
 void fork_is_an_effect() {
     std::println("--- fork_is_an_effect ---");
-    auto s1 = detail::step(detail::fork_update, make_parent(), OpenFork{});
-    auto s2 = detail::step(detail::fork_update, std::move(s1.first), ForkThread{});
+    auto s2 = detail::step(detail::fork_update, make_parent(), ForkThread{});
     check(agtest::fx::count<xibe::SaveThread>(s2.second) == 1,
           "ForkThread saves the parent");
     check(s2.first.d.current.id.value == "parent",
@@ -96,15 +86,15 @@ void fork_is_an_effect() {
 
     // A reply for a thread the user already left is dropped.
     auto s3 = detail::step(detail::fork_update, std::move(s2.first),
-        ForkTranscriptWritten{"someone-else", fork_panel::Choice::RagOff, "/x"});
+        ForkTranscriptWritten{"someone-else", "/x"});
     check(s3.first.d.current.id.value == "parent",
           "a stale transcript reply does not fork");
     std::println("PASS\n");
 }
 
-void fresh_cheap_fork(int choice, const char* name) {
-    std::println("--- fresh_cheap_fork: {} ---", name);
-    Model forked = fork_with(make_parent(), choice);
+void fresh_cheap_fork() {
+    std::println("--- fresh_cheap_fork ---");
+    Model forked = fork_of(make_parent());
 
     // 1. No compaction — the fork does NOT summarize (that cost the window
     //    and hit "prompt too long"). It's a fresh start. Concretely: no
@@ -143,26 +133,6 @@ void fresh_cheap_fork(int choice, const char* name) {
           "fork records forked_from=parent");
     check(forked.d.current.title.rfind("Fork: ", 0) == 0,
           "fork title is prefixed (got '" + forked.d.current.title + "')");
-    check(forked.d.current.rag_mode_override.has_value(),
-          "fork carries a RAG-mode override");
-    std::println("PASS\n");
-}
-
-void distinct_rag_modes() {
-    std::println("--- distinct_rag_modes ---");
-    // Each picker choice must map to a DIFFERENT mode. Compared as values,
-    // not as integers: the override is an optional<RagMode>, so "absent"
-    // and "a mode" are distinguishable without a sentinel.
-    const auto m0 = fork_with(make_parent(), 0).d.current.rag_mode_override;
-    const auto m1 = fork_with(make_parent(), 1).d.current.rag_mode_override;
-    const auto m2 = fork_with(make_parent(), 2).d.current.rag_mode_override;
-    check(m0 && m1 && m2, "every choice sets an override");
-    auto name = [](const std::optional<xibe::RagMode>& v) {
-        return v ? std::string{xibe::to_string(*v)} : std::string{"inherit"};
-    };
-    check(m0 != m1 && m1 != m2 && m0 != m2,
-          "each RAG choice sets a distinct override (" +
-          name(m0) + "," + name(m1) + "," + name(m2) + ")");
     std::println("PASS\n");
 }
 
@@ -170,7 +140,7 @@ void empty_thread_no_fork() {
     std::println("--- empty_thread_no_fork ---");
     Model m;
     m.d.current.id = ThreadId{"empty"};
-    Model after = fork_with(std::move(m), 0);
+    Model after = fork_of(std::move(m));
     check(after.d.current.id.value == "empty", "empty thread does not fork");
     std::println("PASS\n");
 }
@@ -180,10 +150,7 @@ void empty_thread_no_fork() {
 int main() {
     std::println("=== fork_test ===");
     install_stub_deps();
-    fresh_cheap_fork(0, "RAG per turn");
-    fresh_cheap_fork(1, "First-turn RAG");
-    fresh_cheap_fork(2, "RAG off");
-    distinct_rag_modes();
+    fresh_cheap_fork();
     empty_thread_no_fork();
     fork_is_an_effect();
     if (g_failed) { std::println("{} check(s) FAILED", g_failed); return 1; }

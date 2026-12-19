@@ -7,11 +7,7 @@
 //   ForkNote       prior transcript · ~/.xibe/threads/…md
 //   RouteLine      → claude-sonnet-4  · effort high  · complex   <note>
 //   LayerChips     ● orchestrate   ○ subagents
-//   RetrievalMeta  ▰▰▰▰▱▱▱▱ 46%·moderate · 2 doc · 1 mem  (3)
-//   SourceRow        └ docs · RUST-CRITIQUE.md:42  ×3  “Where a Rust…”
 
-#include <algorithm>
-#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -110,88 +106,6 @@ struct LayerChips {
         return std::move(r).build();
     }
     operator Element() const { return build(); }  // NOLINT(google-explicit-constructor)
-};
-
-// The retrieval card's meta strip: a confidence gauge then a by-kind tally.
-//   ▰▰▰▰▱▱▱▱ 46%·moderate · 2 doc · 1 mem  (3)
-// Strength is on the status axis (≥60% success / ≥35% warning / else error)
-// so the gauge's colour answers "trust this grounding?" at a glance. The
-// gauge sits leftmost so a narrow row clips the tally, never the gauge.
-struct RetrievalMeta {
-    std::optional<double> confidence;                  // 0..1; none = no gauge
-    std::vector<std::pair<std::string, int>> kinds;    // ("docs", 2), ("memory", 1)
-    int passages = 0;                                  // total passages
-
-    [[nodiscard]] static std::string short_kind(std::string k) {
-        if (k == "memory")                   return "mem";
-        if (k == "docs" || k == "doc")       return "doc";
-        if (k == "skill" || k == "skills")   return "skill";
-        if (k.size() > 5) k.resize(5);
-        return k;
-    }
-
-    [[nodiscard]] Element build() const {
-        using namespace turn_lines_detail;
-        Runs r;
-        if (confidence) {
-            const double c = std::clamp(*confidence, 0.0, 1.0);
-            constexpr int kCells = 8;
-            const int filled = static_cast<int>(c * kCells + 0.5);
-            const char* word = c >= 0.60 ? "strong" : c >= 0.35 ? "moderate" : "weak";
-            const Color tint = c >= 0.60 ? Color::slot(ThemeSlot::Success)
-                             : c >= 0.35 ? Color::slot(ThemeSlot::Warning)
-                                         : Color::slot(ThemeSlot::Error);
-            std::string on, off;
-            for (int i = 0; i < filled; ++i)      on  += "\xe2\x96\xb0";   // ▰
-            for (int i = filled; i < kCells; ++i) off += "\xe2\x96\xb1";   // ▱
-            r.push(on,  ink(tint));
-            r.push(off, ink(muted()));
-            r.push(" " + std::to_string(static_cast<int>(c * 100.0 + 0.5)) + "%", ink(tint).with_bold());
-            r.push(std::string("\xc2\xb7") + word, ink(tint).with_dim());
-        }
-        if (!r.text.empty()) r.push(" \xc2\xb7 ", ink(muted()));
-        if (!kinds.empty()) {
-            for (std::size_t i = 0; i < kinds.size(); ++i) {
-                if (i) r.push(" \xc2\xb7 ", ink(muted()));
-                r.push(std::to_string(kinds[i].second) + " ", ink(link()));
-                r.push(short_kind(kinds[i].first), ink(muted()));
-            }
-            if (kinds.size() > 1 && passages > 0)
-                r.push("  (" + std::to_string(passages) + ")", ink(muted()));
-        } else {
-            const int n = passages > 0 ? passages : 1;
-            r.push(std::to_string(n) + " ", ink(link()));
-            r.push(n == 1 ? "passage" : "passages", ink(muted()));
-        }
-        return std::move(r).build();
-    }
-    operator Element() const { return build(); }  // NOLINT(google-explicit-constructor)
-};
-
-// One provenance row: "  └ docs · path:42  ×3  “preview…”".
-struct SourceRow {
-    std::string kind;
-    std::string path;      // "" = show the kind
-    std::string line;      // "" = no :line
-    int         chunks = 1;
-    std::string preview;   // already quoted by the host when it wants quotes
-
-    [[nodiscard]] Line line_of() const {
-        using namespace turn_lines_detail;
-        Runs r;
-        r.push("  \xe2\x94\x94 ", ink(muted()));                     // └
-        r.push(kind + " \xc2\xb7 ", ink(muted()));
-        std::string p = path.empty() ? kind : path;
-        if (!line.empty()) p += ":" + line;
-        r.push(p, ink(link()));
-        if (chunks > 1) r.push("  \xc3\x97" + std::to_string(chunks), ink(Color::slot(ThemeSlot::Warning)));
-        if (!preview.empty()) {
-            r.push("  ", ink(muted()));
-            r.push(preview, ink(muted()));
-        }
-        return Line::clipped(std::move(r.text), std::move(r.runs));
-    }
-    operator Line() const { return line_of(); }  // NOLINT(google-explicit-constructor)
 };
 
 } // namespace maya

@@ -13,7 +13,6 @@
 #include "xibe/diff/diff.hpp"
 #include "xibe/domain/sandbox_config.hpp"   // kAlwaysMaskedNames: files the read tools refuse
 #include "xibe/io/http.hpp"
-#include "xibe/rag/rag_adapter.hpp"   // rag::feedback::note_file_opened (learning loop)
 #include "xibe/tool/registry.hpp"   // tools::progress::emit
 #include "xibe/tool/web_search_plan.hpp"     // web_search: which services, in order
 #include "xibe/tool/web_search_policy.hpp"   // web_search: Settings → Web Search
@@ -611,7 +610,7 @@ std::vector<ToolDef> build_mcp_tool_defs() {
     // search / repo map fan out on maya::scope.
     svc.split = util::make_splitter();
     svc.state    = ka.state;
-    // Inject the host-coupled backends (memory/skill/retriever/subagent).
+    // Inject the host-coupled backends (memory/skill/subagent).
     // todo stays null — its shell renders identical text with no host state.
     install_host_backends(svc);
 
@@ -668,7 +667,7 @@ std::vector<ToolDef> build_mcp_tool_defs() {
         }
 
         std::string tool_name = spec.name;
-        def.execute = [provider, tool_name](const maya::unlocked& cap,
+        def.execute = [provider, tool_name](const maya::unlocked&,
                                             const nlohmann::json& args_in,
                                             const CallContext& ctx) -> ExecResult {
             // Canonify alias keys HERE, at the dispatch boundary.
@@ -709,20 +708,6 @@ std::vector<ToolDef> build_mcp_tool_defs() {
                 args = web_search_cfg::rewrite_args(policy, std::move(args));
             }
 
-            // LEARNING LOOP (win side): the agent ACTING on a file shortly
-            // after search_docs surfaced a passage from it is the implicit
-            // relevance signal — the passage pointed somewhere worth acting
-            // on. `read` is the baseline signal; `edit`/`write` are STRONGER
-            // (a confirmed mutation, not just a look), so credit those paths
-            // too. Sub-microsecond no-op when nothing was recently surfaced.
-            if (tool_name == "read" || tool_name == "edit" ||
-                tool_name == "write") {
-                if (auto it = args.find("path"); it != args.end() && it->is_string())
-                    rag::feedback::note_file_opened(cap, it->get_ref<const std::string&>());
-                else if (auto fp = args.find("file_path");
-                         fp != args.end() && fp->is_string())
-                    rag::feedback::note_file_opened(cap, fp->get_ref<const std::string&>());
-            }
             // TRUST HANDOFF GATE. Before the bytes land, not after.
             //
             // This is the enforcement half of the Sandbox pane's "Agent writes
@@ -881,7 +866,7 @@ std::vector<ToolDef> build_mcp_tool_defs() {
 
     // Reorder to xibe's recall-bias layout: the direct working tools
     // first (edit ahead of write — the cheapest nudge against whole-file
-    // rewrites), the host-coupled tools (memory/task/skill/search_docs) last
+    // rewrites), the host-coupled tools (memory/task/skill) last
     // so the model's strong first-listed bias stays on read/edit/bash. The
     // provider lists host-coupled shells first (registration order), so
     // without this the working tools sink to the bottom of the wire payload.
@@ -897,8 +882,7 @@ std::vector<ToolDef> build_mcp_tool_defs() {
         "diagnostics", "test",
         "git_status", "git_diff", "git_log", "git_show", "git_blame", "git_commit",
         "git_branch", "git_stash", "git_rebase", "git_cherry_pick",
-        "remember", "forget", "wipe_memory", "task", "skill", "search_docs",
-        "search_code",
+        "remember", "forget", "wipe_memory", "task", "skill",
     };
     auto rank = [](std::string_view n) -> std::size_t {
         for (std::size_t i = 0; i < kOrder.size(); ++i)

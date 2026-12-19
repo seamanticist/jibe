@@ -439,22 +439,6 @@ template <class Wrap>
     return std::nullopt;
 }
 
-// Key routing for the Retrieval overlay. The ENTIRE key map lives in the
-// shared form layer — which mode owns the keyboard, what Enter does per row
-// kind, how Esc unwinds — so this only forwards.
-//
-// ^E is the one exception: it changes which rows EXIST rather than acting
-// on a row, so it is pane state. A chord, not a bare letter — bare
-// printables TYPE on text rows now (type-to-edit), so letter commands are
-// gone everywhere; ^E is free in browse mode (the form layer only claims
-// it as caret-end while EDITING, which wins below by claim order).
-std::optional<Msg> on_rag_settings(const FormFocus& f, const KeyEvent& ev) {
-    if (f.open && !f.editing)
-        if (const auto v = nav::char_view(ev); v && v->ctrl && v->c == U'e')
-            return Msg{RagAdvanced{}};
-    return on_form(f, ev, [](form::keys::Action a) { return Msg{RagEmbedKey{a}}; });
-}
-
 // Settings pickers (Plugins/Commands/Agents/Hooks). Two modes:
 //   list mode — shared grammar + vim nav, `a` add, `d` remove, Space act.
 //   add mode  — a one-line text prompt: every printable is LITERAL text,
@@ -529,15 +513,6 @@ std::optional<Msg> on_settings_list(const KeyEvent& ev, bool input_active,
         {U'd', [] { return Msg{SettingsListRemove{}}; }},
         {U'p', [] { return Msg{SettingsListPin{}}; }},   // always load this tool (#98)
     };
-    return nav::translate(s, ev);
-}
-
-// Fork picker: a pure list — each row is a distinct RAG mode for the fork.
-std::optional<Msg> on_fork_picker(const KeyEvent& ev) {
-    nav::NavSpec s;
-    s.close   = [] { return Msg{CloseFork{}}; };
-    s.select  = [] { return Msg{ForkThread{}}; };
-    s.move    = [](int d) { return Msg{ForkMove{d}}; };
     return nav::translate(s, ev);
 }
 
@@ -736,15 +711,14 @@ std::optional<Msg> on_thread_list(const KeyEvent& ev, bool renaming) {
 
 // Smart Mode config: shared grammar + vim nav; Space toggles the row,
 // x resets the selected slot to auto.
-// Smart Mode. Same three lines as Retrieval, by construction — that is what
-// keeps the two panes behaving identically.
+// Smart Mode. Same lines as every form pane, by construction — that is what
+// keeps the panes behaving identically.
 std::optional<Msg> on_smart_mode(const FormFocus& f, const KeyEvent& ev) {
     // ^S re-pressed closes the pane it opened, the one chord that is genuinely
     // pane-specific (the form layer has no concept of an open chord).
     if (const auto v = nav::char_view(ev); v && v->ctrl && v->c == U's')
         return Msg{CloseSmartMode{}};
-    // ^E reveals/hides the advanced routing-policy rows — same chord as the
-    // Rag pane's advanced toggle, one vocabulary across form panes. Bare
+    // ^E reveals/hides the advanced routing-policy rows. Bare
     // letters no longer act anywhere (they type on text rows, nothing
     // elsewhere).
     if (!f.editing)
@@ -1397,18 +1371,6 @@ std::optional<Msg> on_key(const Model& m, const KeyEvent& ev) {
     bool has_history = false;
     for (const auto& msg : m.d.current.messages)
         if (msg.role == Role::User && !msg.text.empty()) { has_history = true; break; }
-    // Newest LIVE (not-yet-frozen) retrieved-context card, if any — the
-    // target for the Ctrl+U expand toggle. Empty when the most recent
-    // proactive card has already settled into the frozen prefix (its
-    // Element is baked; the reducer would no-op) or none exists. Frozen
-    // cards' full passages are viewed via the Ctrl+O overlay instead.
-    std::optional<MessageId> live_retrieved_id;
-    for (std::size_t i = m.d.current.messages.size(); i-- > m.ui.frozen_through; ) {
-        if (m.d.current.messages[i].is_proactive_context()) {
-            live_retrieved_id = m.d.current.messages[i].id;
-            break;
-        }
-    }
     const auto slash_cat  = slash::catalog_of(m);
     const auto slash_rows = slash::menu_rows(m, slash_cat);
     const bool slash_exact = !slash_rows.empty() && [&] {
@@ -1429,12 +1391,10 @@ std::optional<Msg> on_key(const Model& m, const KeyEvent& ev) {
     const bool chords_armed = strip_chords_armed(m);
 
     // Which mode each form-backed pane is in.
-    FormFocus rag_form, smart_form_snap, plugin_form_snap, appearance_form_snap;
+    FormFocus smart_form_snap, plugin_form_snap, appearance_form_snap;
     FormFocus sandbox_form_snap, web_search_form_snap, prefill_form_snap;
     FormFocus skills_form_snap;
     bool appearance_picking = false;
-    if (const auto* o = m.ui.panel.get<ui::panel::Rag>())
-        rag_form = focus_of(o->embed.form);
     if (const auto* o = m.ui.panel.get<ui::panel::SmartMode>())
         smart_form_snap = focus_of(o->form);
     if (const auto* o = m.ui.panel.get<ui::panel::WebSearch>())
@@ -1507,7 +1467,7 @@ std::optional<Msg> on_key(const Model& m, const KeyEvent& ev) {
             // Every EXCLUSIVE overlay swallows unclaimed keys (that is what
             // makes it modal), which means a handler that fails to answer Esc
             // strands the user with no way out and the app appears frozen.
-            // The Retrieval pane shipped exactly that bug: it owned the
+            // A form pane once shipped exactly that bug: it owned the
             // keyboard for a frame before its form existed, so every key
             // — Esc included — went nowhere.
             //
@@ -1536,7 +1496,6 @@ std::optional<Msg> on_key(const Model& m, const KeyEvent& ev) {
                     case OK::CodeBlockResult: return on_code_block_result(ev);
                     case OK::ToolOutput:     return on_tool_viewer(m, ev);
                     case OK::Checkpoints:    return on_checkpoint_picker(ev);
-                    case OK::Rag:    return on_rag_settings(rag_form, ev);
                     case OK::Stats:          return on_stats_viewer(ev);
                     case OK::Skills:         return on_skills_viewer(ev);
                     case OK::SettingsList: {
@@ -1545,7 +1504,6 @@ std::optional<Msg> on_key(const Model& m, const KeyEvent& ev) {
                         return on_settings_list(ev, settings_list_adding, hub,
                                                 so && !so->query.empty());
                     }
-                    case OK::Fork:           return on_fork_picker(ev);
                     case OK::Models:    return on_fused_picker(ev);
                     case OK::Providers: return on_provider_picker(ev);
                     case OK::ThreadList: {
@@ -1617,20 +1575,14 @@ std::optional<Msg> on_key(const Model& m, const KeyEvent& ev) {
                     default: break;
                 }
             }
-            // Ctrl+U on an EMPTY composer. A live retrieved-context card
-            // takes it first (full passages ↔ snippet); otherwise it opens
-            // the thinking reader on the newest thinking block. Guarded on
-            // empty composer so it never steals readline kill-to-start.
-            // Handled here (not on_global) because it needs the target id.
+            // Ctrl+U on an EMPTY composer opens the thinking reader on the
+            // newest thinking block. Guarded on empty composer so it never
+            // steals readline kill-to-start.
             if (composer_state.text_empty && ev.mods.ctrl && !ev.mods.alt) {
                 if (auto* ck = std::get_if<CharKey>(&ev.key)) {
                     char32_t c = ck->codepoint;
                     if (c >= 0x01 && c <= 0x1A) c = U'a' + (c - 1);
-                    if (c == U'u') {
-                        if (live_retrieved_id)
-                            return ToggleRetrievedExpanded{*live_retrieved_id};
-                        return OpenThinking{};
-                    }
+                    if (c == U'u') return OpenThinking{};
                 }
             }
             if (auto msg = on_global(ev)) return msg;
@@ -1663,7 +1615,6 @@ Msg on_paste(const Model& m, const maya::PasteEvent& pe) {
     if (active_panel == ui::panel::Kind::ThreadList && tl && !tl->renaming.empty())
         return ThreadListRenamePaste{std::move(s)};
     if (filter_open) return PanelFilterPaste{std::move(s)};
-    if (m.ui.panel.get<ui::panel::Rag>())         return RagEmbedPaste{std::move(s)};
     if (m.ui.panel.get<ui::panel::SmartMode>())   return SmartModePaste{std::move(s)};
     if (m.ui.panel.get<ui::panel::WebSearch>())   return WebSearchPaste{std::move(s)};
     if (m.ui.panel.get<ui::panel::SkillsSettings>()) return SkillsSettingsPaste{std::move(s)};

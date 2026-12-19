@@ -21,16 +21,15 @@
 // promise as `kProviders`: "adding a provider is a table row".
 //
 // ── The binding is part of the row ───────────────────────────────────────
-// `slot` is a pointer-to-member into store::RagConfig, so the row knows how to
+// `slot` is a pointer-to-member into the owning config, so the row knows how to
 // READ and WRITE its own value. Without it, every walker would need its own
 // switch on `id` — which is precisely the duplication this table exists to
 // remove. Pointer-to-member is constexpr-constructible, so the whole table
 // stays a compile-time constant.
 //
 // ── Tier is an editorial judgement, and it matters ───────────────────────
-// Not everything that CAN be exposed SHOULD be. `autocut_sensitivity` is an
-// engine-tuning constant a user has no way to evaluate; making it prominent
-// would be making a confusing thing discoverable rather than useful. Advanced
+// Not everything that CAN be exposed SHOULD be. An engine-tuning constant a
+// user has no way to evaluate is a confusing thing made discoverable. Advanced
 // rows are hidden behind a keypress. The bar for Basic: would a reasonable
 // user reasonably choose either way, and can they tell which they prefer?
 
@@ -57,11 +56,6 @@ namespace xibe::settings::registry {
 
 // Where a row appears in the settings UI.
 enum class Group : std::uint8_t {
-    Sources,      // which corpora are indexed
-    Pipeline,     // retrieval stages
-    Fusion,       // how lexical + dense scores combine
-    Proactive,    // pre-turn injection
-    Infra,        // persistence, tracing, feedback
     Routing,      // Smart Mode's numeric policy
     WebSearch,    // web_search: availability, result count, exclusions
     WebSearchServices, // web_search: which services answer, in what order
@@ -69,11 +63,6 @@ enum class Group : std::uint8_t {
 
 [[nodiscard]] constexpr std::string_view label_of(Group g) noexcept {
     switch (g) {
-        case Group::Sources:   return "Sources";
-        case Group::Pipeline:  return "Pipeline";
-        case Group::Fusion:    return "Fusion";
-        case Group::Proactive: return "Proactive";
-        case Group::Infra:     return "Infrastructure";
         case Group::Routing:   return "Routing";
         case Group::WebSearch: return "Search";
         case Group::WebSearchServices: return "Services";
@@ -93,42 +82,27 @@ enum class Type : std::uint8_t { Bool, Real, Int, Enum, Text };
 
 // WHICH config struct a row binds to.
 //
-// The table started life RAG-only and every accessor took a RagConfig. Smart
-// Mode's numeric policy has the same problem RAG's did — knobs that existed
-// only as environment variables, so undiscoverable, session-only and
-// unvalidated — and deserves the same solution.
+// Smart Mode's numeric policy existed only as environment variables, so it was
+// undiscoverable, session-only and unvalidated; the table fixes that.
 //
 // Both owners are DOMAIN types that store::Settings composes, so a row binds
 // to the thing the runtime actually reads. That is what makes a UI edit take
 // effect: the pane writes the same struct the router holds, with no shape to
 // convert between and no fan-out step to forget.
 //
-// Search is the third, for the same reason: web_search's policy is a domain
+// Search is the second, for the same reason: web_search's policy is a domain
 // type (web_search_cfg::Config) the tool layer reads as-is. Its rows are the only
 // ones the Web Search pane renders, and the only ones of Type::Text — an
 // exclusion list is free text, not a number or an enum.
-enum class Owner : std::uint8_t { Rag, Smart, WebSearch };
+enum class Owner : std::uint8_t { Smart, WebSearch };
 
 // Pointer-to-member into the persisted config. The row's read/write binding.
 // One alternative per (type, owner) pair; `Owner` says which half is live.
 //
-// The member-pointer TYPE is always spelled through the alias below, never
-// inline: MSVC cannot parse a namespace-qualified pointer-to-member written
-// directly as a template argument — `std::variant<bool store::RagConfig::*>`
-// dies with C3083/C2059 at the `*` (it only knows `<tag>::*` in declarator
-// context, which is why the `&store::RagConfig::field` initializers further
-// down compile everywhere). Routing every use through a named alias turns
-// each into a plain type argument: identical type, parseable by all three
-// compilers.
 template <class C, class M>
 using MemberPtr = M C::*;
 
 using Slot = std::variant<
-    MemberPtr<store::RagConfig, bool>,
-    MemberPtr<store::RagConfig, int>,
-    MemberPtr<store::RagConfig, float>,
-    MemberPtr<store::RagConfig, double>,
-    MemberPtr<store::RagConfig, std::string>,
     MemberPtr<smart::RoleConfig, bool>,
     MemberPtr<smart::RoleConfig, int>,
     MemberPtr<smart::RoleConfig, float>,
@@ -146,7 +120,7 @@ template <class M>
 using member_class_t = typename member_class<M>::type;
 
 struct SettingDef {
-    std::string_view id;      // settings.json key AND form field id ("rag.mmr")
+    std::string_view id;      // settings.json key AND form field id ("smart.deep_margin")
     std::string_view env;     // legacy env name; "" = no env alias
     std::string_view label;   // UI
     std::string_view help;    // one-line description
@@ -171,15 +145,11 @@ struct SettingDef {
     // could declare it wrongly, and the walkers would then skip a row that
     // was reachable or visit one that was not.
     //
-    // Keyed on the member pointer's CLASS, not on each (class, type) pair:
-    // with three owners the old "Rag if one of these five, else Smart" chain
-    // would have filed every search row under Smart, silently.
+    // Keyed on the member pointer's CLASS, not on each (class, type) pair.
     [[nodiscard]] constexpr Owner owner() const noexcept {
         return std::visit([]<class M>(M) constexpr {
             using C = member_class_t<M>;
-            if constexpr (std::is_same_v<C, store::RagConfig>)
-                return Owner::Rag;
-            else if constexpr (std::is_same_v<C, smart::RoleConfig>)
+            if constexpr (std::is_same_v<C, smart::RoleConfig>)
                 return Owner::Smart;
             else {
                 static_assert(std::is_same_v<C, web_search_cfg::Config>,
@@ -200,95 +170,11 @@ struct SettingDef {
 // this table exists to remove — and getting it wrong is a wall of
 // "too many initializers" rather than a useful message.
 inline constexpr std::array kSettings = std::to_array<SettingDef>({
-    // ── Sources ─────────────────────────────────────────────────────────
-    {"rag.skills", "XIBE_RAG_SKILLS", "Index skills",
-     "let retrieval search your installed skills",
-     Group::Sources, Tier::Basic, Type::Bool, &store::RagConfig::skills},
-    {"rag.memory", "XIBE_RAG_MEMORY", "Index memory",
-     "let retrieval search remembered facts",
-     Group::Sources, Tier::Basic, Type::Bool, &store::RagConfig::memory},
-    {"rag.mcp_resources", "XIBE_RAG_MCP", "Index MCP resources",
-     "also index resources exposed by MCP servers",
-     Group::Sources, Tier::Basic, Type::Bool, &store::RagConfig::mcp_resources},
-
-    // ── Pipeline ────────────────────────────────────────────────────────
-    {"rag.contextual", "XIBE_RAG_CONTEXTUAL", "Contextual chunks",
-     "give each chunk a short situating preamble at index time",
-     Group::Pipeline, Tier::Basic, Type::Bool, &store::RagConfig::contextual},
-    {"rag.mmr", "XIBE_RAG_MMR", "Diversity (MMR)",
-     "spread results across the corpus instead of one dense cluster",
-     Group::Pipeline, Tier::Basic, Type::Bool, &store::RagConfig::mmr},
-    {"rag.mmr_lambda", "XIBE_RAG_MMR_LAMBDA", "Diversity balance",
-     "1.0 = pure relevance, 0.0 = pure diversity",
-     Group::Pipeline, Tier::Advanced, Type::Real, &store::RagConfig::mmr_lambda,
-     0.0, 1.0, 0.05},
-    {"rag.dedup", "XIBE_RAG_DEDUP", "Fold duplicates",
-     "collapse near-identical passages so the window isn't spent twice",
-     Group::Pipeline, Tier::Basic, Type::Bool, &store::RagConfig::dedup},
-    {"rag.dedup_threshold", "XIBE_RAG_DEDUP_THRESHOLD", "Duplicate threshold",
-     "similarity above which two passages count as the same",
-     Group::Pipeline, Tier::Advanced, Type::Real, &store::RagConfig::dedup_threshold,
-     0.5, 1.0, 0.01},
-    {"rag.autocut", "XIBE_RAG_AUTOCUT", "Trim weak tail",
-     "drop the low-relevance tail at the score knee",
-     Group::Pipeline, Tier::Basic, Type::Bool, &store::RagConfig::autocut},
-    {"rag.autocut_sensitivity", "XIBE_RAG_AUTOCUT_SENS", "Trim aggressiveness",
-     "lower cuts more; higher keeps more of the tail",
-     Group::Pipeline, Tier::Advanced, Type::Real, &store::RagConfig::autocut_sensitivity,
-     0.5, 5.0, 0.1},
-    {"rag.stitch", "XIBE_RAG_STITCH", "Stitch neighbours",
-     "join adjacent chunks so a passage isn't cut mid-thought",
-     Group::Pipeline, Tier::Basic, Type::Bool, &store::RagConfig::stitch},
-
-    // Power modes: each costs latency or model round-trips, so each is off by
-    // default and says what it costs.
-    {"rag.expand", "XIBE_RAG_EXPAND", "Multi-query",
-     "ask the model for query variants — better recall, one extra round trip",
-     Group::Pipeline, Tier::Basic, Type::Bool, &store::RagConfig::expand},
-    {"rag.hyde", "XIBE_RAG_HYDE", "HyDE",
-     "search with a hypothetical answer — helps vague questions, costs a round trip",
-     Group::Pipeline, Tier::Basic, Type::Bool, &store::RagConfig::hyde},
-    {"rag.prf", "XIBE_RAG_PRF", "Feedback expansion",
-     "re-query using the top hits' terms; can drift off-topic",
-     Group::Pipeline, Tier::Advanced, Type::Bool, &store::RagConfig::prf},
-    {"rag.corrective", "XIBE_RAG_CORRECT", "Corrective grading",
-     "grade and re-retrieve weak results; lexical proxy can reject good matches",
-     Group::Pipeline, Tier::Advanced, Type::Bool, &store::RagConfig::corrective},
-    {"rag.graph", "XIBE_RAG_GRAPH", "Graph expansion",
-     "follow entity links between chunks; quadratic build on large corpora",
-     Group::Pipeline, Tier::Advanced, Type::Bool, &store::RagConfig::graph},
-
-    // ── Fusion ──────────────────────────────────────────────────────────
-    {"rag.fusion", "XIBE_RAG_FUSION", "Fusion",
-     "how keyword and semantic scores combine",
-     Group::Fusion, Tier::Basic, Type::Enum, &store::RagConfig::fusion,
-     0.0, 0.0, 0.0, "convex|rrf"},
-    {"rag.adaptive_fusion", "XIBE_RAG_ADAPTIVE", "Adaptive weighting",
-     "lean on whichever retriever is more confident per query (convex only)",
-     Group::Fusion, Tier::Basic, Type::Bool, &store::RagConfig::adaptive_fusion},
-    {"rag.dense_weight", "XIBE_RAG_DENSE_WEIGHT", "Semantic weight",
-     "weight of embedding search in RRF mode",
-     Group::Fusion, Tier::Advanced, Type::Real, &store::RagConfig::dense_weight,
-     0.0, 3.0, 0.1},
-    {"rag.bm25_weight", "XIBE_RAG_BM25_WEIGHT", "Keyword weight",
-     "weight of keyword search in RRF mode",
-     Group::Fusion, Tier::Advanced, Type::Real, &store::RagConfig::bm25_weight,
-     0.0, 3.0, 0.1},
-
-    // ── Infrastructure ──────────────────────────────────────────────────
-    {"rag.persist", "XIBE_RAG_PERSIST", "Cache index",
-     "keep the built index under .xibe/ so restarts are warm",
-     Group::Infra, Tier::Basic, Type::Bool, &store::RagConfig::persist},
-    {"rag.trace", "XIBE_RAG_TRACE", "Trace stages",
-     "fold per-stage timings into the retrieval label",
-     Group::Infra, Tier::Advanced, Type::Bool, &store::RagConfig::trace},
-
     // ── Routing (Smart Mode) ─────────────────────────────────────
     // Smart Mode's FEATURE surface (the master switch and the three model
     // slots) is the Ctrl+S overlay — those are choices about WHICH MODEL, and
-    // belong next to a model picker. These three are its numeric POLICY, and
-    // they are here for the same reason the RAG tuning rows are: they existed
-    // only as environment variables, which made them undiscoverable,
+    // belong next to a model picker. These three are its numeric POLICY: they
+    // existed only as environment variables, which made them undiscoverable,
     // session-only and unvalidated.
     //
     // All Advanced. "At what feature score does a turn become Complex" is not
@@ -420,33 +306,27 @@ consteval bool enums_have_options() {
 
 // The slot's type must match the declared Type, or a walker will write
 // through the wrong member and silently corrupt an unrelated setting. Checked
-// across BOTH owners, so a Settings-owned row is held to the same standard as
-// a RagConfig-owned one.
+// across every owner.
 consteval bool slots_match_types() {
     for (const auto& s : kSettings) {
         switch (s.type) {
             case Type::Bool:
-                if (!std::holds_alternative<MemberPtr<store::RagConfig, bool>>(s.slot)
-                 && !std::holds_alternative<MemberPtr<smart::RoleConfig, bool>>(s.slot)
+                if (!std::holds_alternative<MemberPtr<smart::RoleConfig, bool>>(s.slot)
                  && !std::holds_alternative<MemberPtr<web_search_cfg::Config, bool>>(s.slot))
                     return false;
                 break;
             case Type::Real:
-                if (!std::holds_alternative<MemberPtr<store::RagConfig, float>>(s.slot)
-                 && !std::holds_alternative<MemberPtr<store::RagConfig, double>>(s.slot)
-                 && !std::holds_alternative<MemberPtr<smart::RoleConfig, float>>(s.slot)
+                if (!std::holds_alternative<MemberPtr<smart::RoleConfig, float>>(s.slot)
                  && !std::holds_alternative<MemberPtr<smart::RoleConfig, double>>(s.slot))
                     return false;
                 break;
             case Type::Int:
-                if (!std::holds_alternative<MemberPtr<store::RagConfig, int>>(s.slot)
-                 && !std::holds_alternative<MemberPtr<smart::RoleConfig, int>>(s.slot)
+                if (!std::holds_alternative<MemberPtr<smart::RoleConfig, int>>(s.slot)
                  && !std::holds_alternative<MemberPtr<web_search_cfg::Config, int>>(s.slot))
                     return false;
                 break;
             case Type::Enum:
-                if (!std::holds_alternative<MemberPtr<store::RagConfig, std::string>>(s.slot)
-                 && !std::holds_alternative<MemberPtr<smart::RoleConfig, std::string>>(s.slot)
+                if (!std::holds_alternative<MemberPtr<smart::RoleConfig, std::string>>(s.slot)
                  && !std::holds_alternative<MemberPtr<web_search_cfg::Config, std::string>>(s.slot))
                     return false;
                 break;
@@ -466,16 +346,14 @@ consteval bool slots_match_types() {
 // Every id is namespaced, so a settings.json key cannot collide with an
 // unrelated top-level field — and the PREFIX must agree with the owner the
 // slot points into. That second half is what keeps "which struct holds this"
-// answerable by reading the id: a row called "rag.…" that writes into
+// answerable by reading the id: a row called "smart.…" that writes into
 // store::Settings would be a lie the walkers could not catch, since each one
 // only ever sees rows it can reach.
 consteval bool ids_namespaced() {
     for (const auto& s : kSettings) {
-        const bool rag    = s.id.starts_with("rag.");
         const bool smart  = s.id.starts_with("smart.");
         const bool web    = s.id.starts_with("web_search.");
-        if (!rag && !smart && !web) return false;
-        if (rag    && s.owner() != Owner::Rag)      return false;
+        if (!smart && !web) return false;
         if (smart  && s.owner() != Owner::Smart)    return false;
         if (web    && s.owner() != Owner::WebSearch) return false;
     }
@@ -559,22 +437,17 @@ struct EnvSnapshot {
 [[nodiscard]] EnvSnapshot read_env(Io);
 
 // Apply environment overrides on top of `c`. Clamps to each row's range.
-void apply_env(store::RagConfig& c, const EnvSnapshot& env);
 void apply_env(smart::RoleConfig& c, const EnvSnapshot& env);
 void apply_env(web_search_cfg::Config& c, const EnvSnapshot& env);
 // Same, reading the environment now. For CLI paths with no Model.
-void apply_env(Io, store::RagConfig& c);
 void apply_env(Io, smart::RoleConfig& c);
 void apply_env(Io, web_search_cfg::Config& c);
 
 // Read/write a row's value as a string — the shape `xibe config get/set`
 // and the JSON walkers both want. Returns false for an unknown id or a value
 // the row cannot hold.
-[[nodiscard]] std::string get(const store::RagConfig& c, const SettingDef& d);
 [[nodiscard]] std::string get(const smart::RoleConfig& c, const SettingDef& d);
 [[nodiscard]] std::string get(const web_search_cfg::Config& c, const SettingDef& d);
-[[nodiscard]] bool        set(store::RagConfig& c, const SettingDef& d,
-                              std::string_view value);
 [[nodiscard]] bool        set(smart::RoleConfig& c, const SettingDef& d,
                               std::string_view value);
 [[nodiscard]] bool        set(web_search_cfg::Config& c, const SettingDef& d,
@@ -584,13 +457,11 @@ void apply_env(Io, web_search_cfg::Config& c);
 // string). What settings.json stores. Not `get` + reparse: `get` is DISPLAY
 // text (a real row shows 4 significant digits), so persisting through it lost
 // precision. Null for a row that does not belong to the given struct.
-[[nodiscard]] nlohmann::json to_json(const store::RagConfig& c, const SettingDef& d);
 [[nodiscard]] nlohmann::json to_json(const smart::RoleConfig& c, const SettingDef& d);
 [[nodiscard]] nlohmann::json to_json(const web_search_cfg::Config& c, const SettingDef& d);
 
 // True when the row still holds its shipped default — used to keep
 // settings.json clean (only non-default rows are written).
-[[nodiscard]] bool is_default(const store::RagConfig& c, const SettingDef& d);
 [[nodiscard]] bool is_default(const smart::RoleConfig& c, const SettingDef& d);
 [[nodiscard]] bool is_default(const web_search_cfg::Config& c, const SettingDef& d);
 
@@ -600,7 +471,6 @@ void apply_env(Io, web_search_cfg::Config& c);
 [[nodiscard]] std::string env_override(const SettingDef& d, const EnvSnapshot& env);
 
 // Restore a row to its shipped default.
-void reset(store::RagConfig& c, const SettingDef& d);
 void reset(smart::RoleConfig& s, const SettingDef& d);
 void reset(web_search_cfg::Config& c, const SettingDef& d);
 
@@ -703,7 +573,7 @@ inline void read_rows(C& cfg, const form::Form& f, Owner owner) {
 // come from the row, so a pane contributes only WHICH rows it owns.
 //
 // This lives here rather than in one pane's .cpp because both panes need it.
-// It was private to the RAG pane, so the Smart Mode pane hand-rolled its three
+// When it was private to one pane, the Smart Mode pane hand-rolled its three
 // rows instead: labels, help strings and ranges retyped from the table they
 // were already declared in, and the env-lock/provenance handling quietly
 // reimplemented and subtly different. Two panes rendering settings two ways is

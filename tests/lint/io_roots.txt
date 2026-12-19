@@ -26,9 +26,6 @@ src/tool/mcp_tools_backends.cpp
 # Minimal it writes the git identity file the guest reads.
 src/tool/util/sandbox.cpp
 
-# The retriever's index, built on its own workers and tool threads.
-src/rag/adapter.cpp
-
 # fresh_auth_header's one-at-a-time lock: a guarded body can't take the
 # caller's Io (not Sendable), so it re-mints the one the caller already had.
 src/io/auth.cpp
@@ -56,5 +53,4 @@ src/mcp/bridge.cpp
 src/mcp/http_server.cpp
 src/mcp/oauth.cpp
 src/tool/mcp_tools_bridge.cpp
-src/rag/rag_host.cpp
 src/util/modelsdev.cpp

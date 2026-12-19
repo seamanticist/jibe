@@ -1599,8 +1599,7 @@ claybin_backend::Posture posture_for(Role role, const std::vector<std::string>& 
     switch (role) {
         case Role::Command:
             break;
-        case Role::McpServer:
-        case Role::RagPeer: {
+        case Role::McpServer: {
             // The program a server IS must be readable, wherever it lives: a
             // configured `python3 /opt/tools/my_server.py` or
             // `node ~/src/mcp/index.js` sits outside the workspace and the
@@ -1638,11 +1637,6 @@ claybin_backend::Posture posture_for(Role role, const std::vector<std::string>& 
                     fs::create_directories(path, ec);   // so the bind exists
                     if (!ec) p.write_paths.push_back(path);
                 }
-            break;
-        case Role::RagPeer:
-            p.workspace_read_only = true;
-            p.write_paths.clear();
-            p.net_mode = 1;   // None
             break;
     }
     // A server runs for the session; a command's wall-clock cap would kill it

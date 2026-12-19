@@ -8,9 +8,7 @@ consumes but does not own. The top level of the repo is xibe's own
 |----------------|----------------------------|-----------------------------------------------|
 | `maya/`        | `maya::maya`, `maya::app`  | TUI framework: rendering, layout, widgets     |
 | `mcp-cpp/`     | `mcp::mcp`, `mcp::tools`   | MCP protocol **and the entire tool set**      |
-| `acp-cpp/`     | `acp::acp`                 | Agent Client Protocol (`xibe acp`)         |
-| `jsonrpc-cpp/` | `jsonrpc::jsonrpc`         | header-only JSON-RPC 2.0 shared by mcp and acp |
-| `rag-cpp/`     | `ragcpp::ragcpp`           | retrieval for `search_docs` / `search_code`   |
+| `jsonrpc-cpp/` | `jsonrpc::jsonrpc`         | header-only JSON-RPC 2.0 used by mcp          |
 | `claybin/`     | `claybin`                  | sandbox for every command the agent runs      |
 
 `maya` carries its own submodule at `maya/third_party/jaal` — jaal is the
@@ -19,8 +17,7 @@ generic Elm-architecture runtime kernel. So the dependency chain is
 
 All of them are hard requirements; a missing or empty checkout is a configure
 `FATAL_ERROR`, not a silent degrade. In particular mcp-cpp cannot be switched
-off (`XIBE_MCP=OFF` fails loudly) because there is no native tool fallback,
-rag-cpp must not be quietly replaced with no-op retrieval stubs, and claybin
+off (`XIBE_MCP=OFF` fails loudly) because there is no native tool fallback, and claybin
 is no longer optional (there is no `XIBE_CLAYBIN` flag): a sandbox setting
 with no engine behind it would be worse than none.
 

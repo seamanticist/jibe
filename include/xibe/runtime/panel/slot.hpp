@@ -71,9 +71,7 @@
 #include "xibe/runtime/panel/stats.hpp"
 #include "xibe/runtime/panel/tool_output.hpp"
 #include "xibe/runtime/panel/checkpoints.hpp"
-#include "xibe/runtime/panel/rag.hpp"
 #include "xibe/runtime/panel/settings/list.hpp"
-#include "xibe/runtime/panel/fork.hpp"
 #include "xibe/runtime/panel/appearance.hpp"
 #include "xibe/runtime/panel/sandbox.hpp"
 #include "xibe/runtime/panel/form.hpp"
@@ -170,7 +168,7 @@ struct ThreadList      : pick::OpenAt, WithFrom {
 // exist (see smart::OverlayRow for the full post-mortem).
 // Smart Mode carries its FORM, not an int cursor. Row identity, navigation,
 // the env-pin lock and the picker hand-off all come from the shared form
-// layer, so this pane behaves identically to Retrieval and to every future
+// layer, so this pane behaves identically to every other
 // config surface — and an out-of-range cursor is not representable.
 struct SmartMode : WithFrom {
     xibe::form::Form form;
@@ -233,7 +231,6 @@ struct CodeBlocks      : xibe::code_blocks::Open, WithFrom {};
 struct CodeBlockResult : xibe::code_blocks::Result, WithFrom {};
 struct ToolOutput      : xibe::tool_output::Open, WithFrom {};
 struct Checkpoints     : xibe::checkpoints::Open, WithFrom {};
-struct Rag     : xibe::rag_settings::Open, WithFrom {};
 struct SettingsList    : xibe::settings::ListOpen, WithFrom {};
 // Plugin detail/add editor — one form pane for BOTH flows. `server` empty
 // == ADD mode (the `kind` choice row rebuilds the field set as the user
@@ -277,7 +274,6 @@ struct Sandbox : WithFrom {
 struct SandboxList : WithFrom {
     xibe::ui::panel::SandboxListPane pane;
 };
-struct Fork            : xibe::fork_panel::Open, WithFrom {};
 struct DiffReview      : pick::OpenAtCell, WithFrom {};
 struct Stats           : xibe::stats_panel::Open, WithFrom {};
 struct Skills          : xibe::skills_panel::Open, WithFrom {};
@@ -298,7 +294,7 @@ using Variant = std::variant<
     Models, Providers, ThreadList, SmartMode, WebSearch, Prefill,
     Palette, Mention, Symbol,
     CodeBlocks, CodeBlockResult, ToolOutput, Checkpoints,
-    Rag, SettingsList, PluginEdit, Appearance, Sandbox, SandboxList, Fork,
+    SettingsList, PluginEdit, Appearance, Sandbox, SandboxList,
     DiffReview, Stats, Skills, SkillsSettings>;
 
 // The one indirection that lets the type refer to itself: a stashed parent
@@ -523,13 +519,11 @@ enum class Kind {
     CodeBlockResult,
     ToolOutput,
     Checkpoints,
-    Rag,
     SettingsList,
     PluginEdit,
     Appearance,
     Sandbox,
     SandboxList,
-    Fork,
     Models,
     Providers,
     ThreadList,
@@ -561,13 +555,11 @@ enum class Kind {
         Kind operator()(const CodeBlockResult&) const { return Kind::CodeBlockResult; }
         Kind operator()(const ToolOutput&)      const { return Kind::ToolOutput; }
         Kind operator()(const Checkpoints&)     const { return Kind::Checkpoints; }
-        Kind operator()(const Rag&)     const { return Kind::Rag; }
         Kind operator()(const SettingsList&)    const { return Kind::SettingsList; }
         Kind operator()(const PluginEdit&)      const { return Kind::PluginEdit; }
         Kind operator()(const Appearance&)      const { return Kind::Appearance; }
         Kind operator()(const Sandbox&)         const { return Kind::Sandbox; }
         Kind operator()(const SandboxList&)     const { return Kind::SandboxList; }
-        Kind operator()(const Fork&)            const { return Kind::Fork; }
         Kind operator()(const DiffReview&)      const { return Kind::DiffReview; }
         Kind operator()(const Stats&)           const { return Kind::Stats; }
         Kind operator()(const Skills&)          const { return Kind::Skills; }

@@ -89,7 +89,7 @@ template <class T, class V>
 
         // ── Thread ──
         add(Command::NewThread,        emit<NewThread>());
-        add(Command::ForkThread,       emit<OpenFork>());
+        add(Command::ForkThread,       emit<ForkThread>());
         add(Command::CompactContext,   emit<CompactContext>());
         add(Command::RewindCheckpoint, emit<OpenCheckpoints>());
         // ── Changes ──

@@ -175,14 +175,6 @@ Inputs gather_pinned(Io io, SectionSet on, std::string_view pin_key) {
     return in;
 }
 
-std::vector<std::string> learned_ids_in_prompt(SectionSet shown) {
-    std::vector<std::string> ids;
-    if (!shown.has(Section::LearnedMemory)) return ids;
-    for (auto load : {&tools::memory::load_recent_user, &tools::memory::load_recent_project})
-        for (const auto& r : select(load()).records) ids.push_back(r.id);
-    return ids;
-}
-
 std::string default_system_prompt(Io io, bool lean, const Reach& reach) {
     Composition c = lean ? Composition{Identity::Xibe, kLeanSections, {}}
                          : Composition{default_config().identity, default_config().sections, {}};

@@ -7,7 +7,7 @@
 //
 // The rows are built live from settings::items_for(concern) — the same
 // loaders the runtime uses — so the picker always mirrors disk. Actionable
-// rows (remove a plugin, approve hooks, open RAG/Smart) act on Enter; the
+// rows (remove a plugin, approve hooks, open Smart Mode) act on Enter; the
 // rest are informational. Keys (subscribe.cpp::on_settings_list): ↑↓/jk
 // move, Enter acts, Esc/q closes.
 //
@@ -55,13 +55,13 @@ struct ListOpen {
     // or field added to any of those is searchable automatically.
     std::string query;
     // Where a search hit lives: a form pane, or the General hub itself.
-    enum class Pane : std::uint8_t { Rag, Smart, Appearance, Sandbox, WebSearch, Prefill, Skills, General };
+    enum class Pane : std::uint8_t { Smart, Appearance, Sandbox, WebSearch, Prefill, Skills, General };
     struct Hit {
         std::string label;      // the row's label, as the pane shows it
         std::string help;
         std::string value;      // current value, as text
         std::string section;    // the header it sits under, if any
-        Pane        pane = Pane::Rag;
+        Pane        pane = Pane::General;
         std::string row;        // the row id the pane opens on
         int         item = -1;  // Pane::General: index into items_for(General)
     };

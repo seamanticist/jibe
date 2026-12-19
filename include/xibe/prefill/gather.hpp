@@ -34,11 +34,6 @@ namespace xibe::prefill {
 inline constexpr std::size_t kMaxPinned = 32;
 [[nodiscard]] Inputs gather_pinned(Io, SectionSet on, std::string_view pin_key);
 
-// The learned-memory records a prompt with `shown` sections shows, for both
-// scopes, by id: none when LearnedMemory is off. The one selection rule,
-// shared with retrieval's "is this fact already in the prompt?"
-[[nodiscard]] std::vector<std::string> learned_ids_in_prompt(SectionSet shown);
-
 // The system prompt for the full preset (lean = false) or kLeanSections
 // with the xibe identity (lean = true, for subagents, which never call the
 // memory tools and do not drive skills). Gathers, then composes. `reach` is

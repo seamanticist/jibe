@@ -87,14 +87,6 @@ const std::vector<Axis>& render_axes() {
         {"is_compact_summary toggles", [](Message& m) {
             m.is_compact_summary = !m.is_compact_summary;
         }},
-        {"proactive identity toggles", [](Message& m) {
-            if (m.proactive) m.proactive.reset();
-            else             m.proactive = Message::ProactiveContext{};
-        }},
-        {"proactive expanded toggles", [](Message& m) {
-            if (!m.proactive) m.proactive = Message::ProactiveContext{};
-            m.proactive->expanded = !m.proactive->expanded;
-        }},
         {"reasoning text (thinking) changes length", [](Message& m) {
             // Drives Message::reasoning_display_text(), which the reasoning
             // block renders. Must be in the render key or the cached Element
@@ -125,11 +117,6 @@ const std::vector<Axis>& render_axes() {
         {"fork_note toggles", [](Message& m) { m.fork_note = !m.fork_note; }},
         {"fork_transcript changes length", [](Message& m) {
             m.fork_transcript += "/deeper.md";
-        }},
-        {"proactive confidence bucket", [](Message& m) {
-            if (!m.proactive) m.proactive = Message::ProactiveContext{};
-            const double cur = m.proactive->confidence.value_or(0.0);
-            m.proactive->confidence = cur < 0.5 ? 0.9 : 0.1;
         }},
     };
     return axes;

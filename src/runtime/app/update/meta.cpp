@@ -439,27 +439,6 @@ Cmd meta_update(Model& m, msg::MetaMsg mm) {
             if (e.rows > 0) m.ui.term_rows = e.rows;
             return Cmd::none();
         },
-        [&](ToggleRetrievedExpanded& e) -> Cmd {
-            // Flip the addressed retrieved-context card between its compact
-            // snippet form and full-passage expansion. Frozen-prefix gate,
-            // same frozen-prefix gate as every id-addressed mutation: a card
-            // into m.ui.frozen has its expanded state baked into the
-            // snapshotted Element (hash_id stamped at freeze, never
-            // recomputed), so mutating proactive_expanded there would change
-            // model state without reaching the canvas. Only toggle a LIVE
-            // (not-yet-frozen) card; on scrollback it no-ops, matching
-            // "scrollback is archaeology". The full-passage viewer for a
-            // frozen card is the Ctrl+O overlay, which never touches the
-            // canvas.
-            auto& msgs = m.d.current.messages;
-            for (std::size_t i = m.ui.frozen_through; i < msgs.size(); ++i) {
-                if (msgs[i].id == e.id && msgs[i].proactive) {
-                    msgs[i].proactive->expanded = !msgs[i].proactive->expanded;
-                    break;
-                }
-            }
-            return Cmd::none();
-        },
         [&](Tick) -> Cmd {
             auto now = m.now;
             // Wall-clock gap since the previous Tick — kept for the

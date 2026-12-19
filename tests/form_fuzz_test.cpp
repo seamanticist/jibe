@@ -244,7 +244,6 @@ TEST_CASE("form fuzz: random sessions keep every invariant") {
 #include "xibe/runtime/app/deps.hpp"
 #include "xibe/runtime/app/subscribe.hpp"
 #include "xibe/runtime/app/update.hpp"
-#include "xibe/runtime/panel/rag.hpp"
 #include "xibe/runtime/panel/top.hpp"
 
 namespace {
@@ -271,7 +270,6 @@ void fuzz_stub_deps() {
 
 // The form of whatever settings pane is on top, if any.
 const Form* open_form(const Model& m) {
-    if (auto* o = m.ui.panel.get<pn::Rag>())         return &o->embed.form;
     if (auto* o = m.ui.panel.get<pn::SmartMode>())   return &o->form;
     if (auto* o = m.ui.panel.get<pn::WebSearch>())   return &o->form;
     if (auto* o = m.ui.panel.get<pn::Appearance>())  return &o->pane.form;
@@ -289,7 +287,7 @@ TEST_CASE("form fuzz: random keys through every real settings pane") {
     const int sessions = env ? std::max(1, std::atoi(env) / 20) : 150;
     const std::vector<Msg> opens = {
         Msg{OpenAppearance{}}, Msg{OpenSandbox{}}, Msg{OpenSmartMode{}},
-        Msg{OpenRag{}},        Msg{OpenWebSearch{}},
+        Msg{OpenWebSearch{}},
         Msg{OpenSettingsList{settings::Category::General}},
     };
     int failures = 0;
@@ -297,10 +295,7 @@ TEST_CASE("form fuzz: random keys through every real settings pane") {
         std::mt19937 rng(static_cast<std::uint32_t>(seed * 7919));
         const auto& open = opens[static_cast<std::size_t>(seed) % opens.size()];
         Model start;
-        if (seed % 2) {
-            start.d.persisted.sandbox.configured = true;
-            start.d.persisted.rag.embed_backend = "ollama";
-        }
+        if (seed % 2) start.d.persisted.sandbox.configured = true;
         Model m = app::update(std::move(start), open).first;
         std::vector<std::string> history;
         for (int step = 0; step < 150; ++step) {

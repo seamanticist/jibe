@@ -526,7 +526,6 @@ TEST_CASE("thread log: metadata round-trips beside the messages") {
     t.id          = ThreadId{"meta_thread"};
     t.title       = "a thread with a title";
     t.forked_from = "some_parent_id";
-    t.rag_mode_override = store::RagMode::FirstTurnOnly;
     t.messages    = make_messages(30);
     Thread::CompactionRecord rec;
     rec.up_to_index = 10;
@@ -546,8 +545,6 @@ TEST_CASE("thread log: metadata round-trips beside the messages") {
     CHECK(back.id.value     == t.id.value);
     CHECK(back.title        == t.title);
     CHECK(back.forked_from  == t.forked_from);
-    REQUIRE(back.rag_mode_override.has_value());
-    CHECK(*back.rag_mode_override == store::RagMode::FirstTurnOnly);
     REQUIRE(back.compactions.size() == 1u);
     CHECK(back.compactions[0].up_to_index == 10u);
     CHECK(back.compactions[0].summary     == rec.summary);

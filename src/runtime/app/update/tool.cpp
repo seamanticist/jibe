@@ -27,7 +27,6 @@
 #include "xibe/prefill/policy.hpp"   // effective_prefill: the reminder agrees with the prompt
 #include "xibe/store/store.hpp"
 #include "xibe/domain/question.hpp"   // the question tool's picker
-#include "xibe/domain/retrieved_context.hpp"
 #include "xibe/runtime/composer_attachment.hpp"   // a typed answer's chips
 #include "xibe/tool/hooks.hpp"   // PreToolDecision::Permission
 #include "xibe/tool/spec.hpp"
@@ -244,38 +243,6 @@ Cmd release_git_review(Model& m) {
     }
     for (auto mit = m.d.current.messages.rbegin();
          mit != m.d.current.messages.rend(); ++mit) {
-        // Retrieved-context cards surface here too, so the FULL passages the
-        // model was grounded on are readable in the Ctrl+O overlay — including
-        // after the card has scrolled into the (immutable) frozen prefix,
-        // where the in-place Ctrl+U expand can't reach. Rendered through the
-        // viewer's plain-text (line-numbered) body path: the default-
-        // constructed ToolUse `call` has no structured kind, so the body
-        // stage falls through to the raw-text branch automatically.
-        if (mit->is_proactive_context() && !mit->text.empty()) {
-            // The domain strips the fence (v1) or lays the passages out
-            // one per header (v2); v1 history keeps its old reading.
-            auto reading = retrieved_context::read_any(mit->text);
-            std::string body = std::move(reading.viewer_body);
-            if (!body.empty() && out.size() < tool_output::kMaxEntries
-                && body.size() <= budget) {
-                budget -= body.size();
-                tool_output::Entry e;
-                e.name   = "retrieved_context";
-                e.title  = "Retrieved context";
-                e.source = mit->id;
-                e.output = std::move(body);
-                e.failed = false;
-                const std::size_t passages = reading.viewer_passages;
-                e.detail = passages == 0 ? std::string{}
-                    : std::to_string(passages)
-                        + (passages == 1 ? " passage" : " passages");
-                e.trailing = (e.output.size() >= 1024)
-                    ? std::to_string(e.output.size() / 1024) + " KB"
-                    : std::to_string(e.output.size()) + " B";
-                out.push_back(std::move(e));
-            }
-            continue;
-        }
         for (auto tit = mit->tool_calls.rbegin();
              tit != mit->tool_calls.rend(); ++tit) {
             const auto& tc = *tit;

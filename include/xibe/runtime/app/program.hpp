@@ -128,7 +128,6 @@ struct XibeApp {
     XIBE_FWD_UPDATE(SymbolMsg)
     XIBE_FWD_UPDATE(CodeBlockMsg)
     XIBE_FWD_UPDATE(CheckpointMsg)
-    XIBE_FWD_UPDATE(RagMsg)
     XIBE_FWD_UPDATE(StatsMsg)
     XIBE_FWD_UPDATE(SettingsListMsg)
     XIBE_FWD_UPDATE(ForkMsg)

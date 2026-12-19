@@ -4,8 +4,8 @@
 // The Smart Mode FEATURE toggles (which layers run) live in the Ctrl+S overlay
 // and persist to settings.json. THIS file is the layer below that: the handful
 // of NUMERIC policy constants a power user might legitimately want to retune for
-// their workflow, exposed as environment variables in the same style as the
-// XIBE_RAG_* knobs (read once at launch by settings::registry::read_env,
+// their workflow, exposed as environment variables (read once at launch by
+// settings::registry::read_env,
 // clamped to a safe range, unset ⇒ the persisted value). Only parsers live
 // here: the domain does not read the environment.
 //

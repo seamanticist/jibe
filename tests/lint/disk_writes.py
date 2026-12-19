@@ -42,7 +42,6 @@ RULES = {
             "include/xibe/tool/util/disk_files.hpp",
             "include/xibe/tool/util/gated_files.hpp",  # gates, then forwards to DiskFiles
             "src/config/inventory.cpp",         # `config move`: moves whole dirs, store idle
-            "src/rag/adapter.cpp",              # one-time move of old index files into cache/
             "src/util/user_root.cpp",           # one-time legacy layout migration
         },
     ),

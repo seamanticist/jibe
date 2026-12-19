@@ -66,8 +66,6 @@
 #include "xibe/mcp/serve.hpp"
 #include "xibe/mcp/oauth.hpp"
 #include "xibe/mcp/client.hpp"   // mcp::release_servers
-#include "xibe/rag/rag_adapter.hpp"
-#include "xibe/rag/embed_secret.hpp"
 #include "xibe/util/home_dir.hpp"   // window_title's ~/ abbreviation
 #include "xibe/util/dbglog.hpp"     // window_title's fallback log
 #include "xibe/tool/util/utf8.hpp"  // window_title's UTF-8 scrub
@@ -107,8 +105,6 @@ namespace xibe::tools {
 // Validates `--agent` before any work happens (see the run subcommand).
 bool is_known_agent_type(std::string_view name);
 std::string known_agent_types();
-// Stops the RAG retriever's background warm at teardown (see call site below).
-void rag_shutdown();
 }
 
 namespace {
@@ -316,55 +312,6 @@ int cmd_diagnostics() {
     // the failing session used — printing it would state a confident lie.
     // The real provider/model is in the log's `provider.select` line, which
     // the tail below carries. One truth, from the session that mattered.
-    section("retrieval (embeddings)");
-    {
-        // Unlike the provider section above, this is NOT a lie in a separate
-        // process: the embedder is configured by settings.json + env, the same
-        // two sources the failing session read, so re-deriving it here yields
-        // the same value. The probe is explicitly labelled as run-now, because
-        // reachability is exactly the thing a user filing "retrieval is bad"
-        // needs answered — and a silent fall back to keyword-only search is
-        // this subsystem's most common invisible failure.
-        namespace eb = xibe::rag::embed;
-        eb::EmbedConfig ec;
-        eb::apply_env(::xibe::IoAccess::grant(), ec);
-        try {
-            const auto s = xibe::persistence::load_settings(::xibe::IoAccess::grant());
-            if (!s.rag.embed_backend.empty()) {
-                ec.backend = eb::backend_from_id(s.rag.embed_backend);
-                if (!s.rag.embed_model.empty()) ec.model = s.rag.embed_model;
-                if (!s.rag.embed_host.empty())  ec.host  = s.rag.embed_host;
-                if (s.rag.embed_port != 0)      ec.port  = s.rag.embed_port;
-                ec.tls            = s.rag.embed_tls;
-                ec.path           = s.rag.embed_path;
-                ec.model_path     = s.rag.embed_model_path;
-                ec.tokenizer_path = s.rag.embed_tokenizer_path;
-                ec.dim            = s.rag.embed_dim;
-            }
-        } catch (...) { /* env config stands */ }
-
-        out += "config: " + eb::describe(ec) + "\n";
-        out += "identity: " + eb::identity_tag(ec) + "\n";
-        // The credential is never printed — only whether one is present.
-        if (eb::needs_api_key(ec.backend)) {
-            const auto slot = eb::endpoint_key(ec);
-            out += std::string{"api key: "}
-                 + (eb::load_key(slot).empty() ? "not set" : "set (stored securely)") + "\n";
-        }
-        if (auto v = eb::validate(ec); const auto* bad = std::get_if<eb::Invalid>(&v)) {
-            out += "invalid: " + bad->why + "\n";
-        } else {
-            if (!ec.api_key.empty()) { /* not printed */ }
-            const auto r = eb::probe(ec);
-            if (const auto* ok = std::get_if<eb::ProbeOk>(&r))
-                out += "probe: ok · " + std::to_string(ok->dim) + "d · "
-                     + std::to_string(ok->latency_ms) + "ms\n";
-            else
-                out += "probe: FAILED — " + std::get<eb::ProbeErr>(r).why
-                     + "\n         (retrieval falls back to keyword-only/BM25)\n";
-        }
-    }
-
     section("session (from the log)");
     {
         const auto lf = xibe::logx::log_file();
@@ -633,8 +580,6 @@ void print_usage() {
               "--python today.py`, `--uvx pkg`, `--npx pkg`, `--http <url>`, or "
               "`-- cmd args`; add --project for the repo config (approve it with "
               "`plugin approve <name> --project`). Docs: /docs/plugins", kCmdGutter),
-        entry("  rag-bench [dir]", "Benchmark search_docs retrieval on your own corpus "
-                                   "(recall@k / MRR / nDCG per pipeline stage)", kCmdGutter),
         entry("  version", "Print the xibe version and exit", kCmdGutter),
         entry("  help", "Show this message", kCmdGutter),
         gap(),
@@ -717,7 +662,6 @@ struct Args {
     std::string cli_lang;
     std::string cli_provider;  // "anthropic" | "openai" | "ollama" | "llama.cpp" | host[:port]
     std::string cli_auth_header; // custom auth header NAME (e.g. "X-API-Key")
-    std::string cli_bench_root;  // rag-bench: docs root override (positional)
     std::string cli_mcp_server;  // mcp-login/logout: server name (positional)
     std::string cli_mcp_metadata; // mcp-login: explicit resource-metadata URL
     std::string cli_mcp_client_id; // mcp-login: pre-registered / CIMD client_id
@@ -777,15 +721,6 @@ Args parse_args(int argc, char** argv) {
                 else if (opt == "--client-id" && i + 2 < argc) out.cli_mcp_client_id = argv[i += 2];
                 else break;
             }
-        } else if (a == "rag-bench") {
-            // Optional positional docs root: `xibe rag-bench [dir]`.
-            out.subcommand = std::move(a);
-            if (i + 1 < argc && argv[i + 1][0] != '-')
-                out.cli_bench_root = argv[++i];
-        } else if (a == "rag-eval") {
-            // `xibe rag-eval <cases.json>`: judged search_code eval.
-            out.subcommand = std::move(a);
-            if (i + 1 < argc) out.cli_bench_root = argv[++i];
         } else if (a == "run") {
             // Headless one-shot: `xibe run "prompt" [--agent TYPE]`.
             // A missing / `-` prompt reads stdin (pipe usage:
@@ -1221,13 +1156,6 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
         return mcp::oauth::cmd_mcp_logout(args.cli_mcp_server);
     if (args.subcommand == "mcp-status")
         return mcp::oauth::cmd_mcp_status();
-    if (args.subcommand == "rag-bench")
-        return rag::bench::run(args.cli_bench_root);
-    if (args.subcommand == "rag-eval") {
-        // XIBE_RAG_EVAL_K=32 shows recall of the wider pool.
-        const int k = ::xibe::util::env_num<int>("XIBE_RAG_EVAL_K", 8, 1, 1024);
-        return rag::bench::eval(args.cli_bench_root, k);
-    }
     if (args.subcommand == "sessions")
         return foreign::cli(::xibe::IoAccess::grant(), args.plugin_argv);
     // From here on this is a session (TUI, run, mcp-serve), and it
@@ -2207,12 +2135,6 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
     // at the top of main(), so they run on EVERY exit path rather than only
     // this one. See the comment there for the 0xC0000005 they defend
     // against.
-    //
-    // rag_shutdown() stays here, and BEFORE the guard fires: its warm worker
-    // lives on a function-local static that would otherwise only be stopped
-    // after main() returns, blocking ^C for 4-10 s on a large corpus.
-    // Tripping it now keeps exit instant.
-    tools::rag_shutdown();
 
     // Join the blob GC before the flush below: both walk the threads dir,
     // and letting them overlap during shutdown is the race this ordering

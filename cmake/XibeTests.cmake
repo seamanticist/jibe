@@ -6,7 +6,7 @@
 # `tests_gating`, `sanitizer_tests`) are DERIVED at finalize — no hand-listing.
 #
 # Requires (set by the root before include): XIBE_SHARED_OBJECTS,
-# XIBE_HAS_RAGCPP, XIBE_HAS_MIMALLOC, XIBE_MCP, and the imported
+# XIBE_HAS_MIMALLOC, XIBE_MCP, and the imported
 # targets (maya::maya, mcp::*, doctest::doctest, OpenSSL, …).
 
 include(XibeTestRegistry)
@@ -59,8 +59,6 @@ set(_XIBE_CONSOLIDATED
     subprocess_group_kill_test
     plugins_in_model_test tool_stream_snapshot_test tool_timeline_adapter_test
     anthropic_sse_golden_test mcp_reload_race_test
-    persistence_proactive_test proactive_deferred_test rag_adapter_test rag_vector_cache_test
-    retrieved_context_test
     scheduler_path_test tool_result_budget_test tool_wedge_liveness_test
     transcript_bound_test turn_settle_test stream_clock_test stream_turn_identity_test url_parse_test midrun_seam_test midrun_wire_test
     doom_loop_test visual_hash_coverage_test
@@ -70,7 +68,7 @@ set(_XIBE_CONSOLIDATED
     wire_audit_test
     login_routing_test tool_advertisement_test gateway_context_window_test
     smart_settings_roundtrip_test sandbox_parity_test context_ladder_test
-    sandbox_win_posture_test netproxy_allowlist_test sandbox_preset_roundtrip_test
+    netproxy_allowlist_test sandbox_preset_roundtrip_test
     capability_conformance_test
     ollama_transport_test openai_transport_test session_affinity_test local_stream_cap_test tool_plan_test tool_search_eval_test tool_loading_wire_test schema_safety_test code_block_extract_test
     openai_dialect_test host_probe_taxonomy_test openai_conformance_policy_test
@@ -78,7 +76,7 @@ set(_XIBE_CONSOLIDATED
     command_palette_test compaction_threshold_test fsm_test model_caps_test
     config_inventory_test mcp_import_test capped_read_test foreign_sessions_test
     foreign_open_test stream_epilogue_test stream_recovery_test openrouter_test
-    embed_backend_test form_test embed_form_test escape_guarantee_test
+    form_test escape_guarantee_test
     theme_discipline_test
     key_routing_test
     native_visibility_test
@@ -435,7 +433,6 @@ target_compile_definitions(sandbox_audit PRIVATE
 
 xibe_fold_test(fork_test                TIMEOUT 30)
 xibe_fold_test(palette_render_probe     TIMEOUT 30)
-xibe_fold_test(embed_render_probe       TIMEOUT 30)
 xibe_fold_test(form_edit_nav_test       TIMEOUT 30)
 xibe_fold_test(login_render_probe       TIMEOUT 30 ARGS)
 xibe_fold_test(settings_add_render_probe TIMEOUT 30 ARGS)
@@ -702,7 +699,7 @@ set_tests_properties(real_subsystem_race_test PROPERTIES TIMEOUT 120 LABELS "san
 #
 # Why: it is the only `race`-labelled test living in xibe_standalone_tests,
 # so the TSan CI lane was compiling that entire binary — every provider, the
-# ACP server, the RAG adapter, all of maya — under -fsanitize=thread to run
+# ACP server, all of maya — under -fsanitize=thread to run
 # ONE test. TSan roughly doubles compile time, so that was the single most
 # expensive thing in CI, and none of it was instrumented code the test reads.
 #
@@ -1069,12 +1066,6 @@ set_tests_properties(config_move_test PROPERTIES TIMEOUT 60)
 add_test(NAME run_cli_test
          COMMAND sh ${CMAKE_SOURCE_DIR}/tests/run_cli_test.sh $<TARGET_FILE:xibe>)
 set_tests_properties(run_cli_test PROPERTIES TIMEOUT 120)
-# search_code / search_docs quality floors on the judged evals,
-# keyword-only so it needs no embedder (tests/rag_eval).
-add_test(NAME rag_eval_guard
-         COMMAND sh ${CMAKE_SOURCE_DIR}/tests/rag_eval/rag_eval_guard.sh
-                 $<TARGET_FILE:xibe> ${CMAKE_SOURCE_DIR})
-set_tests_properties(rag_eval_guard PROPERTIES TIMEOUT 300 LABELS rag)
 
 # ── Finalize: build xibe_tests + derived aggregates ──────────────────────
 xibe_finalize_tests()

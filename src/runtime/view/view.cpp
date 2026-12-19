@@ -49,12 +49,10 @@ std::optional<maya::Element> pick_panel(const Model& m) {
         case OK::CodeBlockResult: return code_block_result_panel(m);
         case OK::ToolOutput:     return tool_output_panel(m);
         case OK::Checkpoints:    return checkpoints_panel(m);
-        case OK::Rag:    return rag_panel(m);
         case OK::Stats:          return stats_panel(m);
         case OK::Skills:         return skills_panel(m);
         case OK::SkillsSettings: return skills_settings_panel(m);
         case OK::SettingsList:   return settings_list_panel(m);
-        case OK::Fork:           return fork_panel(m);
         case OK::Models:    return models_panel(m);
         case OK::Providers: return providers_panel(m);
         case OK::ThreadList:     return thread_list_panel(m);

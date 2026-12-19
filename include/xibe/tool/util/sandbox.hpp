@@ -337,13 +337,11 @@ struct DegradedWall {
 enum class Role : std::uint8_t {
     Command,    // shell tool, diagnostics, git, hooks
     McpServer,  // a stdio MCP server: third-party code that speaks to the model
-    RagPeer,    // a retrieval backend: reads the workspace, needs nothing else
 };
 [[nodiscard]] constexpr const char* to_string(Role r) noexcept {
     switch (r) {
         case Role::Command:   return "command";
         case Role::McpServer: return "mcp server";
-        case Role::RagPeer:   return "rag peer";
     }
     return "command";
 }
@@ -354,7 +352,6 @@ enum class Role : std::uint8_t {
 //   Command    workspace rw; network per config (Full via proxy / None / Ports)
 //   McpServer  workspace rw; network per config, like a command; plus its own
 //              cache dirs rw (npx/uvx install into them on first run)
-//   RagPeer    workspace READ-ONLY; no network
 //
 // Long-lived roles differ from Command in three runtime ways, all forced by
 // having no supervise loop: no syscall broker (nobody polls it, so a brokered
@@ -390,7 +387,7 @@ spawn_long_lived(Role role, const std::vector<std::string>& argv,
 
 // The hook util::ChildProcess::Spawn::spawner takes, for `role`. Every
 // long-lived child site sets it -- ONE line each -- so there is one way a
-// server, an agent or a rag peer gets its sandbox. Throws (fail closed) when
+// server gets its sandbox. Throws (fail closed) when
 // the sandbox is on and the child cannot be sandboxed.
 [[nodiscard]] std::function<std::optional<::xibe::util::ChildProcess::Spawn::Adopt>(
     const ::xibe::util::ChildProcess::Spawn&)>

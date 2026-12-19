@@ -203,10 +203,6 @@ struct Active {
     std::string retry_why;
     std::string retry_count;
 
-    // Nonzero while this turn's launch waits on a deferred retrieval; only a
-    // ProactiveContextReady with this id may launch it.
-    std::uint64_t awaiting_retrieval = 0;
-
     // Identity of the request in flight: minted from StreamState::stream_seq
     // by every launch_stream (submit, retry, post-tool continuation,
     // compaction) and stamped by that launch's worker on every event it
@@ -527,7 +523,6 @@ static_assert( is_legal_transition(PhaseKind::ExecutingTool,      PhaseKind::Idl
 
 struct StreamState {
     Phase phase = phase::Idle{};
-    std::uint64_t retrieval_seq = 0;   // source of Active::awaiting_retrieval ids
     std::uint64_t stream_seq    = 0;   // source of Active::stream_seq ids
     std::chrono::steady_clock::time_point last_tick{};
     // Wall-clock (steady) of the most recent request we sent to the model —
@@ -911,7 +906,7 @@ struct StreamState {
     // flag does. Bound to the TEXT it was set with, so any later write to
     // `status` releases the hold without having to know it exists.
     enum class StatusHold : std::uint8_t {
-        None, Compacting, AuthRefresh, Rewind, Retrieval,
+        None, Compacting, AuthRefresh, Rewind,
     };
     StatusHold  status_hold = StatusHold::None;
     std::string status_hold_text;
@@ -932,10 +927,6 @@ struct StreamState {
             case StatusHold::Compacting:  return !compacting;
             case StatusHold::AuthRefresh: return !oauth_refresh_in_flight;
             case StatusHold::Rewind:      return !thread_loading;
-            case StatusHold::Retrieval: {
-                const auto* a = active_ctx(phase);
-                return !a || a->awaiting_retrieval == 0;
-            }
         }
         return false;
     }

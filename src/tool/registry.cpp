@@ -85,7 +85,7 @@ namespace {
 // re-wraps each advertised tool as a ToolDef whose execute() dispatches into
 // the provider and reads the typed effects + FileChange off each Result back
 // into ToolOutput. The host-coupled SHELLS (remember/forget/wipe/todo/skill/
-// search_docs/task) are backed by xibe adapters injected via HostServices.
+// task) are backed by xibe adapters injected via HostServices.
 // mcp-cpp is the SOLE source of truth for tools — there is no native path.
 std::vector<ToolDef> build_native_registry() {
     auto tools = build_mcp_tool_defs();

@@ -20,7 +20,6 @@
 
 #include "xibe/util/home_dir.hpp"
 #include "xibe/util/user_root.hpp"
-#include "xibe/rag/embed_backend.hpp"   // apply_env
 #include "xibe/runtime/view/helpers.hpp"      // max_context_tokens_from_env
 #include "xibe/runtime/view/host_escape.hpp"  // detect_integration
 
@@ -125,13 +124,7 @@ Model::Env read_launch_env(Io io) noexcept {
         if (!ec) e.cwd = cwd.string();
         e.home = util::home_dir().string();
     }
-    rag::embed::apply_env(io, e.embed_defaults);
     e.user_root = util::user_root().string();
-    if (const char* v = std::getenv("XIBE_RAG_PROACTIVE"); v && v[0]) {
-        std::string s{v};
-        for (auto& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-        e.rag_proactive_override = (s == "1" || s == "true" || s == "on" || s == "yes");
-    }
     return e;
 }
 

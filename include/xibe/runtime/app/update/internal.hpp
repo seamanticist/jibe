@@ -8,7 +8,6 @@
 #include <cstddef>
 #include <string>
 #include <string_view>
-#include <unordered_set>
 #include <utility>
 
 #include <maya/maya.hpp>
@@ -177,10 +176,6 @@ void           reset_composer_draft(ComposerState& c);
 // (provider::active()), so a reducer asking "which provider" got whatever
 // the global said — which, mid-switch, could be the provider being left.
 std::string    active_provider_id(const Model& m);
-// Whether proactive retrieval is enabled for the current thread: its own mode
-// when the fork picker set one, else the launch env override, else the saved
-// mode. First-turn-only counts as enabled; submit narrows it per turn.
-[[nodiscard]] bool proactive_enabled_for_thread(const Model& m);
 
 // ── Entitlement (ACCOUNT-scoped facts) ──────────────────────────────────
 //
@@ -483,17 +478,6 @@ void mark_tool_rejected(Model& m, const ToolCallId& id,
                         std::string_view reason);
 
 // ── update/submit.cpp helpers ────────────────────────────────────────────
-// Whether a user message is worth a proactive retrieval by its wording: at
-// least three words, and not a task for the tools ("fix x", "list the files",
-// "now find me ..."), whose words often occur in the docs without the docs
-// answering anything. The corpus-side bar is applied after retrieval.
-[[nodiscard]] bool wants_proactive_retrieval(std::string_view message);
-
-// The passages already on this thread's wire: the whole passages of every
-// retrieved-context block after the latest compaction (a summarised block is
-// gone from the wire, so its passages may come back). Per thread and derived,
-// so a new or switched thread starts clean and nothing global is kept.
-[[nodiscard]] std::unordered_set<std::string> proactive_seen_keys(const Thread& t);
 
 // ── Frozen-prefix immutability gate ──────────────────────────────────────
 //
@@ -638,7 +622,6 @@ Cmd  mention_update       (Model& m, msg::MentionMsg mm);
 Cmd  symbol_update        (Model& m, msg::SymbolMsg  sm);
 Cmd  codeblock_update     (Model& m, msg::CodeBlockMsg      cm);
 Cmd  checkpoint_update    (Model& m, msg::CheckpointMsg     cm);
-Cmd  rag_settings_update  (Model& m, msg::RagMsg    rm);
 Cmd  stats_update         (Model& m, msg::StatsMsg  sm);
 Cmd  settings_list_update (Model& m, msg::SettingsListMsg   sm);
 Cmd  fork_update          (Model& m, msg::ForkMsg           fm);
@@ -679,7 +662,6 @@ void ascend(Model& m);
 
 // Each settings pane's full form, built exactly as the pane builds it, for
 // the Settings search index. Advanced rows included.
-[[nodiscard]] form::Form rag_form_for_search(const Model& m);
 [[nodiscard]] form::Form sandbox_form_for_search(const Model& m);
 [[nodiscard]] form::Form web_search_form_for_search(const Model& m);
 [[nodiscard]] form::Form prefill_form_for_search(const Model& m);

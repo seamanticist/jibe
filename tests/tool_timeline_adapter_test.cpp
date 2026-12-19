@@ -61,7 +61,7 @@ TEST_CASE("tool timeline adapter") {
         "web_fetch", "web_search", "find_definition", "search_structural",
         "diagnostics", "test", "git_status", "git_diff", "git_log",
         "git_show", "git_blame", "git_commit", "remember", "forget",
-        "wipe_memory", "task", "skill", "search_docs", "search_code"
+        "wipe_memory", "task", "skill", "tool_search"
     };
 
     for (const char* name : native_tools) {
@@ -293,9 +293,9 @@ TEST_CASE("tool timeline adapter") {
     check(U::tool_timeline_detail(make_tool("search_structural", A::ToolUse::Running{},
               {{"pattern", "Widget($$$)"}, {"path", "src"}})).find("Widget") != std::string::npos,
           "structural detail includes pattern");
-    check(U::tool_timeline_detail(make_tool("search_code", A::ToolUse::Running{},
+    check(U::tool_timeline_detail(make_tool("tool_search", A::ToolUse::Running{},
               {{"query", "retry handling"}})) == "retry handling",
-          "semantic search detail includes query");
+          "tool search detail includes query");
     check(!U::tool_timeline_detail(make_tool("remove", A::ToolUse::Pending{},
               {{"path", "tmp"}, {"recursive", "not-a-boolean"}})).empty(),
           "malformed remove boolean cannot break rendering");
@@ -303,7 +303,7 @@ TEST_CASE("tool timeline adapter") {
               {{"scope", "project"}, {"confirm", nullptr}})).find("preview")
               != std::string::npos,
           "malformed wipe confirmation cannot break rendering");
-    check(!U::tool_timeline_detail(make_tool("search_code", A::ToolUse::Pending{},
+    check(!U::tool_timeline_detail(make_tool("tool_search", A::ToolUse::Pending{},
               {{"query", nlohmann::json::array({"wrong type"})}})).empty(),
           "malformed string argument cannot break rendering");
     check(!U::tool_timeline_detail(make_tool("git_blame", A::ToolUse::Pending{},
@@ -454,7 +454,7 @@ TEST_CASE("tool timeline adapter") {
               "grep pattern shows while streaming");
     }
     {
-        auto tc = make_tool("search_code", A::ToolUse::Pending{});
+        auto tc = make_tool("tool_search", A::ToolUse::Pending{});
         tc.args_streaming = R"({"query":"retry backoff)";
         check(U::tool_timeline_detail(tc).find("retry backoff") != std::string::npos,
               "search query shows while streaming");

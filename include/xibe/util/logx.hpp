@@ -88,7 +88,6 @@ enum class Channel : std::uint8_t {
     Persist,   // settings/threads/memory disk IO
     Tool,      // tool dispatch, permissions, sandbox
     Ui,        // reducer/view anomalies
-    Rag,       // retrieval engine
     Mcp,       // MCP bridge + plugins
     Smart,     // smart-mode routing decisions
     Net,       // sockets, TLS, proxy, prewarm
@@ -99,7 +98,7 @@ enum class Channel : std::uint8_t {
                // "behaves weird" on one provider but not another.
     Perf,      // timings and cache accounting: prompt-cache hit/miss per
                // turn, thread-load and view-build cost, stream frame
-               // pacing, retrieval latency. Answers "why did that take so
+               // pacing. Answers "why did that take so
                // long", which is a different question from "what did it
                // do" and would otherwise drown the other channels at the
                // level it needs.
@@ -110,7 +109,7 @@ inline constexpr std::size_t kChannels =
 
 inline constexpr std::string_view kChannelNames[kChannels] = {
     "general", "wire", "auth", "persist", "tool", "ui",
-    "rag", "mcp", "smart", "net", "model", "perf",
+    "mcp", "smart", "net", "model", "perf",
 };
 
 // ── Levels ────────────────────────────────────────────────────────────

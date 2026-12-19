@@ -51,10 +51,10 @@ static std::string tmp_file(const char* name) {
 
 int main() {
     // Configure BEFORE the first logx call: default warn, wire wide open,
-    // rag silenced. File in a temp path.
+    // smart silenced. File in a temp path.
     const std::string log_path = tmp_file("xibe-logx-test.log");
     std::remove(log_path.c_str());
-    setenv("XIBE_LOG", "warn,wire=trace,rag=off,rotate=off", 1);
+    setenv("XIBE_LOG", "warn,wire=trace,smart=off,rotate=off", 1);
     // XIBE_LOG_FILE is gone — the destination is set through the same
     // seam `--log-file` uses. Must happen before the first log call, which
     // is exactly the contract set_log_path() documents.
@@ -67,9 +67,9 @@ int main() {
           "filter: default warn masks general/debug");
     CHECK(logx::enabled(logx::Channel::General, logx::Level::Warn),
           "filter: default warn passes general/warn");
-    CHECK(!logx::enabled(logx::Channel::Rag, logx::Level::Error),
-          "filter: rag=off silences even error ON THE FILE");
-    CHECK(logx::recorded(logx::Channel::Rag, logx::Level::Error),
+    CHECK(!logx::enabled(logx::Channel::Smart, logx::Level::Error),
+          "filter: smart=off silences even error ON THE FILE");
+    CHECK(logx::recorded(logx::Channel::Smart, logx::Level::Error),
           "recorded: Warn+ always reaches the flight ring, even when the "
           "file filter silences the channel");
     CHECK(logx::detail::g_rotate_bytes.load() == std::numeric_limits<std::int64_t>::max(),
@@ -117,11 +117,11 @@ int main() {
         CHECK(a != std::string::npos && b != std::string::npos,
               "ring: both warn events captured");
         CHECK(a < b, "ring: dump is oldest-first");
-        // rag=off event still reaches the ring (recorded() contract).
-        AGT_LOG(Rag, Error, "ring.rag", "silenced-on-file, ringed");
+        // smart=off event still reaches the ring (recorded() contract).
+        AGT_LOG(Smart, Error, "ring.smart", "silenced-on-file, ringed");
         std::remove(dump_path.c_str());
         (void)logx::dump_flight_recorder_to(dump_path.c_str());
-        CHECK(slurp(dump_path).find("ring.rag") != std::string::npos,
+        CHECK(slurp(dump_path).find("ring.smart") != std::string::npos,
               "ring: file-silenced error still recorded");
         std::remove(dump_path.c_str());
     }
@@ -151,7 +151,7 @@ int main() {
               "span: end logged with duration");
         // A span on a masked channel emits nothing.
         const auto size_before = slurp(log_path).size();
-        { AGT_SPAN(Rag, "rag.span"); }
+        { AGT_SPAN(Smart, "smart.span"); }
         CHECK(slurp(log_path).size() == size_before,
               "span: masked channel emits nothing");
     }

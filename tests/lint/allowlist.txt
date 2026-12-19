@@ -32,13 +32,10 @@ rpc/peer.cpp: cap_mint atomic
 # signatures fixed by the library; called from tool bodies and MCP
 # transports. The class holds no jaal lock at all (atomics + snapshots).
 mcp/connection.cpp: atomic cap_mint
-# The Retriever's public API (tool bodies, proactive path, settings worker)
-# and its warm worker; the index lock and the memory store below it are
-# checked against this one root.
 # mcp-cpp's MemoryStore interface (no Call is passed to it).
 # mcp-cpp's StateAccess::with (the tool state gate) -- a library virtual.
 # exec.cpp: mcp-cpp's Session read virtual, run_child's feeder join,
-# and the scan Splitter mcp-cpp / rag-cpp call.
+# and the scan Splitter mcp-cpp calls.
 tool/util/exec.cpp: cap_mint atomic
 tool/mcp_tools_bridge.cpp: cap_mint
 # sandbox_netproxy.cpp's atomics: ProxyState, shared by the proxy's ONE poll
@@ -114,8 +111,7 @@ io/cred_crypt.cpp: const_cast
 # ── Tools ────────────────────────────────────────────────────────────────
 # A tool runs on a worker and may spawn a child process. Its progress sink,
 # cancel, reader and nesting travel in tools::CallContext, not on the thread.
-# rag apply is synchronous now (the TUI runs it through cmd::apply_rag_settings)
-# and the subagent stream's cancel bridge is stop_callbacks on real tokens, so
+# The subagent stream's cancel bridge is stop_callbacks on real tokens, so
 # this file starts no thread of its own. Its caches are maya::guarded or
 # published; the atomics are two sequence counters.
 tool/mcp_tools_backends.cpp: atomic cap_mint
@@ -164,7 +160,7 @@ workspace/checkpoint.cpp: atomic
 # ── Providers: transports and their shared state ─────────────────────────
 provider/kimi/kimi_oauth.cpp: atomic
 
-# ── MCP and RAG: their own servers and index workers ─────────────────────
+# ── MCP: its own servers ──────────────────────────────────────────────────
 # bridge: the MCP connects moved to pool.submit_isolated, whose future does
 # not join in its destructor — so the detached orphan-waiter that existed only
 # to absorb that stall is gone too, along with the shared_future it needed.
@@ -177,10 +173,6 @@ mcp/bridge.cpp: atomic cap_mint
 # http_server: POST workers are a util::WorkerGroup and the session is
 # maya::guarded. The atomic is the liveness flag the provider reads.
 mcp/http_server.cpp: atomic
-# rag/adapter: the warm worker is a util::WorkerGroup; the index and the
-# feedback store are maya::guarded (the status row uses try_read so a frame
-# never waits on a rebuild). atomic is the warming gate and the stop flag.
-rag/adapter.cpp: atomic cap_mint
 
 # ── Process-wide plumbing ────────────────────────────────────────────────
 util/logx.cpp: atomic

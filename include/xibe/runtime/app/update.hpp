@@ -43,7 +43,6 @@ Cmd update(Model& m, msg::MentionMsg      mm);
 Cmd update(Model& m, msg::SymbolMsg       sm);
 Cmd update(Model& m, msg::CodeBlockMsg    cm);
 Cmd update(Model& m, msg::CheckpointMsg   cm);
-Cmd update(Model& m, msg::RagMsg          rm);
 Cmd update(Model& m, msg::StatsMsg        sm);
 Cmd update(Model& m, msg::SettingsListMsg sm);
 Cmd update(Model& m, msg::ForkMsg         fm);

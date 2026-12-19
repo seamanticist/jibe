@@ -376,21 +376,6 @@ const std::vector<Axis>& visual_axes() {
             xibe::smart_form::focus_role(f, xibe::smart::ModelRole::Utility);
             m.ui.panel.descend(pn::SmartMode{{}, std::move(f)});
         }},
-        {"rag picker opens", [](Model& m) {
-            xibe::rag_settings::Open o;
-            m.ui.panel.descend(xibe::ui::panel::Rag{o});
-        }},
-        {"rag picker cursor move", [](Model& m) {
-            xibe::rag_settings::Open o;
-            o.cursor = xibe::store::RagMode::Off;
-            m.ui.panel.descend(xibe::ui::panel::Rag{o});
-        }},
-        {"fork picker opens", [](Model& m) {
-            m.ui.panel.descend(pn::Fork{{xibe::fork_panel::Choice::RagPerTurn}});
-        }},
-        {"fork picker cursor move", [](Model& m) {
-            m.ui.panel.descend(pn::Fork{{xibe::fork_panel::Choice::RagOff}});
-        }},
     };
     return axes;
 }

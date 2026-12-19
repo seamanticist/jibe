@@ -69,10 +69,8 @@ struct TurnRouting {
 // THE routing decision for the turn about to launch. Pure: reads the
 // transcript, the catalog and m.d.smart, and writes nothing.
 //
-// Safe to call at submit and read at launch even on the DEFERRED proactive
-// path, where retrieval splices a context message in between: the newest-user
-// scan skips proactive-context, 🧠-card and fork-note messages, which is
-// everything that can land in that window. smart_routing_card_test pins it.
+// The newest-user scan skips 🧠-card and fork-note messages.
+// smart_routing_card_test pins it.
 [[nodiscard]] TurnRouting resolve_turn_routing(const Model& m);
 
 // Mutates `m` to install a fresh cancel token in m.stream.cancel, then
@@ -416,18 +414,6 @@ struct LoopBreak {
 // one lands, so only one runs at a time.
 [[nodiscard]] Cmd backfill_summaries_async(std::vector<ThreadId> ids);
 
-// Re-sync the RAG retriever to `cfg` off the UI thread. An effect, so the
-// reducer RETURNS this rather than calling into the retriever itself: update()
-// stays a pure function of (Model, Msg), and the work runs where every other
-// background job runs — on jaal's pool, cancelled and waited for by the
-// kernel's own shutdown. Dispatches nothing; the retriever is its own state.
-[[nodiscard]] Cmd apply_rag_settings(store::RagConfig cfg);
-
-// Ask the live retriever what it knows about its embedder, for the RAG pane
-// opened at probe generation `gen`. The retriever is shared with tool threads,
-// so this reads it on a worker. Answers RagEmbedStatusRead.
-[[nodiscard]] Cmd read_rag_embed_status(std::uint64_t gen);
-
 // Open a TLS connection to the active provider's host ahead of the first
 // request, so the user's first turn skips the handshake.
 //
@@ -455,7 +441,7 @@ struct LoopBreak {
 
 // Write `parent`'s transcript for a fork, off the UI thread, and open its
 // directory to the read tool. Replies with ForkTranscriptWritten.
-[[nodiscard]] Cmd write_fork_transcript(Thread parent, fork_panel::Choice choice);
+[[nodiscard]] Cmd write_fork_transcript(Thread parent);
 
 // Read the clipboard on a worker and reply with ClipboardRead. In cmd_clipboard.cpp.
 [[nodiscard]] Cmd read_clipboard();

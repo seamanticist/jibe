@@ -2372,7 +2372,7 @@ std::string provider_error_message(std::string_view body) {
 void set_memory_salvage_intent(StreamCtx& ctx, const Request& req) {
     std::string text;
     for (auto it = req.messages.rbegin(); it != req.messages.rend(); ++it) {
-        if (it->role == Role::User && !it->is_proactive_context()) {
+        if (it->role == Role::User) {
             text = it->text;
             break;
         }

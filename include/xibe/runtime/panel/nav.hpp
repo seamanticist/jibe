@@ -22,7 +22,7 @@
 // Design notes:
 //   • Msg factories are std::function<Msg()> etc., bound per overlay in
 //     subscribe.cpp. Null factory = "this overlay doesn't do that verb"
-//     (e.g. the fork picker has no filter, the todo modal has no cursor).
+//     (e.g. the todo modal has no cursor).
 //   • `vim_nav` — j/k (and optionally h/l) as Move/Step synonyms. ON for
 //     read-only lists; OFF where printables type into a filter query
 //     (j/k must remain typeable text there).
@@ -229,7 +229,6 @@ namespace xibe::ui::panel {
         case Kind::CodeBlockResult: return Msg{CloseCodeBlocks{}};
         case Kind::ToolOutput:      return Msg{CloseToolOutput{}};
         case Kind::Checkpoints:     return Msg{CloseCheckpoints{}};
-        case Kind::Rag:     return Msg{CloseRag{}};
         case Kind::Stats:           return Msg{CloseStats{}};
         case Kind::Skills:          return Msg{CloseSkills{}};
         case Kind::SkillsSettings:  return Msg{CloseSkillsSettings{}};
@@ -242,7 +241,6 @@ namespace xibe::ui::panel {
         // it", and a list that threw your entries away on Esc would be the
         // one place in the pane where leaving loses work.
         case Kind::SandboxList:     return Msg{SandboxListClose{}};
-        case Kind::Fork:            return Msg{CloseFork{}};
         case Kind::Models:     return Msg{CloseModels{}};
         case Kind::Providers:  return Msg{CloseProviders{}};
         case Kind::ThreadList:      return Msg{CloseThreadList{}};

@@ -318,12 +318,6 @@ struct Facts {
         std::vector<double> prefix_series;
     } context;
 
-    struct RetrievalF {
-        std::size_t injections   = 0;
-        std::size_t with_confidence = 0;
-        double      confidence_sum = 0.0;
-    } retrieval;
-
     // Keep the trend series bounded. A plot is ~70 cells wide, so more
     // samples than this cannot be drawn — carrying them would cost memory
     // to render nothing.
