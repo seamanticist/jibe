@@ -151,7 +151,6 @@ Element palette_panel(const Model& m) {
 // index the same list — see the header for what goes wrong when they do not.
 PaletteContext palette_context(const Model& m) {
     PaletteContext ctx;
-    ctx.update_available    = !m.s.update_latest.empty();
     ctx.has_pending_changes = !m.d.pending_changes.empty();
     ctx.has_code_block      = [&] {
         for (auto it = m.d.current.messages.rbegin();

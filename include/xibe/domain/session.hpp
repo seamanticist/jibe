@@ -888,34 +888,6 @@ struct StreamState {
     // per-provider catalogs.
     std::string models_error;
 
-    // ── Self-update signal ──────────────────────────────────
-    // Filled by UpdateCheckDone (background release check). Non-empty
-    // update_latest ⇒ the status bar shows an unobtrusive "⬆ vX.Y.Z" chip
-    // and the palette surfaces "Update xibe". update_in_flight gates
-    // double-launch from the palette while a download runs.
-    std::string update_latest;    // "" = up to date / not checked
-    std::string update_url;       // release page for the toast
-    bool        update_in_flight = false;
-    // Set once a self-update has been WRITTEN TO DISK. The running process
-    // is still the old image — classic Unix: the new binary is at the same
-    // path, this process keeps the inode it started with — so the user must
-    // restart to get it.
-    //
-    // That used to be said once, in the status line, which a long-running
-    // session scrolls past in seconds. Then the "⬆ vX.Y.Z" chip cleared
-    // too, so the only evidence an update had happened at all was a message
-    // that had already gone. People kept running the old binary for days
-    // and reported bugs that were already fixed.
-    //
-    // Keeping the version here lets the status bar show a persistent
-    // "↺ restart for vX.Y.Z" chip instead: the signal survives until the
-    // thing it is asking for actually happens.
-    std::string update_pending_restart;   // "" = nothing staged
-    // When the last release check ran. Zero = the startup check owns the
-    // first interval. Drives the hourly re-poll in the Tick reducer, so a
-    // long-lived session notices a release without being restarted.
-    std::chrono::steady_clock::time_point last_update_poll{};
-
     std::string status;
     // Optional expiry for `status`. When set, the status bar hides the
     // banner once now() passes this point and the reducer treats the
@@ -939,7 +911,7 @@ struct StreamState {
     // flag does. Bound to the TEXT it was set with, so any later write to
     // `status` releases the hold without having to know it exists.
     enum class StatusHold : std::uint8_t {
-        None, Compacting, AuthRefresh, Rewind, Retrieval, SelfUpdate,
+        None, Compacting, AuthRefresh, Rewind, Retrieval,
     };
     StatusHold  status_hold = StatusHold::None;
     std::string status_hold_text;
@@ -960,7 +932,6 @@ struct StreamState {
             case StatusHold::Compacting:  return !compacting;
             case StatusHold::AuthRefresh: return !oauth_refresh_in_flight;
             case StatusHold::Rewind:      return !thread_loading;
-            case StatusHold::SelfUpdate:  return !update_in_flight;
             case StatusHold::Retrieval: {
                 const auto* a = active_ctx(phase);
                 return !a || a->awaiting_retrieval == 0;

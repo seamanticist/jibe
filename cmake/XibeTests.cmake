@@ -31,7 +31,7 @@ set(_XIBE_CONSOLIDATED
     turn_provenance_test subagent_pin_test
     program_hooks_test login_cancel_test subs_key_test reducer_effects_test
     sim_turn_test view_purity_test
-    update_check_test update_ux_test mcp_result_type_test
+    mcp_result_type_test
     workspace_index_test modelsdev_parse_test form_fuzz_test context_gauge_wire_test partial_json_fuzz_test tool_card_truth_test
     teardown_test
     snapshot_picker_test
@@ -70,7 +70,7 @@ set(_XIBE_CONSOLIDATED
     wire_audit_test
     login_routing_test tool_advertisement_test gateway_context_window_test
     smart_settings_roundtrip_test sandbox_parity_test context_ladder_test
-    sandbox_win_posture_test netproxy_allowlist_test sandbox_preset_roundtrip_test update_release_window_test
+    sandbox_win_posture_test netproxy_allowlist_test sandbox_preset_roundtrip_test
     capability_conformance_test
     ollama_transport_test openai_transport_test session_affinity_test local_stream_cap_test tool_plan_test tool_search_eval_test tool_loading_wire_test schema_safety_test code_block_extract_test
     openai_dialect_test host_probe_taxonomy_test openai_conformance_policy_test
@@ -1474,29 +1474,6 @@ if(Python3_Interpreter_FOUND AND EXISTS ${_STUBCHK})
     # sanitizer lanes and give it room for five sequential server starts.
     set_tests_properties(local_stub_claims PROPERTIES
                          LABELS "static" TIMEOUT 120 RUN_SERIAL TRUE)
-endif()
-
-# packaging_submodule_parity: does the AUR source recipe know every submodule?
-#
-# packaging/arch/xibe-git/PKGBUILD maintains its submodule list BY HAND --
-# makepkg forbids network access in build(), so each one is fetched as its own
-# source=() entry and rewired to that local clone in prepare(). A hand-kept
-# list does not track .gitmodules, so adding a submodule silently breaks the
-# package: claybin landed, nothing updated the recipe, and because an empty
-# third_party/claybin is a CMake FATAL_ERROR the package stopped CONFIGURING.
-# No workflow referenced the file, so nothing noticed until someone tried it
-# by hand.
-#
-# CI builds the recipe for real (the `AUR xibe-git configures` job) and
-# that remains the authoritative check. This is the cheap half: a text
-# comparison that runs in the normal suite and names exactly what to add, so
-# the next submodule fails here in milliseconds rather than on the AUR.
-set(_PKGPARITY ${CMAKE_SOURCE_DIR}/tests/packaging_submodule_parity.py)
-if(Python3_Interpreter_FOUND AND EXISTS ${_PKGPARITY})
-    add_test(NAME packaging_submodule_parity
-             COMMAND ${Python3_EXECUTABLE} ${_PKGPARITY})
-    set_tests_properties(packaging_submodule_parity PROPERTIES
-                         LABELS "static" TIMEOUT 30)
 endif()
 
 # paste_page_sync: xibe.ai/paste serves docs/website/static/paste.html.

@@ -182,7 +182,7 @@ void migrate_legacy_config(const fs::path& root) {
         migrate_file(legacy / name, creds);
 
     // Refetchable → cache/.
-    for (const char* name : {"modelsdev.json", "update_check.json"})
+    for (const char* name : {"modelsdev.json"})
         migrate_file(legacy / name, cache);
 
     // Diagnostics → logs/ (append-only; a merge would interleave sessions,

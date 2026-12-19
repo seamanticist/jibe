@@ -117,16 +117,6 @@ template <class T, class V>
             emit_val<OpenSettingsList>(settings::Category::General));
         // ── Account ──
         add(Command::OpenLogin,        emit<OpenLogin>());
-        // ── General ──
-        add(Command::UpdateXibe, [](Model& m) -> Cmd {
-            if (m.s.update_latest.empty() || m.s.update_in_flight)
-                return Cmd::none();
-            m.s.update_in_flight = true;
-            std::string v = m.s.update_latest;
-            m.s.hold_status("\xe2\xac\x86 downloading xibe v" + v + "\xe2\x80\xa6",
-                            StreamState::StatusHold::SelfUpdate);
-            return cmd::perform_self_update(std::move(v));
-        });
         add(Command::Quit,             emit<Quit>());
         return r;
     }();

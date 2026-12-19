@@ -277,13 +277,6 @@ struct LoopBreak {
 // Ollama). Dispatches ModelWindowProbed. A no-op Cmd for hosted providers.
 [[nodiscard]] Cmd probe_model_window(const Model& m, std::string model_id);
 
-// ── Self-update ─────────────────────────────────────────────
-// Background release check (24h-cached, never blocks a frame): dispatches
-// UpdateCheckDone. check_for_update() is safe to fire on every launch.
-[[nodiscard]] Cmd check_for_update();
-// Download + atomically install the given version; dispatches UpdateApplied.
-[[nodiscard]] Cmd perform_self_update(std::string version);
-
 // ── In-app login modal ──────────────────────────────────────────────────
 // Fire-and-forget: shells out to the platform browser opener. Wrapped in
 // Cmd::task so a wedged xdg-open / open / ShellExecute can never block

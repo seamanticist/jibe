@@ -39,7 +39,6 @@ enum class Command : std::uint8_t {
     OpenStats,
     OpenSkills,
     OpenLogin,
-    UpdateXibe,
     Quit,
 };
 
@@ -135,7 +134,6 @@ inline constexpr std::array kCommands = std::array{
     // shortcut, it is a worse door.)
     CommandDef{Command::OpenLogin,     "Sign in / add account", "Sign in — or add another OAuth / API-key account", "", Category::Account},
     // ── General ─────────────────────────────────────────────────────────
-    CommandDef{Command::UpdateXibe, "Update xibe",     "Download + install the new release (shown when one is available)", "", Category::General},
     CommandDef{Command::Quit,          "Quit",               "Exit xibe", "Ctrl+C", Category::General},
 };
 
@@ -160,10 +158,9 @@ inline constexpr std::array kCommands = std::array{
 // Live context that decides which conditionally-visible rows appear. A dead
 // row (Accept-all with no diff, Run-code-block with no fenced reply) trains
 // users to distrust the palette, so we hide it — the same discipline already
-// applied to "Update xibe". Defaults keep every row visible so callers
+// applied everywhere else. Defaults keep every row visible so callers
 // that don't care (tests, palette_index_of) behave as before.
 struct PaletteContext {
-    bool update_available   = true;
     bool has_pending_changes = true;   // gates Review / Accept-all / Reject-all
     bool has_code_block     = true;    // gates Run code block
 
@@ -179,7 +176,6 @@ struct PaletteContext {
 [[nodiscard]] inline bool command_visible(const CommandDef& cmd,
                                           const PaletteContext& ctx) noexcept {
     switch (cmd.id) {
-        case Command::UpdateXibe: return ctx.update_available;
         // "Review changes" is the ENTRY POINT — keep it always discoverable so
         // you can find it (it toasts "no pending changes to review" when the
         // queue is empty). Only the BULK actions are gated: accepting/rejecting
@@ -302,11 +298,10 @@ filtered_commands(std::string_view query, PaletteContext ctx) {
     return out;
 }
 
-// Back-compat overload: the original (query, update_available) shape. Keeps
-// existing call sites + tests working; new call sites pass a PaletteContext.
+// Every row visible: for call sites (and tests) without a live context.
 [[nodiscard]] inline std::vector<const CommandDef*>
-filtered_commands(std::string_view query, bool update_available = true) {
-    return filtered_commands(query, PaletteContext{.update_available = update_available});
+filtered_commands(std::string_view query) {
+    return filtered_commands(query, PaletteContext{});
 }
 
 // Sum-type state, same shape as the other picker variants in

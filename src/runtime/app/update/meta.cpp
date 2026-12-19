@@ -18,7 +18,6 @@
 #include <maya/core/motion.hpp>   // anim::keep_animating — frame requests
 
 #include "xibe/runtime/app/cmd_factory.hpp"
-#include "xibe/util/update.hpp"   // self_update_possible
 #include "xibe/runtime/app/deps.hpp"
 #include "xibe/provider/selection.hpp"   // provider::active (stall watchdog)
 #include "xibe/provider/ollama/transport.hpp"  // effective_num_ctx
@@ -476,31 +475,6 @@ Cmd meta_update(Model& m, msg::MetaMsg mm) {
             if (m.s.last_tick.time_since_epoch().count() == 0) m.s.last_tick = now;
             const auto tick_gap = now - m.s.last_tick;
             m.s.last_tick = now;
-
-            // ── Periodic release check ────────────────────────
-            // The check used to run ONCE, at startup. A session that stays
-            // open for a day — the normal case here — therefore never
-            // learned about a release cut while it was running, and there
-            // was no in-app way to ask: the "Update xibe" palette entry
-            // is gated on a check having already succeeded, so a launch
-            // with no network left you with no path at all short of
-            // quitting and running `xibe update`.
-            //
-            // Hourly, like Zed. The check itself is 24h-cached on disk, so
-            // the overwhelming majority of these are one small file read on
-            // a worker thread and dispatch nothing.
-            constexpr auto kUpdatePollInterval = std::chrono::hours{1};
-            if (!m.s.update_in_flight
-                && m.s.update_pending_restart.empty()
-                && m.s.update_latest.empty()
-                && !m.env.no_update_check) {
-                if (m.s.last_update_poll.time_since_epoch().count() == 0)
-                    m.s.last_update_poll = now;   // startup check just ran
-                else if (now - m.s.last_update_poll >= kUpdatePollInterval) {
-                    m.s.last_update_poll = now;
-                    return cmd::check_for_update();
-                }
-            }
 
             // ── LOOP resume ───────────────────────────────────────
             // A failed iteration parked the loop behind a backoff deadline.
@@ -1095,93 +1069,6 @@ Cmd meta_update(Model& m, msg::MetaMsg mm) {
                 m.s.status_until = {};
             }
             return Cmd::none();
-        },
-        [&](UpdateCheckDone& e) -> Cmd {
-            // Background release check landed.
-            if (e.update_available && !e.latest.empty()) {
-                m.s.update_latest = std::move(e.latest);
-                m.s.update_url    = std::move(e.url);
-
-                // START THE DOWNLOAD — don't wait to be asked.
-                //
-                // This used to stop at the chip: the user had to notice it,
-                // open the palette and run "Update xibe". Most never did,
-                // so people ran old binaries for weeks and reported bugs
-                // that were already fixed. Zed's model is better and it is
-                // the one users already expect — an update is something that
-                // happens TO you, and by the time you're told, the only step
-                // left is the restart.
-                //
-                // Gated on m.env.self_update_ok, answered once at launch by
-                // self_update_possible(), which refuses the cases where
-                // replacing the binary is not ours to do: package-manager
-                // installs under /usr, nix, Windows. There the chip stays
-                // exactly as before — a signal to go run pacman/apt/brew —
-                // and nothing is touched.
-                //
-                // XIBE_NO_AUTO_UPDATE=1 keeps the old behaviour (notify
-                // only, install on request). Replacing someone's binary
-                // without asking needs an off switch that does not also
-                // turn off the notice — XIBE_NO_UPDATE_CHECK is the
-                // bigger hammer that disables checking entirely.
-                if (!m.s.update_in_flight
-                    && m.s.update_pending_restart.empty()
-                    && !m.env.no_auto_update
-                    && m.env.self_update_ok) {
-                    m.s.update_in_flight = true;
-                    std::string v = m.s.update_latest;
-                    // Quiet: the download is incidental to whatever the user
-                    // is actually doing. The status line reports progress
-                    // (see UpdateProgress) and the chip reports the outcome;
-                    // neither steals focus.
-                    return cmd::perform_self_update(std::move(v));
-                }
-            }
-            return Cmd::none();
-        },
-        [&](UpdateProgress& e) -> Cmd {
-            // A stale progress line after the download finished would be
-            // worse than none — ignore anything arriving once we are no
-            // longer updating.
-            if (!m.s.update_in_flight) return Cmd::none();
-            const auto mib = [](std::size_t b) {
-                char buf[32];
-                std::snprintf(buf, sizeof buf, "%.1f", double(b) / (1024.0 * 1024.0));
-                return std::string{buf};
-            };
-            std::string line;
-            if (e.total > 0) {
-                const int pct = int((e.got * 100) / e.total);
-                line = "\xe2\xac\x86 downloading xibe "
-                     + mib(e.got) + " / " + mib(e.total) + " MiB ("
-                     + std::to_string(pct) + "%)";
-            } else {
-                // No Content-Length: show what we have rather than a
-                // percentage we would have to invent.
-                line = "\xe2\xac\x86 downloading xibe " + mib(e.got) + " MiB";
-            }
-            m.s.hold_status(std::move(line), StreamState::StatusHold::SelfUpdate);
-            return Cmd::none();
-        },
-        [&](UpdateApplied& e) -> Cmd {
-            m.s.update_in_flight = false;
-            if (e.ok) {
-                // Updated on disk; the running process is the old image.
-                // The chip switches from "⬆ available" to "↺ restart" — a
-                // persistent marker, because the status line below scrolls
-                // away and the restart is the one step still outstanding.
-                m.s.update_latest.clear();
-                m.s.update_pending_restart = e.detail;
-                m.s.status = "✓ updated to v" + e.detail +
-                             " — restart xibe to use it";
-                m.s.status_until = {};       // sticky until overwritten
-                return Cmd::none();
-            }
-            auto toast = set_status_toast(
-                m, "update failed: " + e.detail +
-                   " — try `xibe update` from a shell",
-                std::chrono::seconds{8});
-            return toast;
         },
 
         [&](GitSignalsRefreshed) -> Cmd {

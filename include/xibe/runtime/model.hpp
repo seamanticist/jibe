@@ -1020,9 +1020,8 @@ struct Model {
         // XIBE_FROZEN_COLLAPSE: stub off-screen bodies instead of
         // re-rendering them.
         bool frozen_collapse      = false;
-        // XIBE_NO_UPDATE_CHECK / XIBE_NO_AUTO_UPDATE.
+        // XIBE_NO_UPDATE_CHECK: no background network fetches (models.dev).
         bool no_update_check      = false;
-        bool no_auto_update       = false;
         // XIBE_MAX_CONTEXT_TOKENS, parsed (0 = unset): the context
         // ladder's last rung before the default.
         int  max_context_tokens   = 0;
@@ -1054,14 +1053,6 @@ struct Model {
         ui_prefs::Detected terminal;
         // Env overrides for settings rows, and the XIBE_SMART_MODE pin.
         settings::registry::EnvSnapshot settings;
-        // Can this binary replace itself? Answered once at launch: resolving
-        // our own path and probing its directory for write access (it creates
-        // and deletes a file there). The reducer used to call that inline
-        // every time an auto-update was considered — a filesystem WRITE from
-        // inside update, invisible to a name-based lint because it sat in a
-        // util/ helper. Neither answer can change while we run.
-        bool        self_update_ok     = false;
-        std::string self_update_reason;   // why not, when !self_update_ok
         // The embedder config the XIBE_EMBED_* / XIBE_OLLAMA_HOST vars
         // describe, layered on the defaults. The RAG pane starts from this.
         rag::embed::EmbedConfig embed_defaults;

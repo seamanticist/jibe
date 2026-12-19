@@ -170,24 +170,6 @@ maya::Element model_badge_config(const Model& m, std::string trailing) {
         return Chip{std::move(chip)}.build();
     }
 
-    // Update chip: when a newer release is known (background check), a
-    // compact "⬆ vX.Y.Z" rides beside the model badge — bright enough to
-    // notice, quiet enough to ignore. The palette's "Update xibe" (and
-    // `xibe update`) are the actions; this chip is only the signal.
-    //
-    // After an update lands the chip does NOT vanish — it becomes
-    // "↺ v<new>", and stays until the process actually restarts. The
-    // download writes a new binary but this process keeps running the old
-    // one, so "updated" is only half true; the restart is the outstanding
-    // step and it needs a marker that outlives the status line.
-    if (!m.s.update_pending_restart.empty()) {
-        chip.update       = std::string{ui::mark::restore} + " v" + m.s.update_pending_restart;
-        chip.update_color = ui::status_warn;
-    } else if (!m.s.update_latest.empty()) {
-        chip.update       = std::string{ui::mark::upgrade} + " v" + m.s.update_latest;
-        chip.update_color = ui::status_ok;
-    }
-
     // One UNFILLED space between the chip and the model. The chip's own
     // trailing space is background-filled, so it reads as part of the chip
     // (its right padding), not as separation — dropping this separator left

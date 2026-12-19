@@ -21,7 +21,6 @@
 
 #include "xibe/util/home_dir.hpp"
 #include "xibe/util/user_root.hpp"
-#include "xibe/util/update.hpp"   // self_update_possible
 #include "xibe/rag/embed_backend.hpp"   // apply_env
 #include "xibe/runtime/view/helpers.hpp"      // max_context_tokens_from_env
 #include "xibe/runtime/view/host_escape.hpp"  // detect_integration
@@ -112,7 +111,6 @@ Model::Env read_launch_env(Io io) noexcept {
     e.synchronized_output = maya::ansi::env_supports_synchronized_output();
     e.frozen_collapse     = truthy("XIBE_FROZEN_COLLAPSE");
     e.no_update_check     = set("XIBE_NO_UPDATE_CHECK");
-    e.no_auto_update      = set("XIBE_NO_AUTO_UPDATE");
     e.max_context_tokens  = ui::max_context_tokens_from_env();
     e.reveal              = on_unless_off("XIBE_REVEAL");
     e.reveal_typewriter   = on_unless_off("XIBE_REVEAL_TYPEWRITER");
@@ -130,11 +128,6 @@ Model::Env read_launch_env(Io io) noexcept {
         if (!ec) e.cwd = cwd.string();
         e.home = util::home_dir().string();
     }
-    // Only probe when it could matter: the probe writes a file next to our
-    // binary, and an install that opted out of auto-update shouldn't touch
-    // its directory at all.
-    if (!e.no_auto_update)
-        e.self_update_ok = update::self_update_possible(e.self_update_reason);
     rag::embed::apply_env(io, e.embed_defaults);
     e.user_root = util::user_root().string();
     if (const char* v = std::getenv("XIBE_RAG_PROACTIVE"); v && v[0]) {

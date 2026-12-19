@@ -31,7 +31,7 @@ static constexpr std::array kAll = {
     Command::RewindCheckpoint, Command::ForkThread,
     Command::OpenGeneralSettings,
     Command::OpenStats, Command::OpenSkills, Command::OpenLogin,
-    Command::UpdateXibe, Command::Quit,
+    Command::Quit,
 };
 
 static bool has_id(const std::vector<const CommandDef*>& v, Command id) {
@@ -191,13 +191,6 @@ TEST_CASE("command palette — categories, gating, danger") {
         no_block.has_code_block = false;
         check(!has_id(filtered_commands("", no_block), Command::RunCodeBlock),
               "no code block hides Run code block");
-    }
-    {
-        // No update available → Update xibe hidden (pre-existing contract).
-        PaletteContext no_update;
-        no_update.update_available = false;
-        check(!has_id(filtered_commands("", no_update), Command::UpdateXibe),
-              "no update hides Update xibe");
     }
 
     // ── command_visible predicate agrees with the filter ─────────────────

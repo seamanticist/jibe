@@ -48,7 +48,6 @@ set(XIBE_IO_SOURCES
     src/util/toml_lite.cpp
     src/util/storage_lock.cpp
     src/util/self_exe.cpp
-    src/util/update.cpp
     src/util/modelsdev.cpp
     src/domain/complexity.cpp
     src/domain/sandbox_provenance.cpp

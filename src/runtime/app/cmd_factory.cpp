@@ -22,7 +22,6 @@
 #include "xibe/runtime/app/update/internal.hpp"
 #include "xibe/domain/retrieved_context.hpp"
 #include "xibe/io/http.hpp"
-#include "xibe/util/update.hpp"
 #include "xibe/provider/kimi/kimi_oauth.hpp"
 #include "xibe/prefill/compose.hpp"          // smart_mode_block
 #include "xibe/prefill/policy.hpp"
@@ -2720,72 +2719,6 @@ Cmd kick_pending_tools(Model& m) {
         }
     }
     return Cmd::batch(std::move(cmds));
-}
-
-// ── Self-update ────────────────────────────────────────────────
-
-Cmd check_for_update() {
-    return Cmd::task([](maya::Sink<Msg> out, std::stop_token) {
-        // 24h-cached; the fast path is one small file read. Errors are
-        // swallowed — an update NOTICE must never surface as a failure.
-        try {
-            auto c = update::check_latest(/*force=*/false);
-            // `update_available` now means INSTALLABLE on this platform
-            // (#119): a release whose binary is still building never lights
-            // the chip, so the TUI cannot advertise an update that 404s.
-            if (c.error.empty() && c.update_available) {
-                out.send(Msg{UpdateCheckDone{true, std::move(c.target),
-                                             std::move(c.url)}});
-                return;
-            }
-        } catch (const std::exception& e) {
-            util::dbglog("update.check", e.what());
-        } catch (...) {
-            util::dbglog("update.check", "non-std exception");
-        }
-        out.send(Msg{UpdateCheckDone{}});
-    });
-}
-
-Cmd perform_self_update(std::string version) {
-    return Cmd::task([](maya::Sink<Msg> out, std::stop_token,
-                        std::string version) {
-        try {
-            // Throttle: the HTTP layer calls back per chunk, which is
-            // thousands of times for a ~15 MB asset. Dispatching each one
-            // would flood the UI queue and make the update itself the
-            // slowest thing on screen. A frame is the finest granularity
-            // anyone can see, so coalesce to ~10/s and always let the
-            // final call through (total reached) so the bar lands on 100%.
-            auto last = std::chrono::steady_clock::now()
-                      - std::chrono::seconds{1};
-            // The digest rides the check, not the message: re-read it (a
-            // cache hit, normally) so the bytes installed are the bytes
-            // GitHub recorded for exactly this version.
-            std::string sha;
-            if (const auto c = update::check_latest(/*force=*/false);
-                c.error.empty() && c.target == version)
-                sha = c.asset_sha256;
-            auto err = update::perform_update(
-                version,
-                [&](std::size_t got, std::size_t total) {
-                    const auto now = std::chrono::steady_clock::now();
-                    const bool finished = total > 0 && got >= total;
-                    if (!finished && now - last < std::chrono::milliseconds{100})
-                        return;
-                    last = now;
-                    out.send(Msg{msg::MetaMsg{UpdateProgress{got, total}}});
-                }, sha);
-            if (err.empty())
-                out.send(Msg{UpdateApplied{true, version}});
-            else
-                out.send(Msg{UpdateApplied{false, std::move(err)}});
-        } catch (const std::exception& e) {
-            out.send(Msg{UpdateApplied{false, e.what()}});
-        } catch (...) {
-            out.send(Msg{UpdateApplied{false, "unknown error"}});
-        }
-    }, std::move(version));
 }
 
 Cmd fetch_models(const Model& m) {

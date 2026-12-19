@@ -38,7 +38,7 @@
 //                      ← data: conversation history, learned memory
 //     credentials/     ← secrets (0700 dir, 0600 files): credentials.json,
 //                        accounts.json, provider OAuth files + locks
-//     cache/           ← refetchable: modelsdev.json, update_check.json
+//     cache/           ← refetchable: modelsdev.json
 //     logs/            ← xibe.log, stderr.log
 //
 // One `rm -rf ~/.xibe` resets the app. One `chmod 0700` is the whole

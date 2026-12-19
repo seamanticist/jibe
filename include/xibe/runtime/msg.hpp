@@ -1502,38 +1502,6 @@ struct RedrawScreen {};
 // written a newer status, stamps won't match and this Msg is a no-op.
 struct ClearStatus { std::chrono::steady_clock::time_point stamp; };
 
-// ── Self-update ───────────────────────────────────────────
-// Background release check finished (worker thread → UI). Empty `latest`
-// or update_available=false = nothing to announce; the reducer stores the
-// state so the status-bar chip + palette entry appear. Check errors are
-// swallowed silently — an update NOTICE must never surface as an error.
-struct UpdateCheckDone {
-    bool        update_available = false;
-    std::string latest;   // "0.3.1"
-    std::string url;      // release page (used in the toast)
-};
-// Download progress during an in-TUI update (worker → UI).
-//
-// perform_update() has always taken a progress callback and `xibe update`
-// from a shell has always used it — it prints a live percentage. The TUI
-// passed no callback at all, so a ~15 MB download sat behind one frozen
-// "⬆ downloading…" line for the whole transfer. On a slow link that is
-// indistinguishable from a hang, and the one thing a user must not think
-// about a self-update is that it has hung.
-//
-// `total` is 0 when the server sent no Content-Length; the reducer shows
-// bytes-so-far rather than a percentage in that case.
-struct UpdateProgress {
-    std::size_t got   = 0;
-    std::size_t total = 0;   // 0 = unknown
-};
-// In-TUI update finished (worker → UI). Success shows the restart toast;
-// failure shows the error + a hint to run `xibe update` from a shell.
-struct UpdateApplied {
-    bool        ok = false;
-    std::string detail;   // version on success, error text on failure
-};
-
 // The background `git status` refresh behind the `@` picker's working-set
 // ranking has finished (worker → UI). Carries no payload: the git map is a
 // process-wide cache the picker reads directly. Its ONLY job is to clear
@@ -1739,7 +1707,7 @@ using MetaMsg = std::variant<
     TerminalFocus,
     TerminalResized,
     Tick, Quit, NoOp, ClearStatus, RedrawScreen,
-    UpdateCheckDone, UpdateProgress, UpdateApplied, GitSignalsRefreshed>;
+    GitSignalsRefreshed>;
 
 } // namespace msg
 

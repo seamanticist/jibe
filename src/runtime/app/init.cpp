@@ -460,14 +460,6 @@ std::pair<Model, Cmd> init(const LaunchFlags& flags) {
     if (!settings.probe_hosts.empty())
         provider::openai::install_probe_hosts(settings.probe_hosts);
 
-    // Background release check — 24h-cached (the fast path is one small
-    // file read on a worker), so this is effectively free on most
-    // launches; when a newer release exists, the status bar grows an
-    // unobtrusive "⬆ vX.Y.Z" chip and the palette gains "Update xibe".
-    // XIBE_NO_UPDATE_CHECK=1 (or airgap mode) disables it entirely.
-    if (!m.env.no_update_check)
-        cmds.push_back(cmd::check_for_update());
-
     // models.dev capability snapshot: parse the cached copy on a BACKGROUND
     // thread, then refresh over the network (24h-cached fetch of
     // https://models.dev/api.json). The cache is ~4.4 MB of JSON (~7.5k
@@ -482,8 +474,8 @@ std::pair<Model, Cmd> init(const LaunchFlags& flags) {
     // task so the network copy can never lose to the disk copy.
     // Community-maintained metadata absorbs provider drift between
     // releases; the learned-from-rejection registry still outranks it.
-    // Same opt-outs as the release check (airgap installs must not dial
-    // out).
+    // XIBE_NO_UPDATE_CHECK=1 (or airgap mode) turns it off: airgap installs
+    // must not dial out.
     const bool no_net = m.env.no_update_check;
     startup::mark("  cmds queued");
     xibe::modelsdev::start_background_refresh(no_net);

@@ -58,4 +58,3 @@ src/mcp/oauth.cpp
 src/tool/mcp_tools_bridge.cpp
 src/rag/rag_host.cpp
 src/util/modelsdev.cpp
-src/util/update.cpp

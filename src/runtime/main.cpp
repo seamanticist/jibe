@@ -113,7 +113,6 @@
 #include "xibe/mcp/client.hpp"   // mcp::release_servers
 #include "xibe/rag/rag_adapter.hpp"
 #include "xibe/rag/embed_secret.hpp"
-#include "xibe/util/update.hpp"
 #include "xibe/util/home_dir.hpp"   // window_title's ~/ abbreviation
 #include "xibe/util/dbglog.hpp"     // window_title's fallback log
 #include "xibe/tool/util/utf8.hpp"  // window_title's UTF-8 scrub
@@ -733,8 +732,6 @@ void print_usage() {
               "`plugin approve <name> --project`). Docs: /docs/plugins", kCmdGutter),
         entry("  rag-bench [dir]", "Benchmark search_docs retrieval on your own corpus "
                                    "(recall@k / MRR / nDCG per pipeline stage)", kCmdGutter),
-        entry("  update", "Update xibe to the latest release "
-                          "(--check: only report, don't install)", kCmdGutter),
         entry("  version", "Print the xibe version and exit", kCmdGutter),
         entry("  help", "Show this message", kCmdGutter),
         gap(),
@@ -833,7 +830,6 @@ struct Args {
     // Each subcommand's options in their own field. `update --check` and the
     // hooks verb used to ride in cli_run_agent as "reused scratch", so a
     // value's meaning depended on which subcommand happened to be parsed.
-    bool        update_check_only = false;   // update: --check
     std::string hooks_verb;                  // hooks: list | approve
     std::string cli_run_output;    // run: -o FILE
     std::string cli_run_max_turns; // run: --max-turns N (validated later)
@@ -864,13 +860,6 @@ Args parse_args(int argc, char** argv) {
             // plugin_argv, the same verbatim-tail channel `plugin` uses.
             out.subcommand = std::move(a);
             while (i + 1 < argc) out.plugin_argv.emplace_back(argv[++i]);
-        } else if (a == "update") {
-            // `xibe update [--check]`
-            out.subcommand = std::move(a);
-            if (i + 1 < argc && std::string{argv[i + 1]} == "--check") {
-                out.update_check_only = true;
-                ++i;
-            }
         } else if (a == "hooks") {
             // `xibe hooks [list|approve]`
             out.subcommand = std::move(a);
@@ -1425,59 +1414,6 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
     // --version/--help returns sit above BOTH calls. The ordering that matters
     // is: any /dev/tty prompt happens before the TUI, and never after it.
     (void)auth::crypt::passphrase_active();
-    if (args.subcommand == "update") {
-        const bool check_only = args.update_check_only;
-        std::printf("xibe %s — checking for updates…\n",
-                    update::current_version().c_str());
-        auto c = update::check_latest(/*force=*/true);
-        if (!c.error.empty()) {
-            std::fprintf(stderr, "check failed: %s\n", c.error.c_str());
-            return 1;
-        }
-        if (!c.update_available) {
-            if (c.pending)
-                // #119: the newest release exists but this platform's binary
-                // is still building. Not "up to date", not an error -- wait.
-                print_check(maya::report::Mark::Ok,
-                            "up to date \xe2\x80\x94 v" + c.latest + " is out, but its "
-                            + update::platform_asset() + " binary is still building (usually "
-                            "under an hour). Run `xibe update` again later.", c.url);
-            else
-                print_check(maya::report::Mark::Ok, "up to date (latest is v" + c.latest + ")", {});
-            return 0;
-        }
-        std::printf("⬆ v%s available (you have v%s)\n  %s\n",
-                    c.target.c_str(), c.current.c_str(), c.url.c_str());
-        if (c.pending)
-            std::printf("  (v%s is out too; its %s binary is still building)\n",
-                        c.latest.c_str(), update::platform_asset().c_str());
-        if (check_only) return 0;
-
-        std::string why;
-        if (!update::self_update_possible(why)) {
-            std::fprintf(stderr, "%s\n", why.c_str());
-            return 1;
-        }
-        std::printf("downloading %s…\n", update::platform_asset().c_str());
-        auto err = update::perform_update(c.target,
-            [](std::size_t got, std::size_t total) {
-                if (total > 0)
-                    std::printf("\r  %zu / %zu KiB (%d%%)   ",
-                                got / 1024, total / 1024,
-                                (int)(got * 100 / total));
-                else
-                    std::printf("\r  %zu KiB   ", got / 1024);
-                std::fflush(stdout);
-            }, c.asset_sha256);
-        std::printf("\n");
-        if (!err.empty()) {
-            std::fprintf(stderr, "update failed: %s\n", err.c_str());
-            return 1;
-        }
-        print_check(maya::report::Mark::Ok,
-                    "updated to v" + c.target + " \xe2\x80\x94 restart xibe to use it", {});
-        return 0;
-    }
     if (args.subcommand == "login")  return auth::cmd_login(IoAccess::grant(), cap);
     if (args.subcommand == "logout") return auth::cmd_logout(IoAccess::grant(), cap);
     if (args.subcommand == "status") return auth::cmd_status(IoAccess::grant(), cap);
