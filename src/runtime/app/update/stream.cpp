@@ -1759,8 +1759,6 @@ Cmd stream_update(Model& m, msg::StreamMsg sm) {
                                               /*approved_def_hash=*/0,
                                               std::move(active_skills),
                                               m.d.current.id.value,
-                                              cmd::commit_trailers_for(
-                                                  m, m.d.current.messages.back()),
                                               cmd::search_scope_for(m, tc2.name));
                     }
                 }

@@ -808,7 +808,6 @@ std::vector<ToolDef> build_mcp_tool_defs() {
             req.progress = ctx.progress;
             req.conversation = ctx.conversation;
             req.reader   = ctx.reader;
-            req.commit_trailers = ctx.commit_trailers;
             // What this request can reach, so the shell's tips never send the
             // model to a tool its plan left out. No plan: say nothing (all).
             if (ctx.search_scope) {

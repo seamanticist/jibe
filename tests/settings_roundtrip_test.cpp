@@ -154,14 +154,9 @@ TEST_CASE("settings round-trip: every appearance pref survives a reload") {
     CHECK(back.ui == s.ui);
 }
 
-TEST_CASE("settings round-trip: commit attribution survives a reload") {
-    TmpHome home{"attrib"};
+TEST_CASE("settings round-trip: keep retrying survives a reload") {
+    TmpHome home{"retry"};
     xibe::store::Settings s;
-    REQUIRE_FALSE(s.commit_attribution);   // off unless asked for
-    s.commit_attribution = true;
-    CHECK(save_and_reload(s).commit_attribution);
-    s.commit_attribution = false;
-    CHECK_FALSE(save_and_reload(s).commit_attribution);
     REQUIRE_FALSE(s.keep_retrying);   // off unless asked for
     s.keep_retrying = true;
     CHECK(save_and_reload(s).keep_retrying);

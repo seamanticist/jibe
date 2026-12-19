@@ -2441,10 +2441,6 @@ public:
                     tool_ctx.active_skills = skills::active_in(::xibe::visible_text(thread));
                     if (tools::plan::reads_scope(tc.name.value))
                         tool_ctx.search_scope = round_scope;
-                    // Attribution names the model that wrote this turn.
-                    if (!tool_ctx.commit_trailers.empty() && !thread.messages.empty())
-                        tool_ctx.commit_trailers = {attribution_trailer(
-                            thread.messages.back().served_model.value)};
                     const bool was_prefetched = call_index < prefetched.size()
                                                 && prefetched[call_index].has_value();
                     auto res = was_prefetched
@@ -2943,12 +2939,6 @@ OneShotResult run_one_shot(const maya::unlocked& cap, const OneShotOptions& opts
     const bool fresh = prior.id.value.empty();
     if (fresh) prior.id = persistence::new_id();
     ctx.conversation = prior.id.value;
-    // #59: the same setting as the TUI. The run loop names each turn's own
-    // model, so this only switches it on.
-    try {
-        if (persistence::load_settings(IoAccess::grant()).commit_attribution)
-            ctx.commit_trailers = {attribution_trailer({})};
-    } catch (...) { /* unreadable settings: commits stay plain */ }
 
     mt::SubagentRequest sreq;
     sreq.prompt     = opts.prompt;

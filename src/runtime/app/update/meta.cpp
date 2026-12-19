@@ -242,15 +242,6 @@ Cmd meta_update(Model& m, msg::MetaMsg mm) {
             return Cmd::batch(std::move(save), std::move(cmd));
         },
 
-        [&](ToggleCommitAttribution) -> Cmd {
-            m.d.persisted.commit_attribution = !m.d.persisted.commit_attribution;
-            auto save = save_record(m);
-            auto cmd = set_status_toast(m, m.d.persisted.commit_attribution
-                ? "agent commits now name the model (Co-authored-by)"
-                : "agent commits no longer name the model");
-            return Cmd::batch(std::move(save), std::move(cmd));
-        },
-
         [&](ToggleQuestions) -> Cmd {
             m.d.persisted.questions = !m.d.persisted.questions;
             auto save = save_record(m);

@@ -237,9 +237,6 @@ struct Settings {
     // compaction::kAutoCap), or a share of the conversation room. It fires
     // after a turn, or when idle before the prompt cache expires.
     CompactAt            compact_at = CompactAt::Auto;
-    // Add a "Co-authored-by: xibe (<model>)" trailer to commits the
-    // agent makes, so `git log` tells them apart from yours (#59).
-    bool                 commit_attribution = false;
     // Keep retrying temporary and rate-limit errors until it works or Esc,
     // instead of giving up after ~90 s (#131). Errors retrying can't fix
     // (bad key, quota, not found) still stop at once. Off by default.

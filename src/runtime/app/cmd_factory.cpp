@@ -1621,14 +1621,6 @@ std::uint64_t next_tool_exec_seq() noexcept {
     return seq.fetch_add(1, std::memory_order_relaxed) + 1;   // never 0
 }
 
-std::vector<std::string> commit_trailers_for(const Model& m, const Message& turn) {
-    if (!m.d.persisted.commit_attribution) return {};
-    // The turn's own model; the session's when an older turn didn't record one.
-    const std::string& model = !turn.served_model.value.empty()
-        ? turn.served_model.value : m.d.model_id.value;
-    return {tools::attribution_trailer(model)};
-}
-
 std::optional<SearchScope> search_scope_for(const Model& m, const ToolName& tool) {
     if (!tools::plan::reads_scope(tool.value)) return std::nullopt;
     if (const auto* a = active_ctx(m.s.phase)) return a->search_scope;
@@ -1640,7 +1632,6 @@ Cmd run_tool(ToolCallId id, ToolName tool_name, nlohmann::json args,
                   std::uint64_t approved_def_hash,
                   std::vector<std::string> active_skills,
                   std::string conversation,
-                  std::vector<std::string> commit_trailers,
                   std::optional<SearchScope> search_scope) {
     // task_isolated, NOT task: a tool that wedges (e.g. read on a hung NFS
     // mount, bash on a process that won't unblock) must not consume a slot
@@ -1658,7 +1649,6 @@ Cmd run_tool(ToolCallId id, ToolName tool_name, nlohmann::json args,
            std::uint64_t approved_def_hash,
            std::vector<std::string> active_skills,
            std::string conversation,
-           std::vector<std::string> commit_trailers,
            std::optional<SearchScope> search_scope) {
             // Everything this call carries besides its arguments, handed to
             // the tool explicitly. The skills the model can already see were
@@ -1666,7 +1656,6 @@ Cmd run_tool(ToolCallId id, ToolName tool_name, nlohmann::json args,
             xibe::tools::CallContext ctx;
             ctx.active_skills = std::move(active_skills);
             ctx.conversation  = std::move(conversation);
-            ctx.commit_trailers = std::move(commit_trailers);
             ctx.search_scope  = std::move(search_scope);
             // Every result this worker sends carries its exec_seq, so the
             // reducer can drop it if the call it was started for is gone.
@@ -1821,7 +1810,7 @@ Cmd run_tool(ToolCallId id, ToolName tool_name, nlohmann::json args,
         },
         std::move(id), std::move(tool_name), std::move(args),
         std::move(cancel), exec_seq, approved_def_hash,
-        std::move(active_skills), std::move(conversation), std::move(commit_trailers),
+        std::move(active_skills), std::move(conversation),
         std::move(search_scope));
 }
 
@@ -2483,7 +2472,6 @@ Cmd kick_pending_tools(Model& m) {
                                         tc.approved_def_hash,
                                         std::move(active_skills),
                                         m.d.current.id.value,
-                                        commit_trailers_for(m, last),
                                         search_scope_for(m, tc.name)));
 
                 // Tool wall-clock watchdog removed at user request.

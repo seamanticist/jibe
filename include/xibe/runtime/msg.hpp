@@ -1315,7 +1315,6 @@ struct ToggleChangesStrip {};
 struct ToggleAutoTitle {};
 // Settings -> Auto-compact: auto, 50%, 65%, 80%, 95%, off.
 struct CycleCompactAt {};
-struct ToggleCommitAttribution {};
 // Keep retrying temporary errors until it works or Esc (#131).
 struct ToggleKeepRetrying {};
 // Let the model ask clarifying questions (the `question` tool).
@@ -1573,7 +1572,7 @@ using SandboxMsg = std::variant<
     SandboxEditList, SandboxListKey, SandboxListPaste, SandboxListClose>;
 
 using MetaMsg = std::variant<
-    CompactContext, CycleProfile, ToggleChangesStrip, ToggleAutoTitle, CycleCompactAt, ToggleCommitAttribution, ToggleKeepRetrying, ToggleQuestions, CycleToolLoading,
+    CompactContext, CycleProfile, ToggleChangesStrip, ToggleAutoTitle, CycleCompactAt, ToggleKeepRetrying, ToggleQuestions, CycleToolLoading,
     RestoreCheckpoint, CheckpointRestored,
     TerminalFocus,
     TerminalResized,
