@@ -22,6 +22,7 @@ src/runtime/app/cmd_composer_editor.cpp
 
 # Tool bodies and subagents, on tool workers.
 src/tool/mcp_tools_backends.cpp
+src/tool/shell/tool.cpp
 # The sandbox posture, built on the tool worker that spawns a command: under
 # Minimal it writes the git identity file the guest reads.
 src/tool/util/sandbox.cpp

@@ -446,6 +446,8 @@ void relax_wx_for_jit(mudbin_backend::Posture& p, std::string_view cmd) {
         for (const auto& w : cfg.write_paths)
             if (auto a = sandbox_cfg::resolve_user_path(w, p.workspace, home); !a.empty())
                 p.write_paths.push_back(std::move(a));
+        // Commands may read their own earlier output: shell's results name these files.
+        if (auto d = ::jibe::util::shell_output_dir(); !d.empty()) p.read_paths.push_back(d.string());
     }
 
     // Minimal scope hides ~/.gitconfig, so a user whose identity is only

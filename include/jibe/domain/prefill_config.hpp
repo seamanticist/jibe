@@ -43,7 +43,7 @@ enum class Section : std::uint8_t {
 
 // Native tools by capability. A native tool missing from kToolTable is Other.
 enum class ToolGroup : std::uint8_t {
-    Core, FsOps, CodeIntel, Refactor, Verify, Plan, Git, Process,
+    Core, FsOps, CodeIntel, Refactor, Verify, Plan, Git,
     Data, Web, Memory, Agents, Other,
 };
 
@@ -67,7 +67,7 @@ inline constexpr std::array kSections{
 };
 inline constexpr std::array kToolGroups{
     ToolGroup::Core, ToolGroup::FsOps, ToolGroup::CodeIntel, ToolGroup::Refactor,
-    ToolGroup::Verify, ToolGroup::Plan, ToolGroup::Git, ToolGroup::Process,
+    ToolGroup::Verify, ToolGroup::Plan, ToolGroup::Git,
     ToolGroup::Data, ToolGroup::Web, ToolGroup::Memory,
     ToolGroup::Agents, ToolGroup::Other,
 };
@@ -146,9 +146,6 @@ inline constexpr std::array kToolTable{
     ToolEntry{"git_blame", ToolGroup::Git},      ToolEntry{"git_branch", ToolGroup::Git},
     ToolEntry{"git_commit", ToolGroup::Git},     ToolEntry{"git_stash", ToolGroup::Git},
     ToolEntry{"git_rebase", ToolGroup::Git},     ToolEntry{"git_cherry_pick", ToolGroup::Git},
-    ToolEntry{"process_start", ToolGroup::Process},
-    ToolEntry{"process_poll", ToolGroup::Process},
-    ToolEntry{"process_stop", ToolGroup::Process},
     ToolEntry{"aggregate", ToolGroup::Data},     ToolEntry{"extract", ToolGroup::Data},
     ToolEntry{"json_query", ToolGroup::Data},
     ToolEntry{"web_fetch", ToolGroup::Web},      ToolEntry{"web_search", ToolGroup::Web},
@@ -333,7 +330,7 @@ inline constexpr ToolGroupSet kRefineTools =
     kDraftTools | ToolGroupSet{ToolGroup::CodeIntel, ToolGroup::Refactor,
                                ToolGroup::Verify, ToolGroup::Plan};
 inline constexpr ToolGroupSet kBuildTools =
-    kRefineTools | ToolGroupSet{ToolGroup::Git, ToolGroup::Process};
+    kRefineTools | ToolGroupSet{ToolGroup::Git};
 inline constexpr ToolGroupSet kAllTools =
     kBuildTools | ToolGroupSet{ToolGroup::Data, ToolGroup::Web, ToolGroup::Memory,
                                ToolGroup::Agents, ToolGroup::Other};
@@ -729,7 +726,6 @@ verify_identity(std::string_view bytes, bool approved) {
         case ToolGroup::Verify:    return "verify";
         case ToolGroup::Plan:      return "plan";
         case ToolGroup::Git:       return "git";
-        case ToolGroup::Process:   return "process";
         case ToolGroup::Data:      return "data";
         case ToolGroup::Web:       return "web";
         case ToolGroup::Memory:    return "memory";

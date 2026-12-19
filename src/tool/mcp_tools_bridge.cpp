@@ -7,7 +7,8 @@
 // FileChanges on its Result back into jibe's ToolOutput.
 
 #include "jibe/tool/mcp_tools_bridge.hpp"
-#include "jibe/tool/mcp_exec.hpp"   // the host's one way to run a program, as mcp-cpp asks
+#include "jibe/tool/mcp_exec.hpp"
+#include "jibe/tool/shell/tool.hpp"   // stop_jobs_of   // the host's one way to run a program, as mcp-cpp asks
 #include "jibe/tool/mcp_tools_backends.hpp"
 
 #include "jibe/diff/diff.hpp"
@@ -630,6 +631,8 @@ std::vector<ToolDef> build_mcp_tool_defs() {
 
     std::vector<ToolDef> defs;
     for (const auto& spec : provider->list()) {
+        // jibe's own shell (tool/shell) replaces these.
+        if (spec.name == "shell" || spec.name.starts_with("process_")) continue;
         ToolDef def;
         def.name        = ToolName{spec.name};
         def.description  = spec.description.has_value() ? *spec.description : std::string{};
@@ -788,9 +791,7 @@ std::vector<ToolDef> build_mcp_tool_defs() {
             // pane already renders. A read-only bind is the prevention half
             // and needs a mount namespace, so it cannot be the only answer on
             // the hardened hosts mudbin exists to serve.
-            const bool watchable =
-                tool_name == "shell" || tool_name == "process_start" ||
-                tool_name == "test" || tool_name == "diagnostics";
+            const bool watchable = tool_name == "test" || tool_name == "diagnostics";
             // Guarded git commands, refused before the command runs. Text-level
             // by design: a guard on intent, while the read-only git binds are
             // the wall (see git_command_matches).
@@ -857,10 +858,9 @@ std::vector<ToolDef> build_mcp_tool_defs() {
                 (void)tools::util::handoff::review_trusted(before, who, git_undoable);
             }
 
-            // The shell tool runs through JaalExec, not run_shell_command, so
-            // the denial note has to be added here or the model never sees it.
-            if ((tool_name == "shell" || tool_name == "test")
-                && tools::util::sandbox::is_active()
+            // test runs through Exec, not run_shell_command, so the denial
+            // note has to be added here or the model never sees it.
+            if (tool_name == "test" && tools::util::sandbox::is_active()
                 && r.text.find("failed with exit code ") != std::string::npos
                 && tools::util::sandbox::looks_like_denial(r.text)) {
                 // Relative names in the output are relative to where it ran.
@@ -888,8 +888,7 @@ std::vector<ToolDef> build_mcp_tool_defs() {
     // provider lists host-coupled shells first (registration order), so
     // without this the working tools sink to the bottom of the wire payload.
     static const std::vector<std::string_view> kOrder = {
-        "read", "edit", "apply_patch", "write", "move", "remove", "shell",
-        "process_start", "process_poll", "process_stop",
+        "read", "edit", "apply_patch", "write", "move", "remove",
         "grep", "glob", "list_dir",
         "search_structural",
         "extract", "aggregate", "read_filter", "replace",
@@ -915,8 +914,9 @@ std::vector<ToolDef> build_mcp_tool_defs() {
 
 // The cap is the caller's proof it holds no lock: GuardedToolState::with
 // roots its own, and the state is a leaf.
-void stop_tool_sessions_of_run(const maya::unlocked&, std::string conversation,
+void stop_tool_sessions_of_run(const maya::unlocked& cap, std::string conversation,
                                std::string reader) {
+    shell::stop_jobs_of(cap, conversation, reader);
     if (!keep_alive().state) return;
     mt::stop_sessions(*keep_alive().state, [&](const mt::state::Owner& o) {
         return o.conversation == conversation && o.reader == reader;

@@ -4,6 +4,7 @@
 
 #include "jibe/tool/blocks/block.hpp"
 #include "jibe/tool/blocks/question.hpp"
+#include "jibe/tool/blocks/shell.hpp"
 #include "jibe/tool/blocks/tool_search.hpp"
 
 namespace jibe::tools::blocks {
@@ -13,6 +14,7 @@ namespace jibe::tools::blocks {
 inline constexpr ToolBlock kTools[] = {
     {"question", question::kDescription, {}},
     {"tool_search", tool_search::kDescription, tool_search::kArgs},
+    {"shell", shell::kDescription, shell::kArgs},
 };
 
 } // namespace jibe::tools::blocks

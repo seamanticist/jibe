@@ -177,7 +177,16 @@ int parse_exit_code(std::string_view output) {
     static constexpr Marker markers[] = {
         {"failed with exit code ", 22},
         {"[exit code ",            11},
+        {"[exit ",                  6},   // shell's status line
     };
+    // shell's "[killed by SIGKILL (137)]": the shell-style code in parentheses.
+    if (auto k = output.rfind("[killed by "); k != std::string_view::npos)
+        if (auto open = output.find('(', k); open != std::string_view::npos) {
+            int n = 0;
+            for (auto p = open + 1; p < output.size() && output[p] >= '0' && output[p] <= '9' && n < 100000; ++p)
+                n = n * 10 + (output[p] - '0');
+            if (n > 0) return n;
+        }
     for (const auto& m : markers) {
         auto pos = output.rfind(m.text);
         if (pos == std::string_view::npos) continue;

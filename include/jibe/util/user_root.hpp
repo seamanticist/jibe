@@ -102,6 +102,9 @@ namespace jibe::util {
 [[nodiscard]] std::filesystem::path user_cache_dir();        // refetchable
 [[nodiscard]] std::filesystem::path user_logs_dir();         // diagnostics
 [[nodiscard]] std::filesystem::path user_threads_dir();      // conversation history
+// This process's shell output files: cache/shell/<pid>, created 0700. The
+// sandbox lets commands read it (it holds only their own output).
+[[nodiscard]] std::filesystem::path shell_output_dir();
 
 // Every per-user path whose contents decide what jibe trusts or allows:
 // the root itself (settings.json holds the sandbox policy; hooks.json there

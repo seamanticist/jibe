@@ -139,9 +139,6 @@ enum class Kind : std::uint8_t {
     Move,
     Remove,
     Bash,
-    ProcessStart,
-    ProcessPoll,
-    ProcessStop,
     Grep,
     Glob,
     ListDir,
@@ -177,9 +174,6 @@ inline constexpr std::array kCatalog = {
     ToolSpec{"move",            Kind::Move,           {Effect::ReadFs, Effect::WriteFs},    false,   detail::sec{20},   4000,   ToolSpec::TruncStrategy::Head},
     ToolSpec{"remove",          Kind::Remove,         {Effect::ReadFs, Effect::WriteFs},    false,   detail::sec{20},   4000,   ToolSpec::TruncStrategy::Head},
     ToolSpec{"shell",           Kind::Bash,           {Effect::Exec},                       true,    detail::sec{0},    30000,  ToolSpec::TruncStrategy::Tail},
-    ToolSpec{"process_start",   Kind::ProcessStart,   {Effect::Exec},                       false,   detail::sec{30},   4000,   ToolSpec::TruncStrategy::Tail},
-    ToolSpec{"process_poll",    Kind::ProcessPoll,    {},                                   false,   detail::sec{5},    30000,  ToolSpec::TruncStrategy::HeadTail},
-    ToolSpec{"process_stop",    Kind::ProcessStop,    {Effect::Exec},                       false,   detail::sec{10},   30000,  ToolSpec::TruncStrategy::Tail},   // subprocess-managed; tail-only matches log-stream usage
     ToolSpec{"grep",            Kind::Grep,           {Effect::ReadFs},                     false,   detail::sec{45},   30000,  ToolSpec::TruncStrategy::HeadTail},
     ToolSpec{"glob",            Kind::Glob,           {Effect::ReadFs},                     false,   detail::sec{30},   25000,  ToolSpec::TruncStrategy::Head},
     ToolSpec{"list_dir",        Kind::ListDir,        {Effect::ReadFs},                     false,   detail::sec{20},   25000,  ToolSpec::TruncStrategy::Head},
@@ -336,7 +330,7 @@ static_assert(all_names_unique(), "tool catalog has duplicate names");
 consteval bool kinds_bijective() {
     constexpr Kind kAll[] = {
         Kind::Read, Kind::Edit, Kind::Write, Kind::Move, Kind::Remove,
-        Kind::Bash, Kind::ProcessStart, Kind::ProcessPoll, Kind::ProcessStop,
+        Kind::Bash,
         Kind::Grep, Kind::Glob, Kind::ListDir, Kind::Todo,
         Kind::WebFetch, Kind::WebSearch, Kind::FindDefinition,
         Kind::Diagnostics, Kind::Test, Kind::GitStatus, Kind::GitDiff,
@@ -387,7 +381,6 @@ consteval bool only_known_exec_tools() {
     for (const auto& s : kCatalog) {
         if (!s.effects.has(Effect::Exec)) continue;
         if (s.name != "shell" && s.name != "diagnostics" && s.name != "test"
-            && s.name != "process_start" && s.name != "process_stop"
             && s.name != "task")
             return false;
     }

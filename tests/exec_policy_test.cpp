@@ -362,54 +362,44 @@ TEST_CASE("exec: stopping a session after its program exited kills what it left"
     CHECK(r.leftovers_killed);
 }
 
-//
-// process_start/poll/stop used to own a thread per session and spawn
-// through a different code path from every other tool — which after the
-// bwrap removal meant a background process was confined by nothing while a
-// foreground one was confined by mudbin. Now it goes through the same
-// capability, so there is one boundary and one place that knows how to
-// watch a child.
-//
-// Driven through the real registry rather than the capability directly:
-// what matters is that the three tools still compose, since the lifetime
-// spans three separate calls.
-TEST_CASE("process session: start, poll, stop through the registry") {
-    constexpr const char* kTicks = "for i in 1 2 3; do echo tick$i; sleep 0.15; done; echo done";
+// A command still running at its timeout stays alive as a job; `stop`
+// ends it and returns its output, which ends with the status line. Driven
+// through the registry: the job spans two calls.
+TEST_CASE("shell: a job outlives its call and stop ends it") {
     auto start = jibe::tool::DynamicDispatch::execute(
-        agtest::cap(), "process_start",
-        json{{"command", kTicks}});
-    if (!start) MESSAGE("process_start failed: " << start.error().detail);
+        agtest::cap(), "shell",
+        json{{"command", "echo tick; sleep 30"}, {"background", true}});
+    if (!start) MESSAGE("shell failed: " << start.error().detail);
     REQUIRE(start.has_value());
+    const auto at = start->text.find("[still running as job ");
+    REQUIRE_MESSAGE(at != std::string::npos, start->text);
+    const int id = std::atoi(start->text.c_str() + at + 22);
+    REQUIRE(id > 0);
 
-    const auto at = start->text.find("proc-");
-    REQUIRE(at != std::string::npos);
-    std::string id = start->text.substr(at);
-    id = id.substr(0, id.find_first_of(" )\n"));
+    auto stop = jibe::tool::DynamicDispatch::execute(agtest::cap(), "shell", json{{"stop", id}});
+    REQUIRE(stop.has_value());
+    CHECK_MESSAGE(stop->text.find("tick") != std::string::npos, stop->text);
+    CHECK_MESSAGE(stop->text.find("[killed by SIGTERM") != std::string::npos, stop->text);
 
-    // Poll until it ends or we run out of patience. The session keeps
-    // producing for ~450ms, so a few polls should see output and then the end.
-    std::string seen = start->text;
-    bool ended = false;
-    for (int i = 0; i < 40 && !ended; ++i) {
-        auto p = jibe::tool::DynamicDispatch::execute(
-            agtest::cap(), "process_poll", json{{"id", id}, {"wait_ms", 100}});
-        REQUIRE(p.has_value());
-        seen += p->text;
-        if (p->text.find("exited") != std::string::npos
-            || p->text.find("not running") != std::string::npos) ended = true;
-    }
+    // The job is gone once reported.
+    auto again = jibe::tool::DynamicDispatch::execute(agtest::cap(), "shell", json{{"stop", id}});
+    REQUIRE_FALSE(again.has_value());
+    CHECK(again.error().detail.starts_with("no job "));
+}
 
-    CHECK_MESSAGE(seen.find("tick1") != std::string::npos,
-                  "output produced between polls must survive to the next one "
-                  "-- the host drains continuously so a full pipe never "
-                  "stalls the child");
-    CHECK_MESSAGE(seen.find("done") != std::string::npos,
-                  "and the tail written just before exit is not lost");
-
-    // Stopping an already-finished session is not an error.
-    auto stop = jibe::tool::DynamicDispatch::execute(
-        agtest::cap(), "process_stop", json{{"id", id}});
-    CHECK(stop.has_value());
+// A finished command returns its output and, when there is one, a status line.
+TEST_CASE("shell: output and status of a finished command") {
+    auto ok = jibe::tool::DynamicDispatch::execute(agtest::cap(), "shell",
+                                                   json{{"command", "printf 'a\\nb\\n'"}});
+    REQUIRE(ok.has_value());
+    CHECK(ok->text == "a\nb\n");
+    auto bad = jibe::tool::DynamicDispatch::execute(agtest::cap(), "shell",
+                                                    json{{"command", "echo x; exit 3"}});
+    REQUIRE(bad.has_value());
+    CHECK(bad->text == "x\n[exit 3]");
+    auto none = jibe::tool::DynamicDispatch::execute(agtest::cap(), "shell", json{{"command", "true"}});
+    REQUIRE(none.has_value());
+    CHECK(none->text == "[no output]");
 }
 
 // A spawned tool must not inherit the host's file descriptors.

@@ -1630,7 +1630,8 @@ Cmd run_tool(ToolCallId id, ToolName tool_name, nlohmann::json args,
                   std::uint64_t approved_def_hash,
                   std::vector<std::string> active_skills,
                   std::string conversation,
-                  std::optional<SearchScope> search_scope) {
+                  std::optional<SearchScope> search_scope,
+                  std::size_t context_window) {
     // task_isolated, NOT task: a tool that wedges (e.g. read on a hung NFS
     // mount, bash on a process that won't unblock) must not consume a slot
     // in the shared BG worker pool. With Cmd::task the pool's max workers
@@ -1647,7 +1648,7 @@ Cmd run_tool(ToolCallId id, ToolName tool_name, nlohmann::json args,
            std::uint64_t approved_def_hash,
            std::vector<std::string> active_skills,
            std::string conversation,
-           std::optional<SearchScope> search_scope) {
+           std::optional<SearchScope> search_scope, std::size_t context_window) {
             // Everything this call carries besides its arguments, handed to
             // the tool explicitly. The skills the model can already see were
             // derived by the reducer from the visible transcript.
@@ -1655,6 +1656,7 @@ Cmd run_tool(ToolCallId id, ToolName tool_name, nlohmann::json args,
             ctx.active_skills = std::move(active_skills);
             ctx.conversation  = std::move(conversation);
             ctx.search_scope  = std::move(search_scope);
+            ctx.context_window = context_window;
             // Every result this worker sends carries its exec_seq, so the
             // reducer can drop it if the call it was started for is gone.
             auto out = [exec_seq](ToolExecOutput o) {
@@ -1809,7 +1811,7 @@ Cmd run_tool(ToolCallId id, ToolName tool_name, nlohmann::json args,
         std::move(id), std::move(tool_name), std::move(args),
         std::move(cancel), exec_seq, approved_def_hash,
         std::move(active_skills), std::move(conversation),
-        std::move(search_scope));
+        std::move(search_scope), context_window);
 }
 
 Cmd run_pre_tool_hooks(ToolCallId id, ToolName tool_name, nlohmann::json args,
@@ -1954,14 +1956,12 @@ SchedDecision schedule_parallel_batch(const std::vector<ToolUse>& batch) {
         if (tc.is_running()) note(tc, effects_of(tc.name));
     // Greedily promote pending/approved calls in submission order.
     //
-    // A WAIT (process_poll, or a shell whose command sleeps) never runs
-    // beside another wait, and never jumps ahead of an earlier one. A model
-    // that batches several "sleep 270; check the log" calls means "check,
-    // then check again later"; run together they all started at once, so
-    // the waits didn't add up, and a poll could answer before the shell
-    // ahead of it had even run.
+    // A WAIT (a shell whose command sleeps) never runs beside another wait,
+    // and never jumps ahead of an earlier one. A model that batches several
+    // "sleep 270; check the log" calls means "check, then check again
+    // later"; run together they all started at once, so the waits didn't
+    // add up.
     auto is_wait = [](const ToolUse& tc) {
-        if (tc.name.value == "process_poll") return true;
         if (tc.name.value != "shell" || !tc.args.is_object()) return false;
         const auto it = tc.args.find("command");
         if (it == tc.args.end() || !it->is_string()) return false;
@@ -1971,36 +1971,20 @@ SchedDecision schedule_parallel_batch(const std::vector<ToolUse>& batch) {
     bool wait_active = false;
     for (const auto& tc : batch)
         if (tc.is_running() && is_wait(tc)) wait_active = true;
-    // process_poll / process_stop name a session an earlier process_start
-    // creates, and process_poll declares no effects, so nothing else kept it
-    // from running beside that start and asking for a session that wasn't
-    // registered yet ("unknown process session"). process_* calls in one
-    // batch run in the order given, each after the previous one finishes.
-    auto is_proc = [](const ToolUse& tc) {
-        return tc.name.value.starts_with("process_");
-    };
-    bool proc_open = false;   // an earlier process_* call hasn't finished
     SchedDecision out;
     for (std::size_t i = 0; i < batch.size(); ++i) {
         const auto& tc = batch[i];
-        const bool proc = is_proc(tc);
-        if (!tc.is_pending() && !tc.is_approved()) {
-            if (proc && tc.is_running()) proc_open = true;
-            continue;
-        }
-        if (proc && proc_open) continue;    // waits for the earlier process call
+        if (!tc.is_pending() && !tc.is_approved()) continue;
         const bool wait = is_wait(tc);
         if (wait && wait_active) break;     // keep waits in order, one at a time
         const auto want = effects_of(tc.name);
         if (!can_run(tc, want)) {
             if (wait) break;                // a wait never overtakes
-            if (proc) proc_open = true;
             continue;                       // stays pending; advances next kick
         }
         note(tc, want);
         out.promote.push_back(i);
         if (wait) wait_active = true;
-        if (proc) proc_open = true;
     }
     return out;
 }
@@ -2470,7 +2454,8 @@ Cmd kick_pending_tools(Model& m) {
                                         tc.approved_def_hash,
                                         std::move(active_skills),
                                         m.d.current.id.value,
-                                        search_scope_for(m, tc.name)));
+                                        search_scope_for(m, tc.name),
+                                        static_cast<std::size_t>(std::max(0, m.s.context_max))));
 
                 // Tool wall-clock watchdog removed at user request.
                 // Tools now run for as long as their worker takes;

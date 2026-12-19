@@ -126,9 +126,9 @@ TEST_CASE("shell cmd alias canonification") {
                !canonify_tool_args("shell", empty));
     }
 
-    // ── Case 7: diagnostics / test / process_start share the fix ────────
+    // ── Case 7: diagnostics / test share the fix ────────
     {
-        for (std::string_view tn : {"diagnostics", "test", "process_start"}) {
+        for (std::string_view tn : {"diagnostics", "test"}) {
             json args = {{"cmd", "echo shared"}};
             (void)canonify_tool_args(tn, args);
             auto missing = missing_required_field(tn, args);

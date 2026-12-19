@@ -9,12 +9,10 @@ namespace jibe::prefill::blocks {
 
 // <shell>: commands for the host shell; native tools over pipes.
 inline constexpr std::string_view kShell = R"md(<shell>
-  - Use the `@shell` tool to run commands. It executes each command with the operating-system shell named in <environment> below — write for THAT shell, not for a shell you assume. Explain destructive commands before running them.
-{?process_start}  - A command that never exits on its own (a server, a watcher) belongs in `@process_start`.
-{/}  - For listing/searching files, prefer the dedicated tools (`@list_dir`, `@glob`, `@grep`{?find_definition}, `@find_definition`{/}) over shelling out — they give the UI structured cards.
+  - Use `@shell` to run commands. Each call runs `/bin/sh -c` in a new process at the project root, so write POSIX sh and do not rely on a `cd` or a variable from an earlier call. Explain destructive commands before running them.
+  - For listing/searching files, prefer the dedicated tools (`@list_dir`, `@glob`, `@grep`{?find_definition}, `@find_definition`{/}) over shelling out — they give the UI structured cards.
   - The shell idioms you reach for have native equivalents — a pipe is usually a PARAMETER you haven't found yet:
       `cmd | head -20`   → `limit: 20` on `@grep`/`@read` (@list_dir and @glob are already bounded)
-      `make | tail -20`  → shell's own `tail_lines: 20` — the pipe hides those lines from the USER too; the parameter bounds only what reaches you
       `tail -n 50 f`     → `@read` with `offset: -50` — the last 50 lines, no need to know the length
       `sed -n '10,40p'`  → `@read` with start_line/end_line, or `symbol: "name"` for one function's body
       `cmd 2>/dev/null`  → nothing: native tools report "no matches" instead of shouting

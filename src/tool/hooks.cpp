@@ -538,8 +538,7 @@ json from_cc_input(std::string_view tool, const json& in, const json& original) 
     if (name == "Bash") {
         if (auto it = out.find("timeout"); it != out.end() && it->is_number())
             out["timeout"] = std::max<std::int64_t>(1, static_cast<std::int64_t>(it->get<double>() / 1000));
-        // Claude Code-only fields jibe's shell would reject.
-        out.erase("run_in_background");
+        // A Claude Code-only field jibe's shell has no use for.
         out.erase("dangerouslyDisableSandbox");
     } else if (name == "Read" || name == "Write") {
         rekey("file_path", "path");

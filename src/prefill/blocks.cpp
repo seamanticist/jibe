@@ -275,11 +275,11 @@ constexpr bool unchanged(std::string_view marked, std::uint64_t hash) {
 }
 // proof: exhaustive - one assert per fixed section and identity line.
 static_assert(unchanged(blocks::kFileEditing, 0x6dee6255eb89a9ccull));
-static_assert(unchanged(blocks::kShell, 0xb8b5d7bea1b8378eull));
+static_assert(unchanged(blocks::kShell, 0xa88ea73a3ae739e4ull));
 static_assert(unchanged(blocks::kOutputFormatting, 0x8c3c9ccd9711e965ull));
-static_assert(unchanged(blocks::kToolBatching, 0xce377404c1b793a2ull));
+static_assert(unchanged(blocks::kToolBatching, 0x5b8a1850f672cf33ull));
 static_assert(unchanged(blocks::kSearchStrategy, 0xae9575dd9806a74full));
-static_assert(unchanged(blocks::kContextEconomy, 0xfd35289ba0d2f59bull));
+static_assert(unchanged(blocks::kContextEconomy, 0xb3d4024966c65219ull));
 static_assert(unchanged(blocks::kBigCodebases, 0x34df8a0ede5aecb8ull));
 static_assert(unchanged(blocks::kInHouseLanguages, 0x7e0befccfdf8189dull));
 static_assert(unchanged(blocks::kConversationMemory, 0xd3596b4f345720fbull));

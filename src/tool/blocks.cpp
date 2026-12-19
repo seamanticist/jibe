@@ -9,6 +9,7 @@
 #include <array>
 #include <cstddef>
 #include <iterator>
+#include <string_view>
 #include <utility>
 
 namespace jibe::tools::blocks {
@@ -18,12 +19,24 @@ using laws::args_well_formed;
 using laws::names_no_other_tool;
 using laws::sendable;
 
-// No jibe tool shares a name with another jibe tool or an mcp-cpp built-in.
+// mcp-cpp built-ins jibe no longer serves: its own shell replaces them.
+constexpr std::string_view kReplaced[] = {"shell", "process_start", "process_poll", "process_stop"};
+constexpr bool replaced(std::string_view name) {
+    for (auto r : kReplaced) if (r == name) return true;
+    return false;
+}
+constexpr std::size_t kServedFromMcp = [] {
+    std::size_t n = 0;
+    for (const auto& m : ::mcp::tools::blocks::kTools) n += replaced(m.name) ? 0 : 1;
+    return n;
+}();
+
+// No jibe tool shares a name with another jibe tool or a served mcp-cpp built-in.
 constexpr bool names_unique() {
     if (!laws::unique_names(kTools)) return false;
     for (const auto& x : kTools)
         for (const auto& m : ::mcp::tools::blocks::kTools)
-            if (x.name == m.name) return false;
+            if (x.name == m.name && !replaced(m.name)) return false;
     return true;
 }
 
@@ -31,9 +44,10 @@ constexpr bool names_unique() {
 // mcp-cpp's enter without their arguments; the laws read a catalogue's names only.
 constexpr auto kCatalogue = [] {
     constexpr auto& m = ::mcp::tools::blocks::kTools;
-    std::array<ToolBlock, std::size(m) + std::size(kTools)> all{};
+    std::array<ToolBlock, kServedFromMcp + std::size(kTools)> all{};
     std::size_t i = 0;
-    for (const auto& t : m) all[i++] = ToolBlock{t.name, t.description, {}};
+    for (const auto& t : m)
+        if (!replaced(t.name)) all[i++] = ToolBlock{t.name, t.description, {}};
     for (const auto& t : kTools) all[i++] = t;
     return all;
 }();

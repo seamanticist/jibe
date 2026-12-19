@@ -218,6 +218,17 @@ std::vector<fs::path> trust_roots() {
     return out;
 }
 
+fs::path shell_output_dir() {
+    const fs::path cache = user_cache_dir();
+    if (cache.empty()) return cache;
+    const fs::path p = cache / "shell" / std::to_string(::getpid());
+    std::error_code ec;
+    fs::create_directories(p, ec);
+    ::chmod(p.parent_path().c_str(), S_IRWXU);
+    ::chmod(p.c_str(), S_IRWXU);
+    return p;
+}
+
 fs::path user_logs_dir() {
     return resolve_subdir("JIBE_LOGS_DIR", "logs", /*owner_only=*/false);
 }

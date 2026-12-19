@@ -176,6 +176,9 @@ struct CallContext {
     // deadline any of them set (a nested run can only shorten it).
     int depth = 0;
     std::optional<std::chrono::steady_clock::time_point> deadline;
+    // The context window (tokens) of the model the call serves; 0 unknown.
+    // Sizes how much output a tool puts inline.
+    std::size_t context_window = 0;
     // Workspace scope for a call that serves a particular folder (an ACP
     // session). Empty: the process-wide workspace and cwd.
     std::string              workspace;     // access boundary

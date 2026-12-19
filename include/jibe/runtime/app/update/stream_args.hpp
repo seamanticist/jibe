@@ -140,8 +140,7 @@ sniff_any(const std::string& raw,
 [[nodiscard]] inline bool canonify_tool_args(std::string_view tool_name,
                                              nlohmann::json& args) {
     const bool unwrapped = jibe::tools::util::unwrap_call_wrapper(tool_name, args);
-    if (tool_name == "shell" || tool_name == "diagnostics"
-        || tool_name == "test" || tool_name == "process_start")
+    if (tool_name == "shell" || tool_name == "diagnostics" || tool_name == "test")
         return canonify_alias_keys(args, "command", kCommandAliases) || unwrapped;
     return unwrapped;
 }
@@ -225,18 +224,15 @@ missing_required_field(std::string_view tool_name, const nlohmann::json& args) {
             return {};
         }
         case K::Bash:
-        case K::Diagnostics:
-        case K::ProcessStart: {
+        case K::Diagnostics: {
             if (is_nonempty_string_any(kCommandAliases)) return {};
+            // shell's `stop` ends a job and needs no command.
+            if (*kind == K::Bash && args.contains("stop")) return {};
             // shell also runs a command sent as an argv list.
             auto it = args.find("command");
             if (it != args.end() && it->is_array() && !it->empty()) return {};
             return "command";
         }
-        case K::ProcessPoll:
-        case K::ProcessStop:
-            if (!is_nonempty_string("id")) return "id";
-            return {};
         case K::Move:
             if (!is_nonempty_string("source")) return "source";
             if (!is_nonempty_string("destination")) return "destination";

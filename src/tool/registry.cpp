@@ -2,6 +2,7 @@
 
 #include "jibe/tool/mcp_tools_bridge.hpp"
 #include "jibe/tool/question_tool.hpp"
+#include "jibe/tool/shell/tool.hpp"
 #include "jibe/tool/web_search_policy.hpp"
 #include "jibe/tool/tool_loading.hpp"
 #include "jibe/tool/tool_plan.hpp"
@@ -87,6 +88,9 @@ namespace {
 // mcp-cpp is the SOLE source of truth for tools — there is no native path.
 std::vector<ToolDef> build_native_registry() {
     auto tools = build_mcp_tool_defs();
+    // shell where mcp-cpp's stood: after the file tools, before the search ones.
+    const auto at = std::ranges::find_if(tools, [](const ToolDef& t) { return t.name.value == "grep"; });
+    tools.insert(at, shell::def());
     // The one native tool mcp-cpp has no shell for: only the host has a user.
     tools.push_back(question_tool::def());
     return tools;
