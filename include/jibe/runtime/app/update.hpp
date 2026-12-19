@@ -53,7 +53,6 @@ Cmd update(Model& m, msg::SmartModeMsg    sm);
 Cmd update(Model& m, msg::WebSearchMsg    wm);
 Cmd update(Model& m, msg::SkillsSettingsMsg pm);
 Cmd update(Model& m, msg::PrefillMsg      pm);
-Cmd update(Model& m, msg::PluginEditMsg   pm);
 Cmd update(Model& m, msg::AppearanceMsg   am);
 Cmd update(Model& m, msg::SandboxMsg      sm);
 Cmd update(Model& m, msg::MetaMsg         mm);

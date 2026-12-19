@@ -207,7 +207,7 @@ JIBE_VISUAL_MIX_RUNG(9,  m0, m1, m2, m3, m4, m5, m6, m7, m8)
 JIBE_VISUAL_MIX_RUNG(10, m0, m1, m2, m3, m4, m5, m6, m7, m8, m9)
 JIBE_VISUAL_MIX_RUNG(11, m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10)
 JIBE_VISUAL_MIX_RUNG(12, m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11)
-// Rungs past 12 exist because the panels and PluginModel grew past it: an
+// Rungs past 12 exist because the panels grew past it: an
 // added field is a normal change, and it should not force a type to hand-
 // write visual_parts (or, worse, look for a nesting trick) just to keep the
 // hash compiling. The ceiling is still a ceiling — a type beyond it still

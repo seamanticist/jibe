@@ -233,7 +233,6 @@ namespace jibe::ui::panel {
         case Kind::Skills:          return Msg{CloseSkills{}};
         case Kind::SkillsSettings:  return Msg{CloseSkillsSettings{}};
         case Kind::SettingsList:    return Msg{CloseSettingsList{}};
-        case Kind::PluginEdit:      return Msg{ClosePluginEdit{}};
         case Kind::Appearance:      return Msg{CloseAppearance{}};
         case Kind::Sandbox:         return Msg{CloseSandbox{}};
         // Closing the list editor COMMITS it, which is why this is not a

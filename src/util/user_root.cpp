@@ -215,9 +215,6 @@ std::vector<fs::path> trust_roots() {
             add(root / leaf);
         }
     }
-    // Config files trusted by being named, wherever they are.
-    for (const char* env : {"JIBE_MCP_CONFIG"})
-        if (const char* v = std::getenv(env); v && *v) add(fs::path{v});
     return out;
 }
 

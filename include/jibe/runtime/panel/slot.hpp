@@ -232,22 +232,7 @@ struct CodeBlockResult : jibe::code_blocks::Result, WithFrom {};
 struct ToolOutput      : jibe::tool_output::Open, WithFrom {};
 struct Checkpoints     : jibe::checkpoints::Open, WithFrom {};
 struct SettingsList    : jibe::settings::ListOpen, WithFrom {};
-// Plugin detail/add editor — one form pane for BOTH flows. `server` empty
-// == ADD mode (the `kind` choice row rebuilds the field set as the user
-// picks stdio/http/passthrough…); non-empty == editing that server's entry
-// (identity rows locked, config rows editable, Save force-overwrites).
-// `project` routes the write to ./.jibe/mcp.json vs the user file.
-struct PluginEdit : WithFrom {
-    jibe::form::Form form;
-    std::string server;      // "" = add mode
-    bool        project = false;
-    // The kind the CURRENT field set was built for. When the `kind` choice
-    // changes, the reducer rebuilds the form for the new kind while
-    // preserving name/url text the user already typed — same rebuild-
-    // preserve pattern as SmartMode's advanced toggle.
-    std::string built_kind;
-};
-// The Appearance pane. A form, like SmartMode/PluginEdit — grouped rows,
+// The Appearance pane. A form, like SmartMode — grouped rows,
 // live on every keystroke. `picking` + `picker` are the theme browser
 // floating OVER it: a Pick row hands off rather than growing the dropdown
 // into a worse picker, and the pane stays painted behind so the list is
@@ -294,7 +279,7 @@ using Variant = std::variant<
     Models, Providers, ThreadList, SmartMode, WebSearch, Prefill,
     Palette, Mention, Symbol,
     CodeBlocks, CodeBlockResult, ToolOutput, Checkpoints,
-    SettingsList, PluginEdit, Appearance, Sandbox, SandboxList,
+    SettingsList, Appearance, Sandbox, SandboxList,
     DiffReview, Stats, Skills, SkillsSettings>;
 
 // The one indirection that lets the type refer to itself: a stashed parent
@@ -399,7 +384,7 @@ public:
 
     // DOWN into K even when K is what's open: the current panel becomes the
     // parent. For a panel that opens another instance of its own kind, like
-    // the Settings hub opening the Plugins list. descend() would treat that
+    // the Settings hub opening the Commands list. descend() would treat that
     // as a rebuild and Esc would skip the hub.
     template <Alternative K>
     void push(K k) {
@@ -520,7 +505,6 @@ enum class Kind {
     ToolOutput,
     Checkpoints,
     SettingsList,
-    PluginEdit,
     Appearance,
     Sandbox,
     SandboxList,
@@ -556,7 +540,6 @@ enum class Kind {
         Kind operator()(const ToolOutput&)      const { return Kind::ToolOutput; }
         Kind operator()(const Checkpoints&)     const { return Kind::Checkpoints; }
         Kind operator()(const SettingsList&)    const { return Kind::SettingsList; }
-        Kind operator()(const PluginEdit&)      const { return Kind::PluginEdit; }
         Kind operator()(const Appearance&)      const { return Kind::Appearance; }
         Kind operator()(const Sandbox&)         const { return Kind::Sandbox; }
         Kind operator()(const SandboxList&)     const { return Kind::SandboxList; }

@@ -28,7 +28,7 @@
 // the edge resolves those once into an `Env`, and every resolver is then a
 // deterministic fold a reducer can exercise in a test with a fabricated Env.
 //
-// See docs/design/plugin-model.md for the consumer that motivated this, and
+// See docs/design/scope-model.md for the history (MCP motivated it), and
 // the migration note at the bottom for the order features adopt it.
 
 #include <cstdint>

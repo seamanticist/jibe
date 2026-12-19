@@ -1,8 +1,7 @@
 // settings_list_scroll_test — the settings list is a REAL scrolling picker.
 //
-// The Plugins pane (Ctrl+K → Plugins, or /mcp servers) is built from live
-// server snapshots; a single server advertising 125 tools produces 135+
-// rows. The list used to be the ONE picker built with scroll = nullptr —
+// A list (here 120 slash commands) can exceed any viewport. The settings
+// list used to be the ONE picker built with scroll = nullptr —
 // by maya's widget contract that paints the body as a static block, so the
 // rows drew under the footer, past the modal border, off the screen.
 //
@@ -37,18 +36,15 @@ using namespace jibe;
 
 namespace {
 
-// A Plugins snapshot with `n` enabled tools on one connected server.
-Model big_plugins_model(int n) {
+// A library with `n` slash commands, one row each.
+Model big_commands_model(int n) {
     Model m;
-    mcp::PluginModel snap;
-    mcp::ServerState s;
-    s.name      = "big";
-    s.connected = true;
-    for (int i = 0; i < n; ++i)
-        s.tools.push_back({"tool_" + std::to_string(i),
-                           "test tool " + std::to_string(i), true, false});
-    snap.servers.push_back(std::move(s));
-    m.ui.plugins = std::move(snap);
+    for (int i = 0; i < n; ++i) {
+        tools::commands::Command c;
+        c.name        = "tool_" + std::to_string(i);
+        c.description = "test command " + std::to_string(i);
+        m.ui.library.commands.push_back(std::move(c));
+    }
     return m;
 }
 
@@ -106,24 +102,9 @@ int count_tool_rows(const std::string& screen, int n) {
 
 } // namespace
 
-TEST_CASE("settings list: a 120-tool server is one row until opened") {
-    Model m = big_plugins_model(120);
-    m.ui.panel.descend(pn::SettingsList{{settings::Category::Plugins, 0}});
-    const std::string screen = render_picker(m);
-    INFO(screen);
-    CHECK(has(screen, "big"));
-    CHECK(has(screen, "120 tools"));
-    CHECK_MESSAGE(!has(screen, "tool_0"), "collapsed: no tool rows");
-    CHECK(has(screen, "show tools"));   // the footer says how to open it
-}
-
 TEST_CASE("settings list: bounded, clipped, and scrollable") {
-    Model m = big_plugins_model(120);
-    {
-        pn::SettingsList o{{settings::Category::Plugins, 2}};
-        o.expanded = {"big"};   // tools are collapsed until the server is opened
-        m.ui.panel.descend(std::move(o));
-    }
+    Model m = big_commands_model(120);
+    m.ui.panel.descend(pn::SettingsList{{settings::Category::Commands, 2}});
 
     const std::string screen = render_picker(m);
     INFO(screen);
@@ -160,18 +141,13 @@ TEST_CASE("settings list: bounded, clipped, and scrollable") {
     CHECK_MESSAGE(seen < 40, "list is clipped to the viewport, not painted whole");
 
     // ── 3: scrolling — a deep selection moves the window ──
-    // Row 0 = server row, 1..n = tool_i (the summary is the pane header,
-    // not a row) — cursor 117 sits on tool_116.
-    const bool early_before = has(screen, "tool_0\xe2\x80\xa6") || has(screen, " tool_0");
-    {
-        pn::SettingsList o{{settings::Category::Plugins, 117}};
-        o.expanded = {"big"};
-        m.ui.panel.descend(std::move(o));
-    }
+    // Row i = /tool_i — cursor 116 sits on tool_116.
+    const bool early_before = has(screen, "tool_0\xe2\x80\xa6") || has(screen, "/tool_0 ");
+    m.ui.panel.descend(pn::SettingsList{{settings::Category::Commands, 116}});
     const std::string deep = render_picker(m);
     INFO(deep);
     CHECK_MESSAGE(has(deep, "tool_116"), "deep row is reachable and rendered");
     if (early_before)
-        CHECK_MESSAGE(deep.find(" tool_0 ") == std::string::npos,
+        CHECK_MESSAGE(deep.find("/tool_0 ") == std::string::npos,
                       "early row scrolled out of the viewport window");
 }

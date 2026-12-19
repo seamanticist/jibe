@@ -299,7 +299,7 @@ TEST_CASE("settings: every row that opens a pane shows the door arrow") {
     CHECK(!se::opens_pane(se::Action::CycleProfile));
     CHECK(!se::opens_pane(se::Action::None));
     CHECK(!se::opens_pane(se::Action::ToggleChangesStrip));
-    CHECK(!se::opens_pane(se::Action::TogglePlugin));
+    CHECK(!se::opens_pane(se::Action::ApproveHooks));
 }
 
 TEST_CASE("settings: a row's description says what it DOES, in every state") {

@@ -10,7 +10,6 @@
 // Included by program.hpp only (the hash site); zero cost anywhere else.
 
 #include "jibe/domain/catalog.hpp"
-#include "jibe/mcp/plugin_model.hpp"
 #include "jibe/runtime/login.hpp"
 #include "jibe/runtime/panel/slot.hpp"
 #include "jibe/runtime/visual.hpp"
@@ -128,25 +127,6 @@ static_assert(visual::parts_cover_all<ProviderCatalog>);
 
 } // namespace jibe
 
-namespace jibe::mcp {
-
-// ServerState: everything renders (the settings list projects the whole
-// row — connection state, error, origin badge, the tool subtree).
-// Auto-decomposition would work if every member were public+aggregate;
-// spelled out because Origin lives beside strings and the list doubles as
-// the visibility record.
-inline auto visual_parts(const ServerState& s) {
-    return std::make_tuple(visual::ref(s.name), visual::ref(s.command),
-                           visual::ref(s.url), s.connected, s.disabled,
-                           visual::ref(s.error), s.origin,
-                           visual::ref(s.config_dir), s.untrusted,
-                           s.passthrough,
-                           visual::ref(s.tools));
-}
-static_assert(visual::parts_cover_all<ServerState>);
-
-} // namespace jibe::mcp
-
 // ── maya types the panels read ───────────────────────────────
 namespace maya {
 
@@ -263,12 +243,6 @@ inline auto visual_parts(const Prefill& p) {
 }
 static_assert(visual::parts_cover_all<Prefill>);
 
-inline auto visual_parts(const PluginEdit& p) {
-    return std::make_tuple(visual::ref(static_cast<const WithFrom&>(p)),
-                           visual::ref(p.form), visual::ref(p.server),
-                           p.project, visual::ref(p.built_kind));
-}
-static_assert(visual::parts_cover_all<PluginEdit>);
 
 // Two parts, because the slot has two facets: the parent snapshot and the
 // pane. The pane's own fields are covered by its own visual_parts below,

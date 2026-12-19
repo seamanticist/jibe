@@ -164,22 +164,9 @@ void exercise(const std::string pane, Msg open, const FormOf& form_of,
 
 }  // namespace
 
-TEST_CASE("settings rows: every plugin add-form row takes input") {
-    // The add form opens from the Plugins list with `a`.
-    install_stub_deps();
-    Model m = app::update(Model{}, Msg{OpenSettingsList{settings::Category::Plugins}}).first;
-    m = press(std::move(m), ch(U'a'));
-    REQUIRE(m.ui.panel.get<pn::PluginEdit>() != nullptr);
-    exercise("Plugin add", Msg{SettingsListMove{0}},
-             [](Model& mm) -> form::Form* {
-                 auto* o = mm.ui.panel.get<pn::PluginEdit>();
-                 return o ? &o->form : nullptr;
-             }, {}, std::move(m));
-}
-
 TEST_CASE("settings rows: list keys move, open and come back") {
     install_stub_deps();
-    for (auto c : {settings::Category::General, settings::Category::Plugins,
+    for (auto c : {settings::Category::General,
                    settings::Category::Commands, settings::Category::Agents,
                    settings::Category::Hooks}) {
         Model m = app::update(Model{}, Msg{OpenSettingsList{c}}).first;

@@ -119,13 +119,6 @@ TEST_CASE("tool timeline adapter") {
                   A::ToolUse::Running{}, {{"query", "browser automation"}}))
                   == "browser automation",
           "tool search has a useful label and query");
-    check(U::tool_display_name("mcp__prompts__get") == "MCP Prompt"
-              && U::tool_timeline_detail(make_tool("mcp__prompts__get",
-                  A::ToolUse::Running{}, {{"name", "summarize"}}))
-                  == "summarize",
-          "MCP prompt broker names its prompt");
-    check(U::tool_display_name("mcp__github__search_issues") == "Search Issues \xc2\xb7 github",
-          "an MCP tool is named by its tool, then its server");
     check(U::tool_timeline_detail(make_tool("mcp__github__search_issues",
               A::ToolUse::Running{}, {{"q", "crash on start"}}))
               == "q crash on start",

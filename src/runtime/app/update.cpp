@@ -94,7 +94,6 @@ std::pair<Model, Cmd> update(Model m, Msg msg,
         [&](msg::WebSearchMsg wm)    { return detail::web_search_update   (m, std::move(wm)); },
         [&](msg::SkillsSettingsMsg pm) { return detail::skills_settings_update(m, std::move(pm)); },
         [&](msg::PrefillMsg pm) { return detail::prefill_update(m, std::move(pm)); },
-        [&](msg::PluginEditMsg pm)   { return detail::plugin_edit_update  (m, std::move(pm)); },
         [&](msg::AppearanceMsg am)   { return detail::appearance_update   (m, std::move(am)); },
         [&](msg::SandboxMsg sm)      { return detail::sandbox_update      (m, std::move(sm)); },
         [&](msg::MetaMsg mm)         { return detail::meta_update         (m, std::move(mm)); },
@@ -184,14 +183,11 @@ Cmd publish_derived(Model& m, Cmd c) {
         web_search_effect = Cmd(PublishWebSearchPolicy{m.d.persisted.web_search});
     }
 
-    // MCP tool loading (#98), the same way: the turn worker reads the slot.
+    // Tool loading (#98), the same way: the turn worker reads the slot.
     Cmd loading_effect = Cmd::none();
-    const auto tui_tools = ::jibe::prefill::effective_prefill(m.d.persisted.prefill).tools;
-    if (!m.published_tool_loading || *m.published_tool_loading != m.d.persisted.tool_loading
-        || !m.published_tui_tools || !(*m.published_tui_tools == tui_tools)) {
+    if (!m.published_tool_loading || *m.published_tool_loading != m.d.persisted.tool_loading) {
         m.published_tool_loading = m.d.persisted.tool_loading;
-        m.published_tui_tools = tui_tools;
-        loading_effect = Cmd(PublishToolLoading{m.d.persisted.tool_loading, tui_tools});
+        loading_effect = Cmd(PublishToolLoading{m.d.persisted.tool_loading});
     }
 
     // The question tool's switch, the same way.
@@ -304,7 +300,6 @@ JIBE_DOMAIN_UPDATE(SmartModeMsg,    smart_mode_update)
 JIBE_DOMAIN_UPDATE(WebSearchMsg,    web_search_update)
 JIBE_DOMAIN_UPDATE(SkillsSettingsMsg, skills_settings_update)
 JIBE_DOMAIN_UPDATE(PrefillMsg, prefill_update)
-JIBE_DOMAIN_UPDATE(PluginEditMsg,   plugin_edit_update)
 JIBE_DOMAIN_UPDATE(AppearanceMsg,   appearance_update)
 JIBE_DOMAIN_UPDATE(SandboxMsg,      sandbox_update)
 JIBE_DOMAIN_UPDATE(MetaMsg,         meta_update)

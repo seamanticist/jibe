@@ -516,7 +516,7 @@ bool paste_into_focused(Form& f, std::string_view text);
 // call site. text_of covers ALL text-like alternatives (Text/Secret/Path)
 // so a pane can't silently read "" from a Secret it thought was a Text —
 // the exact bug class rag_form's local helper was written to avoid, now
-// hoisted so smart_form/plugin_form/rag_form share one definition.
+// hoisted so every form pane shares one definition.
 // Missing id or wrong kind ⇒ the neutral value; panes that must
 // distinguish "absent" from "empty" use Form::find directly.
 [[nodiscard]] std::string text_of  (const Form& f, std::string_view id);

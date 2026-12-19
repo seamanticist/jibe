@@ -13,7 +13,6 @@ namespace jibe::settings {
 // are only ever reached through a General door.
 enum class Category : std::uint8_t {
     General,   // the Settings hub
-    Plugins,   // MCP servers (mcp.json): list + remove
     Commands,  // slash commands: discovered list (read-only)
     Agents,    // user subagents: discovered list (read-only)
     Hooks,     // lifecycle hooks: file + approval state + approve action
@@ -22,7 +21,6 @@ enum class Category : std::uint8_t {
 [[nodiscard]] constexpr const char* label(Category c) noexcept {
     switch (c) {
         case Category::General:  return "Settings";
-        case Category::Plugins:  return "Plugins";
         case Category::Commands: return "Commands";
         // "Subagents", not "Agents", to disambiguate from the AGENTS.md project-
         // guidance standard (agents.md). These are the task tool's delegate
@@ -37,7 +35,6 @@ enum class Category : std::uint8_t {
 [[nodiscard]] constexpr const char* subtitle(Category c) noexcept {
     switch (c) {
         case Category::General:  return "behaviour, look, safety and extensions";
-        case Category::Plugins:  return "MCP servers \xc2\xb7 jibe plugin add \xe2\x80\xa6";
         case Category::Commands: return "slash commands \xc2\xb7 .jibe/commands/*.md";
         case Category::Agents:   return "subagents \xc2\xb7 .jibe/agents/*.md";
         case Category::Hooks:    return "lifecycle hooks \xc2\xb7 .jibe/hooks.json";

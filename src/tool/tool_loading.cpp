@@ -10,18 +10,15 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 
 #include "jibe/domain/catalog.hpp"
 #include "jibe/io/persistence.hpp"
-#include "jibe/mcp/client.hpp"
 #include "jibe/domain/prefill_config.hpp"   // Reach, kSearchTool
 #include "jibe/provider/selection.hpp"
 #include <mcp/tools/block_lookup.hpp>
 #include "jibe/tool/blocks/tool_search.hpp"
-#include "jibe/tool/subagent.hpp"
 #include "jibe/util/snapshot.hpp"
 #include "jibe/util/dbglog.hpp"
 #include "jibe/util/logx.hpp"
@@ -38,13 +35,6 @@ consteval std::string_view search_text(std::string_view key) {
 
 util::AtomicSnapshot<plan::Loading>& slot() {
     static util::AtomicSnapshot<plan::Loading> s;
-    return s;
-}
-
-// The TUI's tool states, published with the loading mode: the Plugins pane
-// (annotate) shows what a fresh TUI thread would send.
-util::AtomicSnapshot<prefill::ToolSelection>& tui_tools_slot() {
-    static util::AtomicSnapshot<prefill::ToolSelection> s;
     return s;
 }
 
@@ -85,8 +75,8 @@ ExecResult run_search(const std::vector<ToolDef>& catalog,
         // filtered out, and never one the model can already call.
         searchable = pick(scope->on_demand);
     } else {
-        // No plan behind this call (mcp-serve, or a call run with no turn in
-        // flight): the whole catalog, minus the core tools every plan loads.
+        // No plan behind this call (a call run with no turn in flight): the
+        // whole catalog, minus the core tools every plan loads.
         for (const auto& t : catalog)
             if (usable(t) && !(t.origin == ToolOrigin::Native && plan::is_core(t.name.value)))
                 searchable.push_back(t);
@@ -171,8 +161,6 @@ plan::Loading current() {
 }
 
 void install(plan::Loading l) { slot().store(std::move(l)); }
-
-void install_tui_tools(const prefill::ToolSelection& t) { tui_tools_slot().store(t); }
 
 WireToolPin parse_wire_tool_pin(const char* primary, const char* alias) {
     const char* v = primary && primary[0] ? primary : alias;
@@ -322,13 +310,10 @@ plan::Plan plan_into(const Request& r, std::vector<provider::ToolSpec>& out) {
         std::map<std::string, std::size_t> by_server;
         for (const auto& t : flat)
             if (t.advertise) ++by_server[t.origin_id];
-        std::map<std::string, std::string> notes;
-        for (auto& [srv, text] : r.server_instructions) notes[srv] = text;
         std::string list;
         for (const auto& [srv, n] : by_server) {
             if (srv.empty()) continue;
             list += "\n- " + srv + " (" + std::to_string(n) + (n == 1 ? " tool)" : " tools)");
-            if (auto it = notes.find(srv); it != notes.end()) list += ": " + it->second;
         }
         if (!list.empty())
             search.description += "\n\n" + std::format(search_blk::kServers, list);
@@ -368,84 +353,6 @@ plan::Plan plan_into(const Request& r, std::vector<provider::ToolSpec>& out) {
     // The Placement pointers point into `flat`; don't hand them back.
     for (auto& w : p.wire) w.tool = nullptr;
     return p;
-}
-
-void annotate(mcp::PluginModel& m) {
-    const plan::Loading mode = current();
-    m.loading = std::string{plan::to_string(mode)};
-
-    // The model a new thread would run, for its window.
-    std::size_t window = 0;
-    if (const auto cfg = subagent::current(); cfg.installed && !cfg.model.empty()) {
-        for (const auto& mi : cfg.candidates)
-            if (mi.id.value == cfg.model && mi.context_window > 0) {
-                window = static_cast<std::size_t>(mi.context_window);
-                break;
-            }
-        if (window == 0)
-            window = static_cast<std::size_t>(std::max(0, catalog_context_window_for(cfg.model)));
-    }
-    m.context_window = window;
-
-    const Catalog cat = wire_tools();
-    // A fresh TUI thread: its tool states, and none of the natives it turns off.
-    const auto tui = tui_tools_slot().load();
-    Request r;
-    for (const auto& t : *cat)
-        if (!withheld_by_policy(t)
-            && !(tui && t.origin == ToolOrigin::Native && !tui->enabled(t.name.value)))
-            r.pool.push_back(&t);
-    std::string model_id;
-    if (const auto cfg = subagent::current(); cfg.installed) model_id = cfg.model;
-    r.limits = limits_for(provider::active(), window, model_id);
-    if (tui) r.limits.natives = *tui;
-    r.mode = mode;
-    std::vector<provider::ToolSpec> specs;
-    const auto p = plan_into(r, specs);
-
-    // Which (server, tool) pairs ride the wire, keyed by the ToolDef's own
-    // origin: the wire name may be shortened and hashed, the origin isn't.
-    // Deferred specs are tracked apart from full ones: both reach the model,
-    // but only one of them costs schema tokens up front.
-    std::unordered_set<std::string> on_wire_names, deferred_names;
-    for (const auto& s : specs)
-        (s.defer_loading ? deferred_names : on_wire_names).insert(s.name);
-    std::unordered_set<std::string> on_wire;          // "server\0tool"
-    std::unordered_set<std::string> deferred;         // "server\0tool"
-    std::unordered_map<std::string, std::string> skipped;
-    for (const auto& t : *cat) {
-        if (t.origin != ToolOrigin::Mcp || t.origin_tool.empty()) continue;
-        const std::string key = t.origin_id + '\0' + t.origin_tool;
-        if (!t.skipped.empty()) skipped[key] = t.skipped;
-        else if (on_wire_names.contains(t.name.value)) on_wire.insert(key);
-        else if (deferred_names.contains(t.name.value)) deferred.insert(key);
-    }
-    m.loaded_count = 0;
-    m.on_demand_count = 0;
-    m.cap = {};
-    for (auto& srv : m.servers) {
-        if (srv.disabled || !srv.connected || srv.passthrough) continue;
-        for (auto& t : srv.tools) {
-            if (!t.enabled) continue;
-            const std::string key = srv.name + '\0' + t.name;
-            if (auto it = skipped.find(key); it != skipped.end()) {
-                t.skipped = it->second;
-                ++m.cap.skipped_by_schema;
-                continue;
-            }
-            t.on_demand = !on_wire.contains(key);
-            (t.on_demand ? m.on_demand_count : m.loaded_count) += 1;
-            if (deferred.contains(key)) ++m.cap.deferred;
-            // capped_by_provider means exactly one thing: the cap put tools
-            // off the wire even though the setting was "load all". That is
-            // the only case where a tool the user asked for was refused.
-            else if (t.on_demand && p.capped_by_provider)
-                ++m.cap.skipped_by_budget;
-        }
-    }
-    m.schema_tokens = p.schema_tokens;
-    m.capped_by_provider = p.capped_by_provider;
-    m.cap.max_tools = r.limits.max_tools;
 }
 
 static_assert(plan::kSearchToolName == prefill::kSearchTool);

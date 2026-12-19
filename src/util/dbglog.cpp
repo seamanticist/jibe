@@ -44,7 +44,6 @@ namespace {
         {"sandbox.",     logx::Channel::Tool},
         {"hooks.",       logx::Channel::Tool},
         {"skills.",      logx::Channel::Tool},
-        {"plugin.",      logx::Channel::Mcp},
         {"mcp.",         logx::Channel::Mcp},
         {"http.",        logx::Channel::Net},
         {"tls.",         logx::Channel::Net},

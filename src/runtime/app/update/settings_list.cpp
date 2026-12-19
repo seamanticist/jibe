@@ -1,5 +1,5 @@
 // settings_list_update — reducer for the settings pickers (Ctrl+K →
-// Plugins/Commands/Agents/Hooks). One list modal parameterised by the
+// Commands/Agents/Hooks). One list modal parameterised by the
 // concern it was opened with. ↑↓ move over the live rows; Enter runs the
 // focused row's Action; Esc closes. Row resolution is index-into-live
 // (settings::items_for), never a stale enum — the same correctness rule
@@ -9,7 +9,7 @@
 #include "jibe/runtime/app/update.hpp"
 #include "jibe/runtime/app/deps.hpp"
 #include "jibe/domain/ui_theme.hpp"
-#include "jibe/runtime/app/cmd_factory.hpp"   // load_plugins_async
+#include "jibe/runtime/app/cmd_factory.hpp"   // settings_add, load_library
 
 #include <algorithm>
 #include <utility>
@@ -19,8 +19,6 @@
 #include "jibe/runtime/panel/settings/items.hpp"
 #include "jibe/runtime/panel/step.hpp"
 #include "jibe/runtime/view/helpers.hpp"   // utf8_encode / utf8_prev
-#include "jibe/tool/plugin.hpp"
-#include "jibe/tool/registry.hpp"   // reload_mcp_plugins
 
 namespace pn = jibe::ui::panel;
 
@@ -47,17 +45,6 @@ namespace se = jibe::settings;
 namespace cmdf = jibe::app::cmd;   // cmd_factory (local vars named `cmd` shadow the ns)
 
 namespace {
-// The mcp.json an edit on THIS row should write. A server row carries the
-// .jibe dir it was read from (scope provenance from PluginModel), so a
-// remove/toggle lands in the RIGHT file — a project server edits the project
-// config, a user server the user config. Empty config_dir (add-mode, or a
-// pre-provenance row) falls back to the user config, the historical default.
-[[nodiscard]] std::filesystem::path edit_target(const se::Item& row, const Model& m) {
-    if (!row.config_dir.empty())
-        return std::filesystem::path{row.config_dir} / "mcp.json";
-    return tools::plugin::config_path(/*project=*/false, m.env.user_root);
-}
-
 // True when row `i` is one the user can act on (Enter/toggle/etc).
 [[nodiscard]] bool actionable_at(const std::vector<se::Item>& rows, int i) {
     return i >= 0 && i < static_cast<int>(rows.size())
@@ -69,9 +56,8 @@ namespace {
 // included. Skips Action::None rows (headers, built-in listings, empty-state
 // placeholders). If nothing actionable exists that way, returns `start`
 // clamped — so a wholly-informational pane (e.g. Agents built-ins) still has
-// a valid, stable cursor and never lands out of range. Used by open, move,
-// and the plugins-refresh reconciler so "where the cursor sits" is decided in
-// ONE place.
+// a valid, stable cursor and never lands out of range. Used by open and move
+// so "where the cursor sits" is decided in ONE place.
 [[nodiscard]] int first_actionable(const std::vector<se::Item>& rows,
                                    int start, int dir) {
     const int n = static_cast<int>(rows.size());
@@ -132,8 +118,7 @@ Cmd settings_list_update(Model& m, msg::SettingsListMsg sm) {
     return std::visit(overload{
         [&](OpenSettingsList& e) -> Cmd {
             // Land the cursor on the first ACTIONABLE row, not a leading
-            // header (the Plugins pane opens with a "N tools on the wire"
-            // info row). first_actionable clamps to a valid index for a
+            // header. first_actionable clamps to a valid index for a
             // wholly-informational / empty pane too.
             const int start =
                 first_actionable(se::items_for(m, e.concern), 0, +1);
@@ -162,69 +147,6 @@ Cmd settings_list_update(Model& m, msg::SettingsListMsg sm) {
             if (e.concern == se::Category::General)
                 if (auto* hub = m.ui.panel.get<pn::SettingsList>())
                     hub->index_rows = settings_search_index(m);
-            // Opening the Plugins panel is what CONNECTS the servers (and
-            // refreshes the snapshot): the connection is driven by the update
-            // loop, not a lazy side effect of the first tool call. Without
-            // this the panel showed "connecting…" forever until you happened
-            // to send a turn. Fire the async connect; PluginsUpdated lands
-            // the result in m.ui.plugins.
-            if (e.concern == se::Category::Plugins) {
-                // If the startup connect (from init) is still in flight, don't
-                // fire a SECOND one — just show its spinner. Redundant
-                // concurrent connects were the "date connected 4×" symptom
-                // and the precondition for the pool-swap race. When idle,
-                // opening the panel is what (re)connects.
-                if (!m.ui.plugins_loading) {
-                    m.ui.plugins_loading = true;
-                    return cmdf::load_plugins_async(/*reconnect=*/true);
-                }
-            }
-            return Cmd::none();
-        },
-        [&](PluginsUpdated& e) -> Cmd {
-            // The connect/reload finished on a worker. Store the snapshot
-            // (this IS the model delta that repaints the panel — visual_hash
-            // covers m.ui.plugins, so no nonce hack) and clear the spinner.
-            //
-            // Cursor IDENTITY, not index: a reload can add/remove/reorder
-            // rows, so a raw index clamp would silently slide the cursor to a
-            // neighbour — and a later Enter/`d` would act on the wrong server.
-            // Remember which row (by server+tool+action) was selected BEFORE
-            // the swap, then restore the cursor to that same row after.
-            std::optional<std::tuple<std::string, std::string, se::Action>> sel;
-            if (auto* o = m.ui.panel.get<pn::SettingsList>();
-                o && o->concern == se::Category::Plugins) {
-                auto before = se::items_for(m, o->concern);
-                if (o->index >= 0 && o->index < static_cast<int>(before.size())) {
-                    const auto& r = before[static_cast<std::size_t>(o->index)];
-                    sel = std::make_tuple(r.arg, r.arg2, r.action);
-                }
-            }
-
-            m.ui.plugins = std::move(e.model);
-            m.ui.plugins_loading = false;
-
-            if (auto* o = m.ui.panel.get<pn::SettingsList>();
-                o && o->concern == se::Category::Plugins) {
-                auto after = se::items_for(m, o->concern);
-                const int cnt = static_cast<int>(after.size());
-                int restored = -1;
-                if (sel) {
-                    for (int i = 0; i < cnt; ++i)
-                        if (after[static_cast<std::size_t>(i)].arg == std::get<0>(*sel)
-                            && after[static_cast<std::size_t>(i)].arg2 == std::get<1>(*sel)
-                            && after[static_cast<std::size_t>(i)].action == std::get<2>(*sel)) {
-                            restored = i; break;
-                        }
-                }
-                // Same row found → follow it; otherwise re-land on the
-                // first actionable row at/after the old index (never a stale
-                // header) — the row it named is gone (e.g. removed server).
-                o->index = restored >= 0
-                    ? restored
-                    : first_actionable(after,
-                          std::clamp(o->index, 0, std::max(0, cnt - 1)), +1);
-            }
             return Cmd::none();
         },
         [&](CloseSettingsList) -> Cmd {
@@ -239,7 +161,6 @@ Cmd settings_list_update(Model& m, msg::SettingsListMsg sm) {
         [&](SettingsListMove& e) -> Cmd {
             auto* o = m.ui.panel.get<pn::SettingsList>();
             if (!o) return Cmd::none();
-            o->confirm_remove.clear();   // moving off a row disarms a pending ^D
             if (se::is_search(*o)) {
                 const int hits = static_cast<int>(se::search(o->index_rows, o->query).size());
                 o->index = ui::step(o->index, e.delta, hits);
@@ -263,7 +184,6 @@ Cmd settings_list_update(Model& m, msg::SettingsListMsg sm) {
         [&](SettingsListActivate) -> Cmd {
             auto* o = m.ui.panel.get<pn::SettingsList>();
             if (!o) return Cmd::none();
-            o->confirm_remove.clear();   // any Enter action disarms a pending ^D
             if (se::is_search(*o)) {
                 const auto hits = se::search(o->index_rows, o->query);
                 if (o->index < 0 || o->index >= static_cast<int>(hits.size()))
@@ -334,85 +254,6 @@ Cmd settings_list_update(Model& m, msg::SettingsListMsg sm) {
                 case se::Action::CycleToolLoading: {
                     return reenter(m, Msg{CycleToolLoading{}});
                 }
-                // (There is deliberately NO Activate-arm for plugin removal.
-                // Removal is `d` → SettingsListRemove, which is TWO-step —
-                // arm, then confirm. An Enter-fired remove here would be a
-                // one-press destructive action; the old arm was unreachable
-                // — no row builder ever emitted it — but unreachable code
-                // with live side effects is a trap, not a feature.)
-
-                case se::Action::TogglePlugin: {
-                    // Ignore a toggle while a connect/reload is already in
-                    // flight — the snapshot (and this row's on/off) is mid-
-                    // change, so acting on it could write a stale intent.
-                    if (m.ui.plugins_loading)
-                        return Cmd::none();
-                    // Enter on a plugin row flips the WHOLE server on/off — a
-                    // reversible `disabled` flag in mcp.json, NOT a delete.
-                    // Enabling spawns + handshakes; disabling drops the
-                    // connection. Either way it changes the live process set,
-                    // so reconnect=true, off the UI thread.
-                    //
-                    // The write is an effect (cmd::edit_plugin); its outcome
-                    // arrives as PluginEdited, handled below. plugins_loading
-                    // goes up NOW, at the request, so the guard above ignores
-                    // a second Enter while the write is in flight instead of
-                    // racing it with a stale intent.
-                    m.ui.plugins_loading = true;
-                    return cmdf::edit_plugin(edit_target(row, m), PluginEdited{
-                        .kind   = PluginEdited::Kind::SetServerDisabled,
-                        .from   = PluginEdited::From::SettingsList,
-                        .server = row.arg,
-                        .flag   = row.on,   // on → turn off
-                    });
-                }
-                case se::Action::ToggleTool: {
-                    if (m.ui.plugins_loading)
-                        return Cmd::none();
-                    // Toggling one tool of a DISABLED/disconnected plugin is
-                    // meaningless — the whole plugin runs nothing. Guide the
-                    // user to enable the plugin (Enter on the parent) instead
-                    // of silently editing an exclude that has no effect.
-                    if (row.inactive)
-                        return set_status_toast(m,
-                            "'" + row.arg + "' is disabled — enable the plugin "
-                            "first (Enter on it), then toggle its tools");
-                    // Enable/disable one tool of a plugin: persist to
-                    // mcp.json's tools.exclude, then invalidate the wire
-                    // catalog so it re-projects with the new filter. NO
-                    // server re-spawn — the server stays connected and
-                    // project_tools re-reads the live exclude (the earlier
-                    // reload-on-toggle re-spawned the server and hung on
-                    // rapid disable→re-enable).
-                    //
-                    // The write and the catalog invalidation it requires both
-                    // happen on the worker (cmd::edit_plugin); PluginEdited
-                    // brings the result back.
-                    m.ui.plugins_loading = true;
-                    return cmdf::edit_plugin(edit_target(row, m), PluginEdited{
-                        .kind   = PluginEdited::Kind::SetToolEnabled,
-                        .from   = PluginEdited::From::SettingsList,
-                        .server = row.arg,
-                        .tool   = row.arg2,
-                        .flag   = !row.on,   // toggle
-                    });
-                }
-                case se::Action::ApprovePlugin: {
-                    // Enter on an untrusted project server = a deliberate
-                    // "trust this server" — the row is explicitly labelled
-                    // "trust & enable", so the keypress IS the consent (unlike
-                    // hooks, which needs a y/N review). Approve just THIS
-                    // server's spec (not the whole file), then reconnect so it
-                    // spawns; a later-added server stays pending.
-                    if (m.ui.plugins_loading)
-                        return Cmd::none();
-                    m.ui.plugins_loading = true;
-                    return cmdf::edit_plugin(edit_target(row, m), PluginEdited{
-                        .kind   = PluginEdited::Kind::Approve,
-                        .from   = PluginEdited::From::SettingsList,
-                        .server = row.arg,
-                    });
-                }
                 case se::Action::ApproveHooks:
                     // Consent MUST be a deliberate terminal action — the
                     // picker can't safely own the y/N prompt while it holds
@@ -433,58 +274,6 @@ Cmd settings_list_update(Model& m, msg::SettingsListMsg sm) {
                     return Cmd::none();
             }
         },
-        [&](SettingsListExpand& e) -> Cmd {
-            auto* o = m.ui.panel.get<pn::SettingsList>();
-            if (!o || o->concern != se::Category::Plugins || o->input_active) return Cmd::none();
-            auto rows = se::items_for(m, o->concern);
-            if (o->index < 0 || o->index >= static_cast<int>(rows.size())) return Cmd::none();
-            const se::Item& row = rows[static_cast<std::size_t>(o->index)];
-            const std::string server = row.arg;
-            if (server.empty()) return Cmd::none();
-            auto& ex = o->expanded;
-            const auto it = std::find(ex.begin(), ex.end(), server);
-            if (e.open) {
-                // Only a server row opens; → on a tool does nothing.
-                if (row.action != se::Action::TogglePlugin || !row.expandable) return Cmd::none();
-                if (it == ex.end()) ex.push_back(server);
-                return Cmd::none();
-            }
-            // ← closes the list from the server row or any of its tools, and
-            // the cursor lands back on the server so you never lose your place.
-            if (it == ex.end()) return Cmd::none();
-            ex.erase(it);
-            const auto after = se::items_for(m, o->concern);
-            for (int i = 0; i < static_cast<int>(after.size()); ++i)
-                if (after[static_cast<std::size_t>(i)].action == se::Action::TogglePlugin
-                    && after[static_cast<std::size_t>(i)].arg == server) {
-                    o->index = i;
-                    break;
-                }
-            return Cmd::none();
-        },
-        [&](SettingsListPin) -> Cmd {
-            // `p` on a tool row: always load it (#98). Pinned tools never go
-            // on demand, so the model sees them without searching.
-            if (m.ui.plugins_loading) return Cmd::none();
-            auto* o = m.ui.panel.get<pn::SettingsList>();
-            if (!o || o->concern != se::Category::Plugins) return Cmd::none();
-            auto rows = se::items_for(m, o->concern);
-            if (o->index < 0 || o->index >= static_cast<int>(rows.size()))
-                return Cmd::none();
-            const se::Item& row = rows[static_cast<std::size_t>(o->index)];
-            if (row.action != se::Action::ToggleTool || row.arg2.empty())
-                return set_status_toast(m, "p pins a tool: move onto one of a plugin's tools");
-            if (!row.on)
-                return set_status_toast(m, "'" + row.arg2 + "' is disabled; enable it first");
-            m.ui.plugins_loading = true;
-            return cmdf::edit_plugin(edit_target(row, m), PluginEdited{
-                .kind   = PluginEdited::Kind::SetToolPinned,
-                .from   = PluginEdited::From::SettingsList,
-                .server = row.arg,
-                .tool   = row.arg2,
-                .flag   = !row.pinned,
-            });
-        },
         [&](SettingsListRemove) -> Cmd {
             // On a Subagents row, `d` puts that type back on the automatic
             // routing (nothing destructive, so no two-step confirm).
@@ -501,137 +290,22 @@ Cmd settings_list_update(Model& m, msg::SettingsListMsg sm) {
                     (row.arg == "*" ? std::string{"subagents"} : row.arg) + ": automatic model");
                 return Cmd::batch(std::move(save), std::move(toast));
             }
-            // `d` deletes the highlighted plugin — the deliberate, destructive
-            // counterpart to Enter's reversible on/off toggle. Only applies
-            // to a server row (Plugins concern, TogglePlugin action); ignored
-            // on tool sub-rows and every other category.
-            if (m.ui.plugins_loading) return Cmd::none();
-            auto* o = m.ui.panel.get<pn::SettingsList>();
-            if (!o || o->concern != se::Category::Plugins)
-                return Cmd::none();
-            auto rows = se::items_for(m, o->concern);
-            if (o->index < 0 || o->index >= static_cast<int>(rows.size()))
-                return Cmd::none();
-            const se::Item& row = rows[static_cast<std::size_t>(o->index)];
-            // A server row is either TogglePlugin (normal) or ApprovePlugin
-            // (untrusted project) — both are removable with `d`. Tool sub-rows
-            // and every other category are not.
-            if ((row.action != se::Action::TogglePlugin
-                 && row.action != se::Action::ApprovePlugin)
-                || row.arg.empty())
-                return Cmd::none();   // not a server row
-
-            // Two-step: the first `d` on a row ARMS (stores the name); the
-            // view then paints "press d again to remove". Only a second `d` on
-            // the SAME row commits — so a stray keystroke never deletes a
-            // hand-tuned mcp.json entry with no undo.
-            if (o->confirm_remove != row.arg) {
-                o->confirm_remove = row.arg;
-                return Cmd::none();
-            }
-            o->confirm_remove.clear();
-
-            m.ui.plugins_loading = true;
-            return cmdf::edit_plugin(edit_target(row, m), PluginEdited{
-                .kind   = PluginEdited::Kind::Remove,
-                .from   = PluginEdited::From::SettingsList,
-                .server = row.arg,
-            });
-        },
-        // The outcome of a write requested from this list (cmd::edit_plugin).
-        // Everything that used to follow the write inline lives here now:
-        // reload the plugin model, toast, keep the cursor in range. An edit
-        // requested from the EDIT PANE is that reducer's to handle.
-        [&](PluginEdited& e) -> Cmd {
-            // A leaf belongs to exactly one domain, so this list owns every
-            // PluginEdited — including the ones the edit pane asked for. Those
-            // are routed to the edit pane's handler explicitly, rather than
-            // giving the reply two owners.
-            if (e.from == PluginEdited::From::EditPane)
-                return plugin_edit_result(m, std::move(e));
-            using K = PluginEdited::Kind;
-            if (!e.ok) {
-                m.ui.plugins_loading = false;   // nothing is reconnecting
-                switch (e.kind) {
-                case K::Approve:
-                    return set_status_toast(m,
-                        "could not record approval (no project mcp.json?)");
-                case K::Remove:
-                    return set_status_toast(m, "could not remove '" + e.server + "'");
-                case K::SetToolEnabled:
-                    return set_status_toast(m, "could not toggle '" + e.tool + "'");
-                case K::SetToolPinned:
-                    return set_status_toast(m, "could not pin '" + e.tool + "'");
-                default:
-                    return set_status_toast(m, "could not toggle '" + e.server + "'");
-                }
-            }
-            // A tool toggle or pin only changed a filter: no respawn, but the
-            // snapshot must reflect it, so re-snapshot the live pool
-            // (reconnect=false). Every server-level change does reconnect,
-            // since it changes which processes run.
-            const bool reconnect = e.kind != K::SetToolEnabled && e.kind != K::SetToolPinned;
-            std::string toast;
-            switch (e.kind) {
-            case K::SetServerDisabled:
-                toast = (e.flag ? "disabled plugin '" : "enabled plugin '")
-                      + e.server + "'";
-                break;
-            case K::SetToolEnabled:
-                toast = (e.flag ? "enabled tool '" : "disabled tool '")
-                      + e.tool + "' on " + e.server;
-                break;
-            case K::SetToolPinned:
-                toast = e.flag
-                    ? "pinned '" + e.tool + "': always loaded"
-                    : "unpinned '" + e.tool + "': loads when it fits, else on demand";
-                break;
-            case K::Approve:
-                toast = "trusted project config — connecting…";
-                break;
-            case K::Remove:
-                toast = "removed plugin '" + e.server + "'";
-                break;
-            default: break;
-            }
-            // Keep the cursor on a real row after the list rebuilds (a
-            // removal shortens it).
-            if (auto* oo = m.ui.panel.get<pn::SettingsList>()) {
-                const int n = static_cast<int>(se::items_for(m, oo->concern).size());
-                oo->index = std::clamp(oo->index, 0, std::max(0, n - 1));
-            }
-            return Cmd::batch(cmdf::load_plugins_async(reconnect),
-                              set_status_toast(m, std::move(toast)));
+            return Cmd::none();
         },
         [&](SettingsListEditOpen& e) -> Cmd {
             auto* o = m.ui.panel.get<pn::SettingsList>();
             if (!o || o->input_active) return Cmd::none();
-            if (o->concern != se::Category::Plugins) {
-                // Other concerns have no editor form; `a` degrades to the
-                // one-line starter prompt they already use, `e` is a no-op.
-                if (e.add)
-                    return reenter(m, Msg{SettingsListAddStart{}});
-                return Cmd::none();
-            }
-            if (e.add) {
-                // Add form: descend keeps this list as the Esc target.
-                return reenter(m, Msg{OpenPluginEdit{{}, false}});
-            }
-            // Detail form for the highlighted server. Tool rows carry the
-            // server in `arg` too, so `e` works from anywhere in a subtree.
-            const auto rows = se::items_for(m, o->concern);
-            if (o->index < 0 || o->index >= static_cast<int>(rows.size()))
-                return Cmd::none();
-            const auto& row = rows[static_cast<std::size_t>(o->index)];
-            if (row.arg.empty()) return Cmd::none();   // header rows
-            return reenter(m, Msg{OpenPluginEdit{row.arg, false}});
+            // No concern has an editor form; `a` is the one-line starter
+            // prompt, `e` a no-op.
+            if (e.add)
+                return reenter(m, Msg{SettingsListAddStart{}});
+            return Cmd::none();
         },
         [&](SettingsListAddStart) -> Cmd {
             auto* o = m.ui.panel.get<pn::SettingsList>();
             if (!o) return Cmd::none();
             // Add is only meaningful for the file/config-backed concerns.
-            if (o->concern != se::Category::Plugins
-                && o->concern != se::Category::Commands
+            if (o->concern != se::Category::Commands
                 && o->concern != se::Category::Agents)
                 return Cmd::none();
             o->input_active = true;
@@ -650,8 +324,7 @@ Cmd settings_list_update(Model& m, msg::SettingsListMsg sm) {
         [&](SettingsListPaste& e) -> Cmd {
             auto* o = m.ui.panel.get<pn::SettingsList>();
             if (!o || !o->input_active) return Cmd::none();
-            // The add-prompt is a single line (a plugin's "name command
-            // args…" spec, or a new file's name). Flatten any newlines/tabs
+            // The add-prompt is a single line (a new file's name). Flatten any newlines/tabs
             // in the paste to spaces so a multi-line clipboard can't smuggle
             // a line break into the one-line field or split the arg vector.
             std::string clean;
@@ -741,24 +414,17 @@ Cmd settings_list_update(Model& m, msg::SettingsListMsg sm) {
             o->input.clear();
             o->cursor = 0;
             if (line.empty()) return Cmd::none();   // empty = cancel
-            // The create writes disk (mcp.json, or a starter file), so it is
+            // The create writes a starter file, so it is
             // an effect; SettingsAddDone below picks up its answer.
             return cmdf::settings_add(concern, line);
         },
         [&](SettingsAddDone& d) -> Cmd {
             std::string message = std::move(d.message);
-            // Make it USABLE NOW, not after a restart. For Plugins the add
-            // already wrote mcp.json; reload the live pool OFF the UI thread
-            // (the connect handshake must never freeze the TUI — the bridge
-            // bounds it with a deadline). A new command file reaches the
-            // Model through a library reload. Agents are scanned per
-            // task-tool call, so they are already live.
+            // Make it usable now: a new command file reaches the Model through
+            // a library reload. Agents are scanned per task-tool call, so
+            // they are already live.
             Cmd reload = Cmd::none();
-            if (d.ok && d.concern == se::Category::Plugins) {
-                m.ui.plugins_loading = true;
-                reload = cmdf::load_plugins_async(/*reconnect=*/true);
-                message += " — connecting…";
-            } else if (d.ok && d.concern == se::Category::Commands) {
+            if (d.ok && d.concern == se::Category::Commands) {
                 reload = cmdf::load_library();
             }
             // Re-clamp the (possibly grown) list to the top of the new row.

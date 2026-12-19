@@ -22,16 +22,6 @@
 #
 # main(): the process root; run_main threads `cap` everywhere below it.
 runtime/main.cpp: cap_mint
-# The ACP server: the URL-elicitation-complete callback (MCP transport
-# thread), tool progress / update sinks and the elicit relay (tool worker
-# thread) -- all reached from threads that hold no jibe lock.
-# rpc::Peer's destructor joins its tasks. Peer is joins_on_destroy, so no
-# guarded can own one and it is never destroyed inside a lock body.
-rpc/peer.cpp: cap_mint atomic
-# mcp-cpp's CapabilityProvider virtuals (execute/list/read_resource/...):
-# signatures fixed by the library; called from tool bodies and MCP
-# transports. The class holds no jaal lock at all (atomics + snapshots).
-mcp/connection.cpp: atomic cap_mint
 # mcp-cpp's MemoryStore interface (no Call is passed to it).
 # mcp-cpp's StateAccess::with (the tool state gate) -- a library virtual.
 # exec.cpp: mcp-cpp's Session read virtual, run_child's feeder join,
@@ -158,20 +148,6 @@ workspace/checkpoint.cpp: atomic
 # ── Providers: transports and their shared state ─────────────────────────
 provider/kimi/kimi_oauth.cpp: atomic
 
-# ── MCP: its own servers ──────────────────────────────────────────────────
-# bridge: the MCP connects moved to pool.submit_isolated, whose future does
-# not join in its destructor — so the detached orphan-waiter that existed only
-# to absorb that stall is gone too, along with the shared_future it needed.
-# The pool is published whole (maya::published) and the seen-tools cache is
-# maya::guarded; `atomic` is the pool's list-changed generation counter.
-# `cap_mint`: mcp_tools() is a reviewed root. Its callers (the catalog's
-# connect step, mcp_reload) run on workers and never inside a lock body;
-# its waits are maya::atomic_wait / job_result, so a lie aborts there.
-mcp/bridge.cpp: atomic cap_mint
-# http_server: POST workers are a util::WorkerGroup and the session is
-# maya::guarded. The atomic is the liveness flag the provider reads.
-mcp/http_server.cpp: atomic
-
 # ── Process-wide plumbing ────────────────────────────────────────────────
 util/logx.cpp: atomic
 
@@ -217,16 +193,12 @@ runtime/run_cli.cpp: atomic
 # not nest another lock), so a guarded<T> would either be unreachable or
 # put a capability on half the program. Each has its reasoning in place.
 #   io/http.cpp: the connection-pool slot state (CAS-claimed, see above).
-#   rpc/peer.cpp: the cancel flag a stop_callback raises from any thread.
 #   persistence.cpp: random_hex_id's seeded counter (every layer mints ids).
 # Also cap_mint for ~AsyncWriter: a static destructor stops the drain worker
 # if no exit path flushed it (otherwise the worker waits forever and
 # ~WorkerGroup joins it). Runs on the exiting thread after main; nothing in
 # the file calls exit() from a lock body, so no jibe lock is held there.
 io/persistence.cpp: atomic cap_mint
-# registry: the MCP connect phase and the reload running/pending word;
-# registry() is read from views, lock bodies and tool workers alike.
-tool/registry.cpp: atomic
 # memory_store: the per-thread id RNG, so remember() can mint an id inside
 # the store's own lock body without taking a second lock.
 tool/memory_store.cpp: thread_local

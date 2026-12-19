@@ -1123,22 +1123,6 @@ Cmd composer_update(Model& m, msg::ComposerMsg cm) {
                 m.ui.composer.slash.dismissed = std::string{q->query};
             return Cmd::none();
         },
-        [&](SlashPromptRendered& e) -> Cmd {
-            m.ui.composer.slash_pending = false;
-            // The user edited the line meanwhile: their newer text wins.
-            if (m.ui.composer.text != e.typed) return Cmd::none();
-            if (e.text.empty())
-                return set_status_toast(m, "that prompt's server didn't answer");
-            // A missing required argument: say what to type and leave the
-            // draft alone, so the fix is one keystroke away and costs no turn.
-            if (e.usage)
-                return set_status_toast(m, std::move(e.text),
-                                        std::chrono::seconds{6});
-            begin_edit(m.ui.composer);
-            m.ui.composer.text   = std::move(e.text);
-            m.ui.composer.cursor = static_cast<int>(m.ui.composer.text.size());
-            return submit_message(m);
-        },
         [&](ComposerQueuePopLast) -> Cmd {
             // Alt+Backspace on an empty composer with no peek active
             // — "undo queue": remove the most recently queued item.

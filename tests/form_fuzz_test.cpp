@@ -275,7 +275,6 @@ const Form* open_form(const Model& m) {
     if (auto* o = m.ui.panel.get<pn::Appearance>())  return &o->pane.form;
     if (auto* o = m.ui.panel.get<pn::Sandbox>())     return &o->pane.form;
     if (auto* o = m.ui.panel.get<pn::SandboxList>()) return &o->pane.form;
-    if (auto* o = m.ui.panel.get<pn::PluginEdit>())  return &o->form;
     return nullptr;
 }
 

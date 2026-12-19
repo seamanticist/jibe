@@ -49,8 +49,5 @@ src/provider/openai/transport.cpp
 src/provider/ollama/transport.cpp
 src/provider/kimi/provider.cpp
 src/provider/kimi/kimi_oauth.cpp
-src/mcp/bridge.cpp
-src/mcp/http_server.cpp
-src/mcp/oauth.cpp
 src/tool/mcp_tools_bridge.cpp
 src/util/modelsdev.cpp

@@ -16,7 +16,6 @@
 
 #include "jibe/domain/prefill_config.hpp"
 #include "jibe/domain/search_scope.hpp"
-#include "jibe/mcp/plugin_model.hpp"
 #include "jibe/provider/provider.hpp"
 #include "jibe/tool/registry.hpp"
 #include "jibe/tool/tool_plan.hpp"
@@ -29,9 +28,6 @@ void seed(Io io);
 [[nodiscard]] plan::Loading current();
 void install(plan::Loading l);
 
-// The TUI's effective tool states (Settings -> Wire Tools), so the Plugins
-// pane plans as a fresh TUI thread would. The turn itself passes its own.
-void install_tui_tools(const prefill::ToolSelection& t);
 
 // JIBE_WIRE_TOOL_PROFILE (alias JIBE_TOOL_PROFILE): pins the wire tool profile
 // on every path (TUI, ACP, `jibe run`, subagents) for the session. "auto" or
@@ -59,8 +55,8 @@ struct WireToolPin {
 
 // tool_search's body. With a scope, searches only `scope->on_demand`; a
 // select: name that resolves to one of `scope->loaded` is reported as already
-// loaded instead. Without one (no plan behind the call: mcp-serve, or a call
-// run with no turn in flight), every usable tool outside the core.
+// loaded instead. Without one (no plan behind the call: a call run with no
+// turn in flight), every usable tool outside the core.
 [[nodiscard]] ExecResult run_search(const std::vector<ToolDef>& catalog,
                                     const std::optional<SearchScope>& scope,
                                     const nlohmann::json& args);
@@ -87,9 +83,6 @@ struct Request {
     plan::Loaded loaded;
     plan::Limits limits;
     plan::Loading mode = plan::Loading::Auto;
-    // Each server's handshake instructions, shown in tool_search's
-    // description next to that server (mcp::mcp_server_instructions()).
-    std::vector<std::pair<std::string, std::string>> server_instructions;
 };
 plan::Plan plan_into(const Request& r, std::vector<provider::ToolSpec>& out);
 
@@ -112,10 +105,5 @@ template <std::predicate<const ToolDef&> Keep>
         if (!withheld_by_policy(t) && keep(t)) pool.push_back(&t);
     return pool;
 }
-
-// Fill the Plugins pane's view of loading (#98): counts, cost, and which
-// tools are on demand, as a fresh thread on the ACTIVE provider would see
-// them. Runs the same planner the request builders do.
-void annotate(mcp::PluginModel& m);
 
 } // namespace jibe::tools::tool_loading

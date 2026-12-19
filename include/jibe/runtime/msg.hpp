@@ -81,10 +81,6 @@ struct ComposerCursorEnd {};
 struct ComposerSlashMove { int delta; };
 struct ComposerSlashComplete {};
 struct ComposerSlashDismiss {};
-// An MCP `/prompt` rendered off the UI thread; submitted as the message.
-// `usage` marks a note about a missing required argument: shown as a toast
-// and NOT submitted, so a typo costs no turn.
-struct SlashPromptRendered { std::string typed; std::string text; bool usage = false; };
 struct ComposerPaste {
     std::string text;
     // Set when this paste already went through the image-path check (see
@@ -888,7 +884,7 @@ struct WebSearchKeyRemoved { std::string service; bool ok = true; };
 
 // ── Prefill (Settings -> Prefill) ────────────────────────────────────
 // What the TUI turn sends before the prompt. The token budget is measured on
-// a worker (it reads files and may connect MCP) and arrives as
+// a worker (it reads files) and arrives as
 // PrefillMeasured; `gen` drops a stale answer.
 struct OpenPrefill { std::string focus; bool tools = false; };   // tools: open on Wire tools
 struct ClosePrefill {};
@@ -902,20 +898,6 @@ struct PrefillMeasured {
     std::string identity_sha;      // content hash of identity_text
 };
 struct PrefillIdentityApproved { std::string status; };
-
-// ── Plugin editor (detail / add form) ──────────────────────────
-// Opened from the Plugins settings list: `e` on a server row → detail form
-// for THAT server; `a` → add form (kind-first: the kind choice rebuilds the
-// field set as the user picks stdio/http/sse/passthrough). Same shared form
-// layer as SmartMode — one key message, paste routed to the focused
-// field, close via nav so Esc restores the settings list.
-struct OpenPluginEdit {
-    std::string server;   // "" = add mode
-    bool        project = false;
-};
-struct ClosePluginEdit {};
-struct PluginEditKey { form::keys::Action action; };
-struct PluginEditPaste { std::string text; };
 
 // ── Appearance pane ──────────────────────────────────────────────────────
 // The look of the thing, as a form: theme, colour tier, density, motion,
@@ -1172,7 +1154,7 @@ struct StatsTab { int delta = +1; };
 // list, and "the next row" is the only unit that means anything on it.
 struct StatsScroll { int delta = +1; };
 
-// ── Settings pickers (Ctrl+K → Plugins/Commands/Agents/Hooks) ──────
+// ── Settings pickers (Ctrl+K → Commands/Agents/Hooks) ──────
 // One shared list modal, parameterised by the config concern. Opening
 // carries which concern; Move scrolls; Activate acts on the focused row.
 struct OpenSettingsList  { settings::Category concern; };
@@ -1181,73 +1163,23 @@ struct SettingsListMove  { int delta; };
 struct SettingsListActivate {};
 // Inline add-mode.
 struct SettingsListAddStart   {};              // `A` — enter the one-line add prompt
-struct SettingsListRemove     {};              // `d` — delete the highlighted plugin (deliberate)
-// `e`/`a` — open the plugin editor form (detail on the highlighted server,
-// or add mode). On non-Plugins concerns `add=true` falls back to the
-// one-line starter prompt and `add=false` is a no-op — resolved in the
-// reducer, where the concern is known.
+struct SettingsListRemove     {};              // `d` — on a Subagents row: back to automatic
+// `a` opens the one-line starter prompt; `e` is a no-op.
 struct SettingsListEditOpen   { bool add = false; };
 struct SettingsListChar       { char32_t ch; };// typed codepoint
 struct SettingsListPaste      { std::string text; }; // bracketed paste into the add-mode input
-// The MCP connection snapshot the Plugins panel renders. Dispatched by the
-// load_plugins_async() Cmd when a connect/reload finishes on a worker. The
-// reducer stores it in m.ui.plugins — the SINGLE source the view reads, so
-// the panel is a pure function of the Model (no plugin_model() at render
-// time). Mirrors the ThreadsLoaded{vec} pattern.
-struct PluginsUpdated         { mcp::PluginModel model; };
-
-// The result of a write to an mcp.json, reported back to the reducer that
-// asked for it.
-//
-// Reducers used to call tools::plugin::*() directly and branch on the return
-// value — a file read, a JSON rewrite and an atomic rename, all inside
-// update. Now a reducer returns cmd::edit_plugin(op), the write happens on a
-// worker, and this Msg carries the outcome back. Everything the reducer used
-// to do after a successful write (reload the plugin model, toast, close the
-// pane) happens when this arrives.
-//
-// `op` is echoed, not reconstructed, so the reply carries exactly what was
-// asked — the server name, the tool, the direction of a toggle — even if the
-// pane has since moved on.
-struct PluginEdited {
-    enum class Kind : std::uint8_t {
-        SetServerDisabled, SetToolEnabled, Approve, Remove, Add, Update,
-        SetToolPinned,   // tools.pin: always loaded, never on demand (#98)
-    };
-    enum class From : std::uint8_t { SettingsList, EditPane };
-    Kind        kind{};
-    From        from{};
-    std::string server;
-    std::string tool;          // SetToolEnabled / SetToolPinned
-    bool        flag = false;  // SetServerDisabled: disabled; SetToolEnabled: enabled; SetToolPinned: pinned
-    bool        exit_commit = false;  // EditPane save: a field-exit, pane stays open
-    // Which config the edit pane was editing (project mcp.json vs the user
-    // one). Echoed so the reply can reopen the pane on the SAME scope, rather
-    // than reading it off whatever pane happens to be open when it lands.
-    bool        project = false;
-    // The outcome. `ok` folds approve_server's bool and EditResult::Ok into one
-    // answer; `already_exists` and `parse_error` are kept because the edit pane
-    // shows them inline on specific rows.
-    bool        ok = false;
-    bool        already_exists = false;
-    bool        parse_error    = false;
-};
 struct SettingsListBackspace  {};
 // Add prompt caret editing: forward Delete, and caret moves.
 struct SettingsListDelete     {};
 struct SettingsListCursor     { enum class To { Left, Right, Home, End }; To to; };
-// `p` on a plugin's tool row: pin it (always loaded) or unpin it (#98).
-struct SettingsListPin        {};
-// → / ← on Plugins: show or hide a server's tools.
-struct SettingsListExpand     { bool open; };
 // Settings hub search: type to search every setting, Backspace to trim.
 struct SettingsSearchInput     { char32_t ch; };
 struct SettingsSearchBackspace {};
 struct SettingsSearchClear     {};   // Esc with a query: clear it, stay open
 struct SettingsListSubmitInput{};              // Enter in add-mode → create
 struct SettingsListCancelInput{};              // Esc in add-mode → back to list
-// The add-mode create (a plugin into mcp.json, or a starter command/agent
-// file) ran as an effect; this is its answer.
+// The add-mode create (a starter command/agent file) ran as an effect; this
+// is its answer.
 struct SettingsAddDone {
     settings::Category concern{};
     bool               ok = false;
@@ -1409,7 +1341,7 @@ using ComposerMsg = std::variant<
     ComposerSubmit, ComposerToggleLoop,
     ComposerOpenEditor, ComposerEditorDone,
     ComposerCursorLeft, ComposerCursorRight, ComposerCursorHome, ComposerCursorEnd,
-    ComposerSlashMove, ComposerSlashComplete, ComposerSlashDismiss, SlashPromptRendered,
+    ComposerSlashMove, ComposerSlashComplete, ComposerSlashDismiss,
     ComposerCursorWordLeft, ComposerCursorWordRight,
     ComposerKillToEndOfLine, ComposerKillToBeginningOfLine,
     ComposerDeleteWordBack, ComposerDeleteWordForward,
@@ -1506,10 +1438,9 @@ using StatsMsg = std::variant<
 using SettingsListMsg = std::variant<
     OpenSettingsList, CloseSettingsList, SettingsListMove,
     SettingsSearchInput, SettingsSearchBackspace, SettingsSearchClear,
-    SettingsListActivate, SettingsListAddStart, SettingsListRemove, SettingsListPin,
-    SettingsListExpand,
+    SettingsListActivate, SettingsListAddStart, SettingsListRemove,
     SettingsListEditOpen,
-    SettingsListChar, SettingsListPaste, PluginsUpdated, PluginEdited,
+    SettingsListChar, SettingsListPaste,
     SettingsListBackspace, SettingsListSubmitInput, SettingsListCancelInput,
     SettingsListDelete, SettingsListCursor,
     SettingsAddDone>;
@@ -1553,10 +1484,6 @@ using SkillsSettingsMsg = std::variant<
 using PrefillMsg = std::variant<
     OpenPrefill, ClosePrefill, PrefillKey, PrefillPaste, PrefillMeasured,
     PrefillIdentityApproved>;
-
-// ── Plugin editor (detail / add form) ──────────────────────────
-using PluginEditMsg = std::variant<
-    OpenPluginEdit, ClosePluginEdit, PluginEditKey, PluginEditPaste>;
 
 // ── Appearance (theme / density / motion) ──────────────────────
 // ── Appearance (theme / density / motion) ─────────────
@@ -1619,7 +1546,6 @@ using MsgBase = std::variant<
     msg::WebSearchMsg,
     msg::SkillsSettingsMsg,
     msg::PrefillMsg,
-    msg::PluginEditMsg,
     msg::AppearanceMsg,
     msg::SandboxMsg,
     msg::MetaMsg
@@ -1674,7 +1600,6 @@ consteval int leaf_domain_count() {
          + int{in_variant_v<L, msg::WebSearchMsg>}
          + int{in_variant_v<L, msg::SkillsSettingsMsg>}
          + int{in_variant_v<L, msg::PrefillMsg>}
-         + int{in_variant_v<L, msg::PluginEditMsg>}
          + int{in_variant_v<L, msg::AppearanceMsg>}
          + int{in_variant_v<L, msg::SandboxMsg>}
          + int{in_variant_v<L, msg::ToolOutputMsg>}
@@ -1740,7 +1665,7 @@ static_assert(leaf_domain_count<OpenSkillsSettings>()        == 1,
 // `std::visit(overload{...})` in update() that calls one detail::*_update per
 // domain, plus the matching JibeApp overload). Mismatch → the new domain
 // has no arm and dispatch loses it silently.
-static_assert(std::variant_size_v<MsgBase> == 26,
+static_assert(std::variant_size_v<MsgBase> == 25,
               "Msg domain count changed — update the dispatcher in "
               "src/runtime/app/update.cpp and this proof to match");
 

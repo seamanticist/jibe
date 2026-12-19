@@ -31,10 +31,6 @@ namespace jibe::config {
 // Layout::dialects is the per-feature choice: kPortable where the same bytes
 // are valid in another tool, kNativeOnly (the default) for a format we own.
 
-// mcp.json is not an .agents/.claude convention and the schema is ours.
-inline constexpr scope::Layout kMcpLayout{
-    .leaf = "mcp.json", .explicit_env = "JIBE_MCP_CONFIG"};
-
 // Markdown with frontmatter — valid in other tools, so reading theirs is
 // free compatibility.
 inline constexpr scope::Layout kSkillsLayout{
@@ -45,14 +41,6 @@ inline constexpr scope::Layout kCommandsLayout{
     .leaf = "commands", .dialects = scope::kPortable};
 
 inline constexpr scope::Layout kMemoryLayout{.leaf = "memory.jsonl"};
-
-// Does acting on this content spawn a process? Only MCP does, and that is
-// what makes a cloned repo's config Pending until a human vouches for its
-// exact bytes. A function rather than a Layout field: scope owns the read
-// algebra and must not learn what callers do with the bytes.
-[[nodiscard]] constexpr bool executable(std::string_view name) noexcept {
-    return name == "mcp";
-}
 
 // ── Write: where bytes land, and for how long ────────────────────────────
 //
@@ -92,7 +80,6 @@ inline constexpr dirs::Spec kStateSpec{
 // repo can never vouch for itself.
 inline constexpr std::string_view kSkillsApprovals = "skills_approved.json";
 inline constexpr std::string_view kHooksApprovals  = "hooks_approved.json";
-inline constexpr std::string_view kMcpApprovals    = "mcp_approvals.json";
 inline constexpr std::string_view kAgentsApprovals = "agents_approved.json";
 inline constexpr std::string_view kIdentityApprovals = "identity_approved.json";
 
@@ -100,7 +87,7 @@ inline constexpr std::string_view kIdentityApprovals = "identity_approved.json";
 //
 // Pointers, not values: a copy would be a second definition.
 struct Entry {
-    std::string_view     name;    // what you type: `jibe config mcp`
+    std::string_view     name;    // what you type: `jibe config skills`
     std::string_view     what;    // one line, for the table
     const scope::Layout* read  = nullptr;   // null ⇒ not read as config
     const dirs::Spec*    write = nullptr;   // null ⇒ writes nothing
@@ -120,9 +107,6 @@ struct ReadRow {
     scope::Dialect dialect{};
     std::string    path;
     bool           exists = false;
-    // Set only for an executable concern with a present file. Computed by
-    // the same trust_of the spawn gate calls.
-    std::string    trust;
 };
 
 // A dialect this feature does not read. Derived as the set difference
@@ -131,16 +115,6 @@ struct ReadRow {
 struct SkippedDialect {
     scope::Dialect dialect{};
     std::string    dir;          // ".claude", ".agents"
-};
-
-// Another tool's config, found on this machine and deliberately not read:
-// these vary in file name and nesting, so they are not a dialect, and
-// reading executable config we don't own would let someone else's edit
-// change what we spawn. Printed with the command that adopts it.
-struct ForeignSource {
-    std::string tool;       // "junie", "claude", …
-    std::string path;
-    std::string adopt_with;
 };
 
 struct WriteRow {
@@ -167,7 +141,6 @@ struct Report {
     std::string_view            what;
     std::vector<ReadRow>        reads;
     std::vector<SkippedDialect> skipped;
-    std::vector<ForeignSource>  foreign;
     std::string_view            explicit_env;
     std::optional<WriteRow>     write;
 };
@@ -175,7 +148,7 @@ struct Report {
 [[nodiscard]] Report describe(const Entry&);
 
 //   jibe config          every concern, one line each
-//   jibe config mcp      one ladder, including what is NOT read
+//   jibe config skills   one ladder, including what is NOT read
 //   jibe config env      the model
 int cmd_config(std::span<const std::string> argv);
 

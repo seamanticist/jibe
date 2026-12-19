@@ -107,7 +107,6 @@ int main() {
     run(Model{}, Msg{OpenPalette{}}, "(palette)");
     const auto L = [](settings::Category c) { return Msg{OpenSettingsList{c}}; };
     run(Model{}, L(settings::Category::General),  "Settings");
-    run(Model{}, L(settings::Category::Plugins),  "Plugins");
     run(Model{}, L(settings::Category::Commands), "Commands");
     run(Model{}, L(settings::Category::Agents),   "Subagents");
     run(Model{}, L(settings::Category::Hooks),    "Hooks");

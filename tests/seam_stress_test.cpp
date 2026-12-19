@@ -3,7 +3,7 @@
 // seam_stress_test.cpp — hammer the REAL process-wide seams from many
 // threads at once, under ThreadSanitizer.
 //
-// WHY THESE FOUR. jibe has 44 files holding a raw std::mutex, every one
+// WHY THESE TWO. jibe has 44 files holding a raw std::mutex, every one
 // of them hand-audited onto the concurrency allowlist. That audit is Level
 // B in jaal's taxonomy (docs/concurrency.md §6): a human checked it, which
 // is weaker than jaal's Level A, where the bug is unrepresentable. The
@@ -14,12 +14,6 @@
 //                            active() returns a Selection BY VALUE under
 //                            the lock, so a mid-select() reader must never
 //                            see a torn endpoint.
-//   tools::registry/wire_*   the tool catalog is rebuilt when an MCP plugin
-//                            connects while tool dispatch reads it. This is
-//                            the `@`-picker bug's shape: N readers, one
-//                            republisher.
-//   settings_cache           the write-behind settings worker: reducers
-//                            write on the UI thread, a worker fsyncs.
 //   capkey/catalog           the capability registry is written by the
 //                            models.dev refresh and read by every turn.
 //
@@ -30,7 +24,6 @@
 // Run under: -DJIBE_SANITIZE_ALL=thread
 
 #include "jibe/provider/selection.hpp"
-#include "jibe/tool/registry.hpp"
 #include "jibe/domain/catalog.hpp"
 #include "jibe/domain/capkey.hpp"
 
@@ -98,45 +91,7 @@ void selection_race() {
     expect(torn.load() == 0, "active() never returns a torn Selection");
 }
 
-// ── 2. the tool registry under a plugin reload ──────────────────────────
-// wire_tools() is read on every turn to build the request, and the catalog
-// is republished when MCP plugins connect or reload. A reader holding the
-// returned reference while the vector is rebuilt is the use-after-free this
-// seam exists to prevent.
-void registry_race() {
-    std::printf("--- tools::wire_tools during catalog invalidation ---\n");
-    using namespace jibe::tools;
-
-    constexpr int kReaders = 6;
-    std::atomic<bool> stop{false};
-    std::atomic<unsigned long> reads{0}, bad{0};
-    std::barrier sync(kReaders + 1);
-
-    std::vector<std::thread> readers;
-    for (int i = 0; i < kReaders; ++i) {
-        readers.emplace_back([&] {
-            sync.arrive_and_wait();
-            while (!stop.load(std::memory_order_relaxed)) {
-                // Hold the catalog handle and walk it fully: every name
-                // must stay readable for as long as we hold it.
-                const auto snap = wire_tools();
-                for (const auto& t : *snap)
-                    if (t.name.value.empty()) bad.fetch_add(1, std::memory_order_relaxed);
-                reads.fetch_add(1, std::memory_order_relaxed);
-            }
-        });
-    }
-
-    sync.arrive_and_wait();
-    for (int i = 0; i < 2000; ++i) invalidate_mcp_catalog(::jibe::IoAccess::grant());
-    stop.store(true, std::memory_order_relaxed);
-    for (auto& t : readers) t.join();
-
-    std::printf("    %lu snapshot walks, %lu malformed\n", reads.load(), bad.load());
-    expect(bad.load() == 0, "a tool snapshot stays valid while the catalog churns");
-}
-
-// ── 3. the capability registry ──────────────────────────────────────────
+// ── 2. the capability registry ──────────────────────────────────────────
 // Written by the models.dev background refresh, read by every turn when it
 // decides whether to send tool definitions / a reasoning field. Keyed
 // through capkey::norm_model, so this also exercises that the key
@@ -179,7 +134,6 @@ void capability_race() {
 int seam_stress_test_main() {
     std::printf("=== seam_stress_test (run me under TSan) ===\n");
     selection_race();
-    registry_race();
     capability_race();
     if (g_failures) {
         std::printf("FAILED (%d)\n", g_failures);

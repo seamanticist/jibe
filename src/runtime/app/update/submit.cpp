@@ -71,7 +71,6 @@ void clear_composer(Model& m) {
         case A::Review:   return emit_msg(m, Msg{OpenDiffReview{}});
         case A::Threads:  return emit_msg(m, Msg{OpenThreadList{}});
         case A::Settings: return emit_msg(m, Msg{OpenSettingsList{settings::Category::General}});
-        case A::Tools:    return emit_msg(m, Msg{OpenSettingsList{settings::Category::Plugins}});
         case A::Login:    return emit_msg(m, Msg{OpenLogin{}});
         case A::Quit:     return emit_msg(m, Msg{Quit{}});
         case A::Rename:
@@ -122,7 +121,7 @@ Cmd submit_message(Model& m) {
     // the same one ACP and `jibe run` use. A built-in action runs here,
     // before the guards below: `/model` must work with no model set, and
     // `/review` must not clear the changes it opens. A user command expands
-    // below; a skill or MCP prompt is handled further down; anything else
+    // below; a skill is handled further down; anything else
     // (/etc/hosts) is sent as typed.
     {
         const slash::Catalog cat = slash::catalog_of(m);
@@ -130,13 +129,6 @@ Cmd submit_message(Model& m) {
         if (hit.what == slash::Resolved::What::Action)
             if (auto ran = run_slash_action(m, *hit.entry, hit.args))
                 return std::move(*ran);
-        // An MCP prompt asks its server, which can't happen on the UI
-        // thread. Render it in a task; SlashPromptRendered submits the
-        // result. The typed line stays visible until then.
-        if (hit.what == slash::Resolved::What::Prompt && !m.ui.composer.slash_pending) {
-            m.ui.composer.slash_pending = true;
-            return cmd::render_slash_prompt(m.ui.composer.text);
-        }
     }
 
     // No model resolved yet — don't start a turn. Sending `"model": ""` to a

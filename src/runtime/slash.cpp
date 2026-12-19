@@ -40,7 +40,6 @@ const std::vector<Entry>& builtin_actions() {
         action("review",   "Review pending changes",                Action::Review),
         action("threads",  "Open the thread list",                  Action::Threads),
         action("settings", "Open settings",                         Action::Settings),
-        action("tools",    "Plugin tools: loaded, on demand, pinned", Action::Tools),
         action("login",    "Sign in or add an account",             Action::Login),
         action("quit",     "Quit jibe",                          Action::Quit),
     };
@@ -49,7 +48,6 @@ const std::vector<Entry>& builtin_actions() {
 
 Catalog make_catalog(const std::vector<Source>& commands,
                      const std::vector<Source>& skills,
-                     const std::vector<Source>& prompts,
                      bool with_actions) {
     Catalog c;
     std::unordered_set<std::string> seen;
@@ -71,7 +69,6 @@ Catalog make_catalog(const std::vector<Source>& commands,
     };
     add(commands, Kind::Command);
     add(skills,   Kind::Skill);
-    add(prompts,  Kind::Prompt);
     return c;
 }
 
@@ -102,7 +99,6 @@ Resolved resolve(std::string_view text, const Catalog& cat) {
         case Kind::Action:  r.what = Resolved::What::Action;  break;
         case Kind::Command: r.what = Resolved::What::Command; break;
         case Kind::Skill:   r.what = Resolved::What::Skill;   break;
-        case Kind::Prompt:  r.what = Resolved::What::Prompt;  break;
     }
     return r;
 }
@@ -176,14 +172,12 @@ Completed complete(std::string_view text, const Entry& entry) {
 }
 
 Catalog catalog_of(const Model& m) {
-    std::vector<Source> cmds, skills, prompts;
+    std::vector<Source> cmds, skills;
     for (const auto& c : m.ui.library.commands)
         cmds.push_back({c.name, c.description, c.argument_hint});
     for (const auto& s : m.ui.library.skills)
         if (!s.name.empty()) skills.push_back({s.name, s.description, {}});
-    for (const auto& p : m.ui.plugins.prompts)
-        prompts.push_back({p.name, p.description, p.hint});
-    return make_catalog(cmds, skills, prompts);
+    return make_catalog(cmds, skills);
 }
 
 std::vector<Match> menu_rows(const Model& m, const Catalog& cat) {

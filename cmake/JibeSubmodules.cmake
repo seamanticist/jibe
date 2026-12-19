@@ -167,8 +167,8 @@ endif()
 # mcp-cpp's own CI gates its fs/search/web/toolset/codec/protocol suite. jibe
 # only needs the mcp LIBRARY here, not mcp_tests in jibe's ctest run.
 set(MCP_BUILD_TESTS    OFF CACHE BOOL "" FORCE)
-set(MCP_BUILD_EXAMPLES ON  CACHE BOOL "" FORCE)
-set(MCP_BUILD_CLIENT_EXAMPLE OFF CACHE BOOL "" FORCE)   # only the servers are used
+set(MCP_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(MCP_BUILD_CLIENT_EXAMPLE OFF CACHE BOOL "" FORCE)
 add_subdirectory(third_party/mcp-cpp)
 if(TARGET mcp)
     set_target_properties(mcp PROPERTIES SYSTEM TRUE)

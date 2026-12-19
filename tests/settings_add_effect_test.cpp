@@ -1,12 +1,11 @@
 // settings_add_effect_test — the settings pane's add-mode create is an effect.
 //
-// Submitting "name command" in the Plugins (or Commands/Agents) add prompt
-// writes the disk: an entry in mcp.json, or a starter file. That used to run
-// INSIDE the reducer. Now the reducer only describes it (cmd::settings_add)
-// and folds the answer (SettingsAddDone). Pinned here:
+// Submitting a name in the Commands (or Agents) add prompt writes a starter
+// file. That used to run INSIDE the reducer. Now the reducer only describes
+// it (cmd::settings_add) and folds the answer (SettingsAddDone). Pinned here:
 //   1. Submit returns a Cmd and writes NOTHING to disk during the fold.
-//   2. SettingsAddDone{ok} for Plugins toasts "… — connecting…" and starts
-//      a plugin reload; a failure toasts the message and reloads nothing.
+//   2. SettingsAddDone{ok} for Commands toasts and reloads the library; a
+//      failure toasts the message and reloads nothing.
 
 #include <maya/core/target.hpp>
 #include <cstdio>
@@ -42,37 +41,32 @@ int main() {
     fs::create_directories(home);
     ::setenv("JIBE_HOME", (home / ".jibe").c_str(), 1);
     ::setenv("HOME", home.c_str(), 1);
-    const fs::path mcp = home / ".jibe" / "mcp.json";
+    const fs::path file = home / ".jibe" / "commands" / "demo.md";
 
     Model m;
     pn::SettingsList o;
-    o.concern = settings::Category::Plugins;
+    o.concern = settings::Category::Commands;
     m.ui.panel.descend(std::move(o));
 
     (void)app::update(m, msg::SettingsListMsg{SettingsListAddStart{}});
-    type(m, "demo /bin/true");
+    type(m, "demo");
     auto cmd = app::update(m, msg::SettingsListMsg{SettingsListSubmitInput{}});
     check(!cmd.is_none(), "submit returns an effect");
-    check(!fs::exists(mcp), "submit wrote nothing during the fold");
+    check(!fs::exists(file), "submit wrote nothing during the fold");
     const auto* after = m.ui.panel.get<pn::SettingsList>();
     check(after && !after->input_active && after->input.empty(),
           "submit closes the add prompt");
 
     // The effect's answer, folded.
-    m.ui.plugins_loading = false;
     auto ok_cmd = app::update(m, msg::SettingsListMsg{
-        SettingsAddDone{settings::Category::Plugins, true, "added demo"}});
-    check(!ok_cmd.is_none(), "a successful plugin add starts a reload");
-    check(m.ui.plugins_loading, "the pane shows the reload in flight");
-    check(m.s.status.find("added demo") != std::string::npos
-              && m.s.status.find("connecting") != std::string::npos,
-          "the toast says what happened and that it is connecting");
+        SettingsAddDone{settings::Category::Commands, true, "created demo.md"}});
+    check(!ok_cmd.is_none(), "a successful command add reloads the library");
+    check(m.s.status.find("created demo.md") != std::string::npos,
+          "the toast says what happened");
 
-    m.ui.plugins_loading = false;
     (void)app::update(m, msg::SettingsListMsg{
-        SettingsAddDone{settings::Category::Plugins, false, "no such script: x.py"}});
-    check(!m.ui.plugins_loading, "a failed add reloads nothing");
-    check(m.s.status.find("no such script") != std::string::npos,
+        SettingsAddDone{settings::Category::Commands, false, "already exists: demo.md"}});
+    check(m.s.status.find("already exists") != std::string::npos,
           "a failed add toasts its reason");
 
     fs::remove_all(home);

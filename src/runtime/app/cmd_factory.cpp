@@ -41,8 +41,7 @@
 #include "jibe/tool/tool_plan.hpp"
 #include "jibe/tool/skills.hpp"   // active_in: derived "already active" set
 #include "jibe/tool/mcp_tools_backends.hpp"
-#include "jibe/runtime/panel/settings/items.hpp"   // add_plugin_from_line / create_starter
-#include "jibe/mcp/client.hpp"   // plugin_model(), reload_mcp_plugins via registry
+#include "jibe/runtime/panel/settings/items.hpp"   // create_starter
 #include "jibe/tool/hooks.hpp"
 #include "jibe/tool/spec.hpp"
 #include "jibe/tool/tool.hpp"
@@ -1498,7 +1497,6 @@ Cmd launch_stream(Model& m) {
                 // The TUI's own states (Settings -> Wire Tools, or the env pin):
                 // the user picks, so no model-based default applies here.
                 tr.limits.natives = in.prefill.tools;
-                tr.server_instructions = mcp::mcp_server_instructions();
                 tr.mode   = tools::tool_loading::current();
                 auto plan = tools::tool_loading::plan_into(tr, req.tools);
                 AGT_LOG(Model, Debug, "tools.plan",
@@ -2996,116 +2994,12 @@ Cmd load_library() {
     });
 }
 
-Cmd render_slash_prompt(std::string typed) {
-    return Cmd::task_isolated(
-        [](maya::Sink<Msg> out, std::stop_token, std::string line) {
-            std::string text;
-            bool usage = false;
-#if JIBE_MCP
-            if (auto r = mcp::mcp_expand_prompt(line, &usage)) text = std::move(*r);
-#endif
-            out.send(Msg{SlashPromptRendered{std::move(line), std::move(text), usage}});
-        },
-        std::move(typed));
-}
-
-Cmd load_plugins_async(bool reconnect) {
-    // Bring the MCP connection snapshot INTO the Model. reconnect=true runs
-    // the full reload (respawn + handshake, bounded by the bridge's 15s
-    // deadline) for add/remove/toggle and first open; reconnect=false just
-    // snapshots the already-live pool. Either way it dispatches
-    // PluginsUpdated{plugin_model()} so the reducer stores the result in
-    // m.ui.plugins — the view reads THAT, never the global pool. This is the
-    // Cmd→Msg discipline that makes the panel a pure function of the Model.
-    return Cmd::task_isolated(
-        [](maya::Sink<Msg> out, std::stop_token, bool reconnect) {
-            if (reconnect) {
-                // Force the connect. On a COLD start nothing has accessed the
-                // registry yet, so the pool is unbuilt — touching registry()
-                // runs connect_initial_mcp() (spawn + handshake) once. On a
-                // WARM path (add/remove/toggle) the pool already exists, so we
-                // also run reload_mcp_plugins() to re-sync it to the edited
-                // config. Order matters: build-if-cold, then reload.
-                (void)tools::wire_tools();
-                (void)tools::reload_mcp_plugins();
-            }
-            auto model = mcp::plugin_model();
-            tools::tool_loading::annotate(model);   // loaded / on demand (#98)
-            out.send(Msg{PluginsUpdated{std::move(model)}});
-        }, reconnect);
-}
-
 Cmd settings_add(settings::Category concern, std::string line) {
     return cmd::io_task(
-        [](Io io, const maya::unlocked& cap, maya::Sink<Msg> out, std::stop_token, settings::Category c, std::string l) {
-            const settings::AddResult r = (c == settings::Category::Plugins)
-                ? settings::add_plugin_from_line(io, cap, l)
-                : settings::create_starter(io, c, l);
+        [](Io io, maya::Sink<Msg> out, std::stop_token, settings::Category c, std::string l) {
+            const settings::AddResult r = settings::create_starter(io, c, l);
             out.send(Msg{SettingsAddDone{c, r.ok, r.message}});
         }, concern, std::move(line));
-}
-
-Cmd edit_plugin(std::filesystem::path path, PluginEdited reply,
-                tools::plugin::ServerSpec spec) {
-    // task, not task_isolated: one small file rewrite, bounded, so a warm
-    // pooled worker is right. The body is captureless (jaal's task contract);
-    // everything rides as an argument.
-    //
-    // The path crosses as a std::string: jaal's Sendable check knows
-    // std::string owns its bytes, and has no entry for filesystem::path. The
-    // worker rebuilds the path, which is the same value either way.
-    return cmd::io_task(
-        [](Io io, const maya::unlocked& cap, maya::Sink<Msg> out, std::stop_token,
-           std::string path_str, PluginEdited r, tools::plugin::ServerSpec spec) {
-            const std::filesystem::path path{path_str};
-            namespace pl = tools::plugin;
-            using K = PluginEdited::Kind;
-            auto record = [&r](pl::EditResult res) {
-                r.ok             = (res == pl::EditResult::Ok);
-                r.already_exists = (res == pl::EditResult::AlreadyExists);
-                r.parse_error    = (res == pl::EditResult::ParseError);
-            };
-            try {
-                switch (r.kind) {
-                case K::SetServerDisabled:
-                    record(pl::set_server_disabled(io, cap, path, r.server, r.flag));
-                    break;
-                case K::SetToolEnabled:
-                    record(pl::set_tool_enabled(io, cap, path, r.server, r.tool, r.flag));
-                    // A tool's enabled state is baked into the cached MCP
-                    // catalog, so the cache must drop it — here, on the
-                    // worker, right after the write it depends on, rather
-                    // than as a second global poke from the reducer.
-                    if (r.ok) tools::invalidate_mcp_catalog(io);
-                    break;
-                case K::SetToolPinned:
-                    record(pl::set_tool_pinned(io, cap, path, r.server, r.tool, r.flag));
-                    // A pin is baked into the ToolDef (always_expose) at
-                    // projection, so the catalog has to re-project.
-                    if (r.ok) tools::invalidate_mcp_catalog(io);
-                    break;
-                case K::Approve:
-                    r.ok = pl::approve_server(io, cap, path, r.server);
-                    break;
-                case K::Remove:
-                    record(pl::remove_server(io, cap, path, r.server));
-                    break;
-                case K::Add:
-                    record(pl::add_server(io, cap, path, spec, /*force=*/false));
-                    break;
-                case K::Update:
-                    record(pl::update_server(io, cap, path, spec));
-                    break;
-                }
-            } catch (...) {
-                // An edit that throws reports as a failed write: the reducer
-                // shows its "could not write" path instead of hanging on a
-                // reply that never comes.
-                r.ok = false;
-            }
-            out.send(Msg{std::move(r)});
-        },
-        path.string(), std::move(reply), std::move(spec));
 }
 
 Cmd write_fork_transcript(Thread parent) {

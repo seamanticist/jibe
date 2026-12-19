@@ -42,22 +42,3 @@ jibe/domain/lazy_bytes.hpp: atomic
 jibe/domain/ui_theme.hpp: atomic
 # const_cast on a std::variant alternative accessor, not on shared state.
 jibe/domain/smart_mode.hpp: const_cast
-
-# ── ACP: a separate process mode, no jaal loop ───────────────────────────
-
-# ── Process plumbing ─────────────────────────────────────────────────────
-# child_process: the child's stop/reap/close-stdin claim and the stdin
-# buf's closed/writing flags are single atomic words, claimed by CAS.
-# They are reached from a destructor and a std::streambuf::sync override,
-# which can't be handed a lock capability, so a lock there would sit outside
-# the compile-time order; a claim that loses does nothing (see the class
-# comments). The stdout buf's interrupt bit is a plain atomic flag.
-jibe/util/child_process.hpp: atomic
-# mcp::Connection's reconnecting_ / turn gates: single-word claims taken by
-# CAS (atomic wait/notify, no sleep-poll) from tool workers and the MCP
-# reader alike; holding a guarded across reconnect would block every
-# caller behind a subprocess spawn.
-jibe/mcp/connection.hpp: atomic
-# Peer's default call timeout: MCP narrows it after the handshake while the
-# reader runs, and every call reads it. A relaxed atomic, never waited on.
-jibe/rpc/peer.hpp: atomic

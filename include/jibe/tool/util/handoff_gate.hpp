@@ -96,14 +96,14 @@ struct Verdict {
                                              const sandbox_cfg::Config& cfg);
 
 // Is `path` inside jibe's own per-user config (util::trust_roots():
-// ~/.jibe, the approval and credential stores wherever they were moved,
-// $JIBE_MCP_CONFIG)? Spelled path and resolved path
+// ~/.jibe, the approval and credential stores wherever they were moved)?
+// Spelled path and resolved path
 // both count, so a symlink in the workspace cannot point a write in there.
 //
 // check_with refuses these under EVERY policy, Allow included. The handoff
 // policy is about files a host tool runs later, which the user may well want
 // the agent to author; this is the file that says what the sandbox is and
-// which servers, hooks and agents run unasked. Everything in it is trusted by
+// which hooks and agents run unasked. Everything in it is trusted by
 // PLACEMENT -- no approval prompt stands between a write and its effect -- so
 // an agent that could write it would choose its own box for the next run.
 // The project's .jibe is different: what can run from it is gated by a

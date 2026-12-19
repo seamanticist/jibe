@@ -60,7 +60,7 @@ Model type(Model m, std::u32string_view s) {
     return m;
 }
 
-// A model with one user command, one skill and one MCP prompt.
+// A model with one user command and one skill.
 Model fresh() {
     install_stub_deps();
     Model m;
@@ -76,11 +76,6 @@ Model fresh() {
     s.description = "house style";
     s.body = "Short sentences.";
     m.ui.library.skills.push_back(s);
-    mcp::PromptState p;
-    p.name = "gh:issue";
-    p.description = "Draft an issue";
-    p.hint = "<title>";
-    m.ui.plugins.prompts.push_back(p);
     return m;
 }
 
@@ -103,14 +98,12 @@ std::optional<std::string> sent(const Model& m) {
 // ── the resolver ────────────────────────────────────────────────────────
 
 TEST_CASE("slash: resolve picks the kind, plain text falls through") {
-    const auto cat = slash::make_catalog({{"summarize", "", ""}}, {{"prose", "", ""}},
-                                         {{"gh:issue", "", ""}});
+    const auto cat = slash::make_catalog({{"summarize", "", ""}}, {{"prose", "", ""}});
     using W = slash::Resolved::What;
     CHECK(slash::resolve("/new", cat).what == W::Action);
     CHECK(slash::resolve("/summarize a.cpp", cat).what == W::Command);
     CHECK(slash::resolve("/summarize a.cpp", cat).args == "a.cpp");
     CHECK(slash::resolve("/prose tighten this", cat).what == W::Skill);
-    CHECK(slash::resolve("/gh:issue crash on start", cat).what == W::Prompt);
     CHECK(slash::resolve("/etc/hosts is odd", cat).what == W::Plain);
     CHECK(slash::resolve("/undo", cat).what == W::Plain);   // no guessing
     CHECK(slash::resolve(" /new", cat).what == W::Plain);   // leading space: prose
@@ -119,7 +112,7 @@ TEST_CASE("slash: resolve picks the kind, plain text falls through") {
 
 TEST_CASE("slash: a name clash goes to the earlier source") {
     // A user command named like a built-in doesn't replace the built-in.
-    const auto cat = slash::make_catalog({{"new", "mine", ""}}, {{"new", "", ""}}, {});
+    const auto cat = slash::make_catalog({{"new", "mine", ""}}, {{"new", "", ""}});
     CHECK(slash::resolve("/new", cat).what == slash::Resolved::What::Action);
     int n = 0;
     for (const auto& e : cat.entries) n += e.name == "new";
@@ -138,7 +131,7 @@ TEST_CASE("slash: menu shows only while typing the leading name") {
 }
 
 TEST_CASE("slash: filter ranks exact, then prefix, then fuzzy") {
-    const auto cat = slash::make_catalog({{"rebase-all", "", ""}, {"fork-and-rename", "", ""}}, {}, {});
+    const auto cat = slash::make_catalog({{"rebase-all", "", ""}, {"fork-and-rename", "", ""}}, {});
     const auto rows = slash::filter(cat, "re");
     REQUIRE(rows.size() >= 3);
     // Every name that starts with "re" comes before one that only contains it.
@@ -276,7 +269,6 @@ TEST_CASE("slash menu: lists every kind, and a mid-prose slash never opens it") 
     CHECK(has("new"));
     CHECK(has("summarize"));
     CHECK(has("prose"));
-    CHECK(has("gh:issue"));
 
     m = type(fresh(), U"see a/b");
     CHECK_FALSE(ui::slash_menu_open(m));

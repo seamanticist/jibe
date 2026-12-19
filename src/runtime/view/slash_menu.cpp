@@ -27,7 +27,6 @@ namespace {
         case slash::Kind::Action:  return maya::SymKind::Function;
         case slash::Kind::Command: return maya::SymKind::File;
         case slash::Kind::Skill:   return maya::SymKind::Module;
-        case slash::Kind::Prompt:  return maya::SymKind::Interface;
     }
     return maya::SymKind::File;
 }
@@ -37,7 +36,6 @@ namespace {
         case slash::Kind::Action:  return "action";
         case slash::Kind::Command: return "command";
         case slash::Kind::Skill:   return "skill";
-        case slash::Kind::Prompt:  return "mcp";
     }
     return "";
 }

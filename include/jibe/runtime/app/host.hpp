@@ -125,11 +125,9 @@ struct Host : maya::terminal_host<P> {
         tools::web_search_policy::install(std::move(e.policy));
     }
 
-    // MCP tool loading (#98): one atomic swap the turn workers read, and the
-    // TUI's tool states the Plugins pane plans with.
+    // Tool loading (#98): one atomic swap the turn workers read.
     void handle(PublishToolLoading e) {
         tools::tool_loading::install(tools::plan::loading_from(e.mode));
-        tools::tool_loading::install_tui_tools(e.tools);
     }
 
     // The question tool's switch: one atomic store the request builders read.

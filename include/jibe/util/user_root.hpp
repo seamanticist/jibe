@@ -104,10 +104,9 @@ namespace jibe::util {
 [[nodiscard]] std::filesystem::path user_threads_dir();      // conversation history
 
 // Every per-user path whose contents decide what jibe trusts or allows:
-// the root itself (settings.json holds the sandbox policy; mcp.json and
-// hooks.json there are trusted by PLACEMENT), the approval store, the
-// credential store, and the config file an environment variable can point
-// anywhere ($JIBE_MCP_CONFIG). Absolute, lexically normal, NOT created and not
+// the root itself (settings.json holds the sandbox policy; hooks.json there
+// is trusted by PLACEMENT), the approval store and the credential store.
+// Absolute, lexically normal, NOT created and not
 // canonicalised -- this is a pure read of the environment, so a write gate can
 // call it per write. Empty when there is no home and no $JIBE_HOME.
 //

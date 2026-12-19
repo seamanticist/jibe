@@ -94,22 +94,10 @@ set(JIBE_PROVIDER_SOURCES
     src/provider/parallel_fanout.cpp
 )
 
-# MCP (Model Context Protocol) client glue — spawns external MCP servers and
-# exposes their tools as jibe ToolDefs. The heavy mcp-cpp templates are
-# confined to these TUs (linked as mcp::mcp). Only compiled when JIBE_MCP.
+# The tool set served in-process by mcp-cpp's toolset, re-wrapped as jibe
+# ToolDefs. The heavy mcp-cpp templates are confined to these TUs.
 set(JIBE_MCP_SOURCES
-    # The JSON-RPC peer MCP runs on. Here, in the objects every
-    # binary links, because MCP connections use it.
-    src/rpc/peer.cpp
-    src/mcp/bridge.cpp
-    # Adopting another tool's servers, rather than growing a sixth read root
-    # for each one. See include/jibe/mcp/import.hpp for the argument.
-    src/mcp/import.cpp
     src/foreign/sessions.cpp
-    src/mcp/connection.cpp
-    src/mcp/http_server.cpp
-    src/mcp/serve.cpp
-    src/mcp/oauth.cpp
     src/tool/mcp_tools_bridge.cpp
     src/tool/mcp_tools_backends.cpp
 )
@@ -161,7 +149,6 @@ set(JIBE_TOOL_SOURCES
     src/tool/skills_cli.cpp
     src/tool/commands.cpp
     src/tool/hooks.cpp
-    src/tool/plugin.cpp
     src/tool/memory_store.cpp
 )
 
@@ -193,7 +180,6 @@ set(JIBE_RUNTIME_NOMAIN_SOURCES
     src/runtime/app/update/prefill.cpp
     src/runtime/app/update/appearance.cpp
     src/runtime/app/update/sandbox.cpp
-    src/runtime/app/update/plugin_edit.cpp
     src/runtime/app/update/submit.cpp
     src/runtime/app/update/frozen.cpp
     src/runtime/app/update/tool.cpp
@@ -219,7 +205,6 @@ set(JIBE_RUNTIME_NOMAIN_SOURCES
     src/runtime/settings_registry.cpp
     src/runtime/panel/smart_form.cpp
     src/runtime/panel/web_search_form.cpp
-    src/runtime/panel/plugin_form.cpp
     src/runtime/app/update/fork.cpp
     src/runtime/app/update/diff_review.cpp
     src/runtime/app/update/meta.cpp
@@ -277,7 +262,6 @@ set(JIBE_RUNTIME_NOMAIN_SOURCES
     src/runtime/view/panels/prefill.cpp
     src/runtime/view/panels/appearance.cpp
     src/runtime/view/panels/sandbox.cpp
-    src/runtime/view/panels/plugin_edit.cpp
     src/runtime/view/panels/code_blocks.cpp
     src/runtime/view/panels/tool_output.cpp
     src/runtime/view/panels/checkpoints.cpp

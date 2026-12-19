@@ -57,8 +57,8 @@ set(_JIBE_CONSOLIDATED
     edit_lane_race_test
     exec_policy_test
     subprocess_group_kill_test
-    plugins_in_model_test tool_stream_snapshot_test tool_timeline_adapter_test
-    anthropic_sse_golden_test mcp_reload_race_test
+    tool_stream_snapshot_test tool_timeline_adapter_test
+    anthropic_sse_golden_test
     scheduler_path_test tool_result_budget_test tool_wedge_liveness_test
     transcript_bound_test turn_settle_test stream_clock_test stream_turn_identity_test url_parse_test midrun_seam_test midrun_wire_test
     doom_loop_test visual_hash_coverage_test
@@ -74,7 +74,7 @@ set(_JIBE_CONSOLIDATED
     openai_dialect_test host_probe_taxonomy_test openai_conformance_policy_test
     openai_request_body_test context_window_robustness_test
     command_palette_test compaction_threshold_test fsm_test model_caps_test
-    config_inventory_test mcp_import_test capped_read_test foreign_sessions_test
+    config_inventory_test capped_read_test foreign_sessions_test
     foreign_open_test stream_epilogue_test stream_recovery_test openrouter_test
     form_test escape_guarantee_test
     theme_discipline_test
@@ -86,7 +86,7 @@ set(_JIBE_CONSOLIDATED
     param_tag_repair_test call_leak_test parallel_fanout_test shell_cmd_alias_test sandbox_escape_test sandbox_pane_test sandbox_broker_test handoff_gate_test spawn_work_budget_test handoff_shell_test scope_test table_render_test
     empty_turn_test i18n_test
     ssrf_guard_test render_key_coverage_test reasoning_render_test
-    plugin_config_test skills_engine_test skill_effects_trust_test
+    skills_engine_test skill_effects_trust_test
     skill_screen_test
     slash_commands_test fuzzy_match_smoke
     provider_model_switch_test
@@ -537,8 +537,6 @@ jibe_fold_test(theme_wire_cost_probe TIMEOUT 120 ARGS)
 jibe_fold_test(test_ghost_caret_runtime TIMEOUT 60 SKIP_CODE 77 UNIX_LIBS util)
 jibe_fold_test(toolset_e2e_test         TIMEOUT 120)
 jibe_fold_test(subagent_report_test     TIMEOUT 60)
-jibe_fold_test(plugin_disabled_tools_test TIMEOUT 60)
-jibe_fold_test(tool_budget_env_test     TIMEOUT 60)
 jibe_fold_test(frozen_invariant_fuzz)
 jibe_fold_test(scrollback_wire_fuzz     TIMEOUT 120)
 # Both drive the runtime through openpty — POSIX only (see the .def).
@@ -549,12 +547,6 @@ jibe_fold_test(reasoning_stall_sweep    TIMEOUT 120
                   FIXTURE tests/fixtures/reasoning_burst_shape.jsonl)
 jibe_fold_test(reveal_headroom_test     TIMEOUT 60)
 jibe_fold_test(md_cache_probe           TIMEOUT 120 LABELS perf)
-if(JIBE_MCP)
-    jibe_fold_test(mcp_bridge_test      TIMEOUT 60)
-    set_tests_properties(mcp_bridge_test PROPERTIES ENVIRONMENT
-        "JIBE_MCP_E2E_SERVER=${CMAKE_BINARY_DIR}/third_party/mcp-cpp/examples/mcp_server_example")
-    jibe_fold_test(mcp_http_test        TIMEOUT 60)
-endif()
 # anthropic_md_stream is a capture/replay HARNESS, not a ctest entry of its own:
 # the reveal_stream_gate* arms below invoke it (with args) through the folded
 # binary. Registered in the .def; no add_test here.
@@ -622,15 +614,6 @@ target_include_directories(concurrency_primitives_test PRIVATE include)
 target_link_libraries(concurrency_primitives_test PRIVATE maya::app)
 add_test(NAME concurrency_primitives_test COMMAND concurrency_primitives_test)
 set_tests_properties(concurrency_primitives_test PROPERTIES TIMEOUT 30 LABELS sanitizer)
-
-# ChildProcess under concurrent writes, close_stdin, alive() and terminate().
-# Meant for the TSan tree; the plain build checks it doesn't hang or crash.
-jibe_test(child_process_race_test MODE raw LABELS sanitizer)
-add_executable(child_process_race_test EXCLUDE_FROM_ALL tests/child_process_race_test.cpp)
-target_include_directories(child_process_race_test PRIVATE include)
-target_link_libraries(child_process_race_test PRIVATE maya::app)
-add_test(NAME child_process_race_test COMMAND child_process_race_test)
-set_tests_properties(child_process_race_test PROPERTIES TIMEOUT 60 LABELS sanitizer)
 
 # subagent_lifetime: the provider seam must survive an ABANDONED worker.
 #
@@ -754,21 +737,6 @@ target_include_directories(gen_cache_race_test PRIVATE include
 target_link_libraries(gen_cache_race_test PRIVATE Threads::Threads maya::runtime)
 add_test(NAME gen_cache_race_test COMMAND gen_cache_race_test)
 set_tests_properties(gen_cache_race_test PROPERTIES TIMEOUT 120 LABELS "race")
-
-# mcp::Connection dropped while its reader is inside a server callback.
-# connection.cpp + peer.cpp + logging, on an in-memory channel.
-if(JIBE_MCP)
-    jibe_test(mcp_connection_race_test MODE raw LABELS race)
-    add_executable(mcp_connection_race_test EXCLUDE_FROM_ALL
-        tests/mcp_connection_race_test.cpp src/mcp/connection.cpp src/rpc/peer.cpp
-        src/util/teardown.cpp src/util/logx.cpp src/util/dbglog.cpp)
-    target_include_directories(mcp_connection_race_test PRIVATE include tests
-        $<TARGET_PROPERTY:maya::app,INTERFACE_INCLUDE_DIRECTORIES>)
-    target_link_libraries(mcp_connection_race_test PRIVATE
-        mcp::mcp jsonrpc::jsonrpc nlohmann_json::nlohmann_json Threads::Threads maya::runtime)
-    add_test(NAME mcp_connection_race_test COMMAND mcp_connection_race_test)
-    set_tests_properties(mcp_connection_race_test PROPERTIES TIMEOUT 120 LABELS "race")
-endif()
 
 # sandbox_config_race_test — publishing the sandbox policy while tools read it.
 #
@@ -1076,7 +1044,7 @@ foreach(_s ${_TOOLCHAIN_SUITES})
     jibe_add_ctest(toolchain.${_s} TIMEOUT 120 LABELS "toolchain;rerun"
         COMMAND jibe_tests --source-file=*${_s}.cpp)
 endforeach()
-foreach(_f toolset_e2e_test tool_budget_env_test plugin_disabled_tools_test subagent_report_test)
+foreach(_f toolset_e2e_test subagent_report_test)
     set_property(TEST ${_f} APPEND PROPERTY LABELS toolchain)
 endforeach()
 

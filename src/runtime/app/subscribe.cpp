@@ -439,7 +439,7 @@ template <class Wrap>
     return std::nullopt;
 }
 
-// Settings pickers (Plugins/Commands/Agents/Hooks). Two modes:
+// Settings pickers (Commands/Agents/Hooks). Two modes:
 //   list mode — shared grammar + vim nav, `a` add, `d` remove, Space act.
 //   add mode  — a one-line text prompt: every printable is LITERAL text,
 //               so the nav shortcuts are suppressed entirely.
@@ -483,19 +483,11 @@ std::optional<Msg> on_settings_list(const KeyEvent& ev, bool input_active,
     s.select  = [] { return Msg{SettingsListActivate{}}; };
     s.move    = [](int d) { return Msg{SettingsListMove{d}}; };
     s.extra   = [](const KeyEvent& e) -> std::optional<Msg> {
-        // → opens a plugin server's tool list, ← closes it (from the server
-        // or any of its tools). Other rows ignore them.
-        if (const auto* sk = std::get_if<SpecialKey>(&e.key)) {
-            if (*sk == SpecialKey::Right) return Msg{SettingsListExpand{true}};
-            if (*sk == SpecialKey::Left)  return Msg{SettingsListExpand{false}};
-        }
         const auto v = nav::char_view(e);
         if (!v || !v->ctrl) return std::nullopt;
         switch (v->c) {
-            // Chords — and their bare-letter twins below. ^A opens the
-            // form-based add (kind-first wizard) on Plugins and the
-            // one-line starter prompt elsewhere; ^N is the legacy one-line
-            // add; ^E edits; ^D removes (two-step).
+            // Chords — and their bare-letter twins below. ^A and ^N open
+            // the one-line starter prompt; ^E edits; ^D removes.
             case U'a': return Msg{SettingsListEditOpen{/*add=*/true}};
             case U'n': return Msg{SettingsListAddStart{}};
             case U'e': return Msg{SettingsListEditOpen{/*add=*/false}};
@@ -511,7 +503,6 @@ std::optional<Msg> on_settings_list(const KeyEvent& ev, bool input_active,
         {U'n', [] { return Msg{SettingsListAddStart{}}; }},
         {U'e', [] { return Msg{SettingsListEditOpen{/*add=*/false}}; }},
         {U'd', [] { return Msg{SettingsListRemove{}}; }},
-        {U'p', [] { return Msg{SettingsListPin{}}; }},   // always load this tool (#98)
     };
     return nav::translate(s, ev);
 }
@@ -741,12 +732,6 @@ std::optional<Msg> on_skills_settings(const FormFocus& f, const KeyEvent& ev) {
 // Prefill. Pure form pane, same as Paste.
 std::optional<Msg> on_prefill(const FormFocus& f, const KeyEvent& ev) {
     return on_form(f, ev, [](form::keys::Action a) { return Msg{PrefillKey{a}}; });
-}
-
-// Plugin editor. Pure form pane — no pane-specific chords; Esc routes
-// through the nav close so the settings list underneath is restored.
-std::optional<Msg> on_plugin_edit(const FormFocus& f, const KeyEvent& ev) {
-    return on_form(f, ev, [](form::keys::Action a) { return Msg{PluginEditKey{a}}; });
 }
 
 // Appearance. A form pane, plus one modal child: the theme browser.
@@ -1391,7 +1376,7 @@ std::optional<Msg> on_key(const Model& m, const KeyEvent& ev) {
     const bool chords_armed = strip_chords_armed(m);
 
     // Which mode each form-backed pane is in.
-    FormFocus smart_form_snap, plugin_form_snap, appearance_form_snap;
+    FormFocus smart_form_snap, appearance_form_snap;
     FormFocus sandbox_form_snap, web_search_form_snap, prefill_form_snap;
     FormFocus skills_form_snap;
     bool appearance_picking = false;
@@ -1403,8 +1388,6 @@ std::optional<Msg> on_key(const Model& m, const KeyEvent& ev) {
         skills_form_snap = focus_of(o->form);
     if (const auto* o = m.ui.panel.get<ui::panel::Prefill>())
         prefill_form_snap = focus_of(o->form);
-    if (const auto* o = m.ui.panel.get<ui::panel::PluginEdit>())
-        plugin_form_snap = focus_of(o->form);
     if (const auto* o = m.ui.panel.get<ui::panel::Appearance>()) {
         appearance_form_snap = focus_of(o->pane.form);
         appearance_picking   = o->pane.picking;
@@ -1514,7 +1497,6 @@ std::optional<Msg> on_key(const Model& m, const KeyEvent& ev) {
                     case OK::WebSearch:      return on_web_search(web_search_form_snap, ev);
                     case OK::SkillsSettings: return on_skills_settings(skills_form_snap, ev);
                     case OK::Prefill:        return on_prefill(prefill_form_snap, ev);
-                    case OK::PluginEdit:     return on_plugin_edit(plugin_form_snap, ev);
                     case OK::Appearance:
                         return on_appearance(appearance_form_snap,
                                              appearance_picking, ev);
@@ -1619,7 +1601,6 @@ Msg on_paste(const Model& m, const maya::PasteEvent& pe) {
     if (m.ui.panel.get<ui::panel::WebSearch>())   return WebSearchPaste{std::move(s)};
     if (m.ui.panel.get<ui::panel::SkillsSettings>()) return SkillsSettingsPaste{std::move(s)};
     if (m.ui.panel.get<ui::panel::Prefill>())       return PrefillPaste{std::move(s)};
-    if (m.ui.panel.get<ui::panel::PluginEdit>())  return PluginEditPaste{std::move(s)};
     if (m.ui.panel.get<ui::panel::Appearance>())  return AppearancePaste{std::move(s)};
     if (m.ui.panel.get<ui::panel::SandboxList>()) return SandboxListPaste{std::move(s)};
     if (m.ui.panel.get<ui::panel::Sandbox>())     return SandboxPaste{std::move(s)};

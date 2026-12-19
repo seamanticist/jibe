@@ -28,7 +28,6 @@ RULES = {
         {
             "src/util/logx.cpp",           # only while a dup2 swap is in flight
             "src/workspace/symbols.cpp",   # a scheduler seam, not a wait
-            "include/jibe/util/child_process.hpp",  # a stop/reap syscall
         },
     ),
 }

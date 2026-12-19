@@ -1,5 +1,5 @@
 // settings_list_view.cpp — the settings lists (Ctrl+K → Settings, and the
-// Plugins/Commands/Subagents/Hooks lists it opens). One list overlay, built
+// Commands/Subagents/Hooks lists it opens). One list overlay, built
 // on the house Picker widget so it frames/scrolls like every other picker.
 //
 // Two modes, both rendered here:
@@ -75,17 +75,13 @@ std::optional<Badge> nav_badge(se::Action a) {
 
 // Whether this concern supports the inline `a`dd flow.
 bool can_add(se::Category c) {
-    return c == se::Category::Plugins
-        || c == se::Category::Commands
+    return c == se::Category::Commands
         || c == se::Category::Agents;
 }
 
 // The prompt shown while typing a new entry, per concern.
 const char* add_prompt(se::Category c) {
     switch (c) {
-        case se::Category::Plugins:
-            return "name command args\xe2\x80\xa6  (or --http url / --python f.py / "
-                   "--uvx pkg / --npx pkg; add --project for the repo)";
         case se::Category::Commands: return "new command name (creates .jibe/commands/<name>.md)";
         case se::Category::Agents:   return "new subagent name (creates .jibe/agents/<name>.md)";
         default:                     return "";
@@ -110,9 +106,8 @@ Element settings_list_panel(const Model& m) {
     // that cannot be reclaimed — which is the whole reason
     // panel_viewport_h() exists (see pickers_common.hpp).
     cfg.viewport_h = panel_detail::panel_viewport_h();
-    // Scroll like every other picker — the Plugins pane can exceed any
-    // viewport (a server advertising 125 tools is 135+ rows), and a
-    // scroll-less panel paints the overflow past the modal border.
+    // Scroll like every other picker: a scroll-less panel paints the
+    // overflow past the modal border.
     cfg.scroll     = &m.ui.settings_list_scroll;
     cfg.selected   = adding ? -1 : o->index;
 
@@ -124,8 +119,8 @@ Element settings_list_panel(const Model& m) {
         // eye lands here.
         //
         // with_caret, not a glyph appended at the end: the caret renders
-        // AT o->cursor (←/→ work mid-string), and a long pasted command
-        // line windows under it (‹/› markers) instead of walking off the
+        // AT o->cursor (←/→ work mid-string), and a long paste windows
+        // under it (‹/› markers) instead of walking off the
         // right edge — same machinery as every panel text field.
         cfg.header.push_back(ui::pane::Note{add_prompt(o->concern)});
         cfg.header.push_back(ui::pane::Field{.text = o->input, .cursor = o->cursor,
@@ -133,57 +128,6 @@ Element settings_list_panel(const Model& m) {
     } else if (o->concern == se::Category::General) {
         // The hub searches every setting: the filter line is the header.
         cfg.header.push_back(filter_header(o->query, "every setting", highlight));
-    } else if (o->concern == se::Category::Plugins && !m.ui.plugins.servers.empty()) {
-        // What the model gets from plugins, always in view (#98): counts on
-        // the first line, mode and cost on the second. Not a list row, so it
-        // never takes the cursor and never scrolls away.
-        const auto& pm = m.ui.plugins;
-        const std::size_t total = pm.enabled_mcp();
-        std::string line1, line2;
-        if (total == 0)
-            line1 = "no plugin tools enabled";
-        else if (pm.on_demand_count == 0)
-            line1 = std::to_string(total) + (total == 1 ? " tool" : " tools") + ", all loaded";
-        else
-            line1 = std::to_string(pm.loaded_count) + " loaded, "
-                  + std::to_string(pm.on_demand_count) + " on demand";
-        const std::string mode = pm.loading == "all"       ? "load all"
-                               : pm.loading == "on_demand" ? "load on demand"
-                                                           : "auto";
-        // The cap, next to the counts. "N tools" alone says nothing about how
-        // many may ride at once, and without it a tool the cap refused is
-        // indistinguishable from one the model simply has to search for.
-        if (total > 0)
-            line1 += pm.cap.max_tools > 0 ? " \xc2\xb7 max " + std::to_string(pm.cap.max_tools)
-                                          : " \xc2\xb7 no cap";
-        line2 = mode;
-        if (pm.schema_tokens > 0) {
-            line2 += " \xc2\xb7 ~" + std::to_string((pm.schema_tokens + 500) / 1000) + "k tokens";
-            if (pm.context_window > 0)
-                line2 += " (" + std::to_string(pm.schema_tokens * 100 / pm.context_window)
-                       + "% of context)";
-        }
-        if (pm.on_demand_count > 0) line2 += " \xc2\xb7 the model searches for the rest";
-        if (pm.cap.deferred > 0)
-            line2 += ui::mark::sep + std::to_string(pm.cap.deferred)
-                   + " deferred (addressable by name)";
-        cfg.header.push_back(ui::pane::Lede{line1});
-        cfg.header.push_back(ui::pane::Note{line2});
-        // Enabled but not on the wire, in two sentences because there are two
-        // reasons: the cap (the user can fix it by pinning) and a schema the
-        // request would fail on (only the server can fix it).
-        if (pm.cap.skipped_by_budget > 0 || pm.cap.skipped_by_schema > 0) {
-            std::string left;
-            if (pm.cap.skipped_by_budget > 0)
-                left = std::to_string(pm.cap.skipped_by_budget) + " left out by the cap"
-                       " \xe2\x80\x94 pin what you need with p";
-            if (pm.cap.skipped_by_schema > 0) {
-                if (!left.empty()) left += "; ";
-                left += std::to_string(pm.cap.skipped_by_schema)
-                      + " left out by an invalid schema";
-            }
-            cfg.header.push_back(ui::pane::Note{.text = left, .warn = true});
-        }
     } else {
         cfg.header.push_back(ui::pane::Note{se::subtitle(o->concern)});
     }
@@ -239,74 +183,21 @@ Element settings_list_panel(const Model& m) {
         const Badge b = nav_badge(it.action).value_or(status_badge(it.status));
 
         Panel::Item row;
-        // A plugin's tool rows are indented under their server with a tree
-        // connector (├─ / └─ for the last one), a dim on/off checkbox, and
-        // dimmed text — so the server→tools hierarchy reads at a glance
-        // instead of a flat list of same-looking dotted rows. Top-level rows
-        // lead with their health/nav badge and a brighter name.
-        if (it.indented) {
-            // Last child = the next row is a top-level row (or the end).
-            const bool last =
-                (i + 1 >= static_cast<int>(rows.size()))
-                || !rows[static_cast<std::size_t>(i + 1)].indented;
-            const char* elbow = last ? ui::mark::branch_end   // └─
-                                     : ui::mark::branch;  // ├─
-            // ⚠ for a tool left out for a bad schema, so it isn't mistaken for on.
-            const bool bad    = it.status == se::Item::Status::Bad;
-            const char* box   = bad ? ui::mark::warn
-                                    : (it.on ? ui::mark::selected : ui::mark::off); // ⚠ / ◉ / ○
-            row.badge       = std::string("  ") + elbow + box;
-            // Connector + box are structural — dim; the tool NAME carries the
-            // on/off emphasis. But when the tool is INACTIVE (its plugin is
-            // disabled/not connected) the WHOLE subtree greys out — name and
-            // all — so it reads as "present but can't run," no matter each
-            // tool's individual state. `adding` also dims everything.
-            const bool dim = adding || it.inactive;
-            row.badge_style = fg_dim(muted);
-            row.leading       = it.primary;
-            row.leading_style = fg_of(dim ? muted : (it.on ? fg : muted));
-            // The tool's description, only on the focused row, so a long
-            // list stays one line per tool.
-            if (i == o->index && !it.detail.empty())
-                row.help = std::string{last ? "   " : std::string{ui::mark::rail_thin} + "  "} + it.detail;   // │ keeps the tree
-        } else {
-            row.badge       = b.glyph;
-            row.badge_style = fg_of(adding ? muted : b.color);
-            // A server with tools shows whether its list is open.
-            row.leading       = it.expandable
-                ? std::string{it.expanded ? std::string{ui::mark::open} + " " : std::string{ui::mark::cursor} + " "} + it.primary   // ▾ / ▸
-                : it.primary;
-            row.leading_style = fg_of(adding ? muted : fg);
-        }
+        row.badge         = b.glyph;
+        row.badge_style   = fg_of(adding ? muted : b.color);
+        row.leading       = it.primary;
+        row.leading_style = fg_of(adding ? muted : fg);
         row.trailing       = it.secondary;
         row.trailing_style = fg_dim(muted);
-        // Pinned reads as a state, not a footnote: the accent colour, like
-        // other \"this is set\" marks in the panes.
-        if (it.indented && it.pinned && !it.inactive) row.trailing_style = fg_of(highlight);
-        if (it.indented && it.status == se::Item::Status::Bad)
-            row.trailing_style = fg_of(warn);
-        // Info rows (no Enter action) carry PROSE in `secondary` — "press
-        // `a` to add one, or jibe plugin add <name>…". As a trailing
-        // cell that prose right-aligns and fights the leading for one row's
-        // width (the leading truncated to "(no plugins configure…" on a
-        // standard panel). Prose belongs UNDER the row — the same
+        // Info rows (no Enter action) carry PROSE in `secondary`. As a
+        // trailing cell that prose right-aligns and fights the leading for
+        // one row's width. Prose belongs UNDER the row — the same
         // Item::help idiom the palette uses — full width, shown on the
         // focused row. Actionable rows keep secondary as trailing: theirs
         // is short reference data (a command line, a path), not prose.
-        if (it.action == se::Action::None && !it.indented) {
+        if (it.action == se::Action::None) {
             row.help = it.secondary;
             row.trailing.clear();
-        }
-        // Armed for removal (first `d` pressed on this row) — paint it as a
-        // clear, reversible danger prompt: the second `d` commits, anything
-        // else disarms.
-        if (!adding && !it.indented && !it.arg.empty()
-            && o->confirm_remove == it.arg) {
-            row.badge       = ui::mark::warn;           // ⚠
-            row.badge_style = fg_of(warn);
-            row.leading_style = fg_bold(warn);
-            row.trailing       = "press d again to remove";
-            row.trailing_style = fg_bold(warn);
         }
         cfg.items.push_back(std::move(row));
     }
@@ -315,10 +206,8 @@ Element settings_list_panel(const Model& m) {
     if (adding) {
         // Mode hint in the note line — the same slot the panel's derived
         // editing hint uses, so the add prompt reads like every other
-        // editing mode (armed-delete gets the same treatment below).
+        // editing mode.
         cfg.note = std::string{"typing"} + ui::mark::sep + ui::mark::enter + " create" + ui::mark::sep + "esc cancel";
-    } else if (!o->confirm_remove.empty()) {
-        cfg.note = "d confirm remove \xc2\xb7 any other key cancels";
     } else {
         cfg.footer.push_back(ui::pane::Gap{});
         // Action hint for the focused row, then keys (+ `a add`).
@@ -335,31 +224,7 @@ Element settings_list_panel(const Model& m) {
         std::vector<Hint> keys{{ui::mark::updown, "move", 5},
                                {ui::mark::enter, "act", 5}};
         if (o->concern == se::Category::General) keys.push_back({"type", "search", 4});
-        if (o->concern == se::Category::Plugins) {
-            // Only keys that do something on THIS row.
-            const se::Item* cur = (o->index >= 0 && o->index < static_cast<int>(rows.size()))
-                ? &rows[static_cast<std::size_t>(o->index)] : nullptr;
-            const bool on_tool   = cur && cur->action == se::Action::ToggleTool;
-            // A server row is TogglePlugin normally, ApprovePlugin in an
-            // untrusted project. The reducer accepts `e` and `d` on BOTH
-            // (settings_list.cpp), so checking only TogglePlugin hid two
-            // working keys exactly where a user is most likely to want
-            // them -- deciding what to do about an unapproved server.
-            const bool on_server = cur
-                && (cur->action == se::Action::TogglePlugin
-                    || cur->action == se::Action::ApprovePlugin);
-            if (cur && cur->expandable)
-                keys.push_back({cur->expanded ? ui::mark::back : ui::mark::arrow,   // ← / →
-                                cur->expanded ? "hide tools" : "show tools", 4});
-            if (on_tool && cur->on && !cur->inactive)
-                keys.push_back({"p", cur->pinned ? "unpin" : "pin", 3});
-            if (on_tool) keys.push_back({ui::mark::back, "back", 4});
-            keys.push_back({"a", "add", 2, success});
-            if (on_server) {
-                keys.push_back({"e", "edit", 3});
-                keys.push_back({"d", "remove", 3, warn});
-            }
-        } else if (can_add(o->concern)) {
+        if (can_add(o->concern)) {        } else if (can_add(o->concern)) {
             keys.push_back({"a", "add", 2, success});
         }
         keys.push_back({"esc", "close", 5});

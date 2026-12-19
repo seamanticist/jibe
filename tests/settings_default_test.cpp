@@ -171,18 +171,5 @@ TEST_CASE("settings rows harden bad input") {
     check(!S::create_starter(::jibe::IoAccess::grant(), S::Category::Commands, "a:b:c:d").ok,
           "too many nesting levels rejected");
 
-    // add_plugin_from_line: a misplaced flag as the name is rejected, a
-    // non-existent --python script is rejected, and a good spec is accepted.
-    check(!S::add_plugin_from_line(::jibe::IoAccess::grant(), agtest::cap(), "--http http://x").ok,
-          "leading-dash name (misplaced flag) rejected");
-    check(!S::add_plugin_from_line(::jibe::IoAccess::grant(), agtest::cap(), "tool --python /no/such/script_xyz.py").ok,
-          "non-existent --python script rejected");
-    {
-        auto script = tmp / "srv.py";
-        std::ofstream(script) << "print('hi')\n";
-        auto r = S::add_plugin_from_line(::jibe::IoAccess::grant(), agtest::cap(), "mysrv --python " + script.string());
-        check(r.ok, "valid --python plugin accepted");
-    }
-
     fs::remove_all(tmp);
 }

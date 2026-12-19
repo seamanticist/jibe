@@ -167,8 +167,8 @@ struct CallContext {
     // Skills whose bodies are already in the conversation the call serves.
     std::vector<std::string> active_skills;
     // What tool_search may return: the plan of the request that issued this
-    // call. Empty optional: no plan behind the call (mcp-serve, or a call run
-    // with no turn in flight), search the catalog. A subagent sets its own per
+    // call. Empty optional: no plan behind the call (a call run with no turn
+    // in flight), search the catalog. A subagent sets its own per
     // round. tool_search and shell read it (plan::reads_scope), so only their
     // calls carry it.
     std::optional<SearchScope> search_scope;
@@ -181,10 +181,6 @@ struct CallContext {
     std::string              workspace;     // access boundary
     std::vector<std::string> extra_roots;   // more roots the call may touch
     std::string              project;       // where relative paths and shells start
-    // Ask the user for structured input (an MCP server's elicitation/create),
-    // through whatever UI the host has. Params and result are MCP-shaped
-    // JSON. Empty: no UI to ask, the request is declined.
-    std::function<nlohmann::json(const nlohmann::json&)> elicit;
     // A subagent run finished; here is its transcript (an editor can keep it
     // as a session of its own). Empty: dropped.
     std::function<void(const ::jibe::Thread&)> on_subagent_done;
@@ -361,20 +357,15 @@ struct ToolDef {
 
 // The catalog as one immutable object every reader shares. A reader holds
 // the handle for as long as it uses a ToolDef from it (a dispatch may run for
-// minutes); a reload publishes a new one and the old dies with its last
-// reader. maya::shared, not a shared_ptr: only make() builds one and it
+// minutes). maya::shared, not a shared_ptr: only make() builds one and it
 // checks the vector is Frozen, so no one can hold a mutable alias to it.
 using Catalog = maya::shared<std::vector<ToolDef>>;
 
 [[nodiscard]] const std::vector<ToolDef>& native_registry();
 
-// The tool set to advertise on the wire for THIS turn: the native tools plus
-// every MCP tool the pool knows right now (a server's `tools/list_changed`
-// lands here on the next call). The first call may connect external MCP,
-// which takes seconds; find() never does.
+// Every tool jibe can dispatch; tools::plan picks which ride a request.
 [[nodiscard]] Catalog wire_tools();
-// Warm the catalog (connect MCP if configured). Same as wire_tools() with
-// the result dropped; for the init task that pays the cold cost off-thread.
+// Build the catalog off-thread so the first turn does not pay for it.
 inline void warm_registry() { (void)wire_tools(); }
 
 // Look a tool up by name (legacy aliases resolve). The ToolDef lives as long
@@ -386,7 +377,7 @@ struct Found {
     [[nodiscard]] explicit operator bool() const noexcept { return def != nullptr; }
     const ToolDef* operator->() const noexcept { return def; }
     const ToolDef& operator*()  const noexcept { return *def; }
-    // A def that isn't in the catalog (a test's own, a just-built MCP def):
+    // A def that isn't in the catalog (a test's own):
     // copied into a one-entry catalog so the handle still owns what it points at.
     [[nodiscard]] static Found of(ToolDef d) {
         auto c = Catalog::make(std::vector<ToolDef>{std::move(d)});
@@ -408,11 +399,8 @@ struct Found {
 // Which tools ride a request, and how the model finds the rest, is
 // tools::plan (tool_plan.hpp). Every enabled tool stays callable by name.
 
-// jibe's settings decide which of its native tools exist for ANY consumer:
-// the model on the wire (tools::plan) and other MCP clients through
-// `jibe mcp-serve`. One predicate, so the two can never disagree. Two rules:
-// Settings → Web Search off withholds the NATIVE web_search (an external MCP
-// tool that happens to share the name is not jibe's to govern), and the
+// jibe's settings decide which of its native tools exist. Two rules:
+// Settings → Web Search off withholds web_search, and the
 // `question` tool exists only where a TUI user is there to answer and has not
 // switched it off (question_tool::enabled). The pure overloads take the
 // switches; the last reads the live settings.
@@ -420,28 +408,6 @@ struct Found {
 [[nodiscard]] bool withheld_by_policy(const ToolDef& tool, bool web_search_enabled,
                                       bool questions_enabled);
 [[nodiscard]] bool withheld_by_policy(const ToolDef& tool);
-
-// The MCP tool-list generation counter, surfaced through the tools namespace
-// so callers (ACP server, wire walks) don't need to link the mcp TU or know
-// whether MCP is compiled in. Returns 0 when MCP is disabled or no server has
-// re-listed. Bumps on every `tools/list_changed` (and resources/prompts).
-[[nodiscard]] unsigned long mcp_generation() noexcept;
-
-// Live-reload MCP plugins from mcp.json into the CURRENT session: rebuild
-// the connection pool (spawn newly-added servers, drop removed ones) and
-// re-project the wire catalog so the new tools are usable immediately —
-// no restart. Returns the number of servers connected after the reload.
-// Blocking (server handshakes); the TUI runs it off the UI thread.
-[[nodiscard]] std::size_t reload_mcp_plugins();
-
-// Force the wire catalog to re-project on next access WITHOUT re-spawning
-// any server. Used by the per-tool enable/disable toggle: the server stays
-// connected; only the projection filter (config tools.exclude, read live)
-// changes, so a re-spawn would be wasteful and — under rapid toggles —
-// race-prone. Cheap and synchronous; safe to call from the UI thread.
-void invalidate_mcp_catalog(Io);
-
-
 
 } // namespace jibe::tools
 

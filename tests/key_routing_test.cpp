@@ -339,8 +339,8 @@ TEST_CASE("routing: login text fields answer Delete, Home and End") {
 
 TEST_CASE("routing: the settings add prompt answers Delete, arrows, Home and End") {
     install_stub_deps();
-    Model m = app::update(Model{}, Msg{OpenSettingsList{settings::Category::Plugins}}).first;
-    // `n` is the one-line add prompt (`a` on Plugins opens the add form).
+    Model m = app::update(Model{}, Msg{OpenSettingsList{settings::Category::Commands}}).first;
+    // `n` is the one-line add prompt.
     maya::KeyEvent a;
     a.key = maya::CharKey{U'n'};
     REQUIRE(press(m, a));

@@ -263,8 +263,7 @@ Cmd sandbox_update(Model& m, msg::SandboxMsg sm) {
             // No `fired` arm, and that is a property of the form rather than
             // an omission: this pane has no Action rows (the one thing to DO
             // is save, and that is a chord, not a row). If one is ever added,
-            // apply() will report it here and it needs handling -- see
-            // plugin_edit.cpp for fired.
+            // apply() will report it here and it needs handling.
             //
             // Re-price on ANY mutation. `changed` covers a dropdown move and
             // a toggle; `left_field` covers leaving a text/number row, which

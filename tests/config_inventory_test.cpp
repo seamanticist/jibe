@@ -132,14 +132,14 @@ TEST_CASE("the read ladder is exactly what plan emits") {
     // No filtering happens between plan() and the report — that invariant is
     // what makes the printed ladder the real one. Native concerns get two
     // sources (project .jibe ▷ user), portable ones six (project×3 ▷ user×3).
-    const cfg::Entry* mcp = cfg::find("mcp");
-    REQUIRE(mcp != nullptr, "mcp is in the inventory");
-    const cfg::Report rm = cfg::describe(*mcp);
+    const cfg::Entry* mem = cfg::find("memory");
+    REQUIRE(mem != nullptr, "memory is in the inventory");
+    const cfg::Report rm = cfg::describe(*mem);
     for (const auto& row : rm.reads)
         CHECK(row.dialect == jibe::scope::Dialect::Jibe,
-              "mcp reads only the native dialect");
+              "memory reads only the native dialect");
     // And it reports the two it skips, derived from the same field.
-    CHECK(rm.skipped.size() == 2, "mcp names .agents and .claude as not read");
+    CHECK(rm.skipped.size() == 2, "memory names .agents and .claude as not read");
 
     const cfg::Entry* sk = cfg::find("skills");
     REQUIRE(sk != nullptr, "skills is in the inventory");
@@ -157,46 +157,6 @@ TEST_CASE("anchors are derived, and honest") {
         if (!e.write) continue;
         CHECK(!cfg::moves_whole_root(*e.write),
               "no Spec's own variable relocates a whole root");
-    }
-}
-
-TEST_CASE("only executable concerns report trust") {
-    // The column exists because MCP's gate is now scope::trust_of's — the
-    // report calls the same function the spawn path calls. Nothing else in
-    // the inventory executes, so nothing else may claim a trust state;
-    // printing "trusted" next to a skills directory would be meaningless
-    // ceremony that erodes the word where it matters.
-    for (const cfg::Entry& e : cfg::inventory()) {
-        if (!e.read) continue;
-        const cfg::Report r = cfg::describe(e);
-        for (const auto& row : r.reads) {
-            if (cfg::executable(e.name)) {
-                // Present executable config always gets a verdict; a missing
-                // file has no bytes to bind an approval to.
-                CHECK(row.exists == !row.trust.empty(),
-                      "executable: a verdict exactly when the file exists");
-            } else {
-                CHECK(row.trust.empty(),
-                      "non-executable concerns claim no trust state");
-            }
-        }
-    }
-    CHECK(cfg::executable("mcp"), "mcp spawns processes");
-    CHECK(!cfg::executable("skills"), "skills are data");
-    CHECK(!cfg::executable("memory"), "memory is data");
-}
-
-TEST_CASE("user and explicit sources are trusted by placement") {
-    // scope::trust_of's rule, surfaced: a human put ~/.jibe/mcp.json
-    // there, so it needs no vouching. Only Project/Local rode in on a clone.
-    const cfg::Entry* mcp = cfg::find("mcp");
-    REQUIRE(mcp != nullptr, "mcp is in the inventory");
-    for (const auto& row : cfg::describe(*mcp).reads) {
-        if (!row.exists) continue;
-        if (row.locus == jibe::scope::Locus::User
-            || row.locus == jibe::scope::Locus::Explicit)
-            CHECK(row.trust == "trusted",
-                  "a human placed it, so it is trusted");
     }
 }
 
@@ -232,7 +192,7 @@ TEST_CASE("sizes are measured once, never double-counted") {
 }
 
 TEST_CASE("a concern that writes nothing claims no disk") {
-    // Read-only concerns (mcp, skills, memory...) resolve through scope, not
+    // Read-only concerns (skills, memory...) resolve through scope, not
     // dirs. Reporting a size for them would invent a number.
     for (const cfg::Entry& e : cfg::inventory()) {
         if (e.write) continue;

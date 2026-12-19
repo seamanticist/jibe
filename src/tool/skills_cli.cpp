@@ -387,8 +387,8 @@ int verb_add(Io io, const maya::unlocked& cap, const std::vector<std::string>& a
         if (!sz_ec && sz > kMaxSkillFile) {
             std::fprintf(stderr,
                 "refusing to install: SKILL.md is %ju KB, over the 2 MB limit.\n"
-                "a skill is instructions — if it needs more than that, it "
-                "probably wants to be a plugin.\n",
+                "a skill is instructions; put large data in files the skill "
+                "points to.\n",
                 static_cast<std::uintmax_t>(sz / 1024));
             return 1;
         }

@@ -80,15 +80,14 @@ Their process/ODR isolation is load-bearing:
   alone but CORRUPT later cases in the shared binary (they inherit the changed
   cwd/env). Symptom: cases pass with `--test-case=X` in isolation but fail when
   the whole binary runs. Such e2e/integration tests (toolset_e2e,
-  subagent_report, plugin_disabled_tools) stay standalone. ALWAYS run the full
+  subagent_report) stay standalone. ALWAYS run the full
   `jibe_tests` binary after a batch, not just the new cases, to catch this.
 - **fork/exec/posix_spawn** tests (cred_crypt, concurrency_primitives,
   cross_process_lock, external_acp_backend, fork_test).
 - **PTY / openpty** tests (scrollback_oracle, reveal_scrollback).
 - **Sanitizer-isolated** subset (needs ODR-clean single-purpose TUs).
 - **Fixture-arg ctest entries** that drive one binary with different args
-  (reveal_stream_gate*), and e2e tests that set a per-test `ENVIRONMENT`
-  (mcp_bridge_test's JIBE_MCP_E2E_SERVER, mcp_http_test).
+  (reveal_stream_gate*).
 - **Dev probes / benchmarks / fuzzers** (`*_probe`, `*_bench`, `*_fuzz`) —
   timing loops, not assertions; often `NO_TEST` already.
 

@@ -19,7 +19,6 @@
 #include "jibe/runtime/msg.hpp"
 #include "jibe/io/http.hpp"   // http::CancelTokenPtr (run_tool)
 #include "jibe/provider/selection.hpp"  // provider::Selection (fetch_models)
-#include "jibe/tool/plugin.hpp"         // plugin::ServerSpec (edit_plugin)
 
 namespace jibe::app::cmd {
 
@@ -349,26 +348,11 @@ struct LoopBreak {
 // dispatches ThreadTitleGenerated (empty title on any failure).
 [[nodiscard]] Cmd generate_thread_title(const Model& m);
 
-// Connect/snapshot the MCP servers off the UI thread and dispatch
-// `PluginsUpdated{model}` when done — the reducer stores it in m.ui.plugins,
-// the single source the Plugins panel renders. reconnect=true respawns +
-// re-handshakes (add/remove/toggle/first open); reconnect=false just
-// snapshots the live pool. Mirrors load_threads_async.
-[[nodiscard]] Cmd load_plugins_async(bool reconnect);
-
 // Read the installed skills, approvals, commands and hooks state off the UI
 // thread; answers LibraryLoaded, which the reducer stores in m.ui.library.
 [[nodiscard]] Cmd load_library();
 
-// Render an MCP `/prompt args` line off the UI thread (it asks the server);
-// answers SlashPromptRendered, which submits the text. Empty text on failure.
-// A required argument left off the line never reaches the server: the reply
-// is a one-line usage note flagged `usage`, which the reducer toasts instead
-// of submitting.
-[[nodiscard]] Cmd render_slash_prompt(std::string typed);
-
-// The settings pane's add-mode create: a plugin line into the user mcp.json,
-// or a starter command/agent file. Writes the disk off the fold and answers
+// The settings pane's add-mode create: a starter command/agent file. Writes the disk off the fold and answers
 // with SettingsAddDone.
 [[nodiscard]] Cmd settings_add(settings::Category concern, std::string line);
 
@@ -418,20 +402,6 @@ struct LoopBreak {
 // later moment, after a fast second switch may have already changed it.
 // Dispatches nothing.
 [[nodiscard]] Cmd prewarm_provider(const Model& m);
-
-// Write one change to an mcp.json, off the UI thread, and report back.
-//
-// The write is a read + JSON rewrite + atomic rename, so a reducer must not
-// do it. It returns this instead; the worker performs the matching
-// tools::plugin::*() call and dispatches PluginEdited with the outcome, and
-// the reducer's handler for PluginEdited does what used to follow the call
-// inline (reload the plugin model, toast, close the pane, show a field
-// error). `reply` is the request echoed back with the outcome filled in, so
-// the handler acts on exactly what was asked even if the pane moved on.
-//
-// `spec` is consulted only for Add / Update.
-[[nodiscard]] Cmd edit_plugin(std::filesystem::path path, PluginEdited reply,
-                              tools::plugin::ServerSpec spec = {});
 
 // Write `parent`'s transcript for a fork, off the UI thread, and open its
 // directory to the read tool. Replies with ForkTranscriptWritten.

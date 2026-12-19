@@ -15,7 +15,6 @@ namespace jibe::ui {
 [[nodiscard]] maya::Element smart_mode_panel(const Model& m);
 [[nodiscard]] maya::Element web_search_panel(const Model& m);
 [[nodiscard]] maya::Element prefill_panel(const Model& m);
-[[nodiscard]] maya::Element plugin_edit_panel(const Model& m);
 [[nodiscard]] maya::Element appearance_panel(const Model& m);
 [[nodiscard]] maya::Element sandbox_panel(const Model& m);
 [[nodiscard]] maya::Element sandbox_list_panel(const Model& m);

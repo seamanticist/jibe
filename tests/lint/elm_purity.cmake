@@ -53,7 +53,7 @@ set(ban_env         "(std::)?(getenv|setenv|unsetenv|secure_getenv)[ \t]*\\(|det
 set(ban_fileio      "std::(if|of|f)stream|(fs|std::filesystem)::(remove|rename|create_director|copy|exists|is_regular_file|is_directory|file_size|last_write_time|directory_iterator|recursive_directory_iterator|status|read_symlink|canonical|weakly_canonical|temp_directory_path|current_path|space|equivalent)\\b")
 set(ban_subprocess  "run_command|::system[ \t]*\\(|popen[ \t]*\\(")
 # Not listed: the network, credentials, accounts, persistence, provider and
-# subagent setters, plugin edits, the skills/commands/hooks lookups, git
+# subagent setters, the skills/commands/hooks lookups, git
 # probing and the env helpers. Those take an jibe::Io, which a reducer
 # never has, so the compiler rejects the call (util/io.hpp). What stays here
 # is the raw std/OS calls a token can't be attached to.

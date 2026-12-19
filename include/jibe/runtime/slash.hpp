@@ -2,8 +2,8 @@
 // jibe::slash — what a leading `/name` in a prompt means.
 //
 // One catalog of every slash name (built-in actions, the user's commands,
-// skills, MCP prompts) and one resolver over it. The TUI composer menu, the
-// TUI submit, ACP and `jibe run` all use these, so they agree on what
+// skills) and one resolver over it. The TUI composer menu, the
+// TUI submit and `jibe run` all use these, so they agree on what
 // `/name` is. Pure: no IO, no discovery. Callers build the Catalog from what
 // they already loaded.
 
@@ -15,7 +15,7 @@
 
 namespace jibe::slash {
 
-enum class Kind : std::uint8_t { Action, Command, Skill, Prompt };
+enum class Kind : std::uint8_t { Action, Command, Skill };
 
 // Built-in actions that make sense typed. Each runs a host action, not a
 // prompt. `takes_args` actions use the rest of the line (`/rename x`).
@@ -29,7 +29,6 @@ enum class Action : std::uint8_t {
     Review,
     Threads,
     Settings,
-    Tools,      // open the Plugins pane: what's loaded, on demand, pinned (#98)
     Login,
     Quit,
 };
@@ -51,13 +50,12 @@ struct Catalog {
 [[nodiscard]] const std::vector<Entry>& builtin_actions();
 
 // Merge sources into one catalog. Earlier sources win a name clash:
-// actions, then commands, then skills, then MCP prompts.
+// actions, then commands, then skills.
 struct Source {
     std::string name, description, hint;
 };
 [[nodiscard]] Catalog make_catalog(const std::vector<Source>& commands,
                                    const std::vector<Source>& skills,
-                                   const std::vector<Source>& prompts,
                                    bool with_actions = true);
 
 // The `/name` a text starts with, and what follows it.
@@ -71,7 +69,7 @@ struct Head {
 
 // What submitting `text` should do.
 struct Resolved {
-    enum class What : std::uint8_t { Plain, Action, Command, Skill, Prompt };
+    enum class What : std::uint8_t { Plain, Action, Command, Skill };
     What        what = What::Plain;
     const Entry* entry = nullptr;   // into the catalog; null for Plain
     std::string args;               // the rest of the line
@@ -114,7 +112,7 @@ namespace jibe { struct Model; }
 namespace jibe::slash {
 
 // The catalog for the TUI: built-ins, then the library's commands and
-// skills, then the MCP prompts the plugin snapshot holds.
+// skills.
 [[nodiscard]] Catalog catalog_of(const Model& m);
 
 // The menu's rows for the current composer, or empty when it's hidden
@@ -123,32 +121,19 @@ namespace jibe::slash {
 
 }  // namespace jibe::slash
 
-// ── Headless callers (ACP, `jibe run`) ───────────────────────────────
+// ── Headless callers (`jibe run`) ───────────────────────────────
 #include "jibe/util/io.hpp"
 
 namespace jibe::slash {
 
-// The catalog from disk + the live MCP pool: commands, skills, MCP prompts.
-// `with_actions` adds the TUI's built-ins (a headless caller handles its
-// own few, like ACP's /new and /compact, before asking).
+// The catalog from disk: commands and skills. `with_actions` adds the TUI's
+// built-ins.
 [[nodiscard]] Catalog discover(Io io, bool with_actions = false);
 
-// What `text` should be sent as, when it names a command, skill or MCP
-// prompt: the expanded template, the skill's instructions plus the task, or
-// the rendered prompt. nullopt when it isn't one (send `text` as typed).
-// `skill_already_active` lets a caller that has the transcript skip
-// re-sending a skill body that's already in it.
-//
-// `usage` is set when the line can't be sent: an MCP prompt missing a
-// required argument. The returned text is then a one-line note for the user
-// ("/srv:p needs query — try /srv:p <query>"), never a message for the model.
-struct Expanded {
-    std::string text;
-    bool        usage = false;
-};
-[[nodiscard]] std::optional<Expanded> expand_checked(
-    Io io, std::string_view text, const Catalog& cat,
-    bool skill_already_active = false);
+// What `text` should be sent as, when it names a command or skill: the
+// expanded template, or the skill's instructions plus the task. nullopt when
+// it isn't one (send `text` as typed). `skill_already_active` lets a caller
+// that has the transcript skip re-sending a skill body that's already in it.
 [[nodiscard]] std::optional<std::string> expand(
     Io io, std::string_view text, const Catalog& cat,
     bool skill_already_active = false);

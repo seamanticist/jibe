@@ -4,7 +4,7 @@
   submodule_purity  R1-R5 over each library's src/ and include/, no allowlist
   no_duplication    R7: mcp-cpp doesn't copy jsonrpc-cpp
   jsonrpc_leaf      jsonrpc-cpp includes only std, nlohmann and itself; in
-                    jibe only the rpc/mcp integration modules include it
+                    jibe only the mcp-cpp tool bridge includes it
   spawn_via_jaal    jibe starts no process by hand: no fork, exec*,
                     posix_spawn, popen, system or waitpid outside _WIN32
                     branches (jaal has no Windows backend yet)
@@ -210,8 +210,7 @@ def duplication(root):
 
 
 # jibe modules that integrate a JSON-RPC library (docs/PROTOCOL_LIBRARIES.md §6).
-JSONRPC_USERS = ("src/rpc/", "include/jibe/rpc/", "src/mcp/", "include/jibe/mcp/",
-                 "src/tool/mcp_")
+JSONRPC_USERS = ("src/tool/mcp_",)
 
 
 # Standard headers jsonrpc-cpp may use: no threads, futures or io. <chrono> is
@@ -251,8 +250,8 @@ def jsonrpc_leaf(root):
                 for no, line in enumerate(open(path, encoding="utf-8", errors="replace").read().split("\n"), 1):
                     m = inc.match(line)
                     if m and m.group(1).startswith("jsonrpc/"):
-                        hits.append(f"{rel}:{no}: includes {m.group(1)} outside the rpc/mcp modules")
-    print("jsonrpc_leaf: jsonrpc-cpp is a leaf; jibe uses it only in rpc/mcp")
+                        hits.append(f"{rel}:{no}: includes {m.group(1)} outside the mcp-cpp tool bridge")
+    print("jsonrpc_leaf: jsonrpc-cpp is a leaf; jibe uses it only in the tool bridge")
     return hits
 
 

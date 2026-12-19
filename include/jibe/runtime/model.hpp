@@ -33,7 +33,6 @@
 #include "jibe/domain/todo.hpp"
 #include "jibe/domain/question.hpp"     // Domain::pending_question
 #include "jibe/runtime/panel/slot.hpp"   // ui::panel::State (the exclusive slot)
-#include "jibe/mcp/plugin_model.hpp"    // mcp::PluginModel (owned in the Model)
 #include "jibe/runtime/composer_attachment.hpp"
 #include "jibe/runtime/login.hpp"
 #include "jibe/runtime/panel/common.hpp"
@@ -142,9 +141,6 @@ struct ComposerState {
         std::string                query;   // what `index` was picked for
     };
     SlashMenu slash;
-    /// An MCP `/prompt` is being rendered (cmd::render_slash_prompt); a
-    /// second Enter meanwhile doesn't start another.
-    bool slash_pending = false;
 
     /// ── Loop mode (^B) ───────────────────────────────────────────
     /// When armed, the message that armed it is RE-SENT automatically
@@ -505,19 +501,6 @@ struct Model {
         // continuations and retries stay on the model and provider it started
         // with. A newer pick replaces it; picking the running model clears it.
         std::optional<ModelRef> pending_switch;
-        // Plugins/MCP connection snapshot — OWNED BY THE MODEL, not read from
-        // the global pool at render time. This is the architectural fix for
-        // the recurring "stuck on connecting… / laggy panel" bugs: the view
-        // and visual_hash are contractually pure functions of the Model, so
-        // any UI truth living OUTSIDE the Model (as plugin_model() used to,
-        // reaching into a process-global pool) is invisible to the render
-        // gate and undriveable by the update loop. The connection itself
-        // still lives in the mcp:: ConnectionPool (it owns sockets/child
-        // procs), but its UI-facing VALUE snapshot is mirrored here via the
-        // PluginsUpdated message (Cmd→Msg, exactly like ThreadsLoaded). The
-        // view renders THIS; nothing in the view path calls plugin_model().
-        mcp::PluginModel    plugins;
-        bool                plugins_loading = false;  // a connect/reload Cmd is in flight
         // Tail-follow toggle for the tool viewer's LIVE row (row 0). True =
         // the body auto-scrolls to the newest streamed output (tail -f);
         // scrolling up disengages it, End / scrolling back to the bottom
@@ -819,16 +802,14 @@ struct Model {
         // the panel instead of to the session. Prefer that shape for new
         // panels; this list is the older one.
         mutable maya::ScrollState smart_mode_scroll       = routed_scroll();
-        mutable maya::ScrollState plugin_edit_scroll      = routed_scroll();
         mutable maya::ScrollState appearance_scroll       = routed_scroll();
         mutable maya::ScrollState sandbox_scroll          = routed_scroll();
         mutable maya::ScrollState fork_scroll              = routed_scroll();
         mutable maya::ScrollState todo_scroll             = routed_scroll();
         mutable maya::ScrollState tool_viewer_scroll      = routed_scroll();
         mutable maya::ScrollState account_list_scroll     = routed_scroll();
-        // The Ctrl+K settings list (Plugins/Commands/Agents/Hooks). The
-        // Plugins pane can exceed any viewport (125 advertised tools ⇒ 135+
-        // rows), so it scrolls like every other picker.
+        // The Ctrl+K settings list (Commands/Agents/Hooks). Scrolls like
+        // every other picker.
         mutable maya::ScrollState settings_list_scroll    = routed_scroll();
     };
 
@@ -925,9 +906,8 @@ struct Model {
     // publishes: until then the tool layer runs on its own lazy read of
     // settings.json, which can disagree with what init() loaded.
     std::optional<web_search_cfg::Config> published_web_search;
-    // Same, for MCP tool loading (PublishToolLoading, #98).
+    // Same, for tool loading (PublishToolLoading, #98).
     std::optional<std::string> published_tool_loading;
-    std::optional<prefill::ToolSelection> published_tui_tools;
     // The skill catalog cap as LAST PUBLISHED (PublishSkillsCap, Settings →
     // Skills). Starts as nullopt, which is also "never set", so an unset
     // setting publishes nothing on the first fold — there is no earlier value
@@ -994,7 +974,7 @@ struct Model {
         // Env overrides for settings rows, and the JIBE_SMART_MODE pin.
         settings::registry::EnvSnapshot settings;
         // jibe's per-user root (~/.jibe, or $JIBE_HOME), resolved
-        // once. Paths the reducers name (the user mcp.json) derive from it.
+        // once.
         std::string user_root;
 
         // Where paths are shown relative to: the launch cwd ("src/x.cpp")

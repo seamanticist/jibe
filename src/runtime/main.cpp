@@ -62,9 +62,6 @@
 #include "jibe/i18n/startup.hpp"   // i18n::init — before anything renders
 #include "jibe/io/blob_gc.hpp"
 #include "jibe/io/http.hpp"
-#include "jibe/mcp/serve.hpp"
-#include "jibe/mcp/oauth.hpp"
-#include "jibe/mcp/client.hpp"   // mcp::release_servers
 #include "jibe/util/home_dir.hpp"   // window_title's ~/ abbreviation
 #include "jibe/util/dbglog.hpp"     // window_title's fallback log
 #include "jibe/tool/util/utf8.hpp"  // window_title's UTF-8 scrub
@@ -80,14 +77,10 @@
 #include "jibe/tool/tool_loading.hpp"
 #include "jibe/tool/skills.hpp"
 #include "jibe/config/inventory.hpp"   // config::cmd_config
-#if defined(JIBE_MCP)
-#include "jibe/mcp/import.hpp"         // mcp::import_::cli
 #include "jibe/foreign/sessions.hpp"   // foreign::cli
-#endif
 #include "jibe/tool/commands.hpp"
 #include "jibe/runtime/slash.hpp"   // `jibe run "/name"`
 #include "jibe/tool/hooks.hpp"
-#include "jibe/tool/plugin.hpp"
 #include "jibe/tool/util/fs_helpers.hpp"
 #include "jibe/workspace/files.hpp"
 #include "jibe/workspace/checkpoint.hpp"
@@ -527,7 +520,7 @@ inline maya::Element gap() { return maya::report::blank(); }
 
 void print_usage() {
     using namespace help_ui;
-    constexpr int kCmdGutter  = 20;   // "  mcp-logout <srv>  "
+    constexpr int kCmdGutter  = 20;   // widest command plus a gap
     constexpr int kOptGutter  = 23;   // "  -w, --workspace DIR " + a space
 
     auto body = maya::report::doc({
@@ -552,17 +545,6 @@ void print_usage() {
                                 "no such thread, 5 context full, 124 timeout, 130 "
                                 "Ctrl-C.",
               kCmdGutter),
-        entry("  mcp-serve", "Serve jibe's native tools over MCP (stdio). Point any "
-                             "MCP client at `jibe mcp-serve`.", kCmdGutter),
-        entry("  mcp import", "Copy another tool's MCP servers into "
-                             "~/.jibe/mcp.json (`--from junie|claude|cursor|"
-                             "vscode|codex`, `--dry-run`). No args lists what each "
-                             "tool offers.", kCmdGutter),
-        entry("  mcp-login <srv>", "Authorize an OAuth-gated MCP server from mcp.json "
-                                   "(2026-07-28 OAuth 2.1 + PKCE via your browser).",
-              kCmdGutter),
-        entry("  mcp-logout <srv>", "Remove a stored MCP server token.", kCmdGutter),
-        entry("  mcp-status", "List MCP servers and their authorization state.", kCmdGutter),
         entry("  diagnostics", "Collect a redacted diagnostic bundle for a bug report "
                                "(build info, logs, config \u2014 no secrets)", kCmdGutter),
         entry("  skills", "List discovered skills with spec-lint diagnostics "
@@ -578,12 +560,6 @@ void print_usage() {
         entry("  hooks [list]", "Show configured lifecycle hooks + approval state", kCmdGutter),
         entry("  hooks approve", "Inspect + approve the active hooks file (hooks NEVER "
                                  "run unapproved; any change re-gates)", kCmdGutter),
-        entry("  plugin <verb>",
-              "Manage plugins (add | list | remove | approve) \u2014 a plugin IS an MCP "
-              "server, any language, one mcp.json entry: `jibe plugin add today "
-              "--python today.py`, `--uvx pkg`, `--npx pkg`, `--http <url>`, or "
-              "`-- cmd args`; add --project for the repo config (approve it with "
-              "`plugin approve <name> --project`). Docs: /docs/plugins", kCmdGutter),
         entry("  version", "Print the jibe version and exit", kCmdGutter),
         entry("  help", "Show this message", kCmdGutter),
         gap(),
@@ -659,9 +635,6 @@ struct Args {
     std::string cli_lang;
     std::string cli_provider;  // "anthropic" | "openai" | "ollama" | "llama.cpp" | host[:port]
     std::string cli_auth_header; // custom auth header NAME (e.g. "X-API-Key")
-    std::string cli_mcp_server;  // mcp-login/logout: server name (positional)
-    std::string cli_mcp_metadata; // mcp-login: explicit resource-metadata URL
-    std::string cli_mcp_client_id; // mcp-login: pre-registered / CIMD client_id
     std::string cli_run_prompt;    // run: the one-shot prompt (positional)
     bool cli_run_prompt_claimed = false;  // ...and whether the scan took one
                                           // (an empty prompt is still a claim)
@@ -680,7 +653,7 @@ struct Args {
     bool cli_run_save = false;        // run: --save
     std::string cli_run_effort;       // run: --effort LEVEL
     std::string cli_run_resume;       // run: --resume ID|last
-    std::vector<std::string> plugin_argv;  // plugin: verb + tail, verbatim
+    std::vector<std::string> tail_argv;  // config/skill/sessions: verb + tail, verbatim
     bool        bad = false;
 };
 
@@ -689,35 +662,18 @@ Args parse_args(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
         if (a == "login" || a == "logout" || a == "status" || a == "help"
-         || a == "skills" || a == "mcp-serve"
+         || a == "skills"
          || a == "diagnostics") {
             out.subcommand = std::move(a);
         } else if (a == "config") {
-            // `jibe config [concern]` — the optional concern rides in
-            // plugin_argv, the same verbatim-tail channel `plugin` uses.
+            // `jibe config [concern]` — the optional concern rides in tail_argv.
             out.subcommand = std::move(a);
-            while (i + 1 < argc) out.plugin_argv.emplace_back(argv[++i]);
+            while (i + 1 < argc) out.tail_argv.emplace_back(argv[++i]);
         } else if (a == "hooks") {
             // `jibe hooks [list|approve]`
             out.subcommand = std::move(a);
             if (i + 1 < argc && argv[i + 1][0] != '-')
                 out.hooks_verb = argv[++i];
-        } else if (a == "mcp") {
-            // `jibe mcp import [...]` — verb + tail ride verbatim in
-            // plugin_argv, the same channel `plugin` and `config` use.
-            out.subcommand = std::move(a);
-            while (i + 1 < argc) out.plugin_argv.emplace_back(argv[++i]);
-        } else if (a == "mcp-login" || a == "mcp-logout" || a == "mcp-status") {
-            // `jibe mcp-login <server> [--metadata <url>] [--client-id <id>]`
-            out.subcommand = std::move(a);
-            if (i + 1 < argc && argv[i + 1][0] != '-')
-                out.cli_mcp_server = argv[++i];
-            while (i + 1 < argc) {
-                std::string opt = argv[i + 1];
-                if (opt == "--metadata" && i + 2 < argc)       out.cli_mcp_metadata  = argv[i += 2];
-                else if (opt == "--client-id" && i + 2 < argc) out.cli_mcp_client_id = argv[i += 2];
-                else break;
-            }
         } else if (a == "run") {
             // Headless one-shot: `jibe run "prompt" [--agent TYPE]`.
             // A missing / `-` prompt reads stdin (pipe usage:
@@ -800,23 +756,20 @@ Args parse_args(int argc, char** argv) {
                 // that actually validates these flags.
                 if (j + 1 < argc && argv[j + 1][0] != '-') ++j;
             }
-        } else if (a == "plugin" || a == "skill") {
-            // `jibe plugin <verb> …` / `jibe skill <verb> …` — hand the
-            // whole tail to the subcommand CLI verbatim (each owns its own
-            // flags: --uvx/--python/--npx/-- for plugin, --force/--yes for
-            // skill). NOTE: `skill` (install one) is distinct from `skills`
-            // (lint every discovered one) — different verbs, kept separate
-            // so neither grows a mode flag.
+        } else if (a == "skill") {
+            // `jibe skill <verb> …` — hand the whole tail to the skill CLI
+            // verbatim (it owns --force/--yes). NOTE: `skill` (install one) is
+            // distinct from `skills` (lint every discovered one).
             out.subcommand = std::move(a);
             for (int j = i + 1; j < argc; ++j)
-                out.plugin_argv.emplace_back(argv[j]);
+                out.tail_argv.emplace_back(argv[j]);
             return out;
         } else if (a == "sessions") {
             // `jibe sessions [--dump N]` — list Codex / Claude Code
             // sessions jibe can continue.
             out.subcommand = std::move(a);
             for (int j = i + 1; j < argc; ++j)
-                out.plugin_argv.emplace_back(argv[j]);
+                out.tail_argv.emplace_back(argv[j]);
             return out;
         } else if ((a == "-k" || a == "--key") && i + 1 < argc) {
             out.cli_key = argv[++i];
@@ -977,7 +930,7 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
     // ── Teardown, on EVERY exit path ────────────────────────────────────
     //
     // main() has ~20 early returns (help, version, login, status, skills,
-    // plugin, mcp-*, …) before the TUI path's explicit run() at the
+    // skill, …) before the TUI path's explicit run() at the
     // bottom. A scope guard is the only way to cover all of them without
     // adding a line to each — and "remember to add a line" is precisely the
     // failure that left settings_cache's write-behind worker unjoined, so
@@ -1021,17 +974,10 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
 
 
     // ── Ignore SIGPIPE process-wide ────────────────────────────────────
-    // jibe writes to many pipes it doesn't fully control: spawned MCP
-    // plugin servers (stdio), the sandbox/bash child procs, clipboard
-    // helpers. If ANY of them dies mid-write — a plugin that crashes on its
-    // startup handshake, a server pointed at a bad path that spawns then
-    // exits — a write to the now-closed pipe delivers SIGPIPE, whose DEFAULT
-    // action is to KILL the process. That is a real "jibe suddenly
-    // crashes" cause: one flaky plugin takes down the whole app with no
-    // abort message. Individual sites used MSG_NOSIGNAL / local SIG_IGN, but
-    // the stdio-pipe writes (MCP transport) can't, so ignore it globally and
-    // handle write failures via EPIPE return codes instead. Must run FIRST,
-    // before any child is spawned.
+    // jibe writes to pipes it doesn't fully control (shell child procs,
+    // hooks, clipboard helpers); a child that exits mid-write would deliver
+    // SIGPIPE, whose default action kills jibe. Ignore it globally and handle
+    // EPIPE instead. Must run before any child is spawned.
     std::signal(SIGPIPE, SIG_IGN);
     // Dev bug-marker: `kill -USR1 $(pgrep jibe)` stamps the live log with
     // a MARK banner + flight-recorder snapshot at the moment a bug is SEEN.
@@ -1104,7 +1050,7 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
 
     // The skill catalog cap (Settings → Skills) is installed ONCE, here: before
     // every subcommand that can read the catalog (`skills` prints the cap and
-    // names the knob in force; `skill`, `mcp-serve` and the headless
+    // names the knob in force; `skill` and the headless
     // path build catalogs too). Seeding only in the headless block below left
     // `skills` on the default, so it reported a cap and a fix that were not
     // the user's. Deliberately AFTER the three returns above: seed_cap reads
@@ -1130,31 +1076,12 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
     if (args.subcommand == "logout") return auth::cmd_logout(IoAccess::grant(), cap);
     if (args.subcommand == "status") return auth::cmd_status(IoAccess::grant(), cap);
     if (args.subcommand == "skills") return tools::skills::cmd_skills(IoAccess::grant());
-    if (args.subcommand == "config") return config::cmd_config(args.plugin_argv);
-#if defined(JIBE_MCP)
-    if (args.subcommand == "mcp") {
-        if (args.plugin_argv.empty() || args.plugin_argv.front() != "import") {
-            std::fprintf(stderr, "usage: jibe mcp import [--from <tool>]"
-                                 " [--dry-run] [--force]\n");
-            return 1;
-        }
-        return mcp::import_::cli(::jibe::IoAccess::grant(), cap, {args.plugin_argv.begin() + 1,
-                                  args.plugin_argv.end()});
-    }
-#endif
-    if (args.subcommand == "skill")  return tools::skills::cli(::jibe::IoAccess::grant(), cap, args.plugin_argv);
+    if (args.subcommand == "config") return config::cmd_config(args.tail_argv);
+    if (args.subcommand == "skill")  return tools::skills::cli(::jibe::IoAccess::grant(), cap, args.tail_argv);
     if (args.subcommand == "hooks")  return tools::hooks::cli(::jibe::IoAccess::grant(), cap, args.hooks_verb);
-    if (args.subcommand == "plugin") return tools::plugin::cli(::jibe::IoAccess::grant(), cap, args.plugin_argv);
-    if (args.subcommand == "mcp-login")
-        return mcp::oauth::cmd_mcp_login(::jibe::IoAccess::grant(), args.cli_mcp_server, args.cli_mcp_metadata,
-                                         args.cli_mcp_client_id);
-    if (args.subcommand == "mcp-logout")
-        return mcp::oauth::cmd_mcp_logout(args.cli_mcp_server);
-    if (args.subcommand == "mcp-status")
-        return mcp::oauth::cmd_mcp_status();
     if (args.subcommand == "sessions")
-        return foreign::cli(::jibe::IoAccess::grant(), args.plugin_argv);
-    // From here on this is a session (TUI, run, mcp-serve), and it
+        return foreign::cli(::jibe::IoAccess::grant(), args.tail_argv);
+    // From here on this is a session (TUI or run), and it
     // writes the store. Held to exit so `jibe config move` waits for us.
     const auto store_lock = util::hold_store_shared();
     startup::mark("store lock");
@@ -1168,7 +1095,7 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
     startup::mark("creds resolved");
 
     // Persist -m as the new default, but only for the interactive TUI. A
-    // headless `run` or `mcp-serve` takes -m for that process only;
+    // headless `run` takes -m for that process only;
     // saving it would change the model the TUI opens on.
     const bool interactive = args.subcommand.empty();
     if (!args.cli_model.empty()) {
@@ -1706,12 +1633,11 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
         // has no such refresh, which is exactly why they need
         // it now.
         std::vector<ModelInfo> sa_candidates;
-        const bool headless = args.subcommand == "run"
-                           || args.subcommand == "mcp-serve";
+        const bool headless = args.subcommand == "run";
         if (headless) {
             // No Model to publish the web_search policy: load it from settings.
             tools::web_search_policy::seed(::jibe::IoAccess::grant());
-            // Same for MCP tool loading (#98).
+            // Same for tool loading (#98).
             tools::tool_loading::seed(::jibe::IoAccess::grant());
             // Same for the skill catalog cap (Settings → Skills): no Model to
             // publish it, so read it from settings once. Already seeded above
@@ -1770,19 +1696,7 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
             .smart = std::move(sa_smart)});
     }
 
-    // ── MCP server mode: serve jibe's native tools over MCP (stdio) ──
-    // No maya, no terminal UI. An external MCP client (Claude Desktop, an
-    // IDE, another agent) drives tools/list + tools/call over stdin/stdout;
-    // diagnostics go to stderr. Reuses the provider/subagent/sandbox seams
-    // wired above, so `bash`, `task`, the git_* family, etc. behave exactly
-    // as they do in the TUI (filesystem tools stay sandboxed to --workspace).
     startup::mark("subagent + tools wired");
-    if (args.subcommand == "mcp-serve") {
-        provider::prewarm_active_provider(::jibe::IoAccess::grant());   // `task`/web tools reuse the warm session
-        int rc = mcp::serve_stdio(cap);
-        persistence::flush_pending_saves(::jibe::IoAccess::grant(), cap);
-        return rc;
-    }
 
     // ── Headless one-shot: `jibe run "prompt"` ───────────────────
     // No maya, no terminal UI. Runs the prompt through the SAME agent loop
@@ -1915,19 +1829,12 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
                 "jibe run: no prompt (pass one, or pipe stdin)\n");
             return 2;
         }
-        // Slash names work here too: `jibe run "/review src/x.cpp"`, a
-        // skill, or an MCP prompt, resolved the same way as the TUI.
+        // Slash names work here too: `jibe run "/review src/x.cpp"` or a
+        // skill, resolved the same way as the TUI.
         if (prompt.starts_with('/')) {
             const Io io = IoAccess::grant();
-            if (auto expanded = slash::expand_checked(io, prompt, slash::discover(io))) {
-                // A prompt missing a required argument is a usage mistake:
-                // say so and stop, like any other bad command line.
-                if (expanded->usage) {
-                    std::fprintf(stderr, "jibe run: %s\n", expanded->text.c_str());
-                    return 2;
-                }
-                prompt = std::move(expanded->text);
-            }
+            if (auto expanded = slash::expand(io, prompt, slash::discover(io)))
+                prompt = std::move(*expanded);
         }
 
         provider::prewarm_active_provider(::jibe::IoAccess::grant());
@@ -1948,13 +1855,11 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
     // ── Keep diagnostics OFF the rendered terminal ──────────────────────
     // jibe's TUI runs in INLINE mode (not the alt-screen), so anything
     // written to stderr lands directly in the viewport/scrollback and
-    // corrupts maya's render — e.g. an MCP server that fails to spawn used
-    // to smear "mcp::cap: exec … failed" across the frame and trip the
-    // scrollback gate. Redirect stderr to a per-session log so every
-    // subsystem's diagnostics (MCP, providers, sandbox) are preserved but
-    // never touch the screen. Opt out with JIBE_NO_STDERR_REDIRECT=1
-    // (e.g. when debugging startup). mcp-serve / run keep stderr as
-    // their diagnostic channel and are handled above, before this point.
+    // corrupts maya's render. Redirect stderr to a per-session log so every
+    // subsystem's diagnostics (providers, sandbox) are preserved but never
+    // touch the screen. Opt out with JIBE_NO_STDERR_REDIRECT=1 (e.g. when
+    // debugging startup). `run` keeps stderr as its diagnostic channel and
+    // is handled above, before this point.
     //
     // SKIPPED under Wine: freopen() on the inherited stderr handle crashes
     // the process there, so the redirect costs us the whole binary to keep
@@ -2078,16 +1983,6 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
             return 70;
         }
     }
-
-    // Tear down connected MCP plugin servers FIRST — before the blocking
-    // flushes below. Closing each server's stdin (→ EOF) unblocks any
-    // in-flight tool-call worker still reading from it, so a tool that was
-    // mid-call at quit time can't wedge the exit path. A well-behaved stdio
-    // server exits on EOF in ~1ms; a wedged one is bounded by ChildProcess's
-    // SIGTERM→SIGKILL deadline. Doing this promptly (not at static
-    // destruction) is what makes quit feel instant instead of hanging until
-    // the second Ctrl-C.
-    mcp::release_servers();
 
     // The fast-exit joins (TLS prewarm dial, the workspace `@`/`#` walks,
     // the modelsdev refresh, the blob GC) live in TeardownGuard's destructor

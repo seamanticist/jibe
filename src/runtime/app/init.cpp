@@ -4,7 +4,6 @@
 #include "jibe/util/startup_trace.hpp"
 #include "jibe/util/parse_num.hpp"
 #include <maya/terminal/scrollback.hpp>
-#include "jibe/mcp/client.hpp"   // mcp_config_present()
 #include "jibe/runtime/login.hpp"
 #include "jibe/runtime/view/helpers.hpp"
 #include "jibe/auth/auth.hpp"
@@ -406,21 +405,10 @@ std::pair<Model, Cmd> init(const LaunchFlags& flags) {
     cmds.push_back(cmd::load_threads_async());
     // Skills, commands and hooks on disk, for the reducers that look them up.
     cmds.push_back(cmd::load_library());
-    // Connect MCP servers (plugins) at startup on a worker, exactly like
-    // threads. This warms the tool surface for the first turn AND lands the
-    // snapshot in m.ui.plugins so the Plugins panel is populated the instant
-    // it opens — the connection is loop-driven, never a lazy side effect.
-    if (mcp::mcp_config_present())
-        cmds.push_back(cmd::load_plugins_async(/*reconnect=*/true));
-    else
-        // No MCP servers to connect, but the FIRST access to tools::registry()
-        // still builds the whole native-tool wire snapshot cold — and on the
-        // first turn that build lands on launch_stream's worker, in the TTFB
-        // window before the model's reply streams. Warm it here so the first
-        // turn finds the snapshot already built. (When MCP config IS present,
-        // load_plugins_async above already touches registry() and warms it.)
-        cmds.push_back(Cmd::task_isolated(
-            [](maya::Sink<Msg>, std::stop_token) { tools::warm_registry(); }));
+    // The first access to the tool catalog builds it cold; on the first turn
+    // that build would land in the TTFB window. Warm it here instead.
+    cmds.push_back(Cmd::task_isolated(
+        [](maya::Sink<Msg>, std::stop_token) { tools::warm_registry(); }));
 
     // OpenAI-family backends (Ollama, llama.cpp, groq, …) have no fixed
     // built-in model list — seed_models() only knows Claude ids. A saved

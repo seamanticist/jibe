@@ -50,7 +50,7 @@ enum class Category : std::uint8_t {
     Thread,     // new / fork / compact / rewind
     Changes,    // review / accept / reject
     Navigate,   // threads / plan / tool outputs / code block
-    Config,     // profile / model / provider / smart / rag / plugins / hooks / commands / agents
+    Config,     // profile / model / provider / smart / hooks / commands / agents
     Account,    // sign in / out
     General,    // quit / update
 };
@@ -99,13 +99,13 @@ inline constexpr std::array kCommands = std::array{
     CommandDef{Command::OpenProviders, "Switch provider",    "Choose the LLM backend (Anthropic, OpenAI, …)", "Ctrl+P", Category::Config},
     CommandDef{Command::OpenStats, "Stats", "Tokens, cache, tools, latency, routing — what this thread actually did", "Ctrl+L", Category::Config},
     CommandDef{Command::OpenSkills, "Skills", "What is installed, what it declared, and what jibe noticed in it", "", Category::Config},
-    CommandDef{Command::OpenGeneralSettings, "Settings",     "Profile, Smart Mode, retrieval (RAG), changes strip, Appearance (theme, colors, density, motion), sandbox, web search, MCP servers / plugins, slash commands, subagents, hooks", "", Category::Config},
+    CommandDef{Command::OpenGeneralSettings, "Settings",     "Profile, Smart Mode, changes strip, Appearance (theme, colors, density, motion), sandbox, web search, slash commands, subagents, hooks", "", Category::Config},
     // (No Smart Mode row either. ^S opens it and ^S closes it — a chord
     // the pane itself owns — so the palette row was a third way to reach
     // something already one keystroke away, and it is configuration: you
     // set a routing policy once, you do not reach for it mid-turn.
     //
-    // (No MCP servers / Slash commands / Subagents / Hooks / Retrieval /
+    // (No Slash commands / Subagents / Hooks /
     // Changes strip entries either, for the same reason and by the same
     // rule: each is a CONFIGURATION, each already has a Settings home, and
     // a second door only makes the palette the place people learn it from.

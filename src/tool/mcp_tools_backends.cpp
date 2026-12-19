@@ -52,7 +52,6 @@
 #include "jibe/tool/util/fs_helpers.hpp"
 #include "jibe/store/store.hpp"
 
-#include "jibe/mcp/client.hpp"   // mcp_server_instructions
 #include "jibe/util/background.hpp"
 #include "jibe/util/dbglog.hpp"
 #include "jibe/util/logx.hpp"
@@ -1442,7 +1441,6 @@ provider::StreamResult run_one_completion(Thread& thread,
         tr.limits = tools::tool_loading::limits_for(
             req.selection ? *req.selection : provider::active(),
             static_cast<std::size_t>(req.context_window > 0 ? req.context_window : 0), req.model);
-        tr.server_instructions = mcp::mcp_server_instructions();
         tr.mode   = tools::tool_loading::current();
         auto plan = tools::tool_loading::plan_into(tr, req.tools);
         // The prompt names only what this plan lets the subagent reach. The

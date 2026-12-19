@@ -124,10 +124,9 @@ struct PublishWebSearchPolicy { web_search_cfg::Config policy; };
 using publish_web_search_policy =
     maya::pure_fx<PublishWebSearchPolicy, "publish_web_search_policy">;
 
-/// Install the MCP tool-loading setting and the TUI's tool states the turn
-/// workers and the Plugins pane read (#98). Same rule: only the dispatch seam
+/// Install the tool-loading setting the turn workers read (#98). Same rule: only the dispatch seam
 /// returns it.
-struct PublishToolLoading { std::string mode; prefill::ToolSelection tools; };
+struct PublishToolLoading { std::string mode; };
 using publish_tool_loading =
     maya::pure_fx<PublishToolLoading, "publish_tool_loading">;
 

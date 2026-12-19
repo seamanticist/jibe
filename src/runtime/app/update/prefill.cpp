@@ -297,7 +297,7 @@ form::Form prefill_form(const pf::Config& cfg, const pn::Prefill* pane, int wind
     f.header("Tools");
     f.toggle(std::string{kMcpRow}, "MCP tools", cfg.mcp,
              (b ? tok(b->mcp_tokens) + " at most \xc2\xb7 " : std::string{})
-                 + "which ones: Settings \xe2\x86\x92 Plugins");
+                 + "tools from outside jibe's own set");
     locked();
     std::string tools_help = pf::wire_tools_summary(cfg.tools);
     if (b) tools_help += " \xc2\xb7 " + tok(pf::tally(*b, cfg).tool_tokens - (cfg.mcp ? b->mcp_tokens : 0));

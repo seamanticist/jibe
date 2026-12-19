@@ -131,10 +131,8 @@ inline void run(const jibe::Cmd& c, Store& s) {
             jibe::provider::select(::jibe::IoAccess::grant(), e.selection);
         else if constexpr (std::same_as<U, jibe::PublishWebSearchPolicy>)
             jibe::tools::web_search_policy::install(e.policy);
-        else if constexpr (std::same_as<U, jibe::PublishToolLoading>) {
+        else if constexpr (std::same_as<U, jibe::PublishToolLoading>)
             jibe::tools::tool_loading::install(jibe::tools::plan::loading_from(e.mode));
-            jibe::tools::tool_loading::install_tui_tools(e.tools);
-        }
         else if constexpr (std::same_as<U, jibe::PublishQuestions>)
             jibe::tools::question_tool::install(e.on);
         else if constexpr (std::same_as<U, jibe::PublishSkillsCap>)

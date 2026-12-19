@@ -229,9 +229,7 @@ Cmd meta_update(Model& m, msg::MetaMsg mm) {
                 next == tp::Loading::All      ? "MCP tools: load all (up to the provider's limit)"
               : next == tp::Loading::OnDemand ? "MCP tools: load on demand, the model searches"
                                               : "MCP tools: auto, load what fits");
-            // The Plugins pane counts depend on the mode.
-            return Cmd::batch(std::move(save), std::move(toast),
-                              jibe::app::cmd::load_plugins_async(/*reconnect=*/false));
+            return Cmd::batch(std::move(save), std::move(toast));
         },
 
         [&](CycleCompactAt) -> Cmd {
@@ -1072,8 +1070,8 @@ void ascend(Model& m) {
             filtered_commands(p->query, ui::palette_context(m)).size());
         p->index = sz <= 0 ? 0 : std::clamp(p->index, 0, sz - 1);
     } else if (auto* s = m.ui.panel.get<pn::SettingsList>()) {
-        // Rows derive from live model state (a plugin may have connected or
-        // been removed while the child pane was open); clamp the restored
+        // Rows derive from live model state (a command may have been added
+        // while the child pane was open); clamp the restored
         // cursor into today's list. The search index is rebuilt so a value
         // just changed in a pane shows its new value here.
         int rows = 0;

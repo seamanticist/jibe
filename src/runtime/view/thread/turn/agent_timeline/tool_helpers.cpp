@@ -66,20 +66,7 @@ std::string tool_display_name(const std::string& n) {
     if (n == "task")            return "Agent";
     if (n == "skill")           return "Skill";
     if (n == "tool_search")         return "Tool Search";
-    if (n == "mcp__resources__read") return "MCP Resource";
-    if (n == "mcp__prompts__get")    return "MCP Prompt";
-    // MCP tools arrive as `mcp__<server>__<tool>`. Show the tool, then the
-    // server it came from: "Search Issues · github", not "Mcp Github
-    // Search Issues".
-    if (n.rfind("mcp__", 0) == 0) {
-        const auto rest = n.substr(5);
-        const auto sep  = rest.find("__");
-        if (sep != std::string::npos && sep + 2 < rest.size())
-            return tool_display_name(rest.substr(sep + 2)) + ui::mark::sep
-                 + rest.substr(0, sep);
-    }
-    // Fallback for any UNMAPPED tool name (MCP-provided tools, a raw name the
-    // model emitted, future built-ins not yet in the table above): Title-Case
+    // Fallback for any UNMAPPED tool name (a raw name the model emitted, future built-ins not yet in the table above): Title-Case
     // it so the timeline is visually consistent — no tool ever renders as a
     // bare lowercase token. Splits on '_'/'-'/space, upcases each word's first
     // letter, and turns the separators into spaces (e.g. "foo_bar" -> "Foo Bar").
@@ -853,10 +840,6 @@ static std::string tool_timeline_detail_base(const ToolUse& tc) {
         if (auto nl = query.find('\n'); nl != std::string::npos)
             query = query.substr(0, nl) + std::string{" "} + ui::mark::ellipsis;
         return query;
-    }
-    if (n == "mcp__prompts__get") {
-        auto name = safe("name");
-        return name.empty() ? std::string{ui::mark::ellipsis} : name;
     }
     if (n == "todo") {
         if (tc.args.is_object()) {

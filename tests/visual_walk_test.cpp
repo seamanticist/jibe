@@ -119,18 +119,6 @@ TEST_CASE("visual walk: panel-adjacent state is covered too") {
     { auto u = t; u.items.push_back({"another", TodoStatus::Pending});
       CHECK(walk(u) != t0); }
 
-    // Plugins snapshot: connection/disable/error flips repaint the
-    // settings list.
-    mcp::PluginModel p;
-    mcp::ServerState s; s.name = "srv"; s.connected = false;
-    p.servers.push_back(s);
-    const auto p0 = walk(p);
-    { auto q = p; q.servers[0].connected = true;  CHECK(walk(q) != p0); }
-    { auto q = p; q.servers[0].disabled = true;   CHECK(walk(q) != p0); }
-    { auto q = p; q.servers[0].error = "boom";    CHECK(walk(q) != p0); }
-    { auto q = p; q.servers[0].tools.push_back({"t", "d", true, false});
-      CHECK(walk(q) != p0); }
-
     // Catalogs: models/state/account move the hash; the derived caches
     // and the TTL clock deliberately do NOT.
     ProviderCatalog c;

@@ -15,17 +15,14 @@
 
 #include <unistd.h>
 #if JIBE_MCP
-#include "jibe/mcp/import.hpp"   // foreign configs, named with their fix
 #endif
 
 #include <array>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
-#include <fstream>
 #include <iterator>
 #include <system_error>
-#include <variant>
 
 namespace jibe::config {
 
@@ -35,8 +32,7 @@ namespace {
 
 // The inventory. Each row points AT the constants in the header; it never
 // copies one, so there is exactly one definition per concern.
-constexpr std::array<Entry, 10> kEntries{{
-    {"mcp",      "MCP servers",          &kMcpLayout,      nullptr},
+constexpr std::array<Entry, 9> kEntries{{
     {"skills",   "skills",               &kSkillsLayout,   nullptr},
     {"agents",   "subagent definitions", &kAgentsLayout,   nullptr},
     {"commands", "slash commands",       &kCommandsLayout, nullptr},
@@ -79,37 +75,6 @@ constexpr scope::Dialect kAllDialects[] = {
     if (name.empty()) return false;
     const char* v = std::getenv(std::string{name}.c_str());
     return v && v[0];
-}
-
-// The approvals leaf MCP vouches against. Same constant bridge.cpp uses;
-// named here so the report reads the same store the spawn gate reads.
-constexpr std::string_view kMcpApprovalsLeaf = kMcpApprovals;
-
-// What trust_of says about this source, as a word.
-//
-// Calls the SAME function the spawn gate calls, with the same content hash
-// and the same approvals store, so the word printed here is the word the
-// connect loop acted on. Anything less is a second opinion, which is what
-// this whole file exists to avoid.
-[[nodiscard]] std::string trust_word(const scope::Source& src,
-                                     const fs::path& file) {
-    // is_regular_file before opening: a DIRECTORY opens fine and then throws
-    // out of the first read, which an istreambuf_iterator slurp does not
-    // catch. Reporting trust must never be the thing that aborts the
-    // process.
-    std::error_code ec;
-    if (!fs::is_regular_file(file, ec)) return {};
-    std::ifstream in(file, std::ios::binary);
-    if (!in) return {};
-    const std::string bytes((std::istreambuf_iterator<char>(in)),
-                             std::istreambuf_iterator<char>());
-    const scope::Trust t = scope::trust_of(
-        src, scope::content_hash(bytes),
-        scope::load_approvals(kMcpApprovalsLeaf));
-    if (std::holds_alternative<scope::Trusted>(t)) return "trusted";
-    if (const auto* b = std::get_if<scope::Blocked>(&t))
-        return "blocked: " + b->reason;
-    return "needs approval";
 }
 
 // Bytes under `dir`, recursively. Symlinks are NOT followed: a link into
@@ -211,36 +176,12 @@ Report describe(const Entry& e) {
             row.path = p.string();
             std::error_code ec;
             row.exists = fs::exists(p, ec);
-            // Only executable content needs vouching, and only a file that
-            // exists has bytes to bind an approval to.
-            if (row.exists && executable(e.name))
-                row.trust = trust_word(src, p);
             r.reads.push_back(std::move(row));
         }
         for (scope::Dialect d : kAllDialects) {
             if (reads_dialect(*e.read, d)) continue;
             r.skipped.push_back({d, std::string{scope::dir_name(d)}});
         }
-#if JIBE_MCP
-        // Foreign configs that EXIST on this machine. Only listed when
-        // present: naming a path nobody has is noise, while naming one they
-        // do have is the answer to "why is jibe ignoring my servers".
-        if (executable(e.name)) {
-            const fs::path home = util::home_dir_or_empty();
-            std::error_code fec;
-            const fs::path proj = fs::current_path(fec);
-            for (auto t : mcp::import_::all_tools()) {
-                const auto loc = mcp::import_::locations_of(t, home, proj);
-                for (const fs::path& p : {loc.user, loc.project}) {
-                    if (p.empty() || !fs::is_regular_file(p, fec)) continue;
-                    r.foreign.push_back(
-                        {std::string{mcp::import_::name_of(t)}, p.string(),
-                         "jibe mcp import --from "
-                             + std::string{mcp::import_::name_of(t)}});
-                }
-            }
-        }
-#endif
     }
 
     if (e.write) {
@@ -309,12 +250,7 @@ void print_one(const Report& r) {
                 std::string{r.what}.c_str());
 
     if (!r.reads.empty()) {
-        // Name the gate in the header when there is one. A reader who sees
-        // "needs approval" on a row deserves to know WHY this concern is the
-        // one that asks.
-        std::printf("\nread, in precedence order%s\n",
-                    executable(r.name) ? "  (executable — project configs are"
-                                         " vouched by content hash)" : "");
+        std::printf("\nread, in precedence order\n");
         namespace rep = maya::report;
         rep::Table t;
         int n = 0;
@@ -322,8 +258,7 @@ void print_one(const Report& r) {
             t.rows.push_back({{std::to_string(++n)},
                               {std::string{scope::to_string(row.locus)}},
                               {std::string{scope::dir_name(row.dialect)}},
-                              {row.path + (row.exists ? "" : "   (missing)")
-                                        + (row.trust.empty() ? "" : "   " + row.trust)}});
+                              {row.path + (row.exists ? "" : "   (missing)")}});
         std::fflush(stdout);
         rep::print(t);
         if (!r.explicit_env.empty())
@@ -332,24 +267,14 @@ void print_one(const Report& r) {
     }
 
     // The valuable half. "Not read, and why" is where someone finds out their
-    // .claude/mcp.json is ignored on purpose — before they file an issue.
-    if (!r.skipped.empty() || !r.foreign.empty()) {
+    // .claude/memory.jsonl is ignored on purpose — before they file an issue.
+    if (!r.skipped.empty()) {
         std::printf("\nnot read\n");
         namespace rep = maya::report;
         rep::Table t;
         for (const SkippedDialect& s : r.skipped)
             t.rows.push_back({{s.dir}, {"not a portable format for " + std::string{r.name}}});
         std::vector<maya::Element> rows{t.build()};
-        // A foreign config gets the command that adopts it. Reading it live
-        // would put the user's servers in two places with a precedence rule;
-        // importing puts them in one, which is what they asked for.
-        for (const ForeignSource& f : r.foreign) {
-            rep::Table one;
-            one.widths = {7};
-            one.rows.push_back({{f.tool}, {f.path}});
-            rows.push_back(one.build());
-            rows.push_back(rep::arrow(f.adopt_with, 11));
-        }
         std::fflush(stdout);
         rep::print(rep::doc(std::move(rows)));
     }
@@ -419,8 +344,6 @@ void print_env() {
     std::fflush(stdout);
     rep::print(t);
     std::printf("\nrelative paths resolve against the root, not the current dir.\n");
-    std::printf("$JIBE_MCP_CONFIG is not storage, it names one file to read.%s\n",
-                env_set("JIBE_MCP_CONFIG") ? "   (set)" : "");
     std::printf("full map: docs/website/storage.md in the jibe repository\n");
 }
 
@@ -438,10 +361,16 @@ struct Stale { fs::path path; const char* why; };
         const fs::path& r = u->path;
         add(r / "settings.json~", "old settings backup");
         add(r / ".settings.lock", "old settings lock");
+        add(r / "mcp.json", "MCP servers: jibe has no MCP");
     }
+    if (auto s = dirs::resolve_dry(kStateSpec))
+        add(s->path / "mcp_approvals.json", "MCP approvals: jibe has no MCP");
+    if (auto c = dirs::resolve_dry(kCredentialsSpec))
+        add(c->path / "mcp_tokens", "MCP sign-ins: jibe has no MCP");
     if (auto p = dirs::resolve_dry(dirs::Spec{.root = dirs::Root::Project})) {
         add(p->path / "routing_memory.tsv", "old routing memory");
         add(p->path / "routing_memory.tsv.lock", "old routing memory lock");
+        add(p->path / "mcp.json", "MCP servers: jibe has no MCP");
     }
     return out;
 }

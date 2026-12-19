@@ -138,7 +138,6 @@ struct JibeApp {
     JIBE_FWD_UPDATE(WebSearchMsg)
     JIBE_FWD_UPDATE(SkillsSettingsMsg)
     JIBE_FWD_UPDATE(PrefillMsg)
-    JIBE_FWD_UPDATE(PluginEditMsg)
     JIBE_FWD_UPDATE(AppearanceMsg)
     JIBE_FWD_UPDATE(SandboxMsg)
     JIBE_FWD_UPDATE(MetaMsg)
@@ -374,7 +373,6 @@ struct JibeApp {
         mix(m.ui.composer.slash.dismissed ? 1ULL : 0ULL);
         mix(m.ui.library.commands.size());
         mix(m.ui.library.skills.size());
-        mix(m.ui.plugins.prompts.size());
         mix(m.ui.composer.attachments.size());
         mix(m.ui.composer.queued.size());
 
@@ -433,9 +431,6 @@ struct JibeApp {
         //     hash-invisible (the exact forgotten-facet class, found by
         //     this migration).
         visual::mix_any(mix, m.ui.todo);
-        //   • the plugins snapshot the settings list projects
-        mix(m.ui.plugins_loading ? 1ULL : 0ULL);
-        visual::mix_any(mix, m.ui.plugins);
         //   • body-scroll ScrollStates: walked via their parts list (x/y
         //     visible, render plumbing exempt). Gated to the panel that
         //     reads each, like the catalogs above.

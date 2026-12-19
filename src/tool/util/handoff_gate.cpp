@@ -182,8 +182,8 @@ namespace {
     v.reason = "refused: " + std::string{sandbox_cfg::explain(v.kind)} +
         ". Nothing running under jibe may change it, whatever the Trust "
         "handoff setting. Show the user the change and let them make it, in "
-        "their editor or through the jibe command that owns it (jibe "
-        "mcp add, the Sandbox pane).";
+        "their editor or through the jibe pane that owns it (the "
+        "Sandbox pane).";
     AGT_LOG(Tool, Warn, "sandbox.handoff", "REFUSED {} {} (own config)",
             std::string{tool}, logx::body(std::string{path}));
     return v;

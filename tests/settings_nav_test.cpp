@@ -246,11 +246,11 @@ TEST_CASE("settings fields: typing a Smart Mode number keeps the edit, commits o
 }
 
 TEST_CASE("settings nav: every list is reachable from Settings") {
-    // Plugins, Commands, Subagents and Hooks lost their only way in when
+    // Commands, Subagents and Hooks lost their only way in when
     // the palette rows went. Each must have a door on the hub, and Esc from
     // the list must land back on that door.
     install_stub_deps();
-    for (auto want : {settings::Category::Plugins, settings::Category::Commands,
+    for (auto want : {settings::Category::Commands,
                       settings::Category::Agents, settings::Category::Hooks}) {
         Model m;
         m = app::update(std::move(m),

@@ -328,41 +328,24 @@ const std::vector<Axis>& visual_axes() {
         {"login modal opens", [](Model& m) {
             m.ui.login = jibe::ui::login::Picking{};
         }},
-        {"settings_list opens (Plugins)", [](Model& m) {
+        {"settings_list opens (Commands)", [](Model& m) {
             jibe::settings::ListOpen o;
-            o.concern = jibe::settings::Category::Plugins;
+            o.concern = jibe::settings::Category::Commands;
             m.ui.panel.descend(jibe::ui::panel::SettingsList{o});
         }},
         {"settings_list cursor move", [](Model& m) {
             jibe::settings::ListOpen o;
-            o.concern = jibe::settings::Category::Plugins;
+            o.concern = jibe::settings::Category::Agents;
             o.index = 3;
             m.ui.panel.descend(jibe::ui::panel::SettingsList{o});
         }},
         {"settings_list add-mode input", [](Model& m) {
             jibe::settings::ListOpen o;
-            o.concern = jibe::settings::Category::Plugins;
+            o.concern = jibe::settings::Category::Commands;
             o.input_active = true;
-            o.input = "date -- /path/date_server";
+            o.input = "git:fixup";
             o.cursor = 4;
             m.ui.panel.descend(jibe::ui::panel::SettingsList{o});
-        }},
-        {"plugins loading flag", [](Model& m) {
-            m.ui.plugins_loading = true;
-        }},
-        {"plugins snapshot lands (server connected)", [](Model& m) {
-            jibe::mcp::ServerState s;
-            s.name = "date";
-            s.connected = true;
-            s.tools.push_back({"current_date", "", true, false});
-            m.ui.plugins.servers.push_back(std::move(s));
-        }},
-        {"plugins server disabled toggles the hash", [](Model& m) {
-            jibe::mcp::ServerState s;
-            s.name = "date";
-            s.disabled = true;   // distinct from plain disconnected
-            s.tools.push_back({"current_date", "", true, false});
-            m.ui.plugins.servers.push_back(std::move(s));
         }},
         {"smart_mode overlay opens", [](Model& m) {
             jibe::smart_form::Inputs in;
