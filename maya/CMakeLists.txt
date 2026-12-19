@@ -237,6 +237,9 @@ set(MAYA_LIB_SOURCES
 # added first, and `maya` links jaal::target -- that header alone, no
 # runtime, no C++26. maya::app (further down) links the whole of jaal.
 option(MAYA_BUILD_APP "Build maya::app (needs C++26 and ../jaal)" ON)
+# ../jaal in the jibe tree, unless a project above shares one.
+get_filename_component(_maya_own_jaal "${CMAKE_CURRENT_SOURCE_DIR}/../jaal" ABSOLUTE)
+set(MAYA_JAAL_DIR "${_maya_own_jaal}" CACHE PATH "The jaal source tree maya builds on")
 if(NOT EXISTS ${MAYA_JAAL_DIR}/include/jaal/meta/target.hpp)
     message(FATAL_ERROR "maya: ${MAYA_JAAL_DIR} is empty. "
                         "jaal/ is expected beside maya/ (or set MAYA_JAAL_DIR)")

@@ -1,26 +1,6 @@
-# XibeStandalone.cmake — the pre-submodule setup phase: standalone/static
-# link knobs, CPU ISA baseline, LTO/IPO gating and mimalloc/maya toggles. ALL
+# XibeStandalone.cmake — the pre-submodule setup phase: CPU ISA baseline, LTO/IPO gating and mimalloc/maya toggles. ALL
 # of this must run BEFORE add_subdirectory(maya/...) — it is included as one
 # contiguous block from the root to preserve that ordering exactly.
-
-# ── Standalone binary plumbing ─────────────────────────────────────────
-# XIBE_STANDALONE=ON produces a binary with no third-party shared-library
-# dependencies — drop it on any compatible machine (matching libc
-# version) and it runs: OpenSSL + nghttp2 statically linked, libstdc++ and
-# libgcc folded in via -static-libstdc++ / -static-libgcc. libc stays dynamic
-# (fully-static glibc breaks the NSS resolver and DNS lookups; for a 100%
-# static binary, build against musl with -DXIBE_FULLY_STATIC=ON).
-#
-# Build with `cmake -B build-rel -DCMAKE_BUILD_TYPE=Release -DXIBE_STANDALONE=ON`.
-option(XIBE_STANDALONE     "Produce a standalone binary with no third-party shared-library deps" OFF)
-option(XIBE_FULLY_STATIC   "Fully static link (Linux only, requires musl toolchain)" OFF)
-# By default a fully-static Linux build is `-static -no-pie` (ET_EXEC): a true
-# standalone binary that runs on every Linux userland (glibc, musl, Pi OS).
-# Flip this ON only to target Android/Bionic (Termux), which refuses ET_EXEC
-# and needs a PIE — but ONLY on a musl toolchain whose -static-pie genuinely
-# links libc statically (Alpine's default-PIE GCC does NOT; it produces the
-# v0.2.7 crasher, which the build-time guard then rejects).
-option(XIBE_STATIC_PIE      "Emit a static-PIE (ET_DYN) instead of ET_EXEC for the fully-static build — Termux/Android only" OFF)
 
 # mimalloc override — Microsoft's production allocator, fetched by CMake from
 # upstream main. xibe churns std::string everywhere (RenderOp, SSE parsing,
@@ -33,58 +13,20 @@ option(XIBE_USE_MIMALLOC   "Route malloc/free and operator new/delete through CM
 # CPU ISA baseline. Default avx2 (Haswell+/Zen1+, ~2013), which covers ~every
 # desktop/laptop in use. Drop to "avx" for Sandy/Ivy Bridge (2011–2012) or
 # older VM hosts, "sse2" for truly ancient, "native" to let the compiler pick
-# based on the build machine. MSVC only exposes a handful of /arch values;
-# GCC/Clang understand -march= directly.
+# based on the build machine.
 set(XIBE_ARCH "avx2" CACHE STRING
     "CPU baseline: native, avx2 (default), avx, or sse2.")
 set_property(CACHE XIBE_ARCH PROPERTY STRINGS native avx2 avx sse2)
 
 
-# Tell find_package(OpenSSL) to prefer .a over .so/.dylib when standalone
-# is requested. We try static first (QUIET so a missing .a doesn't error
-# out); if that fails we silently fall back to the dynamic variant later
-# and warn the user that one runtime dep slipped through. Most distros
-# (Arch, Debian default, Fedora) only package OpenSSL as .so; users on
-# Alpine, vcpkg-static, or who installed openssl-static get the full
-# standalone build.
-set(XIBE_STANDALONE_OPENSSL_FALLBACK FALSE)
-if(XIBE_STANDALONE)
-    set(OPENSSL_USE_STATIC_LIBS TRUE)
-endif()
-
 # Link-time optimization — enabled by default in Release/RelWithDebInfo, off
 # in Debug (would drag build times without shipping value). Supported by
-# GCC, Clang, MSVC, and AppleClang; CMake picks the right flag per toolchain.
-# Set before the maya/acp-cpp/mcp-cpp subdirectories so the whole tree LTO-
-# links as one unit on the platforms where it pays off.
+# GCC and Clang. Set before the maya/mcp-cpp subdirectories so the whole tree
+# LTO-links as one unit.
 include(CheckIPOSupported)
 check_ipo_supported(RESULT XIBE_HAS_IPO OUTPUT XIBE_IPO_ERR)
 
-# macOS + GCC is the one toolchain where LTO is all cost and no benefit.
-# Apple's ld can't consume GCC's LTO bytecode, so `-flto` does NOT optimize
-# across modules — the fat objects' per-TU -O3 code is what actually links —
-# yet the GIMPLE IR rides along as a dead __GNU_LTO LOAD segment (tens of MB)
-# that `strip`/`strip -x` cannot remove (it's a load command, not symbols).
-# check_ipo_supported() passes (its probe link "works"), so without this
-# guard the macOS release ships ~3x its real size with zero speed gain.
-# Disable IPO for this combo only: the binary drops to its true code size and
-# is byte-for-byte as optimized. Linux GCC/Clang (where the shipping static
-# binaries are built — full LTO + maya's heavy flag set) and MSVC (/GL+/LTCG)
-# are unaffected. macOS's real ceiling is AppleClang+ThinLTO, which can't
-# build this tree yet (no cxx_std_26 advertised), so -O3 is the macOS max.
 set(XIBE_IPO_OK ${XIBE_HAS_IPO})
-# MinGW / MSYS2 GCC (ucrt64) is an LTO minefield on GCC 16.x: linking the full
-# xibe.exe partitions whole-program GIMPLE into ~200 LTRANS jobs and lto1.exe
-# then dies mid-stream with an internal compiler error —
-#   "cannot read 'LTO_section_decls' from …ltransNN.o"
-# — a toolchain regression, NOT our code (every one of the 476 TUs compiles
-# clean; only the final -flto=auto whole-program link stage crashes). It's
-# non-deterministic in which partition trips, so there's no single TU to blame
-# or split out. The Windows release binary we actually ship is the MSVC build
-# (/GL+/LTCG, unaffected); the MSYS2 job is a *compile-only* portability gate.
-# Per-TU -O3 code is what links here anyway (MinGW gains little from cross-TU
-# LTO), so dropping IPO for this combo makes the gate pass with byte-identical
-# optimization and zero risk to any shipped artifact.
 # Whole-tree sanitizer builds (-DXIBE_SANITIZE_ALL=...) must also disable
 # LTO here, BEFORE add_subdirectory(maya) below compiles maya's objects.
 # XIBE_SANITIZE_ALL is read early on purpose: a `-D` on the cmake command
@@ -122,8 +64,8 @@ else()
     # project still gets LTO) — if we only skip the TRUE branch above without
     # ever defining the variable, that fallback fires inside
     # add_subdirectory(maya) below and silently re-enables LTO out from under
-    # a build we deliberately turned it off for (sanitizer link mismatch,
-    # macOS+GCC bloat, or the MinGW lto1 ICE above), producing GCC slim-LTO
+    # a build we deliberately turned it off for (sanitizer link mismatch),
+    # producing GCC slim-LTO
     # bytecode objects in libmaya.a that the later `-fno-lto`-only link flags
     # can't consume ("plugin needed to handle lto object"). Defining it FALSE
     # here is the actual override maya's guard is designed to respect.
@@ -163,42 +105,12 @@ endif()
 # and costs a TUI nothing measurable. So apply it to the ENTIRE Linux dynamic
 # (PIE) path — every compiler, LTO or not.
 #
-# Scope guard: the fully-static release build links -no-pie (ET_EXEC) and must
-# stay non-PIC (that's what keeps the GitHub-release standalone bins a true
-# static ET_EXEC), so it is EXCLUDED here. Apple/MSVC handle PIC/PIE their own
-# way and are excluded too. Belt-and-suspenders: also set the CMake property so
-# targets defined without xibe's helpers (imported/fetched deps that we
-# link) inherit PIC on this path.
-if(NOT (XIBE_FULLY_STATIC AND NOT XIBE_STATIC_PIE))
-    message(STATUS "xibe: compiling -fPIC for the Linux dynamic (PIE) build "
-                   "so OBJECT-lib objects link into the PIE exe + tests under "
-                   "any linker incl. mold (fixes R_X86_64_32 PIE reloc, issue #20)")
-    add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-fPIC>)
-    set(CMAKE_POSITION_INDEPENDENT_CODE ON)
-endif()
+# Belt-and-suspenders: also set the CMake property so targets defined without
+# xibe's helpers (imported/fetched deps that we link) inherit PIC.
+add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-fPIC>)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
 include(FetchContent)
 
 set(MAYA_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(MAYA_BUILD_TESTS    OFF CACHE BOOL "" FORCE)
-
-# STANDALONE builds must be portable across every chip of the target arch.
-# Maya's default `-march=native -mtune=native` would otherwise bake the
-# producing host's microarchitecture into libmaya.a (most visible on
-# aarch64 — a Graviton3-built binary SIGILLs on a Cortex-A72). Force the
-# native-tuning gate off so maya falls back to the compiler's default
-# baseline (`-march=x86-64` / `armv8-a`).
-if(XIBE_STANDALONE)
-    set(MAYA_NATIVE_TUNING OFF CACHE BOOL "" FORCE)
-endif()
-
-# macOS SDK + GCC, catch-all: the macOS 26 SDK's <mach/*.h> arm64
-# size-assert macros expand to `_Static_assert(...)`, a C keyword g++
-# rejects in C++ mode (only clang accepts it as an extension). ANY TU
-# pulling in mach headers (subprocess.cpp via <spawn.h>, tls.cpp, etc.)
-# trips it. Alias it directory-wide HERE — before every add_subdirectory
-# below (maya, acp-cpp, mcp-cpp) and before the xibe / test targets —
-# so all of them, including future submodules, inherit it from one place
-# instead of each re-discovering the breakage. AppleClang doesn't need it
-# (and can't build this tree — it doesn't advertise cxx_std_26).
-

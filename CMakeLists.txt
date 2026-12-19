@@ -21,9 +21,6 @@ list(APPEND CMAKE_MODULE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/cmake)
 # Pools are set BEFORE any add_subdirectory, so maya/mcp-cpp/etc. obey them
 # too. Override with -DXIBE_COMPILE_JOBS=N / -DXIBE_LINK_JOBS=N. An
 # explicit `-jN` still caps the total, but no pool ever goes above its size.
-# GNU ld on MinGW loads every object's full symbol table into memory; four
-# test links at once exhausted a 63 GB box ("could not read symbols: memory
-# exhausted"), so on MinGW links run one at a time.
 if(CMAKE_GENERATOR MATCHES "Ninja")
     cmake_host_system_information(RESULT _xibe_mem_mb QUERY TOTAL_PHYSICAL_MEMORY)
     cmake_host_system_information(RESULT _xibe_cores  QUERY NUMBER_OF_LOGICAL_CORES)
@@ -84,12 +81,10 @@ endif()
 # (RefreshDyndepDependents). Off globally so no target is missed.
 set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
-# Toolchain: compiler cache, C++ standard + fallback, default build type,
-# MSVC Release flag normalization. See cmake/XibeToolchain.cmake.
+# Toolchain: compiler cache, C++ standard + fallback, default build type. See cmake/XibeToolchain.cmake.
 include(XibeToolchain)
 
-# Pre-submodule setup: standalone/static knobs, ISA baseline, LTO/IPO gating,
-# mimalloc + maya toggles, platform aliases. See cmake/XibeStandalone.cmake.
+# Pre-submodule setup: ISA baseline, LTO/IPO gating, mimalloc + maya toggles. See cmake/XibeStandalone.cmake.
 include(XibeStandalone)
 
 # Dependency acquisition: submodule auto-pull, FetchContent, add_subdirectory
@@ -136,10 +131,6 @@ endif()
 # would ever run, so the section split is pure redundant compile cost.
 # Left out deliberately; if LTO is ever disabled, revisit.
 
-# macOS SDK + GCC: <mach/port.h> uses `_Static_assert` (C keyword) in
-# arm64 macros that fire from any TU pulling in mach headers (e.g.
-# subprocess.cpp via <spawn.h>). Alias the C spelling to its C++
-# equivalent so the SDK headers parse under GCC's C++ frontend.
 endfunction()
 
 # ── Directory-wide sanitizer (instruments EVERYTHING, incl. tests) ─────────
@@ -197,7 +188,7 @@ endif()
 # headers). maya/json/simdjson/nghttp2/openssl all expose their include
 # dirs through their imported targets.
 # Precompiled header. IMPLEMENTED + benchmarked, DEFAULT OFF: on the primary
-# dev target (8-core Apple Silicon, Apple clang) a shared PCH MEASURED NET-
+# dev target (8 cores) a shared PCH MEASURED NET-
 # NEGATIVE — cold objlib compile 89 s → 96-98 s. The libc++ prefix expands to a
 # ~19 MB PCH whose per-TU load cost + the serial anchor-compile + lost
 # parallelism exceed the parse savings, and even single-TU incremental rebuild
@@ -205,7 +196,7 @@ endif()
 # cores / cold I/O, or a different toolchain, may still benefit — flip on with
 # -DXIBE_PCH=ON and re-measure. The REUSE_FROM wiring in xibe_objlib is
 # correct either way. See cmake/BEST_PRACTICES.md §2 (Gap D).
-option(XIBE_PCH "Share a precompiled STL/maya-core header prefix across the object libraries. Measured net-negative on 8-core Apple clang (see comment); opt-in for other toolchains/CI." OFF)
+option(XIBE_PCH "Share a precompiled STL/maya-core header prefix across the object libraries. Measured net-negative on an 8-core build (see comment); opt-in." OFF)
 
 # Unity (jumbo) build. This tree is INSTANTIATION-bound (std::variant/std::visit
 # over maya's wide Element tree — see cmake/BEST_PRACTICES.md §8): the same
@@ -465,7 +456,7 @@ endif()
 if(XIBE_MCP AND TARGET mcp::tools)
     target_link_libraries(xibe PRIVATE mcp::tools)
 endif()
-target_link_libraries(xibe PRIVATE claybin rp)
+target_link_libraries(xibe PRIVATE claybin)
 if(XIBE_HAS_MIMALLOC)
     # The static target contains both C allocation and global C++ new/delete
     # overrides when MI_OVERRIDE is enabled.
@@ -473,140 +464,10 @@ if(XIBE_HAS_MIMALLOC)
     target_compile_definitions(xibe PRIVATE XIBE_USE_MIMALLOC=1)
     message(STATUS "xibe: mimalloc allocator override enabled.")
 endif()
-# ── Standalone link knobs (per-platform) ───────────────────────────────
-if(XIBE_STANDALONE)
-    # Fold libstdc++ and libgcc into the binary so it runs on machines
-    # with a different distro / ABI version. libc stays dynamic — a
-    # fully-static glibc binary breaks the NSS resolver (DNS, /etc/
-    # nsswitch) and getpwuid_r at runtime. For 100%-static, opt into
-    # XIBE_FULLY_STATIC and build with a musl toolchain.
-    target_link_options(xibe PRIVATE
-        -static-libstdc++ -static-libgcc)
-    if(XIBE_FULLY_STATIC)
-        # HOW WE LINK A BINARY THAT RUNS EVERYWHERE (and the graveyard of
-        # approaches that don't, all confirmed on Alpine 3.21 / GCC 14.2):
-        #
-        #   * `-static-pie` (alone, or + compile flag): Alpine's
-        #     default-PIE musl GCC does NOT pull libc from the archive.
-        #     The output is ET_DYN with `NEEDED libc.musl-*.so` and no
-        #     PT_INTERP -> runs on the Alpine build image, SIGSEGVs on
-        #     glibc/Debian. THIS IS THE v0.2.7 CRASH. (Confirmed twice in
-        #     CI: readelf -d shows NEEDED libc.musl-{x86_64,aarch64}.so.)
-        #   * `-static-pie -static`: link error - `-static` drags in the
-        #     NON-pie CRT (crtbeginT.o) whose R_X86_64_32 reloc "can not
-        #     be used when making a PIE object" (collect2: ld returned 1).
-        #   * `-Wl,-Bstatic --no-dynamic-linker`: driver re-emits
-        #     -Bdynamic for its implicit -lc; NEEDED survives.
-        #
-        # What DOES work, bulletproof: plain `-static -no-pie`. It links
-        # libc from the static archive and emits a classic ET_EXEC with
-        # NO NEEDED and NO PT_INTERP - a true standalone binary that runs
-        # on every Linux userland (glibc Debian/Ubuntu/Fedora, musl
-        # Alpine, 64-bit Raspberry Pi OS). The only thing it does NOT run
-        # on is Android/Bionic (Termux), which refuses ET_EXEC and needs
-        # a PIE - a niche the honest default trades away so `curl | sh`
-        # WORKS for the 99% on normal Linux. Opt into the PIE variant
-        # with -DXIBE_STATIC_PIE=ON when you specifically target Termux
-        # AND have a musl toolchain whose -static-pie truly links libc
-        # statically (the POST_BUILD guard enforces it either way).
-        if(XIBE_STATIC_PIE)
-            target_compile_options(xibe PRIVATE -fPIE)
-            target_link_options(xibe PRIVATE -static-pie)
-        else()
-            # Non-PIE needs a flag at each stage, and they are different
-            # flags: -fno-pie makes the compiler emit non-PIC code, and
-            # -no-pie makes the linker emit ET_EXEC (not a half-PIE that
-            # keeps a NEEDED). -no-pie at compile time does nothing
-            # (clang says so: -Wunused-command-line-argument).
-            target_compile_options(xibe PRIVATE -fno-pie)
-            target_link_options(xibe PRIVATE -static -no-pie)
-            # crtbeginT.o registers every FDE with libgcc before main
-            # (~0.5 ms, half of `--version`). The unwinder finds FDEs
-            # through PT_GNU_EH_FRAME anyway, so make that a no-op.
-            target_sources(xibe PRIVATE src/runtime/static_eh.cpp)
-            target_link_options(xibe PRIVATE -Wl,--eh-frame-hdr
-                -Wl,--defsym=__register_frame_info=xibe_skip_frame_registration
-                -Wl,--defsym=__deregister_frame_info=xibe_skip_frame_registration)
-        endif()
-        # musl's default new-thread stack is 128 KiB, vs glibc's 8 MiB.
-        # OpenSSL's SSL_connect (cert-chain verification) plus
-        # nghttp2 session init plus the local autos in dial_tcp
-        # overruns 128 KiB on long chains, surfacing as a random
-        # SIGSEGV in the prewarm thread on the musl-static release
-        # binary (the glibc-dynamic dev build never hits it).
-        # PT_GNU_STACK p_memsz is what musl reads to size every
-        # pthread_create — bumping it via -z stack-size fixes the
-        # detached prewarm thread, the grep tool's worker pool, and
-        # any pthread created inside statically-linked third-party
-        # libs we don't control. 8 MiB matches glibc's default so
-        # the musl-static and glibc-dynamic builds behave the same.
-        target_link_options(xibe PRIVATE -Wl,-z,stack-size=8388608)
-    endif()
-    # Static OpenSSL pulls in libdl and libpthread (both already
-    # implicit) plus libz (compression) for some builds. Add libz
-    # defensively; harmless when not needed.
-    find_library(ZLIB_STATIC NAMES libz.a z)
-    if(ZLIB_STATIC)
-        target_link_libraries(xibe PRIVATE ${ZLIB_STATIC})
-    endif()
-endif()
-
-# Build-time ELF-shape guard for the fully-static Linux binary. This is the
-# LAST line of defence against the v0.2.7 disaster, and unlike the CI readelf
-# checks it runs on EVERY build path that produces the shipping binary:
-# the release workflow, a local `XIBE_FULLY_STATIC=ON` build, AND the
-# installer's `--build` / auto-fallback source build. A correct static-PIE is
-# ET_DYN with a PT_PHDR, no PT_INTERP, and no NEEDED dynamic library. If the
-# musl/Alpine driver silently downgraded the link to a dynamic-PIE (the
-# exact v0.2.7 x86_64 failure: NEEDED libc.musl-*.so + no INTERP → SIGSEGV on
-# glibc), fail the BUILD here — a broken artifact can never reach a release
-# again, no matter which pipeline built it.
-if(XIBE_STANDALONE AND XIBE_FULLY_STATIC
-)
-    find_program(READELF_EXE NAMES readelf llvm-readelf)
-    if(READELF_EXE)
-        add_custom_command(TARGET xibe POST_BUILD
-            COMMAND ${CMAKE_COMMAND}
-                -DBIN=$<TARGET_FILE:xibe>
-                -DREADELF=${READELF_EXE}
-                -P ${CMAKE_SOURCE_DIR}/cmake/assert_static_pie.cmake
-            VERBATIM
-            COMMENT "Verifying static-PIE ELF shape (no NEEDED / no INTERP)")
-    else()
-        message(WARNING
-            "xibe: readelf not found — cannot verify the static-PIE ELF "
-            "shape at build time. Install binutils so a downgraded "
-            "dynamic-PIE link (the v0.2.7 crash) fails the build.")
-    endif()
-endif()
-
-# Diagnostic: print a one-liner at configure time so contributors know
-# what they're building. Helps catch the "I forgot the flag" case.
-if(XIBE_STANDALONE)
-    message(STATUS "xibe: STANDALONE build — third-party deps statically linked.")
-    if(XIBE_STANDALONE_OPENSSL_FALLBACK)
-        message(WARNING
-            "xibe: STANDALONE requested OpenSSL static libs (.a) but only the "
-            "shared library was found — the binary will still depend on libssl/"
-            "libcrypto at runtime. To get a fully standalone exe, install the "
-            "static OpenSSL package (Alpine: openssl-libs-static; Arch AUR: "
-            "openssl-static; Fedora: openssl-static; or build from source).")
-    endif()
-endif()
-
 # ── Shared compile flags applied to xibe ─────────────────────────
 # (xibe_apply_compile_flags is defined up top, before the OBJECT libs.)
 xibe_apply_compile_flags(xibe)
 
-# xibe-exe-only MSVC link-time codegen (consumes the /GL objects).
-
-# nghttp2 is linked statically from vcpkg on MSVC; without NGHTTP2_STATICLIB
-# its header marks every symbol __declspec(dllimport). http.cpp used to be
-# compiled with /Zc:preprocessor- as well, but that fought the global
-# /Zc:preprocessor (D9025) and put maya's DSL headers, which need the
-# conforming preprocessor, under the legacy one. What nghttp2.h actually
-# lacked on MSVC was ssize_t, which http.cpp now defines before the include.
-# Applied directory-wide so the io OBJECT library's http.cpp gets it too.
 # Opt-in sanitizer build: `cmake -B build-san -DXIBE_SANITIZE=address,undefined`.
 # Separate from CMAKE_BUILD_TYPE so CI / contributors can flip it without
 # redefining the whole toolchain.
@@ -628,18 +489,10 @@ endif()
 #   -fPIE / -pie               position-independent exe → full ASLR of .text
 #   -Wl,-z,relro,-z,now        GOT mapped read-only after startup (full RELRO)
 #   -Wl,-z,noexecstack         non-executable stack marker
-# Skipped under sanitizers (they own the runtime + want frame pointers) and on
-# MSVC (has its own /GS /DYNAMICBASE /NXCOMPAT defaults). RELRO/noexecstack are
-# ELF-only; the linker no-ops them elsewhere, but gate to be explicit.
+# Skipped under sanitizers (they own the runtime + want frame pointers).
 if(NOT XIBE_SANITIZE)
     target_compile_options(xibe PRIVATE -fstack-protector-strong)
-    # -fPIE only for builds that actually produce a PIE. The default
-    # fully-static build is -static -no-pie (ET_EXEC), where -fPIE would
-    # fight -no-pie; skip it there. Every other build (dynamic, or the
-    # opt-in XIBE_STATIC_PIE Termux variant) gets -fPIE for full ASLR.
-    if(NOT (XIBE_FULLY_STATIC AND NOT XIBE_STATIC_PIE))
-        target_compile_options(xibe PRIVATE -fPIE)
-    endif()
+    target_compile_options(xibe PRIVATE -fPIE)
     # _FORTIFY_SOURCE requires -O1+; only define it for optimizing configs so
     # a Debug build doesn't emit the "requires optimization" warning per TU.
     #
@@ -665,15 +518,8 @@ if(NOT XIBE_SANITIZE)
         target_compile_definitions(xibe PRIVATE
             $<$<NOT:$<CONFIG:Debug>>:_FORTIFY_SOURCE=2>)
     endif()
-    # A fully-static build already carries its own PIE decision (-static-pie
-    # or -no-pie); adding a bare -pie here would fight it. Only add -pie for
-    # the non-static path.
-    # RELRO + BIND_NOW + non-exec stack are GNU-ld / lld (ELF) features.
-    # Apple ld64 rejects -z; MSVC handled above.
-    if(NOT XIBE_FULLY_STATIC)
-        target_link_options(xibe PRIVATE -pie)
-    endif()
     target_link_options(xibe PRIVATE
+        -pie
         -Wl,-z,relro,-z,now
         -Wl,-z,noexecstack)
 endif()
@@ -705,24 +551,9 @@ option(XIBE_BUILD_TESTS "Build the test + benchmark binaries." OFF)
 if(XIBE_BUILD_TESTS)
     enable_testing()
 
-    # macOS SDK + GCC: the same `_Static_assert` arm64 macros from
-    # <mach/*.h> that the `xibe` target aliases above (see the
-    # APPLE+GNU block) also fire in the test/bench TUs — they link the
-    # full IO/tool/runtime stack (subprocess.cpp pulls <spawn.h> → mach
-    # headers). The xibe-target alias is PRIVATE, so it doesn't reach
-    # these separate executables; apply it directory-wide here so every
-    # target defined below inherits it. AppleClang doesn't need it (and
-    # can't build this tree anyway — it doesn't advertise cxx_std_26).
-
     # ── The test suite lives in cmake/XibeTests.cmake ────────────────────
     # One xibe_test() declaration per test; the tests / tests_gating /
     # sanitizer_tests aggregates are DERIVED from the registry (no hand-listed
     # parallel lists). See cmake/XibeTestRegistry.cmake + cmake/DESIGN.md.
     include(XibeTests)
-
-    # The test suite is written against POSIX setenv/unsetenv (it sandboxes
-    # HOME and the workspace per test). UCRT lacks them, so on Windows every
-    # source under tests/ force-includes one shim. A source property, so it
-    # reaches every test target however it is defined (consolidated, standalone
-    # or raw) and never the product.
 endif()

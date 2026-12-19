@@ -447,7 +447,9 @@ TEST_CASE("stats_golden: every tab renders byte-identically") {
     // the clip scan, the overrun check and every feature assertion stayed
     // green across the sweep.
     // Re-pinned for square frame corners (┌┐└┘ for ╭╮╰╯): the stroke shape.
-    const std::uint64_t kGoldenHash = 0x5475047ceedd027bull;
+    // Re-pinned when the Retrieval tab was removed: the stream renders every
+    // tab in kTabs, so its frames left the stream.
+    const std::uint64_t kGoldenHash = 0x7d65f1298081d093ull;
     const std::uint64_t got = fnv1a(out);
 
     if (kGoldenHash == 0) {

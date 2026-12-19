@@ -54,7 +54,7 @@ static bool visible(const maya::ToolBodyPreview::Config& body) {
 }
 
 TEST_CASE("tool timeline adapter") {
-    static constexpr std::array<const char*, 33> native_tools = {
+    static constexpr std::array<const char*, 32> native_tools = {
         "read", "edit", "write", "move", "remove", "shell",
         "process_start", "process_poll", "process_stop",
         "grep", "glob", "list_dir", "repo_map", "todo",

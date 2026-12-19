@@ -23,6 +23,7 @@
 #include "agtest.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstdio>
 #include <functional>
 #include <optional>
@@ -141,15 +142,10 @@ TEST_CASE("toolchain cost: no native schema outgrows its share") {
 
 // The prompt teaches a tool by describing it; a model that reaches for the
 // tool through tool_search types those same words. Each guarded clause's own
-// text should rank its tool in tool_search's top 5 (the 5 it loads). 12 of 13
-// single-tool clauses in a harness over mcp-serve's list; the known miss is
-// listed so the count can only improve.
+// text should rank its tool in tool_search's top 5 (the 5 it loads). A known
+// miss is listed so the count can only improve; there is none today.
 TEST_CASE("toolchain discovery: the prompt's words for a tool find it") {
-    // search-strategy's "e.g. `repo_map` to find the 3 files a subsystem
-    // lives in" is too short to rank repo_map; big-codebases teaches it.
-    constexpr std::pair<std::string_view, std::string_view> kKnownMisses[] = {
-        {"search-strategy", "repo_map"},
-    };
+    constexpr std::array<std::pair<std::string_view, std::string_view>, 0> kKnownMisses{};
     const auto& reg = xibe::tools::native_registry();
     // What tool_search searches: advertised, not withheld by settings, not
     // the always-loaded core.
@@ -193,7 +189,7 @@ TEST_CASE("toolchain discovery: the prompt's words for a tool find it") {
         }
     }
     std::printf("toolchain discovery: %zu of %zu clauses find their tool\n", found_n, probes);
-    check(probes >= 13, "the probe covers the single-tool clauses");
+    check(probes >= 10, "the probe covers the single-tool clauses");
 }
 
 TEST_CASE("toolchain names: aliases resolve, never shadow, and select: is exact") {

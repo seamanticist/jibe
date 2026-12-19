@@ -1,5 +1,5 @@
 # XibeToolchain.cmake — compiler cache, C++ standard + graceful fallback,
-# default build type, and MSVC Release flag normalization. Included right after
+# default build type. Included right after
 # project() so it applies to every target (xibe + all submodules).
 
 # ── Compiler cache (ccache / sccache) auto-detect ──────────────────────────
@@ -29,18 +29,13 @@ if(XIBE_COMPILER_CACHE AND NOT CMAKE_CXX_COMPILER_LAUNCHER)
     endif()
 endif()
 
-# CMake (as of 4.2) has no /std:c++26 mapping for MSVC yet. Ask for C++23
-# there and opt into /std:c++latest so MSVC 14.50+ exposes available C++26
-# library bits (std::expected, std::format, etc). Other compilers get C++26.
 set(CMAKE_CXX_STANDARD 26)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 # ── C++26 → C++23 graceful fallback (Termux / older clang) ─────────────────
-# The tree ASKS for C++26 on non-MSVC compilers, but uses NO C++26-only
-# LIBRARY facility — every TU compiles cleanly at C++23 (the MSVC leg already
-# proves this by building the whole tree at /std:c++23-equivalent). So rather
+# The tree ASKS for C++26, but uses NO C++26-only LIBRARY facility. So rather
 # than hard-FAIL configure with CMake's raw
 #     "Target ... requires the language dialect "CXX26" ... not supported"
 # on a compiler that doesn't advertise cxx_std_26 (clang < 18, gcc < 14),
@@ -72,20 +67,9 @@ endif()
 # ~6% slower. maya still adds its own -O3 after this for its render path.
 # Set before any add_subdirectory so every submodule sees it.
 option(XIBE_OPTIMIZE_SIZE "Release builds use -Os instead of -O3 (maya keeps -O3)" ON)
-# Not on macOS with GCC: at -Os every object there defines libstdc++'s
-# exception vtables/typeinfo, and the static link against libstdc++.a fails
-# with 42 duplicate symbols (v0.9.44 release, gcc 16.2). Apple's clang and
-# the other platforms are fine.
 if(XIBE_OPTIMIZE_SIZE)
     foreach(_v CMAKE_CXX_FLAGS_RELEASE CMAKE_C_FLAGS_RELEASE)
         string(REGEX REPLACE "(^| )-O[0-3s]( |$)" " -Os " ${_v} "${${_v}}")
         string(STRIP "${${_v}}" ${_v})
     endforeach()
 endif()
-
-# ── MSVC Release: strip default /Ob2 so our /Ob3 doesn't trigger D9025 ──
-#    CMake's default MSVC Release flags are "/MD /O2 /Ob2 /DNDEBUG". We
-#    want our per-target /Ob3 (aggressive inlining) instead. We also want
-#    to handle /O2 ourselves so the per-target Release flags below are
-#    authoritative. /MD vs /MT is handled via CMAKE_MSVC_RUNTIME_LIBRARY
-#    at the top of this file — see below.

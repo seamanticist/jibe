@@ -32,12 +32,6 @@
     },
 
     {
-      "name": "dev",
-      "displayName": "Alias for `debug` (kept so older docs/muscle memory keep working)",
-      "inherits": "debug"
-    },
-
-    {
       "name": "release",
       "displayName": "Release (-O3 + thin LTO + strip) — the optimized binary",
       "inherits": "base",
@@ -49,7 +43,7 @@
 
     {
       "name": "pch",
-      "displayName": "Release + shared PCH (opt-in; measured net-negative on 8-core Apple clang — for CI/low-core experiments)",
+      "displayName": "Release + shared PCH (opt-in; measured net-negative on 8 cores)",
       "inherits": "release",
       "cacheVariables": { "XIBE_PCH": "ON" }
     },
@@ -60,7 +54,6 @@
       "inherits": "base",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
-        "XIBE_AUTO_PULL_MAYA": "OFF",
         "XIBE_USE_MIMALLOC": "OFF",
         "XIBE_BUILD_TESTS": "ON"
       }
@@ -72,28 +65,18 @@
       "inherits": "base",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
-        "XIBE_AUTO_PULL_MAYA": "OFF",
         "XIBE_USE_MIMALLOC": "OFF",
         "XIBE_BUILD_TESTS": "ON",
         "XIBE_SANITIZE_ALL": "address,undefined"
       }
-    },
-
-    {
-      "name": "standalone",
-      "displayName": "Standalone release — no third-party shared-lib deps (portable binary)",
-      "inherits": "release",
-      "cacheVariables": { "XIBE_STANDALONE": "ON" }
     }
   ],
 
   "buildPresets": [
     { "name": "debug",      "configurePreset": "debug" },
     { "name": "debug-full", "configurePreset": "debug-full" },
-    { "name": "dev",        "configurePreset": "dev" },
     { "name": "release",    "configurePreset": "release" },
     { "name": "pch",        "configurePreset": "pch" },
-    { "name": "standalone", "configurePreset": "standalone" },
 
     {
       "name": "ci",
@@ -113,12 +96,6 @@
       "name": "debug",
       "configurePreset": "debug",
       "output": { "outputOnFailure": true }
-    },
-    {
-      "name": "dev",
-      "configurePreset": "dev",
-      "output": { "outputOnFailure": true },
-      "execution": { "noTestsAction": "error", "jobs": 4 }
     },
     {
       "name": "ci",

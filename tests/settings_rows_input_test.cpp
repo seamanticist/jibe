@@ -1128,7 +1128,9 @@ TEST_CASE("settings rows: a cleared number row takes any number (#97)") {
     // the render gate: every keystroke must also repaint.
     install_stub_deps();
     constexpr std::string_view kRow = "web_search.max_count";
-    Model m = app::update(Model{}, Msg{OpenWebSearch{std::string{kRow}}}).first;
+    Model start;
+    start.d.persisted.web_search.mode_text = "on";   // auto locks the count rows
+    Model m = app::update(std::move(start), Msg{OpenWebSearch{std::string{kRow}}}).first;
     auto* pane = m.ui.panel.get<pn::WebSearch>();
     REQUIRE(pane != nullptr);
     auto* row = pane->form.focused();

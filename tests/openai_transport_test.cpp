@@ -1203,9 +1203,9 @@ TEST_CASE("test_endpoint_presets") {
     CHECK(!custom.use_tls);
     CHECK(custom.label == "my.host:8080");   // label carries the raw spec
 
-    auto def = oai::Endpoint::from_spec("");
-    CHECK(def.host == "api.openai.com");
-    CHECK(def.use_tls);
+    auto def = oai::Endpoint::from_spec("");   // no spec: the local Ollama row
+    CHECK(def.host == ollama.host);
+    CHECK(def.port == ollama.port);
 
     // ── Full URL specs (http:// or https:// prefix) ──────────────
     // A URL spec lets the user pick a custom path prefix for servers

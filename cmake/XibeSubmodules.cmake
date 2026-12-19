@@ -65,8 +65,6 @@ endif()
 #   xibe_pull_submodule_latest(<dir> <branch> <library-target>)
 option(XIBE_AUTO_PULL_SUBMODULES
        "Sync every in-tree submodule to its tracking branch on every build" OFF)
-# Back-compat: the old maya-only switch still disables maya's pull when OFF.
-option(XIBE_AUTO_PULL_MAYA "(deprecated alias) pull maya on every build" OFF)
 
 function(xibe_pull_submodule_latest sub branch lib)
     if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/.git")
@@ -117,9 +115,6 @@ function(xibe_pull_submodule_latest sub branch lib)
     # rebuilds the ~64 TUs that include it). When ON, the pull runs before the
     # library compiles so freshly-pulled sources are picked up the same build.
     set(_auto_pull ${XIBE_AUTO_PULL_SUBMODULES})
-    if(sub STREQUAL "maya" AND XIBE_AUTO_PULL_MAYA)
-        set(_auto_pull ON)
-    endif()
     if(_auto_pull AND TARGET ${lib})
         add_dependencies(${lib} ${sub}_pull_latest)
     endif()
@@ -149,40 +144,19 @@ FetchContent_Declare(
 # for config + cold events; simdjson's ondemand API is 3–5× faster for the
 # "open doc, read two fields, throw away" pattern that dominates here.
 set(SIMDJSON_DEVELOPER_MODE   OFF CACHE INTERNAL "")
-# A STANDALONE build must not adopt a system copy.
-#
-# FIND_PACKAGE_ARGS is what lets a distro package satisfy this without a
-# clone — right for a distro build, wrong for the release binary, whose whole
-# contract (XibeStandalone.cmake: "no third-party shared-library
-# dependencies") is that it runs on a machine that has none of this
-# installed. The macOS runners ship a Homebrew simdjson, so the release job
-# quietly linked /usr/local/opt/simdjson/lib/libsimdjson.33.dylib and failed
-# its own portability check — three releases in a row, on both arches, while
-# Linux and Windows cloned and built it static and passed.
-#
-# Everything else in that job is already forced static by hand (openssl,
-# nghttp2 from source, libstdc++/libgcc/libquadmath via linker flags). This
-# closes the one dependency that could still arrive dynamically, for every
-# platform rather than just macOS: the same trap exists anywhere a standalone
-# build runs on a box with the dev package installed.
-#
-# The version is deliberately UNPINNED for the find_package path. Asking for
+# FIND_PACKAGE_ARGS lets a distro package satisfy this without a clone. The
+# version is deliberately UNPINNED for the find_package path. Asking for
 # "3.10" makes CMake reject a system simdjson 4.x as incompatible (same-major
-# rule) and clone anyway — which defeats the point on any distro shipping 4.x,
-# including Termux. xibe uses only the stable dom/ondemand surface
+# rule) and clone anyway — which defeats the point on any distro shipping 4.x. xibe uses only the stable dom/ondemand surface
 # (parser, document, element, object, array, padded_string), unchanged across
 # 3 and 4, so whatever the distro ships is fine. GIT_TAG still pins the
 # version for anyone WITHOUT a system copy.
-set(_xibe_simdjson_find_args FIND_PACKAGE_ARGS NAMES simdjson)
-if(XIBE_STANDALONE)
-    set(_xibe_simdjson_find_args "")
-endif()
 FetchContent_Declare(
     simdjson
     GIT_REPOSITORY https://github.com/simdjson/simdjson.git
     GIT_TAG        v3.10.1
     GIT_SHALLOW    TRUE
-    ${_xibe_simdjson_find_args}
+    FIND_PACKAGE_ARGS NAMES simdjson
 )
 
 FetchContent_MakeAvailable(nlohmann_json simdjson)
@@ -291,14 +265,7 @@ endif()
 # backends are always there to choose between. bwrap remains the default
 # because it is what users already have and has a decade of hardening behind
 # it; claybin is one setting away.
-#
-# It compiles everywhere (its plan compiler is portable and covered by tests
-# on any host). The APPLY step used to be Linux-only; it is now Linux AND
-# macOS -- namespaces/landlock/seccomp/cgroup2 there, seatbelt + rlimits here
-# -- which claybin's own CMakeLists handles by adding src/linux/* and
-# src/macos/spawn.cpp conditionally. Windows still compiles the policy and
-# refuses to apply it. So there is no platform guard here either; guarding it
-# would just reintroduce the two-configurations problem on a different axis.
+
 if(EXISTS "${XIBE_THIRD_PARTY_DIR}/claybin/CMakeLists.txt")
     # claybin's own suite is thorough and runs in its own CI; xibe needs
     # the library, not another 20 test binaries in its ctest run.
@@ -331,33 +298,13 @@ endif()
 
 find_package(Threads REQUIRED)
 
-# OpenSSL: if XIBE_STANDALONE asked for static and the static archive is
-# missing, retry with shared libs and flag the fallback so the user sees
-# a clear note at the end of configure.
-if(XIBE_STANDALONE)
-    find_package(OpenSSL QUIET)
-    if(NOT OpenSSL_FOUND)
-        unset(OPENSSL_USE_STATIC_LIBS)
-        unset(OPENSSL_LIBRARIES CACHE)
-        unset(OPENSSL_CRYPTO_LIBRARY CACHE)
-        unset(OPENSSL_SSL_LIBRARY CACHE)
-        find_package(OpenSSL REQUIRED)
-        set(XIBE_STANDALONE_OPENSSL_FALLBACK TRUE)
-    endif()
-else()
-    find_package(OpenSSL REQUIRED)
-endif()
+find_package(OpenSSL REQUIRED)
 
 # nghttp2 — HTTP/2 protocol engine for the in-house http client. Prefer the
-# upstream CMake config (vcpkg / Homebrew / nghttp2's own export); fall back
-# to pkg-config (Linux distros), then a manual find_path/find_library scan.
+# upstream CMake config (nghttp2's own export); fall back to pkg-config, then
+# a manual find_path/find_library scan.
 find_package(nghttp2 CONFIG QUIET)
-# Skip pkg-config for fully-static builds: pkg-config returns the dynamic
-# library path by default (libnghttp2.so), which the `-static` link below
-# can't accept ("attempted static link of dynamic object").  The manual
-# find_library path further down (gated on XIBE_STANDALONE) explicitly
-# prefers libnghttp2.a, so let it take over.
-if(NOT TARGET nghttp2::nghttp2 AND NOT XIBE_FULLY_STATIC)
+if(NOT TARGET nghttp2::nghttp2)
     find_package(PkgConfig QUIET)
     if(PkgConfig_FOUND)
         pkg_check_modules(NGHTTP2 IMPORTED_TARGET libnghttp2)
@@ -370,22 +317,8 @@ endif()
 # tag (below), fetched by CMake and compiled from its C sources into a static
 # library. This is not header-only.
 #
-# DISABLED ON APPLE (macOS): mimalloc's malloc override on macOS works by
-# interposing the system malloc ZONE. On macOS 26 / Apple clang 21 this is
-# broken — startup emits `mimalloc: warning: unable to allocate aligned OS
-# memory directly` and then the process aborts with `pointer being freed was
-# not allocated`: some allocations go through mimalloc while the matching
-# operator delete routes to the SYSTEM allocator, corrupting the heap. It
-# reproduced 25/25 on a normal Release build (and 25/25 even after pinning
-# to the v3.4.5 release, so it is NOT a HEAD-only regression — the zone
-# interposition itself is unusable here), and was pinpointed under ASan to a
-# std::string grow inside fs::path::operator/= in auth.cpp at startup.
-# Disabling mimalloc fixed it 25/25. The allocator only ever bought us page
-# reclamation via mi_collect(); on Apple we fall back to the system
-# allocator (release_to_kernel() is a no-op on macOS anyway — see mem.hpp).
-#
 # The tag is pinned rather than tracking `main`/HEAD so a random upstream
-# commit can't brick every build on the platforms where mimalloc IS enabled.
+# commit can't brick every build.
 set(XIBE_MIMALLOC_TAG "v3.4.5" CACHE STRING
     "mimalloc git tag to fetch. Pin to a stable release; do NOT track main/HEAD.")
 # Sanitizers bring their own allocator. Under TSan, mimalloc's malloc
@@ -402,11 +335,6 @@ if(XIBE_USE_MIMALLOC)
     set(MI_BUILD_OBJECT OFF CACHE BOOL "" FORCE)
     set(MI_BUILD_TESTS  OFF CACHE BOOL "" FORCE)
     set(MI_OVERRIDE     ON CACHE BOOL "" FORCE)
-    # Standalone builds target broad CPU compatibility; prevent mimalloc from
-    # selecting an armv8.1-a baseline on arm64.
-    if(XIBE_STANDALONE)
-        set(MI_NO_OPT_ARCH ON CACHE BOOL "" FORCE)
-    endif()
     # We pin to a tag, so it never needs re-fetching; keep FetchContent from
     # re-running the git update step on every configure.
     set(FETCHCONTENT_UPDATES_DISCONNECTED_MIMALLOC ON CACHE BOOL "" FORCE)
@@ -423,14 +351,7 @@ endif()
 
 if(NOT TARGET nghttp2::nghttp2)
     find_path(NGHTTP2_INCLUDE_DIR nghttp2/nghttp2.h)
-    # Standalone builds prefer the static archive (libnghttp2.a /
-    # nghttp2_static.lib); regular builds prefer the shared library so
-    # devs don't need a static archive installed.
-    if(XIBE_STANDALONE)
-        find_library(NGHTTP2_LIBRARY NAMES libnghttp2.a nghttp2_static nghttp2)
-    else()
-        find_library(NGHTTP2_LIBRARY NAMES nghttp2 nghttp2_static)
-    endif()
+    find_library(NGHTTP2_LIBRARY NAMES nghttp2)
     if(NGHTTP2_INCLUDE_DIR AND NGHTTP2_LIBRARY)
         add_library(nghttp2::nghttp2 UNKNOWN IMPORTED)
         set_target_properties(nghttp2::nghttp2 PROPERTIES

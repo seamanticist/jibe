@@ -158,8 +158,8 @@ TEST_CASE("attribution: every transport states how it attributes") {
     // real mechanism. Three are legitimate:
     //
     //   keyed      — a per-call slot keyed on the wire's own identity
-    //                (Chat's wire::ToolCallTracker, Responses' output_index
-    //                + OpenCalls, Anthropic's content-block index)
+    //                (Chat's wire::ToolCallTracker, Anthropic's
+    //                content-block index)
     //   atomic     — the protocol delivers a whole call in one frame, so
     //                Start/Delta/End are emitted back-to-back and two calls
     //                are never in flight (Ollama's NDJSON message.tool_calls
@@ -176,10 +176,6 @@ TEST_CASE("attribution: every transport states how it attributes") {
          "Chat Completions interleaves parallel calls; keyed on (id, index) "
          "jointly via wire::ToolCallTracker, which returns Ambiguous rather "
          "than guessing."},
-        {"responses/codec.cpp",    "addressed_item",
-         "Responses addresses frames by output_index (a proxy cannot rewrite "
-         "it without renumbering output[]), then a validated item_id, then "
-         "OpenCalls::sole() which answers only when there is exactly one."},
         {"anthropic/sse.cpp",     "tool_at",
          "Anthropic puts an index on every content_block frame; that index "
          "is the block's identity for start, every delta, and stop."},

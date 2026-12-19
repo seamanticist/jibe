@@ -100,12 +100,10 @@ tool/util/sandbox_netproxy.cpp: atomic
 # maya::guarded. thread_local is the retry-jitter RNG; const_cast is the
 # OpenSSL C API.
 io/http.cpp: thread_local const_cast atomic
-io/tls.cpp: const_cast
 
 # ── Persistence and credentials ──────────────────────────────────────────
 # Not reducer code: these run on a worker a task already put them on, or on
 # CLI paths with no loop at all.
-io/auth.cpp: const_cast
 io/cred_crypt.cpp: const_cast
 
 # ── Tools ────────────────────────────────────────────────────────────────

@@ -328,7 +328,7 @@ TEST_CASE("prefill pane: Settings -> Wire Tools opens the same rows") {
         if (i.action == se::Action::OpenWireTools) door = &i;
     REQUIRE(door != nullptr);
     CHECK(door->primary == "Wire Tools");
-    CHECK(door->secondary.starts_with("full \xc2\xb7 46 loaded"));
+    CHECK(door->secondary.starts_with("full \xc2\xb7 44 loaded"));
     CHECK(se::opens_pane(door->action));
 
     m = send(std::move(m), Msg{OpenPrefill{{}, true}});

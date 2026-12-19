@@ -129,18 +129,6 @@ Clock::time_point parse_time(std::string_view s) {
     return s.empty() ? std::string{fallback} : s;
 }
 
-[[nodiscard]] ToolUse done_tool(std::string id, std::string name, json args,
-                                std::string output, bool failed) {
-    ToolUse tc;
-    tc.id   = ToolCallId{wire_safe(std::move(id), "call")};
-    tc.name = ToolName{wire_safe(std::move(name), "tool")};
-    tc.args = std::move(args);
-    const auto base = std::chrono::steady_clock::time_point{std::chrono::milliseconds{1}};
-    if (failed) tc.status = ToolUse::Failed{base, base, std::move(output)};
-    else        tc.status = ToolUse::Done{base, base, std::move(output)};
-    return tc;
-}
-
 void set_output(ToolUse& tc, std::string output, bool failed,
                 std::vector<ImageContent> images = {},
                 std::chrono::milliseconds took = std::chrono::milliseconds{0}) {
