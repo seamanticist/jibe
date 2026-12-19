@@ -345,7 +345,7 @@ Cmd tool_output_update(Model& m, msg::ToolOutputMsg tm) {
                 o->entries[static_cast<std::size_t>(o->index)]);
             std::size_t lines = body.empty() ? 0 : 1;
             for (char c : body) if (c == '\n') ++lines;
-            (void)write_clipboard_text(body);   // native pbcopy/wl-copy/xclip
+            (void)write_clipboard_text(body);   // wl-copy
             auto toast = set_status_toast(m, "copied " + std::to_string(lines)
                 + (lines == 1 ? " line" : " lines"));
             return Cmd::batch(

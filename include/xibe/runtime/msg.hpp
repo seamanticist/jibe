@@ -176,11 +176,8 @@ struct ComposerRedo {};
 // the live draft (which was snapshotted on the first Prev).
 struct ComposerHistoryPrev {};
 struct ComposerHistoryNext {};
-// Explicit "paste image from system clipboard" (Ctrl+V). Bracketed
-// paste (Ctrl+Shift+V) only carries UTF-8 text — for an image-on-
-// clipboard path the reducer shells out to wl-paste / xclip /
-// pngpaste / PowerShell to capture the raw PNG bytes. See
-// io/clipboard.{hpp,cpp}.
+// Ctrl+V: read the clipboard with wl-paste (images, copied files). Bracketed
+// paste (Ctrl+Shift+V) carries text only. See io/clipboard.{hpp,cpp}.
 struct ComposerImagePasteFromClipboard {};
 
 // ── Streaming from provider ──────────────────────────────────────────────

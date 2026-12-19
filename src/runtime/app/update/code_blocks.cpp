@@ -204,7 +204,7 @@ Cmd codeblock_update(Model& m, msg::CodeBlockMsg cm) {
                 return Cmd::none();
             std::string body = o->blocks[static_cast<std::size_t>(idx)].body;
             m.ui.panel.close<pn::CodeBlocks>(); m.ui.panel.close<pn::CodeBlockResult>();
-            // Write via native tooling (pbcopy/wl-copy/xclip) synchronously
+            // Write via native tooling (wl-copy) synchronously
             // AND emit the OSC 52 Cmd. OSC 52 is opt-in in Terminal.app /
             // iTerm2 so it silently no-ops there; the native write is what
             // actually lands the copy locally. OSC 52 still carries it across
@@ -264,7 +264,7 @@ Cmd codeblock_update(Model& m, msg::CodeBlockMsg cm) {
             if (!r) return Cmd::none();
             std::string body = std::move(r->output);
             m.ui.panel.close<pn::CodeBlocks>(); m.ui.panel.close<pn::CodeBlockResult>();
-            (void)write_clipboard_text(body);   // native pbcopy/wl-copy/xclip
+            (void)write_clipboard_text(body);   // wl-copy
             auto toast = set_status_toast(m, "output copied to clipboard");
             return Cmd::batch(
                         cmd::write_clipboard(std::move(body)),

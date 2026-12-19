@@ -1129,7 +1129,7 @@ Cmd login_copy_auth_url(Model& m) {
     else if (auto* dw = std::get_if<login::DeviceWaiting>(&m.ui.login))
         url = dw->browser_url.empty() ? dw->authorize_url : dw->browser_url;
     if (url.empty()) return Cmd::none();
-    (void)write_clipboard_text(url);   // native pbcopy/wl-copy/xclip
+    (void)write_clipboard_text(url);   // wl-copy
     auto write_cmd = cmd::write_clipboard(url);
     auto toast = set_status_toast(m, "authorize URL copied to clipboard",
                                   std::chrono::seconds{3});
