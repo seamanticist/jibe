@@ -24,7 +24,7 @@ Subcommand dispatch lives in `src/main.cpp:1400-1435`.
 
 ## Custom Providers (`--auth-header`)
 
-OpenAI-compatible backends (`--provider openai | groq | … | host[:port]`)
+OpenAI-compatible backends (`--provider groq | … | host[:port]`)
 authenticate with `Authorization: Bearer <key>` by default. Some self-hosted
 or enterprise gateways expect the key under a different header name instead
 (e.g. `X-API-Key`). `--auth-header NAME` overrides the header name for the
@@ -97,7 +97,7 @@ authenticated" message.
 ## Credentials File
 
 **Path:** `~/.jibe/credentials/credentials.json` (mode `0600`, set via
-`restrict_perms()` → `chmod` on POSIX; best-effort on Windows).
+`restrict_perms()` → `chmod`).
 
 ```json
 {
@@ -130,9 +130,8 @@ Three stores hold secrets, and all three are sealed by default:
 | `accounts.json` | every signed-in account |
 | `provider-keys.json` | one API key per provider preset and custom host |
 
-Each is an AES-256-GCM envelope bound to the machine, with the same
-keystore-first / file-fallback path. `0600` is the floor, not the
-protection.
+Each is an AES-256-GCM envelope bound to the machine. `0600` is the floor,
+not the protection.
 
 > **Changed in 0.9.1.** Provider API keys used to rest **plaintext** in
 > `settings.json` under `provider_keys` — hosted presets and custom
@@ -174,45 +173,6 @@ if it was written with scrypt — mixing is not silent, it fails closed. Wrong
 passphrase or a v2 file opened without a passphrase both refuse rather than
 returning garbage.
 
-**OS keystore** — see the next section. The two can be combined; when both
-are on, the keystore stores the (already passphrase-sealed) blob.
-
-## OS Keystore (opt-in)
-
-Set `JIBE_USE_KEYSTORE=1` to store the credential blob in the platform
-secret store instead of (well, in addition to) the file
-(`src/io/keystore.cpp`, `include/jibe/auth/keystore.hpp`):
-
-| Platform | Backend | Mechanism |
-|---|---|---|
-| Linux | libsecret / Secret Service | `secret-tool store/lookup/clear`, secret fed over **stdin** |
-| macOS | Keychain | `security {add,find,delete}-generic-password` |
-| Windows | Credential Manager | `CredWriteW` / `CredReadW` / `CredDeleteW` (DPAPI-backed) |
-
-Integration in `src/io/auth.cpp`:
-
-- `load_credentials` prefers the keystore, then falls back to the file.
-- `save_credentials` writes **both** the keystore and the file.
-- `clear_credentials` (`jibe logout`) removes the keystore item and deletes
-  the file.
-
-When no backend is available (no `secret-tool`, headless macOS, etc.) the
-keystore silently reports "unsupported" and jibe falls back to the file —
-enabling the flag never breaks login.
-
-**Secret hygiene.** The secret is never placed in a command line where `ps`
-or the process table could reveal it:
-
-- Linux `secret-tool store` reads the secret from **stdin**.
-- macOS `security add-generic-password -w` is invoked with **no value**, so
-  `security` prompts for the password via `readpassphrase()`. The child is
-  spawned into its own session (`POSIX_SPAWN_SETSID`) so it has no controlling
-  tty and `readpassphrase` falls back to the stdin pipe jibe feeds — the
-  secret never reaches argv.
-- Windows passes the blob through the `CredWriteW` API, not a command line.
-
-`jibe status` reports both layers (`At-rest encryption:` and `OS keystore:`
-lines) so you can confirm what's active.
 
 ## TLS / Certificate Trust
 
@@ -499,12 +459,10 @@ main()                                                    (src/main.cpp:1400)
 | `include/jibe/auth.hpp` | Public types: `Method`, `Style`, `Credentials`, `OAuthConfig`, `TokenResponse`; function declarations |
 | `include/jibe/auth/cred_crypt.hpp` | Passphrase at-rest encryption interface (`seal`/`unseal`, `passphrase_active`) |
 | `include/jibe/auth/keys.hpp` | Sealed provider-key vault (`path`/`load`/`save`) |
-| `src/io/keys.cpp` | provider-keys.json: AES-256-GCM envelope + keystore mirror + legacy import |
-| `include/jibe/auth/keystore.hpp` | OS keystore interface (`store`/`retrieve`/`remove`, `Status`) |
-| `src/io/auth.cpp` | All auth logic: paths, TLS opts, load/save/clear (keystore-aware), PKCE helpers, token exchange/refresh, `resolve()`, login/logout/status subcommands |
+| `src/io/keys.cpp` | provider-keys.json: AES-256-GCM envelope |
+| `src/io/auth.cpp` | All auth logic: paths, TLS opts, load/save/clear, PKCE helpers, token exchange/refresh, `resolve()`, login/logout/status subcommands |
 | `src/io/tls.cpp` | libcurl TLS options + opt-in SPKI pinning (`pin_verify_cb`) |
 | `src/io/cred_crypt.cpp` | Passphrase-derived AES-256-GCM sealing; scrypt / Argon2id KDF with runtime probe |
-| `src/io/keystore.cpp` | Linux libsecret / macOS security / Windows CredMan backends |
 | `include/jibe/anthropic.hpp` | `Request` struct (carries `auth_header` + `auth_style`), `run_stream_sync()` |
 | `src/anthropic.cpp` | Attaches auth headers, rewrites system prompt with billing block for OAuth |
 | `src/main.cpp` | CLI arg parsing, subcommand dispatch, calls `auth::resolve()`, wires `Credentials` into each `Request` |

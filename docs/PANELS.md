@@ -15,10 +15,8 @@ Vocabulary, in one sentence:
 Four words used to cover this ground — *overlay*, *picker*, *pane*, and
 *panel* — plus three names for the thing inside (*row*, *field*, *control*).
 They named implementation history, not concepts. The remaining legitimate
-survivors: `palette` (the ^K panel's proper name), `pick::` (the cursor
-state-machine namespace), and `rag_settings` (the rag panel's state
-namespace — `jibe::rag` is the retrieval engine, and colliding with it
-would be worse than the suffix).
+survivors are `palette` (the ^K panel's proper name) and `pick::` (the cursor
+state-machine namespace).
 
 ---
 
@@ -182,10 +180,10 @@ src/runtime/view/panels/<name>.cpp          its view (Model → Panel::Config)
 ```
 
 models · providers · thread_list · palette · mention · symbol · smart_mode ·
-code_blocks · tool_output · checkpoints · fork · rag · settings_list ·
+code_blocks · tool_output · checkpoints · fork · settings_list ·
 skills_settings · todo —
-all follow it. (Small deviations: smart_mode/rag state lives in
-smart_form.hpp/rag.hpp with their form builders; settings_list's state is
+all follow it. (Small deviations: smart_mode state lives in
+smart_form.hpp with its form builder; settings_list's state is
 panel/settings/. code_blocks' result card lives with code_blocks — same
 subsystem.)
 
@@ -249,7 +247,7 @@ twins, and only a pure list may populate it.
 
 ### The form-pane recipe — SSOT obligations
 
-A pane that edits config through `form::Form` (smart_mode, rag,
+A pane that edits config through `form::Form` (smart_mode,
 plugin_edit) is a PROJECTION plus CONSEQUENCES, nothing else. The form
 layer owns the mechanics; a pane that restates any of them is a bug even
 when the restatement is correct today — three identical copies of the
@@ -311,8 +309,8 @@ content instead of inventing a magic number.
 - **Description under the focused item, not crammed into the row.**
   `Item::help` renders below the cursor's item only (full width); the
   trailing cell carries short reference data — a shortcut, a timestamp —
-  marked `trailing_secondary` so it yields before the label does. The rag
-  panel established the pattern; the palette adopted it.
+  marked `trailing_secondary` so it yields before the label does. The palette
+  uses the pattern.
 - **The widget owns all chrome** — border, viewport, scrollbar math,
   keep-selection-in-view. Hosts fill a `Config` and never touch layout.
 - A grep-shaped test (`fused_models_test`, via `JIBE_PICKERS_SRC_DIR`)
@@ -356,7 +354,7 @@ the 1.7 s edit loop is unmeasured.
 `visual_hash` (program.hpp) gates repaints. It USED to hand-enumerate
 every model facet the view renders — a parallel description of the view's
 dependency set that produced a whole bug class when facets were forgotten
-(login inputs, both forms, the rag probe verdict, the result-card scroll).
+(login inputs, the forms, the result-card scroll).
 
 Retired. `visual::mix_any` (runtime/visual.hpp) DERIVES the hash from the
 state types: scalars, strings, variants, optionals and ranges walk
@@ -378,7 +376,7 @@ change is visible, and no non-secret facet can be mutated without moving
 the hash. The parent `From` snapshot is exempt (not rendered while its
 child is open) — also pinned.
 
-Cost: ~540 ns to walk the heaviest panel (rag, 22-field form) —
+Cost: ~540 ns to walk the heaviest panel (then the 22-field retrieval form) —
 measured, ≌0.002% of a 30fps frame.
 
 Hand-mixed remnants, on purpose: only NON-PANEL domains now (thread/

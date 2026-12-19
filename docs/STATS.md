@@ -126,7 +126,6 @@ struct Facts {
     struct Reasoning { ... } reasoning;
     struct Stream    { ... } stream;
     struct Context   { ... } context;
-    struct Retrieval { ... } retrieval;
 };
 ```
 
@@ -399,7 +398,6 @@ that survives contact with a tenth statistic.
 | **Reasoning** | is thinking earning its keep? | `reasoning_ms`, reasoning tokens |
 | **Stream** | is the transport healthy? | retry / failure counters |
 | **Context** | how close to the wall? | `est_prefix_tokens`, compactions — **plot** |
-| **Retrieval** | is RAG helping? | `ProactiveContext` hits + confidence |
 
 ### 8.1 Models and Smart are not the same tab
 

@@ -113,7 +113,7 @@ namespace jibe::util {
 //
 // The sandbox makes these read-only to anything it confines and the native
 // write tools refuse them: an agent that could edit them could loosen its own
-// box for the next run (docs/design/sandbox-roadmap.md, step 4).
+// box for the next run.
 [[nodiscard]] std::vector<std::filesystem::path> trust_roots();
 
 }  // namespace jibe::util

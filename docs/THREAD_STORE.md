@@ -39,7 +39,7 @@ Four properties follow from that shape, and they are the whole design:
 **No new dependency.** `<fstream>`, `<filesystem>`, and the JSON
 libraries already in the tree. SQLite was measured and rejected (§6.2).
 
-A thread opened from a Codex or Claude Code session is an ordinary thread
+A thread opened from a Claude Code session is an ordinary thread
 in this store. Its meta and its `index.json` entry carry an `imported`
 object (`source`, `session_id`, `path`, `size`, `mtime`, `messages`) so the
 picker can label it and a later open can tell whether the session grew.

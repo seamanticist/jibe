@@ -337,4 +337,4 @@ The sandbox is several mechanisms, each closing a different way out.
 - **No new privileges.** The `no_new_privs` flag stops a program from gaining permissions through a setuid binary.
 - **A detached terminal session.** Without it, a command could push fake keystrokes into your terminal (the `TIOCSTI` trick) and make your shell run them after jibe exits.
 
-Technical detail, the full threat model, and how to verify all of this on your machine: [`docs/SANDBOX.md`](https://github.com/seamanticist/jibe/blob/master/docs/SANDBOX.md).
+Technical detail, the full threat model, and how to verify all of this on your machine: [`docs/SANDBOX.md`](../SANDBOX.md).

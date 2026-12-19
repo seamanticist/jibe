@@ -292,35 +292,3 @@ One test had to change, and the change is worth noting rather than hiding. The
 *confinement permits this, so confinement is not what stops a handoff*. With
 prevention in place that spelling asserts the gate does **not** work. It now
 writes an ordinary file; the property it pins is unchanged.
-
-## Why bubblewrap is still here
-
-The suggestion was to drop bwrap entirely — "ClayBin or bust", on the grounds
-that a fallback nobody exercises is a liability. The instinct is right about
-maintenance and wrong about this particular fallback, for a measured reason.
-
-The fallback runs in **both directions**, and each direction has a real host:
-
-- **bwrap fails, mudbin works.** Ubuntu 24.04 ships an AppArmor profile that
-  denies the `uid_map` write to unconfined binaries, so bwrap dies with
-  "setting up uid map: permission denied". jibe used to report *no backend*
-  there. mudbin needs no user namespace for landlock + seccomp, so it still
-  gets the filesystem boundary and the syscall filter.
-- **mudbin cannot build, bwrap works.** Asking for mudbin on such a host
-  yields bwrap rather than `None`, so opting into the newer backend cannot
-  silently cost you your sandbox.
-
-mudbin is already the DEFAULT on Linux (`g_linux_pref` starts at `Mudbin`),
-so this is not a case of the old engine holding the new one back — bwrap is the
-second choice already, reached only when mudbin cannot run.
-
-And the sandbox audit in this document is the direct argument against removal:
-the git tools were unsandboxed on **both** backends, because the gap was in
-which *runner* the tools called, not which engine was behind it. Deleting an
-engine would not have found that, and would have removed the only thing
-covering the hosts where the other one cannot start.
-
-If bwrap is ever dropped it should be because telemetry shows nobody lands on
-it, not because it is untidy. Until then it is ~50 lines of argv construction
-carrying the hosts mudbin cannot serve.
-

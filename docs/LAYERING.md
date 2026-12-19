@@ -32,13 +32,13 @@ jibe          orchestrates: owns the program, decides what runs when
 4. **jibe orchestrates.** It decides what runs, on which worker, under
    which cancellation, and for how long. It hands the other libraries the
    capabilities they need; they do not go and get them.
-5. **The other submodules contain no runtime at all.** mcp-cpp, acp-cpp,
-   rag-cpp and mudbin are passive libraries: no threads, pools, timers,
+5. **The other submodules contain no runtime at all.** mcp-cpp,
+   jsonrpc-cpp and mudbin are passive libraries: no threads, pools, timers,
    locks, atomics, `std::async`, futures, `detach()`, thread-locals, clocks
    or processes — not even a standalone fallback, and no `Runtime`/
    `Executor` hook they call out through. They are state machines that jibe
-   drives on maya → jaal. mcp-cpp and acp-cpp share one JSON-RPC core instead
-   of keeping copies. The full rules, the replacement shape for every need,
+   drives on maya → jaal. mcp-cpp uses jsonrpc-cpp's JSON-RPC core instead
+   of keeping a copy. The full rules, the replacement shape for every need,
    and the migration plan are in
    **[PROTOCOL_LIBRARIES.md](PROTOCOL_LIBRARIES.md)**, which is binding.
 
@@ -121,9 +121,7 @@ All are static ctest entries (label `static`), no build needed:
   jibe.log through `app::run_options()`. jibe times only view() and
   subscribe(), which are not folds.
 - **spawn_via_jaal** — every child starts through `maya::platform::
-  native_process`: no fork/exec/popen/system, and on Windows no
-  CreateProcess/_popen/_spawn. Windows-only code is scanned too; that is
-  where the last two bare spawns were.
+  native_process`: no fork/exec/popen/system.
 - **submodule_purity / no_duplication / jsonrpc_leaf** — the libraries hold
   no runtime, keep one copy of the JSON-RPC core, and jsonrpc-cpp stays a
   leaf, with no allowlist (tests/lint/protocol_libraries.py; rules in
@@ -140,9 +138,7 @@ All are static ctest entries (label `static`), no build needed:
 
 ## The runtimes jibe installs
 
-None. The libraries take what they need with each call: rag-cpp gets a
-Splitter, HostIo and converter runner from `jibe/rag/rag_host.hpp`,
-mcp-cpp's tools get a splitter, exec, HTTP and state through HostServices,
+None. The libraries take what they need with each call: mcp-cpp's tools get a splitter, exec, HTTP and state through HostServices,
 and the JSON-RPC connections run on rpc::Peer.
 
 ## Exit
@@ -157,7 +153,6 @@ reading them.
 
 - jibe → maya → jaal is strict: no jaal include or name in jibe.
 - maya starts no thread of its own.
-- mudbin, jsonrpc-cpp, acp-cpp, mcp-cpp and rag-cpp are passive: no
+- mudbin, jsonrpc-cpp and mcp-cpp are passive: no
   threads, locks, atomics, clocks, processes or global state. jibe runs
-  their connections on rpc::Peer, owns mcp-cpp's tool state, and hands
-  rag-cpp its splitter and IO.
+  their connections on rpc::Peer, and owns mcp-cpp's tool state.

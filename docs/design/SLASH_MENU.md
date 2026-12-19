@@ -15,7 +15,7 @@ the text away from the composer.
   as the start of a message is lost.
 - Enter runs the top fuzzy match. `/undo` runs "Run code block",
   `/init` opens sign-in, `/reject` rejects all changes.
-- The TUI, ACP and `jibe run` each resolve `/name` their own way and
+- The TUI and `jibe run` each resolve `/name` their own way and
   disagree on what exists.
 
 ## The idea
@@ -110,10 +110,8 @@ a short toast and keeps the text, instead of guessing.
 ## One resolver
 
 A single `slash::resolve(text, Catalog)` returns
-`Action | Template | Skill | McpPrompt | Plain`. The TUI submit, ACP
-`session/prompt` and `jibe run` all call it. ACP's
-`available_commands` and the TUI menu read the same `Catalog`, so Zed's
-`/` menu and the TUI menu list the same things.
+`Action | Template | Skill | McpPrompt | Plain`. The TUI submit and
+`jibe run` both call it, and the TUI menu reads the same `Catalog`.
 
 The catalog reloads when a commands or skills folder changes (the same
 mtime check the loaders already do), so a new `.md` shows up without a
@@ -161,7 +159,7 @@ Through the real key path (`on_key` → `update`), not the expander alone:
 - `/undo` with no such command sends `/undo` as text, runs nothing
 - Tab completes the name and a space
 - skill and MCP prompt rows resolve the same way
-- ACP and `run` give the same result as the TUI for the same text
+- `run` gives the same result as the TUI for the same text
 - paste of `/review x` then Enter expands
 
 ## Out of scope

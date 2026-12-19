@@ -1,7 +1,7 @@
 # Sandboxing
 
 Every shell command jibe runs — the `bash` tool, `diagnostics`, git, lifecycle
-hooks, ACP terminals — runs inside an OS-enforced sandbox. This is the reference
+hooks — runs inside an OS-enforced sandbox. This is the reference
 for what that boundary is, how to configure it, and what it deliberately does
 not cover.
 
@@ -47,257 +47,23 @@ Settings persist as you edit and apply **on the next launch** — see
 
 ---
 
-## Backends
+## Engine
 
-| backend | platform | selected |
-|---|---|---|
-| `mudbin` | Linux | only engine |
-| `mudbin` | macOS | **default** |
-| `sandbox-exec` | macOS | fallback |
-| `mudbin` | Windows | **default** |
-| — | Windows fallback | **none, by design** |
-
-On Windows there is no fallback engine and no bwrap: the probe either proves
-it can build a wall (AppContainer or a job object) and mudbin runs, or
-`sandbox: active` becomes `sandbox: unavailable, running unsandboxed` and
-commands run unconfined —
-reported at startup, never silently. Windows Sandbox (the Hyper-V VM product)
-was deliberately not chosen: it is a whole-OS VM with seconds of boot time, no
-pipe-stdout model and no per-command exit codes, which breaks the
-spawn/adopt/stream/kill contract every tool call relies on. AppContainer is
-the process-level translation of the same policy; the kernel-isolation gap it
-carries is reported per capability rather than hidden (see
-[mudbin on Windows](#mudbin-on-windows)).
-
-### Why mudbin is the only Linux engine
-
-bwrap was removed. jibe's bwrap path emitted no seccomp, no cgroup limits
-and no landlock, so it only ever gave the mount walls. The case for keeping it
-as a fallback was hosts where mudbin can't run, but mudbin needs only
-landlock **or** seccomp, and seccomp (Linux 3.5) predates the unprivileged
-user namespaces bwrap needs (3.8). Every host that could run bwrap can run
-mudbin.
-
-If mudbin can't start on a host, the pane says so and commands run
-unconfined; `--sandbox on` refuses to start instead.
-
-### mudbin on macOS
-
-Same engine, same policy, a different set of walls underneath. mudbin's
-front end is one description of the boundary compiled per platform, so the
-read set, the masks and every extra grant in the pane mean the same thing on
-a mac as on Linux — they are the *same code path*, not a parallel one.
-
-What differs is what the OS will enforce:
-
-| capability | mudbin on Linux | mudbin on macOS | `sandbox-exec` |
-|---|---|---|---|
-| filesystem read/write | strong (landlock + mount ns) | **strong**† (seatbelt) | strong, fixed profile |
-| filesystem exec | strong (landlock) | **strong**† (seatbelt) | strong, fixed profile |
-| network isolation | strong (netns + proxy) | **strong** (one loopback port, the proxy) | none |
-| syscall filter | strong (seccomp) | **none** | none |
-| memory / cpu caps | strong (cgroup2) | partial (rlimits) | none |
-| pid caps | strong (cgroup2) | **advisory** (RLIMIT_NPROC is per-UID) | none |
-| ptrace + kill brokering | yes (seccomp-notify) | **none** | none |
-| per-path grants from the pane | yes | **yes** | no |
-| guarantee report | yes | **yes** | no |
-
-† `strong` for a same-path policy. jibe's own posture adds a `proc_fs`, a
-`dev_fs`, a `tmpfs` and a mask — none of which have an access-control reading
-that is *exactly* the tree reading — so its plan's fidelity is `approximate`
-and the filesystem rows report `partial`. See
-[Capabilities](#capabilities) for the measured output.
-
-The two macOS engines use the *same kernel mechanism* — mudbin calls
-`sandbox_init(3)` with a compiled profile, `sandbox-exec` is Apple's CLI
-wrapper around it — so this is not a choice about strength. It is a choice
-about what survives the trip. The `sandbox-exec` path concatenates one fixed
-profile string, so the pane's settings have nowhere to go; the mudbin path
-compiles the policy you actually configured, and reports per capability which
-walls the kernel agreed to build.
-
-What the macOS profile closes that a naive seatbelt profile leaves open —
-each one measured, and each one pinned by mudbin's
-`macos_escape_corpus_test`, which plants a canary outside the grant and
-tries 21 routes out:
-
-- **Network goes through the proxy, nowhere else.** macOS has no private
-  network namespace, so the guest is pinned with
-  `(remote ip "localhost:PORT")` to the one loopback port jibe's proxy
-  listens on (kernel-chosen, so nothing else on your machine can own it).
-  Every other port, `::1`, the LAN and the internet are `EPERM`. The proxy
-  address is handed to the command as `http_proxy` / `https_proxy` /
-  `ALL_PROXY` (plus `NODE_USE_ENV_PROXY=1` for node's `fetch`). The guest
-  gets no DNS at all — the proxy resolves — so there is no DNS side channel.
-- **System services by name, not all of them.** A bare
-  `(allow mach-lookup)` lets a command with no home grant and no network
-  read your **clipboard** and list your **keychains**, because those
-  daemons run outside the sandbox. Only directory lookup, logging,
-  preferences and the temp-dir helper are allowed; TLS trust services are
-  added only when the network is on, and never `SecurityServer` (the
-  keychain daemon — TLS does not need it).
-- **No disk-wide `stat`.** A blanket `(allow file-read-metadata)` answers
-  "does `~/.ssh/id_ed25519` exist, how big, when changed" for any path.
-  Metadata is allowed on `/`'s children and on the folders leading down to
-  each grant — exactly what `realpath`, `getcwd` and git's repo discovery
-  walk — and nowhere else.
-- **The Xcode toolchain runs.** `/usr/bin/git`, `cc` and `python3` are
-  xcrun shims that load from the active developer directory and write a
-  cache to `$TMPDIR` (`/var/folders/…`, not `/tmp`). Both are granted, as is
-  `~/.gitconfig` read-only — git treats an unreadable one as fatal.
-
-What seatbelt cannot do, so it is not claimed: `launchctl print` is
-read-only and travels over the bootstrap port every process is born with,
-so no profile can withhold it (`launchctl submit` **is** refused); and
-setuid binaries such as `/bin/ps` never exec under any seatbelt profile.
-
-Two honest gaps, stated rather than papered over:
-
-- **No syscall filter.** macOS has no seccomp equivalent available to an
-  unprivileged process, so `Isolation::hardened_process` is *refused* rather
-  than quietly downgraded, and brokering does not exist here.
-- **rlimits are not cgroups.** An rlimit is per-process and inherited; a
-  cgroup counts a tree. Four children under a 1 GB cap can use 4 GB between
-  them. `RLIMIT_NPROC` is weaker still — it counts processes for the whole
-  UID, so another terminal window moves the limit, which is why it reports
-  `advisory` rather than `partial`.
-
-Asking for mudbin on a mac where seatbelt is unavailable yields
-`sandbox-exec`, never nothing — the same fallback discipline as Linux, in both
-directions.
-
-### mudbin on Windows
-
-Same engine, same policy, the third set of walls. `compile()` is pure and
-unit-tested on every host; the apply step (`mudbin/windows/spawn.cpp`) uses
-one AppContainer profile per capability set, stamps DACL/integrity ACEs for
-the granted paths (opt-in — without it the report honestly says `partial`),
-wraps resource limits in a job object, and maps the policy's syscall posture
-onto process mitigation policies.
-
-| capability | mudbin on Windows | note |
-|---|---|---|
-| filesystem read/write/exec | partial | AppContainer default-deny + per-object ACEs |
-| network isolation | partial (Full/Ports) · **strong** (None) | no net capability = no socket |
-| process isolation | **strong** (AppContainer token) | the wall Linux builds with user+pid ns |
-| syscall filter | partial | mitigation policies, no programmable filter; `hardened_process` is refused |
-| memory / cpu / pids caps | **strong** (job object) | as hard as cgroup v2 |
-| privilege drop | host-dependent | `strong` only where the probe proves the restricted token + AppContainer combination survives; measured per host, never assumed |
-| device isolation | partial | AppContainer object namespace |
-| host kernel isolation | **none** | process backend, by definition |
-
-#### The apply step, in order
-
-`sandbox.cpp` builds the same `Posture` it builds on every other platform and
-hands it to `mudbin_backend::spawn_shell`, which on this platform is
-`spawn_argv({"cmd.exe", "/d", "/s", "/c", <command>})`. From there:
-
-1. **`build_policy(posture)`** — the identical sealed policy the Linux and
-   macOS arms compile. The read set, the masks, the network mode and the
-   resource caps are the *same values*, not a Windows restatement.
-2. **`::mud::windows::compile(sealed, probe_host(), opts)`** — one
-   AppContainer profile per capability set (mudbin suffixes the profile name
-   with a hash of the capability set, so two different policies never share
-   one), plus the restricted token, the job limits and the mitigation list.
-3. **`opts.allow_host_acl_mutation = true`**, set once, deliberately. ACL
-   stamping mutates the host, so mudbin keeps it opt-in at the API level;
-   jibe opts in here because the alternative is an AppContainer that can
-   reach nothing the user asked the command to reach — a sandbox that is
-   useless rather than safe. The guarantee report still grades the filesystem
-   rows `partial`, because per-object ACLs are not a path-prefix model.
-4. **Environment** — `GetEnvironmentStringsW` is read and converted to UTF-8,
-   with any per-call overrides layered on top.
-5. **`spawn()`** returns `Spawned{pid, process, job}`. The two `int` handle
-   fields of `SpawnResult` carry **HANDLEs, not descriptors**: `pidfd` is the
-   child's PROCESS handle (the waitable exit, which jaal's
-   `windows_process::adopt` consumes) and `kill_tree` closes in on the JOB
-   handle. Supervision — poll, drain, idle deadline, grace, reap — stays in
-   `subprocess.cpp`/`exec.cpp`, unchanged and shared with the unsandboxed
-   path.
-6. **No broker.** `supervisor_fd` and `service_broker` keep their sentinel
-   defaults: seccomp user-notify has no Windows equivalent, so `ptrace`/`kill`
-   brokering (§ [Syscall brokering](#syscall-brokering)) does not exist here.
-
-#### Read roots and the header floor
-
-The Windows read set is the POSIX one translated, and it is resolved from the
-environment rather than hardcoded — Windows is not always on `C:`:
-
-| what | from | why |
-|---|---|---|
-| `%SystemRoot%` | env, fallback `C:\Windows` | loader, DLLs, `System32` |
-| `%ProgramFiles%`, `%ProgramFiles(x86)%` | env | installed tools |
-| `%ProgramData%` | env | the `/etc` half: package metadata, host ssh config |
-| `%USERPROFILE%` tool dirs | env | `.cargo\bin`, `\go\bin`, `\.nvm`, `\.pyenv`, `\.rbenv`, `\.bun\bin`, `\.deno\bin`, `\.dotnet` |
-| `%SystemDrive%\` | env, for `HostReadable` only | the convenient scope, named for what it is |
-
-A build note that bit the first Windows release: `mudbin` sets
-`_WIN32_WINNT=0x0A00` **PUBLIC** on the target, because MinGW defaults to
-pre-Win8 headers and those hide the AppContainer APIs entirely. Without it
-`spawn.cpp` does not compile at all — the failure is a missing declaration,
-not a runtime refusal.
-
-#### Two behaviors specific to this platform, measured not assumed
-
-- **The privilege-drop probe is process-lifetime cached.** On some Windows
-  builds (insider 26300 measured) the restricted-token + AppContainer
-  combination is process-warmth dependent: early probes fail, later ones
-  pass, and a re-probe per spawn could build a wall that kills every guest
-  (0xC0000142 during ntdll init). The probe therefore runs the child in the
-  exact production spawn shape — SUSPENDED, job-assigned, handle-listed —
-  three times, and the first (coldest) verdict sticks for the process.
-- **Cancel kills the tree first.** An adopted child carries no job handle in
-  jaal, so a graceful stop can only terminate the leader; a grandchild
-  (`ping` inside `cmd`) survives and holds the stdout pipe open, which turned
-  a 2-second Esc into a 20-second drain. The exec loop fires
-  `TerminateJobObject` (via the sandbox's `kill_tree`) before the graceful
-  stop; the grace remains as fallback. The closure behind `kill_tree` *owns*
-  the job handle and `CloseHandle`s it when it drops, at which point
-  `KILL_ON_JOB_CLOSE` takes down anything the command left behind — the same
-  ownership that fixed a job-handle leak per sandboxed command, after which
-  whatever a command left running had survived a normal exit.
-
-`/proc` and `/dev` policy roots map to a virtual object-namespace sentinel:
-there is nothing to stamp an ACL on, so grants on them are skipped and the
-AppContainer's default-deny carries the isolation. Run `sandbox_audit` on a
-Windows host for the live wall list; `tests/sandbox_win_posture_test.cpp`
-pins the exec chain end to end.
-
-#### The settings pane
-
-`preview_sandbox` compiles the pane's policy with mudbin's Windows compiler,
-the same one the spawn path uses and with the same ACL opt-in, so the footer
-and the per-row walls show what commands get: filesystem `partial` via
-appcontainer+DACL, memory and pids `strong` via the job object, syscall filter
-`partial` (mitigation policies, no programmable filter).
-
-Two env-gated traces exist for the stop/spawn paths, because those are the
-ones where a bug shows only under load and a rebuild-only diagnosis costs a
-codebase-scale rebuild:
-
-| variable | what it prints | where |
-|---|---|---|
-| `JIBE_STOP_TRACE=1` | every reactor wait (deadline requested vs actual), every event with its token, the stop/tree-kill/force sequence, and the drain + feeder-join tail of `run_child` | `src/tool/util/exec.cpp` |
-| `MUDBIN_TRACE=1` | one line per spawn: which API was used, whether the appcontainer and restricted token were applied, capability count, limits, workdir, flags, and whether `CreateProcess` itself succeeded | mudbin `src/windows/spawn.cpp` |
-
-Both cost one `GetEnvironmentVariable` per call when unset and are silent
-then; the cancel bug above was root-caused with them and they stay for the
-next one.
+The engine is [mudbin](https://github.com/seamanticist/mudbin), linked in as a
+library: namespaces where the host allows them, plus Landlock, seccomp-bpf and
+cgroup2. It needs Landlock ABI 11 (Linux 7.3); below that its compiler refuses
+every policy, so jibe reports the sandbox unavailable. `--sandbox auto` then
+runs commands unconfined and says so at startup; `--sandbox on` refuses to
+start.
 
 ### Availability is a probe, not a `which`
 
-On Linux, `available()` forks and attempts the real `uid_map` write. On macOS
-it forks and actually calls `sandbox_init()`. On Windows it creates and
-deletes an AppContainer profile and runs a real child under the compiled
-walls (the verdict is cached for the process lifetime — see
-[mudbin on Windows](#mudbin-on-windows)). A binary on `$PATH` that cannot
-start a namespace — or a symbol that is present but refused — is not an
-available backend, and treating it as one is precisely how `sandbox: active`
+`available()` forks and attempts the real `uid_map` write, then checks the
+Landlock ABI against mudbin's floor. At startup jibe also compiles the shipped
+posture once: a host that can build *some* wall but refuses this policy is a
+startup fact stated in the banner, not a failure on every command. A
+capability that reads as present but fails on use is how `sandbox: active`
 came to mean nothing.
-
-The macOS probe runs in a **child** for a reason beyond honesty: a seatbelt
-profile is irreversible. A process that enters one cannot leave it, so an
-in-process probe would confine jibe itself.
 
 ---
 
@@ -326,7 +92,7 @@ survive:
   `tmp_mb`) as out of range and reset it — so `hardened` and `airgapped`
   came back without their memory cap;
 - the pane read **locked** rows back into the config. A locked row shows
-  what the *engine* enforces (Scope IPC is always on under seatbelt), and
+  what the *engine* enforces (Scope IPC is always on), and
   writing that display into the config turned `permissive` into `custom`
   the moment it was picked.
 
@@ -456,7 +222,7 @@ On Linux with mudbin, every wall exists:
 
 The same shipped policy on a host with **no user namespaces** — Ubuntu
 24.04's AppArmor default, which denies them to unconfined programs. Real
-`sandbox_audit` output, run under `bwrap --unshare-user --disable-userns`
+`sandbox_audit` output on a host that denies user namespaces
 (kernel 7.3, landlock abi 11):
 
 ```
@@ -488,77 +254,11 @@ What changes without namespaces, and what it costs:
   host) is the wall that catches a write there.
 - **Network goes through the same proxy**, which now listens on the host's
   loopback; landlock lets the command connect to that one port and nothing
-  else (UDP and ICMP too, on landlock abi 10+). Network **None** becomes a
+  else (UDP and ICMP too). Network **None** becomes a
   landlock rule that refuses every TCP and UDP connection.
 - **Not available:** process isolation (the command can see your other
   processes, though it cannot signal or ptrace them), a private `/dev`, a
   fake hostname, a cgroup namespace.
-- If the kernel is too old to keep a promise (landlock below abi 4 for the
-  network proxy, below abi 10 for network None), the command is **refused**
-  with the reason — never run with the network open.
-
-The same policy on macOS, where several do not — and the report is the only
-reason you would know which. This is real `sandbox_audit` output on darwin 24,
-with every pane row turned up:
-
-```
-host: darwin=24 seatbelt=1
-      sbpl: paths=1 net=1 proc=1
-      rlimits=1
-      hypervisor=1  (a microvm backend COULD run here)
-
-=== everything the pane can ask for
-  filesystem.read        partial  seatbelt
-  filesystem.write       partial  seatbelt
-  filesystem.exec        partial  seatbelt
-  network.isolation      strong   seatbelt (deny network*)
-  process.isolation      partial  seatbelt (inherited profile, shared pid space)
-  syscall.filter         partial  seatbelt operations (no syscall filter on macOS)
-  resource.memory        partial  RLIMIT_AS (per-process)
-  resource.cpu           partial  RLIMIT_CPU (per-process)
-  resource.pids          advisory RLIMIT_NPROC (per-UID, not per-tree)
-  privilege.drop         partial  seatbelt profile survives exec (no user namespace)
-  device.isolation       partial  seatbelt /dev path filters
-  host.kernel_isolation  NONE     shared host kernel (use a vm for isolation)
-```
-
-Three rows in that table are worth reading closely, because each is a place
-the report refuses to round up:
-
-- **`network.isolation: strong`** — the one macOS row that matches Linux.
-  `(deny network*)` is a single rule the kernel enforces exactly, equivalent
-  to an empty netns in what the guest can reach. Note it is `strong` only
-  here, with the network turned *off*; an endpoint allow-list reads `partial`,
-  because seatbelt matches on the address and the name-to-address step happens
-  in userspace where DNS can answer differently next time.
-- **`resource.pids: advisory`**, not `partial`. That is not hedging:
-  `RLIMIT_NPROC` counts processes for the whole UID, so another terminal
-  window moves the limit. It is a number the guest tends to respect, not a
-  wall, and the vocabulary has a word for that.
-- **`filesystem.*: partial`** — not because seatbelt is weak, but because
-  jibe's posture includes a `proc_fs`, a `dev_fs`, a `tmpfs` and a mask.
-  Those have no access-control interpretation that is *exactly* the tree
-  interpretation (a tmpfs becomes "you may write here", losing "starts empty"
-  and "is size-capped"), so the plan's fidelity is `approximate` and the
-  ceiling drops with it. A same-path-only policy reports `strong`.
-
-`host.kernel_isolation` is `none` on **every** process backend, by definition —
-the sandboxed command shares your kernel. Only a microVM changes that, and
-[§13 of the design doc](design/sandbox-boundary.md) explains at length why
-mudbin should not grow one. The report says `kvm available` or `no kvm` so the
-gap is attributed honestly rather than hidden.
-
-### The honesty rule
-
-The pane never claims a wall it is not building:
-
-- the subtitle describes **what is running**, derived from a host probe, never
-  from the row you just moved
-- a row that this backend or kernel cannot enforce is **locked with the reason**,
-  not hidden — hiding it makes the limitation invisible
-- each row carries the mechanism enforcing it (`strong via landlock abi 10`),
-  because a strength without its receipt is an unfalsifiable claim
-- walls for an engine that is not yet running are marked `(on restart)`
 
 ---
 
@@ -644,13 +344,11 @@ Every process jibe starts has a **role**, and the role decides its walls.
 
 | process | role | filesystem | network |
 |---|---|---|---|
-| `bash` tool, `diagnostics`, git, lifecycle hooks, ACP terminals | command | workspace rw; secrets masked | per your Network setting |
+| `bash` tool, `diagnostics`, git, lifecycle hooks | command | workspace rw; secrets masked | per your Network setting |
 | **stdio MCP servers** | mcp server | workspace rw; secrets masked; its package runner's cache rw (`~/.npm/_npx`, `~/.cache/uv`, …) so `npx -y server` can install | per your Network setting — through the proxy, never the LAN or cloud metadata |
-| **ACP agents** (Claude Code, Codex, Gemini, Devin, OpenCode, …) | agent | workspace rw; secrets masked **except the agent's own** sign-in and config dir (`~/.claude`, `~/.codex`, …) | through the proxy (it talks to its own API), unless Network is None |
-| **retrieval peers** (rag) | rag peer | workspace **read-only**; nothing writable | none |
-| code blocks you run yourself (`^R` on a block), `ssh` for airgap | — | **not sandboxed**: these are you, at your terminal | — |
+| code blocks you run yourself (`^G` on a block) | — | **not sandboxed**: these are you, at your terminal | — |
 
-Long-lived children (servers, agents, peers) differ from commands in three
+Long-lived children (MCP servers) differ from commands in three
 ways, all because nothing supervises them turn by turn: no syscall broker (a
 brokered `ptrace`/`kill` would hang the server; the filter denies them
 flatly instead), no wall-clock cap (a server lives for the session), and their
@@ -658,8 +356,7 @@ stdin/stdout stay open as the JSON-RPC channel. EOF on stdin still ends them.
 
 With the sandbox **on**, a server or agent that cannot be sandboxed is
 **refused** with the reason — it is never quietly started without one. With it
-**off**, they start plainly, as everything else does. On macOS and Windows,
-long-lived children are not sandboxed yet.
+**off**, they start plainly, as everything else does.
 
 ---
 
@@ -804,7 +501,7 @@ discovery (`rev-parse --show-toplevel`) runs on the host with fsmonitor and
 hooks off and `safe.bareRepository=explicit`: it runs no configured program.
 
 With no sandbox, every call carries overrides through `GIT_CONFIG_COUNT` /
-`GIT_CONFIG_KEY_n` / `GIT_CONFIG_VALUE_n` (`-c` on Windows):
+`GIT_CONFIG_KEY_n` / `GIT_CONFIG_VALUE_n`:
 `core.fsmonitor=false`, `core.hooksPath=/dev/null`,
 `safe.bareRepository=explicit`, `log.showSignature=false`, and for every
 filter driver any config scope or initialised submodule defines, empty
@@ -901,7 +598,7 @@ have written yourself, so a refusal caused by the file's own mode does not show
 up as the sandbox's. That is the path to add in Settings → Sandbox, if adding it
 is what you want.
 
-On Linux with Landlock ABI 7+ mudbin also asks the kernel to audit the
+mudbin also asks the kernel to audit the
 command's own denials (`LANDLOCK_RESTRICT_SELF_LOG_NEW_EXEC_ON`); with auditd
 running, `ausearch -m LANDLOCK_ACCESS` has the exact record. Reading it needs
 root, which is why the footer uses the command's output instead.

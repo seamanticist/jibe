@@ -1,5 +1,8 @@
 # jibe — Security Audit & Hardening
 
+> Written in xibe. jibe has since dropped the OS keystore (§2b of the
+> original); §5 records the verification as it was run then.
+
 Status: **all findings remediated**. Build clean, `55/55` ctest green, every
 security-sensitive path verified end-to-end (not merely compiled). This
 document is the record of what was audited, what was found, and what was
@@ -22,7 +25,7 @@ comments were not trusted; every claim was verified against the source).
 | F3 | LOW | Credentials file was written in-place with `O_TRUNC` — a crash mid-write could corrupt it. | `write_private` now writes a sibling temp file, `fsync`s, and `rename`s atomically; created `0600` from `open()`. | `src/io/auth.cpp` `write_private()` |
 | F4 | LOW | Config dir created with process umask — potentially world-listable. | `config_dir()` best-effort **`chmod 0700`** (POSIX). | `src/io/auth.cpp` `config_dir()` |
 | F5 | LOW | No TLS certificate pinning (standard chain verification only). | **Opt-in SPKI pinning** via `JIBE_TLS_PINS` (HPKP-format base64 SHA-256 SPKI, comma-list with backups); `pin_verify_cb` layered on `SSL_VERIFY_PEER`. Off by default so a server key rotation can't brick clients. | `src/io/tls.cpp` |
-| F6 | (design) | Credentials at-rest key was derived from machine-id + uid with **no user secret** — a same-uid local process can re-derive it. | Two independent hardening layers, both **opt-in**: (a) a memory-hard **passphrase factor** folded into the key; (b) **OS-native keystore** backing. See §2. | `src/io/cred_crypt.*`, `src/io/keystore.*` |
+| F6 | (design) | Credentials at-rest key was derived from machine-id + uid with **no user secret** — a same-uid local process can re-derive it. | Two independent hardening layers, both **opt-in**: (a) a memory-hard **passphrase factor** folded into the key; (b) OS-native keystore backing, which jibe has since removed. See §2. | `src/io/cred_crypt.*`, `src/io/keystore.*` |
 | — | robustness | CSPRNG failure in `random_urlsafe` could throw out of a *pure* reducer. | Guarded the PKCE mint in the login reducer with `try/catch → login::Failed` so the reducer stays total. | `src/runtime/app/update/login.cpp` |
 
 ---
@@ -63,44 +66,18 @@ When a passphrase is configured, the key becomes
 The passphrase is resolved once per process (`std::call_once`), and scrypt /
 argon2 intermediate key material is `OPENSSL_cleanse`d after use.
 
-### 2b. OS keystore backing (opt-in)
-
-When enabled, the OS's own vault holds the sealed envelope; the encrypted file
-remains as a fallback (already machine-bound-encrypted, so no downgrade).
-
-- **Backends** (runtime-detected, no new link-time deps):
-  - **Linux** — libsecret via the `secret-tool` CLI (GNOME Keyring / KWallet
-    through the Secret Service D-Bus API).
-  - **macOS** — the `security` CLI (login keychain generic-password items).
-  - **Windows** — Credential Manager via `CredWriteW`/`CredReadW`/
-    `CredDeleteW` (per-user, DPAPI-protected generic credentials; links
-    `advapi32`).
-- **Enable:** `JIBE_USE_KEYSTORE=1` (off by default so no keychain-unlock
-  prompt appears for users who don't want it).
-- **Secret hygiene:** the libsecret `store` feeds the secret over **stdin**
-  (never in argv/`ps`); lookups/deletes pass only the item label. macOS
-  `add-generic-password -w` is invoked **with no value** so `security` prompts
-  for the password on stdin (`readpassphrase`); the spawner detaches the child
-  into its own session (`POSIX_SPAWN_SETSID`) so no controlling tty exists and
-  `readpassphrase` falls back to the stdin pipe — the secret never reaches argv.
-- **Integration:** `load_credentials` prefers the keystore then falls back to
-  file; `save_credentials` writes both; `clear_credentials` (logout) removes
-  the keystore item and deletes the file.
-
 ### Visibility
 
-`jibe status` reports both layers, e.g.:
+`jibe status` reports the layer in use, e.g.:
 
 ```
 At-rest encryption: aes-256-gcm (machine + passphrase)
-OS keystore: libsecret
 ```
 
-or, with neither opt-in:
+or, without a passphrase:
 
 ```
 At-rest encryption: aes-256-gcm (machine-bound; set JIBE_PASSPHRASE or JIBE_ENCRYPT_PASSPHRASE=1 to add a passphrase)
-OS keystore: disabled (set JIBE_USE_KEYSTORE=1 to enable)
 ```
 
 ---
@@ -127,7 +104,6 @@ OS keystore: disabled (set JIBE_USE_KEYSTORE=1 to enable)
 | `JIBE_PASSPHRASE` | Passphrase for at-rest key derivation (non-interactive). |
 | `JIBE_ENCRYPT_PASSPHRASE=1` | Prompt for the passphrase once on `/dev/tty`. |
 | `JIBE_KDF=scrypt` | Force scrypt instead of Argon2id (testing / parity). |
-| `JIBE_USE_KEYSTORE=1` | Back the credentials with the OS keystore. |
 | `JIBE_INSECURE=1` | **Disables** TLS verification. Debugging only. Sampled once per process. |
 
 ---
@@ -157,5 +133,5 @@ OS keystore: disabled (set JIBE_USE_KEYSTORE=1 to enable)
 ## 6. Residual risk / future work
 
 - The machine-only default remains vulnerable to a same-uid local attacker
-  *unless* the passphrase and/or keystore opt-ins are enabled. This is a
+  *unless* the passphrase opt-in is enabled. This is a
   deliberate zero-friction default; the hardening is one env var away.

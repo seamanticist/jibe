@@ -258,7 +258,7 @@ change what we execute — silently, because nothing tells us it changed.
 
 ### Why import is what #60 actually asked for
 
-[#60](https://github.com/seamanticist/jibe/issues/60) asked jibe to *read*
+[#60](https://github.com/xibe-ai/xibe/issues/60) asked jibe to *read*
 `~/.ai/mcp/mcp.json`, "to have all my custom MCP servers in one place". The
 literal ask is a sixth read location; the stated wish is the opposite of it.
 If jibe read that file, the servers would live in **two** places with a
@@ -310,10 +310,9 @@ token to disk is a choice the user makes, not one an import makes for them.
 
 ## Other tools' conversations: read live, adopt on open
 
-The same rule decides what to do with Codex and Claude Code session files.
-Reading a conversation executes nothing, so it's read live: `^J` lists
-them straight from `~/.codex/sessions` and `~/.claude/projects`, and the
-other tool's files are never written.
+The same rule decides what to do with Claude Code session files. Reading a
+conversation executes nothing, so it's read live: `^J` lists them straight
+from `~/.claude/projects`, and Claude Code's files are never written.
 
 Continuing one is different, because it turns into jibe state. Opening
 a session (`src/foreign/sessions.cpp`) parses it into a normal `Thread` and
@@ -326,11 +325,11 @@ of that:
   duplicates and no lookup table to keep.
 - **Re-reading is a merge, not a replace.** When the file has grown since
   the import, it's parsed again and the turns added in jibe (everything
-  past `imported->messages`) go back on the end. Neither tool's turns are
+  past `imported->messages`) go back on the end. Neither side's turns are
   lost.
 
-What isn't carried over is anything bound to an account: Codex's encrypted
-reasoning and Claude Code's thinking signatures only replay against the
+What isn't carried over is anything bound to an account: Claude Code's
+thinking signatures only replay against the
 model and key that made them, so only their readable text comes across.
 
 ## Where it lives

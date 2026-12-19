@@ -29,7 +29,7 @@ The loop itself, the effects, tasks, subscriptions and every thread and lock
 in the process are **jaal**, which jibe reaches only through maya:
 jibe → maya → jaal, strictly. jibe orchestrates; no other submodule
 runs anything of its own. See [LAYERING.md](LAYERING.md), and for the
-protocol libraries (mcp-cpp, acp-cpp, rag-cpp) the binding rules in
+protocol libraries (mcp-cpp, jsonrpc-cpp) the binding rules in
 [PROTOCOL_LIBRARIES.md](PROTOCOL_LIBRARIES.md).
 
 The four maya `Program` hooks are bound in
@@ -84,8 +84,6 @@ types and inline logic; `src/` carries the heavier implementations.
 - **`io/`** — `http`, `inflate` (gzip/deflate response decoding — self-contained,
   no zlib dependency), `tls` (certificate pinning), `auth` (OAuth + PKCE),
   `persistence` (atomic writes), `clipboard`.
-- **`airgap/`** — SOCKS5-over-SSH so the agent can run on a host with no direct
-  internet while the laptop relays the bytes.
 
 ---
 
@@ -131,8 +129,7 @@ The layering question underneath that — why a model is keyed
 belongs to — is
 [IDENTITY_CAPABILITY_ENTITLEMENT.md](IDENTITY_CAPABILITY_ENTITLEMENT.md).
 
-The four transports (Anthropic, OpenAI-compat, Ollama-native, ChatGPT/Codex
-Responses) each own their provider-specific streaming/salvage logic, but every
+The three transports (Anthropic, OpenAI-compat, Ollama-native) each own their provider-specific streaming/salvage logic, but every
 ingress concern that is genuinely SHARED lives in exactly one place so a fix
 can't drift into three copies of itself: `provider::finish_stream` +
 `wire::SseFramer`/`LineFramer` (byte-level framing + terminal-event epilogue),
@@ -210,7 +207,7 @@ one. So every rule that has to hold for every call lives in
 `DynamicDispatch::execute_with` and can't be skipped: the worker's `unlocked`
 capability, exception containment, the output budget, and the **write lanes**
 (`tool/write_lanes.hpp`). This covers the parent's batch, `task` subagents,
-ACP, `mcp-serve` and abandoned jobs alike. A call whose effects include
+`mcp-serve` and abandoned jobs alike. A call whose effects include
 `WriteFs` holds a lane for each file it names, or the whole workspace if it
 names none, for the length of the call:
 
@@ -233,7 +230,7 @@ The shipped tools: `read`, `write`, `edit`, `move`, `remove`, `bash`,
 `repo_map`, `find_definition`, `search_structural`, `web_fetch`, `web_search`,
 `todo`, `diagnostics`, `test`, `git_status`, `git_diff`, `git_log`,
 `git_show`, `git_blame`, `git_commit`, `remember`, `forget`, `wipe_memory`,
-`search_docs`, `search_code`, `task` (subagent dispatch), `skill` (load a
+`task` (subagent dispatch), `skill` (load a
 skill body on demand).
 
 The tree-walking tools (`grep`, `glob`, `list_dir`, `repo_map`,
@@ -434,18 +431,13 @@ sees no behavior change.
   the symbol index, and project-scoped `remember` — routes through
   `project_root()`; everything that means "the security gate" (containment
   checks, sandbox bind-mounts, refuse-delete-root) uses `workspace_root()`.
-- **Sandbox.** `bash` and `diagnostics` run inside `mudbin` by default on
-  Linux (namespaces + Landlock + seccomp + cgroup2), macOS (seatbelt +
-  rlimits, with `sandbox-exec` as the fallback) and Windows (AppContainer +
-  restricted token + job object + mitigation policies; no fallback engine —
-  when the host can't build a wall, startup says so). Linux has one engine:
-  bwrap was removed. Workspace + system libs + network are reachable;
+- **Sandbox.** `bash` and `diagnostics` run inside `mudbin` by default
+  (namespaces + Landlock + seccomp + cgroup2; needs Linux 7.3). Workspace + system libs + network are reachable;
   `~/.ssh`, `/etc`, and other projects are read-only. An approved `bash` call
   still can't `cat ~/.ssh/id_rsa`. `--sandbox auto|on|off`.
 - **TLS pinning.** Certificates are pinned on the real upstreams, end-to-end,
-  including through the airgap SOCKS tunnel.
-- **Atomic writes.** Every persisted file is `write` + `fsync` + `rename` (or
-  the Windows `MoveFileExW` equivalent), so a crash mid-write never corrupts a
+  including through a SOCKS proxy.
+- **Atomic writes.** Every persisted file is `write` + `fsync` + `rename`, so a crash mid-write never corrupts a
   thread or the credential store.
 
 ---
@@ -471,10 +463,7 @@ input, or timer tick. Two host-side optimizations keep it cheap under load:
 
 ## 11. Build notes
 
-- Requires GCC 14+ / Clang 18+ / MSVC 14.40+ and CMake 3.28+ (C++26).
-- `-DJIBE_STANDALONE=ON` statically links OpenSSL + nghttp2 + libstdc++ +
-  libgcc when their `.a` archives are present; libc stays dynamic. A musl
-  toolchain with `-DJIBE_FULLY_STATIC=ON` yields a 100% static binary.
+- Requires GCC 16 and CMake 3.28+ (C++26). See [Building](website/building.md).
 - `-DJIBE_USE_MIMALLOC=ON` (default) routes `malloc`/`free` and global
   `new`/`delete` through **mimalloc**. CMake `FetchContent` follows upstream
   `main` and checks for updates on every configure; no mimalloc source or
@@ -482,25 +471,17 @@ input, or timer tick. Two host-side optimizations keep it cheap under load:
   library with its C and C++ allocation overrides enabled.
   `release_to_kernel()` calls `mi_collect(true)` at coarse memory-release
   boundaries.
-- **Submodules don't move on their own.** Auto-pull is OFF by default
-  (`JIBE_AUTO_PULL_SUBMODULES`), because fetching during a normal build
-  perturbs header mtimes and needlessly rebuilds the ~64 TUs that include
-  them. Sync on demand with `cmake --build build --target submodules_sync`
-  (or `./resync.sh`). The pull refuses to touch a submodule that has unstaged
-  changes, staged-uncommitted work, or local commits not on origin, and uses
-  `merge --ff-only`, so it never discards local work.
+- **Submodules don't move on their own.** Nothing fetches or fast-forwards a
+  submodule during a build; the pins change only by commit.
 - **Missing submodules are fetched, never moved.** In a git checkout,
   configure runs `git submodule update --init --recursive` for any submodule
   that isn't checked out yet (`JIBE_AUTO_INIT_SUBMODULES`, default ON). It
-  only fills empty submodules at their pinned commits, so it never fights
-  the no-auto-pull rule above.
-- **The build is bounded by RAM and serialized per tree.** With Ninja,
+  only fills empty submodules at their pinned commits.
+- **The build is bounded by RAM.** With Ninja,
   configure creates the `jibe_compile` / `jibe_link` job pools from
   cores and usable RAM (override with `JIBE_COMPILE_JOBS` /
   `JIBE_LINK_JOBS`). Submodules are added after this, so they use the same
-  pools. `scripts/build.sh` (default `-j12`) holds an exclusive lock on the
-  build tree and recompacts ninja logs that an interrupted build tore. See
-  [Building](website/building.md#parallelism-and-the-build-lock).
+  pools. See [Building](website/building.md#parallelism).
 
 ---
 

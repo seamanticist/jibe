@@ -7,6 +7,12 @@ without lying to the user.
 This is the design doc for the boundary itself. `docs/SANDBOX.md` is the
 user-facing description of the backends; this one is about the model.
 
+This record was written in xibe, which also had bwrap, macOS and Windows
+engines and a Backend row in the pane. jibe has one engine, mudbin, on Linux
+7.3 and later. Sections that only concerned the removed engines are gone; the
+ones kept tell their history as it happened, and the numbering is unchanged
+because code comments cite it.
+
 ---
 
 ## 1. The one property everything here protects
@@ -164,7 +170,7 @@ with `user_namespaces = false`:
 | `network.isolation` | strong (netns) | **strong (landlock net: proxy port only)** on abi 10+ |
 | `process.isolation` | strong (userns+pidns) | none |
 
-> **Correction (2026-11, see [sandbox-roadmap.md](sandbox-roadmap.md)).** The
+> **Correction (2026-11).** The
 > first version of this table said `filesystem.read: strong (landlock)` and
 > was measured on a SMALL policy. On jibe's real posture two things were
 > wrong. Every preset was refused outright (the merged-`/usr` symlinks were
@@ -218,59 +224,6 @@ That list is the shared read set — **both** backends consume it, so a path
 added there applies to both or neither. It deliberately excludes the broad
 `$HOME` directories that mix tools with secrets: `~/.local/share`, `~/.npm`
 (can hold an `_auth` token), `~/.config`, `~/.local/state`.
-
----
-
-## 3b. Windows was compile-only, then it wasn't
-
-For two releases the Windows arm compiled a policy and refused to apply it.
-The pane said so, `--sandbox on` failed loudly, and nothing claimed a wall
-that wasn't there — which is the right way to be incomplete. Making it apply
-was a different problem from making it compile, and it surfaced three bugs
-that no compile-time report could have found.
-
-**The mechanism.** `spawn_argv` builds the *same* sealed policy the other two
-arms build — `build_policy()` is shared, which is the entire point of mudbin's
-design — and hands it to `::mud::windows::compile()`, then `spawn()`. What
-comes back is HANDLEs, not descriptors, and the two `int` handle fields of
-`SpawnResult` are reinterpreted as such: `pidfd` is the child's PROCESS handle
-(the waitable exit, consumed by jaal's `windows_process::adopt`) and
-`kill_tree` is the JOB handle. Supervision stays in `subprocess.cpp`/`exec.cpp`,
-shared with the other platforms and the unsandboxed path. A sandbox backend that also owned the supervise loop
-would be two implementations of the hard part.
-
-**ACL stamping is opt-in at the API level, and jibe opts in.** Without ACE
-stamps the AppContainer can reach nothing the user asked the command to reach,
-which is a sandbox that is useless rather than safe. So the call site sets
-`allow_host_acl_mutation = true`, deliberately and once — and the guarantee
-report still grades filesystem and exec `partial`, because per-object ACLs are
-not a path-prefix model and the report must not round that up.
-
-**The cancel bug.** A graceful stop on an adopted child is `TerminateProcess`
-on the leader only; a grandchild (`ping` inside `cmd`) survives, holds the
-stdout pipe open, and `run_child`'s post-loop drain then waited for it to end
-naturally. Measured: 19.9 s for `ping -n 21`, 0.35 s once cancel/idle/wall
-fired the sandbox's exact tree kill (`TerminateJobObject`) *before* the
-graceful stop. The grace window stays as a fallback. "Ask first, then kill"
-is a POSIX shape; here the order is "kill the tree, then flush".
-
-**The leak.** The job handle came back unowned, so every sandboxed command
-leaked one and anything it left running survived a normal exit. The `kill_tree`
-closure owns it now and `CloseHandle`s it on drop, at which point
-`KILL_ON_JOB_CLOSE` does the cleanup — one piece of ownership that is both the
-kill switch and the fix.
-
-**The read roots.** They are resolved from `SystemRoot`, `ProgramFiles`,
-`ProgramFiles(x86)` and `ProgramData` rather than hardcoded to `C:`, because
-Windows is not always on `C:`. The header floor matters too: mudbin sets
-`_WIN32_WINNT=0x0A00` PUBLIC on its target, since MinGW's default pre-Win8
-headers hide the AppContainer APIs and the failure is a missing declaration at
-compile time.
-
-**The preview.** The pane's compile preview runs mudbin's Windows compiler
-with the same ACL opt-in the spawn path uses, so the footer and the per-row
-walls report what commands actually get, the same as the banner and
-`sandbox_audit`.
 
 ---
 
@@ -380,116 +333,6 @@ dangles. The Resources block shipped that bug: four references bound, three
 more pushes, then all four locked — so three writes landed in reallocated
 memory and **the rows rendered unlocked**, which is the worst direction for
 this to fail. An id lookup cannot dangle.
-
----
-
-## 7. Fixed: bwrap applied no masks
-
-*Resolved. Kept because the shape of the hole is worth remembering: it was
-invisible for the one path anybody would test by hand.*
-
-`kAlwaysMasked` / `kAlwaysMaskedNames` were referenced in exactly one place,
-`build_mudbin_posture`. `build_bwrap_argv(std::string_view shell_cmd)` did not
-even take the config.
-
-So under bwrap:
-
-- `deny_paths` from the pane was dropped
-- the non-configurable credential list was dropped
-- `~/.ssh` happened to be safe anyway, because bwrap binds only
-  `kHomeToolSubdirs` and unlisted `$HOME` paths are never mounted — safe by
-  *whitelist*, not by masking
-- a workspace `.env` **leaked in full**, because the workspace is bound
-  read-write on both backends and scope cannot save it
-
-That last pair is why it survived: the path a person checks first (`~/.ssh`)
-was fine for an unrelated reason, and the path that actually leaked needed a
-planted file to notice.
-
-The header said that list is "not configurable, and that is the point: a
-control the user can switch off to make their build work is a control that is
-off." With a Backend row, it was switch-off-able. That sentence was the
-specification and the code did not meet it.
-
-### How it works now
-
-`build_bwrap_argv` takes a config snapshot and emits, **after** the workspace
-bind:
-
-```
---ro-bind /dev/null <path>     # files, symlinks, sockets
---tmpfs             <path>     # directories
-```
-
-Same mechanism as mudbin's `MountKind::mask`: make the path not *be* the
-file. The guest sees an empty `~/.aws` rather than a denied one, which is the
-better failure mode — a tool that reads it gets no credentials instead of an
-EACCES it may report as a bug.
-
-Three details that are not optional:
-
-- **Stat to choose.** `--ro-bind /dev/null <dir>` fails and `--tmpfs <file>`
-  fails. A path that does not exist needs no mask, and emitting one makes
-  bwrap refuse to start on a host where the file is simply absent.
-- **Order.** bwrap applies arguments in sequence and a later mount covers an
-  earlier one, so a mask before the workspace bind is silently undone by it
-  (§9). Asserted directly in `sandbox_escape_test`, since here the ordering
-  *is* the argv order.
-- **`.pem` is still uncovered.** It is a suffix rule, not a name, so it cannot
-  be masked by path without walking the tree. Skipped identically in both
-  backends so the two agree on what is covered — an asymmetry would be worse
-  than the gap.
-
-The Masked row is now live on both backends (§6).
-
-### `.pem` and nested secrets: the bounded sweep
-
-`kAlwaysMaskedNames` are **basenames** — `.env`, `id_rsa`, `*.pem`. A name
-cannot become a mount without knowing where the file is, so the first version
-masked only `<workspace>/.env` and missed the layout that actually occurs:
-`services/api/.env` in any monorepo. `*.pem` could not be expressed at all,
-because it is a *suffix* rule.
-
-So `sandbox_cfg::mask_paths()` walks. One function, consumed by **both**
-backends — that is the point. The credential list is the least negotiable part
-of the policy, and a list applied by one backend and not the other is exactly
-how `.env` leaked under bwrap while reading back empty under mudbin. Computed
-once, it is either right everywhere or wrong everywhere, and wrong everywhere
-is much easier to notice.
-
-It is **bounded**, and the bound is a setting (`mask_scan_depth`, default 3):
-
-- it runs on **every spawn**, so an unbounded walk of a large tree would put a
-  full directory scan in the latency path of every shell command
-- `.git`, `node_modules`, `target`, `build`, `.venv` … are skipped. Two
-  properties justify each: reliably enormous, *and* not somewhere a credential
-  file legitimately lives. The second is the safety argument — if one of those
-  ever becomes somewhere secrets do live, skipping it stops being a
-  performance decision and becomes a hole.
-- `.git` is the interesting case: no `.env`, but `.git/config` can carry a
-  credential helper. Covered by the trust-handoff rules (§11) rather than by
-  masking, so skipping it loses nothing.
-- directory symlinks are **not** followed. Following one out of the workspace
-  would mask host paths the user never asked about; one pointing back inside
-  would walk the tree twice.
-- a symlink *named* `.env` is masked as the link rather than followed —
-  following it would mask the target and leave the link readable.
-
-### Proof
-
-`sandbox_live_check` plants a `.env` at the workspace root and reads it back
-through the **real** bwrap argv. Verified by reverting the masking: it leaks →
-red; restored → `cat: .env: Permission denied`.
-
-It also plants `services/api/.env` and `services/api/key.pem`. Verified by
-forcing the sweep depth to 0: both leak → red; at depth 3 both are masked.
-
-One trap worth recording: `sandbox_escape_test` asserted that `~/.ssh` never
-appears in the argv, which broke the moment masking landed — because a mask
-*binds `/dev/null` to* that path. Presence in the argv conflated granting with
-hiding; the check now distinguishes them by the preceding argument. A tightening
-change should never fail a security test, and when it does the test is what is
-wrong.
 
 ---
 
@@ -804,9 +647,8 @@ lowering the walls of the session it is running in.
   convenient.
 - **Secrets the name list does not know about, or that sit deeper than
   `mask_scan_depth` / inside a skipped directory.** The sweep is bounded by
-  design (§7); the bound is a setting so the trade is the user's. A secret in
+  design; the bound is a setting so the trade is the user's. A secret in
   `config.local.yaml` is invisible to a basename list regardless.
-- **Windows, partially.** The backend is live (§3b) and the walls it erects are real, but three of them are genuinely weaker than their Linux counterparts and are reported as such: filesystem and exec walls are `partial` (per-object ACLs, not a path-prefix model), and there is no syscall filter at all. A Windows boundary is a boundary; it is not the Linux one.
 
 ---
 
@@ -1481,86 +1323,6 @@ inverse (running mudbin must still get credit — a pane that never credits
 mudbin is as useless as one that always does), the inactive-sandbox case, the
 `describe_running` invariance, the `engine_status` truth table, and the per-row
 tense.
-
----
-
-## 20. mudbin is the default now, and bwrap is not deleted
-
-> **Superseded.** This section records why the swap to mudbin-default was made
-> with bwrap still present, and it is kept because the reasoning is what the
-> later removal had to answer. bwrap *was* removed afterwards: the argument
-> below turned on the two engines failing on **different** machines, and that
-> turned out not to survive the code it described (both fail for the same
-> underlying reason — see §3a). There is one Linux engine now. Read the rest of
-> this section as the case that was made and then retired, not as current
-> behaviour.
-
-The ask was "prove mudbin is as secure as bwrap, then delete bwrap". The first
-half measured out stronger than the claim. The second half would have been a
-security regression, so it did not happen.
-
-### The measurement
-
-`sandbox_audit` prints the real `GuaranteeReport` for this host. Against what
-`build_bwrap_argv` actually emits — and the flag list is short: `--unshare-*`,
-`--ro-bind`, `--bind`, `--tmpfs`, `--proc`, `--dev`, `--die-with-parent`:
-
-| capability | mudbin | jibe's bwrap path |
-|---|---|---|
-| filesystem.read / write | strong (mount-ns) | strong (mount-ns) |
-| filesystem.exec | strong (landlock) | partial (binds only) |
-| network.isolation | strong (netns) | none (`--share-net`) |
-| syscall.filter | **strong** (seccomp-bpf) | **none** — we never pass `--seccomp` |
-| resource.memory / cpu / pids | **strong** (cgroup2) | **none** |
-| privilege.drop | strong | strong |
-| ptrace + kill brokering | yes (seccomp-notify) | **none** |
-
-bwrap *can* take a seccomp BPF program on an fd, and jibe does not give it
-one — writing a BPF compiler to feed it would be rebuilding mudbin inside the
-bwrap path. So "as secure as" understates it: **there is no capability where
-bwrap wins.** Defaulting to it was costing every user walls they could have had.
-
-The old argument for bwrap-by-default was that a decade of upstream hardening
-beats days, and that an upgrade should not silently move anyone's boundary.
-The first half is about *bubblewrap the project*, not about the four flags we
-pass it — those are mount namespaces, and mudbin builds the same ones. The
-second half is fair, and the answer is that every change here is **upward**,
-and the pane now states exactly which engine is in force (§17) rather than
-leaving it to be inferred.
-
-### Why bwrap stays
-
-Because the two engines are **complementary, not ranked**. They fail on
-different hosts:
-
-- **bwrap dies** where unprivileged user namespaces are denied — Ubuntu 24.04's
-  AppArmor profile blocks the `uid_map` write. That host is precisely why
-  mudbin was added (§3a).
-- **mudbin dies** where its walls do not exist. Landlock landed in 5.13, so a
-  RHEL/CentOS kernel older than that has none of it; a container host without
-  cgroup2 delegation loses the resource caps.
-
-On that second class of host, deleting bwrap does not leave the user with
-mudbin. `mudbin_backend::available()` returns false and they get
-`Backend::None` — **no sandbox at all**, where today they get real mount
-namespaces. Trading a weaker boundary for no boundary, on the machines least
-equipped to notice, is issue #21 wearing a different hat.
-
-That is why the fallback is a *security property* and has its own test, not a
-piece of legacy waiting to be cleaned up.
-
-### What changed, concretely
-
-- `g_linux_pref` defaults to `Mudbin`
-- `Config::backend` defaults to `LinuxBackend::Mudbin`
-- `--sandbox-backend` help and `docs/SANDBOX.md` describe mudbin as default,
-  bwrap as fallback
-- the existing fallback direction is unchanged and now load-bearing: asking for
-  mudbin on a host that refuses it still yields **bwrap, not None**
-
-Two tests pin it: the default is mudbin and a usable host is never `None`, and
-a mudbin request on a refusing host lands on one of the two Linux engines
-rather than falling through.
 
 ---
 

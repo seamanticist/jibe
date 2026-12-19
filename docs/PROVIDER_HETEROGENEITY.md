@@ -3,8 +3,7 @@
 > How jibe absorbs the fact that every provider is different — and why
 > adding a provider is a table row, not a code review.
 >
-> Companion to [provider-registry-design.md](provider-registry-design.md)
-> (the original registry write-up) and §6 of
+> Companion to §6 of
 > [ARCHITECTURE.md](ARCHITECTURE.md). Where they disagree, the code wins;
 > this doc names the code.
 >
@@ -20,8 +19,7 @@
 There is no clean abstraction over LLM providers. The industry has at least
 three response-endpoint dialects (OpenAI Responses, Anthropic Messages,
 Mistral Conversations), the same model id can stream through *different*
-dialects on different hosts (`gpt-*` over `/responses` on Copilot but
-`/chat/completions` on Azure), effort enums differ per host, reasoning
+dialects on different hosts, effort enums differ per host, reasoning
 visibility is account-tier-gated, and hosts occasionally ship a model with
 its tool grammar disabled ("they launched the backend with grammar set to
 none"). Every attempt at one "good" generalized abstraction hits this wall
@@ -55,7 +53,7 @@ endpoint columns (host/path/models_path), auth capability flags
 since commit `14440a2d`, its **routing slot**:
 
 ```cpp
-enum class RouteSlot : std::uint8_t { None, Anthropic, ChatGpt, Copilot, Kimi };
+enum class RouteSlot : std::uint8_t { None, Anthropic, Kimi };
 
 struct ProviderDescriptor {
     // ...
@@ -74,7 +72,7 @@ LongLived long_lived_slot(const Selection& sel) {
 }
 ```
 
-No label compares. No `is_chatgpt()` ladder. A row-less selection (a custom
+No label compares. No `is_kimi()` ladder. A row-less selection (a custom
 `host:port` that matched no preset) routes to the per-call transports *by
 construction* — it has no row to read.
 
@@ -106,12 +104,11 @@ called.
 `Selection` (the resolved active provider) carries `const ProviderPreset*
 row`, resolved **once** by `parse_selection`. Identity used to be re-derived
 per query by comparing `openai_endpoint.label` against literals — but a
-custom base URL *overwrites* that label, so a Copilot-backed custom host
+custom base URL *overwrites* that label, so an OAuth-backed custom host
 silently degraded to the generic OpenAI path (empty model picker, no
 error; a real field report). Carrying the row makes the identity immune to
-endpoint overrides: `https://api.githubcopilot.com` as a custom spec still
-adopts the copilot row, still routes to `RouteSlot::Copilot`, still gets
-the Copilot OAuth session.
+endpoint overrides: a custom spec naming a preset's host still adopts that
+row, its route slot and its OAuth session.
 
 **Testing rule that falls out:** tests must build selections with
 `parse_selection("...")`, never by hand-setting `.kind`. A row-less
@@ -179,39 +176,7 @@ Everything all streams share, stated once:
 - **`http::append_sse_no_buffer`** — the anti-buffering header trio.
 
 A transport supplies **only** its dialect tag, its sink, and a parser-feed
-lambda. The Responses dialect goes one step further with `Site`
-(`responses/responses.hpp`): ChatGPT and Copilot share one codec and differ
-only in `authorize` (where + which credentials), `decorate_body` (host
-extras on the neutral body), and `explain_http_error` (host-phrased
-failures). A third Responses host is one `Site`, zero codec changes — a
-claim since exercised: `openai/responses_site.cpp` added api.openai.com to
-the dialect without touching the codec.
-
-### Which dialect does a turn use?
-
-A row's `wire` is its DEFAULT, not its only dialect. The same OpenAI key
-reaches `/v1/chat/completions` and `/v1/responses`; the same Copilot session
-serves `claude-*` on chat and `mai-code-*` on Responses only. So the dialect
-is a property of the **(provider, model) pair**, and `provider::dialect_for()`
-(`provider/dialect.hpp`) is its single authority — consulted both by the
-transport picking a URL and by the UI deciding whether the thinking pane may
-promise output. Those were once two separate guesses, and they drifted: the
-`openai` row claimed `Wire::OpenAIResponses` while dialling chat, so the UI
-advertised reasoning the wire never sent.
-
-This is not a preference. Per OpenAI's reasoning guide, Chat Completions
-rejects tool calling for GPT-5.4+ at any `reasoning_effort` other than `none`,
-and GPT-6-class models drop chat function calling entirely — jibe always
-sends tools, so for those models the dialect decides whether a turn runs at
-all.
-
-A row advertises its second dialect with `responses_path`, checked by
-`endpoints_consistent()` exactly like `path`. Because the model-family tables
-are a prior about names — and names move — `note_dialect_rejected()` lets a
-live 404 demote one (provider, model) for the rest of the process, so a stale
-guess self-corrects instead of stranding the user. There is deliberately **no
-user-facing surface**: no picker row, no flag, no config key. The user selects
-a model; the protocol is jibe's problem.
+lambda.
 
 When the scaffold migration ran, it *found* drift, which is the argument
 for it: Ollama had never wired `on_buffered_wait` (buffered sends showed
@@ -231,8 +196,8 @@ Test-time (the conformance suites, inherited by every provider for free):
 - **`provider_conformance_test`** — ONE tool-call contract instantiated
   against every dialect (fragments / snapshot / both framing; empty `{}`
   args survive; exactly one start/end per call). Written after the same
-  bug shipped twice in different dialect clothes (Responses dropped
-  `arguments.done` → Copilot `[invalid args]`; Chat double-concatenated
+  bug shipped twice in different dialect clothes (a dropped
+  `arguments.done` gave `[invalid args]`; Chat double-concatenated
   proxy-coalesced fragments). Also pins the scaffold contract itself:
   exact 64 KB cap, success/error routing, feed-return propagation, both
   liveness callbacks wired, the timeout ladder.
@@ -240,7 +205,7 @@ Test-time (the conformance suites, inherited by every provider for free):
   every id maps to its slot; slot tags match the log vocabulary.
 - **`capability_conformance_test` / `model_caps_test`** — the capability
   ladder and effort gates.
-- **`anthropic_sse_golden_test` / `codex_responses_test` /
+- **`anthropic_sse_golden_test` /
   `ollama_transport_test` / `openai_transport_test`** — per-dialect
   parsers against recorded wire bytes.
 
@@ -261,8 +226,6 @@ how it gets found and promoted into one.
 |---|---|---|
 | an OpenAI-compat host (llama.cpp, vLLM, a gateway) | **one registry row** | `endpoints_consistent` build error |
 | a long-lived OAuth provider | RouteSlot enumerator + `.route` on the row + one `router` bind in `main()` | `routing_consistent` build error |
-| a Responses-dialect host | one `Site` (authorize / decorate_body / explain_http_error) | conformance suite failure |
-| a second dialect on an EXISTING host | one `responses_path` column | `endpoints_consistent` build error |
 | a model family with a reasoning quirk | one line in the relevant catalog function | `static_assert` on the family |
 | a new failure kind | one enum entry + one `classify` arm (`error_class.hpp`) | exhaustive-switch build error |
 

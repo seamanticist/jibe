@@ -21,7 +21,7 @@ does) into *"reclaim the context window."*
 
 ## TL;DR
 
-- **Trigger:** `Ctrl+K → "Fork thread"` → pick a RAG mode → `Enter`.
+- **Trigger:** `Ctrl+K → "Fork thread"`.
 - **Result:** a brand-new thread, empty of the parent's turns, that opens with
   a visible **⑃ Forked** card pointing at the parent transcript.
 - **Cost:** one small `read`-on-demand pointer message. The parent's history
@@ -55,19 +55,9 @@ cleanly (see §7).
 
 ## 1. The user flow
 
-1. **Open** — `Ctrl+K`, choose **Fork thread** (or bind the command). The fork
-   picker opens: a 3-row overlay.
-2. **Choose RAG behaviour for the fork** — the *only* choice, because a fork
-   always starts fresh. `↑↓` / `j` `k` to move:
-
-   | Row | Fork's proactive-RAG behaviour |
-   |-----|--------------------------------|
-   | **RAG per turn** | retrieve context before every turn |
-   | **First-turn RAG** | retrieve once, up front, then stay quiet |
-   | **RAG off** | no proactive injection (search tools still work) |
-
-3. **Fork** — `Enter`. The current thread is saved untouched; a fresh thread
-   opens instantly with a **⑃ Forked** card. `Esc` / `q` cancels.
+1. **Fork** — `Ctrl+K`, choose **Fork thread** (or `/fork`). The current
+   thread is saved untouched; a fresh thread opens instantly with a
+   **⑃ Forked** card.
 
 Guardrails: you can't fork an empty thread ("nothing to fork yet") or while the
 agent is mid-turn / compacting / loading ("cannot fork while the agent is
@@ -104,16 +94,15 @@ Two jobs, deliberately:
 
 ### Why it's a `Role::User` message (the robustness crux)
 
-The pointer used to be a `Role::System` message. That is fragile: the
-**ChatGPT / Responses transport drops mid-thread System messages** (it folds
-them into the top-level `instructions`). A dropped pointer means the model
-never learns the transcript exists. A **User** message survives *every*
+The pointer used to be a `Role::System` message. That is fragile: a transport
+may drop or fold mid-thread System messages, and a dropped pointer means the
+model never learns the transcript exists. A **User** message survives *every*
 provider path, so the pointer is provider-proof.
 
 To keep a User message that isn't a real prompt from polluting the machinery,
 `fork_note` is a **wire-inert marker flag** (mirroring `smart_routing` /
 `proactive_context`): every "find the newest real user turn" scan — routing,
-RAG, composer `↑`/`↓` history recall, the agent-loop breaker — skips it.
+composer `↑`/`↓` history recall, the agent-loop breaker — skips it.
 
 ---
 
@@ -181,12 +170,12 @@ On `ForkThread`:
    jibe and mcp-cpp fs layers (tools are served through mcp-cpp). Without
    this the model gets "path outside sandbox" when it follows the pointer.
 4. **Create the fresh thread** — new id, `forked_from` = parent id,
-   `rag_mode_override` = the chosen RAG mode, **empty** `compactions`.
+   **empty** `compactions`.
 5. **Seed the fork note** (§2) as `Role::User` with `fork_note = true` and
    `fork_transcript = <path>`.
 6. **Switch** to the fork and rehydrate the (near-empty) view without a full
-   repaint; a 5-second toast confirms *"forked · fresh context · <RAG> · prior
-   transcript readable on demand."*
+   repaint; a 5-second toast confirms *"forked · fresh context · prior transcript
+   readable on demand."*
 
 The parent thread's `.json` is unchanged; its provenance link lives on the
 **child** (`forked_from`).
@@ -240,18 +229,13 @@ live main thread" workflow emerges, that's the natural place to add it.
 | Transcript writer (bounded, recency-biased) | `src/io/persistence.cpp` → `write_thread_transcript_md` |
 | Marker fields + render key | `include/jibe/domain/conversation.hpp` → `Message::fork_note` / `fork_transcript` |
 | ⑃ Forked card render | `src/runtime/view/thread/turn/turn.cpp` (`turn_config`, `fork_note` branch) |
-| Picker view + labels | `src/runtime/view/fork_view.cpp` |
-| Picker state + RAG choices | `include/jibe/runtime/fork_picker.hpp` |
-| Key dispatch | `src/runtime/app/subscribe.cpp` → `on_fork_picker` |
-| Wire-scan skips (routing/RAG/history/loop) | `cmd_factory.cpp`, `composer.cpp`, `stream.cpp` |
-| ACP prompt prepends leading fork notes | `src/provider/external_acp_backend.cpp` |
+| Wire-scan skips (routing/history/loop) | `cmd_factory.cpp`, `composer.cpp`, `stream.cpp` |
 | Persistence round-trip | `src/io/persistence.cpp` |
 
 **Tests**
 
 | Test | Pins |
 |------|------|
-| `fork_test` | fresh thread, **no `CompactionRecord`**, `forked_from`, User `fork_note` with a non-empty pointer, distinct RAG modes, empty-thread guard |
+| `fork_test` | fresh thread, **no `CompactionRecord`**, `forked_from`, User `fork_note` with a non-empty pointer, empty-thread guard |
 | `transcript_bound_test` | 512 KB total cap, recency (newest kept / oldest elided), per-message head+tail clip, tool output never written, `smart_routing` skipped, valid UTF-8, small-thread verbatim |
 | `compaction_wire_test` | compaction wire substitution + `estimate_wire_tokens` prices the shrunken view + **fork/compaction composition** |
-| `persistence_proactive_test` | `fork_note` / `fork_transcript` survive save→reload, stay `Role::User`, don't leak onto other turns |
