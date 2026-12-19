@@ -1,10 +1,10 @@
 // Compile-time checks over jibe's tool blocks (include/jibe/tool/blocks), by
-// the laws mcp-cpp applies to its own (mcp/tools/block_laws.hpp).
+// the laws in jibe/tool/block_laws.hpp.
 
 #include "jibe/tool/blocks/all.hpp"
+#include "jibe/tool/block_laws.hpp"
 
 #include <mcp/tools/blocks/all.hpp>
-#include <mcp/tools/block_laws.hpp>
 
 #include <array>
 #include <cstddef>
@@ -14,13 +14,13 @@
 namespace jibe::tools::blocks {
 namespace {
 
-using ::mcp::tools::blocks::laws::args_well_formed;
-using ::mcp::tools::blocks::laws::names_no_other_tool;
-using ::mcp::tools::blocks::laws::sendable;
+using laws::args_well_formed;
+using laws::names_no_other_tool;
+using laws::sendable;
 
 // No jibe tool shares a name with another jibe tool or an mcp-cpp built-in.
 constexpr bool names_unique() {
-    if (!::mcp::tools::blocks::laws::unique_names(kTools)) return false;
+    if (!laws::unique_names(kTools)) return false;
     for (const auto& x : kTools)
         for (const auto& m : ::mcp::tools::blocks::kTools)
             if (x.name == m.name) return false;
@@ -28,11 +28,12 @@ constexpr bool names_unique() {
 }
 
 // Every tool a jibe request can carry: mcp-cpp's built-ins and jibe's own.
+// mcp-cpp's enter without their arguments; the laws read a catalogue's names only.
 constexpr auto kCatalogue = [] {
     constexpr auto& m = ::mcp::tools::blocks::kTools;
     std::array<ToolBlock, std::size(m) + std::size(kTools)> all{};
     std::size_t i = 0;
-    for (const auto& t : m) all[i++] = t;
+    for (const auto& t : m) all[i++] = ToolBlock{t.name, t.description, {}};
     for (const auto& t : kTools) all[i++] = t;
     return all;
 }();
@@ -55,7 +56,7 @@ static_assert(names_unique(), "a jibe tool block shares a tool name");
 // Lawful<i>, the index into kTools.
 template <std::size_t I>
 struct Lawful {
-    static_assert(::mcp::tools::blocks::laws::lawful(kTools[I], kCatalogue),
+    static_assert(laws::lawful(kTools[I], kCatalogue),
                   "a jibe tool block breaks a law (see Lawful<i>: kTools[i])");
     static constexpr bool value = true;
 };

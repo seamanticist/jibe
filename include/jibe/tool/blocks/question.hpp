@@ -2,13 +2,11 @@
 // Tool block: what a model is told about `question`, as sent. Registered in
 // src/tool/question_tool.cpp. No logic in this file.
 
-#include <mcp/tools/blocks/block.hpp>
+#include "jibe/tool/blocks/block.hpp"
 
 #include <string_view>
 
 namespace jibe::tools::blocks::question {
-
-using ::mcp::tools::blocks::ArgText;
 
 // When to use it is most of the description: a model that asks about
 // everything is worse than one that never asks. {} = kMaxQuestions, kMaxOptions.

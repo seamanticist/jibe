@@ -8,7 +8,7 @@
 #include <string_view>
 
 #include "jibe/domain/question.hpp"
-#include <mcp/tools/block_lookup.hpp>
+#include "jibe/tool/block_lookup.hpp"
 #include "jibe/tool/blocks/question.hpp"
 #include "jibe/util/snapshot.hpp"
 
@@ -17,8 +17,8 @@ namespace jibe::tools::question_tool {
 namespace {
 namespace blk = blocks::question;
 
-consteval std::string_view arg_text(std::span<const blk::ArgText> args, std::string_view key) {
-    return ::mcp::tools::blocks::text_of(args, key).text;
+consteval std::string_view arg_text(std::span<const blocks::ArgText> args, std::string_view key) {
+    return blocks::text_of(args, key).text;
 }
 
 // Same slot type as web_search_policy: a value replaced whole, read lock-free.

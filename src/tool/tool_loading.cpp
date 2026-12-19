@@ -17,7 +17,7 @@
 #include "jibe/io/persistence.hpp"
 #include "jibe/domain/prefill_config.hpp"   // Reach, kSearchTool
 #include "jibe/provider/selection.hpp"
-#include <mcp/tools/block_lookup.hpp>
+#include "jibe/tool/block_lookup.hpp"
 #include "jibe/tool/blocks/tool_search.hpp"
 #include "jibe/util/snapshot.hpp"
 #include "jibe/util/dbglog.hpp"
@@ -30,7 +30,7 @@ namespace {
 namespace search_blk = blocks::tool_search;
 
 consteval std::string_view search_text(std::string_view key) {
-    return ::mcp::tools::blocks::text_of(search_blk::kArgs, key).text;
+    return blocks::text_of(search_blk::kArgs, key).text;
 }
 
 util::AtomicSnapshot<plan::Loading>& slot() {
