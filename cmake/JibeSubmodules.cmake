@@ -1,5 +1,5 @@
-# JibeSubmodules.cmake — dependency acquisition phase: the submodule
-# auto-pull helper, FetchContent for maya/json/simdjson/doctest/mimalloc, the
+# JibeSubmodules.cmake — dependency acquisition phase:
+# FetchContent for maya/json/simdjson/doctest/mimalloc, the
 # mcp add_subdirectory() calls with their per-submodule toggles, and
 # the nghttp2 imported-target discovery. Included as one contiguous block so
 # ordering (toggles BEFORE add_subdirectory; deps BEFORE the targets that link
@@ -52,73 +52,6 @@ if(JIBE_AUTO_INIT_SUBMODULES AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/.git"
         endif()
     endif()
 endif()
-
-# ── Submodule auto-pull ────────────────────────────────────────────────────
-# When JIBE_AUTO_PULL_SUBMODULES is ON, every in-tree submodule is synced
-# to the tip of its tracking branch on each build before its library target
-# compiles. It is OFF by default — a normal build must never fetch or reset a
-# submodule. SAFE regardless: the pull is skipped for any submodule carrying
-# local work, so edits are never clobbered. Skipped entirely if the parent
-# isn't a git checkout (release tarballs / FetchContent paths).
-#
-# Call AFTER add_subdirectory(<sub>) so the library target exists to depend on.
-#   jibe_pull_submodule_latest(<dir> <branch> <library-target>)
-option(JIBE_AUTO_PULL_SUBMODULES
-       "Sync every in-tree submodule to its tracking branch on every build" OFF)
-
-function(jibe_pull_submodule_latest sub branch lib)
-    if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/.git")
-        return()
-    endif()
-    find_package(Git QUIET)
-    if(NOT GIT_FOUND)
-        return()
-    endif()
-    set(_sd "${JIBE_THIRD_PARTY_DIR}/${sub}")
-    # The guard is deliberately paranoid so a developer's LOCAL work in the
-    # submodule is never clobbered by the reset --hard. We refuse to pull if
-    # ANY of these hold:
-    #   • unstaged changes            (git diff --quiet)
-    #   • staged-but-uncommitted work (git diff --cached --quiet)
-    #   • local commits not on origin (HEAD != origin/<branch> after fetch,
-    #     with local commits reachable only from HEAD)
-    # Only a perfectly clean tree sitting on (or behind) origin gets fast-
-    # forwarded. `git merge --ff-only` after the clean-tree check does exactly
-    # that: it advances to the newest commit but ERRORS OUT (harmlessly, the
-    # || branch swallows it) rather than discarding your local history.
-    #
-    # This target is NEVER part of `all`. It runs only when you ask for it,
-    # either via the aggregate `submodules_sync` target (see below) or, when
-    # JIBE_AUTO_PULL_SUBMODULES=ON, as a per-build dependency of ${lib}.
-    add_custom_target(${sub}_pull_latest
-        COMMAND ${CMAKE_COMMAND} -E echo "[${sub}] checking origin/${branch}…"
-        COMMAND ${GIT_EXECUTABLE} -C ${_sd} diff --quiet
-            && ${GIT_EXECUTABLE} -C ${_sd} diff --cached --quiet
-            && ${GIT_EXECUTABLE} -C ${_sd} fetch --quiet origin ${branch}
-            && ${GIT_EXECUTABLE} -C ${_sd} merge --ff-only --quiet origin/${branch}
-            || ${CMAKE_COMMAND} -E echo
-               "[${sub}] local changes/commits present — keeping your tree, skipping auto-pull"
-        COMMENT "Syncing ${sub}/ to origin/${branch} (safe: never discards local work)"
-        VERBATIM
-        USES_TERMINAL
-    )
-    # Aggregate on-demand sync: `cmake --build <dir> --target submodules_sync`
-    # (or `ninja submodules_sync`) pulls EVERY submodule at once. Created lazily
-    # on the first submodule so we don't need to know the full set up front.
-    if(NOT TARGET submodules_sync)
-        add_custom_target(submodules_sync
-            COMMENT "Fast-forwarding all in-tree submodules to their tracking branches")
-    endif()
-    add_dependencies(submodules_sync ${sub}_pull_latest)
-    # Opt-in per-build auto-pull. OFF by default: a normal build must never
-    # fetch or reset a submodule (that perturbs header mtimes and needlessly
-    # rebuilds the ~64 TUs that include it). When ON, the pull runs before the
-    # library compiles so freshly-pulled sources are picked up the same build.
-    set(_auto_pull ${JIBE_AUTO_PULL_SUBMODULES})
-    if(_auto_pull AND TARGET ${lib})
-        add_dependencies(${lib} ${sub}_pull_latest)
-    endif()
-endfunction()
 
 # maya and jaal live in-tree (maya/, jaal/); maya finds jaal at ../jaal.
 add_subdirectory(maya)
@@ -237,7 +170,6 @@ set(MCP_BUILD_TESTS    OFF CACHE BOOL "" FORCE)
 set(MCP_BUILD_EXAMPLES ON  CACHE BOOL "" FORCE)
 set(MCP_BUILD_CLIENT_EXAMPLE OFF CACHE BOOL "" FORCE)   # only the servers are used
 add_subdirectory(third_party/mcp-cpp)
-jibe_pull_submodule_latest(mcp-cpp master mcp)
 if(TARGET mcp)
     set_target_properties(mcp PROPERTIES SYSTEM TRUE)
 endif()
@@ -256,7 +188,6 @@ if(EXISTS "${JIBE_THIRD_PARTY_DIR}/mudbin/CMakeLists.txt")
     # the library, not another 20 test binaries in its ctest run.
     set(MUDBIN_TESTS OFF CACHE BOOL "" FORCE)
     add_subdirectory(third_party/mudbin)
-    jibe_pull_submodule_latest(mudbin master mudbin)
     if(TARGET mudbin)
         set_target_properties(mudbin PROPERTIES SYSTEM TRUE)
     endif()

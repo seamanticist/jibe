@@ -286,10 +286,6 @@ Fix:
   default is 3 GiB per compile; links get 3 GiB, or 8 GiB for Release/LTO.
   MinGW links serially. `JIBE_COMPILE_JOBS` / `JIBE_LINK_JOBS` override
   them (0 = auto).
-- `scripts/build.sh` is the blessed entry point. It runs `-j12` by default
-  (`JIBE_BUILD_JOBS`), takes `flock` on `build/.jibe-build.lock` (an
-  mkdir lock on macOS), and runs `ninja -t recompact` when it finds a torn
-  log. `resync.sh` builds through it.
 - Configure auto-inits missing submodules (`JIBE_AUTO_INIT_SUBMODULES`), so
   a non-recursive clone no longer fails at the first `add_subdirectory`.
 
