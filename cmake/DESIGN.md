@@ -166,7 +166,6 @@ harmonises the submodules if we want the uniformity.
 | JibeStandalone | standalone/static knobs, ISA, LTO/IPO gating, mimalloc/maya toggles, platform aliases |
 | JibeSubmodules | auto-pull, FetchContent, acp/mcp/rag add_subdirectory, nghttp2 |
 | JibeSources | per-domain set(JIBE_*_SOURCES) lists |
-| JibePGO | opt-in two-phase profile-guided optimization |
 | JibeTestRegistry | the jibe_test()/finalize registry functions |
 | JibeTests | the declarative test table |
 

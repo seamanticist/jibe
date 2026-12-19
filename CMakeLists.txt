@@ -534,9 +534,6 @@ if(NOT JIBE_SANITIZE
     target_link_options(jibe PRIVATE -Wl,--strip-all)
 endif()
 
-# Opt-in profile-guided optimization (-DJIBE_PGO=generate|use).
-include(JibePGO)
-
 # ─────────────────────────────────────────────────────────────────────
 # Tests / benchmarks (opt-in via -DJIBE_BUILD_TESTS=ON, default OFF)
 # ─────────────────────────────────────────────────────────────────────
