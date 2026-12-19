@@ -22,11 +22,11 @@
 
 #include "agtest.hpp"
 
-#include "xibe/provider/registry.hpp"
-#include "xibe/provider/selection.hpp"
+#include "jibe/provider/registry.hpp"
+#include "jibe/provider/selection.hpp"
 
-using namespace xibe;
-using namespace xibe::provider;
+using namespace jibe;
+using namespace jibe::provider;
 
 TEST_CASE("provider identity survives an endpoint override") {
     auto sel = parse_selection("kimi");
@@ -121,7 +121,7 @@ TEST_CASE("a genuinely custom host keeps the endpoint the user typed") {
 // coherent at compile time; these pin the RUNTIME face of the same
 // contract: what dispatch actually sees for each id, and that a row-less
 // (genuinely custom) selection falls to the per-call path.
-#include "xibe/provider/dispatch.hpp"
+#include "jibe/provider/dispatch.hpp"
 
 TEST_CASE("routing: every long-lived provider maps to its unique slot") {
     auto slot_of = [](const char* spec) {
@@ -153,8 +153,8 @@ TEST_CASE("routing: slot tags match the dispatch.turn route vocabulary") {
     CHECK(provider::slot_tag(provider::RouteSlot::Kimi)      == "kimi");
 }
 
-#include "xibe/provider/auth_state.hpp"
-#include "xibe/store/store.hpp"
+#include "jibe/provider/auth_state.hpp"
+#include "jibe/store/store.hpp"
 
 TEST_CASE("signed_in: a saved custom host counts, even with no key") {
     store::Settings s;

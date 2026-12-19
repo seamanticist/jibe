@@ -117,7 +117,7 @@ namespace detail {
 // a slow tty's full kernel buffer surfaces as EAGAIN rather than blocking
 // the event loop. The prior flags are stashed and restored in the dtor
 // so the user's shell — which shares the open file description with us —
-// doesn't inherit O_NONBLOCK on stdout after xibe exits.
+// doesn't inherit O_NONBLOCK on stdout after jibe exits.
 
 Writer::Writer(platform::NativeHandle h, bool nonblocking) noexcept : handle_(h) {
     ops_.reserve(kOpsReserveHint);

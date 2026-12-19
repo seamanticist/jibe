@@ -5,8 +5,8 @@
 # thread_local. See third_party/jaal/docs/concurrency.md §7, and jaal's
 # tests/lint/banlist.cmake for the check itself.
 #
-# WHY THIS FILE EXISTS. jaal runs that check over its OWN tree and xibe
-# runs it over xibe's, which left maya — the layer in between, and the
+# WHY THIS FILE EXISTS. jaal runs that check over its OWN tree and jibe
+# runs it over jibe's, which left maya — the layer in between, and the
 # one with by far the most raw primitives — as the only unchecked tree in
 # the chain. maya is where the render caches, the palette publish and the
 # markdown async worker live, so "nobody is watching this layer" was the
@@ -49,7 +49,7 @@ render/canvas.hpp: thread_local
 render/wire_row.hpp: thread_local
 platform/posix/terminal.hpp: thread_local
 platform/macos/terminal.hpp: thread_local
-widget/xibe/markdown/parser_internal.hpp: thread_local
+widget/jibe/markdown/parser_internal.hpp: thread_local
 # viewport fit: recent column plans, keyed by the host's content key and
 # width. Called from layout with no kernel in scope.
 element/grid.hpp: thread_local
@@ -80,16 +80,16 @@ terminal/input.hpp: atomic
 # publish-by-swap as the theme above. The thread_local is a build-time
 # SCOPE (ShapeScope: a deferred component re-enters the shape it was made
 # under), set and restored on one thread around one build.
-widget/xibe/look.hpp: atomic thread_local
+widget/jibe/look.hpp: atomic thread_local
 # The thinking-row style in force: one byte published by the host each
 # frame and read by ActivityIndicator, the same publish-by-swap as the
 # shape slot above (no thread_local: nothing defers a build under it).
-widget/xibe/thinking.hpp: atomic
+widget/jibe/thinking.hpp: atomic
 
 # ── The markdown async result slot ───────────────────────────────────────
 # The parse itself runs on maya::exec (jaal's pool); markdown.hpp keeps the
 # slot the job publishes into, behind a mutex and a ready flag.
-widget/xibe/markdown.hpp: atomic mutex
+widget/jibe/markdown.hpp: atomic mutex
 
 # ── P4. Pixel style memo ─────────────────────────────────────────────────
 # ── P4. Pixel style memo ───────────────────────────────────────────────────────────────────────────────
@@ -108,7 +108,7 @@ element/pixels.hpp: thread_local
 host/executor.hpp: atomic cap_mint atomic_wait
 # runtime.hpp's test_root(): the program-lifetime root a TEST SUITE hands its
 # test bodies (each a thread root that holds nothing between statements).
-# Product code never calls it; xibe's mint lint scans src/ and include/
+# Product code never calls it; jibe's mint lint scans src/ and include/
 # and would flag a use there. `loop_arm`: arm_loop_for_tests(), the same
 # deal for a test main that drives view code with no kernel.
 runtime.hpp: cap_mint loop_arm
@@ -125,7 +125,7 @@ runtime.hpp: cap_mint loop_arm
 platform/io.hpp: const_cast
 widget/input.hpp: const_cast thread_local
 widget/scrollable.hpp: const_cast
-widget/xibe/scrollbar.hpp: const_cast
+widget/jibe/scrollbar.hpp: const_cast
 widget/tree.hpp: const_cast
 
 # The crash rescue's armed flag: a signal handler may only write a

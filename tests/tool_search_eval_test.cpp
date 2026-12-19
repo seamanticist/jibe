@@ -17,11 +17,11 @@
 #include <string>
 #include <vector>
 
-#include "xibe/tool/tool_plan.hpp"
+#include "jibe/tool/tool_plan.hpp"
 
-namespace tp = xibe::tools::plan;
-using xibe::tools::ToolDef;
-using xibe::tools::ToolOrigin;
+namespace tp = jibe::tools::plan;
+using jibe::tools::ToolDef;
+using jibe::tools::ToolOrigin;
 
 namespace {
 

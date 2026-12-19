@@ -1,7 +1,7 @@
-// xibe::util::user_root — impl. See the header for the single-root
-// rationale (why ~/.xibe and not $XDG_CONFIG_HOME/xibe).
-#include "xibe/util/user_root.hpp"
-#include "xibe/util/home_dir.hpp"
+// jibe::util::user_root — impl. See the header for the single-root
+// rationale (why ~/.jibe and not $XDG_CONFIG_HOME/jibe).
+#include "jibe/util/user_root.hpp"
+#include "jibe/util/home_dir.hpp"
 
 #include <algorithm>
 #include <cstdlib>
@@ -16,7 +16,7 @@
 #include <pwd.h>        // getpwuid — env-proof home for the test tripwire
 #include <unistd.h>     // getuid
 
-namespace xibe::util {
+namespace jibe::util {
 
 namespace fs = std::filesystem;
 
@@ -29,7 +29,7 @@ namespace {
 // platforms/paths where it can't be determined, which disarms the
 // guard rather than risking a false abort.
 fs::path passwd_home() {
-    if (const char* p = std::getenv("XIBE_TEST_FAKE_PASSWD_HOME"))
+    if (const char* p = std::getenv("JIBE_TEST_FAKE_PASSWD_HOME"))
         return fs::path{p};                 // escape hatch for the guard's own test
     if (const struct passwd* pw = ::getpwuid(::getuid());
         pw && pw->pw_dir && *pw->pw_dir)
@@ -37,24 +37,24 @@ fs::path passwd_home() {
     return {};
 }
 
-// Resolve the root: $XIBE_HOME, else ~/.xibe. No side effects.
+// Resolve the root: $JIBE_HOME, else ~/.jibe. No side effects.
 fs::path resolve_root() {
-    if (const char* h = std::getenv("XIBE_HOME"); h && *h) return fs::path{h};
+    if (const char* h = std::getenv("JIBE_HOME"); h && *h) return fs::path{h};
     fs::path home = home_dir();
     if (home.empty()) return {};
-    return home / ".xibe";
+    return home / ".jibe";
 }
 
 // Resolve one overridable subdirectory.
 //
 // `$env` wins when set and non-empty; otherwise `leaf` under the root.
 // A RELATIVE override is resolved against the user root, never against
-// the process CWD: `XIBE_LOGS_DIR=logs2` has to mean one directory,
-// not a different one for every directory xibe is launched from.
+// the process CWD: `JIBE_LOGS_DIR=logs2` has to mean one directory,
+// not a different one for every directory jibe is launched from.
 //
 // Failure to create the override is NOT silently papered over with the
 // default. A user who points logs at an unmounted drive and gets them in
-// ~/.xibe anyway has been given the wrong answer twice: the setting
+// ~/.jibe anyway has been given the wrong answer twice: the setting
 // did not take, and nothing said so. Warn once, then fall back — losing
 // diagnostics entirely is worse than writing them to the default place,
 // but only if the user is told which happened.
@@ -104,7 +104,7 @@ fs::path subdir_under(const fs::path& root, const char* env, const char* leaf,
         std::error_code exists_ec;
         const bool in_the_way = fs::exists(p, exists_ec);
         std::fprintf(stderr,
-            "xibe: warning: $%s='%s' is not usable (%s) — falling back to %s\n",
+            "jibe: warning: $%s='%s' is not usable (%s) — falling back to %s\n",
             env, p.string().c_str(),
             in_the_way ? "exists but is not a directory"
                        : (ec ? ec.message().c_str() : "cannot create"),
@@ -123,35 +123,35 @@ fs::path user_root() {
     if (root.empty()) return root;
 
     // ── Test-isolation tripwire ──────────────────────────────────
-    // A test binary that touches the DEVELOPER'S REAL ~/.xibe writes
+    // A test binary that touches the DEVELOPER'S REAL ~/.jibe writes
     // into their live credential store, account registry and threads.
     // That is exactly what happened when the single-root consolidation
-    // repointed config_dir() at XIBE_HOME while five credential tests
+    // repointed config_dir() at JIBE_HOME while five credential tests
     // still isolated via XDG_CONFIG_HOME — their sandbox silently became
     // a no-op and the suite mutated real accounts.
     //
-    // Under XIBE_UNDER_TEST (set by both test mains), abort if the
+    // Under JIBE_UNDER_TEST (set by both test mains), abort if the
     // resolved root is the REAL one. "Real" is judged against the
     // process's actual home as recorded at first use — a test that
     // repoints $HOME at a temp dir (the common pattern for skills /
     // hooks / settings coverage) is properly isolated and must pass,
-    // even though it sets no $XIBE_HOME.
-    // Opt-IN (XIBE_STRICT_TEST_ROOT=1): abort if a test lands on the
+    // even though it sets no $JIBE_HOME.
+    // Opt-IN (JIBE_STRICT_TEST_ROOT=1): abort if a test lands on the
     // developer's real store. The primary protection is that both test
-    // mains sandbox $XIBE_HOME for the whole binary; this guard is a
+    // mains sandbox $JIBE_HOME for the whole binary; this guard is a
     // belt-and-braces check for CI / manual audits, kept off by default
     // so a test that legitimately repoints $HOME can't be mistaken for
     // an unisolated one.
-    if (const char* strict = std::getenv("XIBE_STRICT_TEST_ROOT");
+    if (const char* strict = std::getenv("JIBE_STRICT_TEST_ROOT");
         strict && *strict && *strict != '0') {
         static const fs::path real_root = [] {
             fs::path h = passwd_home();
-            return h.empty() ? fs::path{} : h / ".xibe";
+            return h.empty() ? fs::path{} : h / ".jibe";
         }();
         if (!real_root.empty() && root == real_root) {
             std::fprintf(stderr,
-                "\n[xibe] FATAL: a test reached the real user root (%s).\n"
-                "Isolate it — setenv XIBE_HOME (or HOME) to a temp dir — "
+                "\n[jibe] FATAL: a test reached the real user root (%s).\n"
+                "Isolate it — setenv JIBE_HOME (or HOME) to a temp dir — "
                 "otherwise it mutates real credentials/threads.\n\n",
                 root.string().c_str());
             std::abort();
@@ -159,7 +159,7 @@ fs::path user_root() {
     }
 
     // Create once per resolved root, not per call. user_root() sits on the
-    // per-turn path (skills catalog, approvals, memory). The root can change mid-process (tests repoint XIBE_HOME),
+    // per-turn path (skills catalog, approvals, memory). The root can change mid-process (tests repoint JIBE_HOME),
     // so remember WHICH path was ensured, not just that one was. A root
     // deleted underneath a live process is recreated by the writer that
     // next needs it (every writer creates its own parent dirs). A published
@@ -179,15 +179,15 @@ fs::path user_root() {
 }
 
 fs::path user_credentials_dir() {
-    return resolve_subdir("XIBE_CREDENTIALS_DIR", "credentials", /*owner_only=*/true);
+    return resolve_subdir("JIBE_CREDENTIALS_DIR", "credentials", /*owner_only=*/true);
 }
 
 fs::path user_state_dir() {
-    return resolve_subdir("XIBE_STATE_DIR", "state", /*owner_only=*/false);
+    return resolve_subdir("JIBE_STATE_DIR", "state", /*owner_only=*/false);
 }
 
 fs::path user_cache_dir() {
-    return resolve_subdir("XIBE_CACHE_DIR", "cache", /*owner_only=*/false);
+    return resolve_subdir("JIBE_CACHE_DIR", "cache", /*owner_only=*/false);
 }
 
 std::vector<fs::path> trust_roots() {
@@ -206,8 +206,8 @@ std::vector<fs::path> trust_roots() {
     add(root);
     // The stores an environment variable can move out from under the root.
     // Same resolution as subdir_under, minus the mkdir.
-    for (auto [env, leaf] : {std::pair{"XIBE_STATE_DIR", "state"},
-                             std::pair{"XIBE_CREDENTIALS_DIR", "credentials"}}) {
+    for (auto [env, leaf] : {std::pair{"JIBE_STATE_DIR", "state"},
+                             std::pair{"JIBE_CREDENTIALS_DIR", "credentials"}}) {
         if (const char* v = std::getenv(env); v && *v) {
             const fs::path given{v};
             add(given.is_absolute() ? given : root / given);
@@ -216,13 +216,13 @@ std::vector<fs::path> trust_roots() {
         }
     }
     // Config files trusted by being named, wherever they are.
-    for (const char* env : {"XIBE_MCP_CONFIG"})
+    for (const char* env : {"JIBE_MCP_CONFIG"})
         if (const char* v = std::getenv(env); v && *v) add(fs::path{v});
     return out;
 }
 
 fs::path user_logs_dir() {
-    return resolve_subdir("XIBE_LOGS_DIR", "logs", /*owner_only=*/false);
+    return resolve_subdir("JIBE_LOGS_DIR", "logs", /*owner_only=*/false);
 }
 
 fs::path user_threads_dir() {
@@ -231,7 +231,7 @@ fs::path user_threads_dir() {
     // can point anywhere — including a path the user created 0755 — so
     // this is the one place the bit has to be set explicitly rather than
     // assumed.
-    return resolve_subdir("XIBE_THREADS_DIR", "threads", /*owner_only=*/true);
+    return resolve_subdir("JIBE_THREADS_DIR", "threads", /*owner_only=*/true);
 }
 
-}  // namespace xibe::util
+}  // namespace jibe::util

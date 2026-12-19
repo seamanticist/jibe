@@ -2,21 +2,21 @@
 
 #include "agtest.hpp"
 
-#include "xibe/domain/prefill_config.hpp"
-#include "xibe/prefill/budget.hpp"
-#include "xibe/prefill/compose.hpp"
-#include "xibe/prefill/gather.hpp"
-#include "xibe/tool/registry.hpp"
-#include "xibe/tool/tool_plan.hpp"
+#include "jibe/domain/prefill_config.hpp"
+#include "jibe/prefill/budget.hpp"
+#include "jibe/prefill/compose.hpp"
+#include "jibe/prefill/gather.hpp"
+#include "jibe/tool/registry.hpp"
+#include "jibe/tool/tool_plan.hpp"
 
 #include <string>
 #include <vector>
 
-namespace pf = xibe::prefill;
-namespace tools = xibe::tools;
+namespace pf = jibe::prefill;
+namespace tools = jibe::tools;
 
 namespace {
-auto io() { return ::xibe::IoAccess::grant(); }
+auto io() { return ::jibe::IoAccess::grant(); }
 // The test process's world, read once; compose() and measure() are pure over it.
 pf::Inputs world() { return pf::gather(io(), pf::kAllSections); }
 
@@ -103,14 +103,14 @@ TEST_CASE("prefill budget: custom identity is the user's, and counted") {
     pf::Config c{};
     c.identity = pf::Identity::Custom;
     const auto t = pf::tally(b, c);
-    check(t.text_bytes == 0, "no xibe text");
+    check(t.text_bytes == 0, "no jibe text");
     check(t.yours_bytes == pf::compose({pf::Identity::Custom, {}, persona, false, pf::kReachEverything}, world()).size(),
           "persona bytes counted as yours");
-    // Unverified: the turn sends the xibe line, so the calculator does too.
+    // Unverified: the turn sends the jibe line, so the calculator does too.
     const auto fallback = pf::measure(world(), {});
     check(pf::tally(fallback, c).yours_bytes
-              == pf::compose({pf::Identity::Xibe, {}, {}, false, pf::kReachEverything}, world()).size(),
-          "fallback priced as the xibe line");
+              == pf::compose({pf::Identity::Jibe, {}, {}, false, pf::kReachEverything}, world()).size(),
+          "fallback priced as the jibe line");
 }
 
 TEST_CASE("prefill budget: tools follow the selection") {

@@ -6,4 +6,4 @@ src/tool/registry.cpp	reload_mcp_plugins
 src/tool/registry.cpp	unknown_tool_error
 src/io/thread_log.cpp	load_thread
 src/io/persistence.cpp	load_settings
-cmake/XibeTestRegistry.cmake	xibe_fold_test
+cmake/JibeTestRegistry.cmake	jibe_fold_test

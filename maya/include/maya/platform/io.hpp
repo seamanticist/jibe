@@ -229,7 +229,7 @@ struct IoVec {
 // ConPTY, fds 0/1 are named PIPES carrying a VT byte stream, not console
 // handles. Win32Terminal::open() already knows this -- a failed
 // GetConsoleMode there means "pipe mode", not "no terminal", and that fix is
-// what made xibe run under MSYS2 at all.
+// what made jibe run under MSYS2 at all.
 //
 // is_tty() was never told. So every OTHER consumer of the same question kept
 // getting the wrong answer, and the loudest one is colour: detect_tier()
@@ -242,7 +242,7 @@ struct IoVec {
 // itself (WT_SESSION / ConEmuANSI / a TERM an MSYS2 shell exports) or the
 // handle is a pipe whose name matches the msys/cygwin PTY convention. A
 // plain redirect to a file or an anonymous pipe still answers false, which
-// is what keeps `xibe > log.txt` free of escape soup.
+// is what keeps `jibe > log.txt` free of escape soup.
 [[nodiscard]] inline bool is_tty(NativeHandle h) noexcept {
     return ::isatty(h) != 0;
 }

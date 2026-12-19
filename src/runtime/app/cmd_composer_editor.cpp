@@ -1,15 +1,15 @@
 // cmd_composer_editor.cpp — the EFFECT half of ^E (edit the prompt in
-// $XIBE_EDITOR / $EDITOR). update/composer.cpp decides whether the
+// $JIBE_EDITOR / $EDITOR). update/composer.cpp decides whether the
 // editor may open; this file does the file IO and runs the child.
 
 #include <maya/core/target.hpp>
-#include "xibe/runtime/app/cmd_composer_editor.hpp"
+#include "jibe/runtime/app/cmd_composer_editor.hpp"
 
 #include <expected>
 #include <string>
 #include <utility>
 
-#include "xibe/runtime/msg.hpp"
+#include "jibe/runtime/msg.hpp"
 
     #include <cerrno>
     #include <csignal>
@@ -19,10 +19,10 @@
     #include <format>
     #include <poll.h>
     #include <maya/runtime.hpp>
-    #include "xibe/dirs/dirs.hpp"
-    #include "xibe/io/shared_file.hpp"
+    #include "jibe/dirs/dirs.hpp"
+    #include "jibe/io/shared_file.hpp"
 
-namespace xibe::app::cmd {
+namespace jibe::app::cmd {
 
 namespace {
 
@@ -38,7 +38,7 @@ struct BufferFile {
 };
 
 // Waits for the editor. INT/QUIT are ignored meanwhile, as system() does,
-// so a ^C typed in the editor cannot take xibe down with it.
+// so a ^C typed in the editor cannot take jibe down with it.
 [[nodiscard]] Result wait_for(maya::platform::posix_process& proc) {
     struct sigaction ign{}, old_int{}, old_quit{};
     ign.sa_handler = SIG_IGN;
@@ -55,17 +55,17 @@ struct BufferFile {
     using kind = maya::platform::exit_status::kind;
     // 127 is the shell's "command not found": the variable names no program.
     if (status->how == kind::exited && status->code == 127)
-        return std::unexpected(std::string{"editor not found, check XIBE_EDITOR / EDITOR"});
+        return std::unexpected(std::string{"editor not found, check JIBE_EDITOR / EDITOR"});
     return std::unexpected(std::format("editor {} {}, prompt left unchanged",
         status->how == kind::exited ? "exited with" : "killed by signal", status->code));
 }
 
 [[nodiscard]] Result run_editor(const std::string& text, const std::string& editor) {
-    auto dir = ::xibe::dirs::resolve(::xibe::dirs::Spec{
-        .root = ::xibe::dirs::Root::Project, .leaf = "cache"});
+    auto dir = ::jibe::dirs::resolve(::jibe::dirs::Spec{
+        .root = ::jibe::dirs::Root::Project, .leaf = "cache"});
     if (!dir) return std::unexpected("editor: no project cache dir (" + dir.error().detail + ")");
 
-    const BufferFile buf{dir->path / std::format("xibe_{}.md", static_cast<long long>(::time(nullptr)))};
+    const BufferFile buf{dir->path / std::format("jibe_{}.md", static_cast<long long>(::time(nullptr)))};
     // A scratch file nobody else reads: no fsync needed.
     if (!persistence::write_atomic(IoAccess::grant(), buf.path, text,
                                    {.durability = persistence::Durability::Atomic}))
@@ -101,4 +101,4 @@ Cmd edit_in_editor(std::string text, std::string editor) {
     });
 }
 
-}  // namespace xibe::app::cmd
+}  // namespace jibe::app::cmd

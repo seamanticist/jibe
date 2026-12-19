@@ -16,9 +16,9 @@
 //   4. Fresh thread identity + forked_from provenance + the parent id
 //      unchanged + a per-choice RAG override.
 
-#include "xibe/runtime/app/update/internal.hpp"
-#include "xibe/runtime/model.hpp"
-#include "xibe/runtime/app/deps.hpp"
+#include "jibe/runtime/app/update/internal.hpp"
+#include "jibe/runtime/model.hpp"
+#include "jibe/runtime/app/deps.hpp"
 #include "agtest_fx.hpp"
 
 #include <optional>
@@ -26,8 +26,8 @@
 #include <string>
 #include <vector>
 
-using namespace xibe;
-namespace detail = xibe::app::detail;
+using namespace jibe;
+namespace detail = jibe::app::detail;
 
 namespace {
 
@@ -38,12 +38,12 @@ void check(bool cond, const std::string& msg) {
 
 int g_thread_ids = 0;
 void install_stub_deps() {
-    xibe::app::install_deps(xibe::app::Deps{
+    jibe::app::install_deps(jibe::app::Deps{
         .stream        = [](const maya::unlocked&, provider::Request, provider::EventSink) {},
-        .save_thread   = [](const xibe::Thread&) {},
-        .delete_thread = [](const xibe::ThreadId&) {},
-        .load_threads  = [] { return std::vector<xibe::Thread>{}; },
-        .load_thread   = [](const ThreadId&) { return std::optional<xibe::Thread>{}; },
+        .save_thread   = [](const jibe::Thread&) {},
+        .delete_thread = [](const jibe::ThreadId&) {},
+        .load_threads  = [] { return std::vector<jibe::Thread>{}; },
+        .load_thread   = [](const ThreadId&) { return std::optional<jibe::Thread>{}; },
         .load_settings = [] { return store::Settings{}; },
         .save_settings = [](const store::Settings&) {},
         .new_thread_id = [] { return ThreadId{"fork-" + std::to_string(++g_thread_ids)}; },
@@ -70,7 +70,7 @@ Model fork_of(Model m) {
     auto s2 = detail::step(detail::fork_update, std::move(m), ForkThread{});
     // ForkThread only saves the parent and starts the transcript write. Play
     // the worker's part with the reply it would send, if it was asked to.
-    if (agtest::fx::count<xibe::SaveThread>(s2.second) == 0) return std::move(s2.first);
+    if (agtest::fx::count<jibe::SaveThread>(s2.second) == 0) return std::move(s2.first);
     auto s3 = detail::step(detail::fork_update, std::move(s2.first),
         ForkTranscriptWritten{parent_id, "/tmp/" + parent_id + ".transcript.md"});
     return std::move(s3.first);
@@ -79,7 +79,7 @@ Model fork_of(Model m) {
 void fork_is_an_effect() {
     std::println("--- fork_is_an_effect ---");
     auto s2 = detail::step(detail::fork_update, make_parent(), ForkThread{});
-    check(agtest::fx::count<xibe::SaveThread>(s2.second) == 1,
+    check(agtest::fx::count<jibe::SaveThread>(s2.second) == 1,
           "ForkThread saves the parent");
     check(s2.first.d.current.id.value == "parent",
           "the fork waits for the transcript; the parent is still current");

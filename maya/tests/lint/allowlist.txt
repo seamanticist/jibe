@@ -5,8 +5,8 @@
 # thread_local. See third_party/jaal/docs/concurrency.md §7, and jaal's
 # tests/lint/banlist.cmake for the check itself.
 #
-# WHY THIS FILE EXISTS. jaal runs that check over its OWN tree and xibe
-# runs it over xibe's, which left maya — the layer in between, and the
+# WHY THIS FILE EXISTS. jaal runs that check over its OWN tree and jibe
+# runs it over jibe's, which left maya — the layer in between, and the
 # one with by far the most raw primitives — as the only unchecked tree in
 # the chain. maya is where the render caches, the palette publish and the
 # markdown async worker live, so "nobody is watching this layer" was the
@@ -40,8 +40,8 @@ layout/yoga.cpp: thread_local
 render/paint_box.cpp: thread_local
 render/paint_component.cpp: thread_local
 render/scrollback_ledger.cpp: thread_local
-widget/xibe/markdown/parser/parser_inline.cpp: thread_local
-widget/xibe/markdown/streaming/markdown_memo.cpp: thread_local
+widget/jibe/markdown/parser/parser_inline.cpp: thread_local
+widget/jibe/markdown/streaming/markdown_memo.cpp: thread_local
 
 # ── P2. Immutable publish behind an atomic ───────────────────────────────
 # The markdown palette and the theme were 35+ plain mutable globals written
@@ -61,7 +61,7 @@ render/canvas.cpp: atomic mutex
 terminal/input.cpp: atomic
 render/renderer.cpp: atomic thread_local
 render/render_internal.hpp: atomic thread_local
-widget/xibe/markdown/render/syntax_highlight.cpp: atomic thread_local
+widget/jibe/markdown/render/syntax_highlight.cpp: atomic thread_local
 # The Windows shared terminal's crash rescue: an unhandled-exception filter,
 # running on whichever thread crashed, restores the console once. The flag it
 # claims with exchange() is the whole protocol; nothing else is shared.
@@ -71,8 +71,8 @@ terminal/shared_tty_win32.cpp: atomic
 # The big-document parse runs on maya::exec (jaal's pool under maya::run, so
 # maya starts no thread). The widget keeps a mutex around the one slot the
 # job publishes its result into: a handoff, not a runtime.
-widget/xibe/markdown/streaming/async.cpp: const_cast mutex
-widget/xibe/markdown/streaming/commit.cpp: mutex
+widget/jibe/markdown/streaming/async.cpp: const_cast mutex
+widget/jibe/markdown/streaming/commit.cpp: mutex
 
 # ── maya::exec install ───────────────────────────────────────────────────
 # The executor hook (core/executor.hpp) is set by maya::run before the program
@@ -88,6 +88,6 @@ core/executor.cpp: mutex
 # Each of these mutates a memo (link refs, reveal state, layout cache) under
 # the widget's own mutex or on the loop thread alone. Called out here so a
 # const_cast that DOES break a shared frozen value has to argue for itself.
-widget/xibe/markdown/streaming/build.cpp: const_cast
-widget/xibe/markdown/streaming/render_tail.cpp: const_cast
-widget/xibe/markdown/render/syntax_lang.cpp: const_cast thread_local
+widget/jibe/markdown/streaming/build.cpp: const_cast
+widget/jibe/markdown/streaming/render_tail.cpp: const_cast
+widget/jibe/markdown/render/syntax_lang.cpp: const_cast thread_local

@@ -20,7 +20,7 @@
 //     ~58 colour slots resolved at COMMIT time. A later theme switch could
 //     not reach it: the bytes never change, so nothing goes dirty, and every
 //     cache tier faithfully replayed the same Element.
-//   • xibe's ui::Slot converted to Color by RESOLVING, so every widget
+//   • jibe's ui::Slot converted to Color by RESOLVING, so every widget
 //     built from a token baked a literal at build time.
 //   • the same shape outside this codebase: OpenSCAD #7053 (colours resolved
 //     into a cached PolySet), and React Native's Appearance issue, whose
@@ -155,7 +155,7 @@ inline constexpr bool no_early_binding_v = !is_early_bound_v<T>;
 // ── The invariants themselves ────────────────────────────────────────────
 //
 // Style is THE seam. Every Element carries Styles, Elements are stored for
-// the life of a session (committed markdown blocks, xibe's frozen
+// the life of a session (committed markdown blocks, jibe's frozen
 // scrollback ledger), and Style::to_sgr() is where resolution belongs. If
 // Style ever holds a LitColor, every stored Element in the program silently
 // freezes its palette — which is precisely the shipped bug.

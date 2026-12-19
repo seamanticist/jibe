@@ -27,21 +27,21 @@
 #include <maya/host/run.hpp>
 #include <maya/maya.hpp>
 #include <maya/element/grid.hpp>
-#include <maya/widget/xibe/bar_chart.hpp>
-#include <maya/widget/xibe/context_gauge.hpp>
-#include <maya/widget/xibe/donut.hpp>
+#include <maya/widget/jibe/bar_chart.hpp>
+#include <maya/widget/jibe/context_gauge.hpp>
+#include <maya/widget/jibe/donut.hpp>
 #include <maya/widget/empty_state.hpp>
 #include <maya/widget/gauge.hpp>
 #include <maya/widget/heatmap.hpp>
-#include <maya/widget/xibe/histogram.hpp>
-#include <maya/widget/xibe/line_chart.hpp>
-#include <maya/widget/xibe/model_badge.hpp>
+#include <maya/widget/jibe/histogram.hpp>
+#include <maya/widget/jibe/line_chart.hpp>
+#include <maya/widget/jibe/model_badge.hpp>
 #include <maya/widget/progress_ring.hpp>
-#include <maya/widget/xibe/scrollbar.hpp>
-#include <maya/widget/xibe/sparkline.hpp>
-#include <maya/widget/xibe/tab_strip.hpp>
+#include <maya/widget/jibe/scrollbar.hpp>
+#include <maya/widget/jibe/sparkline.hpp>
+#include <maya/widget/jibe/tab_strip.hpp>
 #include <maya/widget/table.hpp>
-#include <maya/widget/xibe/token_stream_sparkline.hpp>
+#include <maya/widget/jibe/token_stream_sparkline.hpp>
 
 using namespace maya;
 using namespace maya::dsl;

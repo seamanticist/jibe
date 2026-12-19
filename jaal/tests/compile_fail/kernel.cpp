@@ -182,7 +182,7 @@ void f() {
 #elif JAAL_CASE == 12
 // A drifted init: pair-returning shape from an older jaal. Without the
 // near-miss check this compiles and the kernel silently value-initialises
-// the Model — the exact bug that hit XibeApp.
+// the Model — the exact bug that hit JibeApp.
 struct DriftInit {
     struct Model { int n = 0; };
     struct S {};
@@ -295,7 +295,7 @@ struct OverloadView {
 };
 template void jaal::detail::prog::check_hooks<OverloadView>();
 #elif JAAL_CASE == 19
-// A hook INHERITED from a base, drifted there. This is the maya/xibe
+// A hook INHERITED from a base, drifted there. This is the maya/jibe
 // scar in its most general form: the drift is not even in the class you
 // are looking at. Name lookup finds a base's member, so the pill collides
 // with it and the check still fires.

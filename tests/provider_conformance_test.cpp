@@ -27,12 +27,12 @@
 
 #include "agtest.hpp"
 
-#include "xibe/provider/anthropic/transport.hpp"
-#include "xibe/provider/ollama/transport.hpp"
-#include "xibe/provider/openai/transport.hpp"
-#include "xibe/provider/stream_scaffold.hpp"
+#include "jibe/provider/anthropic/transport.hpp"
+#include "jibe/provider/ollama/transport.hpp"
+#include "jibe/provider/openai/transport.hpp"
+#include "jibe/provider/stream_scaffold.hpp"
 
-using namespace xibe;
+using namespace jibe;
 using json = nlohmann::json;
 
 namespace {
@@ -553,7 +553,7 @@ TEST_CASE("conformance: every dialect reads every promised request field") {
          "gates swallowed <think> spans."},
     };
 
-    const std::filesystem::path root{XIBE_SRC_ROOT};
+    const std::filesystem::path root{JIBE_SRC_ROOT};
     for (const auto& r : kRows) {
         const auto path = root / "src" / "provider" / r.file;
         INFO("dialect = " << r.file << "  field = " << r.field);

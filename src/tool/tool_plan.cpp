@@ -1,6 +1,6 @@
-// xibe::tools::plan — see tool_plan.hpp.
+// jibe::tools::plan — see tool_plan.hpp.
 
-#include "xibe/tool/tool_plan.hpp"
+#include "jibe/tool/tool_plan.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -9,7 +9,7 @@
 #include <unordered_map>
 #include <utility>
 
-namespace xibe::tools::plan {
+namespace jibe::tools::plan {
 
 std::string_view to_string(Loading l) noexcept {
     switch (l) {
@@ -400,4 +400,4 @@ Loaded loaded_in(const std::vector<Message>& messages) {
     return out;
 }
 
-} // namespace xibe::tools::plan
+} // namespace jibe::tools::plan

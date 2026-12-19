@@ -1,9 +1,9 @@
-#include "xibe/runtime/view/thread/thread.hpp"
+#include "jibe/runtime/view/thread/thread.hpp"
 
-#include "xibe/runtime/view/thread/conversation.hpp"
-#include "xibe/runtime/view/thread/welcome_screen.hpp"
+#include "jibe/runtime/view/thread/conversation.hpp"
+#include "jibe/runtime/view/thread/welcome_screen.hpp"
 
-namespace xibe::ui {
+namespace jibe::ui {
 
 maya::Thread::Config thread_config(const Model& m) {
     maya::Thread::Config cfg;
@@ -16,4 +16,4 @@ maya::Thread::Config thread_config(const Model& m) {
     return cfg;
 }
 
-} // namespace xibe::ui
+} // namespace jibe::ui

@@ -6,10 +6,10 @@
 
 #include "agtest.hpp"
 
-#include "xibe/provider/registry.hpp"
+#include "jibe/provider/registry.hpp"
 
 TEST_CASE("login routing: every OAuth-native provider has a launcher") {
-    namespace pr = xibe::provider;
+    namespace pr = jibe::provider;
 
     int native = 0;
     for (const auto& p : pr::providers()) {

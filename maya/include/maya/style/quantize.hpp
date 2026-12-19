@@ -705,7 +705,7 @@ static_assert(ciede2000(to_lab(128, 128, 128), to_lab(128, 128, 128)) == 0.0);
 static_assert(kMaxSL > 1.747 && kMaxSL < 1.748);
 
 // ── The property this file exists for ───────────────────────────────────
-// xibe's diff bands, which is where the bug was reported: a dark green
+// jibe's diff bands, which is where the bug was reported: a dark green
 // add band, a dark red remove band, a navy hunk header. Under the naive RGB
 // metric the green and the navy BOTH collapse onto grey 235 -- two different
 // meanings rendered identically, and neither of them the right hue.

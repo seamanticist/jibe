@@ -1,6 +1,6 @@
-# xibe UI — maya widget reference
+# jibe UI — maya widget reference
 
-What every widget in xibe's UI accepts (Config schema) and what xibe
+What every widget in jibe's UI accepts (Config schema) and what jibe
 fills in. Read this alongside [`RENDERING.md`](RENDERING.md), which
 walks the visual hierarchy and data flow, and
 [`APPEARANCE.md`](APPEARANCE.md), which covers the user-facing settings
@@ -9,10 +9,10 @@ output, thinking, timestamps) and the forward-only rule they obey.
 
 The architectural rule:
 
-> xibe builds **widget Configs** from `Model` state. maya widgets own
-> all rendering. xibe constructs no Elements.
+> jibe builds **widget Configs** from `Model` state. maya widgets own
+> all rendering. jibe constructs no Elements.
 
-Concrete: nothing under `src/` or `include/xibe/` builds UI. No
+Concrete: nothing under `src/` or `include/jibe/` builds UI. No
 `Element{...}`, no `dsl::` / `text(` / `h(` / `v(` / `hstack()`, no
 `| border(` / `| padding(` pipes, no `using namespace maya`, no
 `<maya/dsl.hpp>` or `<maya/element/builder.hpp>`. Each view file is a
@@ -21,18 +21,18 @@ file**: filenames mirror the widget they adapt, and the directory layout
 mirrors the widget hierarchy (see §25). The single `view(m)` call
 materializes everything via one `maya::AppLayout{...}.build()`.
 
-Every widget xibe renders lives in maya under
-`include/maya/widget/xibe/` (sources in `src/widget/xibe/`). Rows a
+Every widget jibe renders lives in maya under
+`include/maya/widget/jibe/` (sources in `src/widget/jibe/`). Rows a
 Config takes as content — a Panel's header, footer and prebuilt rows, a
 turn's provenance line — are `maya::Line`s: styled spans as data.
 Command-line output (`--help`, `paste status`, the sandbox banner, every
-`xibe config` / `skills` / `plugin` / `hooks` / `sessions` listing)
+`jibe config` / `skills` / `plugin` / `hooks` / `sessions` listing)
 goes through `maya::report` (`Table`, `check`, `alarm`, `framed`,
 `print`). The Ctrl+G runner, which writes to the real tty while maya is
 suspended, gets its bytes from `maya::RunTranscript`.
 
 Three quieter ways of drawing are banned too, because they pass a
-builder-only check while still deciding how things look in xibe:
+builder-only check while still deciding how things look in jibe:
 
 - **raw escapes**: no `"\x1b["` / `"\033["` / `"\x1b]"` string literal anywhere
 - **styled runs**: no `maya::StyledRun` and no `.runs =`. A line made of
@@ -43,8 +43,8 @@ builder-only check while still deciding how things look in xibe:
   whose text pads columns (`%-16s`, `%3d`, `{:<16}`) or draws marks and
   rules (`✓ ✗ ● ○ ▸ ━ ─ │ ╭ ╰`). Plain sentences and pipe output are fine
 
-**Enforced, with no allowlist:** `tests/lint/no_ui_in_xibe.py` (ctest
-`no_ui_in_xibe`) fails on any of the above. Anything that needs to
+**Enforced, with no allowlist:** `tests/lint/no_ui_in_jibe.py` (ctest
+`no_ui_in_jibe`) fails on any of the above. Anything that needs to
 draw gets a maya widget. `tests/ui_snapshots.sh` (ctest `ui_snapshots`,
 including the `all-panels` case that renders every overlay) pins every
 screen byte-for-byte with colour, so moving drawing into maya can't move
@@ -98,7 +98,7 @@ overlay is pinned 2 rows above the box bottom so opening it can never
 grow the frame. See the `view.cpp` comments for the full rationale.
 
 > **Note:** `AppLayout::Config` *does* carry an `overlay`
-> (`std::optional<Element>`) slot — xibe bypasses it here and builds
+> (`std::optional<Element>`) slot — jibe bypasses it here and builds
 > its own z-stack so it can apply the bottom inset. A future cleanup may
 > push the inset into `maya::Overlay` and restore the single-expression
 > form.
@@ -107,7 +107,7 @@ grow the frame. See the `view.cpp` comments for the full rationale.
 
 ## 2. `maya::AppLayout` — top-level frame
 
-`third_party/maya/include/maya/widget/xibe/app_layout.hpp`
+`third_party/maya/include/maya/widget/jibe/app_layout.hpp`
 
 ```cpp
 struct AppLayout::Config {
@@ -132,7 +132,7 @@ point).
 
 ## 3. `maya::Thread` — conversation viewport
 
-`third_party/maya/include/maya/widget/xibe/thread.hpp`
+`third_party/maya/include/maya/widget/jibe/thread.hpp`
 
 ```cpp
 struct Thread::Config {
@@ -169,7 +169,7 @@ WelcomeScreen or Conversation. No element work, no rendering logic.
 
 ## 4. `maya::WelcomeScreen` — empty-thread splash
 
-`third_party/maya/include/maya/widget/xibe/welcome_screen.hpp`
+`third_party/maya/include/maya/widget/jibe/welcome_screen.hpp`
 
 ```cpp
 struct WelcomeScreen::Config {
@@ -189,7 +189,7 @@ struct WelcomeScreen::Config {
 ```
 
 Widget owns: wordmark gradient (last row dim), centering, small-caps
-title in starters card, bottom hint row layout. xibe owns the brand
+title in starters card, bottom hint row layout. jibe owns the brand
 content (the `m o h a` glyphs, tagline copy, starter prompts).
 
 Adapter: `thread/welcome_screen.cpp::welcome_screen_config(m)`.
@@ -198,7 +198,7 @@ Adapter: `thread/welcome_screen.cpp::welcome_screen_config(m)`.
 
 ## 5. `maya::Conversation` — turn list
 
-`third_party/maya/include/maya/widget/xibe/conversation.hpp`
+`third_party/maya/include/maya/widget/jibe/conversation.hpp`
 
 ```cpp
 struct Conversation::Config {
@@ -221,7 +221,7 @@ whether to show the bottom chip.
 
 ## 6. `maya::Turn` — single speaker turn
 
-`third_party/maya/include/maya/widget/xibe/turn.hpp`
+`third_party/maya/include/maya/widget/jibe/turn.hpp`
 
 ```cpp
 struct Turn::Config {
@@ -259,8 +259,8 @@ Turn:
    `rail_color`.
 5. Optional `CheckpointDivider` above the rail.
 
-**Why typed slots:** xibe can't construct `Element{TextElement{}}` for
-spacers anymore. Turn handles spacing itself; xibe just lists the
+**Why typed slots:** jibe can't construct `Element{TextElement{}}` for
+spacers anymore. Turn handles spacing itself; jibe just lists the
 content slots in order.
 
 Adapter: `thread/turn/turn.cpp::turn_config(msg, idx, n, m)`.
@@ -269,7 +269,7 @@ Adapter: `thread/turn/turn.cpp::turn_config(msg, idx, n, m)`.
 
 ## 7. `maya::AgentTimeline` — Actions panel for tool calls
 
-`third_party/maya/include/maya/widget/xibe/agent_timeline.hpp`
+`third_party/maya/include/maya/widget/jibe/agent_timeline.hpp`
 
 ```cpp
 struct AgentTimeline::Config {
@@ -305,7 +305,7 @@ colors, builds the events vector. Each event's body is filled via
 
 ## 8. `maya::ToolBodyPreview` — discriminated body content
 
-`third_party/maya/include/maya/widget/xibe/tool_body_preview.hpp`
+`third_party/maya/include/maya/widget/jibe/tool_body_preview.hpp`
 
 Drives the content under each timeline event's `│` stripe. Picks one
 of five renderers based on `kind`:
@@ -345,7 +345,7 @@ color/label, event status, timeline detail) and
 
 ## 9. `maya::Permission` — inline permission card
 
-`third_party/maya/include/maya/widget/xibe/permission.hpp`
+`third_party/maya/include/maya/widget/jibe/permission.hpp`
 
 ```cpp
 struct Permission::Config {
@@ -365,7 +365,7 @@ Adapter: `thread/turn/permission.cpp::inline_permission_config(pp, tc)`.
 
 ## 10. `maya::CheckpointDivider`
 
-`third_party/maya/include/maya/widget/xibe/checkpoint_divider.hpp`
+`third_party/maya/include/maya/widget/jibe/checkpoint_divider.hpp`
 
 ```cpp
 struct CheckpointDivider::Config {
@@ -383,7 +383,7 @@ the rail, above a turn. Triggered by `Turn::Config::checkpoint_above`
 
 ## 11. `maya::ActivityIndicator`
 
-`third_party/maya/include/maya/widget/xibe/activity_indicator.hpp`
+`third_party/maya/include/maya/widget/jibe/activity_indicator.hpp`
 
 ```cpp
 struct ActivityIndicator::Config {
@@ -410,7 +410,7 @@ collapses cleanly when nothing is in flight.
 
 ## 12. `maya::ChangesStrip` — pending edits banner
 
-`third_party/maya/include/maya/widget/xibe/changes_strip.hpp`
+`third_party/maya/include/maya/widget/jibe/changes_strip.hpp`
 
 ```cpp
 struct ChangesStrip::Config {
@@ -433,7 +433,7 @@ Adapter: `changes_strip.cpp::changes_strip_config(m)`.
 
 ## 13. `maya::Composer` — bordered input box
 
-`third_party/maya/include/maya/widget/xibe/composer.hpp`
+`third_party/maya/include/maya/widget/jibe/composer.hpp`
 
 ```cpp
 struct Composer::Config {
@@ -452,7 +452,7 @@ struct Composer::Config {
     std::size_t queued = 0;
 
     // LOOP mode: the host re-sends one armed message after every completed
-    // turn until the user toggles it off (xibe: ^B). Paints a ⟳ chip and
+    // turn until the user toggles it off (jibe: ^B). Paints a ⟳ chip and
     // tints the border, so a session auto-sending on the user's behalf can
     // never render as an idle one.
     bool        loop = false;
@@ -487,7 +487,7 @@ loop → profile chip: the loop chip is the only optional segment reporting that
 the app will act on its own, so it outlives the others.
 
 `read_only` exists so a buffer the user cannot currently edit *looks* that way
-(xibe sets it while looping, where the box displays the prompt on repeat)
+(jibe sets it while looping, where the box displays the prompt on repeat)
 rather than being discovered by pressing a key and watching nothing happen.
 
 Adapter: `composer.cpp::composer_config(m)`.
@@ -496,12 +496,12 @@ Adapter: `composer.cpp::composer_config(m)`.
 
 ## 14. `maya::StatusBar` — bottom panel
 
-`third_party/maya/include/maya/widget/xibe/status_bar.hpp`
+`third_party/maya/include/maya/widget/jibe/status_bar.hpp`
 
 Five fixed rows (always 5 — the status row never grows or shrinks, so
 the composer above never bobs vertically when a toast appears).
 StatusBar::Config nests **typed sub-widget Configs** so each
-sub-widget gets its own xibe adapter:
+sub-widget gets its own jibe adapter:
 
 ```cpp
 struct StatusBar::Config {
@@ -552,7 +552,7 @@ maya::StatusBar::Config status_bar_config(const Model& m) {
 
 ## 15. `maya::TitleChip` — leading-edge title chip
 
-`third_party/maya/include/maya/widget/xibe/title_chip.hpp`
+`third_party/maya/include/maya/widget/jibe/title_chip.hpp`
 
 ```cpp
 struct TitleChip::Config {
@@ -576,7 +576,7 @@ Adapter: `status_bar/title_chip.cpp::title_chip_config(m)`.
 
 ## 16. `maya::PhaseChip` — phase indicator
 
-`third_party/maya/include/maya/widget/xibe/phase_chip.hpp`
+`third_party/maya/include/maya/widget/jibe/phase_chip.hpp`
 
 ```cpp
 struct PhaseChip::Config {
@@ -604,7 +604,7 @@ them per-frame based on terminal width.
 
 ## 17. `maya::TokenStreamSparkline` — compact tok/s + sparkline
 
-`third_party/maya/include/maya/widget/xibe/token_stream_sparkline.hpp`
+`third_party/maya/include/maya/widget/jibe/token_stream_sparkline.hpp`
 
 ```cpp
 struct TokenStreamSparkline::Config {
@@ -636,7 +636,7 @@ only the current burst.
 
 ## 18. `maya::ContextGauge` — context-window fuel gauge
 
-`third_party/maya/include/maya/widget/xibe/context_gauge.hpp`
+`third_party/maya/include/maya/widget/jibe/context_gauge.hpp`
 
 ```cpp
 struct ContextGauge::Config {
@@ -659,7 +659,7 @@ Adapter: `status_bar/context_gauge.cpp::context_gauge_config(m)`.
 
 ## 19. `maya::StatusBanner` — transient toast row
 
-`third_party/maya/include/maya/widget/xibe/status_banner.hpp`
+`third_party/maya/include/maya/widget/jibe/status_banner.hpp`
 
 ```cpp
 struct StatusBanner::Config {
@@ -710,7 +710,7 @@ Adapter: `status_bar/shortcut_row.cpp::shortcut_row_config(m)`.
 
 ## 21. `maya::PhaseAccent` — soft horizontal rule
 
-`third_party/maya/include/maya/widget/xibe/phase_accent.hpp`
+`third_party/maya/include/maya/widget/jibe/phase_accent.hpp`
 
 ```cpp
 struct PhaseAccent::Config {
@@ -723,14 +723,14 @@ Width-aware row of half-block glyphs in the phase color, dim. Reads as
 a "soft state shelf" rather than a hard line — the color carries
 app-state information without using extra chrome characters.
 
-No xibe adapter — used internally by `StatusBar` (top + bottom
+No jibe adapter — used internally by `StatusBar` (top + bottom
 strips), driven by `StatusBar::Config::phase_color`.
 
 ---
 
 ## 22. `maya::ModelBadge` — colored model chip
 
-`third_party/maya/include/maya/widget/xibe/model_badge.hpp`
+`third_party/maya/include/maya/widget/jibe/model_badge.hpp`
 
 Compact `● Opus` / `● Sonnet` / `● Haiku` brand chip. Used in two
 places: WelcomeScreen's chip row and StatusBar's activity row.
@@ -744,7 +744,7 @@ reshape).
 
 ## 23. `maya::Overlay` — modal layer
 
-`third_party/maya/include/maya/widget/xibe/overlay.hpp`
+`third_party/maya/include/maya/widget/jibe/overlay.hpp`
 
 ```cpp
 struct Overlay::Config {
@@ -769,7 +769,7 @@ widgetized, `pick_overlay` becomes a config-builder too.
 
 ---
 
-## 24. xibe adapter functions
+## 24. jibe adapter functions
 
 Every per-widget adapter file under `src/runtime/view/` has the same
 shape: one function `Model → SomeWidget::Config`.
@@ -809,7 +809,7 @@ Top-level shared (no widget binding): `cache.cpp`, `helpers.cpp`,
 The single `Element`-returning function inside an adapter is
 `cached_markdown_for` (private to `thread/turn/turn.cpp`) — it exists
 because `maya::StreamingMarkdown` is stateful (per-block parse cache
-must persist across frames). xibe holds the widget instance, calls
+must persist across frames). jibe holds the widget instance, calls
 `set_content()` per frame, and slots `instance.build()` into a Turn
 body via the typed `Element` variant.
 
@@ -850,14 +850,14 @@ src/runtime/view/
     └── shortcut_row.cpp              # ShortcutRow        (shortcut row)
 ```
 
-Headers mirror the same layout under `include/xibe/runtime/view/`.
+Headers mirror the same layout under `include/jibe/runtime/view/`.
 
 ---
 
 ## 26. Caching
 
 ```cpp
-// include/xibe/runtime/view/cache.hpp
+// include/jibe/runtime/view/cache.hpp
 struct MessageMdCache {
     std::shared_ptr<maya::Element>           finalized;
     std::shared_ptr<maya::StreamingMarkdown> streaming;
@@ -922,12 +922,12 @@ accumulator resets on `StreamStarted`).
 
 ## 27. The DSL (for widget authors and overlay modals)
 
-`third_party/maya/include/maya/dsl.hpp`. xibe's main view files don't import it
+`third_party/maya/include/maya/dsl.hpp`. jibe's main view files don't import it
 anymore — they only build Configs. But:
 
 1. **Widget authors** use it inside `third_party/maya/include/maya/widget/*.hpp`
    when implementing `build()`.
-2. **Overlay modals** in xibe (`login.cpp`, `pickers/`,
+2. **Overlay modals** in jibe (`login.cpp`, `pickers/`,
    `diff_review.cpp`) still construct elements via DSL; they predate
    the controller-only refactor and will be widgetized next.
 
@@ -982,4 +982,4 @@ Future widgets to absorb them:
 
 Once those land, every host file under `src/runtime/view/` is a pure
 data adapter and the `using namespace maya::dsl` line disappears from
-xibe entirely.
+jibe entirely.

@@ -42,7 +42,7 @@
 #include <cstdlib>
 #include <string>
 
-#include "xibe/runtime/app/subscribe.hpp"
+#include "jibe/runtime/app/subscribe.hpp"
 
 namespace {
 
@@ -102,11 +102,11 @@ TEST_CASE("reveal bucket: ssh doesn't slow the tick either") {
     // reply that landed in one burst still pasted at message_stop. Being
     // remote changes nothing now; Motion=Off is how to cut repaints.
     const bool sync = maya::ansi::env_supports_synchronized_output();
-    xibe::Model::Env local;   local.synchronized_output  = sync;
-    xibe::Model::Env remote;  remote.synchronized_output = sync; remote.remote = true;
-    const auto period = xibe::app::streaming_tick_period(local);
+    jibe::Model::Env local;   local.synchronized_output  = sync;
+    jibe::Model::Env remote;  remote.synchronized_output = sync; remote.remote = true;
+    const auto period = jibe::app::streaming_tick_period(local);
     CHECK(period.count() >= 33);
-    CHECK(xibe::app::streaming_tick_period(remote) == period);
+    CHECK(jibe::app::streaming_tick_period(remote) == period);
     CHECK(remote.reveal_end_glide() == local.reveal_end_glide());
 
     // The tick may be SLOWER than the bucket (the bucket only decides

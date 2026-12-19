@@ -16,7 +16,7 @@
 
 #include "agtest.hpp"
 
-#include "xibe/io/persistence.hpp"
+#include "jibe/io/persistence.hpp"
 
 #include <cstdlib>
 #include <filesystem>
@@ -27,7 +27,7 @@
 #include <unistd.h>
 
 namespace fs = std::filesystem;
-using namespace xibe;
+using namespace jibe;
 
 
 static std::string slurp(const fs::path& p) {
@@ -53,7 +53,7 @@ static Message asst_msg(std::string text) {
 
 TEST_CASE("transcript bound") {
     auto tmp = fs::temp_directory_path()
-             / ("xibe_transcript_test_" + std::to_string(::getpid()));
+             / ("jibe_transcript_test_" + std::to_string(::getpid()));
     fs::remove_all(tmp);
     fs::create_directories(tmp);
     ::setenv("HOME", tmp.c_str(), 1);
@@ -76,7 +76,7 @@ TEST_CASE("transcript bound") {
                                + " TAIL_MARKER");
         t.messages.push_back(std::move(big));
 
-        auto path = persistence::write_thread_transcript_md(::xibe::IoAccess::grant(), t);
+        auto path = persistence::write_thread_transcript_md(::jibe::IoAccess::grant(), t);
         check(!path.empty(), "huge thread: transcript written");
         std::string md = slurp(path);
 
@@ -118,7 +118,7 @@ TEST_CASE("transcript bound") {
         a.tool_calls.push_back(std::move(tc));
         t.messages.push_back(std::move(a));
 
-        auto path = persistence::write_thread_transcript_md(::xibe::IoAccess::grant(), t);
+        auto path = persistence::write_thread_transcript_md(::jibe::IoAccess::grant(), t);
         std::string md = slurp(path);
         check(md.find("\xe2\x80\xba tool(shell)") != std::string::npos,
               "tool call collapses to one line");
@@ -138,7 +138,7 @@ TEST_CASE("transcript bound") {
         t.messages.push_back(std::move(card));
         t.messages.push_back(user_msg("real question"));
 
-        auto path = persistence::write_thread_transcript_md(::xibe::IoAccess::grant(), t);
+        auto path = persistence::write_thread_transcript_md(::jibe::IoAccess::grant(), t);
         std::string md = slurp(path);
         check(md.find("ROUTING_CARD_NOISE") == std::string::npos,
               "smart_routing card is skipped");
@@ -153,7 +153,7 @@ TEST_CASE("transcript bound") {
         t.title = "utf8";
         // A lone continuation byte + a truncated 2-byte lead: invalid UTF-8.
         t.messages.push_back(user_msg(std::string("bad\x80\xC3 end", 8)));
-        auto path = persistence::write_thread_transcript_md(::xibe::IoAccess::grant(), t);
+        auto path = persistence::write_thread_transcript_md(::jibe::IoAccess::grant(), t);
         std::string md = slurp(path);
         // to_valid_utf8 substitutes U+FFFD for the bad bytes; assert the
         // OUTPUT is well-formed UTF-8 (no lone continuation / truncated lead
@@ -183,7 +183,7 @@ TEST_CASE("transcript bound") {
         t.title = "small";
         t.messages.push_back(user_msg("hello"));
         t.messages.push_back(asst_msg("hi there"));
-        auto path = persistence::write_thread_transcript_md(::xibe::IoAccess::grant(), t);
+        auto path = persistence::write_thread_transcript_md(::jibe::IoAccess::grant(), t);
         std::string md = slurp(path);
         check(md.find("hello") != std::string::npos
            && md.find("hi there") != std::string::npos,

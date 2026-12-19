@@ -5,7 +5,7 @@
 # pinned under data/. Nothing stops someone editing the header by hand, or
 # updating data/ and forgetting to regenerate — and the table is exactly the
 # kind of file nobody reads in review, so a wrong entry can live for a long
-# time. xibe#55 was one: Korean measured 4 columns per syllable instead of
+# time. jibe#55 was one: Korean measured 4 columns per syllable instead of
 # 2, and the bug outlived several releases.
 #
 # This regenerates into a temp dir and diffs. No build needed.

@@ -1,18 +1,18 @@
-// The one TU compiled with -DXIBE_VERSION. See xibe/version.hpp.
+// The one TU compiled with -DJIBE_VERSION. See jibe/version.hpp.
 
-#include "xibe/version.hpp"
+#include "jibe/version.hpp"
 
-#ifndef XIBE_VERSION
-#define XIBE_VERSION "0.0.0-dev"
+#ifndef JIBE_VERSION
+#define JIBE_VERSION "0.0.0-dev"
 #endif
 
-namespace xibe {
+namespace jibe {
 
-const char* version() noexcept { return XIBE_VERSION; }
+const char* version() noexcept { return JIBE_VERSION; }
 
 const std::string& user_agent() {
-    static const std::string ua = "xibe/" XIBE_VERSION;
+    static const std::string ua = "jibe/" JIBE_VERSION;
     return ua;
 }
 
-}  // namespace xibe
+}  // namespace jibe

@@ -5,9 +5,9 @@
 // the same shape as Paste — it holds no config of its own and is rebuilt from
 // the Model, and publish_derived tells the discovery pass when the cap moved.
 
-#include "xibe/runtime/app/update/internal.hpp"
-#include "xibe/runtime/app/cmd_factory.hpp"
-#include "xibe/runtime/app/update.hpp"
+#include "jibe/runtime/app/update/internal.hpp"
+#include "jibe/runtime/app/cmd_factory.hpp"
+#include "jibe/runtime/app/update.hpp"
 
 #include <algorithm>
 #include <optional>
@@ -17,12 +17,12 @@
 
 #include <maya/core/overload.hpp>
 
-#include "xibe/runtime/panel/form_keys.hpp"
-#include "xibe/tool/skills.hpp"
+#include "jibe/runtime/panel/form_keys.hpp"
+#include "jibe/tool/skills.hpp"
 
-namespace pn  = xibe::ui::panel;
+namespace pn  = jibe::ui::panel;
 
-namespace xibe::app::detail {
+namespace jibe::app::detail {
 
 using maya::overload;
 
@@ -52,7 +52,7 @@ namespace {
     switch (eff.source) {
         // The env var wins over the setting, so a pending edit changes nothing.
         case CapSource::Env:
-            return std::to_string(eff.cap) + kDot + "from XIBE_MAX_SKILLS";
+            return std::to_string(eff.cap) + kDot + "from JIBE_MAX_SKILLS";
         case CapSource::Settings:
         case CapSource::Default:
             break;   // the setting-derived answer below covers both
@@ -145,4 +145,4 @@ Cmd skills_settings_update(Model& m, msg::SkillsSettingsMsg sm) {
     }, sm);
 }
 
-} // namespace xibe::app::detail
+} // namespace jibe::app::detail

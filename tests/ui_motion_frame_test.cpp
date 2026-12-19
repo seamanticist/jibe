@@ -44,9 +44,9 @@
 
 #include "agtest.hpp"
 
-#include "xibe/domain/ui_live.hpp"
+#include "jibe/domain/ui_live.hpp"
 
-using xibe::ui_prefs::Motion;
+using jibe::ui_prefs::Motion;
 
 namespace {
 

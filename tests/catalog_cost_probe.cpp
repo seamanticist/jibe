@@ -5,7 +5,7 @@
 // to that path. This measures it rather than assuming.
 
 #include <maya/core/target.hpp>
-#include "xibe/tool/skills.hpp"
+#include "jibe/tool/skills.hpp"
 
 #include <chrono>
 #include <cstdio>
@@ -15,13 +15,13 @@
 #include <string>
 
 namespace fs = std::filesystem;
-using namespace xibe::tools::skills;
+using namespace jibe::tools::skills;
 
 int main() {
-    const auto base = fs::temp_directory_path() / "xibe-catalog-bench";
+    const auto base = fs::temp_directory_path() / "jibe-catalog-bench";
     fs::remove_all(base);
     const auto home = base / "home";
-    const auto root = home / ".xibe" / "skills";
+    const auto root = home / ".jibe" / "skills";
 
     // 40 skills with realistic bodies (~4 KB each — a real SKILL.md).
     const std::string body(4096, 'x');
@@ -35,15 +35,15 @@ int main() {
     }
 
     ::setenv("HOME", home.c_str(), 1);
-    ::setenv("XIBE_HOME", (home / ".xibe").c_str(), 1);
+    ::setenv("JIBE_HOME", (home / ".jibe").c_str(), 1);
 
     // Warm the skills cache so we measure the catalog, not discovery.
-    (void)catalog_block(::xibe::IoAccess::grant());
+    (void)catalog_block(::jibe::IoAccess::grant());
 
     constexpr int kRuns = 200;
     const auto t0 = std::chrono::steady_clock::now();
     std::size_t sink = 0;
-    for (int i = 0; i < kRuns; ++i) sink += catalog_block(::xibe::IoAccess::grant()).size();
+    for (int i = 0; i < kRuns; ++i) sink += catalog_block(::jibe::IoAccess::grant()).size();
     const auto t1 = std::chrono::steady_clock::now();
 
     const auto us = std::chrono::duration_cast<std::chrono::microseconds>(t1 - t0).count();

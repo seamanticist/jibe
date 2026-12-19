@@ -5,11 +5,11 @@
 // field on Facts and a line here, not a second walk of the transcript with
 // its own cache and its own idea of what a turn is.
 
-#include "xibe/domain/stats/facts.hpp"
+#include "jibe/domain/stats/facts.hpp"
 
 #include <chrono>
 
-namespace xibe::stats {
+namespace jibe::stats {
 namespace {
 
 // Everything before the first '-' or '/' — "claude-sonnet-4-6" → "claude",
@@ -287,4 +287,4 @@ const Facts& Projection::refresh(const Thread& t) {
     return view_;
 }
 
-}  // namespace xibe::stats
+}  // namespace jibe::stats

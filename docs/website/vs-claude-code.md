@@ -1,16 +1,16 @@
 ---
-title: xibe vs Claude Code
-description: How xibe compares with Claude Code on startup, memory, models, sandboxing, air-gap, editor support and platforms.
+title: jibe vs Claude Code
+description: How jibe compares with Claude Code on startup, memory, models, sandboxing, air-gap, editor support and platforms.
 nav_section: Getting Started
 nav_order: 60
 slug: vs-claude-code
 ---
 
-This page compares xibe with [Claude Code](https://github.com/anthropics/claude-code), so you can decide which fits you. Both are coding agents in your terminal with the same basic workflow.
+This page compares jibe with [Claude Code](https://github.com/anthropics/claude-code), so you can decide which fits you. Both are coding agents in your terminal with the same basic workflow.
 
-**Short version:** xibe is a {{sizeMB}} native **C++26** binary instead of a {{bench.claude.disk}} bundled JavaScript runtime. It is ready to type in **{{bench.xibe.ready}}** (Claude Code: {{bench.claude.ready}}) and idles at **{{bench.xibe.rss}}** of memory (Claude Code: {{bench.claude.rss}}). It sandboxes every shell call by default, and it works with **any model**: Claude, GPT, DeepSeek, Kimi, Gemini, Grok, Mistral, Groq, OpenRouter, Together, Cerebras, Fireworks or local Ollama. You can use an API key, a subscription sign-in (Claude Pro/Max, ChatGPT, GitHub Copilot or Kimi), or a local model with no key.
+**Short version:** jibe is a {{sizeMB}} native **C++26** binary instead of a {{bench.claude.disk}} bundled JavaScript runtime. It is ready to type in **{{bench.jibe.ready}}** (Claude Code: {{bench.claude.ready}}) and idles at **{{bench.jibe.rss}}** of memory (Claude Code: {{bench.claude.rss}}). It sandboxes every shell call by default, and it works with **any model**: Claude, GPT, DeepSeek, Kimi, Gemini, Grok, Mistral, Groq, OpenRouter, Together, Cerebras, Fireworks or local Ollama. You can use an API key, a subscription sign-in (Claude Pro/Max, ChatGPT, GitHub Copilot or Kimi), or a local model with no key.
 
-**You don't start from scratch.** Your Claude Code conversations show up in xibe's thread list ([[Ctrl+J]]) and you can continue them, on Claude or any other model. Your `CLAUDE.md` files and `.claude/` skills, subagents and slash commands are read from where Claude Code keeps them, and `xibe mcp import --from claude` copies your MCP servers. See [Coming from Codex or Claude Code](/docs/switching).
+**You don't start from scratch.** Your Claude Code conversations show up in jibe's thread list ([[Ctrl+J]]) and you can continue them, on Claude or any other model. Your `CLAUDE.md` files and `.claude/` skills, subagents and slash commands are read from where Claude Code keeps them, and `jibe mcp import --from claude` copies your MCP servers. See [Coming from Codex or Claude Code](/docs/switching).
 
 ## Measured
 
@@ -20,12 +20,12 @@ Both installed the official way on the same machine, with a fresh home directory
 
 ## At a glance
 
-| | xibe | Claude Code |
+| | jibe | Claude Code |
 |---|---|---|
 | **Runtime** | Single static C++26 binary | JavaScript app compiled into a native executable with its own runtime |
-| **Launch → ready to type** | {{bench.xibe.ready}} | {{bench.claude.ready}} |
-| **Memory while idle** | {{bench.xibe.rss}} | {{bench.claude.rss}} |
-| **On disk** | {{bench.xibe.disk}}, one file | {{bench.claude.disk}} |
+| **Launch → ready to type** | {{bench.jibe.ready}} | {{bench.claude.ready}} |
+| **Memory while idle** | {{bench.jibe.rss}} | {{bench.claude.rss}} |
+| **On disk** | {{bench.jibe.disk}}, one file | {{bench.claude.disk}} |
 | **Models** | Claude, OpenAI, DeepSeek, Kimi, Gemini, Grok, Mistral, Groq, OpenRouter, Together, Cerebras, Fireworks, local Ollama, any OpenAI-compatible host | Claude only |
 | **Auth** | Any provider API key, local Ollama (no key), *or* subscription OAuth (Claude Pro/Max, ChatGPT, GitHub Copilot, Kimi) | Claude Pro/Max OAuth or API key |
 | **Shell sandbox** | On by default, enforced by the operating system | Permission prompts; an OS sandbox you can switch on |
@@ -37,11 +37,11 @@ Both installed the official way on the same machine, with a fresh home directory
 | **Your Claude Code history** | Open any past Claude Code (or Codex) session and continue it, on any model | — |
 | **Compaction cost** | Background summarization runs on the cheapest capable model on your provider | Not publicly documented |
 
-## Where xibe is different
+## Where jibe is different
 
 ### A small native binary
 
-xibe is one statically linked C++26 file ({{sizeMB}}) with **no runtime dependencies**. Install with `curl | sh`; there is no `npm install` and no `node_modules`. It is ready to type in {{bench.xibe.ready}}, prints `--version` in {{bench.xibe.start}}, and the TUI never pauses for garbage collection mid-stream.
+jibe is one statically linked C++26 file ({{sizeMB}}) with **no runtime dependencies**. Install with `curl | sh`; there is no `npm install` and no `node_modules`. It is ready to type in {{bench.jibe.ready}}, prints `--version` in {{bench.jibe.start}}, and the TUI never pauses for garbage collection mid-stream.
 
 ### Any model
 
@@ -64,22 +64,22 @@ When a conversation fills the window, you can **[fork](/docs/fork)** it into a f
 
 ### Runs on air-gapped hosts
 
-`xibe airgap user@host` relays traffic from your laptop to a machine with no direct internet, over SOCKS5-over-SSH with TLS pinned end to end. See the [air-gap guide](/docs/airgap).
+`jibe airgap user@host` relays traffic from your laptop to a machine with no direct internet, over SOCKS5-over-SSH with TLS pinned end to end. See the [air-gap guide](/docs/airgap).
 
 ### Works inside your editor over ACP
 
-`xibe acp` runs the same engine as the TUI as an [Agent Client Protocol](/docs/acp) agent inside **Zed** or **JetBrains** IDEs: streaming replies, inline diffs, native permission prompts and session reload, over JSON-RPC on stdio. Any ACP client works.
+`jibe acp` runs the same engine as the TUI as an [Agent Client Protocol](/docs/acp) agent inside **Zed** or **JetBrains** IDEs: streaming replies, inline diffs, native permission prompts and session reload, over JSON-RPC on stdio. Any ACP client works.
 
 ## Where Claude Code is ahead
 
-Claude Code is Anthropic's own product with a large team behind it. It has wider IDE-extension coverage, a longer track record, and day-one support for new Anthropic features. xibe is pre-1.0: the core loop, tools, streaming, auth and persistence all work and are tested daily, but treat it as a capable beta. If you want the officially supported Anthropic experience above all, use Claude Code.
+Claude Code is Anthropic's own product with a large team behind it. It has wider IDE-extension coverage, a longer track record, and day-one support for new Anthropic features. jibe is pre-1.0: the core loop, tools, streaming, auth and persistence all work and are tested daily, but treat it as a capable beta. If you want the officially supported Anthropic experience above all, use Claude Code.
 
-## When to choose xibe
+## When to choose jibe
 
-Choose xibe if you want:
+Choose jibe if you want:
 
 - a **single-binary coding agent** with no runtime dependencies;
-- **ready to type in {{bench.xibe.ready}}**, with no GC pauses;
+- **ready to type in {{bench.jibe.ready}}**, with no GC pauses;
 - **your choice of model** (Claude, GPT, DeepSeek, Kimi, or local Ollama) behind one client;
 - shell calls **sandboxed by default**;
 - to run an agent on an **air-gapped host** over SSH;
@@ -90,7 +90,7 @@ Choose xibe if you want:
 ```bash
 curl -fsSL https://xibe.ai/install.sh | sh
 cd your-project
-xibe
+jibe
 ```
 
 On first launch, paste an API key (any provider), use a local Ollama model with no key, or sign in with a subscription. See the [Quick Start](/docs/quick-start) or the full [Installation guide](/docs/installation).

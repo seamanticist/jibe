@@ -29,13 +29,13 @@
 #include <vector>
 
 #include "agtest.hpp"
-#include "xibe/util/logx.hpp"
+#include "jibe/util/logx.hpp"
 
-using namespace xibe;
+using namespace jibe;
 
 // The internal rotation threshold (src/util/logx.cpp). Not public API; this
 // test is the only thing that touches it.
-namespace xibe::logx::detail {
+namespace jibe::logx::detail {
 extern std::atomic<std::int64_t> g_rotate_bytes;
 }
 
@@ -70,8 +70,8 @@ std::string live_plus_rotated() {
 
 void require_logging() {
     REQUIRE_MESSAGE(!logx::log_file().empty(),
-                    "XIBE_LOG/_FILE must be set for this binary "
-                    "(ctest sets them; see cmake/XibeTests.cmake)");
+                    "JIBE_LOG/_FILE must be set for this binary "
+                    "(ctest sets them; see cmake/JibeTests.cmake)");
 }
 
 // A payload wide enough that a few hundred lines cross a KB-scale

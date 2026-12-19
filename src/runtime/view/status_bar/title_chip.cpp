@@ -1,9 +1,9 @@
-#include "xibe/runtime/view/status_bar/title_chip.hpp"
+#include "jibe/runtime/view/status_bar/title_chip.hpp"
 
-#include "xibe/runtime/view/helpers.hpp"
-#include "xibe/runtime/view/palette.hpp"
+#include "jibe/runtime/view/helpers.hpp"
+#include "jibe/runtime/view/palette.hpp"
 
-namespace xibe::ui {
+namespace jibe::ui {
 
 maya::TitleChip::Config title_chip_config(const Model& m) {
     maya::TitleChip::Config cfg;
@@ -16,4 +16,4 @@ maya::TitleChip::Config title_chip_config(const Model& m) {
     return cfg;
 }
 
-} // namespace xibe::ui
+} // namespace jibe::ui

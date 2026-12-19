@@ -1,8 +1,8 @@
 // The dispatcher's per-file write exclusion. See write_lanes.hpp.
-#include "xibe/tool/write_lanes.hpp"
+#include "jibe/tool/write_lanes.hpp"
 
-#include "xibe/tool/registry.hpp"
-#include "xibe/tool/util/fs_helpers.hpp"   // util::workspace_root
+#include "jibe/tool/registry.hpp"
+#include "jibe/tool/util/fs_helpers.hpp"   // util::workspace_root
 
 #include <algorithm>
 #include <cctype>
@@ -11,7 +11,7 @@
 #include <string_view>
 #include <system_error>
 
-namespace xibe::tools::write_lanes {
+namespace jibe::tools::write_lanes {
 
 namespace {
 
@@ -132,4 +132,4 @@ std::size_t held_count(const maya::unlocked& cap) {
     return table().read(cap, [](const Table& t) { return t.busy.size(); });
 }
 
-}  // namespace xibe::tools::write_lanes
+}  // namespace jibe::tools::write_lanes

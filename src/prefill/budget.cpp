@@ -1,26 +1,26 @@
-// xibe::prefill - the prefill token calculator. See budget.hpp.
+// jibe::prefill - the prefill token calculator. See budget.hpp.
 
-#include "xibe/prefill/budget.hpp"
+#include "jibe/prefill/budget.hpp"
 
-#include "xibe/prefill/compose.hpp"
-#include "xibe/prefill/blocks/identity.hpp"
-#include "xibe/prefill/sections.hpp"
-#include "xibe/prefill/tool_mentions.hpp"
-#include "xibe/tool/blocks/tool_search.hpp"
-#include "xibe/tool/registry.hpp"
-#include "xibe/tool/tool_plan.hpp"
+#include "jibe/prefill/compose.hpp"
+#include "jibe/prefill/blocks/identity.hpp"
+#include "jibe/prefill/sections.hpp"
+#include "jibe/prefill/tool_mentions.hpp"
+#include "jibe/tool/blocks/tool_search.hpp"
+#include "jibe/tool/registry.hpp"
+#include "jibe/tool/tool_plan.hpp"
 
 #include <cmath>
 #include <utility>
 
-namespace xibe::prefill {
+namespace jibe::prefill {
 
 namespace pf = prefill;
 using S = pf::Section;
 
 namespace {
 
-// The blocks that are the user's words rather than xibe's.
+// The blocks that are the user's words rather than jibe's.
 [[nodiscard]] constexpr bool is_yours(S s) noexcept {
     return s == S::AgentsMd || s == S::ClaudeMd || s == S::LearnedMemory || s == S::Skills;
 }
@@ -68,10 +68,10 @@ PrefillBudget measure(const Inputs& in, const std::vector<PricedTool>& catalog,
     b.smart_mode_bytes = smart_mode_block().size();
     for (pf::Identity id : pf::kIdentities)
         b.identity_bytes[std::to_underlying(id)] = bytes_of(in, id, {}, custom_identity);
-    // A custom identity that is not verified falls back to the xibe line.
+    // A custom identity that is not verified falls back to the jibe line.
     if (custom_identity.empty())
         b.identity_bytes[std::to_underlying(pf::Identity::Custom)] =
-            b.identity_bytes[std::to_underlying(pf::Identity::Xibe)];
+            b.identity_bytes[std::to_underlying(pf::Identity::Jibe)];
 
     for (S s : pf::kSections)
         b.section_bytes[std::to_underlying(s)] = bytes_of(in, pf::Identity::None, {s});
@@ -107,11 +107,11 @@ PrefillBudget measure(const Inputs& in, const std::vector<PricedTool>& catalog,
 
 PrefillTally tally(const PrefillBudget& b, const pf::Config& c) {
     PrefillTally t;
-    // Xibe's own text names tools, so it is rendered against the config's
+    // Jibe's own text names tools, so it is rendered against the config's
     // tools (a few KB of constexpr text: cheap enough for every toggle).
     const pf::Reach reach = pf::assumed_reach(c);
-    const auto id = c.identity == pf::Identity::Xibe
-        ? mentions::render(blocks::kXibeIdentity, reach).size() + 1
+    const auto id = c.identity == pf::Identity::Jibe
+        ? mentions::render(blocks::kJibeIdentity, reach).size() + 1
         : c.identity == pf::Identity::Compact
         ? mentions::render(blocks::kCompactIdentity, reach).size() + 1
         : b.identity_bytes[std::to_underlying(c.identity)];
@@ -162,4 +162,4 @@ std::size_t section_tokens(const PrefillBudget& b, pf::Section s) {
     return tokens_of_bytes(b.section_bytes[std::to_underlying(s)]);
 }
 
-} // namespace xibe::prefill
+} // namespace jibe::prefill

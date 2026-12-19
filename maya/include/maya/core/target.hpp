@@ -1,10 +1,10 @@
 #pragma once
 // maya::core::target — the platform this build is FOR, as maya and every
-// project above it (xibe) asks for it.
+// project above it (jibe) asks for it.
 //
 // Not maya's own decision: jaal decides the platform once
 // (jaal/meta/target.hpp), and this file only re-exports those answers under
-// maya's prefix, so a project above maya never names jaal (xibe →
+// maya's prefix, so a project above maya never names jaal (jibe →
 // maya → jaal, strictly) and still reads the same answer. Re-deriving them
 // here from __linux__ or __clang__ would be a second copy free to drift from
 // the one the kernel was built against.
@@ -15,7 +15,7 @@
 // Every name is ALWAYS defined, 0 or 1, so `#if` (never `#ifdef`) reads it
 // and a missing include fails the one_os lint instead of reading as 0.
 //
-// THE one file in maya and xibe that may test the compiler's raw target
+// THE one file in maya and jibe that may test the compiler's raw target
 // macros is jaal's; the one_os lint (tests/lint, run by both projects)
 // holds every other file to these names.
 

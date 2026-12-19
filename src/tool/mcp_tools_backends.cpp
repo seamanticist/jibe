@@ -1,62 +1,62 @@
-// mcp_tools_backends.cpp — the xibe-side HostServices backends the
+// mcp_tools_backends.cpp — the jibe-side HostServices backends the
 // mcp-cpp toolset's host-coupled SHELLS dispatch into.
 //
 //   mcp-cpp owns the protocol surface for remember/forget/wipe, todo,
 //   skill, and task — names, schemas, arg parsing, scope
 //   validation, dedup/dry-run messaging, formatting. But the DATA and the
-//   WORK for those tools live in xibe: the JSONL memory store, the
+//   WORK for those tools live in jibe: the JSONL memory store, the
 //   Agent-Skills engine, the subagent loop. This file is
 //   the inversion-of-control seam: each backend is a small class deriving
-//   an `mcp::tools::*` interface and delegating to xibe's existing
+//   an `mcp::tools::*` interface and delegating to jibe's existing
 //   subsystem, with the EXACT arg→backend mapping, scope vocabulary, and
 //   output formatting the native tool bodies had.
 //
 //   Built + installed by build_mcp_tool_defs() (mcp_tools_bridge.cpp).
 
-#include "xibe/util/user_root.hpp"
-#include "xibe/tool/mcp_tools_backends.hpp"
-#include "xibe/runtime/app/wire_audit.hpp"
-#include "xibe/util/home_dir.hpp"
+#include "jibe/util/user_root.hpp"
+#include "jibe/tool/mcp_tools_backends.hpp"
+#include "jibe/runtime/app/wire_audit.hpp"
+#include "jibe/util/home_dir.hpp"
 
-#include "xibe/scope/scope.hpp"
-#include "xibe/config/inventory.hpp"   // kAgentsLayout — the one declaration
-#include "xibe/tool/memory_store.hpp"
-#include "xibe/tool/hooks.hpp"   // PreToolUse/PostToolUse in subagents and `xibe run`
-#include "xibe/tool/skills.hpp"
-#include "xibe/tool/subagent.hpp"
-#include "xibe/tool/registry.hpp"   // CallContext
-#include "xibe/tool/tool_loading.hpp"
-#include "xibe/tool/tool_plan.hpp"
-#include "xibe/tool/host_call.hpp"
-#include "xibe/tool/mcp_tools_bridge.hpp"   // stop_tool_sessions_of_run
-#include "xibe/tool/tool.hpp"       // tool::DynamicDispatch, ToolUse, Message …
-#include "xibe/tool/util/partial_json.hpp"   // args salvage for truncated tool JSON
-#include "xibe/tool/util/utf8.hpp"           // progress_tail
-#include "xibe/runtime/app/update/stream_args.hpp"  // canonify_tool_args (`cmd`→`command`)
+#include "jibe/scope/scope.hpp"
+#include "jibe/config/inventory.hpp"   // kAgentsLayout — the one declaration
+#include "jibe/tool/memory_store.hpp"
+#include "jibe/tool/hooks.hpp"   // PreToolUse/PostToolUse in subagents and `jibe run`
+#include "jibe/tool/skills.hpp"
+#include "jibe/tool/subagent.hpp"
+#include "jibe/tool/registry.hpp"   // CallContext
+#include "jibe/tool/tool_loading.hpp"
+#include "jibe/tool/tool_plan.hpp"
+#include "jibe/tool/host_call.hpp"
+#include "jibe/tool/mcp_tools_bridge.hpp"   // stop_tool_sessions_of_run
+#include "jibe/tool/tool.hpp"       // tool::DynamicDispatch, ToolUse, Message …
+#include "jibe/tool/util/partial_json.hpp"   // args salvage for truncated tool JSON
+#include "jibe/tool/util/utf8.hpp"           // progress_tail
+#include "jibe/runtime/app/update/stream_args.hpp"  // canonify_tool_args (`cmd`→`command`)
 
-#include "xibe/provider/anthropic/provider.hpp"
-#include "xibe/provider/anthropic/transport.hpp"
-#include "xibe/provider/error_class.hpp"
-#include "xibe/provider/openai/transport.hpp"
-#include "xibe/provider/parallel_fanout.hpp"
-#include "xibe/prefill/gather.hpp"   // default_system_prompt
-#include "xibe/prefill/policy.hpp"
-#include "xibe/domain/static_assert_msg.hpp"
-#include "xibe/provider/provider.hpp"
-#include "xibe/provider/selection.hpp"
-#include "xibe/provider/credentials.hpp"
-#include "xibe/provider/wire.hpp"
+#include "jibe/provider/anthropic/provider.hpp"
+#include "jibe/provider/anthropic/transport.hpp"
+#include "jibe/provider/error_class.hpp"
+#include "jibe/provider/openai/transport.hpp"
+#include "jibe/provider/parallel_fanout.hpp"
+#include "jibe/prefill/gather.hpp"   // default_system_prompt
+#include "jibe/prefill/policy.hpp"
+#include "jibe/domain/static_assert_msg.hpp"
+#include "jibe/provider/provider.hpp"
+#include "jibe/provider/selection.hpp"
+#include "jibe/provider/credentials.hpp"
+#include "jibe/provider/wire.hpp"
 
 #include <thread>
-#include "xibe/io/persistence.hpp"
-#include "xibe/tool/util/fs_helpers.hpp"
-#include "xibe/store/store.hpp"
+#include "jibe/io/persistence.hpp"
+#include "jibe/tool/util/fs_helpers.hpp"
+#include "jibe/store/store.hpp"
 
-#include "xibe/mcp/client.hpp"   // mcp_server_instructions
-#include "xibe/util/background.hpp"
-#include "xibe/util/dbglog.hpp"
-#include "xibe/util/logx.hpp"
-#include "xibe/util/parse_num.hpp"
+#include "jibe/mcp/client.hpp"   // mcp_server_instructions
+#include "jibe/util/background.hpp"
+#include "jibe/util/dbglog.hpp"
+#include "jibe/util/logx.hpp"
+#include "jibe/util/parse_num.hpp"
 
 #include <mcp/tools/host.hpp>
 
@@ -82,7 +82,7 @@
 
 #include <nlohmann/json.hpp>
 
-namespace xibe::tools {
+namespace jibe::tools {
 
 namespace {
 
@@ -91,10 +91,10 @@ namespace fs  = std::filesystem;
 using json    = nlohmann::json;
 
 // Machine-readable event stream for headless runs, enabled by
-// `xibe run --events jsonl` (and the older XIBE_TRACE_TOOLS=1,
+// `jibe run --events jsonl` (and the older JIBE_TRACE_TOOLS=1,
 // which now selects the same stream).
 //
-// WHY THIS EXISTS. A benchmark harness driving `xibe run` needs to
+// WHY THIS EXISTS. A benchmark harness driving `jibe run` needs to
 // know which tools were called and whether they worked. Until this, the
 // only machine-visible signal was a Unicode gear glyph in the rendered
 // Activity view — and that glyph is only emitted on the SUBAGENT path,
@@ -114,18 +114,18 @@ using json    = nlohmann::json;
 //
 // args_sha, not args: a repeat-detector needs to know two calls were
 // IDENTICAL, not what they contained. Tool arguments carry paths, env
-// values and command lines, and the harnesses that want this run xibe
+// values and command lines, and the harnesses that want this run jibe
 // sandboxed precisely to keep that data in. A hash answers the question
-// without being a leak, and needs no XIBE_LOG_BODIES-style gate.
+// without being a leak, and needs no JIBE_LOG_BODIES-style gate.
 enum class EventFormat { Off, Jsonl };
 
 [[nodiscard]] EventFormat event_format() {
     static const EventFormat fmt = [] {
-        // --events jsonl wins; XIBE_TRACE_TOOLS is the older spelling.
-        if (const char* e = std::getenv("XIBE_EVENTS");
+        // --events jsonl wins; JIBE_TRACE_TOOLS is the older spelling.
+        if (const char* e = std::getenv("JIBE_EVENTS");
             e && e[0] && std::string_view{e} == "jsonl")
             return EventFormat::Jsonl;
-        const char* v = std::getenv("XIBE_TRACE_TOOLS");
+        const char* v = std::getenv("JIBE_TRACE_TOOLS");
         const bool on = v && v[0] && v[0] != '0' && v[0] != 'f' && v[0] != 'F'
                           && v[0] != 'n' && v[0] != 'N';
         return on ? EventFormat::Jsonl : EventFormat::Off;
@@ -173,7 +173,7 @@ void emit_tool_event(std::string_view tool, long long ms, bool ok,
     } catch (...) {}
 }
 
-// Model output for `xibe run --events jsonl`: reasoning and answer text as
+// Model output for `jibe run --events jsonl`: reasoning and answer text as
 // it streams, batched per line so a harness isn't flooded with one-char
 // events. Only the top-level run emits these, not nested subagents.
 class TextEvents {
@@ -209,32 +209,32 @@ private:
 
 // ── MemoryStore ────────────────────────────────────────────────────────
 //   Backs remember / forget / wipe. The shell owns the schema + dedup/pin/
-//   tag/supersede surface; this maps its requests onto xibe::tools::
+//   tag/supersede surface; this maps its requests onto jibe::tools::
 //   memory free functions. Scope vocabulary is ["project","user"] so the
 //   shell defaults to project (the safer default, matching the native
 //   remember tool) and accepts "user" for cross-project facts.
 // Drift guard for the parallel result structs bridged in append() below.
-// xibe::tools::memory::AppendResult and mcp::tools::MemoryAppendResult carry
+// jibe::tools::memory::AppendResult and mcp::tools::MemoryAppendResult carry
 // identical fields in identical order; the bridge copies them one by one. If a
 // field is added/removed on either side their sizes diverge and this trips at
 // compile time — a reminder to update BOTH structs and the mapping. (The
 // designated-init mapping below separately guards renames/removals.)
 static_assert(sizeof(memory::AppendResult) == sizeof(mt::MemoryAppendResult),
               "AppendResult / MemoryAppendResult drifted — update both structs "
-              "and the field mapping in XibeMemoryStore::append()");
+              "and the field mapping in JibeMemoryStore::append()");
 
 // Lock order: mcp-cpp's MemoryStore interface hands these methods no Call, so
 // the tool worker's capability can't ride the context to them. Each method
 // re-states it at this one boundary (`mem_root`, tests/lint/allowlist.txt):
 // they are called only by mcp-cpp's memory tool from a tool body on a tool
-// worker, which holds no xibe lock, and they take only the memory store
+// worker, which holds no jibe lock, and they take only the memory store
 // lane (ranked below every leaf) and its file IO.
 template <class F>
 auto mem_root(F&& f) -> decltype(maya::thread_root(std::forward<F>(f))) {
     return maya::thread_root(std::forward<F>(f));
 }
 
-class XibeMemoryStore final : public mt::MemoryStore {
+class JibeMemoryStore final : public mt::MemoryStore {
 public:
     // scopes()[0] is the DEFAULT scope the shell uses when the model omits
     // `scope`. We only advertise "project" (and only make it the default)
@@ -287,7 +287,7 @@ public:
             return memory::append(cap, *scope, req.text, opts);
         });
 
-        // Bridge the xibe result onto the mcp result. Named designated
+        // Bridge the jibe result onto the mcp result. Named designated
         // initialisers so a renamed/removed field is a compile error rather
         // than a silent miscopy; the static_assert above catches size drift.
         std::string note = r.note;
@@ -350,7 +350,7 @@ public:
     }
 };
 
-// The xibe CallContext behind a call (see HostCall). A call that did not
+// The jibe CallContext behind a call (see HostCall). A call that did not
 // come through DynamicDispatch (an MCP client over mcp-serve) has none: an
 // empty one.
 const CallContext& context_of(const mt::Call& call) {
@@ -367,7 +367,7 @@ const CallContext& context_of(const mt::Call& call) {
 //   re-activation dedup (spec §5: don't re-inject a body already in
 //   context). On an unknown name it leaves the body empty and fills `err`
 //   with the available-skills recovery hint.
-class XibeSkillResolver final : public mt::SkillResolver {
+class JibeSkillResolver final : public mt::SkillResolver {
 public:
     std::optional<std::string> load(const mt::Call& call, const std::string& name,
                                     std::string& err) override {
@@ -422,7 +422,7 @@ struct AgentType {
     std::vector<std::string_view> allow;   // empty ⇒ all (minus task)
     smart::ModelRole              model_role = smart::ModelRole::Utility;
     // Where this persona came from. Built-ins and the user's OWN
-    // ~/.xibe/agents are trusted-by-authorship; a PROJECT-scoped agent
+    // ~/.jibe/agents are trusted-by-authorship; a PROJECT-scoped agent
     // rode in on the workspace (a clone could inject its role prompt), so the
     // task card surfaces "project agent" — not a block, just so an injected
     // persona is never invisible. Mirrors the plugins picker's scope badge.
@@ -436,7 +436,7 @@ struct AgentType {
     std::string_view              effort;
 };
 
-// ── User-defined agents (.xibe/agents/*.md) ─────────────────────
+// ── User-defined agents (.jibe/agents/*.md) ─────────────────────
 // A user agent is a markdown file whose BODY becomes the role prompt and
 // whose frontmatter configures the sandbox:
 //
@@ -450,7 +450,7 @@ struct AgentType {
 //     Your role: MIGRATION REVIEWER. Check every migration for …
 //
 // Roots (project first, then user; first name wins — mirrors commands/
-// skills): .xibe/agents, .agents/agents, .claude/agents, then the same
+// skills): .jibe/agents, .agents/agents, .claude/agents, then the same
 // three under ~. Built-in types always win over a user agent of the same
 // name (a user file can't silently replace `general`).
 //
@@ -465,14 +465,14 @@ struct UserAgentStore {
     std::string                             sig = "\x01uninit";
 };
 
-} // namespace xibe::tools
+} // namespace jibe::tools
 // AgentType's string_views point at string literals (built-ins) or into its
 // UserAgentStore's `owned` deque, which nothing writes after publish and
 // which lives as long as the store. A run holds the store (ResolvedAgent),
 // so the views never outlive their bytes. That makes a const AgentType
 // Frozen; jaal can't see it because views are refused on principle.
-MAYA_FROZEN(xibe::tools::AgentType);
-namespace xibe::tools {
+MAYA_FROZEN(jibe::tools::AgentType);
+namespace jibe::tools {
 namespace {
 
 // Leaked so a run abandoned at the shutdown grace can still read it while
@@ -484,13 +484,13 @@ maya::published<const UserAgentStore>& user_agent_gen() {
 
 // A project agent file is trusted when a human approved its exact bytes
 // (user-state approvals store, so a clone can't vouch for itself), or via
-// the XIBE_AGENTS_ALLOW_PROJECT opt-in — same shape as MCP's gate.
+// the JIBE_AGENTS_ALLOW_PROJECT opt-in — same shape as MCP's gate.
 bool project_agent_trusted(const std::string& raw) {
-    if (const char* e = std::getenv("XIBE_AGENTS_ALLOW_PROJECT");
+    if (const char* e = std::getenv("JIBE_AGENTS_ALLOW_PROJECT");
         e && (e[0] == '1' || e[0] == 't' || e[0] == 'T'
            || e[0] == 'y' || e[0] == 'Y'))
         return true;
-    return scope::load_approvals(::xibe::config::kAgentsApprovals)
+    return scope::load_approvals(::jibe::config::kAgentsApprovals)
         .approved(scope::content_hash(raw));
 }
 
@@ -609,9 +609,9 @@ std::shared_ptr<const UserAgentStore> user_agents() {
             sig += "/" + (sec ? std::string{"?"} : std::to_string(sz)) + ";";
         }
     };
-    auto home = xibe::util::home_dir_or_empty();
+    auto home = jibe::util::home_dir_or_empty();
     // Root ladder from scope::plan (Locus-major, Dialect-minor): project
-    // .xibe ▷ .agents ▷ .claude ▷ the same three under ~. Same order the
+    // .jibe ▷ .agents ▷ .claude ▷ the same three under ~. Same order the
     // hand-written array had; project stays cwd-relative. Built-ins still win
     // over any user agent of the same name (enforced in the load loop below).
     // Each root carries its scope origin so the task card can surface a
@@ -620,10 +620,10 @@ std::shared_ptr<const UserAgentStore> user_agents() {
     {
         scope::Env env;
         env.home             = home;
-        env.user_native_base = ::xibe::util::user_root();
+        env.user_native_base = ::jibe::util::user_root();
         env.project_root     = fs::path{"."};
         env.project_writable = true;
-        const scope::Layout& layout = ::xibe::config::kAgentsLayout;
+        const scope::Layout& layout = ::jibe::config::kAgentsLayout;
         for (const scope::Source& src : scope::plan(layout, env)) {
             const AgentOrigin org = src.locus == scope::Locus::User
                 ? AgentOrigin::User : AgentOrigin::Project;
@@ -756,7 +756,7 @@ ResolvedAgent resolve_agent_type(std::string_view t) {
     };
     for (const auto& a : kTypes)
         if (a.name == t) return {nullptr, &a};
-    // User-defined agents (.xibe/agents/*.md): consulted after the
+    // User-defined agents (.jibe/agents/*.md): consulted after the
     // built-ins so a user file can never shadow `general` etc.
     auto gen = user_agents();
     for (const auto& ua : gen->types)
@@ -901,7 +901,7 @@ std::string feed_reason(std::string_view err) {
     return "\xe2\x80\x94 " + s;
 }
 
-// What one run did, for `xibe run`; the task tool passes one too, to carry
+// What one run did, for `jibe run`; the task tool passes one too, to carry
 // the model choice in and the finished conversation out (sessions).
 struct RunStats {
     std::string model;          // wire id of the last request
@@ -965,14 +965,14 @@ struct SessionStore {
 constexpr std::size_t kMaxSessions = 32;
 
 } // namespace
-} // namespace xibe::tools
+} // namespace jibe::tools
 // A SessionStore is replaced, never edited, and a SubagentSession is never
 // touched after save_session publishes it: a resume COPIES its messages out
 // (and works on the copy). Message's only mutable members are the lazy
 // args_dump cache, which nothing fills on a stored session, so concurrent
 // readers never race on it. jaal can't see that through the mutable member.
-MAYA_FROZEN(xibe::tools::SessionStore);
-namespace xibe::tools {
+MAYA_FROZEN(jibe::tools::SessionStore);
+namespace jibe::tools {
 namespace {
 
 // Copy-on-write in a published slot (like subagent::Config): the store holds
@@ -1038,11 +1038,11 @@ struct ModelChoice {
 };
 
 bool model_available(const subagent::Config& cfg, std::string_view model) {
-    const std::string want = xibe::wire_model_id(model);
-    if (want == xibe::wire_model_id(cfg.model)) return true;
+    const std::string want = jibe::wire_model_id(model);
+    if (want == jibe::wire_model_id(cfg.model)) return true;
     if (cfg.candidates.empty()) return true;   // catalogue not loaded: trust it
     for (const auto& c : cfg.candidates)
-        if (c.id.value == model || xibe::wire_model_id(c.id.value) == want) return true;
+        if (c.id.value == model || jibe::wire_model_id(c.id.value) == want) return true;
     return false;
 }
 
@@ -1242,8 +1242,8 @@ provider::StreamResult run_one_completion(Thread& thread,
         AGT_LOG(Smart, Debug, "route.cross_provider_unavailable",
                 "provider={} model={} falling back to active",
                 route_provider, req.model);
-        req.model = xibe::cheapest_capable_model(
-            xibe::wire_model_id(cfg.model), cfg.candidates,
+        req.model = jibe::cheapest_capable_model(
+            jibe::wire_model_id(cfg.model), cfg.candidates,
             ModelCapabilities::Tier::Mid);
         route_provider.clear();
     }
@@ -1259,8 +1259,8 @@ provider::StreamResult run_one_completion(Thread& thread,
     // pay for the window they actually use). cheapest_capable_model already
     // returns a clean id when it finds a cheaper model; this also covers the
     // "kept the parent" fallback and the write-role (cfg.model) path.
-    req.model         = xibe::wire_model_id(req.model);
-    // `xibe run --effort`: the user asked this run to think. Clamped to
+    req.model         = jibe::wire_model_id(req.model);
+    // `jibe run --effort`: the user asked this run to think. Clamped to
     // what the routed model takes; visible so --events can show it.
     if (stats && stats->effort) {
         const auto caps = resolved_caps(req.model);
@@ -1284,7 +1284,7 @@ provider::StreamResult run_one_completion(Thread& thread,
     // after means one id shape on both sides.
     //
     // This was never set here at all, so every subagent turn (and every
-    // `xibe run`, which is this same loop) dispatched with
+    // `jibe run`, which is this same loop) dispatched with
     // context_window=0: the Ollama transport then could not size
     // options.num_ctx and fell back to the daemon's ~2k/4k default,
     // truncating exactly the long runs headless exists for. The main reducer
@@ -1292,7 +1292,7 @@ provider::StreamResult run_one_completion(Thread& thread,
     // must both fill them in, which is the asymmetry the comment below has
     // been warning about.
     for (const auto& mi : cfg.candidates) {
-        if (xibe::wire_model_id(mi.id.value) == req.model) {
+        if (jibe::wire_model_id(mi.id.value) == req.model) {
             req.context_window = mi.context_window;
             break;
         }
@@ -1305,7 +1305,7 @@ provider::StreamResult run_one_completion(Thread& thread,
     // Ollama transport reads 0 as "use my tiny default"), so fall back to
     // the model's own known window instead of a hole.
     if (req.context_window <= 0)
-        req.context_window = xibe::catalog_context_window_for(req.model);
+        req.context_window = jibe::catalog_context_window_for(req.model);
     // Smart-channel telemetry, the delegation half of the trace. Without this
     // a debug log showed ONLY the Strategic turn: subagents dispatch on a
     // worker thread through the same transport, so their requests appeared
@@ -1365,7 +1365,7 @@ provider::StreamResult run_one_completion(Thread& thread,
     // room are billed for it.
     req.max_tokens    = type.read_only
         ? 16384
-        : std::clamp(xibe::max_output_tokens_for(req.model), 8192, 32768);
+        : std::clamp(jibe::max_output_tokens_for(req.model), 8192, 32768);
     // A small served window (vLLM 4096) 400s a request whose max_tokens
     // alone fills it; same cap as the main loop.
     if (req.context_window > 0)
@@ -1583,16 +1583,16 @@ provider::StreamResult run_one_completion(Thread& thread,
                                 try {
                                     tc->args = json::parse(
                                         util::close_partial_json(partial));
-                                    ::xibe::util::dbglog("subagent.tool_args.repaired",
+                                    ::jibe::util::dbglog("subagent.tool_args.repaired",
                                                  partial);
                                 } catch (...) {
-                                    ::xibe::util::dbglog("subagent.tool_args.parse",
+                                    ::jibe::util::dbglog("subagent.tool_args.parse",
                                                  partial);
                                     tc->args = nullptr;
                                     tc->args_streaming = partial;
                                 }
                             } else {
-                                ::xibe::util::dbglog("subagent.tool_args.mid_string",
+                                ::jibe::util::dbglog("subagent.tool_args.mid_string",
                                              partial);
                                 tc->args = nullptr;
                                 tc->args_streaming = partial;
@@ -1607,7 +1607,7 @@ provider::StreamResult run_one_completion(Thread& thread,
                         // too — it funnels through the same ArgReader, but the
                         // permission card and output panel read the canonical
                         // key. (Laguna S 2.1 `cmd` finding.)
-                        if (tc) (void)::xibe::app::detail::canonify_tool_args(
+                        if (tc) (void)::jibe::app::detail::canonify_tool_args(
                                    tc->name.value, tc->args);
                     }
                     tool_json.erase(e.id.value);
@@ -1753,10 +1753,10 @@ provider::StreamResult run_one_completion(Thread& thread,
     return result;
 }
 
-class XibeSubagentRunner final : public mt::SubagentRunner {
+class JibeSubagentRunner final : public mt::SubagentRunner {
 public:
     std::vector<std::string> extra_agent_types() const override {
-        // User-authored .xibe/agents/*.md — discoverable in the task
+        // User-authored .jibe/agents/*.md — discoverable in the task
         // tool's agent_type enum. Names only; bodies load at resolve time.
         return user_agent_names();
     }
@@ -1765,7 +1765,7 @@ public:
         const auto& ctx = context_of(call);
         auto cfg = subagent::current();
         if (!cfg.installed)
-            return "subagent runtime was not installed; restart xibe with the current executable";
+            return "subagent runtime was not installed; restart jibe with the current executable";
         if (cfg.model.empty())
             return "no model is selected for the active provider";
         // Runtime dispatch is credential-aware itself: ChatGPT resolves its
@@ -1802,7 +1802,7 @@ public:
             if (!resumed) {
                 is_error = true;
                 return "task: unknown session_id \"" + sreq.session_id + "\". "
-                       "Sessions last for this xibe process; start a new task "
+                       "Sessions last for this jibe process; start a new task "
                        "with the full context instead.";
             }
             // A session continues as the agent it is, on the model it used.
@@ -1931,14 +1931,14 @@ public:
         // turn cap does — partial findings beat a hang, and the is_error
         // flag below keeps it from rendering as a green success.
         //
-        // Overridable by XIBE_SUBAGENT_MAX_SECONDS so the behaviour is
+        // Overridable by JIBE_SUBAGENT_MAX_SECONDS so the behaviour is
         // TESTABLE. A 15-minute constant cannot be exercised by a test
         // suite, and an untested stop path is one that quietly stops
         // working — which is how the read-context scope regressed. The env
         // var is read once per run; unset or unparseable means the default.
         const auto max_wall_clock = [stats] {
             if (stats && stats->wall) return *stats->wall;
-            if (const char* s = std::getenv("XIBE_SUBAGENT_MAX_SECONDS")) {
+            if (const char* s = std::getenv("JIBE_SUBAGENT_MAX_SECONDS")) {
                 char* end = nullptr;
                 const long v = std::strtol(s, &end, 10);
                 if (end != s && v > 0 && v < 86'400)
@@ -2332,7 +2332,7 @@ public:
                     idx.push_back(k);
                 }
                 if (idx.size() >= 2 && !child.cancelled() && no_pre_hooks()) {
-                    const auto skills_now = skills::active_in(::xibe::visible_text(thread));
+                    const auto skills_now = skills::active_in(::jibe::visible_text(thread));
                     constexpr std::size_t kMaxParallel = 8;
                     const auto owner = std::this_thread::get_id();
                     const maya::unlocked& owner_cap = child.capability();
@@ -2438,7 +2438,7 @@ public:
                     // The subagent's own context: deeper, its own reader and
                     // deadline, the parent's card for live output (as before).
                     CallContext tool_ctx = child;
-                    tool_ctx.active_skills = skills::active_in(::xibe::visible_text(thread));
+                    tool_ctx.active_skills = skills::active_in(::jibe::visible_text(thread));
                     if (tools::plan::reads_scope(tc.name.value))
                         tool_ctx.search_scope = round_scope;
                     const bool was_prefetched = call_index < prefetched.size()
@@ -2447,7 +2447,7 @@ public:
                         ? std::move(*prefetched[call_index])
                         : tool::DynamicDispatch::execute(child.capability(), tc.name.value, tc.args, tool_ctx);
                     // Same tool.exec record the main loop emits, so a headless
-                    // `xibe run` and a subagent turn are as diagnosable as
+                    // `jibe run` and a subagent turn are as diagnosable as
                     // an interactive one. A failing tool is Warn (and therefore
                     // in the crash flight recorder) with the args that caused
                     // it — the evidence that was missing while Copilot's tool
@@ -2466,7 +2466,7 @@ public:
                             : std::string{tools::to_string(res.error().kind)}
                                   + ": " + res.error().detail;
                     // Args go through logx::body(), which bounds them to a
-                    // 4 KB head unless XIBE_LOG_BODIES is set — same
+                    // 4 KB head unless JIBE_LOG_BODIES is set — same
                     // treatment the wire channel and the reducer's
                     // tool.dispatch/tool.exec pair give user data. It is a SIZE
                     // bound, not a redaction: a short args blob still appears in
@@ -2474,11 +2474,11 @@ public:
                     // What it prevents is one edit tool call with a 2 MB payload
                     // becoming 2 MB of log. This line used to pass the dump
                     // straight through with no bound at all.
-                    AGT_LOGL(Tool, res ? ::xibe::logx::Level::Debug
-                                       : ::xibe::logx::Level::Warn,
+                    AGT_LOGL(Tool, res ? ::jibe::logx::Level::Debug
+                                       : ::jibe::logx::Level::Warn,
                              "tool.exec", "name={} ms={} ok={} err={} args={}",
                              tc.name.value, t_ms, res ? 1 : 0, err_text,
-                             ::xibe::logx::body(tc.args.dump()));
+                             ::jibe::logx::body(tc.args.dump()));
                     // The same facts as the log line above, but on stderr and
                     // machine-readable — a sandboxed harness never sees the
                     // log file. See emit_tool_event for why args are hashed.
@@ -2532,7 +2532,7 @@ public:
                         const int ok_n = ++repeated_ok_calls[ok_key];
                         if (ok_n == 3) {
                             tc.status = ToolUse::Done{now, now, std::string{tc.output()}
-                                + "\n\n[xibe loop guard] You have made this exact call "
+                                + "\n\n[jibe loop guard] You have made this exact call "
                                   "3 times and got the same result. If the task is done, "
                                   "stop calling tools and write your final answer now; "
                                   "otherwise do something different."};
@@ -2564,7 +2564,7 @@ public:
                             spawn_failures = 0;
                             const int n = ++failed_calls[key];
                             if (n == 3)
-                                why += "\n\n[xibe loop guard] This exact call has now failed 3 "
+                                why += "\n\n[jibe loop guard] This exact call has now failed 3 "
                                        "times in a row. Do not repeat it: change the arguments, "
                                        "try a different approach, or if the task is already "
                                        "done, stop and write your final answer.";
@@ -2815,11 +2815,11 @@ public:
 } // namespace
 
 void install_host_backends(::mcp::tools::HostServices& svc) {
-    svc.memory    = std::make_shared<XibeMemoryStore>();
-    svc.skills    = std::make_shared<XibeSkillResolver>();
-    svc.subagent  = std::make_shared<XibeSubagentRunner>();
+    svc.memory    = std::make_shared<JibeMemoryStore>();
+    svc.skills    = std::make_shared<JibeSkillResolver>();
+    svc.subagent  = std::make_shared<JibeSubagentRunner>();
     // svc.todo intentionally left null: the mcp todo shell renders identical
-    // text to the native tool with no host state needed, and xibe's TUI
+    // text to the native tool with no host state needed, and jibe's TUI
     // parses the rendered text — there is no structured sink to feed.
 }
 
@@ -2879,7 +2879,7 @@ OneShotResult run_one_shot(const maya::unlocked& cap, const OneShotOptions& opts
     out.agent = opts.agent_type.empty() ? "general" : opts.agent_type;
 
     CallContext ctx;
-    // `xibe run` drives the subagent loop straight from main(), not via
+    // `jibe run` drives the subagent loop straight from main(), not via
     // DynamicDispatch, so nothing else sets the capability. Without it every
     // provider/auth callback throws "tool callback outside a dispatched call"
     // and the process aborts before the first request. `ctx` lives on this
@@ -2890,7 +2890,7 @@ OneShotResult run_one_shot(const maya::unlocked& cap, const OneShotOptions& opts
     const HostCall host{&ctx, nullptr};
     top.host = &host;
 
-    XibeSubagentRunner runner;
+    JibeSubagentRunner runner;
     if (auto why = runner.unavailable_reason(top); !why.empty()) {
         out.status = S::Unavailable;
         out.error  = std::move(why);
@@ -2930,7 +2930,7 @@ OneShotResult run_one_shot(const maya::unlocked& cap, const OneShotOptions& opts
             if (msg.fork_note && !msg.fork_transcript.empty())
                 transcripts.push_back(msg.fork_transcript);
         if (!transcripts.empty())
-            ::xibe::tools::util::allow_fork_transcripts(
+            ::jibe::tools::util::allow_fork_transcripts(
                 IoAccess::grant(), persistence::threads_dir(), transcripts);
     }
 
@@ -3055,4 +3055,4 @@ bool agent_tool_allowed(Io, std::string_view name, std::string_view tool) {
 }
 }  // namespace subagent
 
-} // namespace xibe::tools
+} // namespace jibe::tools

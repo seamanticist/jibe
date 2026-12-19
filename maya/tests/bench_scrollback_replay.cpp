@@ -4,7 +4,7 @@
 #include "maya/dsl.hpp"
 #include "maya/render/scrollback_replay.hpp"
 #include "maya/style/theme.hpp"
-#include "maya/widget/xibe/markdown.hpp"
+#include "maya/widget/jibe/markdown.hpp"
 
 #include <chrono>
 #include <cstdlib>

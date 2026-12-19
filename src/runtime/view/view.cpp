@@ -1,32 +1,32 @@
-#include <maya/widget/xibe/look.hpp>
-#include "xibe/runtime/view/view.hpp"
+#include <maya/widget/jibe/look.hpp>
+#include "jibe/runtime/view/view.hpp"
 
 #include <algorithm>
 #include <cstdlib>
 #include <optional>
 
 #include <maya/core/render_context.hpp>
-#include <maya/widget/xibe/line.hpp>
+#include <maya/widget/jibe/line.hpp>
 #include <maya/platform/io.hpp>
-#include <maya/widget/xibe/app_layout.hpp>
-#include <maya/widget/xibe/overlay.hpp>
+#include <maya/widget/jibe/app_layout.hpp>
+#include <maya/widget/jibe/overlay.hpp>
 
-#include "xibe/domain/ui_theme.hpp"
-#include "xibe/domain/ui_live.hpp"
-#include "xibe/runtime/login.hpp"
-#include "xibe/runtime/panel/top.hpp"
-#include "xibe/runtime/view/changes_strip.hpp"
-#include "xibe/runtime/view/composer.hpp"
-#include "xibe/runtime/view/slash_menu.hpp"
-#include "xibe/runtime/view/diff_review.hpp"
-#include "xibe/runtime/view/login.hpp"
-#include "xibe/runtime/view/panels.hpp"
-#include "xibe/runtime/view/status_bar/status_bar.hpp"
-#include "xibe/runtime/view/thread/thread.hpp"
+#include "jibe/domain/ui_theme.hpp"
+#include "jibe/domain/ui_live.hpp"
+#include "jibe/runtime/login.hpp"
+#include "jibe/runtime/panel/top.hpp"
+#include "jibe/runtime/view/changes_strip.hpp"
+#include "jibe/runtime/view/composer.hpp"
+#include "jibe/runtime/view/slash_menu.hpp"
+#include "jibe/runtime/view/diff_review.hpp"
+#include "jibe/runtime/view/login.hpp"
+#include "jibe/runtime/view/panels.hpp"
+#include "jibe/runtime/view/status_bar/status_bar.hpp"
+#include "jibe/runtime/view/thread/thread.hpp"
 
-namespace pn = xibe::ui::panel;
+namespace pn = jibe::ui::panel;
 
-namespace xibe::ui {
+namespace jibe::ui {
 
 // Render the active overlay, if any. WHICH overlay is active is decided by
 // panel::top() — the SAME function subscribe.cpp routes keys through, so
@@ -127,7 +127,7 @@ maya::Element view(const Model& m) {
         // bought one pointer compare per frame and cost correctness.
         //
         // The two sinks used to be two calls here as well — maya's renderer
-        // slot plus xibe's build-time palette — which is a pairing a
+        // slot plus jibe's build-time palette — which is a pairing a
         // caller has to remember. The appearance reducer did not, and re-
         // sealed the transcript against a palette maya had not been told
         // about. publish_theme owns both now, so there is nothing to forget.
@@ -227,4 +227,4 @@ maya::Element view(const Model& m) {
     return compose_panel(std::move(base), std::move(*overlay));
 }
 
-} // namespace xibe::ui
+} // namespace jibe::ui

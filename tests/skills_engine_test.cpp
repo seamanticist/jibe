@@ -18,9 +18,9 @@
 #include <maya/core/target.hpp>
 #include "agtest.hpp"
 
-#include "xibe/domain/conversation.hpp"   // Thread, visible_text
-#include "xibe/tool/skills.hpp"
-#include "xibe/tool/util/fs_helpers.hpp"
+#include "jibe/domain/conversation.hpp"   // Thread, visible_text
+#include "jibe/tool/skills.hpp"
+#include "jibe/tool/util/fs_helpers.hpp"
 
 #include <cstdio>
 #include <cstdlib>
@@ -29,14 +29,14 @@
 #include <string>
 
 namespace fs = std::filesystem;
-using namespace xibe::tools;
-using xibe::Message;
-using xibe::Role;
-using xibe::Thread;
-using xibe::ToolCallId;
-using xibe::ToolName;
-using xibe::ToolUse;
-using xibe::visible_text;
+using namespace jibe::tools;
+using jibe::Message;
+using jibe::Role;
+using jibe::Thread;
+using jibe::ToolCallId;
+using jibe::ToolName;
+using jibe::ToolUse;
+using jibe::visible_text;
 
 
 
@@ -53,7 +53,7 @@ static void write_file_at(const fs::path& p, const std::string& body) {
 TEST_CASE("skills engine") {
     agtest::ScopedEnvSandbox _env_guard;
     std::error_code ec;
-    fs::path base = fs::temp_directory_path(ec) / "xibe_skills_test";
+    fs::path base = fs::temp_directory_path(ec) / "jibe_skills_test";
     fs::remove_all(base, ec);
     fs::path home = base / "home";
     fs::path work = base / "work";
@@ -61,13 +61,13 @@ TEST_CASE("skills engine") {
     fs::create_directories(work);
 
     setenv("HOME", home.string().c_str(), 1);
-    unsetenv("XIBE_HOME");   // fall back to $HOME/.xibe (this test's home)
+    unsetenv("JIBE_HOME");   // fall back to $HOME/.jibe (this test's home)
     fs::current_path(work);
-    util::set_workspace_root(::xibe::IoAccess::grant(), work);
+    util::set_workspace_root(::jibe::IoAccess::grant(), work);
 
     // ── Stage 1: discovery across roots + precedence ─────────────────
     // user native
-    write_file_at(home / ".xibe/skills/alpha/SKILL.md",
+    write_file_at(home / ".jibe/skills/alpha/SKILL.md",
         "---\nname: alpha\ndescription: user native alpha\n---\nUSER BODY\n");
     // user interop (.agents) — same name, must be shadowed by native
     write_file_at(home / ".agents/skills/alpha/SKILL.md",
@@ -76,45 +76,45 @@ TEST_CASE("skills engine") {
     write_file_at(home / ".claude/skills/claude-only/SKILL.md",
         "---\nname: claude-only\ndescription: from claude dir\n---\nCC BODY\n");
     // project native — same name as user alpha, must WIN
-    write_file_at(work / ".xibe/skills/alpha/SKILL.md",
+    write_file_at(work / ".jibe/skills/alpha/SKILL.md",
         "---\nname: alpha\ndescription: project alpha\n---\nPROJECT BODY\n");
     // project interop
     write_file_at(work / ".agents/skills/beta/SKILL.md",
         "---\nname: beta\ndescription: project interop beta\n---\nBETA BODY\n");
 
     {
-        const auto a = skills::find(::xibe::IoAccess::grant(), "alpha");
+        const auto a = skills::find(::jibe::IoAccess::grant(), "alpha");
         CHECK(a.has_value());
         if (a) {
             CHECK(a->source == "project");          // project shadows user
             CHECK(a->body == "PROJECT BODY");
             CHECK(!a->dir.empty());
         }
-        CHECK(skills::find(::xibe::IoAccess::grant(), "claude-only").has_value());   // .claude compat
-        CHECK(skills::find(::xibe::IoAccess::grant(), "beta").has_value());          // .agents interop
+        CHECK(skills::find(::jibe::IoAccess::grant(), "claude-only").has_value());   // .claude compat
+        CHECK(skills::find(::jibe::IoAccess::grant(), "beta").has_value());          // .agents interop
     }
 
     // ── Stage 2: lenient parsing ─────────────────────────────────────
     // Unquoted colon in description (invalid YAML other parsers choke on).
-    write_file_at(work / ".xibe/skills/colons/SKILL.md",
+    write_file_at(work / ".jibe/skills/colons/SKILL.md",
         "---\nname: colons\ndescription: Use when: things have colons\n---\nB\n");
     // name/dir mismatch — loads anyway, frontmatter name wins.
-    write_file_at(work / ".xibe/skills/dirname-x/SKILL.md",
+    write_file_at(work / ".jibe/skills/dirname-x/SKILL.md",
         "---\nname: othername\ndescription: mismatch ok\n---\nB\n");
     // No frontmatter at all — body-first-line becomes the description.
-    write_file_at(work / ".xibe/skills/bare/SKILL.md",
+    write_file_at(work / ".jibe/skills/bare/SKILL.md",
         "Just a bare instruction doc.\nMore text.\n");
     {
-        const auto c = skills::find(::xibe::IoAccess::grant(), "colons");
+        const auto c = skills::find(::jibe::IoAccess::grant(), "colons");
         CHECK(c && c->description == "Use when: things have colons");
-        CHECK(skills::find(::xibe::IoAccess::grant(), "othername").has_value());
-        CHECK(!skills::find(::xibe::IoAccess::grant(), "dirname-x").has_value());  // frontmatter name won
-        const auto b = skills::find(::xibe::IoAccess::grant(), "bare");
+        CHECK(skills::find(::jibe::IoAccess::grant(), "othername").has_value());
+        CHECK(!skills::find(::jibe::IoAccess::grant(), "dirname-x").has_value());  // frontmatter name won
+        const auto b = skills::find(::jibe::IoAccess::grant(), "bare");
         CHECK(b && b->description == "Just a bare instruction doc.");
     }
 
     // ── Stage 3: optional fields + catalog filtering ─────────────────
-    write_file_at(work / ".xibe/skills/full-meta/SKILL.md",
+    write_file_at(work / ".jibe/skills/full-meta/SKILL.md",
         "---\n"
         "name: full-meta\n"
         "description: has every optional field\n"
@@ -125,11 +125,11 @@ TEST_CASE("skills engine") {
         "  author: example-org\n"
         "  version: \"1.0\"\n"
         "---\nMETA BODY\n");
-    write_file_at(work / ".xibe/skills/hidden/SKILL.md",
+    write_file_at(work / ".jibe/skills/hidden/SKILL.md",
         "---\nname: hidden\ndescription: user-explicit only\n"
         "disable-model-invocation: true\n---\nHIDDEN BODY\n");
     // Block-scalar description (folded `>-`), the Claude Code-ism.
-    write_file_at(work / ".xibe/skills/folded/SKILL.md",
+    write_file_at(work / ".jibe/skills/folded/SKILL.md",
         "---\n"
         "name: folded\n"
         "description: >-\n"
@@ -137,7 +137,7 @@ TEST_CASE("skills engine") {
         "  second folded line\n"
         "---\nFOLD BODY\n");
     {
-        const auto f = skills::find(::xibe::IoAccess::grant(), "full-meta");
+        const auto f = skills::find(::jibe::IoAccess::grant(), "full-meta");
         CHECK(f && f->compatibility == "Requires python3");
         CHECK(f && f->allowed_tools == "bash read");
         CHECK(f && f->license == "Apache-2.0");
@@ -148,14 +148,14 @@ TEST_CASE("skills engine") {
             CHECK(f->metadata[1].first == "version"
                   && f->metadata[1].second == "1.0");
         }
-        const auto fo = skills::find(::xibe::IoAccess::grant(), "folded");
+        const auto fo = skills::find(::jibe::IoAccess::grant(), "folded");
         CHECK(fo && fo->description ==
               "First folded line second folded line");
         CHECK(fo && fo->body == "FOLD BODY");
         // hidden: findable explicitly, absent from the catalog.
-        const auto h = skills::find(::xibe::IoAccess::grant(), "hidden");
+        const auto h = skills::find(::jibe::IoAccess::grant(), "hidden");
         CHECK(h && h->user_only);
-        auto cat = skills::catalog_block(::xibe::IoAccess::grant());
+        auto cat = skills::catalog_block(::jibe::IoAccess::grant());
         CHECK(cat.find("full-meta") != std::string::npos);
         CHECK(cat.find("hidden") == std::string::npos);
         // Catalog mentions the tier-3 contract.
@@ -163,22 +163,22 @@ TEST_CASE("skills engine") {
     }
 
     // ── Stage 4: tier-3 resources + activation payload ───────────────
-    write_file_at(work / ".xibe/skills/with-res/SKILL.md",
+    write_file_at(work / ".jibe/skills/with-res/SKILL.md",
         "---\nname: with-res\ndescription: bundles resources\n---\n"
         "Run scripts/go.sh then read references/REF.md\n");
-    write_file_at(work / ".xibe/skills/with-res/scripts/go.sh",
+    write_file_at(work / ".jibe/skills/with-res/scripts/go.sh",
         "#!/bin/sh\necho hi\n");
-    write_file_at(work / ".xibe/skills/with-res/references/REF.md",
+    write_file_at(work / ".jibe/skills/with-res/references/REF.md",
         "deep reference\n");
     {
-        const auto w = skills::find(::xibe::IoAccess::grant(), "with-res");
+        const auto w = skills::find(::jibe::IoAccess::grant(), "with-res");
         CHECK(w.has_value());
         if (w) {
             CHECK(w->resources.size() == 2);
             // Sorted, relative, forward slashes; SKILL.md excluded.
             CHECK(w->resources[0] == "references/REF.md");
             CHECK(w->resources[1] == "scripts/go.sh");
-            auto pay = skills::activation_payload(::xibe::IoAccess::grant(), *w);
+            auto pay = skills::activation_payload(::jibe::IoAccess::grant(), *w);
             CHECK(pay.find("<skill_content name=\"with-res\">") == 0);
             CHECK(pay.find("Skill directory: ") != std::string::npos);
             CHECK(pay.find("<skill_resources>") != std::string::npos);
@@ -263,7 +263,7 @@ TEST_CASE("skills engine") {
     // ── Stage 5b: spec lint ───────────────────────────────────
     {
         // Clean skill → no diagnostics.
-        const auto f = skills::find(::xibe::IoAccess::grant(), "full-meta");
+        const auto f = skills::find(::jibe::IoAccess::grant(), "full-meta");
         CHECK(f && skills::lint(*f).empty());
         // Violations → diagnostics fire (loading stayed lenient).
         skills::Skill bad;
@@ -272,7 +272,7 @@ TEST_CASE("skills engine") {
         auto diags = skills::lint(bad);
         CHECK(diags.size() >= 3);   // charset + double hyphen + edge + desc
         // name/dir mismatch caught.
-        const auto mm = skills::find(::xibe::IoAccess::grant(), "othername");
+        const auto mm = skills::find(::jibe::IoAccess::grant(), "othername");
         bool has_mismatch = false;
         if (mm) for (const auto& d : skills::lint(*mm))
             if (d.find("does not match parent directory") != std::string::npos)
@@ -283,24 +283,24 @@ TEST_CASE("skills engine") {
     // ── Stage 6.5: nested (grouped) skills ──────────────────────
     // Skills may live at ANY depth below a discovery root; the name is
     // the path below the root with segments joined by '-'.
-    write_file_at(work / ".xibe/skills/embedded/startup/SKILL.md",
+    write_file_at(work / ".jibe/skills/embedded/startup/SKILL.md",
         "---\nname: embedded-startup\ndescription: nested two levels\n---\n"
         "NESTED BODY\n");
-    write_file_at(work / ".xibe/skills/perf/alloc/SKILL.md",
+    write_file_at(work / ".jibe/skills/perf/alloc/SKILL.md",
         "---\ndescription: name falls back to the joined path slug\n---\n"
         "IMPLICIT NAME BODY\n");
-    write_file_at(work / ".xibe/skills/deep/a/b/c/SKILL.md",
+    write_file_at(work / ".jibe/skills/deep/a/b/c/SKILL.md",
         "---\nname: deep-a-b-c\ndescription: four levels down\n---\nBODY\n");
     // Hidden directories are storage, never skill territory.
-    write_file_at(work / ".xibe/skills/.cache/junk/SKILL.md",
+    write_file_at(work / ".jibe/skills/.cache/junk/SKILL.md",
         "---\nname: cache-junk\ndescription: must not be discovered\n---\nBODY\n");
     // Joined-name collision: the shallower skill wins.
-    write_file_at(work / ".xibe/skills/pair/SKILL.md",
+    write_file_at(work / ".jibe/skills/pair/SKILL.md",
         "---\nname: pair\ndescription: shallow\n---\nSHALLOW\n");
-    write_file_at(work / ".xibe/skills/x/pair/SKILL.md",
+    write_file_at(work / ".jibe/skills/x/pair/SKILL.md",
         "---\nname: pair\ndescription: deeper\n---\nDEEPER\n");
     {
-        const auto n = skills::find(::xibe::IoAccess::grant(), "embedded-startup");
+        const auto n = skills::find(::jibe::IoAccess::grant(), "embedded-startup");
         CHECK(n && n->body == "NESTED BODY");
         CHECK(n && n->source == "project");
         // Lint compares against the LEAF directory, not the joined name.
@@ -312,14 +312,14 @@ TEST_CASE("skills engine") {
             CHECK(!mismatch);
         }
         // Explicit `name:` missing → fallback is the joined path slug.
-        const auto impl = skills::find(::xibe::IoAccess::grant(), "perf-alloc");
+        const auto impl = skills::find(::jibe::IoAccess::grant(), "perf-alloc");
         CHECK(impl && impl->body == "IMPLICIT NAME BODY");
-        const auto deep = skills::find(::xibe::IoAccess::grant(), "deep-a-b-c");
+        const auto deep = skills::find(::jibe::IoAccess::grant(), "deep-a-b-c");
         CHECK(deep && deep->body == "BODY");
         // Hidden dirs never yield skills.
-        CHECK(!skills::find(::xibe::IoAccess::grant(), "cache-junk").has_value());
+        CHECK(!skills::find(::jibe::IoAccess::grant(), "cache-junk").has_value());
         // Shallower beats deeper on a joined-name collision.
-        const auto p = skills::find(::xibe::IoAccess::grant(), "pair");
+        const auto p = skills::find(::jibe::IoAccess::grant(), "pair");
         CHECK(p && p->description == "shallow");
         CHECK(p && p->body == "SHALLOW");
     }
@@ -333,12 +333,12 @@ TEST_CASE("skills engine") {
     // an existing flat skill would be silently displaced the moment an
     // unrelated group folder appeared beside it — the exact regression
     // "flat layouts keep their names unchanged" rules out.
-    write_file_at(work / ".xibe/skills/ambig-dup/SKILL.md",
+    write_file_at(work / ".jibe/skills/ambig-dup/SKILL.md",
         "---\ndescription: flat and shallow\n---\nFLAT\n");
-    write_file_at(work / ".xibe/skills/ambig/dup/SKILL.md",
+    write_file_at(work / ".jibe/skills/ambig/dup/SKILL.md",
         "---\ndescription: nested and deeper\n---\nNESTED\n");
     {
-        const auto a = skills::find(::xibe::IoAccess::grant(), "ambig-dup");
+        const auto a = skills::find(::jibe::IoAccess::grant(), "ambig-dup");
         CHECK(a.has_value());
         CHECK(a && a->body == "FLAT");
         CHECK(a && a->description == "flat and shallow");
@@ -350,15 +350,15 @@ TEST_CASE("skills engine") {
     // parser splits its token on whitespace — so a name containing a
     // space is discoverable, listed, and permanently un-invokable.
     // Replacing only '/' let spaces, underscores and uppercase through.
-    write_file_at(work / ".xibe/skills/My Group/Sub_Dir/SKILL.md",
+    write_file_at(work / ".jibe/skills/My Group/Sub_Dir/SKILL.md",
         "---\ndescription: charset\n---\nCHARSET\n");
     {
-        const auto c = skills::find(::xibe::IoAccess::grant(), "my-group-sub-dir");
+        const auto c = skills::find(::jibe::IoAccess::grant(), "my-group-sub-dir");
         CHECK(c.has_value());
         CHECK(c && c->body == "CHARSET");
         // The raw, unsanitized form must not exist under any spelling.
-        CHECK(!skills::find(::xibe::IoAccess::grant(), "My Group-Sub_Dir").has_value());
-        for (const auto& sk : skills::all(::xibe::IoAccess::grant())) {
+        CHECK(!skills::find(::jibe::IoAccess::grant(), "My Group-Sub_Dir").has_value());
+        for (const auto& sk : skills::all(::jibe::IoAccess::grant())) {
             bool clean = true;
             for (unsigned char ch : sk.name) {
                 const bool ok = (ch >= 'a' && ch <= 'z')
@@ -374,10 +374,10 @@ TEST_CASE("skills engine") {
 
     // Runs collapse and edges trim: `a  b` / `-lead-` never yield
     // doubled or edge hyphens.
-    write_file_at(work / ".xibe/skills/-Odd  Name-/SKILL.md",
+    write_file_at(work / ".jibe/skills/-Odd  Name-/SKILL.md",
         "---\ndescription: collapse\n---\nCOLLAPSE\n");
     {
-        const auto c = skills::find(::xibe::IoAccess::grant(), "odd-name");
+        const auto c = skills::find(::jibe::IoAccess::grant(), "odd-name");
         CHECK(c && c->body == "COLLAPSE");
     }
 
@@ -396,14 +396,14 @@ TEST_CASE("skills engine") {
             "---\ndescription: lives outside the library\n---\nLINKED\n");
         std::error_code lec;
         fs::create_directory_symlink(
-            target, work / ".xibe/skills/aliased", lec);
+            target, work / ".jibe/skills/aliased", lec);
         if (!lec) {   // skip where symlinks are unavailable (some CI hosts)
-            const auto l = skills::find(::xibe::IoAccess::grant(), "aliased");
+            const auto l = skills::find(::jibe::IoAccess::grant(), "aliased");
             CHECK(l.has_value());
             CHECK(l && l->body == "LINKED");
             // The resolved path must never leak into the name.
-            CHECK(!skills::find(::xibe::IoAccess::grant(), "real-skill-dir").has_value());
-            for (const auto& sk : skills::all(::xibe::IoAccess::grant()))
+            CHECK(!skills::find(::jibe::IoAccess::grant(), "real-skill-dir").has_value());
+            for (const auto& sk : skills::all(::jibe::IoAccess::grant()))
                 CHECK(sk.name.find("..") == std::string::npos);
         }
     }
@@ -415,52 +415,52 @@ TEST_CASE("skills engine") {
     // stray large tree in full on every cache miss and produced names
     // too long to type (a 40-deep nest yielded 238 characters).
     {
-        fs::path deep = work / ".xibe/skills/toodeep";
+        fs::path deep = work / ".jibe/skills/toodeep";
         for (int i = 0; i < 8; ++i) deep /= ("lvl" + std::to_string(i));
         write_file_at(deep / "SKILL.md",
             "---\ndescription: past the cap\n---\nTOODEEP\n");
         int past_cap = 0;
-        for (const auto& sk : skills::all(::xibe::IoAccess::grant()))
+        for (const auto& sk : skills::all(::jibe::IoAccess::grant()))
             if (sk.description == "past the cap") ++past_cap;
         CHECK(past_cap == 0);
         // …and every name that IS discovered is typeable.
-        for (const auto& sk : skills::all(::xibe::IoAccess::grant()))
+        for (const auto& sk : skills::all(::jibe::IoAccess::grant()))
             CHECK(sk.name.size() <= skills::kMaxSlugLen);
     }
 
     // A nested skill is NOT a resource of the skill it sits inside.
-    write_file_at(work / ".xibe/skills/host/SKILL.md",
+    write_file_at(work / ".jibe/skills/host/SKILL.md",
         "---\nname: host\ndescription: holds a nested skill\n---\nHOST BODY\n");
-    write_file_at(work / ".xibe/skills/host/nested/inner/SKILL.md",
+    write_file_at(work / ".jibe/skills/host/nested/inner/SKILL.md",
         "---\nname: host-nested-inner\ndescription: inside host\n---\nINNER\n");
-    write_file_at(work / ".xibe/skills/host/refs/NOTE.md", "plain ref\n");
+    write_file_at(work / ".jibe/skills/host/refs/NOTE.md", "plain ref\n");
     {
-        const auto h = skills::find(::xibe::IoAccess::grant(), "host");
+        const auto h = skills::find(::jibe::IoAccess::grant(), "host");
         CHECK(h && h->resources.size() == 1);
         if (h && h->resources.size() == 1)
             CHECK(h->resources[0] == "refs/NOTE.md");
-        CHECK(skills::find(::xibe::IoAccess::grant(), "host-nested-inner").has_value());
+        CHECK(skills::find(::jibe::IoAccess::grant(), "host-nested-inner").has_value());
     }
 
     // Project shadows user with the same nested name.
-    write_file_at(home / ".xibe/skills/embedded/startup/SKILL.md",
+    write_file_at(home / ".jibe/skills/embedded/startup/SKILL.md",
         "---\nname: embedded-startup\ndescription: user variant\n---\nUSER BODY\n");
     {
-        const auto n = skills::find(::xibe::IoAccess::grant(), "embedded-startup");
+        const auto n = skills::find(::jibe::IoAccess::grant(), "embedded-startup");
         CHECK(n && n->source == "project" && n->body == "NESTED BODY");
     }
 
     // ── Stage 6: read-allowlist gate ─────────────────────────────────
     // A USER-scope skill's resources live outside the workspace; the
     // read gate must pass them, the write gate must still refuse.
-    write_file_at(home / ".xibe/skills/usr-res/SKILL.md",
+    write_file_at(home / ".jibe/skills/usr-res/SKILL.md",
         "---\nname: usr-res\ndescription: user skill with resource\n---\nB\n");
-    write_file_at(home / ".xibe/skills/usr-res/references/SECRET-FREE.md",
+    write_file_at(home / ".jibe/skills/usr-res/references/SECRET-FREE.md",
         "outside-workspace resource\n");
     {
-        const auto u = skills::find(::xibe::IoAccess::grant(), "usr-res");   // discovery registers allowlist
+        const auto u = skills::find(::jibe::IoAccess::grant(), "usr-res");   // discovery registers allowlist
         CHECK(u.has_value());
-        auto res = (home / ".xibe/skills/usr-res/references/SECRET-FREE.md").string();
+        auto res = (home / ".jibe/skills/usr-res/references/SECRET-FREE.md").string();
         CHECK(util::is_read_allowlisted(res));
         auto ok = util::make_readable_path_checked(res, "read");
         CHECK(ok.has_value());
@@ -478,10 +478,10 @@ TEST_CASE("skills engine") {
 
 }
 
-TEST_CASE("skills catalog cap: XIBE_MAX_SKILLS override") {
+TEST_CASE("skills catalog cap: JIBE_MAX_SKILLS override") {
     agtest::ScopedEnvSandbox _env_guard;
     std::error_code ec;
-    fs::path base = fs::temp_directory_path(ec) / "xibe_skills_cap_test";
+    fs::path base = fs::temp_directory_path(ec) / "jibe_skills_cap_test";
     fs::remove_all(base, ec);
     fs::path home = base / "home";
     fs::path work = base / "work";
@@ -489,9 +489,9 @@ TEST_CASE("skills catalog cap: XIBE_MAX_SKILLS override") {
     fs::create_directories(work);
 
     setenv("HOME", home.string().c_str(), 1);
-    unsetenv("XIBE_HOME");
+    unsetenv("JIBE_HOME");
     fs::current_path(work);
-    util::set_workspace_root(::xibe::IoAccess::grant(), work);
+    util::set_workspace_root(::jibe::IoAccess::grant(), work);
 
     // The knob is read per discovery pass, and all() rescans only when its
     // mtime signature (plus the cap) changes. Adjacent sub-cases never share
@@ -499,14 +499,14 @@ TEST_CASE("skills catalog cap: XIBE_MAX_SKILLS override") {
     // cache-buster writes are needed.
 
     // RAII on the knob itself: restore (or clear) even if a CHECK throws.
-    const char* old_raw = std::getenv("XIBE_MAX_SKILLS");
+    const char* old_raw = std::getenv("JIBE_MAX_SKILLS");
     const bool  had_old = old_raw != nullptr;
     const std::string old_val = had_old ? old_raw : "";
     struct Restore {
         const bool had; const std::string val;
         ~Restore() {
-            if (had) setenv("XIBE_MAX_SKILLS", val.c_str(), 1);
-            else     unsetenv("XIBE_MAX_SKILLS");
+            if (had) setenv("JIBE_MAX_SKILLS", val.c_str(), 1);
+            else     unsetenv("JIBE_MAX_SKILLS");
         }
     } _restore{had_old, old_val};
 
@@ -521,34 +521,34 @@ TEST_CASE("skills catalog cap: XIBE_MAX_SKILLS override") {
     } _restore_cap{old_cap};
 
     auto set_env = [](const char* v) {
-        setenv("XIBE_MAX_SKILLS", v, 1);
+        setenv("JIBE_MAX_SKILLS", v, 1);
     };
     auto unset_env = []() {
-        unsetenv("XIBE_MAX_SKILLS");
+        unsetenv("JIBE_MAX_SKILLS");
     };
 
     // 80 skills — over the default cap in every scenario below.
     constexpr std::size_t kSkills = 80;
     for (std::size_t i = 0; i < kSkills; ++i) {
         const std::string slug = "cap-skill-" + std::to_string(i);
-        write_file_at(home / ".xibe/skills" / slug / "SKILL.md",
+        write_file_at(home / ".jibe/skills" / slug / "SKILL.md",
             "---\nname: " + slug + "\ndescription: cap test\n---\nB\n");
     }
 
     // ── Default (unset): kMaxSkills entries survive the catalog slice.
     // The walk itself runs to kMaxSkillCount so the rest can be counted.
     unset_env();
-    CHECK(skills::all(::xibe::IoAccess::grant()).size() == skills::kMaxSkills);
+    CHECK(skills::all(::jibe::IoAccess::grant()).size() == skills::kMaxSkills);
 
     // ── Raised: every discovered skill is catalogued, including the ones
     // the default-capped walk never even visited.
     set_env("200");
-    CHECK(skills::all(::xibe::IoAccess::grant()).size() == kSkills);
-    CHECK(skills::find(::xibe::IoAccess::grant(), "cap-skill-79").has_value());
+    CHECK(skills::all(::jibe::IoAccess::grant()).size() == kSkills);
+    CHECK(skills::find(::jibe::IoAccess::grant(), "cap-skill-79").has_value());
 
     // ── Lowered: the catalog truncates to the override.
     set_env("10");
-    CHECK(skills::all(::xibe::IoAccess::grant()).size() == 10);
+    CHECK(skills::all(::jibe::IoAccess::grant()).size() == 10);
 
     // ── The headline: how many are on disk, INDEPENDENT of the cap ──
     // A capped catalog is indistinguishable from a small library unless the
@@ -556,7 +556,7 @@ TEST_CASE("skills catalog cap: XIBE_MAX_SKILLS override") {
     // bounded by the cap — counting is why the walk stops at kMaxSkillCount
     // instead. This is the assertion that keeps the number honest.
     {
-        const auto st = skills::catalog_stats(::xibe::IoAccess::grant());
+        const auto st = skills::catalog_stats(::jibe::IoAccess::grant());
         CHECK(st.cataloged == 10);
         CHECK(st.cap == 10);
         CHECK(st.installed == kSkills);
@@ -566,33 +566,33 @@ TEST_CASE("skills catalog cap: XIBE_MAX_SKILLS override") {
     // number above trustworthy rather than a constant offset.
     set_env("200");
     {
-        const auto st = skills::catalog_stats(::xibe::IoAccess::grant());
+        const auto st = skills::catalog_stats(::jibe::IoAccess::grant());
         CHECK(st.cataloged == kSkills);
         CHECK(st.installed == st.cataloged);
         CHECK(st.skipped() == 0);
     }
     // A shadowed copy is NOT a cap casualty. The headline tells you to raise
-    // XIBE_MAX_SKILLS, which can never bring a shadowed copy back — it has
+    // JIBE_MAX_SKILLS, which can never bring a shadowed copy back — it has
     // its own report. Counting it would show "1 not cataloged" under a cap
     // that was never hit.
     {
-        const fs::path dup = work / ".xibe/skills/cap-skill-3";
+        const fs::path dup = work / ".jibe/skills/cap-skill-3";
         write_file_at(dup / "SKILL.md",
             "---\nname: cap-skill-3\ndescription: project copy\n---\nB\n");
-        const auto st = skills::catalog_stats(::xibe::IoAccess::grant());
+        const auto st = skills::catalog_stats(::jibe::IoAccess::grant());
         CHECK(st.cataloged == kSkills);
         CHECK(st.skipped() == 0);
-        CHECK(!skills::shadowed(::xibe::IoAccess::grant()).empty());
-        fs::remove_all(work / ".xibe", ec);
+        CHECK(!skills::shadowed(::jibe::IoAccess::grant()).empty());
+        fs::remove_all(work / ".jibe", ec);
     }
 
     // ── Clamp floor: below the floor pins to it.
     set_env("2");
-    CHECK(skills::all(::xibe::IoAccess::grant()).size() == 8);
+    CHECK(skills::all(::jibe::IoAccess::grant()).size() == 8);
 
     // ── Malformed: garbage keeps the default cap.
     set_env("not-a-number");
-    CHECK(skills::all(::xibe::IoAccess::grant()).size() == skills::kMaxSkills);
+    CHECK(skills::all(::jibe::IoAccess::grant()).size() == skills::kMaxSkills);
 
     // ── ONE resolution per discovery pass ───────────────────────────
     // The cap used to bound scan_root's WALK, so it was consulted per
@@ -609,11 +609,11 @@ TEST_CASE("skills catalog cap: XIBE_MAX_SKILLS override") {
     // or how many roots it visits.
     {
         // Force a rescan — the cache is keyed on mtimes, so touch a file.
-        write_file_at(home / ".xibe/skills/cap-skill-0/SKILL.md",
+        write_file_at(home / ".jibe/skills/cap-skill-0/SKILL.md",
             "---\nname: cap-skill-0\ndescription: touched\n---\nB\n");
         set_env("not-a-number");          // the path that used to spam
         const auto before = skills::debug_cap_resolutions();
-        (void)skills::all(::xibe::IoAccess::grant());
+        (void)skills::all(::jibe::IoAccess::grant());
         const auto after = skills::debug_cap_resolutions();
         CHECK_MESSAGE(after - before == 1,
             "a discovery pass resolved the cap " << (after - before)
@@ -630,16 +630,16 @@ TEST_CASE("skills catalog cap: XIBE_MAX_SKILLS override") {
     // Env still wins over the setting.
     set_env("8");
     skills::install_cap(std::size_t{40});
-    CHECK(skills::all(::xibe::IoAccess::grant()).size() == 8);
+    CHECK(skills::all(::jibe::IoAccess::grant()).size() == 8);
 
     // A malformed env falls through to the SETTING, not to the default (Review Focus 2).
     set_env("not-a-number");
-    CHECK(skills::all(::xibe::IoAccess::grant()).size() == 40);
+    CHECK(skills::all(::jibe::IoAccess::grant()).size() == 40);
 
     // 0 = unlimited: all 80, and the resolved cap is kMaxSkillCount.
     unset_env();
     skills::install_cap(std::size_t{0});
-    CHECK(skills::all(::xibe::IoAccess::grant()).size() == kSkills);
+    CHECK(skills::all(::jibe::IoAccess::grant()).size() == kSkills);
     CHECK(skills::current_cap().cap == skills::kMaxSkillCount);
 
     // A setting above the ceiling clamps to it (Review Focus 5).
@@ -648,7 +648,7 @@ TEST_CASE("skills catalog cap: XIBE_MAX_SKILLS override") {
 
     // Nothing installed and nothing in the env: the default.
     skills::install_cap(std::nullopt);
-    CHECK(skills::all(::xibe::IoAccess::grant()).size() == skills::kMaxSkills);
+    CHECK(skills::all(::jibe::IoAccess::grant()).size() == skills::kMaxSkills);
     CHECK(skills::current_cap().source == skills::CapSource::Default);
 
     // The THIRD branch of the fix line — Default — is the one no other
@@ -657,12 +657,12 @@ TEST_CASE("skills catalog cap: XIBE_MAX_SKILLS override") {
     // not the env var (which is not set), and the default it quotes must come
     // from kMaxSkills rather than a literal that can drift away from it.
     {
-        const auto st = skills::catalog_stats(::xibe::IoAccess::grant());
+        const auto st = skills::catalog_stats(::jibe::IoAccess::grant());
         CHECK(st.cap_source == skills::CapSource::Default);
         const auto probs = skills::catalog_problems(st);
         REQUIRE(!probs.empty());
         CHECK(probs[0].fix.find("Settings") != std::string::npos);
-        CHECK(probs[0].fix.find("XIBE_MAX_SKILLS") == std::string::npos);
+        CHECK(probs[0].fix.find("JIBE_MAX_SKILLS") == std::string::npos);
         CHECK(probs[0].fix.find("default " + std::to_string(skills::kMaxSkills))
               != std::string::npos);
     }
@@ -677,24 +677,24 @@ TEST_CASE("skills catalog cap: XIBE_MAX_SKILLS override") {
     set_env("40");
     skills::install_cap(std::size_t{40});
     {
-        const auto st = skills::catalog_stats(::xibe::IoAccess::grant());
+        const auto st = skills::catalog_stats(::jibe::IoAccess::grant());
         CHECK(st.cap == 40);
         CHECK(st.cap_source == skills::CapSource::Env);
         const auto probs = skills::catalog_problems(st);
         REQUIRE(!probs.empty());
-        CHECK(probs[0].fix.find("XIBE_MAX_SKILLS") != std::string::npos);
+        CHECK(probs[0].fix.find("JIBE_MAX_SKILLS") != std::string::npos);
     }
 
     // Same number, one knob down: the setting is now what is in force.
     unset_env();
     {
-        const auto st = skills::catalog_stats(::xibe::IoAccess::grant());
+        const auto st = skills::catalog_stats(::jibe::IoAccess::grant());
         CHECK(st.cap == 40);              // identical cap, so the sig's cap
         CHECK(st.cap_source == skills::CapSource::Settings);   // half hits
         const auto probs = skills::catalog_problems(st);
         REQUIRE(!probs.empty());
         CHECK(probs[0].fix.find("Settings") != std::string::npos);
-        CHECK(probs[0].fix.find("XIBE_MAX_SKILLS") == std::string::npos);
+        CHECK(probs[0].fix.find("JIBE_MAX_SKILLS") == std::string::npos);
     }
 
     fs::current_path(base, ec);
@@ -711,26 +711,26 @@ TEST_CASE("skills catalog cap: XIBE_MAX_SKILLS override") {
 TEST_CASE("skills: an oversized SKILL.md is reported, not dropped") {
     agtest::ScopedEnvSandbox _env_guard;
     std::error_code ec;
-    fs::path base = fs::temp_directory_path(ec) / "xibe_skills_big_test";
+    fs::path base = fs::temp_directory_path(ec) / "jibe_skills_big_test";
     fs::remove_all(base, ec);
     fs::path home = base / "home";
     fs::path work = base / "work";
-    fs::create_directories(home / ".xibe/skills", ec);
-    fs::create_directories(work / ".xibe/skills", ec);
+    fs::create_directories(home / ".jibe/skills", ec);
+    fs::create_directories(work / ".jibe/skills", ec);
     setenv("HOME", home.string().c_str(), 1);
-    unsetenv("XIBE_HOME");
+    unsetenv("JIBE_HOME");
     fs::current_path(work, ec);
 
     // One good skill beside one that is past the cap.
-    write_file_at(work / ".xibe/skills/fine/SKILL.md",
+    write_file_at(work / ".jibe/skills/fine/SKILL.md",
                   "---\nname: fine\ndescription: loads normally\n---\nbody\n");
     {
         std::string big = "---\nname: toobig\ndescription: x\n---\n";
         big.append(skills::kMaxBodyBytes + 1024, 'x');
-        write_file_at(work / ".xibe/skills/toobig/SKILL.md", big);
+        write_file_at(work / ".jibe/skills/toobig/SKILL.md", big);
     }
 
-    const auto& all = skills::all(::xibe::IoAccess::grant());
+    const auto& all = skills::all(::jibe::IoAccess::grant());
     const skills::Skill* fine = nullptr;
     const skills::Skill* big  = nullptr;
     for (const auto& s : all) {
@@ -757,14 +757,14 @@ TEST_CASE("skills: an oversized SKILL.md is reported, not dropped") {
 
     // And it must NOT reach the model: there is no body to activate, so
     // offering it would buy a wasted turn.
-    const std::string catalog = skills::catalog_block(::xibe::IoAccess::grant());
+    const std::string catalog = skills::catalog_block(::jibe::IoAccess::grant());
     CHECK(catalog.find("toobig") == std::string::npos,
           "an unloadable skill is never offered to the model");
     CHECK(catalog.find("fine") != std::string::npos,
           "the good skill beside it is unaffected");
 
     // The headline counts it as what it is: not loadable, not "cataloged".
-    const auto st = skills::catalog_stats(::xibe::IoAccess::grant());
+    const auto st = skills::catalog_stats(::jibe::IoAccess::grant());
     CHECK(st.oversized == 1);
     CHECK(st.skipped() == 0);
 
@@ -775,22 +775,22 @@ TEST_CASE("skills: an oversized SKILL.md is reported, not dropped") {
 // Unloadable files must never take a real skill's slot under the cap.
 //
 // Oversized SKILL.md files stay in discovery as reporting stubs. They used to
-// count against XIBE_MAX_SKILLS like loadable skills, so three of them at
+// count against JIBE_MAX_SKILLS like loadable skills, so three of them at
 // the cap silently pushed three real skills out of the catalog — while the
 // headline said everything fit. Each cause is also counted separately, so the
 // CLI and panel only suggest raising the cap when the cap is the reason.
 TEST_CASE("skills: unloadable files never take a real skill's cap slot") {
     agtest::ScopedEnvSandbox _env_guard;
     std::error_code ec;
-    fs::path base = fs::temp_directory_path(ec) / "xibe_skills_slot_test";
+    fs::path base = fs::temp_directory_path(ec) / "jibe_skills_slot_test";
     fs::remove_all(base, ec);
     fs::path home = base / "home";
     fs::path work = base / "work";
     fs::create_directories(home, ec);
-    fs::create_directories(work / ".xibe/skills", ec);
+    fs::create_directories(work / ".jibe/skills", ec);
     setenv("HOME", home.string().c_str(), 1);
-    unsetenv("XIBE_HOME");
-    setenv("XIBE_MAX_SKILLS", "8", 1);   // the floor
+    unsetenv("JIBE_HOME");
+    setenv("JIBE_MAX_SKILLS", "8", 1);   // the floor
     fs::current_path(work, ec);
 
     // Sorted names put the broken ones FIRST, so they are visited before any
@@ -798,15 +798,15 @@ TEST_CASE("skills: unloadable files never take a real skill's cap slot") {
     std::string big = "---\nname: x\ndescription: x\n---\n";
     big.append(skills::kMaxBodyBytes + 1024, 'x');
     for (const char* n : {"a-big-1", "a-big-2", "a-big-3"})
-        write_file_at(work / ".xibe/skills" / n / "SKILL.md", big);
-    write_file_at(work / ".xibe/skills/a-empty/SKILL.md", "");
+        write_file_at(work / ".jibe/skills" / n / "SKILL.md", big);
+    write_file_at(work / ".jibe/skills/a-empty/SKILL.md", "");
     for (int i = 0; i < 9; ++i) {
         const std::string n = "good-" + std::to_string(i);
-        write_file_at(work / ".xibe/skills" / n / "SKILL.md",
+        write_file_at(work / ".jibe/skills" / n / "SKILL.md",
                       "---\nname: " + n + "\ndescription: d\n---\nB\n");
     }
 
-    const auto st = skills::catalog_stats(::xibe::IoAccess::grant());
+    const auto st = skills::catalog_stats(::jibe::IoAccess::grant());
     CHECK(st.cataloged == 8);          // the full cap of LOADABLE skills
     CHECK(st.oversized == 3);
     CHECK(st.unreadable == 1);
@@ -814,12 +814,12 @@ TEST_CASE("skills: unloadable files never take a real skill's cap slot") {
 
     const auto probs = skills::catalog_problems(st);
     REQUIRE(probs.size() == 3);
-    CHECK(probs[0].fix.find("XIBE_MAX_SKILLS") != std::string::npos);
+    CHECK(probs[0].fix.find("JIBE_MAX_SKILLS") != std::string::npos);
     CHECK(probs[0].what == "1 skill over the cap of 8");
     CHECK(probs[1].what == "3 SKILL.md files too large to load");
     CHECK(probs[2].what == "1 SKILL.md unreadable, empty or nameless");
 
-    unsetenv("XIBE_MAX_SKILLS");
+    unsetenv("JIBE_MAX_SKILLS");
     fs::current_path(base, ec);
     fs::remove_all(base, ec);
 }
@@ -851,23 +851,23 @@ TEST_CASE("skills: a library larger than the walk bound is not a complete catalo
     fs::create_directories(home, ec);
     fs::create_directories(work, ec);
     setenv("HOME", home.string().c_str(), 1);
-    unsetenv("XIBE_HOME");
+    unsetenv("JIBE_HOME");
     fs::current_path(work, ec);
-    util::set_workspace_root(::xibe::IoAccess::grant(), work);
+    util::set_workspace_root(::jibe::IoAccess::grant(), work);
 
     // The env var WINS over the installed setting, so it has to be gone for
     // the cap installed below to be the one in force.
-    const char* old_raw = std::getenv("XIBE_MAX_SKILLS");
+    const char* old_raw = std::getenv("JIBE_MAX_SKILLS");
     const bool  had_old = old_raw != nullptr;
     const std::string old_val = had_old ? old_raw : "";
     struct Restore {
         const bool had; const std::string val;
         ~Restore() {
-            if (had) setenv("XIBE_MAX_SKILLS", val.c_str(), 1);
-            else     unsetenv("XIBE_MAX_SKILLS");
+            if (had) setenv("JIBE_MAX_SKILLS", val.c_str(), 1);
+            else     unsetenv("JIBE_MAX_SKILLS");
         }
     } _restore{had_old, old_val};
-    unsetenv("XIBE_MAX_SKILLS");
+    unsetenv("JIBE_MAX_SKILLS");
     // The cap slot is process-global; leave it as we found it.
     const auto old_cap = skills::installed_cap();
     struct RestoreCap {
@@ -879,7 +879,7 @@ TEST_CASE("skills: a library larger than the walk bound is not a complete catalo
     const std::size_t kSkills = skills::kMaxSkillCount + 1;
     for (std::size_t i = 0; i < kSkills; ++i) {
         const std::string slug = "bound-skill-" + std::to_string(i);
-        write_file_at(home / ".xibe/skills" / slug / "SKILL.md",
+        write_file_at(home / ".jibe/skills" / slug / "SKILL.md",
             "---\nname: " + slug + "\ndescription: walk bound test\n---\nB\n");
     }
 
@@ -896,7 +896,7 @@ TEST_CASE("skills: a library larger than the walk bound is not a complete catalo
     // skipped() is 4088 here, NOT 0. The cap-0 shape of the trap — nothing over
     // the cap while the catalog is truncated — is pinned synthetically below.
     skills::install_cap(std::size_t{8});
-    const auto st = skills::catalog_stats(::xibe::IoAccess::grant());
+    const auto st = skills::catalog_stats(::jibe::IoAccess::grant());
     CHECK(st.cap == 8);
     CHECK(st.cataloged == 8);
     CHECK(st.skipped() == skills::kMaxSkillCount - 8);
@@ -918,7 +918,7 @@ TEST_CASE("skills: a library larger than the walk bound is not a complete catalo
                          + std::to_string(skills::kMaxSkillCount))
           != std::string::npos);
     // No knob raises this bound, so the line must not send anyone to one.
-    CHECK(walk->fix.find("XIBE_MAX_SKILLS") == std::string::npos);
+    CHECK(walk->fix.find("JIBE_MAX_SKILLS") == std::string::npos);
     CHECK(walk->fix.find("Settings") == std::string::npos);
 
     fs::current_path(base.path(), ec);
@@ -945,7 +945,7 @@ TEST_CASE("skills: nothing over the cap while the walk truncated is still report
                             + std::to_string(skills::kMaxSkillCount))
           != std::string::npos);
     // No knob raises this bound.
-    CHECK(probs[0].fix.find("XIBE_MAX_SKILLS") == std::string::npos);
+    CHECK(probs[0].fix.find("JIBE_MAX_SKILLS") == std::string::npos);
     CHECK(probs[0].fix.find("Settings") == std::string::npos);
 }
 
@@ -971,23 +971,23 @@ TEST_CASE("skills: exactly the walk bound plus a trailing entry is a complete ca
     fs::create_directories(home, ec);
     fs::create_directories(work, ec);
     setenv("HOME", home.string().c_str(), 1);
-    unsetenv("XIBE_HOME");
+    unsetenv("JIBE_HOME");
     fs::current_path(work, ec);
-    util::set_workspace_root(::xibe::IoAccess::grant(), work);
+    util::set_workspace_root(::jibe::IoAccess::grant(), work);
 
     // The env var WINS over the installed setting, so it has to be gone for
     // the cap below to be the one in force.
-    const char* old_raw = std::getenv("XIBE_MAX_SKILLS");
+    const char* old_raw = std::getenv("JIBE_MAX_SKILLS");
     const bool  had_old = old_raw != nullptr;
     const std::string old_val = had_old ? old_raw : "";
     struct Restore {
         const bool had; const std::string val;
         ~Restore() {
-            if (had) setenv("XIBE_MAX_SKILLS", val.c_str(), 1);
-            else     unsetenv("XIBE_MAX_SKILLS");
+            if (had) setenv("JIBE_MAX_SKILLS", val.c_str(), 1);
+            else     unsetenv("JIBE_MAX_SKILLS");
         }
     } _restore{had_old, old_val};
-    unsetenv("XIBE_MAX_SKILLS");
+    unsetenv("JIBE_MAX_SKILLS");
     // The cap slot is process-global; leave it as we found it.
     const auto old_cap = skills::installed_cap();
     struct RestoreCap {
@@ -1004,20 +1004,20 @@ TEST_CASE("skills: exactly the walk bound plus a trailing entry is a complete ca
     // gate it rejects. Writing one before AND several after covers
     // creation-order filesystems in both directions; several names cover hash
     // order (ext4 htree) too.
-    write_file_at(home / ".xibe/skills/README.md", "# not a skill\n");
+    write_file_at(home / ".jibe/skills/README.md", "# not a skill\n");
     for (std::size_t i = 0; i < skills::kMaxSkillCount; ++i) {
         const std::string slug = "exact-skill-" + std::to_string(i);
-        write_file_at(home / ".xibe/skills" / slug / "SKILL.md",
+        write_file_at(home / ".jibe/skills" / slug / "SKILL.md",
             "---\nname: " + slug + "\ndescription: walk exact test\n---\nB\n");
     }
     for (const char* name : {"zzz-trailing.md", "zzz-trailing-2.txt", "zzz-trailing-3"})
-        write_file_at(home / ".xibe/skills" / name, "# not a skill either\n");
+        write_file_at(home / ".jibe/skills" / name, "# not a skill either\n");
     // A non-skill DIRECTORY is the other shape a trailing entry can take: the
     // walk visits it, sees it is not a symlinked skill dir, and moves on.
-    write_file_at(home / ".xibe/skills/zzz-plain-dir/notes.txt", "not a skill\n");
+    write_file_at(home / ".jibe/skills/zzz-plain-dir/notes.txt", "not a skill\n");
 
     skills::install_cap(std::size_t{8});
-    const auto st = skills::catalog_stats(::xibe::IoAccess::grant());
+    const auto st = skills::catalog_stats(::jibe::IoAccess::grant());
     CHECK(st.cap == 8);
     CHECK(st.cataloged == 8);
     // The walk collected all 4096 candidates and then stopped, so the gap is

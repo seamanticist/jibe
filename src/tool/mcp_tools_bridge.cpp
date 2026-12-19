@@ -1,28 +1,28 @@
 // mcp_tools_bridge.cpp — see mcp_tools_bridge.hpp.
 //
-// Adapts mcp-cpp's make_provider() toolset into xibe ToolDefs. The
+// Adapts mcp-cpp's make_provider() toolset into jibe ToolDefs. The
 // provider owns each Tier-1 tool's implementation; this file owns the
 // thin re-wrap: build a ToolDef per advertised tool, dispatch execute()
 // into the provider, and read the typed effects and
-// FileChanges on its Result back into xibe's ToolOutput.
+// FileChanges on its Result back into jibe's ToolOutput.
 
-#include "xibe/tool/mcp_tools_bridge.hpp"
-#include "xibe/tool/util/exec.hpp"   // the host's one way to run a program
-#include "xibe/tool/mcp_tools_backends.hpp"
+#include "jibe/tool/mcp_tools_bridge.hpp"
+#include "jibe/tool/util/exec.hpp"   // the host's one way to run a program
+#include "jibe/tool/mcp_tools_backends.hpp"
 
-#include "xibe/diff/diff.hpp"
-#include "xibe/domain/sandbox_config.hpp"   // kAlwaysMaskedNames: files the read tools refuse
-#include "xibe/io/http.hpp"
-#include "xibe/tool/registry.hpp"   // tools::progress::emit
-#include "xibe/tool/web_search_plan.hpp"     // web_search: which services, in order
-#include "xibe/tool/web_search_policy.hpp"   // web_search: Settings → Web Search
-#include "xibe/runtime/app/update/stream_args.hpp"  // canonify_tool_args (`cmd`→`command`)
-#include "xibe/tool/spec.hpp"       // spec catalog — effects authority
-#include "xibe/tool/util/disk_files.hpp"
-#include "xibe/tool/util/gated_files.hpp"   // every file-tool write is gated
-#include "xibe/tool/util/fs_helpers.hpp"
-#include "xibe/util/home_dir.hpp"   // xibe workspace_root()
-#include "xibe/util/url.hpp"
+#include "jibe/diff/diff.hpp"
+#include "jibe/domain/sandbox_config.hpp"   // kAlwaysMaskedNames: files the read tools refuse
+#include "jibe/io/http.hpp"
+#include "jibe/tool/registry.hpp"   // tools::progress::emit
+#include "jibe/tool/web_search_plan.hpp"     // web_search: which services, in order
+#include "jibe/tool/web_search_policy.hpp"   // web_search: Settings → Web Search
+#include "jibe/runtime/app/update/stream_args.hpp"  // canonify_tool_args (`cmd`→`command`)
+#include "jibe/tool/spec.hpp"       // spec catalog — effects authority
+#include "jibe/tool/util/disk_files.hpp"
+#include "jibe/tool/util/gated_files.hpp"   // every file-tool write is gated
+#include "jibe/tool/util/fs_helpers.hpp"
+#include "jibe/util/home_dir.hpp"   // jibe workspace_root()
+#include "jibe/util/url.hpp"
 
 #include <mcp/tools/toolset.hpp>
 #include <mcp/tools/host.hpp>
@@ -30,8 +30,8 @@
 
 #include <cstdlib>   // std::getenv
 #include <mcp/tools/util/fs_helpers.hpp>
-#include "xibe/tool/util/sandbox.hpp"
-#include "xibe/tool/util/handoff_gate.hpp"
+#include "jibe/tool/util/sandbox.hpp"
+#include "jibe/tool/util/handoff_gate.hpp"
 #include <mcp/cap/capability.hpp>
 #include <mcp/cap/local.hpp>
 #include <mcp/codec.hpp>
@@ -47,7 +47,7 @@
 #include <utility>
 #include <vector>
 
-namespace xibe::tools {
+namespace jibe::tools {
 
 namespace {
 
@@ -56,12 +56,12 @@ namespace mt = ::mcp::tools;
 // ── HttpClient adapter ─────────────────────────────────────────────────
 //   mcp's web tools call HttpClient::send(HttpRequest{url, ...}) and expect
 //   the client to handle TLS + redirect-following + 4xx/5xx delivery as a
-//   response (not a transport error). xibe's http::Client returns 4xx/5xx
+//   response (not a transport error). jibe's http::Client returns 4xx/5xx
 //   as HttpError::Status and does NOT auto-follow redirects, so this adapter
 //   parses the URL, follows 3xx manually, and maps status errors back into
 //   an mcp HttpResponse the tool can read.
 
-struct XibeHttpClient final : mt::HttpClient {
+struct JibeHttpClient final : mt::HttpClient {
     static constexpr int kMaxRedirects = 5;
 
     // SSRF guard applied to EVERY hop (initial URL AND each redirect target).
@@ -190,7 +190,7 @@ struct XibeHttpClient final : mt::HttpClient {
     // sees "::1", not "["), refuses userinfo, and range-checks the port.
     static Parsed parse(std::string_view url) {
         Parsed out;
-        auto u = ::xibe::util::parse_url(url, ::xibe::util::SchemePolicy::HttpsOnly);
+        auto u = ::jibe::util::parse_url(url, ::jibe::util::SchemePolicy::HttpsOnly);
         if (!u) return out;
         out.host = std::move(u->host);
         out.port = u->port;
@@ -266,7 +266,7 @@ struct XibeHttpClient final : mt::HttpClient {
                 .connect = std::chrono::milliseconds(10'000),
                 .total   = std::chrono::milliseconds(30'000),
             };
-            auto r = http::default_client(::xibe::IoAccess::grant()).send(req, tos);
+            auto r = http::default_client(::jibe::IoAccess::grant()).send(req, tos);
             if (!r) {
                 // A 4xx/5xx arrives as HttpError::Status — surface it as a
                 // real HttpResponse so the web tools can report the code.
@@ -280,7 +280,7 @@ struct XibeHttpClient final : mt::HttpClient {
                 return out;
             }
 
-            // Manual redirect following (xibe's client doesn't auto-follow).
+            // Manual redirect following (jibe's client doesn't auto-follow).
             if (r->status >= 300 && r->status < 400 && method != "HEAD") {
                 std::string loc;
                 for (const auto& h : r->headers)
@@ -323,7 +323,7 @@ struct XibeHttpClient final : mt::HttpClient {
 };
 
 // ── Result → ExecResult decode ─────────────────────────────────────────
-//   Map an mcp cap::Result back into xibe's ExecResult. On error wrap
+//   Map an mcp cap::Result back into jibe's ExecResult. On error wrap
 //   the text in a ToolError; on success carry text + (decoded) FileChange.
 //   mcp's FileChange has no hunks (host recomputes), so feed before/after
 //   through diff::compute to rebuild the full FileChange the diff-review
@@ -416,7 +416,7 @@ ExecResult decode_result(const std::string& tool_name, ::mcp::cap::Result r) {
     return out;
 }
 
-// mcp-cpp's effect set in xibe's terms. Spelled out per tag, so a tag
+// mcp-cpp's effect set in jibe's terms. Spelled out per tag, so a tag
 // added on either side is a compile error here rather than a silent bit
 // mismatch.
 [[nodiscard]] EffectSet from_mcp(::mcp::cap::EffectSet m) noexcept {
@@ -431,7 +431,7 @@ ExecResult decode_result(const std::string& tool_name, ::mcp::cap::Result r) {
 
 // The mcp-cpp tools' memory between calls (read cache, file snapshots,
 // background processes, repo graphs), under one maya::guarded. The workspace
-// root and read roots are xibe's (main sets one, the skills scanner adds
+// root and read roots are jibe's (main sets one, the skills scanner adds
 // the other); they are copied in on every access, so there is one source of
 // truth and nothing to mirror.
 //
@@ -447,7 +447,7 @@ ExecResult decode_result(const std::string& tool_name, ::mcp::cap::Result r) {
 // called from inside a tool body with a signature it fixes, so it can't be
 // handed a capability; it re-states one here, the single reviewed root for
 // mcp-cpp's state callback (tests/lint/allowlist.txt). Sound because the
-// callers are mcp-cpp tool code, which holds no lock of ours (every xibe
+// callers are mcp-cpp tool code, which holds no lock of ours (every jibe
 // lock body is a captureless function over its own value and can't reach a
 // tool body), and stop_tool_sessions_*, which take an unlocked cap.
 //
@@ -466,7 +466,7 @@ using StateFn = std::function<void(mt::ToolState&)>;
 // user deny list the sandbox applies after every grant. Each entry is
 // passed as written and canonicalised (a symlinked ~/.ssh), since the gate
 // compares without touching the disk. Applies whether or not the sandbox
-// is on: the lists are the user's statement of what xibe may reach.
+// is on: the lists are the user's statement of what jibe may reach.
 namespace {
 struct SandboxGrants {
     std::vector<std::filesystem::path> read, write, deny;
@@ -525,7 +525,7 @@ struct SandboxGrants {
     if (const auto m = memo.load(); m->filled && m->ws == ws && m->read_in == cfg->read_paths
         && m->write_in == cfg->write_paths && m->deny_in == cfg->deny_paths)
         return SandboxGrants{paths(m->read), paths(m->write), paths(m->deny)};
-    const std::string home = ::xibe::util::home_dir_or_empty().string();
+    const std::string home = ::jibe::util::home_dir_or_empty().string();
     auto g = sandbox_grants_for(*cfg, ws, home);
     auto strings = [](const std::vector<std::filesystem::path>& v) {
         std::vector<std::string> out;
@@ -544,8 +544,8 @@ class GuardedToolState final : public mt::StateAccess {
         maya::thread_root([&](const maya::unlocked& cap) {
             st_.with(cap, [](mt::ToolState& s, std::filesystem::path h) {
                 s.home = std::move(h);
-                // xibe's own way to widen the boundary, for the refusal text.
-                s.widen_hint = "Restart xibe in a parent directory or pass "
+                // jibe's own way to widen the boundary, for the refusal text.
+                s.widen_hint = "Restart jibe in a parent directory or pass "
                                "--workspace <dir> to widen the scope.";
                 // The native read tools refuse what the sandbox masks for
                 // commands (.env, keys, tokens), like zed's private_files.
@@ -589,14 +589,14 @@ ProviderKeepAlive& keep_alive() { static ProviderKeepAlive k; return k; }
 
 std::vector<ToolDef> build_mcp_tool_defs() {
     auto& ka = keep_alive();
-    ka.http = std::make_shared<XibeHttpClient>();
+    ka.http = std::make_shared<JibeHttpClient>();
     // Running another program is a capability the HOST supplies, exactly
     // like the HttpClient above: mcp-cpp states what it wants and we do it,
     // over jaal's process + reactor. One implementation, in one place, with
     // the idle-vs-wall policy that the two old poll loops disagreed about.
     ka.exec = util::make_exec();
     // Parallel scans too: mcp-cpp owns no threads, so its grep / structural
-    ka.state = std::make_shared<GuardedToolState>(::xibe::util::home_dir_or_empty());
+    ka.state = std::make_shared<GuardedToolState>(::jibe::util::home_dir_or_empty());
 
     mt::HostServices svc;
     svc.http = ka.http;
@@ -615,15 +615,15 @@ std::vector<ToolDef> build_mcp_tool_defs() {
     install_host_backends(svc);
 
     mt::ToolsetConfig cfg;   // all Tier-1 families on by default
-    // XIBE_NO_TRANSFORMS=1 sheds the transform/aggregate/structured-data
+    // JIBE_NO_TRANSFORMS=1 sheds the transform/aggregate/structured-data
     // family (extract/aggregate/replace/read_filter/json_query) — ~5 KB of
     // schema off every request — for a minimal or latency-sensitive profile,
-    // WITHOUT losing grep/read/edit. Mirrors XIBE_NO_HOOKS's convention.
-    if (const char* v = std::getenv("XIBE_NO_TRANSFORMS");
+    // WITHOUT losing grep/read/edit. Mirrors JIBE_NO_HOOKS's convention.
+    if (const char* v = std::getenv("JIBE_NO_TRANSFORMS");
         v && v[0] && v[0] != '0' && v[0] != 'f' && v[0] != 'F' && v[0] != 'n' && v[0] != 'N')
         cfg.transforms = false;
-    // XIBE_NO_JINA=1 stops web_fetch re-rendering SPA shells via r.jina.ai.
-    if (const char* v = std::getenv("XIBE_NO_JINA"); v && v[0] && v[0] != '0')
+    // JIBE_NO_JINA=1 stops web_fetch re-rendering SPA shells via r.jina.ai.
+    if (const char* v = std::getenv("JIBE_NO_JINA"); v && v[0] && v[0] != '0')
         cfg.jina = false;
     auto provider = mt::make_provider(svc, cfg, "local");
     ka.provider = provider;
@@ -635,7 +635,7 @@ std::vector<ToolDef> build_mcp_tool_defs() {
         def.description  = spec.description.has_value() ? *spec.description : std::string{};
         def.input_schema = ::mcp::to_json(spec.inputSchema);
         def.origin = ToolOrigin::Native;
-        // Effects: xibe's spec catalog is the AUTHORITY for built-in
+        // Effects: jibe's spec catalog is the AUTHORITY for built-in
         // tools — the permission policy reads ToolDef::effects, the parallel
         // scheduler reads spec::lookup()->effects, and the catalog's
         // compile-time proofs (only_known_exec_tools, no_writefs_and_exec_
@@ -690,7 +690,7 @@ std::vector<ToolDef> build_mcp_tool_defs() {
             // tc.args["command"] BEFORE dispatch, so they need the canonical
             // key too. This is the backstop, not a replacement.
             nlohmann::json args = args_in;
-            (void)::xibe::app::detail::canonify_tool_args(tool_name, args);
+            (void)::jibe::app::detail::canonify_tool_args(tool_name, args);
 
             // Settings → Web Search. The wire seam already keeps web_search
             // off the request when it is disabled; this is the backstop for
@@ -740,7 +740,7 @@ std::vector<ToolDef> build_mcp_tool_defs() {
                     break;   // one path per call; first key present wins
                 }
             }
-            // Removing xibe's own config, or moving it aside, resets the
+            // Removing jibe's own config, or moving it aside, resets the
             // policy in it to the shipped default. GatedFiles refuses that at
             // the syscall too; this is where the model gets the reason.
             if (tool_name == "remove" || tool_name == "move") {
@@ -801,7 +801,7 @@ std::vector<ToolDef> build_mcp_tool_defs() {
                                           : ctx.workspace);
 
             // The call's context rides along: mcp-cpp hands `host` back to
-            // xibe's Exec / SkillResolver / SubagentRunner untouched. The
+            // jibe's Exec / SkillResolver / SubagentRunner untouched. The
             // snapshot goes with it so the sandbox doesn't walk again.
             const HostCall host{&ctx, watchable && !before.empty() ? &before : nullptr};
             ::mcp::cap::Request req{tool_name, args};
@@ -863,7 +863,7 @@ std::vector<ToolDef> build_mcp_tool_defs() {
         defs.push_back(std::move(def));
     }
 
-    // Reorder to xibe's recall-bias layout: the direct working tools
+    // Reorder to jibe's recall-bias layout: the direct working tools
     // first (edit ahead of write — the cheapest nudge against whole-file
     // rewrites), the host-coupled tools (memory/task/skill) last
     // so the model's strong first-listed bias stays on read/edit/bash. The
@@ -912,4 +912,4 @@ void stop_tool_sessions_of_conversation(const maya::unlocked&, std::string conve
     });
 }
 
-} // namespace xibe::tools
+} // namespace jibe::tools

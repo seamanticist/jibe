@@ -4,11 +4,11 @@
 // (which needs the model catalogue and the active provider) and hands the
 // resulting labels in; this file only decides what the rows ARE.
 
-#include "xibe/runtime/panel/smart_form.hpp"
+#include "jibe/runtime/panel/smart_form.hpp"
 
-#include "xibe/runtime/settings_registry.hpp"   // row ranges
+#include "jibe/runtime/settings_registry.hpp"   // row ranges
 
-namespace xibe::smart_form {
+namespace jibe::smart_form {
 
 namespace {
 
@@ -109,4 +109,4 @@ bool enabled_from_form(const form::Form& f, bool fallback) noexcept {
     return fallback;
 }
 
-} // namespace xibe::smart_form
+} // namespace jibe::smart_form

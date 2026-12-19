@@ -1,11 +1,11 @@
-// xibe::dirs — the write-side storage primitive. See dirs.hpp for the
+// jibe::dirs — the write-side storage primitive. See dirs.hpp for the
 // contract and for why it is shaped like scope's.
 //
 // This file is the impure edge: it reads the environment, stats the disk and
 // creates directories. The Spec/Lifecycle types stay pure and testable.
 
 #include <maya/core/target.hpp>
-#include "xibe/dirs/dirs.hpp"
+#include "jibe/dirs/dirs.hpp"
 
 #include <maya/runtime.hpp>
 
@@ -21,12 +21,12 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-#include "xibe/tool/util/fs_helpers.hpp"
-#include "xibe/util/logx.hpp"
-#include "xibe/io/shared_file.hpp"
-#include "xibe/util/user_root.hpp"
+#include "jibe/tool/util/fs_helpers.hpp"
+#include "jibe/util/logx.hpp"
+#include "jibe/io/shared_file.hpp"
+#include "jibe/util/user_root.hpp"
 
-namespace xibe::dirs {
+namespace jibe::dirs {
 
 namespace {
 
@@ -34,15 +34,15 @@ namespace {
 // overwhelmingly common case and the walk stops at the first hit, so order
 // is a cheap latency win rather than a statement about significance.
 //
-// `.xibe` is included on purpose: a tree that already has xibe state
+// `.jibe` is included on purpose: a tree that already has jibe state
 // IS the anchor, which makes the anchor stable across the migration in
-// step 2 (an existing <cwd>/.xibe keeps being found) rather than
+// step 2 (an existing <cwd>/.jibe keeps being found) rather than
 // stranding the very files the sweep would then collect.
 constexpr std::array<std::string_view, 5> kMarkers{
-    ".git", ".xibe", ".agentty", ".hg", ".svn",
+    ".git", ".jibe", ".agentty", ".hg", ".svn",
 };
 
-// "/" (and "C:\") is xibe's unrestricted-access-boundary sentinel, never
+// "/" (and "C:\") is jibe's unrestricted-access-boundary sentinel, never
 // a place to scatter state. Matches scope::usable_project_root() exactly;
 // the two must agree or a path readable by scope becomes unwritable here.
 [[nodiscard]] bool usable_project_root(const fs::path& p) noexcept {
@@ -95,7 +95,7 @@ void warn_once(std::string_view env, const fs::path& bad,
                                        : ec_text;
 
     std::fprintf(stderr,
-                 "xibe: warning: $%.*s='%s' is not usable (%s) — falling back to %s\n",
+                 "jibe: warning: $%.*s='%s' is not usable (%s) — falling back to %s\n",
                  static_cast<int>(env.size()), env.data(),
                  bad.string().c_str(), why.c_str(), fallback.string().c_str());
 
@@ -126,7 +126,7 @@ void warn_once(std::string_view env, const fs::path& bad,
 [[nodiscard]] std::expected<fs::path, Error> root_for(Root r) {
     switch (r) {
         case Root::User: {
-            fs::path p = ::xibe::util::user_root();
+            fs::path p = ::jibe::util::user_root();
             if (p.empty())
                 return std::unexpected(Error{Error::Kind::NoRoot,
                                              "no user root (HOME unresolvable)"});
@@ -138,9 +138,9 @@ void warn_once(std::string_view env, const fs::path& bad,
                 return std::unexpected(Error{Error::Kind::NoRoot,
                                              "no usable project anchor"});
 
-            // $XIBE_PROJECT_DIR moves this root wholesale, the way
-            // $XIBE_HOME moves the user one.
-            if (const char* v = std::getenv("XIBE_PROJECT_DIR"); v && *v) {
+            // $JIBE_PROJECT_DIR moves this root wholesale, the way
+            // $JIBE_HOME moves the user one.
+            if (const char* v = std::getenv("JIBE_PROJECT_DIR"); v && *v) {
                 fs::path given{v};
                 // Relative resolves against the anchor, never the cwd: one
                 // directory per checkout, not one per launch dir.
@@ -157,7 +157,7 @@ void warn_once(std::string_view env, const fs::path& bad,
                 return std::unexpected(Error{Error::Kind::NotWritable,
                                              "project anchor is not writable: "
                                                  + a.string()});
-            return a / ".xibe";
+            return a / ".jibe";
         }
     }
     return std::unexpected(Error{Error::Kind::NoRoot, "unknown root"});
@@ -190,12 +190,12 @@ void warn_once(std::string_view env, const fs::path& bad,
         if (const char* v = std::getenv(env_name.c_str()); v && *v) {
             fs::path given{v};
             // A RELATIVE override resolves against the ROOT, never the
-            // process CWD: XIBE_LOGS_DIR=logs2 has to mean one
+            // process CWD: JIBE_LOGS_DIR=logs2 has to mean one
             // directory, not a different one per launch directory.
             chosen = given.is_absolute() ? std::move(given) : *root / given;
             // An absolute override for PROJECT data is shared by every
             // project, so each gets its own subfolder, the same way
-            // $XIBE_PROJECT_DIR does. Otherwise two repos fight over one
+            // $JIBE_PROJECT_DIR does. Otherwise two repos fight over one
             // index file and rebuild it on every switch.
             if (spec.root == Root::Project && fs::path{v}.is_absolute()) {
                 const fs::path a = project_anchor();
@@ -214,18 +214,18 @@ void warn_once(std::string_view env, const fs::path& bad,
         // PREDICT what the creating path would do, without doing it.
         //
         // This early return used to skip every viability check below, so a
-        // dry resolve happily reported `$XIBE_HOME/threads` even when
-        // $XIBE_HOME named a FILE -- a path that can never exist. The
+        // dry resolve happily reported `$JIBE_HOME/threads` even when
+        // $JIBE_HOME named a FILE -- a path that can never exist. The
         // writer warns "will not persist this session" and falls back; the
         // observer stated the broken path as fact.
         //
-        // That gap is the whole reason `xibe config` exists to be
+        // That gap is the whole reason `jibe config` exists to be
         // trustworthy: a tool that describes the program is worthless if it
         // can disagree with it. So mirror the decisions, cheaply -- an
         // existence probe instead of a mkdir.
         // A path is creatable when it is already a directory, OR when the
         // nearest EXISTING ancestor is a directory. Checking only `chosen`
-        // itself is not enough: `$XIBE_HOME=/tmp/afile` makes
+        // itself is not enough: `$JIBE_HOME=/tmp/afile` makes
         // `/tmp/afile/threads` merely absent, which reads as "fine, we'll
         // make it" while mkdir would fail on the file in its path.
         auto creatable = [](fs::path p) {
@@ -287,8 +287,8 @@ void warn_once(std::string_view env, const fs::path& bad,
 
     // Make the PROJECT root self-ignoring, once, when we create it.
     //
-    // <project>/.xibe holds derived state -- a 33 MB retrieval index in
-    // this very repo -- next to a user's source tree. xibe's own
+    // <project>/.jibe holds derived state -- a 33 MB retrieval index in
+    // this very repo -- next to a user's source tree. jibe's own
     // .gitignore lists it, but that protects nobody else: in any OTHER
     // checkout the first `git add -A` after a warm index stages tens of
     // megabytes of binary, and the author finds out at review time.
@@ -298,18 +298,18 @@ void warn_once(std::string_view env, const fs::path& bad,
     // directory, so it is also the only thing in there git can see.
     //
     // Best-effort and never overwritten: a user who deliberately commits
-    // part of .xibe (a shared skills/ dir is a real use) edits this file,
+    // part of .jibe (a shared skills/ dir is a real use) edits this file,
     // and a tool that rewrites it every launch would be a tool that argues.
     if (spec.root == Root::Project && !out.root.empty()) {
-        // Created only if absent (an exclusive create, so two xibe
+        // Created only if absent (an exclusive create, so two jibe
         // starting together can't half-write it or clobber the user's).
         const fs::path ignore = out.root / ".gitignore";
         std::error_code gec;
         if (!fs::exists(ignore, gec))
             (void)persistence::detail::create_in_section(ignore.string(),
-                "# xibe's project state. Derived data (retrieval indexes, caches)\n"
+                "# jibe's project state. Derived data (retrieval indexes, caches)\n"
                 "# lives here and should not be committed.\n"
-                "# Delete a line to start tracking something; xibe won't rewrite this.\n"
+                "# Delete a line to start tracking something; jibe won't rewrite this.\n"
                 "*\n", 0644);
     }
 
@@ -339,7 +339,7 @@ std::span<const std::string_view> project_markers() noexcept {
 fs::path project_anchor() {
     // Start from project_root() -- the cwd, already clamped inside the
     // access boundary -- so the walk can never begin outside the sandbox.
-    fs::path start = ::xibe::tools::util::project_root();
+    fs::path start = ::jibe::tools::util::project_root();
     if (start.empty()) return {};
 
     std::error_code ec;
@@ -544,4 +544,4 @@ SweepStats sweep(const SweepRequest& req, bool dry_run) {
     return st;
 }
 
-}  // namespace xibe::dirs
+}  // namespace jibe::dirs

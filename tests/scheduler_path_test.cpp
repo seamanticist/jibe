@@ -1,7 +1,7 @@
 // scheduler_path_test — path-aware parallel tool scheduling
 // (cmd::schedule_parallel_batch in cmd_factory.cpp).
 //
-//   xibe already gates parallel tool execution by EffectSet (read/net
+//   jibe already gates parallel tool execution by EffectSet (read/net
 //   compose; write/exec demand exclusive access). This test pins the PATH-
 //   AWARE refinement: two writers to disjoint files run in the same wave, a
 //   read alongside an unrelated write runs concurrently, and overlapping /
@@ -10,26 +10,26 @@
 
 #include "agtest.hpp"
 
-#include "xibe/runtime/app/cmd_factory.hpp"
-#include "xibe/domain/conversation.hpp"
-#include "xibe/tool/util/fs_helpers.hpp"
+#include "jibe/runtime/app/cmd_factory.hpp"
+#include "jibe/domain/conversation.hpp"
+#include "jibe/tool/util/fs_helpers.hpp"
 
 #include <chrono>
 #include <filesystem>
 #include <string>
 #include <vector>
 
-using xibe::ToolUse;
-using xibe::ToolName;
-using xibe::ToolCallId;
-using xibe::Model;
-using xibe::Message;
-using xibe::Role;
-using xibe::Profile;
-using xibe::phase::Streaming;
-using xibe::phase::Active;
-using xibe::app::cmd::kick_pending_tools;
-using xibe::app::cmd::schedule_parallel_batch;
+using jibe::ToolUse;
+using jibe::ToolName;
+using jibe::ToolCallId;
+using jibe::Model;
+using jibe::Message;
+using jibe::Role;
+using jibe::Profile;
+using jibe::phase::Streaming;
+using jibe::phase::Active;
+using jibe::app::cmd::kick_pending_tools;
+using jibe::app::cmd::schedule_parallel_batch;
 
 namespace {
 void expect(const char* name, bool cond, const std::string& detail = {}) {
@@ -70,8 +70,8 @@ TEST_CASE("scheduler path") {
     std::printf("scheduler_path_test — path-aware parallel scheduling\n\n");
 
     namespace fs = std::filesystem;
-    const fs::path workspace = fs::temp_directory_path() / "xibe_scheduler_workspace";
-    xibe::tools::util::set_workspace_root(::xibe::IoAccess::grant(), workspace);
+    const fs::path workspace = fs::temp_directory_path() / "jibe_scheduler_workspace";
+    jibe::tools::util::set_workspace_root(::jibe::IoAccess::grant(), workspace);
 
     // (a) Two writes to DISJOINT files → BOTH promoted (run concurrently).
     {

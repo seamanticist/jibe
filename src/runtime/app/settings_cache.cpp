@@ -1,14 +1,14 @@
 // settings_cache.cpp — write-behind for the settings seam. See the header.
 //
-// Lock order (xibe/util/lock_levels.hpp). One lock, the cache State, a
+// Lock order (jibe/util/lock_levels.hpp). One lock, the cache State, a
 // LEAF: every body below is a few lines over the State's fields and calls
 // nothing that locks. Disk IO happens between bodies, never inside one.
 // The drain worker is NOT in a lock (it joins on destruction, so jaal
 // refuses it inside a guarded): it lives in a published slot, created by
 // the one caller that flips `started` and stopped with `unlocked`.
 
-#include "xibe/runtime/app/settings_cache.hpp"
-#include "xibe/util/callback.hpp"
+#include "jibe/runtime/app/settings_cache.hpp"
+#include "jibe/util/callback.hpp"
 
 #include <cstdint>
 #include <memory>
@@ -16,14 +16,14 @@
 #include <thread>
 #include <utility>
 
-#include "xibe/util/sendable.hpp"   // Id<Tag> inside Settings
+#include "jibe/util/sendable.hpp"   // Id<Tag> inside Settings
 
-#include "xibe/io/persistence.hpp"
-#include "xibe/util/background.hpp"   // util::WorkerGroup
-#include "xibe/util/lock_levels.hpp"
-#include "xibe/util/teardown.hpp"
+#include "jibe/io/persistence.hpp"
+#include "jibe/util/background.hpp"   // util::WorkerGroup
+#include "jibe/util/lock_levels.hpp"
+#include "jibe/util/teardown.hpp"
 
-namespace xibe::app::settings_cache {
+namespace jibe::app::settings_cache {
 
 namespace {
 
@@ -226,4 +226,4 @@ void shutdown(const maya::unlocked& cap) noexcept {
     if (auto g = worker().take()) g->stop(cap);
 }
 
-} // namespace xibe::app::settings_cache
+} // namespace jibe::app::settings_cache

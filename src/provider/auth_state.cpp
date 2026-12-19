@@ -1,16 +1,16 @@
 // provider::auth_state — see auth_state.hpp.
 
-#include "xibe/provider/auth_state.hpp"
+#include "jibe/provider/auth_state.hpp"
 
 #include <cstdlib>
 
-#include "xibe/provider/registry.hpp"
-#include "xibe/auth/auth.hpp"
-#include "xibe/auth/vault.hpp"
-#include "xibe/auth/accounts.hpp"
-#include "xibe/provider/kimi/kimi_oauth.hpp"
+#include "jibe/provider/registry.hpp"
+#include "jibe/auth/auth.hpp"
+#include "jibe/auth/vault.hpp"
+#include "jibe/auth/accounts.hpp"
+#include "jibe/provider/kimi/kimi_oauth.hpp"
 
-namespace xibe::provider {
+namespace jibe::provider {
 
 namespace {
 
@@ -175,4 +175,4 @@ auth::AuthView load_auth_view(Io io, const store::Settings& settings) {
     return v;
 }
 
-} // namespace xibe::provider
+} // namespace jibe::provider

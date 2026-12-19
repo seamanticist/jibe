@@ -18,7 +18,7 @@
 
 #include "../dsl.hpp"
 #include "../style/style.hpp"
-#include "xibe/plan_view.hpp"  // TaskStatus
+#include "jibe/plan_view.hpp"  // TaskStatus
 
 namespace maya {
 

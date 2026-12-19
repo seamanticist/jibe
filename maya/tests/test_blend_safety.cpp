@@ -18,7 +18,7 @@
 //
 //     bright_black -> Named(8) -> lerp -> rgb(8,0,0) -> "38;2;8;0;0"
 //
-// which is xibe #45: reasoning blocks painted near-black on a black
+// which is jibe #45: reasoning blocks painted near-black on a black
 // terminal, invisible but selectable. It was reported against the reasoning
 // widget, but nothing about it was specific to reasoning — it was reachable
 // from lerp(), the gradients and the colour springs, i.e. anywhere maya
@@ -90,7 +90,7 @@ TEST_CASE("blend safety: lerp never fabricates channels") {
         const LitColor got = anim::lerp(muted, muted, t);
         CHECK(got.kind() != ColorKind::Rgb,
               "lerp(bright_black, bright_black, %.2f) fabricated an Rgb triple "
-              "— this is xibe #45", t);
+              "— this is jibe #45", t);
         CHECK(same_color(got, muted),
               "a flat blend must be the identity, got SGR '%s' want '%s'",
               got.fg_sgr().c_str(), muted.fg_sgr().c_str());

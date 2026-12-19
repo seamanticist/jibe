@@ -25,8 +25,8 @@
 #include <maya/maya.hpp>
 #include <maya/render/renderer.hpp>
 #include <maya/render/serialize.hpp>   // content_height
-#include <maya/widget/xibe/agent_timeline.hpp>
-#include <maya/widget/xibe/tool_body_preview.hpp>
+#include <maya/widget/jibe/agent_timeline.hpp>
+#include <maya/widget/jibe/tool_body_preview.hpp>
 
 #include <algorithm>
 #include <atomic>
@@ -77,7 +77,7 @@ struct Counter {
 };
 
 // Synthetic "settled turn" — header text + body lines + nested
-// ComponentElement (tool card). Mimics the shape xibe produces:
+// ComponentElement (tool card). Mimics the shape jibe produces:
 // a vstack with mixed text and component leaves; the inner
 // ComponentElement counts its render invocations so tests can
 // distinguish cache hits from misses.
@@ -262,7 +262,7 @@ TEST_CASE("warm frame time at high turn count") {
 // ── Test 3: long session — turn appends with virtualization ─────────────────
 //
 // Simulates the actual reported failure pattern: a session that
-// "starts fast, gets slow with time." The xibe-side discipline is
+// "starts fast, gets slow with time." The jibe-side discipline is
 // a sliding window of `kViewWindow` settled turns; this test models
 // that by appending a fresh turn each "frame" and dropping the
 // oldest from the visible window once we exceed the cap.
@@ -297,7 +297,7 @@ TEST_CASE("long session with virtualization") {
     per_frame_us.reserve(kTotalTurns);
 
     for (int turn = 0; turn < kTotalTurns; ++turn) {
-        // Visible window: last `kViewWindow` turns, like xibe's
+        // Visible window: last `kViewWindow` turns, like jibe's
         // thread_view_start sliding forward.
         int start = std::max(0, (turn + 1) - kViewWindow);
         std::vector<std::shared_ptr<Element>> window(
@@ -305,7 +305,7 @@ TEST_CASE("long session with virtualization") {
             all_bodies.begin() + turn + 1);
 
         // Each turn's shared_ptr address IS its cross-frame identity
-        // — same as xibe's per-message cache feeding maya.
+        // — same as jibe's per-message cache feeding maya.
         std::vector<Element> rows;
         rows.reserve(window.size());
         for (std::size_t i = 0; i < window.size(); ++i) {
@@ -411,7 +411,7 @@ TEST_CASE("width change invalidates then restabilises") {
 
 // ── Test 5: live tail dominates a long settled prefix ───────────────────────
 //
-// The actual xibe workload: K settled turns + 1 live tail (the
+// The actual jibe workload: K settled turns + 1 live tail (the
 // streaming message). Live tail rebuilds every frame; settled turns
 // hit cache. Per-frame cost should be dominated by the live tail —
 // adding more settled turns should barely move the needle.
@@ -633,7 +633,7 @@ TEST_CASE("id for shared churn recycles ids") {
 // ── AgentTimeline per-event hash_id ───────────────────────────────────
 //
 // During an agentic loop where ONE tool is still running and several
-// have already settled, xibe's turn-level cache (gated on
+// have already settled, jibe's turn-level cache (gated on
 // is_turn_resolved — every tool terminal, no pending permission)
 // can't engage — the whole turn rebuilds every frame for the live
 // spinner. Per-event hash_ids on terminal events let those done

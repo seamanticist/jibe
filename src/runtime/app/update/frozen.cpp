@@ -37,7 +37,7 @@
 //     restore, retroactive edit), call rehydrate_frozen() to rebuild
 //     from scratch.
 
-#include "xibe/runtime/app/update/internal.hpp"
+#include "jibe/runtime/app/update/internal.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -49,21 +49,21 @@
 #include <vector>
 
 #include <maya/core/executor.hpp>
-#include <maya/widget/xibe/line.hpp>   // maya::string_width
+#include <maya/widget/jibe/line.hpp>   // maya::string_width
 #include <maya/platform/io.hpp>
 #include <maya/render/cache_id.hpp>
 #include <maya/render/scrollback_ledger.hpp>
 #include <maya/render/scrollback_replay.hpp>
-#include <maya/widget/xibe/conversation.hpp>
-#include <maya/widget/xibe/turn.hpp>
+#include <maya/widget/jibe/conversation.hpp>
+#include <maya/widget/jibe/turn.hpp>
 
-#include "xibe/runtime/view/palette.hpp"
-#include "xibe/domain/ui_prefs.hpp"
-#include "xibe/runtime/view/thread/seam.hpp"
-#include "xibe/runtime/view/thread/turn/turn.hpp"
-#include "xibe/runtime/view/thread/turn/agent_timeline/tool_body_preview.hpp"
+#include "jibe/runtime/view/palette.hpp"
+#include "jibe/domain/ui_prefs.hpp"
+#include "jibe/runtime/view/thread/seam.hpp"
+#include "jibe/runtime/view/thread/turn/turn.hpp"
+#include "jibe/runtime/view/thread/turn/agent_timeline/tool_body_preview.hpp"
 
-namespace xibe::app::detail {
+namespace jibe::app::detail {
 
 namespace {
 
@@ -179,7 +179,7 @@ std::size_t rehydrate_row_budget(const Model& m) { return rehydrate_row_budget(t
 namespace {
 
 // Inter-turn gap + compaction divider now come from the SHARED seam
-// header (xibe/runtime/view/thread/seam.hpp) — one definition site
+// header (jibe/runtime/view/thread/seam.hpp) — one definition site
 // for this file AND conversation.cpp's live tail, so the freeze seam
 // cannot drift byte-wise between the two builders.
 using ui::gap_row;
@@ -199,8 +199,8 @@ using ui::gap_rows;
 // oversized body) is not worth losing a loaded message, so the default is
 // now full fidelity.
 //
-// Opt IN with XIBE_FROZEN_COLLAPSE=1 (or t/y) only if your workflow
-// restarts xibe in the SAME terminal, where the body IS still in the
+// Opt IN with JIBE_FROZEN_COLLAPSE=1 (or t/y) only if your workflow
+// restarts jibe in the SAME terminal, where the body IS still in the
 // native scrollback and the stub's pointer is truthful. Read once by init()
 // into m.env.frozen_collapse.
 
@@ -680,7 +680,7 @@ std::size_t build_blocks(const Model& m, std::size_t from, std::size_t to,
     // the replay cache.
     auto sep_key = [](std::string_view kind) {
         return maya::CacheIdBuilder{}
-            .add(std::string_view{"xibe.sep"})
+            .add(std::string_view{"jibe.sep"})
             .add(kind)
             .add(static_cast<std::uint64_t>(gap_rows()))
             .build().hash();
@@ -812,7 +812,7 @@ std::size_t build_blocks(const Model& m, std::size_t from, std::size_t to,
                                        /*meta_override=*/{},
                                        /*tool_calls_override=*/{});
             cfg.hash_id = maya::CacheIdBuilder{}
-                .add(std::string_view{"xibe.turn"})
+                .add(std::string_view{"jibe.turn"})
                 .add(std::string_view{head.id.value})
                 .add(head.compute_render_key())
                 .build();
@@ -911,8 +911,8 @@ std::vector<maya::ReplayBlock> build_history_blocks(const Model& m) {
     // relative timestamps ("4m ago"), which hash_id doesn't cover. Fold the
     // turn number in, and the minute when timestamps are relative, so a
     // cached block is never shown with a stale label.
-    const bool relative = xibe::ui_prefs::current().timestamps
-                          == xibe::ui_prefs::Timestamps::Relative;
+    const bool relative = jibe::ui_prefs::current().timestamps
+                          == jibe::ui_prefs::Timestamps::Relative;
     const std::uint64_t minute = relative
         ? static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::minutes>(
               m.wall_at(maya::anim_now()).time_since_epoch()).count())
@@ -935,7 +935,7 @@ std::vector<maya::ReplayBlock> build_history_blocks(const Model& m) {
     // with AppLayout's top padding row, which stands in for the gap's
     // trailing blank, so the history adds the gap minus that row.
     if (!out.empty() && !m.ui.frozen.empty() && !m.ui.frozen.separator_at(0)) {
-        out.push_back(maya::make_replay_block(maya::CacheIdBuilder{}.add(std::string_view{"xibe.sep.seam"}).add(static_cast<std::uint64_t>(gap_rows())).build().hash(), maya::Conversation::gap_lead(gap_rows() == 1)));
+        out.push_back(maya::make_replay_block(maya::CacheIdBuilder{}.add(std::string_view{"jibe.sep.seam"}).add(static_cast<std::uint64_t>(gap_rows())).build().hash(), maya::Conversation::gap_lead(gap_rows() == 1)));
     }
     // The sealed Elements hold their own markdown trees; the cache entries
     // settled just for this are dead weight. Drop them.
@@ -944,7 +944,7 @@ std::vector<maya::ReplayBlock> build_history_blocks(const Model& m) {
     return out;
 }
 
-// Rows a replay may print: XIBE_REPLAY_ROWS if set, else the Scrollback
+// Rows a replay may print: JIBE_REPLAY_ROWS if set, else the Scrollback
 // setting, and never more than tmux keeps. Auto is the terminal's own
 // scrollback length: the startup probe's answer once it's in, before that
 // the env-only guess (tmux, or the terminal's documented default).
@@ -1010,8 +1010,8 @@ maya::ScrollbackReplay::Chunk history_chunk(const Model& m, std::size_t cursor) 
     // Turn number at `lo`: assistant runs before it (rehydrate's rule).
     const int turn_at_lo = rs.turn_at[first_run];
 
-    const bool relative = xibe::ui_prefs::current().timestamps
-                          == xibe::ui_prefs::Timestamps::Relative;
+    const bool relative = jibe::ui_prefs::current().timestamps
+                          == jibe::ui_prefs::Timestamps::Relative;
     const std::uint64_t minute = relative
         ? static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::minutes>(
               m.wall_at(maya::anim_now()).time_since_epoch()).count())
@@ -1104,7 +1104,7 @@ maya::ScrollbackReplay::Chunk history_chunk(const Model& m, std::size_t cursor) 
     // The first chunk (nearest the live prefix) ends with the seam gap.
     if (cursor == SIZE_MAX && !out.blocks.empty() && !m.ui.frozen.empty()
         && !m.ui.frozen.separator_at(0)) {
-        out.blocks.push_back(maya::make_replay_block(maya::CacheIdBuilder{}.add(std::string_view{"xibe.sep.seam"}).add(static_cast<std::uint64_t>(gap_rows())).build().hash(), maya::Conversation::gap_lead(gap_rows() == 1)));
+        out.blocks.push_back(maya::make_replay_block(maya::CacheIdBuilder{}.add(std::string_view{"jibe.sep.seam"}).add(static_cast<std::uint64_t>(gap_rows())).build().hash(), maya::Conversation::gap_lead(gap_rows() == 1)));
     }
     for (std::size_t k : settled_here)
         m.ui.view_cache.drop(m.d.current.id, msgs[k].id);
@@ -1118,7 +1118,7 @@ maya::ScrollbackReplay::Chunk history_chunk(const Model& m, std::size_t cursor) 
 
 // ── Incremental (mid-stream) body freeze — REMOVED ────────────────────
 // The mid-stream carve (maybe_incremental_freeze / live_body_freeze /
-// incremental_freeze_target and the XIBE_INCREMENTAL_FREEZE gate)
+// incremental_freeze_target and the JIBE_INCREMENTAL_FREEZE gate)
 // is DELETED, not merely disabled. It sealed chunks of a
 // still-streaming reply into m.ui.frozen mid-turn: an append to the
 // frozen prefix WHILE the live suffix shrank in the same update —
@@ -1387,4 +1387,4 @@ Cmd trim_frozen_if_oversized(Model& m) {
     return cmd::commit_scrollback(std::move(debt));
 }
 
-} // namespace xibe::app::detail
+} // namespace jibe::app::detail

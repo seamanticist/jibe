@@ -12,16 +12,16 @@
 #include <optional>
 #include <string>
 
-#include "xibe/runtime/app/deps.hpp"
-#include "xibe/runtime/app/update.hpp"
-#include "xibe/runtime/app/update/internal.hpp"
-#include "xibe/runtime/model.hpp"
-#include "xibe/runtime/msg.hpp"
-#include "xibe/runtime/panel/common.hpp"
+#include "jibe/runtime/app/deps.hpp"
+#include "jibe/runtime/app/update.hpp"
+#include "jibe/runtime/app/update/internal.hpp"
+#include "jibe/runtime/model.hpp"
+#include "jibe/runtime/msg.hpp"
+#include "jibe/runtime/panel/common.hpp"
 
-using namespace xibe;
-namespace pn = xibe::ui::panel;
-namespace detail = xibe::app::detail;
+using namespace jibe;
+namespace pn = jibe::ui::panel;
+namespace detail = jibe::app::detail;
 
 namespace {
 
@@ -126,7 +126,7 @@ TEST_CASE("thread switch: a log written since the peek is read fresh") {
     g_stamp = {100, 7};
     Model m = picker_on_big();
     m = fold(std::move(m), peek_landed());
-    g_stamp = {140, 9};               // another xibe appended to it
+    g_stamp = {140, 9};               // another jibe appended to it
     g_reads = 0;
     m = fold(std::move(m), Msg{msg::ThreadListMsg{ThreadListSelect{}}});
     CHECK(g_reads == 1);

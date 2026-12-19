@@ -1,26 +1,26 @@
 #include <maya/core/target.hpp>
-#include <maya/widget/xibe/report.hpp>
-#include "xibe/auth/auth.hpp"
-#include "xibe/version.hpp"
-#include "xibe/util/lock_levels.hpp"
+#include <maya/widget/jibe/report.hpp>
+#include "jibe/auth/auth.hpp"
+#include "jibe/version.hpp"
+#include "jibe/util/lock_levels.hpp"
 
-#include "xibe/util/logx.hpp"
+#include "jibe/util/logx.hpp"
 
 // OAuth config lives with the provider it belongs to; `using` lets the
 // existing OAuthConfig:: references below stay short.
-#include "xibe/provider/anthropic/oauth.hpp"
+#include "jibe/provider/anthropic/oauth.hpp"
 // Pasted-key routing: the registry owns the prefix table, credentials:: does
 // the per-provider store write, persistence sets the active provider. Same
 // three that io/account_switch.cpp in this objlib already reaches for, so no
 // new layering edge.
-#include "xibe/provider/registry.hpp"
-#include "xibe/provider/credentials.hpp"
-#include "xibe/io/persistence.hpp"
-#include "xibe/io/shared_file.hpp"
-#include "xibe/util/dbglog.hpp"
-#include "xibe/util/home_dir.hpp"
-#include "xibe/util/user_root.hpp"
-#include "xibe/util/url.hpp"
+#include "jibe/provider/registry.hpp"
+#include "jibe/provider/credentials.hpp"
+#include "jibe/io/persistence.hpp"
+#include "jibe/io/shared_file.hpp"
+#include "jibe/util/dbglog.hpp"
+#include "jibe/util/home_dir.hpp"
+#include "jibe/util/user_root.hpp"
+#include "jibe/util/url.hpp"
 
 #include <maya/runtime.hpp>
 #include <algorithm>
@@ -47,19 +47,19 @@
 #include <openssl/rand.h>
 #include <openssl/sha.h>
 
-#include "xibe/auth/cred_crypt.hpp"
-#include "xibe/io/http.hpp"
-#include "xibe/util/env.hpp"
+#include "jibe/auth/cred_crypt.hpp"
+#include "jibe/io/http.hpp"
+#include "jibe/util/env.hpp"
 
 #include <fcntl.h>
 #include <sys/file.h>
 #include <sys/stat.h>
 #include <unistd.h>
-#include "xibe/tool/util/exec.hpp"   // run_child: the browser opener
+#include "jibe/tool/util/exec.hpp"   // run_child: the browser opener
 
-namespace xibe::auth {
+namespace jibe::auth {
 
-using OAuthConfig = xibe::provider::anthropic::OAuthConfig;
+using OAuthConfig = jibe::provider::anthropic::OAuthConfig;
 
 namespace fs = std::filesystem;
 using json = nlohmann::json;
@@ -171,10 +171,10 @@ std::string OAuthError::render() const {
 
 fs::path config_dir() {
     // Consolidated: the credential store lives under the ONE per-user
-    // root — ~/.xibe/credentials — not $XDG_CONFIG_HOME/xibe.
+    // root — ~/.jibe/credentials — not $XDG_CONFIG_HOME/jibe.
     // See util/user_root.hpp for the full single-root rationale (why
     // .config is the WRONG home for tokens + threads) and the one-time
-    // migration that moves a legacy ~/.config/xibe install here.
+    // migration that moves a legacy ~/.config/jibe install here.
     // The name `config_dir` is kept for its 13 call sites; semantically
     // it has always been "where credentials live".
     return util::user_credentials_dir();
@@ -196,8 +196,8 @@ void prewarm_anthropic() {
         return;
     }
     AGT_LOG(Perf, Debug, "prewarm.anthropic", "fire=1");
-    const auto& ov = http::xibe_api_host_override();
-    http::default_client(::xibe::IoAccess::grant()).prewarm("api.anthropic.com", 443,
+    const auto& ov = http::jibe_api_host_override();
+    http::default_client(::jibe::IoAccess::grant()).prewarm("api.anthropic.com", 443,
                                    ov.active() ? ov.host : std::string{},
                                    ov.active() ? ov.port : uint16_t{0});
 }
@@ -484,10 +484,10 @@ FormPostResult http_post_form(const std::string& url,
     hreq.host   = parsed->host;
     hreq.port   = parsed->port;
     // Air-gapped users tunnel the OAuth host (token exchange + refresh)
-    // through SSH the same way they tunnel the API host — see XIBE_OAUTH_HOST
-    // in include/xibe/io/http.hpp.  Without this, OAuth refresh dies on
+    // through SSH the same way they tunnel the API host — see JIBE_OAUTH_HOST
+    // in include/jibe/io/http.hpp.  Without this, OAuth refresh dies on
     // getaddrinfo the moment the access token expires mid-session.
-    if (const auto& ov = http::xibe_oauth_host_override(); ov.active()) {
+    if (const auto& ov = http::jibe_oauth_host_override(); ov.active()) {
         hreq.dial_host = ov.host;
         hreq.dial_port = ov.port;
     }
@@ -495,7 +495,7 @@ FormPostResult http_post_form(const std::string& url,
     hreq.headers = {
         {"content-type", "application/x-www-form-urlencoded"},
         {"accept",       "application/json"},
-        {"user-agent",   ::xibe::user_agent()},
+        {"user-agent",   ::jibe::user_agent()},
     };
     hreq.body = form_urlencode(fields);
     // OAuth token exchange/refresh response is a tiny JSON object
@@ -508,7 +508,7 @@ FormPostResult http_post_form(const std::string& url,
     tos.connect = std::chrono::milliseconds(10'000);
     tos.total   = std::chrono::milliseconds(30'000);
 
-    auto resp = http::default_client(::xibe::IoAccess::grant()).send(hreq, tos);
+    auto resp = http::default_client(::jibe::IoAccess::grant()).send(hreq, tos);
     if (!resp) { r.transport_error = resp.error().render(); return r; }
     r.status = resp->status;
     r.body   = std::move(resp->body);
@@ -637,8 +637,8 @@ TokenResult refresh_access_token(Io /*io*/, const RefreshToken& refresh_token) {
             OAuthErrorKind::Network, r.transport_error});
     }
     auto parsed = parse_token_json(r.body, r.status);
-    AGT_LOGL(Auth, parsed ? ::xibe::logx::Level::Info
-                          : ::xibe::logx::Level::Warn,
+    AGT_LOGL(Auth, parsed ? ::jibe::logx::Level::Info
+                          : ::jibe::logx::Level::Warn,
              "auth.refresh", "result={} status={}",
              parsed ? "ok" : "rejected", r.status);
     return parsed;
@@ -726,7 +726,7 @@ TokenResult refresh_access_token_locked(Io, const locks::below_cred_file& cap,
 // ---------------------------------------------------------------------------
 
 // Single-shot mailbox: written by resolve() on the main thread before the
-// TUI is up, read by XibeApp::init() on the same main thread once
+// TUI is up, read by JibeApp::init() on the same main thread once
 // maya::run has started. Single-producer / single-consumer, so a plain
 // std::optional is sufficient — no atomics needed.
 namespace {
@@ -748,7 +748,7 @@ oauth_proactive_refresh_token(Io io, std::int64_t window_ms) {
     // Env-injected OAuth token (CLAUDE_CODE_OAUTH_TOKEN) carries no expiry or
     // refresh_token, and an env/CLI API key isn't refreshable at all — skip
     // the disk read for those so we never touch the network for them.
-    using namespace xibe::util;
+    using namespace jibe::util;
     if (env::get_or_null<env::Var::AnthropicApiKey>()
      || env::get_or_null<env::Var::ClaudeOAuthToken>())
         return std::nullopt;
@@ -769,7 +769,7 @@ oauth_proactive_refresh_token(Io io, std::int64_t window_ms) {
 Credentials resolve(Io io, const std::string& cli_api_key) {
     if (!cli_api_key.empty())
         return Credentials{cred::ApiKey{cli_api_key}};
-    using namespace xibe::util;
+    using namespace jibe::util;
     if (const char* k = env::get_or_null<env::Var::AnthropicApiKey>())
         return Credentials{cred::ApiKey{std::string{k}}};
     if (const char* t = env::get_or_null<env::Var::ClaudeOAuthToken>())
@@ -819,7 +819,7 @@ AuthHeader fresh_auth_header_locked(Io io, const maya::held<locks::auth_refresh>
 
 AuthHeader fresh_auth_header(Io /*io*/, const locks::below_auth_refresh& cap,
                              const AuthHeader& fallback) {
-    using namespace xibe::util;
+    using namespace jibe::util;
 
     // CLI/env API keys are static — nothing to refresh. The env OAuth token
     // (CLAUDE_CODE_OAUTH_TOKEN) is opaque with no refresh token, so also
@@ -863,7 +863,7 @@ AuthHeader fresh_auth_header_locked(Io io, const maya::held<locks::auth_refresh>
         return make_auth_header(*loaded);
 
     // Cross-process serialization + double-checked re-read lives in
-    // refresh_access_token_locked: it funnels every xibe instance through
+    // refresh_access_token_locked: it funnels every jibe instance through
     // one refresh at a time and adopts a peer's freshly-saved token instead of
     // firing a redundant (refresh-token-rotating, hence mutually-invalidating)
     // refresh — the multi-instance refresh loop this guards against. It also
@@ -899,7 +899,7 @@ void open_browser(const std::string& url) {
     // arbitrary URL here safe by construction rather than by luck.)
     const char* opener = "xdg-open";
     // stdin is /dev/null and its output is captured and dropped, so it
-    // cannot scribble on the terminal xibe owns. The opener forks the real
+    // cannot scribble on the terminal jibe owns. The opener forks the real
     // browser and exits promptly; the browser keeps running after it.
     tools::util::ChildRun run;
     run.argv = {opener, url};
@@ -926,7 +926,7 @@ void signed_in(const std::string& what, const std::string& hint) {
 
 int cmd_login(Io io, const maya::unlocked& cap) {
     // Surface what you're already signed into so switching accounts is
-    // obvious — pick a different option to add/replace, `xibe logout`
+    // obvious — pick a different option to add/replace, `jibe logout`
     // to drop one.
     {
         bool any = false;
@@ -937,7 +937,7 @@ int cmd_login(Io io, const maya::unlocked& cap) {
         }
         if (any) std::cout << "\n";
     }
-    std::cout << "xibe — sign in (bring your own model)\n\n"
+    std::cout << "jibe — sign in (bring your own model)\n\n"
               << "  1) Paste an API key (Anthropic sk-ant-..., or any provider)\n"
               << "  2) OAuth via claude.ai (Pro/Max subscription)\n"
               << "\nChoice [1/2]: " << std::flush;
@@ -1011,7 +1011,7 @@ int cmd_login(Io io, const maya::unlocked& cap) {
     OAuthState   state{random_urlsafe(io, 32)};
     std::string  auth_url = oauth_authorize_url(verifier, state);
 
-    std::cout << "\nOpening browser to authorize xibe...\n"
+    std::cout << "\nOpening browser to authorize jibe...\n"
               << auth_url << "\n\n";
     open_browser(auth_url);
 
@@ -1094,7 +1094,7 @@ int cmd_logout(Io io, const maya::unlocked&) {
 
 int cmd_status(Io io, const maya::unlocked&) {
     std::cout << "Credentials file: " << credentials_path().string() << "\n";
-    using namespace xibe::util;
+    using namespace jibe::util;
     if (env::get_or_null<env::Var::AnthropicApiKey>()) {
         std::cout << env::name<env::Var::AnthropicApiKey>()
                   << ": set (will be used, overrides file)\n";
@@ -1123,12 +1123,12 @@ int cmd_status(Io io, const maya::unlocked&) {
         std::cout << "At-rest encryption: aes-256-gcm ("
                   << (crypt::passphrase_active()
                         ? "machine + passphrase"
-                        : "machine-bound; set XIBE_PASSPHRASE or "
-                          "XIBE_ENCRYPT_PASSPHRASE=1 to add a passphrase")
+                        : "machine-bound; set JIBE_PASSPHRASE or "
+                          "JIBE_ENCRYPT_PASSPHRASE=1 to add a passphrase")
                   << ")\n";
     }
 
     return 0;
 }
 
-} // namespace xibe::auth
+} // namespace jibe::auth

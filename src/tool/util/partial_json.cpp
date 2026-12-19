@@ -1,10 +1,10 @@
-#include "xibe/tool/util/partial_json.hpp"
+#include "jibe/tool/util/partial_json.hpp"
 
 #include <cctype>
 #include <cstring>
 #include <vector>
 
-namespace xibe::tools::util {
+namespace jibe::tools::util {
 
 // A small JSON walker that knows where in the grammar it is, so a cut can be
 // closed into valid JSON whatever it lands on: half a key (`{"co`), a key
@@ -374,4 +374,4 @@ ended_inside_string(std::string_view raw) noexcept {
     return in_string;
 }
 
-} // namespace xibe::tools::util
+} // namespace jibe::tools::util

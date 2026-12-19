@@ -1,4 +1,4 @@
-#include "xibe/runtime/view/status_bar/status_banner.hpp"
+#include "jibe/runtime/view/status_bar/status_banner.hpp"
 #include <maya/core/anim_clock.hpp>   // anim_now: the frame clock
 
 #include <chrono>
@@ -6,7 +6,7 @@
 #include <string>
 #include <string_view>
 
-namespace xibe::ui {
+namespace jibe::ui {
 
 namespace {
 
@@ -106,4 +106,4 @@ maya::StatusBanner::Config status_banner_config(const Model& m) {
     return cfg;
 }
 
-} // namespace xibe::ui
+} // namespace jibe::ui

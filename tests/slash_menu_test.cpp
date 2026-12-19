@@ -7,12 +7,12 @@
 
 #include "agtest.hpp"
 
-#include "xibe/runtime/app/deps.hpp"
-#include "xibe/runtime/app/subscribe.hpp"
-#include "xibe/runtime/app/update.hpp"
-#include "xibe/runtime/panel/top.hpp"
-#include "xibe/runtime/slash.hpp"
-#include "xibe/runtime/view/slash_menu.hpp"
+#include "jibe/runtime/app/deps.hpp"
+#include "jibe/runtime/app/subscribe.hpp"
+#include "jibe/runtime/app/update.hpp"
+#include "jibe/runtime/panel/top.hpp"
+#include "jibe/runtime/slash.hpp"
+#include "jibe/runtime/view/slash_menu.hpp"
 #include "agtest_fx.hpp"
 
 #include <maya/terminal/input.hpp>
@@ -20,8 +20,8 @@
 #include <string>
 #include <vector>
 
-namespace pn = xibe::ui::panel;
-using namespace xibe;
+namespace pn = jibe::ui::panel;
+using namespace jibe;
 
 namespace {
 

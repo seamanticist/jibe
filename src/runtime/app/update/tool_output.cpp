@@ -5,19 +5,19 @@
 // the execution state they read (declared in internal.hpp) — they are the
 // shared seam between the panel and the execution plumbing.
 
-#include "xibe/runtime/app/update/internal.hpp"
-#include "xibe/runtime/app/update.hpp"
+#include "jibe/runtime/app/update/internal.hpp"
+#include "jibe/runtime/app/update.hpp"
 
 #include <algorithm>
 #include <utility>
 
 #include <maya/core/overload.hpp>
 
-#include "xibe/io/clipboard.hpp"          // write_clipboard_text
-#include "xibe/runtime/panel/tool_output.hpp"
-#include "xibe/runtime/view/thread/turn/agent_timeline/tool_args.hpp"
+#include "jibe/io/clipboard.hpp"          // write_clipboard_text
+#include "jibe/runtime/panel/tool_output.hpp"
+#include "jibe/runtime/view/thread/turn/agent_timeline/tool_args.hpp"
 
-namespace xibe::tool_output {
+namespace jibe::tool_output {
 
 namespace {
 // A note a tool leaves where it cut its output. Shown to the reader as a
@@ -120,11 +120,11 @@ hit_spans(std::string_view line, std::string_view q) {
     return out;
 }
 
-} // namespace xibe::tool_output
+} // namespace jibe::tool_output
 
-namespace pn = xibe::ui::panel;
+namespace pn = jibe::ui::panel;
 
-namespace xibe::app::detail {
+namespace jibe::app::detail {
 
 using maya::overload;
 
@@ -355,4 +355,4 @@ Cmd tool_output_update(Model& m, msg::ToolOutputMsg tm) {
     }, tm);
 }
 
-} // namespace xibe::app::detail
+} // namespace jibe::app::detail

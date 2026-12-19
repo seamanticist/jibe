@@ -3,7 +3,7 @@
 //
 // The bug being pinned:
 //
-//   In the user's live xibe session, AgentTimeline cards render
+//   In the user's live jibe session, AgentTimeline cards render
 //   correctly while they're streaming (Running), but the LEFT BORDER
 //   COLUMN goes missing once events transition to terminal status
 //   (Done / Failed / Rejected) — the moment per-event cache_id
@@ -50,7 +50,7 @@
 //   • a stale-cell survivor from before the cache activated.
 
 #include <maya/maya.hpp>
-#include <maya/widget/xibe/agent_timeline.hpp>
+#include <maya/widget/jibe/agent_timeline.hpp>
 #include <cassert>
 #include <cstdint>
 #include <cstdio>
@@ -156,7 +156,7 @@ static void assert_right_border_intact(const Canvas& c, int top, int bot,
     CHECK(false, "right border corrupted");
 }
 
-// Build a "done" event matching what real xibe produces.
+// Build a "done" event matching what real jibe produces.
 static AgentTimelineEvent make_done_event(int idx, bool with_hash_id) {
     AgentTimelineEvent ev;
     ev.name = "read";

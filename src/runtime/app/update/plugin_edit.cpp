@@ -16,8 +16,8 @@
 // fields, so a user who flips a toggle and never saves still gets what the
 // pane showed them. The form's `dirty` flag tracks only save-owned rows.
 
-#include "xibe/runtime/app/update/internal.hpp"
-#include "xibe/runtime/app/update.hpp"
+#include "jibe/runtime/app/update/internal.hpp"
+#include "jibe/runtime/app/update.hpp"
 
 #include <algorithm>
 #include <filesystem>
@@ -28,18 +28,18 @@
 
 #include <maya/core/overload.hpp>
 
-#include "xibe/mcp/client.hpp"                    // plugin_model
-#include "xibe/runtime/app/cmd_factory.hpp"       // load_plugins_async
-#include "xibe/runtime/panel/plugin_form.hpp"
-#include "xibe/tool/plugin.hpp"
-#include "xibe/tool/registry.hpp"                 // invalidate_mcp_catalog
+#include "jibe/mcp/client.hpp"                    // plugin_model
+#include "jibe/runtime/app/cmd_factory.hpp"       // load_plugins_async
+#include "jibe/runtime/panel/plugin_form.hpp"
+#include "jibe/tool/plugin.hpp"
+#include "jibe/tool/registry.hpp"                 // invalidate_mcp_catalog
 
-namespace pn = xibe::ui::panel;
-namespace pf = xibe::plugin_form;
+namespace pn = jibe::ui::panel;
+namespace pf = jibe::plugin_form;
 namespace fs = std::filesystem;
-namespace cmdf = xibe::app::cmd;   // cmd_factory (locals named `cmd` shadow)
+namespace cmdf = jibe::app::cmd;   // cmd_factory (locals named `cmd` shadow)
 
-namespace xibe::app::detail {
+namespace jibe::app::detail {
 
 using maya::overload;
 
@@ -426,4 +426,4 @@ Cmd plugin_edit_result(Model& m, PluginEdited e) {
     return Cmd::none();
 }
 
-} // namespace xibe::app::detail
+} // namespace jibe::app::detail

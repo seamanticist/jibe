@@ -1,4 +1,4 @@
-// scope_test — the config-resolution algebra (include/xibe/scope/scope.hpp).
+// scope_test — the config-resolution algebra (include/jibe/scope/scope.hpp).
 //
 // Exercises the pure surface with fabricated Env values (the whole point of
 // the purity contract: no filesystem, no getenv). Covers precedence ordering
@@ -7,13 +7,13 @@
 
 #include "agtest.hpp"
 
-#include "xibe/scope/scope.hpp"
+#include "jibe/scope/scope.hpp"
 
 #include <cassert>
 #include <string>
 #include <vector>
 
-using namespace xibe::scope;
+using namespace jibe::scope;
 
 namespace {
 
@@ -27,7 +27,7 @@ Env full_env() {
     return e;
 }
 
-// Memory is a NATIVE-ONLY concern: memory.jsonl is xibe's own format, so
+// Memory is a NATIVE-ONLY concern: memory.jsonl is jibe's own format, so
 // its ladder is one dialect per locus.
 const Layout kMem{.leaf = "memory.jsonl"};
 
@@ -53,22 +53,22 @@ static void plan_orders_by_precedence() {
                && "project must never come after user");
     }
 
-    // Dialect is the minor key: within Project, native (.xibe) is first.
-    assert(srcs[0].locus == Locus::Project && srcs[0].dialect == Dialect::Xibe);
-    assert(srcs[0].base == std::filesystem::path{"/work/repo/.xibe"});
+    // Dialect is the minor key: within Project, native (.jibe) is first.
+    assert(srcs[0].locus == Locus::Project && srcs[0].dialect == Dialect::Jibe);
+    assert(srcs[0].base == std::filesystem::path{"/work/repo/.jibe"});
     assert(srcs[1].dialect == Dialect::Agents);
     assert(srcs[2].dialect == Dialect::Claude);
-    assert(srcs[3].locus == Locus::User && srcs[3].dialect == Dialect::Xibe);
-    assert(srcs[3].base == std::filesystem::path{"/home/u/.xibe"});
+    assert(srcs[3].locus == Locus::User && srcs[3].dialect == Dialect::Jibe);
+    assert(srcs[3].base == std::filesystem::path{"/home/u/.jibe"});
 
     // Only the native project dir is writable (memory's guard, generalised).
-    assert(srcs[0].writable && "project .xibe writable");
+    assert(srcs[0].writable && "project .jibe writable");
     assert(!srcs[1].writable && "interop project dirs never a write target");
     assert(!srcs[2].writable && "interop project dirs never a write target");
 }
 
 // A root of "/" is the unrestricted-access sentinel, never a place to scatter
-// .xibe state → no Project sources at all.
+// .jibe state → no Project sources at all.
 static void plan_rejects_filesystem_root() {
     Env e = full_env();
     e.project_root = "/";
@@ -81,10 +81,10 @@ static void plan_rejects_filesystem_root() {
 // Explicit ($ENV-pointed) config outranks everything, dialect-agnostic.
 static void plan_explicit_wins() {
     Env e = full_env();
-    e.explicit_config = std::filesystem::path{"/etc/xibe/mcp.json"};
+    e.explicit_config = std::filesystem::path{"/etc/jibe/mcp.json"};
     auto srcs = plan(kMem, e);
     assert(srcs.front().locus == Locus::Explicit);
-    assert(srcs.front().base == std::filesystem::path{"/etc/xibe"});
+    assert(srcs.front().base == std::filesystem::path{"/etc/jibe"});
 }
 
 // No HOME (cron/systemd) → no User sources; folds must not crash.
@@ -105,15 +105,15 @@ static void plan_no_home() {
 // two of them afterwards, which meant plan() reported six sources where
 // three were ever read.
 static void plan_honours_layout_dialects() {
-    // Native-only (the default): .xibe at each locus.
+    // Native-only (the default): .jibe at each locus.
     auto mem = plan(kMem, full_env());
-    assert(mem.size() == 2 && "native-only: project .xibe ▷ user");
+    assert(mem.size() == 2 && "native-only: project .jibe ▷ user");
     for (const auto& s : mem)
-        assert(s.dialect == Dialect::Xibe && "no interop dirs for a native format");
+        assert(s.dialect == Dialect::Jibe && "no interop dirs for a native format");
     assert(mem[0].locus == Locus::Project);
-    assert(mem[0].base == std::filesystem::path{"/work/repo/.xibe"});
-    assert(mem[1].locus == Locus::User && mem[1].dialect == Dialect::Xibe);
-    assert(mem[1].base == std::filesystem::path{"/home/u/.xibe"});
+    assert(mem[0].base == std::filesystem::path{"/work/repo/.jibe"});
+    assert(mem[1].locus == Locus::User && mem[1].dialect == Dialect::Jibe);
+    assert(mem[1].base == std::filesystem::path{"/home/u/.jibe"});
 
     // Portable: the full product, same env.
     assert(plan(kSkills, full_env()).size() == 6 && "portable: project×3 ▷ user×3");
@@ -125,12 +125,12 @@ static void plan_honours_layout_dialects() {
     auto e = plan(empty, full_env());
     assert(e.size() == 2 && "empty dialect span falls back to native");
     for (const auto& s : e)
-        assert(s.dialect == Dialect::Xibe);
+        assert(s.dialect == Dialect::Jibe);
 
     // Explicit is dialect-agnostic: it rides above the product either way,
     // so narrowing the breadth must not cost a feature its escape hatch.
     Env env = full_env();
-    env.explicit_config = std::filesystem::path{"/etc/xibe/memory.jsonl"};
+    env.explicit_config = std::filesystem::path{"/etc/jibe/memory.jsonl"};
     auto with_explicit = plan(kMem, env);
     assert(with_explicit.size() == 3 && "explicit + native project + native user");
     assert(with_explicit.front().locus == Locus::Explicit);
@@ -142,7 +142,7 @@ static void resolve_first_picks_first_present() {
     // must still return the FIRST present one in precedence order — here the
     // project sources are absent (nullopt), so user wins, tagged correctly.
     auto loader = [](const Source& s) -> Result<std::optional<std::string>> {
-        if (s.locus == Locus::User && s.dialect == Dialect::Xibe)
+        if (s.locus == Locus::User && s.dialect == Dialect::Jibe)
             return std::optional<std::string>{"from-user"};
         return std::optional<std::string>{std::nullopt};  // absent
     };
@@ -155,7 +155,7 @@ static void resolve_first_picks_first_present() {
 static void resolve_first_prefers_higher_locus() {
     // Both project and user "present" → project (earlier) wins.
     auto loader = [](const Source& s) -> Result<std::optional<std::string>> {
-        if (s.dialect != Dialect::Xibe)
+        if (s.dialect != Dialect::Jibe)
             return std::optional<std::string>{std::nullopt};
         return std::optional<std::string>{
             std::string{to_string(s.locus)} + "-hit"};
@@ -177,7 +177,7 @@ static void resolve_first_none_is_error() {
 static void resolve_first_propagates_parse_error() {
     // A present-but-broken source short-circuits (fail loud).
     auto loader = [](const Source& s) -> Result<std::optional<std::string>> {
-        if (s.locus == Locus::Project && s.dialect == Dialect::Xibe)
+        if (s.locus == Locus::Project && s.dialect == Dialect::Jibe)
             return fail(ErrorKind::ParseFailed, "bad json");
         return std::optional<std::string>{std::nullopt};
     };
@@ -193,7 +193,7 @@ static void resolve_union_shadows_by_key() {
     // locus (project), and each unique key survives once, tagged with origin.
     auto keyfn  = [](const std::string& v) { return v.substr(0, v.find(':')); };
     auto loader = [](const Source& s) -> Result<std::vector<std::string>> {
-        if (s.dialect != Dialect::Xibe) return std::vector<std::string>{};
+        if (s.dialect != Dialect::Jibe) return std::vector<std::string>{};
         std::string tag{to_string(s.locus)};
         return std::vector<std::string>{"shared:" + tag, tag + ":only"};
     };

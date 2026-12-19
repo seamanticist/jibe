@@ -6,7 +6,7 @@
 // TSan (build-tsan) sees any unsynchronised access, and the plain build
 // checks nothing deadlocks or crashes.
 #include <maya/core/target.hpp>
-#include "xibe/util/child_process.hpp"
+#include "jibe/util/child_process.hpp"
 
 #include <atomic>
 #include <cstdio>
@@ -14,7 +14,7 @@
 #include <thread>
 #include <vector>
 
-#if XIBE_HAVE_CHILD_PROCESS
+#if JIBE_HAVE_CHILD_PROCESS
 
 namespace {
 int failures = 0;
@@ -22,8 +22,8 @@ void check(bool ok, const char* what) {
     if (!ok) { std::fprintf(stderr, "FAIL: %s\n", what); ++failures; }
 }
 
-xibe::util::ChildProcess::Spawn cat_spawn() {
-    xibe::util::ChildProcess::Spawn s;
+jibe::util::ChildProcess::Spawn cat_spawn() {
+    jibe::util::ChildProcess::Spawn s;
     s.command = "cat";   // echoes stdin; exits on EOF
     return s;
 }
@@ -33,7 +33,7 @@ xibe::util::ChildProcess::Spawn cat_spawn() {
 // isn't safe for two.
 void writers_vs_close() {
     for (int round = 0; round < 100; ++round) {
-        xibe::util::ChildProcess c{cat_spawn()};
+        jibe::util::ChildProcess c{cat_spawn()};
         std::atomic<bool> go{false};
         std::vector<std::thread> ts;
         ts.emplace_back([&] {
@@ -54,7 +54,7 @@ void writers_vs_close() {
 // reap, and the exit code is seen by both.
 void poll_vs_terminate() {
     for (int round = 0; round < 50; ++round) {
-        xibe::util::ChildProcess c{cat_spawn()};
+        jibe::util::ChildProcess c{cat_spawn()};
         std::atomic<bool> stop{false};
         std::thread poller([&] { while (!stop) (void)c.alive(); });
         c.terminate();
@@ -68,7 +68,7 @@ void poll_vs_terminate() {
 // The child exits by itself (stdin EOF) while another thread terminates.
 void natural_exit_vs_terminate() {
     for (int round = 0; round < 50; ++round) {
-        xibe::util::ChildProcess c{cat_spawn()};
+        jibe::util::ChildProcess c{cat_spawn()};
         std::thread closer([&] { c.close_stdin(); });
         std::thread killer([&] { c.terminate(); });
         closer.join();

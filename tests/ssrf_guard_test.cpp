@@ -1,4 +1,4 @@
-// SSRF resolved-IP guard — unit tests for xibe::http::ssrf_ip_blocked.
+// SSRF resolved-IP guard — unit tests for jibe::http::ssrf_ip_blocked.
 //
 // The web tools (web_fetch / web_search) dial arbitrary model-supplied URLs.
 // mcp-cpp's name-based host_blocked() rejects obvious internal *names*, but a
@@ -10,9 +10,9 @@
 #undef NDEBUG
 #include "agtest.hpp"
 
-#include "xibe/io/http.hpp"
+#include "jibe/io/http.hpp"
 
-using xibe::http::ssrf_ip_blocked;
+using jibe::http::ssrf_ip_blocked;
 
 TEST_CASE("ssrf: loopback + unspecified are blocked") {
     CHECK(ssrf_ip_blocked("127.0.0.1"));

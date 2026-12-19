@@ -1,7 +1,7 @@
-#include "xibe/tool/subagent.hpp"
-#include "xibe/util/teardown.hpp"
+#include "jibe/tool/subagent.hpp"
+#include "jibe/util/teardown.hpp"
 
-#include "xibe/util/sendable.hpp"   // maya::guarded + the opt-ins Live needs
+#include "jibe/util/sendable.hpp"   // maya::guarded + the opt-ins Live needs
 
 #include <algorithm>
 #include <mutex>   // std::once_flag
@@ -9,7 +9,7 @@
 #include <stop_token>
 #include <vector>
 
-namespace xibe::tools::subagent {
+namespace jibe::tools::subagent {
 
 namespace {
 // The installed config. A whole Config is copied out by current() and
@@ -154,4 +154,4 @@ std::size_t shutdown_running(const maya::unlocked& cap, std::chrono::millisecond
     }
 }
 
-} // namespace xibe::tools::subagent
+} // namespace jibe::tools::subagent

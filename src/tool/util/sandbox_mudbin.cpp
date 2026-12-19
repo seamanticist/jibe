@@ -1,5 +1,5 @@
-// xibe::tools::util::sandbox — the mudbin backend: how every shell
-// command xibe runs gets its sandbox.
+// jibe::tools::util::sandbox — the mudbin backend: how every shell
+// command jibe runs gets its sandbox.
 //
 // This is where a Posture (what sandbox.cpp decided from the user's config)
 // becomes a mudbin policy, gets compiled against THIS host, and is spawned:
@@ -7,7 +7,7 @@
 //
 // What it builds, per host:
 //   - with namespaces: a fresh mount tree (masks are empty mounts), a private
-//     netns whose only route out is xibe's proxy, a pid namespace.
+//     netns whose only route out is jibe's proxy, a pid namespace.
 //   - without them (Ubuntu 24.04's AppArmor default): landlock alone. Masks
 //     become per-entry rules, read-only paths inside the workspace likewise,
 //     and Full network becomes a host-loopback proxy that landlock pins the
@@ -22,10 +22,10 @@
 // read on `/`, which handed ~/.ssh and ~/.aws to any approved bash call while
 // still reporting "sandbox: active". One list.
 #include <maya/core/target.hpp>
-#include "xibe/tool/util/sandbox_mudbin.hpp"
-#include "xibe/domain/sandbox_config.hpp"   // env_allowed
-#include "xibe/tool/util/sandbox_broker.hpp"
-#include "xibe/util/logx.hpp"   // AGT_LOG — the broker audit trail
+#include "jibe/tool/util/sandbox_mudbin.hpp"
+#include "jibe/domain/sandbox_config.hpp"   // env_allowed
+#include "jibe/tool/util/sandbox_broker.hpp"
+#include "jibe/util/logx.hpp"   // AGT_LOG — the broker audit trail
 
 #include <maya/runtime.hpp>   // maya::snapshot: the recent host probe
 
@@ -57,7 +57,7 @@
 #include "mudbin/plan/spawn.hpp"
 #include <sys/syscall.h>   // SYS_kill: an i386 kill maps onto it
 
-namespace xibe::tools::util::sandbox::mudbin_backend {
+namespace jibe::tools::util::sandbox::mudbin_backend {
 
 namespace {
 
@@ -76,7 +76,7 @@ constexpr std::uint16_t kProxyPort = 3128;   // the squid port, for familiarity
 //
 // WHY A DEFAULT IS POSSIBLE HERE AND NOT FOR memory.max. A hard cap has to be
 // right: too low and a legitimate `cargo build` is OOM-killed, which looks
-// like xibe breaking the build, and there is no number that fits both an
+// like jibe breaking the build, and there is no number that fits both an
 // 8 GB laptop and a 128 GB workstation. memory.high is different in kind --
 // crossing it puts the guest under reclaim pressure, so the pathological case
 // crawls while a normal build that briefly peaks is merely slowed. Nothing
@@ -84,7 +84,7 @@ constexpr std::uint16_t kProxyPort = 3128;   // the squid port, for familiarity
 //
 // 75% of total RAM: high enough that no real build notices (a link step
 // peaking at 12 GB on a 32 GB box is under it), low enough that the host
-// keeps a quarter of its memory for the editor, the browser and xibe
+// keeps a quarter of its memory for the editor, the browser and jibe
 // itself. Derived from the machine rather than hardcoded, because that is the
 // part the original "no number works for someone else's laptop" objection
 // got right.
@@ -103,17 +103,17 @@ constexpr std::uint16_t kProxyPort = 3128;   // the squid port, for familiarity
 
 }  // namespace
 
-// What the guest inherits from xibe's own environment. Two layers:
+// What the guest inherits from jibe's own environment. Two layers:
 //
 //   1. a hard DENYLIST that nothing overrides -- not env_keep, not
 //      EnvScope::Host -- for what is either a door out of the box or a
-//      credential xibe itself holds:
+//      credential jibe itself holds:
 //   - session and desktop sockets: dbus (systemd-run, secret service),
 //     wayland/X11 (keystrokes, screenshots), the ssh/gpg agents, tmux, kitty
 //     and hyprland control sockets. most also point at a path the box can't
 //     see, but the address alone leaks host layout, and an abstract socket
 //     needs no path at all.
-//   - provider keys xibe uses to talk to the model. a command the agent
+//   - provider keys jibe uses to talk to the model. a command the agent
 //     runs has no business with the key that pays for the agent.
 //
 //   2. the user's EnvScope ALLOWLIST (sandbox_cfg::env_allowed). An allowlist
@@ -132,14 +132,14 @@ bool box_env_keeps(std::string_view key, int env_scope,
         "XDG_SESSION_COOKIE", "GNOME_KEYRING_CONTROL", "KDE_SESSION_UID",
         "AT_SPI_BUS_ADDRESS", "PULSE_SERVER", "PIPEWIRE_REMOTE",
         "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN",
-        "OPENAI_API_KEY", "XIBE_API_KEY",
+        "OPENAI_API_KEY", "JIBE_API_KEY",
     };
     for (auto d : kDrop)
         if (key == d) return false;
-    // Every *_API_KEY xibe's provider registry reads (GROQ_API_KEY,
+    // Every *_API_KEY jibe's provider registry reads (GROQ_API_KEY,
     // GEMINI_API_KEY, ...). Matched by suffix so a new provider is covered.
     if (key.size() > 8 && key.ends_with("_API_KEY")) return false;
-    namespace cfg = ::xibe::sandbox_cfg;
+    namespace cfg = ::jibe::sandbox_cfg;
     return cfg::env_allowed(static_cast<cfg::EnvScope>(env_scope), key, keep, value);
 }
 
@@ -148,7 +148,7 @@ namespace {
 
 // The own_config_ro entries a writable bind reaches: under the workspace (when
 // it is writable) or a write path, or containing one. Component-wise, so
-// ~/.xibe-old is not under ~/.xibe.
+// ~/.jibe-old is not under ~/.jibe.
 [[nodiscard]] std::vector<std::string> own_config_exposed(const Posture& p) {
     namespace fs = std::filesystem;
     auto norm = [](const std::string& s) {
@@ -326,10 +326,10 @@ namespace {
                 if (m.starts_with(p.workspace)) d = std::move(d).mask(m);
     }
 
-    // xibe's own config, read-only, over whichever writable bind exposed
+    // jibe's own config, read-only, over whichever writable bind exposed
     // it (the workspace at $HOME, or a write path). After the workspace block
     // because a write path can be the workspace's parent, and then its masks
-    // again: the masked memory and credential files live INSIDE ~/.xibe,
+    // again: the masked memory and credential files live INSIDE ~/.jibe,
     // and this bind just covered their masks.
     for (const auto& r : own_config_exposed(p)) {
         d = std::move(d).bind_try(r, r, /*ro=*/true);
@@ -343,7 +343,7 @@ namespace {
     //
     //   Full  the guest may reach the internet, but through its OWN network
     //         namespace and a loopback proxy this process serves. It used to
-    //         mean "share xibe's namespace", which is not a boundary at
+    //         mean "share jibe's namespace", which is not a boundary at
     //         all: the sandbox audit's one High finding was that a command
     //         the agent ran could reach the host's own loopback services and
     //         the whole LAN. Now the kernel gives the box no route off its
@@ -370,7 +370,7 @@ namespace {
     // ── process hardening ──────────────────────────────────────────────
     // new_session: the child cannot steal the controlling tty (bwrap's
     //   --new-session, and why TIOCSTI injection is unreachable).
-    // die_with_parent: no detached zombies if xibe dies.
+    // die_with_parent: no detached zombies if jibe dies.
     d = std::move(d).new_session();
     d = std::move(d).die_with_parent();
 
@@ -510,7 +510,7 @@ namespace {
         // No quota configured. A WEIGHT is still safe to default: it changes
         // nothing on an idle machine (the guest gets every core), and under
         // contention the guest loses to anything at the default 100 -- your
-        // editor, your browser, xibe itself. So a 12-way build can no
+        // editor, your browser, jibe itself. So a 12-way build can no
         // longer make the desktop unusable, without ever slowing a build that
         // is the only thing running. A quota could not make that trade.
         d = std::move(d).cpu_weight(25);
@@ -538,7 +538,7 @@ namespace {
     d = std::move(d).hostname(p.fake_hostname ? "sandbox" : "");
 
     // When the OOM killer has to pick, it should pick the sandboxed build,
-    // not the user's editor or xibe itself. Balanced has no memory cap, so
+    // not the user's editor or jibe itself. Balanced has no memory cap, so
     // this is the one thing standing between a runaway build and the desktop.
     d = std::move(d).oom_score_adj(500);
 
@@ -571,7 +571,7 @@ std::string resolve_on_path(const std::string& name) {
 }  // namespace
 
 // The host's sandbox capabilities. Probed once (it forks), then reused: they
-// don't change while xibe runs, and the Sandbox pane asks on every key.
+// don't change while jibe runs, and the Sandbox pane asks on every key.
 const ::mud::HostCapabilities& host() {
     static const ::mud::HostCapabilities h = ::mud::probe_host();
     return h;
@@ -681,7 +681,7 @@ SpawnResult spawn_argv(const Posture& p, const std::vector<std::string>& argv_in
 
     // ── No network namespace: the proxy moves to the host's loopback ──
     //
-    // Full network is "through xibe's proxy, nowhere else". With a netns
+    // Full network is "through jibe's proxy, nowhere else". With a netns
     // the kernel gives the box no other route. Without one (Ubuntu 24.04's
     // AppArmor default) the box shares the host stack, and the guest used to
     // get the host network unfiltered: no RFC1918 refusal, no metadata
@@ -756,7 +756,7 @@ SpawnResult spawn_argv(const Posture& p, const std::vector<std::string>& argv_in
     const std::string program = resolve_on_path(argv_in.front());
     // The request's env, layered on a FILTERED copy of ours, as a ready envp:
     // the child can't build one (it may not allocate). Always built here --
-    // a null envp would hand the guest xibe's whole environ.
+    // a null envp would hand the guest jibe's whole environ.
     std::vector<std::string> env_store;
     std::vector<const char*> envp;
     {
@@ -977,5 +977,5 @@ SpawnResult spawn_shell(const Posture& p, const std::string& shell_cmd, int stdo
 }
 
 
-}  // namespace xibe::tools::util::sandbox::mudbin_backend
+}  // namespace jibe::tools::util::sandbox::mudbin_backend
 

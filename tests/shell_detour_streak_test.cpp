@@ -8,17 +8,17 @@
 
 #include "agtest.hpp"
 
-#include "xibe/domain/prefill_config.hpp"
-#include "xibe/runtime/app/update/internal.hpp"
-#include "xibe/runtime/model.hpp"
+#include "jibe/domain/prefill_config.hpp"
+#include "jibe/runtime/app/update/internal.hpp"
+#include "jibe/runtime/model.hpp"
 
-using xibe::Message;
-using xibe::Model;
-using xibe::Role;
-using xibe::ToolCallId;
-using xibe::ToolName;
-using xibe::ToolUse;
-using xibe::app::detail::apply_tool_output;
+using jibe::Message;
+using jibe::Model;
+using jibe::Role;
+using jibe::ToolCallId;
+using jibe::ToolName;
+using jibe::ToolUse;
+using jibe::app::detail::apply_tool_output;
 
 namespace {
 
@@ -66,7 +66,7 @@ TEST_CASE("shell detour streak adds a reminder from the third in a row") {
 
 // The reminder never contradicts the prompt about issuing several calls.
 TEST_CASE("shell detour reminder agrees with the prompt's batching rule") {
-    namespace pf = xibe::prefill;
+    namespace pf = jibe::prefill;
     const auto third = [](pf::Profile p) {
         Model m;
         m.d.persisted.prefill = pf::apply_profile({}, p);

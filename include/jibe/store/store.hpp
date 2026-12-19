@@ -1,0 +1,268 @@
+#pragma once
+// jibe::store — the abstraction over "somewhere threads and settings live".
+// The concept is pure domain; concrete adapters (FsStore, in-memory test
+// stores, hypothetical cloud sync) live outside this header.
+
+#include <concepts>
+#include <map>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "jibe/domain/conversation.hpp"
+#include "jibe/domain/compact_at.hpp"
+#include "jibe/domain/catalog.hpp"
+#include "jibe/domain/profile.hpp"
+#include "jibe/domain/sandbox_config.hpp"
+#include "jibe/domain/web_search_config.hpp"
+#include "jibe/domain/prefill_config.hpp"
+#include "jibe/domain/ui_prefs.hpp"
+#include "jibe/domain/smart_mode.hpp"
+
+namespace jibe::store {
+
+// Persisted user settings — model + profile + favorites.  Lives with the
+// Store concept because it's what the Store reads/writes, not because
+// settings are themselves a first-class domain.
+struct Settings {
+    ModelId              model_id;
+    Profile              profile = Profile::Write;
+
+    // Appearance. A USER concern, not a project one — a light terminal is a
+    // property of your eyes, not of the repo you happen to be in — so this
+    // rides in the user settings and follows you between checkouts.
+    ui_prefs::Prefs      ui;
+    std::vector<ModelId> favorite_models;
+    // Active LLM backend. Empty / "anthropic" = the default Claude path
+    // (OAuth/Pro/Max). Any other value ("openai" | "groq" | "openrouter" |
+    // "together" | "cerebras" | "ollama" | "host[:port]") routes through
+    // the OpenAI-compatible transport. Set by `--provider`; consulted at
+    // startup in main.cpp.
+    std::string          provider;
+    // Per-provider API keys entered via the in-app login modal, keyed by
+    // the provider's canonical id ("openai", "groq", …) — custom hosts are
+    // keyed by their endpoint spec. A saved key here takes precedence over
+    // the env-var chain so a user who pasted a key once doesn't have to
+    // re-export it every shell. Anthropic is NOT stored here — its creds
+    // live in credentials.json.
+    //
+    // This map is the IN-MEMORY source of truth only. At rest it is sealed
+    // (auth::keys → provider-keys.json, machine-bound AES-256-GCM + optional
+    // OS keystore) and never serialised into settings.json, which is a
+    // plaintext file a backup or a pasted bug report would happily carry.
+    std::map<std::string, std::string> provider_keys;
+    // Last model selected per provider, keyed by canonical provider id
+    // ("anthropic", "openai", "ollama", …). Lets a provider switch restore
+    // the model the user last used on that backend instead of carrying a
+    // model id that doesn't exist on the new provider. The global `model_id`
+    // above stays the active model; this map is just the per-provider recall.
+    std::map<std::string, std::string> provider_models;
+
+    // User overrides for a model's CONTEXT WINDOW, in tokens, keyed
+    // "<provider_id>\t<model_id>" — the same composite key the MRU uses,
+    // because a bare model id is not unique across providers (the same name
+    // behind two gateways can be served with different windows).
+    //
+    // Why this has to exist. jibe learns a window from three places: the
+    // model id (Claude/GPT families), an Ollama /api/show probe, or the
+    // fields a gateway advertises in /v1/models. A plain OpenAI-compatible
+    // proxy may publish NONE of them — OpenAI's own /v1/models schema is
+    // just {id, object, created, owned_by}, so a gateway is not obliged to
+    // say anything — and then the window falls back to a default that can be
+    // 5x wrong. A user running 1M-token models behind LiteLLM had no way to
+    // correct it; even Claude Code needs an explicit override for the same
+    // reason (LiteLLM documents setting one for non-Anthropic models).
+    //
+    // An override always WINS. It is the most specific statement available
+    // — the person who configured the gateway knows what it serves — and a
+    // setting that a heuristic can quietly overrule is not a setting.
+    std::map<std::string, int> context_overrides;
+    // Hosts proven to be self-hosted, so later refreshes probe them too.
+    //
+    // A runtime context window can only be learned by ASKING the server
+    // (llama.cpp meta.n_ctx, LM Studio's loaded instance, Ollama /api/ps),
+    // and those routes are withheld from anything that looks like somebody
+    // else's API — otherwise every refresh against api.openai.com pays
+    // guaranteed 404s.
+    //
+    // Private addresses are detected from the address alone. This set is
+    // for the rest: a server on a public hostname, behind a VPN with its
+    // own DNS, or through a tunnel. Entries are LEARNED, not configured —
+    // the add-host probe asks every new host regardless of address, and a
+    // host that answers a runtime route has proven what it is (no hosted
+    // API serves /props). There is deliberately no toggle for this: the
+    // server already told us, so asking the user would be asking them to
+    // repeat an answer we have.
+    //
+    // Exact host match (no port, no scheme). JIBE_PROBE_HOSTS adds to
+    // this for one run without persisting.
+    std::set<std::string> probe_hosts;
+    // MRU of recently-active (provider,model) pairs, MOST-RECENT-FIRST and
+    // bounded. Drives the fused model picker's RECENT section and the ^Tab
+    // quick-swap (jump to the previous provider+model). Each entry is
+    // "<provider_id>\t<model_id>" on disk. Distinct from provider_models
+    // (which is a per-provider recall MAP); this is an ordered cross-provider
+    // history the user actually toggles between.
+    std::vector<std::string> recent_models;
+    // Reasoning effort tier, in PERSISTED form (effort_to_wire_setting):
+    // a wire value like "high", or one of the two sentinels -- "none" for an
+    // explicit off, "auto" for the centred default. Empty means UNSET (never
+    // configured), which reads back as auto, NOT as off: the two were
+    // indistinguishable while both persisted as "", which is what pinned the
+    // dial to the bottom rung of the ladder. Reloaded into Model::effort at
+    // startup via effort_from_wire.
+    std::string          effort;
+    // Per-model reasoning-effort capability overrides (issue #20). Keyed by
+    // model id; true = force the effort knob ON for a compat model the
+    // catalog doesn't recognize as a reasoner, false = force it OFF for one
+    // that 400s on `reasoning_effort`. Absent id = use catalog inference.
+    // Pushed into the catalog's override registry at startup and on every
+    // in-app toggle (^E in the model picker). Claude/GPT stay family-gated.
+    std::map<std::string, bool> reasoning_effort_overrides;
+    // LEARNED capability facts: model id → the exact set of reasoning_effort
+    // ON-levels its API accepts, as an effort_bit bitmask (0 = rejects the
+    // parameter entirely). Written when a provider 4xxes an effort value and
+    // names its contract in the error body (the reject→learn→clamp→retry
+    // arm in stream.cpp); hydrated into the catalog's learned-effort registry
+    // at init so every later session's ladder/clamps/wire start correct.
+    std::map<std::string, std::uint8_t> learned_effort_sets;
+    // LEARNED: host ("api.groq.com", "llm.corp:8443") → optional request
+    // fields it rejected with a 400 (provider::OptionalField bits). Written
+    // by the reject→learn→retry arm in stream.cpp (#93), hydrated at init
+    // so the transport never sends that host the field again.
+    std::map<std::string, std::uint16_t> rejected_fields;
+    // LEARNED / CHOSEN: host → the header it reads the conversation id from,
+    // when it isn't the default (catalog: session_header_entry). "name" was
+    // learned from the host's own "missing x-..." error; "=name" is the
+    // user's pick in the provider pane. Hydrated at init.
+    std::map<std::string, std::string> session_headers;
+    // LEARNED: "host|model" → which earlier assistant turns that model needs
+    // reasoning_content on (provider::ReasoningEcho: 1 tool-call turns, 2
+    // every turn). Written by the reject→learn→retry arm in stream.cpp
+    // (#117), hydrated at init. Keyed by model as well as host: one gateway
+    // serves strict and lax models side by side.
+    std::map<std::string, std::uint8_t> reasoning_echo;
+    // Tool names the user granted "always allow" (PermissionApproveAlways).
+    // Persisted so the grant survives restarts — Zed's always_allow rules.
+    // Loaded into Model::session_grants at init; note CycleProfile still
+    // clears the in-memory set for the session (tightening the profile
+    // re-arms prompts), but the grants reload on next launch.
+    std::vector<std::string> always_allow_tools;
+    // DISCOVERED entitlement fact: this account's subscription rejected the
+    // context-1m-2025-08-07 beta (HTTP 400 "long context beta is not yet
+    // available for this subscription"). We only learn this by trying — the
+    // OAuth token doesn't say. Once set: the catalog stops offering `[1m]`
+    // picker variants and the wire never sends the beta header.
+    //
+    // LEGACY — read-only, migration source. Superseded by `entitlements`
+    // below: this bool is account-BLIND, so it had to be manually cleared
+    // on every account switch ("the block was learned FOR the account being
+    // dropped"), which meant ping-ponging between an entitled and an
+    // unentitled account re-discovered the same 400 forever. Loaded once
+    // and folded into the keyed store; never written again.
+    bool                 context_1m_blocked = false;
+    // ACCOUNT-SCOPED entitlement facts, keyed
+    // "<fact>\x1f<provider>\x1f<account>[\x1f<folded-model>]" — see
+    // include/jibe/domain/entitlement.hpp for the layering rationale
+    // (identity and capability are account-blind; entitlement is not).
+    // Only negative facts are stored: absent ⇒ not known to be blocked.
+    std::map<std::string, bool> entitlements;
+    // web_search policy (Settings → Web Search). Every field is a registry
+    // row, so the shipped defaults ARE "never touched" — no `configured` flag;
+    // save writes only rows that moved off their default.
+    web_search_cfg::Config web_search;
+
+    // MCP tool loading (#98): "auto" | "all" | "on_demand". See
+    // tools::plan. Empty = auto, and save writes it only when it moved.
+    std::string tool_loading;
+
+    // Skill catalog cap (Settings → Skills). nullopt = never set, so the
+    // default (skills::kMaxSkills, 64) applies; 0 = unlimited. JIBE_MAX_SKILLS
+    // still overrides this, exactly like JIBE_WIRE_TOOL_PROFILE pins the tools.
+    std::optional<std::size_t> max_skills;
+
+    // Sandbox policy (what a shell command may reach). Composed whole for the
+    // same reason RoleConfig is: a flat set of fields on Settings makes
+    // "network off but the port allowlist populated" representable, and forces
+    // a hand-written mapping at every boundary -- which is a place to forget a
+    // field. `configured` stays false until a deliberate edit, so upgrading
+    // never changes anyone's sandbox.
+    sandbox_cfg::Config sandbox;
+
+    // What the TUI turn sends before the user's prompt (Settings -> Prefill).
+    // The profile is derived from it, never stored.
+    prefill::Config prefill = prefill::default_config();
+
+    // Smart Mode (role-based execution routing, docs/design/smart-mode.md).
+    // Off by default.
+    //
+    // The DOMAIN type, stored whole — the same move `profile` makes with
+    // domain::Profile. This used to be eleven flat fields (three per slot plus
+    // three ints), which is a RoleConfig taken apart: it made
+    // "model pinned but provider forgotten" representable, and it forced a
+    // hand-written mapping between the two shapes at every boundary (load,
+    // save, startup, the settings pane). Every one of those mappings was a
+    // place to forget a field, and several were.
+    //
+    // store -> domain is the direction this codebase allows; domain never
+    // looks back this way.
+    smart::RoleConfig    smart;
+
+    // The model each subagent type runs on (Settings → Subagents), keyed by
+    // agent type ("explorer", "coder", a .jibe/agents name) or "*" for
+    // every type without its own. Same shape as a Smart Mode slot: model,
+    // effort, and the provider it was picked under. Unset types fall back to
+    // "*", then to the automatic routing. See tools::subagent::resolve_model.
+    std::map<std::string, smart::SlotOverride> subagent_models;
+
+    // Show the persistent "N changes" review strip after the agent edits
+    // files (the banner above the composer). OFF by default — edits apply
+    // quietly; turn it on (Ctrl+K → "Changes strip") for the always-on review
+    // banner. Ctrl+R / "Review changes" opens the review pane either way.
+    bool                 show_changes_strip = false;
+    // Show the model's reasoning/thinking. When on: the transcript renders a
+    // reasoning block (live thought stream, then a one-line "Thought for N
+    // tokens" summary), AND Anthropic requests VISIBLE thinking (the
+    // interleaved-thinking beta) so its deltas aren't redacted. Off by default
+    // — keeps the wire lean and the transcript focused on the answer. Uniform
+    // across every provider (Anthropic / Codex / OpenAI-compat reasoners).
+    // Toggle: Ctrl+K → "Reasoning".
+    bool                 show_reasoning = false;
+    // After the first reply, ask the cheap utility model for a short chat
+    // title, like chat apps do. Off keeps the first-line name.
+    bool                 auto_title = true;
+    // Settings → Auto-compact: off (only /compact summarises; requests are
+    // still trimmed to fit), auto (caps the live context at
+    // compaction::kAutoCap), or a share of the conversation room. It fires
+    // after a turn, or when idle before the prompt cache expires.
+    CompactAt            compact_at = CompactAt::Auto;
+    // Keep retrying temporary and rate-limit errors until it works or Esc,
+    // instead of giving up after ~90 s (#131). Errors retrying can't fix
+    // (bad key, quota, not found) still stop at once. Off by default.
+    bool                 keep_retrying = false;
+    // Let the model ask multiple-choice clarifying questions (the `question`
+    // tool). On by default; off removes the tool from every request, so the
+    // model asks in plain text if it asks at all.
+    bool                 questions = true;
+};
+
+template <class S>
+concept Store = requires(S& s, const Thread& t, const ThreadId& id,
+                         const Settings& settings) {
+    // load_threads returns thread *metadata only* (id, title, timestamps).
+    // The messages vector on each returned Thread is empty — full bodies
+    // are fetched lazily via load_thread on selection. This keeps startup
+    // RAM proportional to thread count, not total transcript bytes.
+    { s.load_threads() }     -> std::same_as<std::vector<Thread>>;
+    { s.load_thread(id) }    -> std::same_as<std::optional<Thread>>;
+    { s.backfill_summaries(std::vector<ThreadId>{}) } -> std::same_as<std::vector<Thread>>;
+    { s.save_thread(t) }     -> std::same_as<void>;
+    { s.delete_thread(id) }  -> std::same_as<void>;
+    { s.load_settings() }    -> std::same_as<Settings>;
+    { s.save_settings(settings) } -> std::same_as<void>;
+    { s.new_id() }           -> std::convertible_to<ThreadId>;
+    { s.title_from(std::string_view{}) } -> std::convertible_to<std::string>;
+};
+
+} // namespace jibe::store

@@ -1,25 +1,25 @@
 // settings_items.cpp — build each category's rows live from the loaders.
 
-#include "xibe/runtime/panel/settings/items.hpp"
-#include "xibe/util/home_dir.hpp"
-#include "xibe/util/user_root.hpp"
-#include "xibe/io/shared_file.hpp"
+#include "jibe/runtime/panel/settings/items.hpp"
+#include "jibe/util/home_dir.hpp"
+#include "jibe/util/user_root.hpp"
+#include "jibe/io/shared_file.hpp"
 
-#include "xibe/runtime/model.hpp"
-#include "xibe/domain/profile.hpp"
-#include "xibe/domain/web_search_config.hpp"   // Web Search row summary
+#include "jibe/runtime/model.hpp"
+#include "jibe/domain/profile.hpp"
+#include "jibe/domain/web_search_config.hpp"   // Web Search row summary
 #include <mcp/tools/web_search.hpp>                // service labels for that summary
-#include "xibe/domain/ui_theme.hpp"
-#include "xibe/tool/plugin.hpp"
-#include "xibe/tool/registry.hpp"
-#include "xibe/tool/commands.hpp"
-#include "xibe/tool/hooks.hpp"
-#include "xibe/tool/skills.hpp"   // current_cap/installed_cap for the Skills row
-#include "xibe/tool/util/sandbox.hpp"   // is_active/describe_state
-#include "xibe/prefill/policy.hpp"   // prefill_pin, effective_prefill
+#include "jibe/domain/ui_theme.hpp"
+#include "jibe/tool/plugin.hpp"
+#include "jibe/tool/registry.hpp"
+#include "jibe/tool/commands.hpp"
+#include "jibe/tool/hooks.hpp"
+#include "jibe/tool/skills.hpp"   // current_cap/installed_cap for the Skills row
+#include "jibe/tool/util/sandbox.hpp"   // is_active/describe_state
+#include "jibe/prefill/policy.hpp"   // prefill_pin, effective_prefill
 
-#include "xibe/runtime/fuzzy.hpp"      // settings search scoring
-#include "xibe/runtime/compact_label.hpp"
+#include "jibe/runtime/fuzzy.hpp"      // settings search scoring
+#include "jibe/runtime/compact_label.hpp"
 
 #include <algorithm>
 #include <climits>
@@ -29,13 +29,13 @@
 #include <cstdlib>
 #include <fstream>
 
-#include "xibe/mcp/client.hpp"   // PluginModel, plugin_model()
-#include "xibe/tool/tool_plan.hpp"   // tool loading modes (#98)
+#include "jibe/mcp/client.hpp"   // PluginModel, plugin_model()
+#include "jibe/tool/tool_plan.hpp"   // tool loading modes (#98)
 #include <sstream>
 
 namespace fs = std::filesystem;
 
-namespace xibe::settings {
+namespace jibe::settings {
 
 namespace {
 
@@ -128,19 +128,19 @@ std::vector<Item> general(const Model& m) {
     }
     {
         // #98. What each mode does, in the row, so nobody has to look it up.
-        const auto mode = xibe::tools::plan::loading_from(m.d.persisted.tool_loading);
+        const auto mode = jibe::tools::plan::loading_from(m.d.persisted.tool_loading);
         Item i;
         i.primary   = "MCP tool loading";
         switch (mode) {
-            case xibe::tools::plan::Loading::Auto:
+            case jibe::tools::plan::Loading::Auto:
                 i.secondary = "auto \xc2\xb7 loads plugin tools that fit, the model "
                               "searches for the rest";
                 break;
-            case xibe::tools::plan::Loading::All:
+            case jibe::tools::plan::Loading::All:
                 i.secondary = "all \xc2\xb7 loads every plugin tool, up to the "
                               "provider's limit";
                 break;
-            case xibe::tools::plan::Loading::OnDemand:
+            case jibe::tools::plan::Loading::OnDemand:
                 i.secondary = "on demand \xc2\xb7 loads only pinned and used tools, "
                               "the model searches for the rest";
                 break;
@@ -290,13 +290,13 @@ std::vector<Item> general(const Model& m) {
         // degrading to "default".
         switch (source) {
             case tools::skills::CapSource::Env:
-                i.secondary += std::to_string(cap) + " \xc2\xb7 from XIBE_MAX_SKILLS";
+                i.secondary += std::to_string(cap) + " \xc2\xb7 from JIBE_MAX_SKILLS";
                 break;
             case tools::skills::CapSource::Settings:
             case tools::skills::CapSource::Default:
                 // An installed `0` resolves to kMaxSkillCount, a number no one
                 // set and no one should read as a cap: the INSTALLED value is
-                // what says "unlimited". Same helper `xibe skills` and the
+                // what says "unlimited". Same helper `jibe skills` and the
                 // cap line in catalog_problems use, so the three cannot drift.
                 i.secondary += tools::skills::cap_display(cap, source, cap_setting)
                              + " \xc2\xb7 "
@@ -362,7 +362,7 @@ std::vector<Item> general(const Model& m) {
     return out;
 }
 
-std::vector<Item> plugins(const xibe::mcp::PluginModel& model, bool loading,
+std::vector<Item> plugins(const jibe::mcp::PluginModel& model, bool loading,
                           const std::vector<std::string>& expanded) {
     // Pure projection of the PluginModel snapshot OWNED BY THE MODEL
     // (m.ui.plugins) — NOT a live plugin_model() call. This keeps items_for
@@ -378,7 +378,7 @@ std::vector<Item> plugins(const xibe::mcp::PluginModel& model, bool loading,
             i.secondary = "reading mcp.json and handshaking servers";
         } else {
             i.primary   = "(no plugins configured)";
-            i.secondary = "press a to add one, or xibe plugin add <name> …";
+            i.secondary = "press a to add one, or jibe plugin add <name> …";
         }
         i.hint      = "docs: plugins";
         out.push_back(std::move(i));
@@ -396,11 +396,11 @@ std::vector<Item> plugins(const xibe::mcp::PluginModel& model, bool loading,
         // Provenance: badge the scope and carry the config dir so a
         // remove/toggle edits THIS server's actual mcp.json, not always the
         // user file. A user-scope server needs no badge (the common case).
-        i.scope_label = std::string{xibe::mcp::to_string(s.origin)};
+        i.scope_label = std::string{jibe::mcp::to_string(s.origin)};
         i.config_dir  = s.config_dir;
         i.untrusted   = s.untrusted;
         const std::string scope_tag =
-            (s.origin == xibe::mcp::Origin::User) ? "" : (i.scope_label + " · ");
+            (s.origin == jibe::mcp::Origin::User) ? "" : (i.scope_label + " · ");
         // Passthrough servers execute nothing locally — they forward a
         // proxy-advertised call's args to a URL. Badge the row so the
         // difference from a spawned/MCP server is visible at a glance.
@@ -521,7 +521,7 @@ std::vector<Item> commands(const Library& lib) {
     if (out.empty()) {
         Item i;
         i.primary   = "(no slash commands)";
-        i.secondary = "author one: .xibe/commands/<name>.md";
+        i.secondary = "author one: .jibe/commands/<name>.md";
         i.hint      = "docs: slash-commands";
         out.push_back(std::move(i));
     }
@@ -564,12 +564,12 @@ std::vector<Item> agents(const Model& m) {
     row("coder",    "coder",    false, "built-in");
     row("general",  "general",  false, "built-in");
     for (const auto& a : lib.project_agents)
-        row(a, a, false, "project \xc2\xb7 .xibe/agents/" + a + ".md");
+        row(a, a, false, "project \xc2\xb7 .jibe/agents/" + a + ".md");
     // User agents are discovered by the task backend; surface the authoring
     // path so the pane is self-documenting even before any exist.
     Item hint;
     hint.primary   = "+ user subagents";
-    hint.secondary = "author one: .xibe/agents/<name>.md "
+    hint.secondary = "author one: .jibe/agents/<name>.md "
                      "(frontmatter: tools, read-only, model, effort)";
     hint.hint      = "docs: subagents";
     out.push_back(std::move(hint));
@@ -581,7 +581,7 @@ std::vector<Item> hooks(const Library& lib) {
     if (lib.hooks_files.empty()) {
         Item i;
         i.primary   = "(no hooks file)";
-        i.secondary = "author one: .xibe/hooks.json "
+        i.secondary = "author one: .jibe/hooks.json "
                       "(pre_tool / post_tool)";
         i.hint      = "docs: hooks";
         out.push_back(std::move(i));
@@ -873,7 +873,7 @@ AddResult add_plugin_from_line(Io io, const lock_levels::below_file_lane& cap, c
     } else if (recipe == "--passthrough") {
         // Foreign tools a proxy/gateway advertises to the model (e.g.
         // LiteLLM + headroom injecting `headroom_retrieve`): register them
-        // for DISPATCH — xibe POSTs the call's args to <url> and returns
+        // for DISPATCH — jibe POSTs the call's args to <url> and returns
         // the body — without advertising them (the proxy owns the schema).
         if (rest.size() < 2)
             return {false, "--passthrough needs <url> <tool>[,<tool>…]"};
@@ -946,14 +946,14 @@ AddResult create_starter(Io io, Category cat, const std::string& name) {
     // Build <user-root>/<sub>/<seg1>/<seg2>/<leaf>.md from the validated
     // segments (all-but-last are directories). Segments are known-safe
     // (no '.'/'..'/separators), so no path escape is possible. user_root
-    // honors $XIBE_HOME and is the same base the skills/commands
+    // honors $JIBE_HOME and is the same base the skills/commands
     // scan ladder resolves (scope::Env::user_native_base).
     fs::path dir = uroot / sub;
     for (std::size_t i = 0; i + 1 < segs.size(); ++i) dir /= segs[i];
     const fs::path file = dir / (segs.back() + ".md");
 
     // Created whole, and only if the name is free: no exists-then-write race
-    // with an editor or a second xibe making the same file.
+    // with an editor or a second jibe making the same file.
     if (!persistence::create_exclusive(io, file, tmpl)) {
         std::error_code ec;
         if (fs::exists(file, ec)) return {false, "already exists: " + file.string()};
@@ -965,4 +965,4 @@ AddResult create_starter(Io io, Category cat, const std::string& name) {
     return {true, "created " + file.string() + " — edit it, then reopen"};
 }
 
-} // namespace xibe::settings
+} // namespace jibe::settings

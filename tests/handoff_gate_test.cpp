@@ -31,10 +31,10 @@
 
 #include <unistd.h>   // getpid — unique symlink sandbox per run
 
-#include "xibe/tool/util/handoff_gate.hpp"
-#include "xibe/tool/util/sandbox.hpp"   // Mode::Off, for the "off means off" case
+#include "jibe/tool/util/handoff_gate.hpp"
+#include "jibe/tool/util/sandbox.hpp"   // Mode::Off, for the "off means off" case
 
-using namespace xibe;
+using namespace jibe;
 namespace hg = tools::util::handoff;
 using Policy = sandbox_cfg::HandoffPolicy;
 using Kind = sandbox_cfg::TrustKind;
@@ -61,7 +61,7 @@ TEST_CASE("handoff: --sandbox off turns the gate off too") {
     // Driven through check() rather than check_with(), because the mode test
     // IS the thing under test: check_with() takes an explicit policy and
     // deliberately knows nothing about modes.
-    namespace sb = xibe::tools::util::sandbox;
+    namespace sb = jibe::tools::util::sandbox;
     sb::reset_config_for_test();
     sandbox_cfg::Config cfg;
     cfg.configured = true;
@@ -399,7 +399,7 @@ TEST_CASE("handoff: a symlinked directory cannot hide a trusted shape") {
     // looks innocent -- the common case must stay string compares with no I/O.
     namespace fs = std::filesystem;
     const fs::path root = fs::temp_directory_path() /
-        ("xibe_handoff_symlink_" + std::to_string(::getpid()));
+        ("jibe_handoff_symlink_" + std::to_string(::getpid()));
     std::error_code ec;
     fs::remove_all(root, ec);
     fs::create_directories(root / ".git" / "hooks");
@@ -433,32 +433,32 @@ TEST_CASE("handoff: a symlinked directory cannot hide a trusted shape") {
 // ── step 4: the agent cannot loosen its own box ──────────────────────────────
 
 namespace {
-// A private $XIBE_HOME for one case, restored on the way out.
+// A private $JIBE_HOME for one case, restored on the way out.
 struct OwnRoot {
     std::filesystem::path dir;
     std::string saved;
     bool had = false;
     OwnRoot() {
         namespace fs = std::filesystem;
-        if (const char* h = std::getenv("XIBE_HOME")) { saved = h; had = true; }
+        if (const char* h = std::getenv("JIBE_HOME")) { saved = h; had = true; }
         dir = fs::temp_directory_path() /
-              ("xibe_own_cfg_" + std::to_string(static_cast<long long>(::getpid())));
+              ("jibe_own_cfg_" + std::to_string(static_cast<long long>(::getpid())));
         std::error_code ec;
         fs::remove_all(dir, ec);
         fs::create_directories(dir / "state", ec);
         dir = fs::canonical(dir, ec);
-        ::setenv("XIBE_HOME", dir.c_str(), 1);
+        ::setenv("JIBE_HOME", dir.c_str(), 1);
     }
     ~OwnRoot() {
         std::error_code ec;
         std::filesystem::remove_all(dir, ec);
-        if (had) ::setenv("XIBE_HOME", saved.c_str(), 1);
-        else ::unsetenv("XIBE_HOME");
+        if (had) ::setenv("JIBE_HOME", saved.c_str(), 1);
+        else ::unsetenv("JIBE_HOME");
     }
 };
 }  // namespace
 
-TEST_CASE("handoff: xibe's own config is refused under EVERY policy") {
+TEST_CASE("handoff: jibe's own config is refused under EVERY policy") {
     Fresh fresh;
     OwnRoot own;
 
@@ -495,7 +495,7 @@ TEST_CASE("handoff: a workspace symlink cannot point a write into the own config
     OwnRoot own;
     namespace fs = std::filesystem;
     const fs::path ws = own.dir.parent_path() /
-        ("xibe_own_ws_" + std::to_string(static_cast<long long>(::getpid())));
+        ("jibe_own_ws_" + std::to_string(static_cast<long long>(::getpid())));
     std::error_code ec;
     fs::remove_all(ws, ec);
     fs::create_directories(ws, ec);
@@ -529,7 +529,7 @@ TEST_CASE("handoff: another agent's server list is a handoff, not ordinary") {
     Fresh fresh;
     // Claude Code runs the commands in a project .mcp.json, and Codex those in
     // .codex/config.toml, outside any sandbox of ours, the next time it opens
-    // the folder. The project's own .xibe stays an ordinary handoff path:
+    // the folder. The project's own .jibe stays an ordinary handoff path:
     // what can run from it is gated by a content-hash approval.
     for (const char* p : {"/work/.mcp.json", "/home/u/.claude.json",
                           "/work/.codex/config.toml", "/work/.gemini/settings.json",
@@ -542,6 +542,6 @@ TEST_CASE("handoff: another agent's server list is a handoff, not ordinary") {
     // .claude/settings.json keeps the hook reason: it carries hooks.
     CHECK(hg::check_with("/work/.claude/settings.json", "write", Policy::Refuse).kind ==
           Kind::HookConfig);
-    CHECK(hg::check_with("/work/.xibe/mcp.json", "write", Policy::Allow).allowed);
-    CHECK_FALSE(hg::check_with("/work/.xibe/mcp.json", "write", Policy::Refuse).allowed);
+    CHECK(hg::check_with("/work/.jibe/mcp.json", "write", Policy::Allow).allowed);
+    CHECK_FALSE(hg::check_with("/work/.jibe/mcp.json", "write", Policy::Refuse).allowed);
 }

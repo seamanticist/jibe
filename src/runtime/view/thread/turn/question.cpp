@@ -1,14 +1,14 @@
 // The `question` card: the question tool's state, handed to maya's
 // QuestionCard. See the header. All drawing is in maya
-// (widget/xibe/question_card.hpp).
+// (widget/jibe/question_card.hpp).
 
-#include "xibe/runtime/view/thread/turn/question.hpp"
+#include "jibe/runtime/view/thread/turn/question.hpp"
 
 #include <utility>
 
-#include <maya/widget/xibe/question_card.hpp>
+#include <maya/widget/jibe/question_card.hpp>
 
-namespace xibe::ui {
+namespace jibe::ui {
 
 maya::Element question_card(const question::State& s, bool drafting) {
     maya::QuestionCard::Config cfg;
@@ -29,4 +29,4 @@ maya::Element question_card(const question::State& s, bool drafting) {
     return maya::QuestionCard{std::move(cfg)}.build();
 }
 
-} // namespace xibe::ui
+} // namespace jibe::ui

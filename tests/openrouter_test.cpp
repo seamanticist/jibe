@@ -12,17 +12,17 @@
 
 #include <nlohmann/json.hpp>
 
-#include "xibe/provider/openai/transport.hpp"
-#include "xibe/runtime/app/update/internal.hpp"
-#include "xibe/runtime/model.hpp"
-#include "xibe/runtime/msg.hpp"
+#include "jibe/provider/openai/transport.hpp"
+#include "jibe/runtime/app/update/internal.hpp"
+#include "jibe/runtime/model.hpp"
+#include "jibe/runtime/msg.hpp"
 
 #include <string>
 #include <variant>
 
 using json = nlohmann::json;
-using namespace xibe;
-namespace oa = xibe::provider::openai;
+using namespace jibe;
+namespace oa = jibe::provider::openai;
 
 namespace {
 

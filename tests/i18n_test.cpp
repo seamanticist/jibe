@@ -23,11 +23,11 @@
 
 #include "agtest.hpp"
 
-#include "xibe/i18n/i18n.hpp"
-#include "xibe/i18n/plural.hpp"
-#include "xibe/i18n/startup.hpp"
+#include "jibe/i18n/i18n.hpp"
+#include "jibe/i18n/plural.hpp"
+#include "jibe/i18n/startup.hpp"
 
-using namespace xibe::i18n;
+using namespace jibe::i18n;
 
 namespace {
 
@@ -301,27 +301,27 @@ TEST_CASE("i18n: completeness is measured against English") {
 // change what every existing settings.json means -- someone's saved "7"
 // becomes a different language on upgrade. Storing "de" cannot do that.
 
-#include "xibe/runtime/panel/appearance.hpp"
-#include "xibe/runtime/app/update.hpp"
-#include "xibe/runtime/model.hpp"
+#include "jibe/runtime/panel/appearance.hpp"
+#include "jibe/runtime/app/update.hpp"
+#include "jibe/runtime/model.hpp"
 
 TEST_CASE("i18n: the appearance pane carries a language row") {
     const char* en = R"JSON({
         "lang.picker.title": {"text": "Language"},
-        "lang.picker.help":  {"text": "xibe's own labels"},
+        "lang.picker.help":  {"text": "jibe's own labels"},
         "lang.auto":         {"text": "Auto (follow system)"},
         "lang.incomplete":   {"text": "{pct}% translated"}
     })JSON";
     REQUIRE(install_catalog(Lang::en, en));
     REQUIRE(set_active(Lang::en));
 
-    xibe::ui_prefs::Prefs p;          // empty lang = auto
-    const auto form = xibe::ui::panel::build_appearance_form(p, xibe::ui_prefs::detect(false));
+    jibe::ui_prefs::Prefs p;          // empty lang = auto
+    const auto form = jibe::ui::panel::build_appearance_form(p, jibe::ui_prefs::detect(false));
 
-    const auto* row = form.find(xibe::ui::panel::kApLang);
+    const auto* row = form.find(jibe::ui::panel::kApLang);
     REQUIRE(row != nullptr);
 
-    const auto* c = std::get_if<xibe::form::field::Choice>(&row->value);
+    const auto* c = std::get_if<jibe::form::field::Choice>(&row->value);
     REQUIRE(c != nullptr);
 
     // Auto plus every language.
@@ -367,7 +367,7 @@ TEST_CASE("i18n: the appearance pane carries a language row") {
 // absorb, and they are why German is the second language rather than the
 // tenth -- it is the stress case for every other Latin-script language.
 TEST_CASE("i18n: every shipped catalog is complete and sane") {
-    REQUIRE(xibe::i18n::init("en", ""));
+    REQUIRE(jibe::i18n::init("en", ""));
 
     // Every language with a catalog_*.hpp. A language NOT here is one the
     // picker will show at 0% -- which is honest, and is why an incomplete

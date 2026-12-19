@@ -17,8 +17,8 @@
 
 #include "agtest.hpp"
 
-#include <xibe/io/thread_log.hpp>
-#include <xibe/io/persistence.hpp>
+#include <jibe/io/thread_log.hpp>
+#include <jibe/io/persistence.hpp>
 
 #include <filesystem>
 #include <fstream>
@@ -26,12 +26,12 @@
 #include <vector>
 
 namespace fs = std::filesystem;
-using namespace xibe;
+using namespace jibe;
 
 namespace {
 
 fs::path scratch_dir() {
-    auto p = fs::temp_directory_path() / "xibe_thread_log_test";
+    auto p = fs::temp_directory_path() / "jibe_thread_log_test";
     std::error_code ec;
     fs::create_directories(p, ec);
     return p;

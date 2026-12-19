@@ -6,16 +6,16 @@ nav_order: 55
 slug: logging
 ---
 
-xibe writes a log so you can see what went wrong when a provider errors, a
+jibe writes a log so you can see what went wrong when a provider errors, a
 custom host won't answer, or a model seems to ignore tools. The log lives in
-one file, `~/.xibe/logs/xibe.log`, and one variable, `XIBE_LOG`,
+one file, `~/.jibe/logs/jibe.log`, and one variable, `JIBE_LOG`,
 controls how much goes into it.
 
 :::tip You don't have to set anything up front
 Release builds keep warnings and errors by default. A healthy session writes
-about two lines. So when something breaks, just run `xibe diagnostics`: the
+about two lines. So when something breaks, just run `jibe diagnostics`: the
 failure is already in the file. Raw wire bytes and per-event detail still need
-`XIBE_LOG`.
+`JIBE_LOG`.
 
 Non-release builds capture everything at `trace` with no variable set.
 :::
@@ -23,49 +23,49 @@ Non-release builds capture everything at `trace` with no variable set.
 ## See the log
 
 ```bash
-xibe diagnostics                      # collect a report (no setup needed)
-tail -f ~/.xibe/logs/xibe.log      # watch it live
-XIBE_LOG=trace xibe                # capture everything
-XIBE_LOG=warn,wire=trace xibe      # raw provider bytes, quiet elsewhere
+jibe diagnostics                      # collect a report (no setup needed)
+tail -f ~/.jibe/logs/jibe.log      # watch it live
+JIBE_LOG=trace jibe                # capture everything
+JIBE_LOG=warn,wire=trace jibe      # raw provider bytes, quiet elsewhere
 ```
 
 Pick the command that matches your problem:
 
 | Symptom | Do this |
 |---------|---------|
-| Anything just broke | `xibe diagnostics` |
-| Model "ignores tools", empty tool args | `XIBE_LOG=wire=trace xibe`, then read the raw bytes |
-| Custom host / local server won't answer | `grep 'http\.\|provider.select' ~/.xibe/logs/xibe.log` |
-| Turn failed and you don't know why | `grep 'stream\.' ~/.xibe/logs/xibe.log` |
-| A tool keeps failing | `grep 'tool.exec' ~/.xibe/logs/xibe.log` |
-| A tool hung (no outcome logged) | `grep 'tool.dispatch' ~/.xibe/logs/xibe.log`. A `dispatch` with no matching `exec` is the hung call |
-| Plugin tools missing | `grep 'mcp.connect' ~/.xibe/logs/xibe.log` |
-| Signed out unexpectedly | `grep 'auth.refresh' ~/.xibe/logs/xibe.log` |
-| Settings / history not saved | `grep 'settings.save\|thread.save' ~/.xibe/logs/xibe.log` |
-| Something feels slow | `XIBE_LOG=perf=debug xibe`, then `grep 'turn.ttft\|thread.load' …` |
-| Everything, maximum detail | `XIBE_LOG=trace xibe` |
+| Anything just broke | `jibe diagnostics` |
+| Model "ignores tools", empty tool args | `JIBE_LOG=wire=trace jibe`, then read the raw bytes |
+| Custom host / local server won't answer | `grep 'http\.\|provider.select' ~/.jibe/logs/jibe.log` |
+| Turn failed and you don't know why | `grep 'stream\.' ~/.jibe/logs/jibe.log` |
+| A tool keeps failing | `grep 'tool.exec' ~/.jibe/logs/jibe.log` |
+| A tool hung (no outcome logged) | `grep 'tool.dispatch' ~/.jibe/logs/jibe.log`. A `dispatch` with no matching `exec` is the hung call |
+| Plugin tools missing | `grep 'mcp.connect' ~/.jibe/logs/jibe.log` |
+| Signed out unexpectedly | `grep 'auth.refresh' ~/.jibe/logs/jibe.log` |
+| Settings / history not saved | `grep 'settings.save\|thread.save' ~/.jibe/logs/jibe.log` |
+| Something feels slow | `JIBE_LOG=perf=debug jibe`, then `grep 'turn.ttft\|thread.load' …` |
+| Everything, maximum detail | `JIBE_LOG=trace jibe` |
 
 Useful greps:
 
 ```bash
-grep ' E ' ~/.xibe/logs/xibe.log                     # every error
-grep ' W \| E ' ~/.xibe/logs/xibe.log                # errors + warnings
-grep ' wire ' ~/.xibe/logs/xibe.log                  # everything on the wire
-grep 'stream.end' ~/.xibe/logs/xibe.log | tail -20   # how turns ended
-grep -n "=== xibe" ~/.xibe/logs/xibe.log          # split into sessions
+grep ' E ' ~/.jibe/logs/jibe.log                     # every error
+grep ' W \| E ' ~/.jibe/logs/jibe.log                # errors + warnings
+grep ' wire ' ~/.jibe/logs/jibe.log                  # everything on the wire
+grep 'stream.end' ~/.jibe/logs/jibe.log | tail -20   # how turns ended
+grep -n "=== jibe" ~/.jibe/logs/jibe.log          # split into sessions
 ```
 
 ## Reporting a bug
 
-### `xibe diagnostics`
+### `jibe diagnostics`
 
 Run one command and attach the file it writes:
 
 ```bash
-xibe diagnostics
+jibe diagnostics
 ```
 
-It writes `~/.xibe/logs/xibe-diagnostics.txt` (mode `0600`). The file holds:
+It writes `~/.jibe/logs/jibe-diagnostics.txt` (mode `0600`). The file holds:
 
 - your version, OS, architecture and build type;
 - the `startup` and `provider.select` lines, read back from the log, so they
@@ -75,7 +75,7 @@ It writes `~/.xibe/logs/xibe-diagnostics.txt` (mode `0600`). The file holds:
 - the last 4000 lines of the log.
 
 You don't need to reproduce the bug under a special flag first. Warnings and
-errors are kept by default. Add `XIBE_LOG=wire=trace` only when the answer
+errors are kept by default. Add `JIBE_LOG=wire=trace` only when the answer
 needs the raw provider bytes.
 
 The report is plain text, so you can read it before you send it. Secrets are
@@ -84,55 +84,55 @@ removed as each line is written, and the command prints how many it removed.
 If logging was off when the problem happened, the report says so. Then:
 
 ```bash
-XIBE_LOG=trace xibe      # reproduce the problem
-xibe diagnostics            # then collect
+JIBE_LOG=trace jibe      # reproduce the problem
+jibe diagnostics            # then collect
 ```
 
 ### Manual collection
 
 ```bash
-XIBE_LOG=trace xibe --log-file /tmp/xibe.log
-# reproduce, then attach /tmp/xibe.log
+JIBE_LOG=trace jibe --log-file /tmp/jibe.log
+# reproduce, then attach /tmp/jibe.log
 ```
 
-For a provider or custom-host problem, use `XIBE_LOG=wire=trace`. It
+For a provider or custom-host problem, use `JIBE_LOG=wire=trace`. It
 captures what the server actually sent, which is usually where the answer is.
-If xibe crashed, also attach its stderr (backtrace and flight recorder).
+If jibe crashed, also attach its stderr (backtrace and flight recorder).
 
 ## Settings
 
 | Setting | What it does | Default |
 |---------|--------------|---------|
-| `XIBE_LOG` | What to capture: a level, plus optional `channel=level` overrides | `warn` in release builds, `trace` otherwise |
-| `XIBE_LOG_BODIES` | Also log full bodies, such as tool arguments in `tool.dispatch`. Any value except empty or `0` turns it on | off |
-| `--log-file <path>` | Write the log to this file | `~/.xibe/logs/xibe.log` |
-| `XIBE_HOME` | Root directory; the log goes in `$XIBE_HOME/logs/` | `~/.xibe` |
-| `XIBE_LOGS_DIR` | Log directory. Absolute paths are used as-is; relative ones are resolved against the root, not the current directory | `logs` |
+| `JIBE_LOG` | What to capture: a level, plus optional `channel=level` overrides | `warn` in release builds, `trace` otherwise |
+| `JIBE_LOG_BODIES` | Also log full bodies, such as tool arguments in `tool.dispatch`. Any value except empty or `0` turns it on | off |
+| `--log-file <path>` | Write the log to this file | `~/.jibe/logs/jibe.log` |
+| `JIBE_HOME` | Root directory; the log goes in `$JIBE_HOME/logs/` | `~/.jibe` |
+| `JIBE_LOGS_DIR` | Log directory. Absolute paths are used as-is; relative ones are resolved against the root, not the current directory | `logs` |
 
-`XIBE_LOG` examples:
+`JIBE_LOG` examples:
 
 ```bash
-XIBE_LOG=debug                        # every channel at debug and above
-XIBE_LOG=wire=trace                   # just the wire channel, at trace
-XIBE_LOG=warn,wire=trace,auth=debug   # default warn; wire and auth louder
-XIBE_LOG=off                          # silence, including the default warnings
+JIBE_LOG=debug                        # every channel at debug and above
+JIBE_LOG=wire=trace                   # just the wire channel, at trace
+JIBE_LOG=warn,wire=trace,auth=debug   # default warn; wire and auth louder
+JIBE_LOG=off                          # silence, including the default warnings
 ```
 
-The build type only changes the default level. `XIBE_LOG=trace` on a release
+The build type only changes the default level. `JIBE_LOG=trace` on a release
 binary gives you the same log as a debug build, so you can ask a user of the
 released binary for a full trace.
 
 ### File and rotation
 
 - The file is append-only (`O_APPEND`).
-- At 32 MB, at startup or mid-run, the file is renamed to `xibe.log.old`
+- At 32 MB, at startup or mid-run, the file is renamed to `jibe.log.old`
   (replacing the previous `.old`) and a new one starts. You keep at most about
   64 MB.
 - `rotate=off` in the filter turns rotation off, for a long capture you want
-  whole: `XIBE_LOG=trace,rotate=off`. The file then grows without limit.
-- You can truncate it while xibe runs: `: > ~/.xibe/logs/xibe.log`.
+  whole: `JIBE_LOG=trace,rotate=off`. The file then grows without limit.
+- You can truncate it while jibe runs: `: > ~/.jibe/logs/jibe.log`.
 - Running several instances? Give each its own file:
-  `./build/xibe --log-file /tmp/xibe-$$.log`.
+  `./build/jibe --log-file /tmp/jibe-$$.log`.
 
 ## Levels
 
@@ -181,7 +181,7 @@ A filter of `warn` passes `warn` and `error`.
 Each run starts with a session banner, so you can split a long log by run:
 
 ```
-=== xibe session: 0.5.0 debug pid=76883 cwd=/Users/you/projects/x ===
+=== jibe session: 0.5.0 debug pid=76883 cwd=/Users/you/projects/x ===
 ```
 
 ## Site tags worth knowing
@@ -202,7 +202,7 @@ Grep for the tag, not for the message text.
 | `salvage.tool_call` / `salvage.dropped_*` | A tool call recovered from (or lost in) JSON the model leaked into its text |
 | `responses.tool_args_unroutable` | Tool arguments arrived but couldn't be attached to a call (Responses dialect) |
 | `copilot.models.*` / `copilot.auto_session.*` | Why Copilot fell back to the bundled catalog or lost its Auto session |
-| `tool.dispatch` | Every tool call before it runs: name, `seq`, args (args need `XIBE_LOG_BODIES`). A `dispatch` with no `tool.exec` at the same `seq` hung, blocked, or crashed |
+| `tool.dispatch` | Every tool call before it runs: name, `seq`, args (args need `JIBE_LOG_BODIES`). A `dispatch` with no `tool.exec` at the same `seq` hung, blocked, or crashed |
 | `tool.pre_hooks` | The PreToolUse hooks for a call finished: the decision (`permission` 0 none, 1 allow, 2 ask, 3 deny), whether they rewrote the call, and whether one said stop |
 | `tool.pre_hooks_error` | The PreToolUse stage itself crashed; the call goes ahead as if no hook spoke |
 | `hook.error` | A hook exited with a code other than 0 or 2, or timed out: the event, command, exit code and stderr. The call is not blocked |
@@ -225,7 +225,7 @@ W wire  stream.end: end=transport_error http=0 stop=unspecified replayable=true
 - **`end`**: `transport_error` means the connection failed; `http_error` means the server answered with a status of 400 or more.
 - **`http`**: the status code, or `0` if headers never arrived.
 - **`stop`**: why the model stopped: `end_turn` · `tool_use` · `max_tokens` · `stop_sequence` · `unspecified`.
-- **`replayable`**: whether xibe may safely retry the request.
+- **`replayable`**: whether jibe may safely retry the request.
 
 ## Debugging a provider
 
@@ -234,7 +234,7 @@ fails in a way that looks like model quality. The cause is usually a wire event
 the parser didn't decode, not the model.
 
 ```bash
-XIBE_LOG=wire=trace xibe
+JIBE_LOG=wire=trace jibe
 ```
 
 At `trace`, the `wire` channel logs the full request body and every response
@@ -263,7 +263,7 @@ with `<redacted>` and keeps the surrounding structure:
 {"model":"gpt-5.6-luna","api_key":"<redacted>","stream":true}
 ```
 
-No subsystem can bypass it. `xibe --version` and `xibe diagnostics` both
+No subsystem can bypass it. `jibe --version` and `jibe diagnostics` both
 report how many secrets have been removed so far.
 :::
 
@@ -281,18 +281,18 @@ It closes with `stream.end`, which says how the turn ended (`end=clean_close`, `
 
 | You observe | The log says | Meaning |
 |---|---|---|
-| "model ignores tools" | `salvage.tool_call` | The model leaked tool JSON into its text and xibe recovered it. Its native tool grammar is broken or disabled on this host |
+| "model ignores tools" | `salvage.tool_call` | The model leaked tool JSON into its text and jibe recovered it. Its native tool grammar is broken or disabled on this host |
 | "tool failed: invalid args" | `responses.tool_args_unroutable` | Args arrived but couldn't be attached. An adapter bug: report it |
 | "tool failed: invalid args" | no unroutable line, `tool.exec` shows empty args | The model never sent arguments. A model bug |
 | "reasoning not showing" | `…result: … thinking_deltas=0` | The server sent no reasoning text (model or tier) |
 | "reasoning not showing" | `…result: … thinking_deltas=214` | Reasoning arrived and was lost client-side: report it |
-| "effort setting seems ignored" | `caps.effort_learned: key=… effort high -> medium` | The provider rejected that effort once; xibe learned and clamped it (persisted) |
-| "model went mute mid-turn" | `*.frame_unparseable` / `*.unknown_event` | A frame xibe couldn't parse or doesn't know: report it with the log |
-| "no models in the picker" | `copilot.models.fallback: reason=chat_disabled` | Org policy or entitlement, not an xibe bug |
+| "effort setting seems ignored" | `caps.effort_learned: key=… effort high -> medium` | The provider rejected that effort once; jibe learned and clamped it (persisted) |
+| "model went mute mid-turn" | `*.frame_unparseable` / `*.unknown_event` | A frame jibe couldn't parse or doesn't know: report it with the log |
+| "no models in the picker" | `copilot.models.fallback: reason=chat_disabled` | Org policy or entitlement, not an jibe bug |
 
-To capture all of it: `XIBE_LOG=model=debug,wire=debug`. Salvage,
+To capture all of it: `JIBE_LOG=model=debug,wire=debug`. Salvage,
 learned-caps and fallback events are `warn` or higher, so a plain
-`xibe diagnostics` usually has the answer already.
+`jibe diagnostics` usually has the answer already.
 
 ## Worked examples
 
@@ -301,10 +301,10 @@ that need arguments fail while zero-argument tools (`repo_map`, `list`) work.
 That pattern means arguments arrive empty.
 
 ```bash
-XIBE_LOG=wire=trace xibe
-grep 'tool.exec' ~/.xibe/logs/xibe.log
+JIBE_LOG=wire=trace jibe
+grep 'tool.exec' ~/.jibe/logs/jibe.log
 # W tool  tool.exec: name=grep ms=0 ok=0 err=invalid args: pattern required args={}
-grep 'wire.chunk\|request.body' ~/.xibe/logs/xibe.log | grep -i 'arguments'
+grep 'wire.chunk\|request.body' ~/.jibe/logs/jibe.log | grep -i 'arguments'
 ```
 
 `args={}` means decoding failed. The second grep shows what the server sent.
@@ -313,7 +313,7 @@ grep 'wire.chunk\|request.body' ~/.xibe/logs/xibe.log | grep -i 'arguments'
 adjacent lines is the stall.
 
 ```bash
-grep ' wire \| net ' ~/.xibe/logs/xibe.log | tail -40
+grep ' wire \| net ' ~/.jibe/logs/jibe.log | tail -40
 # W net  http.connect_failed: host=api.example.com:443 attempt=1/3 err=[connect] timeout
 ```
 
@@ -322,45 +322,45 @@ grep ' wire \| net ' ~/.xibe/logs/xibe.log | tail -40
 **"My custom host returns no models."**
 
 ```bash
-grep 'provider.select\|models.loaded\|http\.' ~/.xibe/logs/xibe.log
+grep 'provider.select\|models.loaded\|http\.' ~/.jibe/logs/jibe.log
 # W wire  provider.select: provider=localhost:1 kind=openai endpoint=localhost/v1/chat/completions
 # W net   http.local_failed: host=localhost:1 err=[connect] connect: poll hangup
 ```
 
-`provider.select` shows the endpoint xibe actually dialled. A missing `/v1`
+`provider.select` shows the endpoint jibe actually dialled. A missing `/v1`
 or a wrong port is usually visible right there.
 
 **"A plugin's tools are missing."**
 
 ```bash
-grep 'mcp.connect' ~/.xibe/logs/xibe.log
+grep 'mcp.connect' ~/.jibe/logs/jibe.log
 # W mcp  mcp.connect: server=date result=spawn_failed
 # I mcp  mcp.connect: server=wordcount result=ok tools=2 resources=0 prompts=0
 ```
 
 ## The flight recorder
 
-Even with file logging off, xibe keeps the last 256 events at `warn` or
+Even with file logging off, jibe keeps the last 256 events at `warn` or
 higher in memory. If any channel is set below `warn`, those events go into the
 ring too. On a crash (SIGSEGV / SIGABRT) the handler prints the ring to stderr
 after the backtrace:
 
 ```
-=== xibe: SIGSEGV (segmentation fault) ===
+=== jibe: SIGSEGV (segmentation fault) ===
   <backtrace frames>
-=== xibe flight recorder (last events, oldest first) ===
+=== jibe flight recorder (last events, oldest first) ===
 2026-08-28T01:23:44.101 +0012310ms 1a2b W wire  openai.stream: retry 3/6 …
 2026-08-28T01:23:45.678 +0012345ms 1a2b E persist save_thread: disk full
 ==================
 ```
 
-Capture it with `xibe 2> crash.log`.
+Capture it with `jibe 2> crash.log`.
 
 ## For developers
 
 A non-release build (the `dev` preset) logs `trace` on every channel with no
-variable set. Run `./build/xibe` and everything appends to
-`~/.xibe/logs/xibe.log`. Concurrent sessions interleave line by line,
+variable set. Run `./build/jibe` and everything appends to
+`~/.jibe/logs/jibe.log`. Concurrent sessions interleave line by line,
 and a crash never loses the tail.
 
 Mark the moment you see a bug. `SIGUSR1` writes a `=== MARK (SIGUSR1) ===`
@@ -368,17 +368,17 @@ banner and a flight-recorder snapshot into the live log. It is safe to send at
 any time, including mid-stream.
 
 ```bash
-kill -USR1 $(pgrep xibe)
-grep -n "MARK (SIGUSR1)" ~/.xibe/logs/xibe.log
+kill -USR1 $(pgrep jibe)
+grep -n "MARK (SIGUSR1)" ~/.jibe/logs/jibe.log
 ```
 
 Other habits:
 
 ```bash
 # snapshot the tail before later trace output buries it
-tail -c 512k ~/.xibe/logs/xibe.log > ~/bug-$(date +%H%M%S).log
+tail -c 512k ~/.jibe/logs/jibe.log > ~/bug-$(date +%H%M%S).log
 # watch warnings, errors and turn fingerprints while you reproduce
-tail -f ~/.xibe/logs/xibe.log | grep --line-buffered 'W \|E \|dispatch.turn'
+tail -f ~/.jibe/logs/jibe.log | grep --line-buffered 'W \|E \|dispatch.turn'
 ```
 
 ## For contributors: log-site rules
@@ -418,13 +418,13 @@ Measured at `-O2 -DNDEBUG`:
 
 ## Retired variables
 
-Only `XIBE_LOG` and `XIBE_LOG_BODIES` control what is captured. Where it
+Only `JIBE_LOG` and `JIBE_LOG_BODIES` control what is captured. Where it
 goes is the `--log-file` flag. These older variables were removed:
 
 | Was | Now |
 |-----|-----|
-| `XIBE_LOG_FILE=<path>` | `--log-file <path>` |
-| `XIBE_DEBUG_LOG=<path>` | `--log-file <path>` plus `XIBE_LOG=debug` |
-| `XIBE_DEBUG_API`, `XIBE_DEBUG_FILE` | the `wire` channel |
-| `XIBE_ACP_TRACE` | the `acp` channel |
-| `XIBE_CACHE_PROF`, `XIBE_LOAD_PROF`, `XIBE_STREAM_PROF`, `XIBE_VIEW_PROF` | the `perf` channel (`XIBE_LOG=perf=debug`, or `perf=trace` for per-frame pacing) |
+| `JIBE_LOG_FILE=<path>` | `--log-file <path>` |
+| `JIBE_DEBUG_LOG=<path>` | `--log-file <path>` plus `JIBE_LOG=debug` |
+| `JIBE_DEBUG_API`, `JIBE_DEBUG_FILE` | the `wire` channel |
+| `JIBE_ACP_TRACE` | the `acp` channel |
+| `JIBE_CACHE_PROF`, `JIBE_LOAD_PROF`, `JIBE_STREAM_PROF`, `JIBE_VIEW_PROF` | the `perf` channel (`JIBE_LOG=perf=debug`, or `perf=trace` for per-frame pacing) |

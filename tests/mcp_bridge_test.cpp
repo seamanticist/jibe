@@ -1,17 +1,17 @@
-// mcp_bridge_test — end-to-end smoke for the xibe↔mcp-cpp capability
+// mcp_bridge_test — end-to-end smoke for the jibe↔mcp-cpp capability
 // bridge. Spawns the mcp-cpp example MCP server (built into the submodule)
-// via a generated mcp.json, then drives xibe::mcp::mcp_tools() — proving
+// via a generated mcp.json, then drives jibe::mcp::mcp_tools() — proving
 // the whole chain: config parse → mcp::Connection spawn+handshake →
 // cap::Registry → synthesized ToolDef → execute() round-trips a tools/call.
 //
 // SKIPS (exit 0) when the example server binary isn't built, so the suite
 // stays green on machines that didn't build mcp-cpp examples. Set
-// XIBE_MCP_E2E_SERVER to point at a server binary explicitly.
+// JIBE_MCP_E2E_SERVER to point at a server binary explicitly.
 
-#include "xibe/tool/tool.hpp"
+#include "jibe/tool/tool.hpp"
 #include "agtest_cap.hpp"
-#include "xibe/mcp/client.hpp"
-#include "xibe/runtime/slash.hpp"
+#include "jibe/mcp/client.hpp"
+#include "jibe/runtime/slash.hpp"
 
 #include <cstdio>
 #include <cstdlib>
@@ -21,9 +21,9 @@
 #include <string>
 
 namespace fs = std::filesystem;
-using namespace xibe;
+using namespace jibe;
 
-namespace {  // fold: TU-local (bundled into xibe_standalone_tests)
+namespace {  // fold: TU-local (bundled into jibe_standalone_tests)
 static int g_failures = 0;
 #define CHECK(cond)                                                            \
     do {                                                                       \
@@ -36,11 +36,11 @@ static int g_failures = 0;
 // Locate the example MCP server: env override, then a few build-tree guesses
 // relative to common CWDs (repo root or build/).
 static std::string find_server() {
-    if (const char* e = std::getenv("XIBE_MCP_E2E_SERVER"); e && e[0]) {
+    if (const char* e = std::getenv("JIBE_MCP_E2E_SERVER"); e && e[0]) {
         if (fs::exists(e)) return e;
     }
     const char* candidates[] = {
-        // xibe's own build tree: add_subdirectory(third_party/mcp-cpp)
+        // jibe's own build tree: add_subdirectory(third_party/mcp-cpp)
         // mirrors the source path, so the examples land under
         // build/third_party/mcp-cpp/. Checked from the repo root and build/.
         "build/third_party/mcp-cpp/examples/mcp_server_example",
@@ -67,7 +67,7 @@ int main() {
     // needed): a bogus absolute path can't resolve on any machine.
     {
         auto btmp = fs::temp_directory_path() /
-                    ("xibe_mcp_badpath_" + std::to_string(::getpid()));
+                    ("jibe_mcp_badpath_" + std::to_string(::getpid()));
         std::error_code bec; fs::remove_all(btmp, bec);
         fs::create_directories(btmp, bec);
         auto bcfg = btmp / "mcp.json";
@@ -76,14 +76,14 @@ int main() {
             f << "{ \"mcpServers\": { \"ghost\": { \"command\": "
               << "\"/nonexistent/definitely/not/here/date_server\" } } }\n";
         }
-        ::setenv("XIBE_MCP_CONFIG", bcfg.string().c_str(), 1);
+        ::setenv("JIBE_MCP_CONFIG", bcfg.string().c_str(), 1);
         CHECK(mcp::mcp_config_present());
         mcp::PoolHandle bpool;
         auto btools = mcp::mcp_tools(bpool);
         std::printf("mcp_bridge_test: bad-path config → %zu tool(s) "
                     "(expect 0)\n", btools.size());
         CHECK(btools.empty());   // skipped, not spawned; session survives
-        ::unsetenv("XIBE_MCP_CONFIG");
+        ::unsetenv("JIBE_MCP_CONFIG");
         fs::remove_all(btmp, bec);
     }
 
@@ -91,15 +91,15 @@ int main() {
     if (server.empty()) {
         std::printf("mcp_bridge_test: SKIP (no example server built; "
                     "build mcp-cpp with -DMCP_BUILD_EXAMPLES=ON or set "
-                    "XIBE_MCP_E2E_SERVER)\n");
+                    "JIBE_MCP_E2E_SERVER)\n");
         return 0;
     }
 
     // Write a temp mcp.json pointing at the example server, and aim the bridge
-    // at it via XIBE_MCP_CONFIG.
+    // at it via JIBE_MCP_CONFIG.
     // PID-unique so the suite stays hermetic under parallel CTest (-j).
     auto tmp = fs::temp_directory_path() /
-               ("xibe_mcp_e2e_" + std::to_string(::getpid()));
+               ("jibe_mcp_e2e_" + std::to_string(::getpid()));
     std::error_code ec; fs::remove_all(tmp, ec); fs::create_directories(tmp, ec);
     auto cfg = tmp / "mcp.json";
     {
@@ -107,7 +107,7 @@ int main() {
         f << "{ \"mcpServers\": { \"demo\": { \"command\": \""
           << server << "\" } } }\n";
     }
-    ::setenv("XIBE_MCP_CONFIG", cfg.string().c_str(), 1);
+    ::setenv("JIBE_MCP_CONFIG", cfg.string().c_str(), 1);
 
     CHECK(mcp::mcp_config_present());
 
@@ -127,8 +127,8 @@ int main() {
     CHECK(add != nullptr);
 
     if (add) {
-        auto r = xibe::tool::DynamicDispatch::execute_with(agtest::cap(), tools::Found::of(*add),
-            add->name.value, nlohmann::json{{"a", 17}, {"b", 25}}, xibe::tools::CallContext{});
+        auto r = jibe::tool::DynamicDispatch::execute_with(agtest::cap(), tools::Found::of(*add),
+            add->name.value, nlohmann::json{{"a", 17}, {"b", 25}}, jibe::tools::CallContext{});
         CHECK(r.has_value());
         if (r) {
             std::printf("  add(17,25) -> %s\n", r->text.c_str());
@@ -183,9 +183,9 @@ int main() {
     for (const auto& t : tools) if (t.name.value == "mcp__resources__read") read_res = &t;
     CHECK(read_res != nullptr);
     if (read_res) {
-        auto listing = xibe::tool::DynamicDispatch::execute_with(agtest::cap(),
+        auto listing = jibe::tool::DynamicDispatch::execute_with(agtest::cap(),
             tools::Found::of(*read_res), read_res->name.value, nlohmann::json::object(),
-            xibe::tools::CallContext{});
+            jibe::tools::CallContext{});
         CHECK(listing.has_value());
         if (listing) CHECK(listing->text.find("motd") != std::string::npos);
     }
@@ -255,7 +255,7 @@ int main() {
             bool blank = false;
             (void)mcp::mcp_expand_prompt(typed + "   \t", &blank);
             CHECK(blank);
-            // The usage note is for the user: slash::expand (ACP, `xibe
+            // The usage note is for the user: slash::expand (ACP, `jibe
             // run`) must not hand it to the model as the message.
             {
                 const Io io = IoAccess::grant();

@@ -31,7 +31,7 @@
 // (the cursor), which is what the byte clip — and thus everything visible —
 // derives from.
 
-#include <maya/widget/xibe/markdown.hpp>
+#include <maya/widget/jibe/markdown.hpp>
 #include <maya/core/anim_clock.hpp>
 
 #include <print>

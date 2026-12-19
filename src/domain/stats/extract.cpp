@@ -5,9 +5,9 @@
 // (that is unit.hpp) — which is what lets a new statistic be a fold line
 // plus a row here, with the view untouched.
 
-#include "xibe/domain/stats/tabs.hpp"
+#include "jibe/domain/stats/tabs.hpp"
 
-namespace xibe::stats {
+namespace jibe::stats {
 namespace {
 
 // Hue slots. An int on Metric::Part rather than a maya::Color, because
@@ -699,4 +699,4 @@ const std::array<Section, 2> context{{
 }};
 
 }  // namespace sections
-}  // namespace xibe::stats
+}  // namespace jibe::stats

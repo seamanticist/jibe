@@ -4,10 +4,10 @@
 // owns every chrome decision. Shared scaffolding: panels_prologue.hpp.
 
 #include "panels_prologue.hpp"
-#include "xibe/runtime/view/look.hpp"
-#include <maya/widget/xibe/rows.hpp>
+#include "jibe/runtime/view/look.hpp"
+#include <maya/widget/jibe/rows.hpp>
 
-namespace xibe::ui {
+namespace jibe::ui {
 
 Element palette_panel(const Model& m) {
     auto* o = m.ui.panel.get<pn::Palette>();
@@ -165,4 +165,4 @@ PaletteContext palette_context(const Model& m) {
 }
 
 
-} // namespace xibe::ui
+} // namespace jibe::ui

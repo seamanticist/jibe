@@ -8,13 +8,13 @@
 //
 // Prints bytes written per keypress for a theme move vs a plain cursor
 // move, so the two are directly comparable.
-#include "xibe/runtime/model.hpp"
-#include "xibe/runtime/msg.hpp"
-#include "xibe/runtime/app/deps.hpp"
-#include "xibe/runtime/app/update.hpp"
-#include "xibe/runtime/app/update/internal.hpp"
-#include "xibe/runtime/panel/appearance.hpp"
-#include "xibe/runtime/view/view.hpp"
+#include "jibe/runtime/model.hpp"
+#include "jibe/runtime/msg.hpp"
+#include "jibe/runtime/app/deps.hpp"
+#include "jibe/runtime/app/update.hpp"
+#include "jibe/runtime/app/update/internal.hpp"
+#include "jibe/runtime/panel/appearance.hpp"
+#include "jibe/runtime/view/view.hpp"
 
 #include <maya/core/render_context.hpp>
 #include <maya/print.hpp>
@@ -25,8 +25,8 @@
 #include <string>
 #include <vector>
 
-using namespace xibe;
-namespace pn = xibe::ui::panel;
+using namespace jibe;
+namespace pn = jibe::ui::panel;
 using clk = std::chrono::steady_clock;
 
 namespace {

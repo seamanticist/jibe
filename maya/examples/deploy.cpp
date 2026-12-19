@@ -19,7 +19,7 @@
 
 #include <chrono>
 #include <variant>
-#include <maya/widget/xibe/sparkline.hpp>
+#include <maya/widget/jibe/sparkline.hpp>
 
 #include <algorithm>
 #include <array>

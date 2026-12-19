@@ -22,9 +22,9 @@
 // boundary. What it buys: the well-known forms stop working quietly.
 #include "agtest.hpp"
 
-#include "xibe/tool/registry.hpp"
-#include "xibe/tool/tool.hpp"
-#include "xibe/runtime/view/thread/turn/permission.hpp"
+#include "jibe/tool/registry.hpp"
+#include "jibe/tool/tool.hpp"
+#include "jibe/runtime/view/thread/turn/permission.hpp"
 
 #include <nlohmann/json.hpp>
 #include <string>
@@ -35,11 +35,11 @@ namespace {
 
 // Run `shell` with an env block and report whether it was refused.
 bool env_refused(const char* key, const char* value = "/tmp/payload") {
-    auto r = xibe::tool::DynamicDispatch::execute(
+    auto r = jibe::tool::DynamicDispatch::execute(
         agtest::cap(), "shell", json{{"command", "true"},
                       {"env", json{{key, value}}}});
     if (r.has_value()) return false;
-    return r.error().kind == xibe::tools::ErrorKind::InvalidArgs
+    return r.error().kind == jibe::tools::ErrorKind::InvalidArgs
         && r.error().detail.find("refused") != std::string::npos;
 }
 
@@ -107,7 +107,7 @@ TEST_CASE("shell env: ordinary knobs still work") {
 TEST_CASE("shell env: a refused key fails the call, it is not dropped") {
     // Silently dropping it would run a command that does something subtly
     // different from what was asked, which is worse than a clear no.
-    auto r = xibe::tool::DynamicDispatch::execute(
+    auto r = jibe::tool::DynamicDispatch::execute(
         agtest::cap(), "shell", json{{"command", "true"},
                       {"env", json{{"LD_PRELOAD", "/tmp/x.so"},
                                    {"CI", "1"}}}});
@@ -118,15 +118,15 @@ TEST_CASE("shell env: a refused key fails the call, it is not dropped") {
 // ── and the consent card has to show it ─────────────────────────────────
 
 TEST_CASE("permission card: the shell card shows cd and env") {
-    xibe::ToolUse tc;
-    tc.id   = xibe::ToolCallId{"c1"};
-    tc.name = xibe::ToolName{"shell"};
+    jibe::ToolUse tc;
+    tc.id   = jibe::ToolCallId{"c1"};
+    tc.name = jibe::ToolName{"shell"};
     tc.args = json{{"command", "ls -la"},
                    {"cd", "/tmp/elsewhere"},
                    {"env", json{{"CI", "1"}}}};
-    xibe::PendingPermission pp{tc.id, tc.name, "needs permission", 0};
+    jibe::PendingPermission pp{tc.id, tc.name, "needs permission", 0};
 
-    const auto cfg = xibe::ui::inline_permission_config(pp, tc);
+    const auto cfg = jibe::ui::inline_permission_config(pp, tc);
 
     CHECK(cfg.description.find("ls -la") != std::string::npos);
     CHECK_MESSAGE(cfg.description.find("/tmp/elsewhere") != std::string::npos,
@@ -139,25 +139,25 @@ TEST_CASE("permission card: the shell card shows cd and env") {
 
 TEST_CASE("permission card: a plain shell call reads exactly as before") {
     // No cd, no env -> no decoration. The common case stays clean.
-    xibe::ToolUse tc;
-    tc.id   = xibe::ToolCallId{"c1"};
-    tc.name = xibe::ToolName{"shell"};
+    jibe::ToolUse tc;
+    tc.id   = jibe::ToolCallId{"c1"};
+    tc.name = jibe::ToolName{"shell"};
     tc.args = json{{"command", "cargo test"}};
-    xibe::PendingPermission pp{tc.id, tc.name, "needs permission", 0};
+    jibe::PendingPermission pp{tc.id, tc.name, "needs permission", 0};
 
-    const auto cfg = xibe::ui::inline_permission_config(pp, tc);
+    const auto cfg = jibe::ui::inline_permission_config(pp, tc);
     CHECK(cfg.description == "cargo test");
     CHECK(cfg.note.empty());
 }
 
 TEST_CASE("permission card: a sandboxed command says approving doesn't widen it") {
-    xibe::ToolUse tc;
-    tc.id   = xibe::ToolCallId{"c1"};
-    tc.name = xibe::ToolName{"shell"};
+    jibe::ToolUse tc;
+    tc.id   = jibe::ToolCallId{"c1"};
+    tc.name = jibe::ToolName{"shell"};
     tc.args = json{{"command", "open ."}};
-    xibe::PendingPermission pp{tc.id, tc.name, "needs permission", 0, true};
+    jibe::PendingPermission pp{tc.id, tc.name, "needs permission", 0, true};
 
-    const auto cfg = xibe::ui::inline_permission_config(pp, tc);
+    const auto cfg = jibe::ui::inline_permission_config(pp, tc);
     CHECK(cfg.note.find("sandboxed") != std::string::npos);
     CHECK(cfg.note.find("approving") != std::string::npos);
 }
@@ -165,14 +165,14 @@ TEST_CASE("permission card: a sandboxed command says approving doesn't widen it"
 TEST_CASE("permission card: bash shows its command, not raw json") {
     // bash is the most used tool and was missing from the shell branch, so
     // its prompt dumped the whole args object.
-    xibe::ToolUse tc;
-    tc.id   = xibe::ToolCallId{"c1"};
-    tc.name = xibe::ToolName{"bash"};
+    jibe::ToolUse tc;
+    tc.id   = jibe::ToolCallId{"c1"};
+    tc.name = jibe::ToolName{"bash"};
     tc.args = json{{"command", "rm -rf build"},
                    {"display_description", "Clean the build"}};
-    xibe::PendingPermission pp{tc.id, tc.name, "needs permission", 0};
+    jibe::PendingPermission pp{tc.id, tc.name, "needs permission", 0};
 
-    const auto cfg = xibe::ui::inline_permission_config(pp, tc);
+    const auto cfg = jibe::ui::inline_permission_config(pp, tc);
     CHECK(cfg.description == "rm -rf build");
     CHECK(cfg.lang == "sh");
     CHECK(cfg.verb == "run this command?");

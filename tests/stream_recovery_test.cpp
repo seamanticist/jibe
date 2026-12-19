@@ -9,13 +9,13 @@
 
 #include "agtest.hpp"
 
-#include "xibe/runtime/app/update.hpp"
-#include "xibe/runtime/model.hpp"
-#include "xibe/runtime/msg.hpp"
+#include "jibe/runtime/app/update.hpp"
+#include "jibe/runtime/model.hpp"
+#include "jibe/runtime/msg.hpp"
 
 #include <string>
 
-using namespace xibe;
+using namespace jibe;
 
 namespace {
 

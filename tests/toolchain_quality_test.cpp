@@ -34,38 +34,38 @@
 
 #include <nlohmann/json.hpp>
 
-#include "xibe/domain/prefill_config.hpp"
-#include "xibe/prefill/budget.hpp"
-#include "xibe/prefill/compose.hpp"
-#include "xibe/prefill/gather.hpp"
-#include "xibe/prefill/sections.hpp"
-#include "xibe/prefill/tool_mentions.hpp"
-#include "xibe/provider/provider.hpp"
-#include "xibe/tool/registry.hpp"
-#include "xibe/tool/tool_loading.hpp"
-#include "xibe/tool/tool_plan.hpp"
+#include "jibe/domain/prefill_config.hpp"
+#include "jibe/prefill/budget.hpp"
+#include "jibe/prefill/compose.hpp"
+#include "jibe/prefill/gather.hpp"
+#include "jibe/prefill/sections.hpp"
+#include "jibe/prefill/tool_mentions.hpp"
+#include "jibe/provider/provider.hpp"
+#include "jibe/tool/registry.hpp"
+#include "jibe/tool/tool_loading.hpp"
+#include "jibe/tool/tool_plan.hpp"
 
-namespace pf = xibe::prefill;
-namespace tl = xibe::tools::tool_loading;
-namespace tp = xibe::tools::plan;
-using xibe::tools::ToolDef;
-using xibe::tools::ToolOrigin;
+namespace pf = jibe::prefill;
+namespace tl = jibe::tools::tool_loading;
+namespace tp = jibe::tools::plan;
+using jibe::tools::ToolDef;
+using jibe::tools::ToolOrigin;
 
 namespace {
 
-auto io() { return ::xibe::IoAccess::grant(); }
+auto io() { return ::jibe::IoAccess::grant(); }
 
 // The natives a fresh process advertises, as the gauge prices them.
 std::vector<pf::PricedTool> natives() {
     std::vector<pf::PricedTool> out;
-    for (const auto& t : xibe::tools::native_registry())
-        if (t.advertise && !xibe::tools::withheld_by_policy(t))
+    for (const auto& t : jibe::tools::native_registry())
+        if (t.advertise && !jibe::tools::withheld_by_policy(t))
             out.push_back({t.name.value, true, tp::schema_tokens(t)});
     return out;
 }
 
 // Nothing from this machine: no user files, no working directory, no
-// sandbox facts. The ceilings measure xibe's own text, so they hold on
+// sandbox facts. The ceilings measure jibe's own text, so they hold on
 // any host (a long cwd or a sandbox with host limits used to move them).
 pf::Inputs bare() {
     pf::Inputs in = pf::gather(io(), pf::kAllSections);
@@ -84,7 +84,7 @@ TEST_CASE("toolchain cost: each preset stays under its token ceiling") {
     struct Ceiling { pf::Profile profile; std::size_t text, tools; };
     // Measured with bare() inputs on Linux (text tokens: chat 528, which
     // carries the no-tools line; draft 1338, refine 2661, build 3014, local
-    // 1002, xibe 4194; native schema tokens: draft 4208, refine 7596,
+    // 1002, jibe 4194; native schema tokens: draft 4208, refine 7596,
     // build 10414, every tool 13778), plus ~25%. macOS's <environment> is
     // within a few bytes of Linux's; the suite does not run on Windows.
     constexpr Ceiling kCeilings[] = {
@@ -125,10 +125,10 @@ TEST_CASE("toolchain cost: no native schema outgrows its share") {
     // Estimated ~31% of full from the blocks (.research/mcp_blocks/measure.py);
     // the ceiling is 40%, like the others ~25% over the measurement.
     tl::Request r;
-    for (const auto& t : xibe::tools::native_registry())
-        if (t.advertise && !xibe::tools::withheld_by_policy(t)) r.pool.push_back(&t);
-    r.limits.natives = *xibe::prefill::wire_tools(xibe::prefill::WireToolProfile::Core);
-    std::vector<xibe::provider::ToolSpec> core;
+    for (const auto& t : jibe::tools::native_registry())
+        if (t.advertise && !jibe::tools::withheld_by_policy(t)) r.pool.push_back(&t);
+    r.limits.natives = *jibe::prefill::wire_tools(jibe::prefill::WireToolProfile::Core);
+    std::vector<jibe::provider::ToolSpec> core;
     const auto p = tl::plan_into(r, core);
     std::size_t sent = 0;
     for (const auto& s : core)
@@ -146,12 +146,12 @@ TEST_CASE("toolchain cost: no native schema outgrows its share") {
 // miss is listed so the count can only improve; there is none today.
 TEST_CASE("toolchain discovery: the prompt's words for a tool find it") {
     constexpr std::array<std::pair<std::string_view, std::string_view>, 0> kKnownMisses{};
-    const auto& reg = xibe::tools::native_registry();
+    const auto& reg = jibe::tools::native_registry();
     // What tool_search searches: advertised, not withheld by settings, not
     // the always-loaded core.
     std::vector<ToolDef> searchable;
     for (const auto& t : reg)
-        if (t.advertise && !xibe::tools::withheld_by_policy(t) && !tp::is_core(t.name.value))
+        if (t.advertise && !jibe::tools::withheld_by_policy(t) && !tp::is_core(t.name.value))
             searchable.push_back(t);
 
     std::size_t probes = 0, found_n = 0;
@@ -193,29 +193,29 @@ TEST_CASE("toolchain discovery: the prompt's words for a tool find it") {
 }
 
 TEST_CASE("toolchain names: aliases resolve, never shadow, and select: is exact") {
-    const auto& reg = xibe::tools::native_registry();
+    const auto& reg = jibe::tools::native_registry();
     std::set<std::string> names;
     for (const auto& t : reg) names.insert(t.name.value);
 
     // Case variants of every core tool resolve to it (Claude Code's "Read").
-    for (const auto& e : xibe::prefill::kToolTable) {
+    for (const auto& e : jibe::prefill::kToolTable) {
         if (!tp::is_core(e.name)) continue;
         const std::string_view n = e.name;
         std::string upper{n};
         upper[0] = static_cast<char>(upper[0] - 'a' + 'A');
-        const auto f = xibe::tools::find(upper);
+        const auto f = jibe::tools::find(upper);
         check(f && f->name.value == n, upper + " resolves to " + std::string{n});
     }
     // The names other harnesses train on resolve, and to a tool that exists.
     for (auto [from, to] : {std::pair{"bash", "shell"}, {"str_replace", "edit"}, {"read_file", "read"},
                             {"ls", "list_dir"}, {"apply_diff", "apply_patch"}, {"todowrite", "todo"}}) {
-        const auto f = xibe::tools::find(from);
+        const auto f = jibe::tools::find(from);
         check(f && f->name.value == to, std::string{from} + " resolves to " + to);
         check(names.contains(to), std::string{to} + " exists");
     }
     // A real tool's own name always finds itself, never an alias target.
     for (const auto& n : names) {
-        const auto f = xibe::tools::find(n);
+        const auto f = jibe::tools::find(n);
         check(f && f->name.value == n, n + " finds itself");
     }
     // select: of each native loads exactly that native.
@@ -226,7 +226,7 @@ TEST_CASE("toolchain names: aliases resolve, never shadow, and select: is exact"
 }
 
 TEST_CASE("toolchain schemas: every argument is described and typed") {
-    for (const auto& t : xibe::tools::native_registry()) {
+    for (const auto& t : jibe::tools::native_registry()) {
         const auto& s = t.input_schema;
         check(s.is_object() && s.value("type", "") == "object", t.name.value + ": object schema");
         const auto props = s.value("properties", nlohmann::json::object());
@@ -248,7 +248,7 @@ TEST_CASE("toolchain schemas: every argument is described and typed") {
 }
 
 TEST_CASE("toolchain errors: an unknown tool's error points at the real ones") {
-    const auto msg = xibe::tools::unknown_tool_error("frobnicate");
+    const auto msg = jibe::tools::unknown_tool_error("frobnicate");
     check(msg.find("frobnicate") != std::string::npos, "names the tool that was called");
     for (auto n : {"read", "edit", "shell", "grep"})
         check(msg.find(n) != std::string::npos, std::string{"lists "} + n);
@@ -259,21 +259,21 @@ TEST_CASE("toolchain errors: an unknown tool's error points at the real ones") {
 // may only append (tool_plan_test pins the planner; this pins the encoded
 // specs, which is what the provider hashes).
 TEST_CASE("toolchain cache: the encoded tool list is stable and append-only") {
-    const auto& reg = xibe::tools::native_registry();
+    const auto& reg = jibe::tools::native_registry();
     auto plan = [&](const tp::Loaded& loaded, tp::Limits lim) {
         tl::Request r;
         for (const auto& t : reg)
-            if (t.advertise && !xibe::tools::withheld_by_policy(t)) r.pool.push_back(&t);
+            if (t.advertise && !jibe::tools::withheld_by_policy(t)) r.pool.push_back(&t);
         r.loaded = loaded;
         r.limits = lim;
-        std::vector<xibe::provider::ToolSpec> specs;
+        std::vector<jibe::provider::ToolSpec> specs;
         (void)tl::plan_into(r, specs);
         std::vector<std::string> out;
         for (const auto& s : specs) out.push_back(s.name + "\n" + s.description + "\n" + s.input_schema.dump());
         return out;
     };
     tp::Limits core;
-    core.natives = *xibe::prefill::wire_tools(xibe::prefill::WireToolProfile::Core);
+    core.natives = *jibe::prefill::wire_tools(jibe::prefill::WireToolProfile::Core);
     tp::Limits openai;
     openai.max_tools = 128;
     for (const auto* lim : {&core, &openai}) {

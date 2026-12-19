@@ -1,4 +1,4 @@
-# concurrency audit: xibe → maya → jaal
+# concurrency audit: jibe → maya → jaal
 
 Written from the code. Each item names where to look.
 

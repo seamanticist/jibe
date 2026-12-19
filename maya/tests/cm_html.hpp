@@ -16,7 +16,7 @@
 #include <string>
 #include <string_view>
 
-#include "maya/widget/xibe/markdown.hpp"
+#include "maya/widget/jibe/markdown.hpp"
 
 namespace cm {
 using namespace maya;

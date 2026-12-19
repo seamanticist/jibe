@@ -3,20 +3,20 @@
 #include "agtest.hpp"
 #include "agtest_fx.hpp"
 
-#include "xibe/runtime/app/deps.hpp"
-#include "xibe/runtime/app/update.hpp"
-#include "xibe/runtime/app/update/internal.hpp"   // persist_settings
-#include "xibe/runtime/model.hpp"
-#include "xibe/runtime/panel/settings/items.hpp"
-#include "xibe/runtime/panel/form_keys.hpp"
-#include "xibe/domain/ui_theme.hpp"
-#include "xibe/domain/ui_live.hpp"
-#include "xibe/runtime/view/palette.hpp"
+#include "jibe/runtime/app/deps.hpp"
+#include "jibe/runtime/app/update.hpp"
+#include "jibe/runtime/app/update/internal.hpp"   // persist_settings
+#include "jibe/runtime/model.hpp"
+#include "jibe/runtime/panel/settings/items.hpp"
+#include "jibe/runtime/panel/form_keys.hpp"
+#include "jibe/domain/ui_theme.hpp"
+#include "jibe/domain/ui_live.hpp"
+#include "jibe/runtime/view/palette.hpp"
 #include <maya/style/schemes.hpp>
-#include "xibe/runtime/view/thread/seam.hpp"
+#include "jibe/runtime/view/thread/seam.hpp"
 #include <maya/core/motion.hpp>
-#include "xibe/runtime/panel/appearance.hpp"
-#include "xibe/runtime/view/panels.hpp"
+#include "jibe/runtime/panel/appearance.hpp"
+#include "jibe/runtime/view/panels.hpp"
 
 #include <maya/core/render_context.hpp>
 #include <maya/print.hpp>
@@ -27,8 +27,8 @@
 #include <utility>
 #include <vector>
 
-using namespace xibe;
-namespace se = xibe::settings;
+using namespace jibe;
+namespace se = jibe::settings;
 
 namespace {
 
@@ -38,12 +38,12 @@ store::Settings g_saved;
 
 void install_stub_deps() {
     g_saved = store::Settings{};
-    xibe::app::install_deps(xibe::app::Deps{
+    jibe::app::install_deps(jibe::app::Deps{
         .stream        = [](const maya::unlocked&, provider::Request, provider::EventSink) {},
-        .save_thread   = [](const xibe::Thread&) {},
-        .delete_thread = [](const xibe::ThreadId&) {},
-        .load_threads  = [] { return std::vector<xibe::Thread>{}; },
-        .load_thread   = [](const ThreadId&) { return std::optional<xibe::Thread>{}; },
+        .save_thread   = [](const jibe::Thread&) {},
+        .delete_thread = [](const jibe::ThreadId&) {},
+        .load_threads  = [] { return std::vector<jibe::Thread>{}; },
+        .load_thread   = [](const ThreadId&) { return std::optional<jibe::Thread>{}; },
         .load_settings = [] { return g_saved; },
         .save_settings = [](const store::Settings& s) { g_saved = s; },
         .new_thread_id = [] { return ThreadId{"t"}; },
@@ -141,7 +141,7 @@ TEST_CASE("appearance: a change is persisted, not just held") {
 }
 
 // The Scrollback row picks how many rows a replay prints. Auto (default)
-// is the terminal's own length; XIBE_REPLAY_ROWS beats every level.
+// is the terminal's own length; JIBE_REPLAY_ROWS beats every level.
 TEST_CASE("appearance: scrollback sets the replay row cap") {
     install_stub_deps();
     Model m = opened();
@@ -279,13 +279,13 @@ TEST_CASE("appearance: resolution never leaves the user unable to read") {
     ui_prefs::Prefs p;
     p.theme = "Dracula";
     p.tier  = ui_prefs::ColorTier::TrueColor;
-    CHECK(ui_prefs::resolve(p, xibe::ui_prefs::detect(true)).theme != &maya::theme::native);
+    CHECK(ui_prefs::resolve(p, jibe::ui_prefs::detect(true)).theme != &maya::theme::native);
     p.tier  = ui_prefs::ColorTier::Ansi16;
-    CHECK(ui_prefs::resolve(p, xibe::ui_prefs::detect(true)).theme == &maya::theme::native);
+    CHECK(ui_prefs::resolve(p, jibe::ui_prefs::detect(true)).theme == &maya::theme::native);
     // An unknown name is a config typo, not a reason to refuse to start.
     p.theme = "Nope";
     p.tier  = ui_prefs::ColorTier::TrueColor;
-    CHECK(ui_prefs::resolve(p, xibe::ui_prefs::detect(true)).theme == &maya::theme::native);
+    CHECK(ui_prefs::resolve(p, jibe::ui_prefs::detect(true)).theme == &maya::theme::native);
 }
 
 
@@ -447,7 +447,7 @@ TEST_CASE("appearance: compact turns changes the seam's height AND its rows") {
 
 
 TEST_CASE("appearance: the palette follows the chosen theme") {
-    // THE regression this file exists for. Every colour in xibe used to
+    // THE regression this file exists for. Every colour in jibe used to
     // be an `inline constexpr` ANSI literal, so the theme browser was a
     // lie: you could pick Dracula, watch the name change, and not one cell
     // on screen moved. The tokens are theme reads now, and this asserts it
@@ -502,7 +502,7 @@ TEST_CASE("appearance: publishing a theme reaches the PROJECTED palettes too") {
     // The second half of the same regression, and the one that actually
     // shipped broken.
     //
-    // There are two theme sinks. xibe's atom feeds the `ui::` tokens,
+    // There are two theme sinks. jibe's atom feeds the `ui::` tokens,
     // which are read while BUILDING an Element. maya's app_set_theme feeds
     // the RENDERER — and, through on_theme_changed, every palette that is
     // PROJECTED from the theme rather than read from it per-frame: markdown
@@ -591,7 +591,7 @@ TEST_CASE("appearance: every scheme's ink reads on its own background") {
 }
 
 TEST_CASE("appearance: only a theme that names a background owns the canvas") {
-    // xibe is Mode::Inline — the frame is a window onto scrollback, not
+    // jibe is Mode::Inline — the frame is a window onto scrollback, not
     // the whole screen. So "paint the theme's background" is a decision with
     // real consequences, and it is keyed on DATA (does the theme state a
     // background?) rather than on a name or a table index.
@@ -616,7 +616,7 @@ TEST_CASE("appearance: only a theme that names a background owns the canvas") {
 }
 
 TEST_CASE("appearance: usable on the terminals issue #37 reported") {
-    // github.com/xibe-ai/xibe#37 — "Horrible look and feel in non-black
+    // github.com/seamanticist/jibe#37 — "Horrible look and feel in non-black
     // terminals. Almost unusable." Light-grey background, black fonts, and
     // a reasonable objection that TERM was being ignored.
     //
@@ -665,7 +665,7 @@ TEST_CASE("appearance: usable on the terminals issue #37 reported") {
     for (const Env& e : envs) {
         with_env(e, [&] {
             // Defaults: native, tier auto, polarity auto.
-            const auto r = ui_prefs::resolve(ui_prefs::Prefs{}, xibe::ui_prefs::detect(true));
+            const auto r = ui_prefs::resolve(ui_prefs::Prefs{}, jibe::ui_prefs::detect(true));
 
             // THE invariant. Whatever was detected, the default theme states
             // neither a foreground nor a background, so it is legible on a
@@ -681,30 +681,30 @@ TEST_CASE("appearance: usable on the terminals issue #37 reported") {
     // TERM is genuinely consulted — the reporter's specific complaint.
     // Different TERMs must produce different tiers, or detection is theatre.
     with_env({"dumb", nullptr, nullptr, nullptr}, [&] {
-        CHECK(ui_prefs::resolve(ui_prefs::Prefs{}, xibe::ui_prefs::detect(true)).tier
+        CHECK(ui_prefs::resolve(ui_prefs::Prefs{}, jibe::ui_prefs::detect(true)).tier
               == maya::theme::ColorTier::Mono);
     });
     with_env({"vt100", nullptr, nullptr, nullptr}, [&] {
-        CHECK(ui_prefs::resolve(ui_prefs::Prefs{}, xibe::ui_prefs::detect(true)).tier
+        CHECK(ui_prefs::resolve(ui_prefs::Prefs{}, jibe::ui_prefs::detect(true)).tier
               == maya::theme::ColorTier::Ansi16);
     });
     with_env({"xterm-256color", nullptr, nullptr, nullptr}, [&] {
-        CHECK(ui_prefs::resolve(ui_prefs::Prefs{}, xibe::ui_prefs::detect(true)).tier
+        CHECK(ui_prefs::resolve(ui_prefs::Prefs{}, jibe::ui_prefs::detect(true)).tier
               == maya::theme::ColorTier::Ansi256);
     });
     with_env({"xterm-256color", "truecolor", nullptr, nullptr}, [&] {
-        CHECK(ui_prefs::resolve(ui_prefs::Prefs{}, xibe::ui_prefs::detect(true)).tier
+        CHECK(ui_prefs::resolve(ui_prefs::Prefs{}, jibe::ui_prefs::detect(true)).tier
               == maya::theme::ColorTier::TrueColor);
     });
     // konsole over ssh: COLORTERM does not survive the hop, TERM does.
     with_env({"konsole", nullptr, nullptr, nullptr}, [&] {
-        CHECK(ui_prefs::resolve(ui_prefs::Prefs{}, xibe::ui_prefs::detect(true)).tier
+        CHECK(ui_prefs::resolve(ui_prefs::Prefs{}, jibe::ui_prefs::detect(true)).tier
               == maya::theme::ColorTier::TrueColor);
     });
 
     // A light background is DETECTED, not guessed, when COLORFGBG says so.
     with_env({"xterm", nullptr, "0;15", nullptr}, [&] {
-        CHECK(ui_prefs::resolve(ui_prefs::Prefs{}, xibe::ui_prefs::detect(true)).polarity
+        CHECK(ui_prefs::resolve(ui_prefs::Prefs{}, jibe::ui_prefs::detect(true)).polarity
               == maya::theme::Polarity::Light);
     });
 
@@ -712,7 +712,7 @@ TEST_CASE("appearance: usable on the terminals issue #37 reported") {
     // request is honoured, and still leaves a readable, unpainted frame.
     with_env({"xterm-256color", "truecolor", nullptr, nullptr}, [&] {
         ::setenv("MAYA_COLOR", "none", 1);
-        const auto r = ui_prefs::resolve(ui_prefs::Prefs{}, xibe::ui_prefs::detect(true));
+        const auto r = ui_prefs::resolve(ui_prefs::Prefs{}, jibe::ui_prefs::detect(true));
         CHECK(r.tier == maya::theme::ColorTier::Mono);
         CHECK_FALSE(maya::theme::owns_canvas(*r.theme));
     });
@@ -721,7 +721,7 @@ TEST_CASE("appearance: usable on the terminals issue #37 reported") {
     // Dracula into sixteen is worse than the user's own palette.
     with_env({"vt100", nullptr, nullptr, nullptr}, [&] {
         ui_prefs::Prefs p; p.theme = "Dracula";
-        const auto r = ui_prefs::resolve(p, xibe::ui_prefs::detect(true));
+        const auto r = ui_prefs::resolve(p, jibe::ui_prefs::detect(true));
         CHECK(r.theme == &maya::theme::native);
     });
 }
@@ -782,7 +782,7 @@ TEST_CASE("appearance: a colour knob invalidates what is already rendered") {
 
 // ── The two save paths must not fight ──────────────────────────────
 //
-// xibe saves settings two different ways:
+// jibe saves settings two different ways:
 //
 //   A. load-modify-save through the seam  (ToggleChangesStrip, and ~20 more)
 //   B. persist_settings(m), which seeds from m.d.persisted and writes it back
@@ -807,7 +807,7 @@ TEST_CASE("settings: a toggle survives a later whole-record save") {
     CHECK(g_saved.show_changes_strip == true);
 
     // ...and it must still be there after ANY other save runs.
-    apply_fx(xibe::app::detail::persist_settings(m));
+    apply_fx(jibe::app::detail::persist_settings(m));
     CHECK(g_saved.show_changes_strip == true);
 }
 
@@ -818,7 +818,7 @@ TEST_CASE("settings: Esc steps back, it does not close everything") {
     REQUIRE(m1.ui.panel.get<ui::panel::Palette>() != nullptr);
 
     auto [m2, _2] = app::update(std::move(m1),
-                                Msg{OpenSettingsList{xibe::settings::Category::General}});
+                                Msg{OpenSettingsList{jibe::settings::Category::General}});
     REQUIRE(m2.ui.panel.get<ui::panel::SettingsList>() != nullptr);
 
     // Esc must land back on the palette — the step we came from — and only

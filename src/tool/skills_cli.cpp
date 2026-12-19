@@ -1,4 +1,4 @@
-// xibe::tools::skills — the `xibe skill` CLI and the approvals store.
+// jibe::tools::skills — the `jibe skill` CLI and the approvals store.
 //
 // WHY THIS EXISTS, AND WHY IT ISN'T A SETUP SCREEN
 //
@@ -6,12 +6,12 @@
 // style for docs") and cost nothing but catalog room. Some tell the agent
 // to run programs, reach the network, and write credentials into the
 // user's repo — and THAT is the same threat class as a project-local MCP
-// server, which xibe already solved: scope::Trust, approval pinned to
+// server, which jibe already solved: scope::Trust, approval pinned to
 // CONTENT, never to a name (the MCPoison lesson, CVE-2025-54136).
 //
-// So a capability enters xibe exactly one way: the user names it.
+// So a capability enters jibe exactly one way: the user names it.
 //
-//     xibe skill add github.com/user/repo
+//     jibe skill add github.com/user/repo
 //
 // Same command for a vendor's skill, a local directory, and a company's
 // internal skill. No first-run screen, no menu entry, no bundled default
@@ -19,39 +19,39 @@
 // answer for the next one, and the setup flow becomes a billboard one
 // good PR at a time.
 //
-// THE LOAD-BEARING PART: xibe writes the disclosure, not the skill.
+// THE LOAD-BEARING PART: jibe writes the disclosure, not the skill.
 //
 // The consent prompt is RENDERED from the skill's declared `effects:` and
 // `source:`. A skill author cannot write their own reassuring summary —
-// they can only declare capability, and xibe turns declarations into
+// they can only declare capability, and jibe turns declarations into
 // plain sentences. A skill that under-declares gets a prompt that
 // under-sells it, but it also doesn't get to LIE in the prompt, which is
 // the failure mode worth designing against.
 //
 // Credit: the frontmatter-declared-capability idea comes from PR #47
 // (Arag Agrawal, Cohesivity). That PR proposed a bundled effectful skill
-// with a first-run screen; the placement is what xibe declined, but it
+// with a first-run screen; the placement is what jibe declined, but it
 // was right that there was a real gap — there was no vocabulary for "this
 // skill will run programs and reach the network", and no install path
 // that treated every source the same.
 
 #include <maya/core/target.hpp>
-#include <maya/widget/xibe/report.hpp>
-#include <maya/widget/xibe/look.hpp>
-#include "xibe/tool/skills.hpp"
+#include <maya/widget/jibe/report.hpp>
+#include <maya/widget/jibe/look.hpp>
+#include "jibe/tool/skills.hpp"
 
-#include "xibe/scope/scope.hpp"
-#include "xibe/config/inventory.hpp"   // kSkillsApprovals — the one name
-#include "xibe/util/home_dir.hpp"
-#include "xibe/util/user_root.hpp"
+#include "jibe/scope/scope.hpp"
+#include "jibe/config/inventory.hpp"   // kSkillsApprovals — the one name
+#include "jibe/util/home_dir.hpp"
+#include "jibe/util/user_root.hpp"
 
 #include <nlohmann/json.hpp>
 
 // The inventory and the skills header must name the same store. Both exist
 // because skills.hpp is consumed by callers that must not pull the
 // inventory in; this keeps them from drifting.
-static_assert(xibe::tools::skills::kApprovalsLeaf
-                  == xibe::config::kSkillsApprovals,
+static_assert(jibe::tools::skills::kApprovalsLeaf
+                  == jibe::config::kSkillsApprovals,
               "skills approvals leaf must match the inventory");
 
 #include <algorithm>
@@ -70,12 +70,12 @@ static_assert(xibe::tools::skills::kApprovalsLeaf
 
 namespace fs = std::filesystem;
 
-namespace xibe::tools::skills {
+namespace jibe::tools::skills {
 namespace {
 
 // ── Approvals store ────────────────────────────────────────────────────────
 
-// Is stdin a terminal? xibe ships on Windows too, so this can't just be
+// Is stdin a terminal? jibe ships on Windows too, so this can't just be
 // isatty() from <unistd.h>.
 [[nodiscard]] bool stdin_is_tty() noexcept {
     return ::isatty(STDIN_FILENO) != 0;
@@ -94,7 +94,7 @@ constexpr int            kMaxSkillFiles = 128;
 //
 //   name: ../../../../tmp/PWNED
 //
-// installed to ~/.xibe/skills/../../../../tmp/PWNED — outside the skills
+// installed to ~/.jibe/skills/../../../../tmp/PWNED — outside the skills
 // root, from a prose skill that never even prompts. An absolute name
 // (`name: /etc/cron.d/x`) ignored the root entirely.
 //
@@ -186,7 +186,7 @@ std::vector<EffectLine> effect_lines(EffectSet e) {
 // its name, description, source and declared effects — never a sentence,
 // and its description is SANITISED before it is shown (91% of confirmed
 // malicious skills carry injection; a description that can open a new line
-// can impersonate xibe's own framing).
+// can impersonate jibe's own framing).
 //
 // The screen is deliberately NOT uniform. Anthropic measured 93% approval
 // on Claude Code permission prompts; a screen that looks the same every
@@ -232,10 +232,10 @@ void print_consent(const Skill& s, const std::vector<Finding>& findings) {
     }
     std::printf("\n");
 
-    // Findings, if any. These are xibe's words about what it saw in the
+    // Findings, if any. These are jibe's words about what it saw in the
     // body — the skill gets no say in this section.
     if (!findings.empty()) {
-        std::printf("  reading the file, xibe noticed:\n");
+        std::printf("  reading the file, jibe noticed:\n");
         namespace rep = maya::report;
         namespace tone = maya::look::tone;
         namespace ink  = maya::look::ink;
@@ -260,7 +260,7 @@ void print_consent(const Skill& s, const std::vector<Finding>& findings) {
     }
 
     // The sentence people most need and least expect.
-    std::printf("  skills are instructions, not sandboxed code. xibe cannot\n");
+    std::printf("  skills are instructions, not sandboxed code. jibe cannot\n");
     std::printf("  enforce what is written above — it is what the skill declared.\n");
     if (!s.origin.empty())
         std::printf("  you did not write these instructions.\n");
@@ -353,14 +353,14 @@ CopyResult copy_skill_tree(const fs::path& from, const fs::path& to) {
 
 int verb_add(Io io, const maya::unlocked& cap, const std::vector<std::string>& argv) {
     if (argv.empty()) {
-        std::fprintf(stderr, "usage: xibe skill add <github.com/user/repo | ./dir>\n");
+        std::fprintf(stderr, "usage: jibe skill add <github.com/user/repo | ./dir>\n");
         return 2;
     }
     const std::string src = argv[0];
     const bool force = std::ranges::find(argv, std::string{"--force"}) != argv.end();
     const bool yes   = std::ranges::find(argv, std::string{"--yes"})   != argv.end();
 
-    // Local directory: copy it. Remote: not fetched here — xibe has no
+    // Local directory: copy it. Remote: not fetched here — jibe has no
     // business shelling out to git for this, and a network fetch inside a
     // CLI verb wants its own design (checkout pinning, cache, offline).
     // Declared here so the shape is right; the remote arm is the next
@@ -370,7 +370,7 @@ int verb_add(Io io, const maya::unlocked& cap, const std::vector<std::string>& a
         if (src.starts_with("github.com/") || src.starts_with("https://")) {
             std::fprintf(stderr,
                 "remote fetch isn't wired yet. clone it and add the path:\n"
-                "  git clone https://%s /tmp/skill && xibe skill add /tmp/skill\n",
+                "  git clone https://%s /tmp/skill && jibe skill add /tmp/skill\n",
                 src.starts_with("github.com/") ? src.c_str() : src.c_str());
             return 1;
         }
@@ -562,7 +562,7 @@ int verb_add(Io io, const maya::unlocked& cap, const std::vector<std::string>& a
         const auto installed = find(IoAccess::grant(), s.name);
         if (!installed) {
             std::fprintf(stderr,
-                "installed, but %s did not load — run `xibe skills` to see why\n",
+                "installed, but %s did not load — run `jibe skills` to see why\n",
                 s.name.c_str());
             return 1;
         }
@@ -638,7 +638,7 @@ int verb_list() {
 
 int verb_remove(const std::vector<std::string>& argv) {
     if (argv.empty()) {
-        std::fprintf(stderr, "usage: xibe skill remove <name>\n");
+        std::fprintf(stderr, "usage: jibe skill remove <name>\n");
         return 2;
     }
     if (!safe_skill_name(argv[0])) {
@@ -686,7 +686,7 @@ int verb_remove(const std::vector<std::string>& argv) {
 
 int verb_approve(Io io, const maya::unlocked& cap, const std::vector<std::string>& argv) {
     if (argv.empty()) {
-        std::fprintf(stderr, "usage: xibe skill approve <name>\n");
+        std::fprintf(stderr, "usage: jibe skill approve <name>\n");
         return 2;
     }
     const auto s = find(IoAccess::grant(), argv[0]);
@@ -708,7 +708,7 @@ int verb_approve(Io io, const maya::unlocked& cap, const std::vector<std::string
 
 void usage() {
     std::printf(
-        "usage: xibe skill <verb>\n\n"
+        "usage: jibe skill <verb>\n\n"
         "  add <path> [--force] [--yes]   install a skill (shows what it declares)\n"
         "  list                           installed skills, effects, trust\n"
         "  remove <name>                  uninstall\n"
@@ -760,4 +760,4 @@ int cli(Io io, const maya::unlocked& cap, const std::vector<std::string>& argv) 
     return 2;
 }
 
-} // namespace xibe::tools::skills
+} // namespace jibe::tools::skills

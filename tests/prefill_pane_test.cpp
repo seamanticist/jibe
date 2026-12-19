@@ -5,22 +5,22 @@
 #include "agtest.hpp"
 #include "agtest_fx.hpp"
 
-#include "xibe/domain/prefill_config.hpp"
-#include "xibe/prefill/budget.hpp"
-#include "xibe/provider/selection.hpp"
-#include "xibe/runtime/app/update.hpp"
-#include "xibe/runtime/app/update/internal.hpp"
-#include "xibe/runtime/model.hpp"
-#include "xibe/runtime/msg.hpp"
-#include "xibe/runtime/panel/nav.hpp"
-#include "xibe/runtime/panel/settings/items.hpp"
+#include "jibe/domain/prefill_config.hpp"
+#include "jibe/prefill/budget.hpp"
+#include "jibe/provider/selection.hpp"
+#include "jibe/runtime/app/update.hpp"
+#include "jibe/runtime/app/update/internal.hpp"
+#include "jibe/runtime/model.hpp"
+#include "jibe/runtime/msg.hpp"
+#include "jibe/runtime/panel/nav.hpp"
+#include "jibe/runtime/panel/settings/items.hpp"
 
 #include <string>
 
-using namespace xibe;
-namespace pn = xibe::ui::panel;
-namespace pf = xibe::prefill;
-namespace se = xibe::settings;
+using namespace jibe;
+namespace pn = jibe::ui::panel;
+namespace pf = jibe::prefill;
+namespace se = jibe::settings;
 namespace fx = agtest::fx;
 
 namespace {
@@ -111,19 +111,19 @@ TEST_CASE("settings: General lists doors first, then rows, each alphabetical") {
 TEST_CASE("prefill pane: picking a profile writes every row and saves") {
     Model m = send(Model{}, Msg{OpenPrefill{}});
     focus_row(m, "prefill.profile");
-    // custom is not offered on a preset, so Right from xibe wraps to none.
+    // custom is not offered on a preset, so Right from jibe wraps to none.
     {
         Model w = send(Model{}, Msg{OpenPrefill{}});
         focus_row(w, "prefill.profile");
         auto [mn, c] = app::update(std::move(w), key(form::keys::Intent::AdjustUp));
         CHECK(mn.d.persisted.prefill == pf::apply_profile({}, pf::Profile::None));
-        CHECK(fx::count<xibe::SaveSettings>(c) == 1);
+        CHECK(fx::count<jibe::SaveSettings>(c) == 1);
     }
-    // One step down from xibe is local.
+    // One step down from jibe is local.
     auto [m2, cmd] = app::update(std::move(m), key(form::keys::Intent::AdjustDown));
     const auto local = pf::apply_profile({}, pf::Profile::Local);
     CHECK(m2.d.persisted.prefill == local);
-    CHECK(fx::count<xibe::SaveSettings>(cmd) == 1);
+    CHECK(fx::count<jibe::SaveSettings>(cmd) == 1);
     CHECK(choice_id(m2, "prefill.profile") == "local");
     CHECK(choice_id(m2, "prefill.identity") == "compact");
     CHECK(choice_id(m2, "prefill.formatting") == "compact");
@@ -143,7 +143,7 @@ TEST_CASE("prefill pane: editing a row reports custom and saves") {
     CHECK(!m2.d.persisted.prefill.sections.has(pf::Section::Shell));
     CHECK(pf::detect_profile(m2.d.persisted.prefill) == pf::Profile::Custom);
     CHECK(choice_id(m2, "prefill.profile") == "custom");
-    CHECK(fx::count<xibe::SaveSettings>(cmd) == 1);
+    CHECK(fx::count<jibe::SaveSettings>(cmd) == 1);
     // Turning it back on is the full preset again.
     auto m3 = send(std::move(m2), key(form::keys::Intent::Activate));
     CHECK(pf::detect_profile(m3.d.persisted.prefill) == pf::Profile::Full);
@@ -236,7 +236,7 @@ TEST_CASE("prefill pane: IDENTITY.md review shows every line, Esc cancels") {
     // Enter opens the review: every line of the file, nothing approved.
     auto [m2, c1] = app::update(std::move(m), key(form::keys::Intent::Activate));
     CHECK(pane_of(m2).identity_view);
-    CHECK(fx::count<xibe::SaveSettings>(c1) == 0);
+    CHECK(fx::count<jibe::SaveSettings>(c1) == 0);
     std::string shown;
     for (const auto& f : pane_of(m2).form.fields)
         if (f.id.starts_with("prefill.identity_line.")) shown += f.label + "\n";
@@ -295,7 +295,7 @@ TEST_CASE("prefill pane: Wire tools opens per-tool rows, Esc comes back") {
     CHECK(m2.d.persisted.prefill.tools.state_of("git_rebase") == pf::ToolState::OnDemand);
     CHECK(pf::detect_profile(m2.d.persisted.prefill) == pf::Profile::Custom);
     CHECK(choice_id(m2, "prefill.wire_tool_profile") == "custom");
-    CHECK(fx::count<xibe::SaveSettings>(c) == 1);
+    CHECK(fx::count<jibe::SaveSettings>(c) == 1);
     m2 = send(std::move(m2), key(form::keys::Intent::AdjustUp));
     CHECK(m2.d.persisted.prefill.tools.state_of("git_rebase") == pf::ToolState::Off);
     auto m3 = send(std::move(m2), key(form::keys::Intent::AdjustUp));

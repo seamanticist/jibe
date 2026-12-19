@@ -1,8 +1,8 @@
-// The Wayland clipboard through wl-clipboard. See include/xibe/io/clipboard.hpp.
+// The Wayland clipboard through wl-clipboard. See include/jibe/io/clipboard.hpp.
 
-#include "xibe/io/clipboard.hpp"
-#include "xibe/util/logx.hpp"
-#include "xibe/tool/util/exec.hpp"   // run_child
+#include "jibe/io/clipboard.hpp"
+#include "jibe/util/logx.hpp"
+#include "jibe/tool/util/exec.hpp"   // run_child
 
 #include <algorithm>
 #include <array>
@@ -12,7 +12,7 @@
 #include <string_view>
 #include <vector>
 
-namespace xibe {
+namespace jibe {
 
 namespace {
 
@@ -174,4 +174,4 @@ bool write_clipboard_text(std::string_view text, std::string* error_out) {
     return fail("wl-copy failed");
 }
 
-} // namespace xibe
+} // namespace jibe

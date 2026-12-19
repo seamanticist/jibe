@@ -3,10 +3,10 @@
 // Fixtures are trimmed copies of real session lines, including Claude Code's
 // split assistant lines and rewinds.
 
-#include "xibe/foreign/sessions.hpp"
-#include "xibe/provider/anthropic/transport.hpp"
-#include "xibe/provider/openai/transport.hpp"
-#include "xibe/provider/provider.hpp"
+#include "jibe/foreign/sessions.hpp"
+#include "jibe/provider/anthropic/transport.hpp"
+#include "jibe/provider/openai/transport.hpp"
+#include "jibe/provider/provider.hpp"
 
 #include "agtest.hpp"
 
@@ -15,8 +15,8 @@
 #include <set>
 #include <string>
 
-using namespace xibe;
-namespace fg = xibe::foreign;
+using namespace jibe;
+namespace fg = jibe::foreign;
 
 namespace {
 
@@ -91,7 +91,7 @@ TEST_CASE("claude: a compact summary becomes a record") {
 
 TEST_CASE("continuing: an imported session is a valid request on every dialect") {
     // A Claude Code session with a tool round and signed thinking, then one
-    // turn typed in xibe.
+    // turn typed in jibe.
     const std::string text = lines({
         R"({"parentUuid":null,"isSidechain":false,"type":"user","message":{"role":"user","content":"status?"},"uuid":"u1","timestamp":"2026-07-27T13:00:01.000Z","cwd":"/p","sessionId":"w1","entrypoint":"cli"})",
         R"({"parentUuid":"u1","isSidechain":false,"type":"assistant","message":{"id":"m1","role":"assistant","content":[{"type":"thinking","thinking":"check git","signature":"sig-secret"},{"type":"tool_use","id":"toolu_A","name":"Bash","input":{"command":"git status"}}]},"uuid":"a1","timestamp":"2026-07-27T13:00:02.000Z","sessionId":"w1"})",
@@ -104,7 +104,7 @@ TEST_CASE("continuing: an imported session is a valid request on every dialect")
 
     // Anthropic Messages: every tool_use is answered by a tool_result.
     {
-        const auto j = nlohmann::json::parse(xibe::provider::anthropic::messages_json_string(t));
+        const auto j = nlohmann::json::parse(jibe::provider::anthropic::messages_json_string(t));
         std::set<std::string> uses, results;
         for (const auto& m : j)
             for (const auto& b : m.value("content", nlohmann::json::array())) {
@@ -118,7 +118,7 @@ TEST_CASE("continuing: an imported session is a valid request on every dialect")
     }
     // OpenAI Chat: each tool_call id has a tool message.
     {
-        const auto arr = xibe::provider::openai::build_messages(t);
+        const auto arr = jibe::provider::openai::build_messages(t);
         std::set<std::string> calls, answered;
         for (const auto& m : arr) {
             if (m.contains("tool_calls"))

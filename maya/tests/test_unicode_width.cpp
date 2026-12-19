@@ -234,7 +234,7 @@ TEST_CASE("no off by one") {
 TEST_CASE("real text in scripts that use combining marks") {
     std::println("--- test_combining_scripts ---");
     using maya::unicode::str_width;
-    // xibe#55, and the class of bug behind it. is_zero_width() used to be
+    // jibe#55, and the class of bug behind it. is_zero_width() used to be
     // a hand-written list of ranges covering Latin, Cyrillic, Hebrew and
     // Arabic. Every script it forgot measured one column too wide per mark,
     // so the text drifted right and overwrote whatever followed it.

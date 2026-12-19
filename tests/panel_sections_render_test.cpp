@@ -9,9 +9,9 @@
 
 #include "agtest.hpp"
 
-#include "xibe/runtime/model.hpp"
-#include "xibe/runtime/fused_models.hpp"
-#include "xibe/runtime/view/panels.hpp"
+#include "jibe/runtime/model.hpp"
+#include "jibe/runtime/fused_models.hpp"
+#include "jibe/runtime/view/panels.hpp"
 
 #include <maya/render/canvas.hpp>
 #include <maya/render/renderer.hpp>
@@ -20,8 +20,8 @@
 #include <string>
 #include <vector>
 
-using namespace xibe;
-namespace pn = xibe::ui::panel;
+using namespace jibe;
+namespace pn = jibe::ui::panel;
 
 namespace {
 

@@ -16,9 +16,9 @@
 
 #include "agtest.hpp"
 
-#include "xibe/provider/wire/tool_calls.hpp"
+#include "jibe/provider/wire/tool_calls.hpp"
 
-using namespace xibe::provider::wire;
+using namespace jibe::provider::wire;
 
 namespace {
 

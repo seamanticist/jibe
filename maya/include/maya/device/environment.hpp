@@ -66,7 +66,7 @@ enum class ColorLevel : uint8_t {
         // sshd AcceptEnv lists), while TERM is. Over SSH the escape
         // bytes are interpreted by the LOCAL terminal, so when TERM
         // names one of these emitting 38;2 truecolor is always right.
-        // Without this, a remote xibe session degraded to 16-color
+        // Without this, a remote jibe session degraded to 16-color
         // ANSI: the diff's dark vivid green/red row bands quantized to
         // FULL bright green/red cells with grey text — the "garish
         // solid bands over SSH" report.

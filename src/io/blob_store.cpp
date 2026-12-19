@@ -1,15 +1,15 @@
-// xibe::blobs — content-addressed payload store. See blob_store.hpp.
+// jibe::blobs — content-addressed payload store. See blob_store.hpp.
 
-#include "xibe/io/blob_store.hpp"
+#include "jibe/io/blob_store.hpp"
 
-#include "xibe/io/persistence.hpp"   // threads_dir, write_json_atomic
+#include "jibe/io/persistence.hpp"   // threads_dir, write_json_atomic
 
 #include <cstdint>
 #include <cstdio>
 #include <fstream>
 #include <iterator>
 
-namespace xibe::blobs {
+namespace jibe::blobs {
 
 namespace fs = std::filesystem;
 
@@ -58,7 +58,7 @@ std::string put(const std::string& bytes) {
     // Reuses the atomic temp+fsync+rename writer: a blob is only ever
     // published complete, so a crash mid-write can't leave a reference
     // pointing at a truncated payload.
-    if (!persistence::write_json_atomic(::xibe::IoAccess::grant(), out, bytes)) return {};
+    if (!persistence::write_json_atomic(::jibe::IoAccess::grant(), out, bytes)) return {};
     return n;
 }
 
@@ -75,4 +75,4 @@ std::string get(const std::string& name) {
                        std::istreambuf_iterator<char>()};
 }
 
-} // namespace xibe::blobs
+} // namespace jibe::blobs

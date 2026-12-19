@@ -17,8 +17,8 @@
 #include <maya/core/target.hpp>
 #include <doctest/doctest.h>
 
-#include "xibe/domain/sandbox_config.hpp"
-#include "xibe/tool/util/handoff_gate.hpp"
+#include "jibe/domain/sandbox_config.hpp"
+#include "jibe/tool/util/handoff_gate.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -29,7 +29,7 @@
 
 #include <unistd.h>
 
-using namespace xibe;
+using namespace jibe;
 namespace fs = std::filesystem;
 namespace hg = tools::util::handoff;
 
@@ -54,7 +54,7 @@ void age_tree(const fs::path& root) {
 
 fs::path make_ws() {
     const auto id = std::to_string(::getpid());
-    const auto ws = fs::temp_directory_path() / ("xibe_spawn_budget_" + id);
+    const auto ws = fs::temp_directory_path() / ("jibe_spawn_budget_" + id);
     fs::remove_all(ws);
     write(ws / ".git" / "config", "[core]\n\tbare = false\n");
     write(ws / ".git" / "hooks" / "pre-commit.sample", "#!/bin/sh\n");

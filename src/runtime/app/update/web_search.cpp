@@ -24,8 +24,8 @@
 // typed text lives only in the Secret row until the field is left, and in the
 // task that stores it.
 
-#include "xibe/runtime/app/update/internal.hpp"
-#include "xibe/runtime/app/update.hpp"
+#include "jibe/runtime/app/update/internal.hpp"
+#include "jibe/runtime/app/update.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -40,12 +40,12 @@
 
 #include <mcp/tools/web_search.hpp>
 
-#include "xibe/runtime/panel/web_search_form.hpp"
-#include "xibe/tool/web_search_secret.hpp"
+#include "jibe/runtime/panel/web_search_form.hpp"
+#include "jibe/tool/web_search_secret.hpp"
 
-namespace pn = xibe::ui::panel;
+namespace pn = jibe::ui::panel;
 
-namespace xibe::app::detail {
+namespace jibe::app::detail {
 
 using maya::overload;
 
@@ -313,4 +313,4 @@ Cmd web_search_update(Model& m, msg::WebSearchMsg wm) {
     }, wm);
 }
 
-} // namespace xibe::app::detail
+} // namespace jibe::app::detail

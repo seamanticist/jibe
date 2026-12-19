@@ -7,22 +7,22 @@
 
 #include "agtest.hpp"
 
-#include "xibe/domain/conversation.hpp"
-#include "xibe/provider/anthropic/transport.hpp"
-#include "xibe/provider/ollama/transport.hpp"
-#include "xibe/provider/openai/transport.hpp"
-#include "xibe/provider/provider.hpp"
+#include "jibe/domain/conversation.hpp"
+#include "jibe/provider/anthropic/transport.hpp"
+#include "jibe/provider/ollama/transport.hpp"
+#include "jibe/provider/openai/transport.hpp"
+#include "jibe/provider/provider.hpp"
 
 #include <nlohmann/json.hpp>
 
-using xibe::ImageContent;
-using xibe::Message;
-using xibe::Role;
-using xibe::Thread;
-using xibe::ThreadId;
-using xibe::ToolCallId;
-using xibe::ToolName;
-using xibe::ToolUse;
+using jibe::ImageContent;
+using jibe::Message;
+using jibe::Role;
+using jibe::Thread;
+using jibe::ThreadId;
+using jibe::ToolCallId;
+using jibe::ToolName;
+using jibe::ToolUse;
 
 namespace {
 
@@ -72,8 +72,8 @@ bool json_has_image(const nlohmann::json& j) {
 } // namespace
 
 TEST_CASE("tool_result image on every wire dialect") {
-    namespace ap  = xibe::provider::anthropic;
-    namespace oll = xibe::provider::ollama;
+    namespace ap  = jibe::provider::anthropic;
+    namespace oll = jibe::provider::ollama;
 
     const ImageContent img = png();
 
@@ -114,7 +114,7 @@ TEST_CASE("tool_result image on every wire dialect") {
     // message right after the tool results. It shipped missing: the model got
     // "image attached" and no image, and kept re-reading the file.
     {
-        namespace oai = xibe::provider::openai;
+        namespace oai = jibe::provider::openai;
         auto arr = oai::build_messages(
             Thread{ThreadId{"t"}, "", tool_image_messages(img, "[image pic.png]"), {}, {}});
         std::size_t tool_at = arr.size(), img_at = arr.size();
@@ -132,7 +132,7 @@ TEST_CASE("tool_result image on every wire dialect") {
 }
 
 TEST_CASE("text-only tool_result keeps the plain shape") {
-    namespace ap = xibe::provider::anthropic;
+    namespace ap = jibe::provider::anthropic;
 
     Message user; user.role = Role::User; user.text = "run it";
     Message asst; asst.role = Role::Assistant; asst.text = "";

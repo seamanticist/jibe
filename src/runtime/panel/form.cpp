@@ -10,13 +10,13 @@
 // deletion therefore step over whole code points by inspecting continuation
 // bytes (0b10xxxxxx).
 
-#include "xibe/runtime/panel/form.hpp"
+#include "jibe/runtime/panel/form.hpp"
 
 #include <algorithm>
 #include <cctype>
 #include <cmath>
 
-namespace xibe::form {
+namespace jibe::form {
 
 namespace {
 
@@ -761,4 +761,4 @@ Builder& Builder::origin(std::string where) {
     return *this;
 }
 
-} // namespace xibe::form
+} // namespace jibe::form

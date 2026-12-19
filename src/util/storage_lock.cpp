@@ -1,15 +1,15 @@
-// util/storage_lock.cpp — the "xibe is running" lock. See the header.
+// util/storage_lock.cpp — the "jibe is running" lock. See the header.
 
-#include "xibe/util/storage_lock.hpp"
+#include "jibe/util/storage_lock.hpp"
 
-#include "xibe/util/user_root.hpp"
+#include "jibe/util/user_root.hpp"
 
-namespace xibe::util {
+namespace jibe::util {
 
 namespace {
 std::string target() {
     const auto r = user_root();
-    return r.empty() ? std::string{} : (r / "xibe.running").string();
+    return r.empty() ? std::string{} : (r / "jibe.running").string();
 }
 }  // namespace
 
@@ -29,4 +29,4 @@ std::optional<maya::platform::native_file_lock> try_store_exclusive() {
     return std::move(**got);
 }
 
-}  // namespace xibe::util
+}  // namespace jibe::util

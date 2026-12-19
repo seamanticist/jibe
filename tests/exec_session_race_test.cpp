@@ -1,4 +1,4 @@
-// exec_session_race_test — xibe's real Exec (src/tool/util/exec.cpp) under
+// exec_session_race_test — jibe's real Exec (src/tool/util/exec.cpp) under
 // concurrent use, built small enough to run under TSan.
 //
 // Several threads start background sessions, poll them, stop them, and drop
@@ -13,8 +13,8 @@
 // same sessions under mudbin, with brokered syscalls.
 
 #include <maya/core/target.hpp>
-#include "xibe/tool/util/exec.hpp"
-#include "xibe/tool/util/sandbox.hpp"
+#include "jibe/tool/util/exec.hpp"
+#include "jibe/tool/util/sandbox.hpp"
 
 #include <mcp/tools/host.hpp>
 #include <mcp/tools/state.hpp>
@@ -31,7 +31,7 @@
 #include <vector>
 
 #if !defined(EXEC_RACE_REAL_SANDBOX)
-namespace xibe::tools::util::sandbox {
+namespace jibe::tools::util::sandbox {
 bool is_active() noexcept { return false; }
 mudbin_backend::SpawnResult spawn_in_sandbox(const std::vector<std::string>&, std::string_view,
                                               int, const std::vector<std::string>&,
@@ -40,7 +40,7 @@ mudbin_backend::SpawnResult spawn_in_sandbox(const std::vector<std::string>&, st
                                               int /*err_fd*/, int /*in_fd*/) {
     return {};
 }
-}  // namespace xibe::tools::util::sandbox
+}  // namespace jibe::tools::util::sandbox
 #endif  // !EXEC_RACE_REAL_SANDBOX
 
 namespace {
@@ -126,8 +126,8 @@ void foreground(mt::Exec& exec, const mt::Call& call, int i) {
 int main() {
 #if defined(EXEC_RACE_REAL_SANDBOX)
     {
-        namespace sb = xibe::tools::util::sandbox;
-        xibe::sandbox_cfg::Config cfg;
+        namespace sb = jibe::tools::util::sandbox;
+        jibe::sandbox_cfg::Config cfg;
         cfg.configured = true;   // the default posture: filter + broker on
         sb::set_config(cfg);
         if (!sb::init(sb::Mode::On) || !sb::is_active()) {
@@ -136,7 +136,7 @@ int main() {
         }
     }
 #endif
-    auto exec = xibe::tools::util::make_exec({});
+    auto exec = jibe::tools::util::make_exec({});
     mt::Call call{};
 
     constexpr int kThreads = 8;

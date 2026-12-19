@@ -1,4 +1,4 @@
-// xibe::provider::kimi — Kimi Code OAuth (device flow). See kimi_oauth.hpp.
+// jibe::provider::kimi — Kimi Code OAuth (device flow). See kimi_oauth.hpp.
 //
 // The simpler sibling of copilot_oauth: Kimi's device-flow access_token is the
 // API bearer directly (no proxy exchange), and it refreshes via the standard
@@ -8,9 +8,9 @@
 //   /api/oauth/token (grant_type=refresh_token)
 
 #include <maya/core/target.hpp>
-#include "xibe/provider/kimi/kimi_oauth.hpp"
-#include "xibe/version.hpp"
-#include "xibe/util/lock_levels.hpp"
+#include "jibe/provider/kimi/kimi_oauth.hpp"
+#include "jibe/version.hpp"
+#include "jibe/util/lock_levels.hpp"
 
 #include <atomic>
 #include <chrono>
@@ -28,14 +28,14 @@
 
 #include <nlohmann/json.hpp>
 
-#include "xibe/auth/auth.hpp"
-#include "xibe/auth/cred_crypt.hpp"
-#include "xibe/io/http.hpp"
-#include "xibe/io/shared_file.hpp"
+#include "jibe/auth/auth.hpp"
+#include "jibe/auth/cred_crypt.hpp"
+#include "jibe/io/http.hpp"
+#include "jibe/io/shared_file.hpp"
 
 #include <maya/runtime.hpp>
 
-namespace xibe::provider::kimi {
+namespace jibe::provider::kimi {
 namespace {
 using json = nlohmann::json;
 using auth::OAuthError;
@@ -47,7 +47,7 @@ constexpr const char* kOAuthHost  = "auth.kimi.com";
 constexpr const char* kClientId   = "17e5f671-d194-4dfb-9706-5516cb48c098";
 constexpr const char* kDevicePath = "/api/oauth/device_authorization";
 constexpr const char* kTokenPath  = "/api/oauth/token";
-// User-Agent "kimi_code_cli/<xibe version>", built at the request.
+// User-Agent "kimi_code_cli/<jibe version>", built at the request.
 // X-Msh-Platform: Kimi's server routes the device-flow (device-approval page,
 // not a bare login) on this identifier. Must be exactly "kimi_code_cli".
 constexpr const char* kMshPlatform = "kimi_code_cli";
@@ -115,8 +115,8 @@ std::string device_id() {
                      std::string(1, "89ab"[gen() & 0x3]) + hex(3) + "-" + hex(12);
     // Publish once: the first process to link the file wins and every other
     // one (now or later) reads the winner, so the id never changes.
-    (void)persistence::create_exclusive(::xibe::IoAccess::grant(), path, id);
-    if (auto disk = persistence::read_file(::xibe::IoAccess::grant(), path);
+    (void)persistence::create_exclusive(::jibe::IoAccess::grant(), path, id);
+    if (auto disk = persistence::read_file(::jibe::IoAccess::grant(), path);
         disk && !disk->empty())
         return *disk;
     return id;
@@ -128,7 +128,7 @@ std::string device_id() {
 std::vector<std::pair<std::string, std::string>> device_headers_impl() {
     return {
         {"x-msh-platform",     kMshPlatform},
-        {"x-msh-version",      ::xibe::version()},
+        {"x-msh-version",      ::jibe::version()},
         {"x-msh-device-name",  host_name()},
         {"x-msh-device-model", device_model()},
         {"x-msh-os-version",   os_version()},
@@ -175,10 +175,10 @@ HttpResult post_form(std::string_view path, std::string body) {
     req.headers = {
         {"accept",       "application/json"},
         {"content-type", "application/x-www-form-urlencoded"},
-        {"user-agent",   std::string{"kimi_code_cli/"} + ::xibe::version()},
+        {"user-agent",   std::string{"kimi_code_cli/"} + ::jibe::version()},
     };
     for (auto& h : device_headers_impl()) req.headers.push_back({h.first, h.second});
-    if (const auto& ov = http::xibe_oauth_host_override(); ov.active()) {
+    if (const auto& ov = http::jibe_oauth_host_override(); ov.active()) {
         req.dial_host = ov.host;
         req.dial_port = ov.port;
     }
@@ -189,7 +189,7 @@ HttpResult post_form(std::string_view path, std::string body) {
     tos.connect = std::chrono::milliseconds(10'000);
     tos.total   = std::chrono::milliseconds(30'000);
 
-    auto resp = http::default_client(::xibe::IoAccess::grant()).send(req, tos);
+    auto resp = http::default_client(::jibe::IoAccess::grant()).send(req, tos);
     if (!resp) { r.transport_error = resp.error().render(); return r; }
     r.status = resp->status;
     r.body   = std::move(resp->body);
@@ -250,7 +250,7 @@ bool save_unlocked(const KimiToken& t) {
     std::string to_write = payload;
     if (auto sealed = auth::crypt::seal(payload)) to_write = std::move(*sealed);
     // Born 0600, so even a plaintext fallback is never world-readable.
-    return persistence::write_atomic(::xibe::IoAccess::grant(), creds_path(), to_write,
+    return persistence::write_atomic(::jibe::IoAccess::grant(), creds_path(), to_write,
                                      {.durability = persistence::Durability::Durable,
                                       .mode = 0600});
 }
@@ -375,7 +375,7 @@ std::expected<KimiToken, OAuthError> refresh(const KimiToken& cur) {
     if (r.status == 401 || r.status == 403)
         return std::unexpected(OAuthError{OAuthErrorKind::ApiError,
             "Kimi rejected the token refresh (HTTP " + std::to_string(r.status)
-            + ") — the sign-in may have been revoked. Re-run `xibe login`."});
+            + ") — the sign-in may have been revoked. Re-run `jibe login`."});
     if (r.status >= 400)
         return std::unexpected(OAuthError{OAuthErrorKind::ApiError,
             "Kimi token refresh failed (HTTP " + std::to_string(r.status) + ")"});
@@ -505,4 +505,4 @@ std::optional<KimiToken> fresh_token_locked(const maya::held<locks::auth_refresh
 }
 } // namespace
 
-} // namespace xibe::provider::kimi
+} // namespace jibe::provider::kimi

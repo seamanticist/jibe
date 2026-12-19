@@ -15,7 +15,7 @@
 
 #include "../dsl.hpp"
 #include "../style/style.hpp"
-#include "xibe/spinner.hpp"
+#include "jibe/spinner.hpp"
 
 namespace maya {
 

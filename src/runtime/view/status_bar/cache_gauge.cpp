@@ -1,6 +1,6 @@
-#include "xibe/runtime/view/status_bar/cache_gauge.hpp"
+#include "jibe/runtime/view/status_bar/cache_gauge.hpp"
 
-namespace xibe::ui {
+namespace jibe::ui {
 
 // One percentage for every verdict; the state only picks its colour.
 maya::CacheGauge::Config cache_gauge_config(const Model& m) {
@@ -19,4 +19,4 @@ maya::CacheGauge::Config cache_gauge_config(const Model& m) {
     return cfg;
 }
 
-} // namespace xibe::ui
+} // namespace jibe::ui

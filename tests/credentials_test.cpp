@@ -8,18 +8,18 @@
 // the sealed provider-keys.json vault.
 #include "agtest.hpp"
 
-#include "xibe/provider/credentials.hpp"
-#include "xibe/provider/registry.hpp"   // provider_for_api_key, providers()
-#include "xibe/auth/auth.hpp"
-#include "xibe/io/persistence.hpp"
+#include "jibe/provider/credentials.hpp"
+#include "jibe/provider/registry.hpp"   // provider_for_api_key, providers()
+#include "jibe/auth/auth.hpp"
+#include "jibe/io/persistence.hpp"
 
 #include <cstdlib>
 #include <unistd.h>
 #include <filesystem>
 #include <string>
 
-using namespace xibe;
-namespace cred = xibe::provider::credentials;
+using namespace jibe;
+namespace cred = jibe::provider::credentials;
 namespace fs = std::filesystem;
 
 namespace {
@@ -27,37 +27,37 @@ namespace {
 struct TmpHome {
     fs::path    dir;
     std::string old_home;
-    std::string old_xibe;
+    std::string old_jibe;
     bool        had_home    = false;
-    bool        had_xibe = false;
+    bool        had_jibe = false;
     TmpHome() {
         dir = fs::temp_directory_path()
-            / ("xibe_cred_test_" + std::to_string(::getpid()));
+            / ("jibe_cred_test_" + std::to_string(::getpid()));
         fs::remove_all(dir);
         fs::create_directories(dir);
         // COPY the previous values: getenv() returns a pointer INTO the
         // environment block, which setenv() may reallocate — restoring
         // from a stale pointer corrupted the env for every later test in
-        // this shared binary (and could leave XIBE_HOME unset, which
+        // this shared binary (and could leave JIBE_HOME unset, which
         // the user-root tripwire then aborts on).
         if (const char* h = ::getenv("HOME"))          { old_home = h; had_home = true; }
-        if (const char* a = ::getenv("XIBE_HOME"))  { old_xibe = a; had_xibe = true; }
+        if (const char* a = ::getenv("JIBE_HOME"))  { old_jibe = a; had_jibe = true; }
         ::setenv("HOME", dir.c_str(), 1);
-        ::setenv("XIBE_HOME", dir.c_str(), 1);
+        ::setenv("JIBE_HOME", dir.c_str(), 1);
     }
     ~TmpHome() {
         if (had_home) ::setenv("HOME", old_home.c_str(), 1);
         else          ::unsetenv("HOME");
-        if (had_xibe) ::setenv("XIBE_HOME", old_xibe.c_str(), 1);
-        else             ::unsetenv("XIBE_HOME");
+        if (had_jibe) ::setenv("JIBE_HOME", old_jibe.c_str(), 1);
+        else             ::unsetenv("JIBE_HOME");
         fs::remove_all(dir);
     }
 };
 
 void set_key(const std::string& provider, const std::string& key) {
-    auto s = persistence::load_settings(::xibe::IoAccess::grant());
+    auto s = persistence::load_settings(::jibe::IoAccess::grant());
     s.provider_keys[provider] = key;
-    persistence::save_settings(::xibe::IoAccess::grant(), agtest::cap(), s);
+    persistence::save_settings(::jibe::IoAccess::grant(), agtest::cap(), s);
 }
 
 } // namespace
@@ -70,21 +70,21 @@ TEST_CASE("credentials::resolve returns the target provider's key") {
 
     // Resolving mistral must return the mistral key, NOT cerebras' or anything
     // else. (This is exactly the guarantee the 401 bug violated.)
-    CHECK(auth::bearer_token(cred::resolve(::xibe::IoAccess::grant(), "mistral"))
+    CHECK(auth::bearer_token(cred::resolve(::jibe::IoAccess::grant(), "mistral"))
           == "MISTRAL-KEY-32chars-xxxxxxxxDdmj");
-    CHECK(auth::bearer_token(cred::resolve(::xibe::IoAccess::grant(), "cerebras"))
+    CHECK(auth::bearer_token(cred::resolve(::jibe::IoAccess::grant(), "cerebras"))
           == "CEREBRAS-KEY-yyyyyyyyyyyyyyyyyyyy");
 }
 
 TEST_CASE("credentials: local providers need no login, hosted keys do") {
     TmpHome home;
     // A hosted provider with no saved key + no env var needs login.
-    CHECK(cred::needs_login(::xibe::IoAccess::grant(), "mistral"));
+    CHECK(cred::needs_login(::jibe::IoAccess::grant(), "mistral"));
     set_key("mistral", "sk-abc");
-    CHECK(!cred::needs_login(::xibe::IoAccess::grant(), "mistral"));
+    CHECK(!cred::needs_login(::jibe::IoAccess::grant(), "mistral"));
 
     // A local server (ollama) is keyless — never needs login.
-    CHECK(!cred::needs_login(::xibe::IoAccess::grant(), "ollama"));
+    CHECK(!cred::needs_login(::jibe::IoAccess::grant(), "ollama"));
     CHECK(cred::add_method("ollama") == cred::AddMethod::None);
 
     // Hosted key providers take an API key; Anthropic takes OAuth.
@@ -96,13 +96,13 @@ TEST_CASE("credentials::add_key preserves the prior account (no clobber)") {
     TmpHome home;
     set_key("mistral", "key-AAAA");
     // Adding a different key snapshots the old one as an account first.
-    cred::add_key(::xibe::IoAccess::grant(), agtest::cap(), "mistral", "key-BBBB");
-    CHECK(auth::bearer_token(cred::resolve(::xibe::IoAccess::grant(), "mistral")) == "key-BBBB");
-    CHECK(cred::list(::xibe::IoAccess::grant(), "mistral").size() >= 1);   // the prior key was preserved
+    cred::add_key(::jibe::IoAccess::grant(), agtest::cap(), "mistral", "key-BBBB");
+    CHECK(auth::bearer_token(cred::resolve(::jibe::IoAccess::grant(), "mistral")) == "key-BBBB");
+    CHECK(cred::list(::jibe::IoAccess::grant(), "mistral").size() >= 1);   // the prior key was preserved
 }
 
 TEST_CASE("a pasted key names its own provider") {
-    // Issue #68: `xibe login` and the first-run modal both offer "an API
+    // Issue #68: `jibe login` and the first-run modal both offer "an API
     // key (Anthropic sk-ant-..., or any provider)" and then wrote EVERY key
     // to the Anthropic store. A Groq key was accepted, saved, reported as
     // success, and failed on the first turn with an auth error naming

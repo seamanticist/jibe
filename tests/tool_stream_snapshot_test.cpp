@@ -6,21 +6,21 @@
 
 #include "agtest.hpp"
 
-#include "xibe/io/http.hpp"
-#include "xibe/runtime/app/cmd_factory.hpp"
-#include "xibe/runtime/app/update.hpp"
-#include "xibe/runtime/app/update/internal.hpp"
-#include "xibe/runtime/model.hpp"
-#include "xibe/runtime/msg.hpp"
-#include "xibe/runtime/view/thread/turn/agent_timeline/tool_body_preview.hpp"   // task_status_row
-#include "xibe/runtime/view/thread/turn/agent_timeline/tool_helpers.hpp"        // tool_event_status
+#include "jibe/io/http.hpp"
+#include "jibe/runtime/app/cmd_factory.hpp"
+#include "jibe/runtime/app/update.hpp"
+#include "jibe/runtime/app/update/internal.hpp"
+#include "jibe/runtime/model.hpp"
+#include "jibe/runtime/msg.hpp"
+#include "jibe/runtime/view/thread/turn/agent_timeline/tool_body_preview.hpp"   // task_status_row
+#include "jibe/runtime/view/thread/turn/agent_timeline/tool_helpers.hpp"        // tool_event_status
 
-namespace A = xibe;
-namespace D = xibe::app::detail;
+namespace A = jibe;
+namespace D = jibe::app::detail;
 
 static A::Model apply(A::Model m, A::msg::StreamMsg event) {
-    m.now = xibe::app::kTestEpoch;   // the fold's time
-    auto [next, cmd] = D::step(::xibe::app::detail::stream_update, std::move(m), std::move(event));
+    m.now = jibe::app::kTestEpoch;   // the fold's time
+    auto [next, cmd] = D::step(::jibe::app::detail::stream_update, std::move(m), std::move(event));
     (void)cmd;
     // `next` is a structured binding: no implicit move-on-return before C++23,
     // and Model's copy ctor is deleted.
@@ -32,21 +32,21 @@ TEST_CASE("tool scope: the turn keeps the request's plan, and only tool_search g
     m.s.phase = A::phase::Streaming{};
     const A::SearchScope scope{{"git_log"}, {"read"}};
     m = apply(std::move(m), A::StreamToolScope{scope});
-    const auto got = xibe::app::cmd::search_scope_for(m, A::ToolName{"tool_search"});
+    const auto got = jibe::app::cmd::search_scope_for(m, A::ToolName{"tool_search"});
     REQUIRE(got.has_value());
     CHECK(*got == scope);
     // Other tools don't read it, so they don't carry a copy.
-    CHECK(!xibe::app::cmd::search_scope_for(m, A::ToolName{"read"}).has_value());
+    CHECK(!jibe::app::cmd::search_scope_for(m, A::ToolName{"read"}).has_value());
     // Idle: no plan behind a call, so tool_search falls back to the catalog.
     m.s.phase = A::phase::Idle{};
-    CHECK(!xibe::app::cmd::search_scope_for(m, A::ToolName{"tool_search"}).has_value());
+    CHECK(!jibe::app::cmd::search_scope_for(m, A::ToolName{"tool_search"}).has_value());
 }
 
 TEST_CASE("thinking clock: starts at the block, stops when the turn ends") {
     using namespace std::chrono_literals;
     auto at = [](A::Model m, A::msg::StreamMsg ev, std::chrono::milliseconds t) {
-        m.now = xibe::app::kTestEpoch + t;
-        auto [next, cmd] = D::step(::xibe::app::detail::stream_update, std::move(m), std::move(ev));
+        m.now = jibe::app::kTestEpoch + t;
+        auto [next, cmd] = D::step(::jibe::app::detail::stream_update, std::move(m), std::move(ev));
         (void)cmd;
         return std::move(next);
     };
@@ -78,12 +78,12 @@ TEST_CASE("subagent: Esc settles its in-flight calls, and reads as cancelled, no
     A::ToolUse tc;
     tc.id = A::ToolCallId{"t"};
     tc.name = A::ToolName{"task"};
-    A::ToolUse::Running r; r.started_at = xibe::app::kTestEpoch;
+    A::ToolUse::Running r; r.started_at = jibe::app::kTestEpoch;
     tc.status = r;
     using C = A::ToolUse::Child;
     tc.children = {C{"a", "glob", {}, C::State::Done, "x", 5},
                    C{"b", "read", {}, C::State::Running, "", 0}};
-    tc.settle_cancelled(xibe::app::kTestEpoch);
+    tc.settle_cancelled(jibe::app::kTestEpoch);
     CHECK(tc.cancelled_by_user());
     CHECK(tc.children[0].state == C::State::Done);
     CHECK(tc.children[1].state == C::State::Failed);
@@ -91,7 +91,7 @@ TEST_CASE("subagent: Esc settles its in-flight calls, and reads as cancelled, no
     CHECK(A::ui::tool_event_status(tc) == maya::AgentEventStatus::Cancelled);
     // A real failure stays a failure.
     A::ToolUse f = tc;
-    f.settle_failed(xibe::app::kTestEpoch, "[subagent failed: HTTP 529]");
+    f.settle_failed(jibe::app::kTestEpoch, "[subagent failed: HTTP 529]");
     CHECK(!f.cancelled_by_user());
     CHECK(A::ui::tool_event_status(f) == maya::AgentEventStatus::Failed);
 }
@@ -131,7 +131,7 @@ TEST_CASE("tool stream snapshot") {
     A::phase::Active active;
     active.transient_retries = 3;
     // apply() folds at kTestEpoch, so "now" for the reducer is that.
-    active.last_event_at = xibe::app::kTestEpoch - std::chrono::seconds{119};
+    active.last_event_at = jibe::app::kTestEpoch - std::chrono::seconds{119};
     m.s.phase = A::phase::Streaming{std::move(active)};
 
     m = apply(std::move(m), A::StreamHeartbeat{.transport_only = true});
@@ -141,7 +141,7 @@ TEST_CASE("tool stream snapshot") {
     check(transport_ctx && transport_ctx->transient_retries == 3,
           "transport heartbeat does not erase retry history");
     check(transport_ctx
-              && transport_ctx->last_event_at == xibe::app::kTestEpoch,
+              && transport_ctx->last_event_at == jibe::app::kTestEpoch,
           "transport heartbeat refreshes the stall clock");
 
     m = apply(std::move(m), A::StreamBufferedWait{});

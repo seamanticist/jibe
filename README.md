@@ -1,15 +1,15 @@
-# xibe
+# jibe
 
 **An agent harness for your terminal.** Ready to type in 47 ms, 21 MB of memory while idle.<br>
 One small native binary. Use the Claude, ChatGPT or Copilot plan you already pay for, or any model, even local.
 
 <p>
-  <a href="https://github.com/xibe-ai/xibe/releases/latest"><img src="https://img.shields.io/github/v/release/xibe-ai/xibe?style=flat-square&color=blue" alt="Release" /></a>
-  <a href="https://github.com/xibe-ai/xibe/stargazers"><img src="https://img.shields.io/github/stars/xibe-ai/xibe?style=flat-square&color=f1c40f&labelColor=555555" alt="Stars" /></a>
-  <a href="https://github.com/xibe-ai/xibe/releases"><img src="https://img.shields.io/github/downloads/xibe-ai/xibe/total?style=flat-square&color=brightgreen" alt="Downloads" /></a>
+  <a href="https://github.com/seamanticist/jibe/releases/latest"><img src="https://img.shields.io/github/v/release/seamanticist/jibe?style=flat-square&color=blue" alt="Release" /></a>
+  <a href="https://github.com/seamanticist/jibe/stargazers"><img src="https://img.shields.io/github/stars/seamanticist/jibe?style=flat-square&color=f1c40f&labelColor=555555" alt="Stars" /></a>
+  <a href="https://github.com/seamanticist/jibe/releases"><img src="https://img.shields.io/github/downloads/seamanticist/jibe/total?style=flat-square&color=brightgreen" alt="Downloads" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue?style=flat-square" alt="License" /></a>
   <a href="https://discord.gg/ZEM3CTAJH7"><img src="https://img.shields.io/badge/Discord-join%20chat-5865F2?style=flat-square&logo=discord&logoColor=white" alt="Discord" /></a>
-  <a href="https://web.libera.chat/#xibe"><img src="https://img.shields.io/badge/IRC-%23xibe-0b2b8a?style=flat-square" alt="IRC" /></a>
+  <a href="https://web.libera.chat/#jibe"><img src="https://img.shields.io/badge/IRC-%23jibe-0b2b8a?style=flat-square" alt="IRC" /></a>
 </p>
 
 <p>
@@ -21,7 +21,7 @@ One small native binary. Use the Claude, ChatGPT or Copilot plan you already pay
 </p>
 
 <p>
-  <img src="https://xibe.ai/xibe.gif" alt="xibe fixing a failing test: plan, map the repo, run the tests, search, read, send a subagent, edit, patch, write a test, re-run, review" width="780" />
+  <img src="https://xibe.ai/jibe.gif" alt="jibe fixing a failing test: plan, map the repo, run the tests, search, read, send a subagent, edit, patch, write a test, re-run, review" width="780" />
   <br><sub>A real session with the current release, replayed from the terminal.</sub>
 </p>
 
@@ -30,8 +30,8 @@ curl -fsSL https://xibe.ai/install.sh | sh    # Linux · macOS
 irm https://xibe.ai/install.ps1 | iex         # Windows (PowerShell)
 ```
 
-> **xibe was agentty.** Same program, new name. Your `~/.agentty` is moved to `~/.xibe` the first
-> time xibe runs (the old path stays as a link), `$AGENTTY_*` variables and `.agentty/` project
+> **jibe was agentty.** Same program, new name. Your `~/.agentty` is moved to `~/.jibe` the first
+> time jibe runs (the old path stays as a link), `$AGENTTY_*` variables and `.agentty/` project
 > folders are still read, and the `agentty` command still works. Nothing to do. Details in the
 > [changelog](CHANGELOG.md).
 
@@ -39,7 +39,7 @@ irm https://xibe.ai/install.ps1 | iex         # Windows (PowerShell)
 
 The model decides what to do; the **harness** is everything around it: the tools it can call, the
 sandbox they run in, what goes into its context, which model handles which turn, and the interface
-you steer it from. xibe is that harness, written in C++26 and shipped as a single static binary.
+you steer it from. jibe is that harness, written in C++26 and shipped as a single static binary.
 
 - **One small binary.** About 23 MB, starts in milliseconds, no Node, Python or Electron, no
   `npm install`. Download it and run it.
@@ -54,13 +54,13 @@ you steer it from. xibe is that harness, written in C++26 and shipped as a singl
   scripts and CI, or on an air-gapped machine over SSH.
 - **Open source (MIT).**
 
-Coming from another tool? [vs Claude Code](https://xibe.ai/compare/xibe-vs-claude-code/) ·
-[vs Codex CLI](https://xibe.ai/compare/xibe-vs-codex-cli/) ·
-[vs Gemini CLI](https://xibe.ai/compare/xibe-vs-gemini-cli/) ·
-[vs opencode](https://xibe.ai/compare/xibe-vs-opencode/) ·
-[vs jcode](https://xibe.ai/compare/xibe-vs-jcode/) ·
-[vs Aider](https://xibe.ai/compare/xibe-vs-aider/) ·
-[vs Cursor](https://xibe.ai/compare/xibe-vs-cursor/) ·
+Coming from another tool? [vs Claude Code](https://xibe.ai/compare/jibe-vs-claude-code/) ·
+[vs Codex CLI](https://xibe.ai/compare/jibe-vs-codex-cli/) ·
+[vs Gemini CLI](https://xibe.ai/compare/jibe-vs-gemini-cli/) ·
+[vs opencode](https://xibe.ai/compare/jibe-vs-opencode/) ·
+[vs jcode](https://xibe.ai/compare/jibe-vs-jcode/) ·
+[vs Aider](https://xibe.ai/compare/jibe-vs-aider/) ·
+[vs Cursor](https://xibe.ai/compare/jibe-vs-cursor/) ·
 [all alternatives](https://xibe.ai/alternatives/)
 
 ## Benchmarks
@@ -70,7 +70,7 @@ login, runs interleaved across tools; median of 10 launches (30 for `--version`)
 
 | | ready to type | idle memory | on disk, with runtime | `--version` |
 |---|---:|---:|---:|---:|
-| **xibe** 0.9.51 | **47 ms** | **21 MB** | **23 MB** | **2.6 ms** |
+| **jibe** 0.9.51 | **47 ms** | **21 MB** | **23 MB** | **2.6 ms** |
 | jcode 0.99.1 | 56 ms | 106 MB | 163 MB | 17 ms |
 | Codex CLI 0.167.0 | 402 ms | 152 MB | 536 MB | 77 ms |
 | Claude Code 2.1.319 | 635 ms | 152 MB | 325 MB | 14 ms |
@@ -79,7 +79,7 @@ login, runs interleaved across tools; median of 10 launches (30 for `--version`)
 | opencode 1.19.5 | 5.2 s | 651 MB | 409 MB | 0.8 s |
 
 <sub>Measured 2026-11-08 on an Intel i5-6200U (4 threads, 16 GB), Linux. "Ready to type" is the time
-until the first prompt is fully drawn, read from the rendered terminal. xibe and jcode launch
+until the first prompt is fully drawn, read from the rendered terminal. jibe and jcode launch
 within the same range; call that a tie. Method, ranges and the script to reproduce it:
 <a href="https://xibe.ai/benchmarks/">xibe.ai/benchmarks</a>.</sub>
 
@@ -87,7 +87,7 @@ within the same range; call that a tie. Method, ranges and the script to reprodu
 
 ```bash
 cd your-project
-xibe
+jibe
 ```
 
 The first launch asks how to connect: sign in with **Claude Pro/Max, ChatGPT, GitHub Copilot or
@@ -134,9 +134,9 @@ A flagship model plans; cheaper models do the legwork. Effort scales to each tur
 learns your repo across sessions. Off is a strict no-op. [Smart Mode ↗](https://xibe.ai/docs/smart-mode/)
 
 ### Scripts and CI
-`xibe run "fix the failing test"` runs one prompt with tools and prints the answer. `--json`,
+`jibe run "fix the failing test"` runs one prompt with tools and prints the answer. `--json`,
 `--timeout`, `--events jsonl`, clear exit codes, and `--read-only --no-network` for untrusted
-code. [Docs ↗](https://xibe.ai/docs/cli/#xibe-run)
+code. [Docs ↗](https://xibe.ai/docs/cli/#jibe-run)
 
 </td>
 </tr>
@@ -147,17 +147,17 @@ code. [Docs ↗](https://xibe.ai/docs/cli/#xibe-run)
 Sign in with a subscription you already have:
 
 ```bash
-xibe login        # → Claude Pro/Max · ChatGPT (Plus/Pro) · GitHub Copilot · Kimi
+jibe login        # → Claude Pro/Max · ChatGPT (Plus/Pro) · GitHub Copilot · Kimi
 ```
 
 Or point it at any of these:
 
 | `--provider` | What | Key |
 |---|---|---|
-| `anthropic` | Claude (the default): API key or Pro/Max sign-in | `xibe login` |
-| `chatgpt` | Codex models with your ChatGPT plan | `xibe login` |
-| `copilot` | GitHub Copilot models | `xibe login` |
-| `kimi` | Kimi K2 models | `xibe login` |
+| `anthropic` | Claude (the default): API key or Pro/Max sign-in | `jibe login` |
+| `chatgpt` | Codex models with your ChatGPT plan | `jibe login` |
+| `copilot` | GitHub Copilot models | `jibe login` |
+| `kimi` | Kimi K2 models | `jibe login` |
 | `openai` | GPT and o-series | `OPENAI_API_KEY` |
 | `deepseek` | DeepSeek V4 (chat and reasoner) | `DEEPSEEK_API_KEY` |
 | `gemini` | Google Gemini | `GEMINI_API_KEY` |
@@ -172,9 +172,9 @@ Or point it at any of these:
 | `host:port` | Any OpenAI-compatible server (llama.cpp, vLLM, LM Studio…) | optional |
 
 ```bash
-xibe --provider ollama -m qwen2.5-coder        # local, no key, no cloud
-xibe --provider deepseek -m deepseek-v4-pro
-xibe --provider openrouter                     # pick any model in-app
+jibe --provider ollama -m qwen2.5-coder        # local, no key, no cloud
+jibe --provider deepseek -m deepseek-v4-pro
+jibe --provider openrouter                     # pick any model in-app
 ```
 
 `--provider` persists. Inside a thread, `^P` switches provider and `^/` switches model, with no
@@ -203,9 +203,9 @@ The composer is a readline-style editor (`^W`, `Alt+D`, `^Z`, `/` `@` `#` picker
 
 ```bash
 curl -fsSL https://xibe.ai/install.sh | sh        # Linux, macOS (builds from source if the binary won't run)
-brew tap 1ay1/tap && brew install xibe             # macOS
-winget install xibe                                # Windows (or: irm https://xibe.ai/install.ps1 | iex)
-yay -S xibe-bin                                    # Arch
+brew tap 1ay1/tap && brew install jibe             # macOS
+winget install jibe                                # Windows (or: irm https://xibe.ai/install.ps1 | iex)
+yay -S jibe-bin                                    # Arch
 ```
 
 Every release is a single static executable for Linux (x86_64, aarch64), macOS and Windows.
@@ -215,17 +215,17 @@ Every release is a single static executable for Linux (x86_64, aarch64), macOS a
 
 ```bash
 # Debian / Ubuntu
-curl -fsSLO https://github.com/xibe-ai/xibe/releases/latest/download/xibe_${V}_amd64.deb
-sudo dpkg -i xibe_${V}_amd64.deb
+curl -fsSLO https://github.com/seamanticist/jibe/releases/latest/download/jibe_${V}_amd64.deb
+sudo dpkg -i jibe_${V}_amd64.deb
 
 # Fedora / RHEL / CentOS
-sudo dnf install https://github.com/xibe-ai/xibe/releases/latest/download/xibe-${V}-1.x86_64.rpm
+sudo dnf install https://github.com/seamanticist/jibe/releases/latest/download/jibe-${V}-1.x86_64.rpm
 
 # openSUSE
-sudo zypper install https://github.com/xibe-ai/xibe/releases/latest/download/xibe-${V}-1.x86_64.rpm
+sudo zypper install https://github.com/seamanticist/jibe/releases/latest/download/jibe-${V}-1.x86_64.rpm
 
 # Windows (Scoop)
-scoop bucket add 1ay1 https://github.com/1ay1/scoop-bucket; scoop install xibe
+scoop bucket add 1ay1 https://github.com/1ay1/scoop-bucket; scoop install jibe
 
 # Termux / Android (no root; commands run unsandboxed there)
 pkg install git cmake clang openssl libnghttp2
@@ -241,37 +241,37 @@ curl -fsSL https://xibe.ai/install.sh | sh -s -- --build
 Needs a C++26 toolchain (GCC 14+, a recent Clang, or MSVC).
 
 ```bash
-git clone https://github.com/xibe-ai/xibe.git
-cd xibe && scripts/build.sh            # debug preset, -j12; or: cmake --preset debug && cmake --build build -j 12
+git clone https://github.com/seamanticist/jibe.git
+cd jibe && scripts/build.sh            # debug preset, -j12; or: cmake --preset debug && cmake --build build -j 12
 ```
 
-Configure fetches missing submodules itself. `scripts/build.sh` builds at `-j12` by default (`XIBE_BUILD_JOBS=N` changes it), and Ninja pools sized from your RAM as well as your cores keep a full build from swapping your machine to death. The script also locks the build tree (a second build waits instead of corrupting the first) and repairs ninja logs left torn by an interrupted build. Use `-DXIBE_COMPILE_JOBS=N` / `-DXIBE_LINK_JOBS=N` to resize the pools.
+Configure fetches missing submodules itself. `scripts/build.sh` builds at `-j12` by default (`JIBE_BUILD_JOBS=N` changes it), and Ninja pools sized from your RAM as well as your cores keep a full build from swapping your machine to death. The script also locks the build tree (a second build waits instead of corrupting the first) and repairs ninja logs left torn by an interrupted build. Use `-DJIBE_COMPILE_JOBS=N` / `-DJIBE_LINK_JOBS=N` to resize the pools.
 
 Editing the code? `cmake --preset debug` rebuilds in about 1.7 s after a one-line change (no LTO).
 [Building ↗](https://xibe.ai/docs/building/#the-development-loop)
 
 ## More
 
-- **Zed, JetBrains (ACP):** `xibe acp`. Zed setting below. [Docs ↗](https://xibe.ai/docs/acp/)
-- **MCP, both ways:** `xibe mcp-serve` exposes the native tools; servers in `.xibe/mcp.json`
-  join them; `xibe mcp import` copies yours from another tool. [Docs ↗](https://xibe.ai/docs/mcp/)
+- **Zed, JetBrains (ACP):** `jibe acp`. Zed setting below. [Docs ↗](https://xibe.ai/docs/acp/)
+- **MCP, both ways:** `jibe mcp-serve` exposes the native tools; servers in `.jibe/mcp.json`
+  join them; `jibe mcp import` copies yours from another tool. [Docs ↗](https://xibe.ai/docs/mcp/)
 - **Loop a prompt (`^B`):** resends after every turn until you press `^B` again, with backoff on
   errors and a `⟳ LOOP ×N` chip so it never looks idle.
 - **Run code blocks (`^G`):** runs a block from the last reply on your real terminal, then lets you
   attach the output. [Details](docs/RUN_CODE_BLOCK.md)
-- **Agent Skills:** drop a `SKILL.md` in `.xibe/skills/` (Claude Code's format works).
+- **Agent Skills:** drop a `SKILL.md` in `.jibe/skills/` (Claude Code's format works).
   [Installing skills](docs/website/skill-install.md)
 - **Architecture:** `(Model, Msg) -> (Model, Cmd)`, rendered by [maya](https://github.com/xibe-ai/maya).
   [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
 
 ```json
-{ "agent_servers": { "xibe": { "command": "xibe", "args": ["acp"] } } }
+{ "agent_servers": { "jibe": { "command": "jibe", "args": ["acp"] } } }
 ```
 
 ## Community
 
-[**Discord**](https://discord.gg/ZEM3CTAJH7) (with a helper bot that answers using xibe itself),
-or [**#xibe on Libera.Chat**](https://web.libera.chat/#xibe) / `#xibe:libera.chat` on Matrix.
+[**Discord**](https://discord.gg/ZEM3CTAJH7) (with a helper bot that answers using jibe itself),
+or [**#jibe on Libera.Chat**](https://web.libera.chat/#jibe) / `#jibe:libera.chat` on Matrix.
 
 ## License
 

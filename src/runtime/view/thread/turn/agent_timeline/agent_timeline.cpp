@@ -1,4 +1,4 @@
-#include "xibe/runtime/view/thread/turn/agent_timeline/agent_timeline.hpp"
+#include "jibe/runtime/view/thread/turn/agent_timeline/agent_timeline.hpp"
 
 #include <list>
 #include <memory>
@@ -9,16 +9,16 @@
 
 #include <maya/runtime.hpp>
 
-#include "xibe/runtime/view/helpers.hpp"
-#include "xibe/runtime/view/palette.hpp"
+#include "jibe/runtime/view/helpers.hpp"
+#include "jibe/runtime/view/palette.hpp"
 #include <maya/core/render_context.hpp>   // available_height (tail-spinner gate)
-#include "xibe/runtime/view/thread/turn/agent_timeline/tool_args.hpp"
-#include "xibe/runtime/view/thread/turn/agent_timeline/tool_body_preview.hpp"
-#include "xibe/domain/ui_live.hpp"   // tool_output: how much body to show
-#include "xibe/runtime/view/thread/turn/agent_timeline/tool_helpers.hpp"
-#include "xibe/runtime/view/look.hpp"
+#include "jibe/runtime/view/thread/turn/agent_timeline/tool_args.hpp"
+#include "jibe/runtime/view/thread/turn/agent_timeline/tool_body_preview.hpp"
+#include "jibe/domain/ui_live.hpp"   // tool_output: how much body to show
+#include "jibe/runtime/view/thread/turn/agent_timeline/tool_helpers.hpp"
+#include "jibe/runtime/view/look.hpp"
 
-namespace xibe::ui {
+namespace jibe::ui {
 namespace {
 
 // ── Settled-tool body cache ───────────────────────────────────────────
@@ -417,20 +417,20 @@ maya::AgentTimeline::Config agent_timeline_config(std::span<const ToolUse> tool_
         // under "preview" must not be handed back once the user asks for
         // "full", which is exactly the bug an after-the-fact tweak would
         // introduce (and only on the second render, which is worse).
-        const auto tool_out = xibe::ui_prefs::current().tool_output;
+        const auto tool_out = jibe::ui_prefs::current().tool_output;
         const auto apply_tool_output =
             [tool_out](maya::ToolBodyPreview::Config c) {
                 switch (tool_out) {
-                    case xibe::ui_prefs::ToolOutput::Collapsed:
+                    case jibe::ui_prefs::ToolOutput::Collapsed:
                         // Header only. The card still says WHAT ran and
                         // whether it failed; the body is what goes.
                         c.code_head = c.code_tail = 0;
                         c.bash_tail = c.read_head = 0;
                         c.show_all  = false;
                         break;
-                    case xibe::ui_prefs::ToolOutput::Preview:
+                    case jibe::ui_prefs::ToolOutput::Preview:
                         break;   // the tuned defaults ARE the preview
-                    case xibe::ui_prefs::ToolOutput::Full:
+                    case jibe::ui_prefs::ToolOutput::Full:
                         c.show_all = true;
                         break;
                 }
@@ -473,7 +473,7 @@ maya::AgentTimeline::Config agent_timeline_config(std::span<const ToolUse> tool_
         maya::CacheId event_hash_id;
         if (tc.is_terminal()) {
             maya::CacheIdBuilder kb;
-            kb.add(std::string_view{"xibe.tool_event"})
+            kb.add(std::string_view{"jibe.tool_event"})
               .add(std::string_view{tc.id.value})
               .add(static_cast<std::uint64_t>(tc.status.index()))
               .add(static_cast<std::uint64_t>(tc.output().size()))
@@ -660,7 +660,7 @@ maya::AgentTimeline::Config agent_timeline_config(std::span<const ToolUse> tool_
     // ── SCROLLBACK-SEAM IMMUTABILITY (live panels) ─────────────────
     //
     // THE SCROLLBACK INVARIANT (maya app.cpp): a row that has scrolled
-    // into native terminal scrollback is immutable. xibe keeps a
+    // into native terminal scrollback is immutable. jibe keeps a
     // TALL live tail while streaming, so a panel's TOP rows — the
     // bordered title row and the first event/stats rows — can cross the
     // viewport top the moment enough prose streams in below them. Once
@@ -789,7 +789,7 @@ maya::AgentTimeline::Config agent_timeline_config(std::span<const ToolUse> tool_
             if (!tc.is_terminal()) { all_terminal = false; break; }
         if (all_terminal) {
             maya::CacheIdBuilder kb;
-            kb.add(std::string_view{"xibe.tool_panel"})
+            kb.add(std::string_view{"jibe.tool_panel"})
               .add(static_cast<std::uint64_t>(tool_calls.size()))
               .add(static_cast<std::uint64_t>(rail_color.kind()))
               .add(static_cast<std::uint64_t>(rail_color.raw_r()))
@@ -799,7 +799,7 @@ maya::AgentTimeline::Config agent_timeline_config(std::span<const ToolUse> tool_
               // to key every layer that memoizes a built card — otherwise
               // flipping it repaints nothing until the next status change.
               .add(static_cast<std::uint64_t>(
-                  xibe::ui_prefs::current().tool_output));
+                  jibe::ui_prefs::current().tool_output));
             for (const auto& tc : tool_calls) {
                 kb.add(std::string_view{tc.id.value})
                   .add(static_cast<std::uint64_t>(tc.status.index()))
@@ -860,7 +860,7 @@ maya::Element agent_timeline_element(std::span<const ToolUse> tool_calls,
     }
     key.push_back('#');
     key += std::to_string(
-        static_cast<int>(xibe::ui_prefs::current().tool_output));
+        static_cast<int>(jibe::ui_prefs::current().tool_output));
 
     // The cache returns an OWNING handle, not a pointer into itself: an
     // evicting LRU can drop the entry at the next put(), and a `const
@@ -926,4 +926,4 @@ maya::Element agent_timeline_element_memoized(std::string_view msg_id,
     return el;
 }
 
-} // namespace xibe::ui
+} // namespace jibe::ui

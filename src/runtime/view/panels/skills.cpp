@@ -10,13 +10,13 @@
 //   what is installed?          the list
 //   what did it declare?        the effects chips
 //   is it approved?             the trust marker
-//   what did xibe notice?    the findings, in the detail footer
+//   what did jibe notice?    the findings, in the detail footer
 //
 // It does NOT approve anything. That is a deliberate omission, not a gap:
 // Anthropic measured 93% approval on Claude Code permission prompts, and
 // an approve key one keystroke from a list you are already scrolling is
 // the fastest possible route to a habituated yes. Approval lives behind
-// `xibe skill approve NAME`, where the consent screen can show the
+// `jibe skill approve NAME`, where the consent screen can show the
 // findings AND the body.
 //
 // ── Row layout ───────────────────────────────────────────────────────────
@@ -30,12 +30,12 @@
 
 #include "panels_prologue.hpp"
 
-#include "xibe/runtime/panel/skills.hpp"
-#include "xibe/tool/skills.hpp"
-#include "xibe/runtime/view/look.hpp"
-#include <maya/widget/xibe/rows.hpp>
+#include "jibe/runtime/panel/skills.hpp"
+#include "jibe/tool/skills.hpp"
+#include "jibe/runtime/view/look.hpp"
+#include <maya/widget/jibe/rows.hpp>
 
-namespace xibe::ui {
+namespace jibe::ui {
 
 Element skills_panel(const Model& m) {
     auto* o = m.ui.panel.get<pn::Skills>();
@@ -124,14 +124,14 @@ Element skills_panel(const Model& m) {
         if (sel->shadow_conflict) {
             spacer_row();
             note("another skill in this scope declares the same name.", Tone::Error);
-            note("one of them is not loaded \xe2\x80\x94 xibe skill list");
+            note("one of them is not loaded \xe2\x80\x94 jibe skill list");
         }
 
         // What screening saw. Capped at four lines: a footer nobody can
         // read is a footer nobody reads, and the CLI shows the full set.
         if (!sel->findings.empty()) {
             spacer_row();
-            cfg.footer.push_back(ui::pane::Caption{"xibe noticed:"});
+            cfg.footer.push_back(ui::pane::Caption{"jibe noticed:"});
 
             int shown = 0;
             for (const auto& f : sel->findings) {
@@ -155,7 +155,7 @@ Element skills_panel(const Model& m) {
             }
             if (sel->findings.size() > 4)
                 note(std::string{ui::mark::ellipsis} + " " + std::to_string(sel->findings.size() - 4) +
-                         " more \xe2\x80\x94 xibe skill list");
+                         " more \xe2\x80\x94 jibe skill list");
 
             // The honest caveat, every time findings are shown. Without it
             // an empty findings list reads as a clean bill of health.
@@ -169,12 +169,12 @@ Element skills_panel(const Model& m) {
         if (sel->gated && !sel->trusted) {
             spacer_row();
             note("not approved \xe2\x80\x94 the agent cannot load it.", Tone::Warn);
-            note("review and approve:  xibe skill approve " + sel->name);
+            note("review and approve:  jibe skill approve " + sel->name);
         }
     } else {
         note("No skills installed.");
-        note("Drop a SKILL.md under ~/.xibe/skills/, or:");
-        note("xibe skill add ./path");
+        note("Drop a SKILL.md under ~/.jibe/skills/, or:");
+        note("jibe skill add ./path");
     }
 
     // Summary line: the headline count, only when there is something to
@@ -257,4 +257,4 @@ Element skills_panel(const Model& m) {
     return Panel{std::move(cfg)}.build();
 }
 
-} // namespace xibe::ui
+} // namespace jibe::ui

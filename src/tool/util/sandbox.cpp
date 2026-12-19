@@ -1,13 +1,13 @@
 #include <maya/core/target.hpp>
-#include "xibe/tool/util/sandbox.hpp"
+#include "jibe/tool/util/sandbox.hpp"
 
-#include "xibe/tool/util/fs_helpers.hpp"
-#include "xibe/io/shared_file.hpp"   // write_atomic: the identity file
-#include "xibe/tool/util/subprocess.hpp"   // host_git_identity
-#include "xibe/util/home_dir.hpp"   // git_global_stamp
-#include "xibe/util/logx.hpp"   // AGT_LOG — the sealed-policy refusal
-#include "xibe/util/user_root.hpp"   // trust_roots: own config read-only
-#include "xibe/tool/util/sandbox_broker.hpp"   // record: file denials in the blocked feed
+#include "jibe/tool/util/fs_helpers.hpp"
+#include "jibe/io/shared_file.hpp"   // write_atomic: the identity file
+#include "jibe/tool/util/subprocess.hpp"   // host_git_identity
+#include "jibe/util/home_dir.hpp"   // git_global_stamp
+#include "jibe/util/logx.hpp"   // AGT_LOG — the sealed-policy refusal
+#include "jibe/util/user_root.hpp"   // trust_roots: own config read-only
+#include "jibe/tool/util/sandbox_broker.hpp"   // record: file denials in the blocked feed
 
 #include <algorithm>
 #include <atomic>
@@ -38,16 +38,16 @@
 // this include is unconditional and the enforcement is what is guarded --
 // otherwise "what is my policy" would be a question only some builds could
 // answer, and the settings pane has to work in both.
-#include "xibe/domain/sandbox_config.hpp"
+#include "jibe/domain/sandbox_config.hpp"
 
 // mudbin is a required submodule, so the only question left is PLATFORM: it
 // compiles a plan anywhere, and can APPLY one on Linux (namespaces, landlock,
 // seccomp, cgroup2) and on macOS (seatbelt, rlimits). Windows compiles the
 // policy and refuses to apply it, so the include stays out there.
-#include "xibe/tool/util/sandbox_mudbin.hpp"
-#include "xibe/tool/util/handoff_gate.hpp"   // snapshot_trusted: ONE path table
+#include "jibe/tool/util/sandbox_mudbin.hpp"
+#include "jibe/tool/util/handoff_gate.hpp"   // snapshot_trusted: ONE path table
 
-namespace xibe::tools::util::sandbox {
+namespace jibe::tools::util::sandbox {
 
 namespace fs = std::filesystem;
 
@@ -91,7 +91,7 @@ std::atomic<bool> g_confines{false};
 // it makes the sandbox unauditable because two commands in one session get
 // two different walls.
 //
-// This is the ONLY setting in xibe that behaves this way. Everything else
+// This is the ONLY setting in jibe that behaves this way. Everything else
 // in the settings store is live by design; a theme is judged by looking at
 // it. The sandbox is judged by reading what it promises, so it trades
 // immediacy for a property nothing else here needs.
@@ -274,7 +274,7 @@ void relax_wx_for_jit(mudbin_backend::Posture& p, std::string_view cmd) {
     if (const char* g = std::getenv("GIT_CONFIG_GLOBAL"); g && *g) {
         files.emplace_back(g);
     } else {
-        const fs::path home = ::xibe::util::home_dir_or_empty();
+        const fs::path home = ::jibe::util::home_dir_or_empty();
         if (!home.empty()) files.push_back(home / ".gitconfig");
         if (const char* x = std::getenv("XDG_CONFIG_HOME"); x && *x)
             files.push_back(fs::path{x} / "git" / "config");
@@ -335,13 +335,13 @@ void relax_wx_for_jit(mudbin_backend::Posture& p, std::string_view cmd) {
     return id;
 }
 
-// `<workspace>/.xibe/cache/git-identity`, holding only [user] name and
+// `<workspace>/.jibe/cache/git-identity`, holding only [user] name and
 // email, rewritten when it differs. Nullopt when the host has no global
 // identity or the file cannot be written.
 [[nodiscard]] std::optional<std::string> global_git_identity_file(const std::string& workspace) {
     const std::string body = host_git_identity();
     if (body.empty() || workspace.empty()) return std::nullopt;
-    const fs::path file = fs::path{workspace} / ".xibe" / "cache" / "git-identity";
+    const fs::path file = fs::path{workspace} / ".jibe" / "cache" / "git-identity";
     std::error_code ec;
     fs::create_directories(file.parent_path(), ec);
     if (ec) return std::nullopt;
@@ -349,7 +349,7 @@ void relax_wx_for_jit(mudbin_backend::Posture& p, std::string_view cmd) {
     if (std::ifstream in{file, std::ios::binary}; in)
         have.assign(std::istreambuf_iterator<char>{in}, {});
     if (have != body
-        && !persistence::write_atomic(::xibe::IoAccess::grant(), file, body,
+        && !persistence::write_atomic(::jibe::IoAccess::grant(), file, body,
                                       {.durability = persistence::Durability::Atomic}))
         return std::nullopt;
     return file.string();
@@ -480,7 +480,7 @@ void relax_wx_for_jit(mudbin_backend::Posture& p, std::string_view cmd) {
                         std::make_move_iterator(masks.end()));
     }
 
-    // ── /dev/tty: the controlling terminal is xibe's own screen ────
+    // ── /dev/tty: the controlling terminal is jibe's own screen ────
     //
     // Not a credential, so it is not in kAlwaysMasked (that list is $HOME
     // secrets) -- but it is masked for the same reason, on every backend that
@@ -543,9 +543,9 @@ void relax_wx_for_jit(mudbin_backend::Posture& p, std::string_view cmd) {
         // Files under a .git/hooks dir get one ro bind of that dir instead of
         // one each. A checkout of many repos has thousands.
         std::set<std::string> dirs;
-        // A masked path must stay masked. The handoff walk matches .xibe
+        // A masked path must stay masked. The handoff walk matches .jibe
         // as a hook-config dir, so with the workspace at $HOME it found
-        // ~/.xibe/memory.jsonl and bound the real file read-only on top
+        // ~/.jibe/memory.jsonl and bound the real file read-only on top
         // of its mask. Skip anything that is masked or sits under a mask.
         auto under_mask = [&](const std::string& path) {
             for (const auto& m : p.masked) {
@@ -618,14 +618,14 @@ void relax_wx_for_jit(mudbin_backend::Posture& p, std::string_view cmd) {
         }
     }
 
-    // ── xibe's own config: never writable from inside ────────────
+    // ── jibe's own config: never writable from inside ────────────
     //
     // Not subject to the handoff policy, and not only when the workspace is
     // $HOME: a write path the user added can reach it too, and so can an
     // agent's own home. build_policy keeps only the roots some writable bind
     // reaches. Resolved paths as well as spelled ones, because the bind acts
     // on whatever the path resolves to.
-    for (const auto& r : ::xibe::util::trust_roots()) {
+    for (const auto& r : ::jibe::util::trust_roots()) {
         std::error_code ec;
         if (!fs::exists(r, ec)) continue;
         p.own_config_ro.push_back(r.string());
@@ -671,7 +671,7 @@ void relax_wx_for_jit(mudbin_backend::Posture& p, std::string_view cmd) {
 // `command_line` is the line the shell will see: the string itself for a
 // shell command, join_argv() for an argv. The JIT check reads command
 // position from it, and a joined argv loses the quoting a shell string keeps.
-// `workspace`, when set, stands in for workspace_root(): xibe's own git
+// `workspace`, when set, stands in for workspace_root(): jibe's own git
 // runs over the enclosing repo, which can sit above the workspace.
 [[nodiscard]] mudbin_backend::Posture command_posture(
         std::string_view command_line, std::string_view cwd = {},
@@ -840,7 +840,7 @@ void set_config(const sandbox_cfg::Config& cfg) {
     // SEALED AFTER THE FIRST CALL. A later call is ignored, and says so.
     //
     // This is the whole security model of the pane, so it is worth stating
-    // plainly. Every other setting in xibe is live: change the theme and
+    // plainly. Every other setting in jibe is live: change the theme and
     // the next frame is painted with it. A sandbox cannot work that way,
     // because the thing it configures is a BOUNDARY, and a boundary that can
     // move while the process runs has three problems no amount of care fixes:
@@ -1224,7 +1224,7 @@ void record_denials(std::string_view out, std::string_view cwd) {
          "doesn't widen the sandbox. Do not retry the same command unchanged. Say "
          "the sandbox is the likely cause (not certain), then offer next "
          "steps: the user runs it in their own terminal, adds the folder in "
-         "Settings > Sandbox (applies after a restart), or restarts xibe "
+         "Settings > Sandbox (applies after a restart), or restarts jibe "
          "with --sandbox off for that run.";
     return n;
 }
@@ -1287,7 +1287,7 @@ constexpr std::pair<std::string_view, std::string_view> kGitHostOverrides[] = {
     {"core.fsmonitor", "false"},
     {"core.hooksPath", "/dev/null"},
     // An implicit bare repo (a dir with HEAD, objects, refs) is refused, so a
-    // repo planted under another name cannot be the one xibe runs git in.
+    // repo planted under another name cannot be the one jibe runs git in.
     {"safe.bareRepository", "explicit"},
     // `git log` verifies a signed commit with gpg.program, which config names.
     {"log.showSignature", "false"},
@@ -1609,10 +1609,10 @@ spawn_long_lived(Role role, const std::vector<std::string>& argv,
     return std::optional<LongLived>{std::move(ll)};
 }
 
-std::function<std::optional<::xibe::util::ChildProcess::Spawn::Adopt>(
-    const ::xibe::util::ChildProcess::Spawn&)>
+std::function<std::optional<::jibe::util::ChildProcess::Spawn::Adopt>(
+    const ::jibe::util::ChildProcess::Spawn&)>
 child_spawner(Role role) {
-    using Spawn = ::xibe::util::ChildProcess::Spawn;
+    using Spawn = ::jibe::util::ChildProcess::Spawn;
     return [role](const Spawn& s) -> std::optional<Spawn::Adopt> {
         std::vector<std::string> argv;
         argv.reserve(s.args.size() + 1);
@@ -1733,4 +1733,4 @@ bool command_needs_jit(std::string_view cmd) noexcept {
     return false;
 }
 
-} // namespace xibe::tools::util::sandbox
+} // namespace jibe::tools::util::sandbox

@@ -1,5 +1,5 @@
 // Regression test for the `cmd` shell-tool alias canonification
-// (xibe/runtime/app/update/stream_args.hpp).
+// (jibe/runtime/app/update/stream_args.hpp).
 //
 // Reproduces the discrepancy observed with Laguna S 2.1: the model emits
 // the shell tool's command parameter as `cmd` (OpenAI-style spec shape)
@@ -16,7 +16,7 @@
 
 #include "agtest.hpp"
 
-#include "xibe/runtime/app/update/stream_args.hpp"
+#include "jibe/runtime/app/update/stream_args.hpp"
 
 #include <string>
 #include <string_view>
@@ -24,10 +24,10 @@
 #include <nlohmann/json.hpp>
 
 using json = nlohmann::json;
-using xibe::app::detail::canonify_alias_keys;
-using xibe::app::detail::canonify_tool_args;
-using xibe::app::detail::kCommandAliases;
-using xibe::app::detail::missing_required_field;
+using jibe::app::detail::canonify_alias_keys;
+using jibe::app::detail::canonify_tool_args;
+using jibe::app::detail::kCommandAliases;
+using jibe::app::detail::missing_required_field;
 
 namespace {
 void expect(const std::string& name, bool cond, const std::string& detail = {}) {
@@ -148,7 +148,7 @@ TEST_CASE("shell cmd alias canonification") {
     // guess does not cost a failed call -- it executes the wrong string.
     // `shell` and `run` were in the first version of this list and are out:
     // `shell` as a key on a tool NAMED shell is ambiguous rather than a
-    // spelling of "the command", and `run` is a real xibe subcommand a
+    // spelling of "the command", and `run` is a real jibe subcommand a
     // model could send meaning something else (notably to process_start).
     //
     // Pinned as a test because the failure mode of re-adding them is silent

@@ -24,10 +24,10 @@
 // stats panel that only looks good on tidy data is a stats panel that
 // looks bad in production.
 
-#include "xibe/domain/stats/tabs.hpp"
-#include "xibe/runtime/model.hpp"
-#include "xibe/runtime/panel/stats.hpp"
-#include "xibe/runtime/view/panels.hpp"
+#include "jibe/domain/stats/tabs.hpp"
+#include "jibe/runtime/model.hpp"
+#include "jibe/runtime/panel/stats.hpp"
+#include "jibe/runtime/view/panels.hpp"
 
 #include <maya/render/canvas.hpp>
 #include <maya/render/renderer.hpp>
@@ -39,8 +39,8 @@
 #include <string_view>
 #include <vector>
 
-using namespace xibe;
-namespace pn = xibe::ui::panel;
+using namespace jibe;
+namespace pn = jibe::ui::panel;
 
 namespace {
 

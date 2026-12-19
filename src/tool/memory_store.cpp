@@ -1,4 +1,4 @@
-// xibe::tools::memory — implementation. See memory_store.hpp for the
+// jibe::tools::memory — implementation. See memory_store.hpp for the
 // shape of the data and the storage rationale.
 //
 // On-disk format (JSONL, one record per line):
@@ -12,15 +12,15 @@
 // itself uses write+flush+rename when the underlying impl supports it).
 
 #include <maya/core/target.hpp>
-#include "xibe/util/user_root.hpp"
-#include "xibe/tool/memory_store.hpp"
+#include "jibe/util/user_root.hpp"
+#include "jibe/tool/memory_store.hpp"
 
-#include "xibe/io/shared_file.hpp"     // FileLocks, write_atomic, append_atomic
-#include "xibe/scope/scope.hpp"
-#include "xibe/config/inventory.hpp"   // kMemoryLayout — the one declaration
-#include "xibe/tool/util/fs_helpers.hpp"
-#include "xibe/tool/util/utf8.hpp"
-#include "xibe/util/lock_levels.hpp"
+#include "jibe/io/shared_file.hpp"     // FileLocks, write_atomic, append_atomic
+#include "jibe/scope/scope.hpp"
+#include "jibe/config/inventory.hpp"   // kMemoryLayout — the one declaration
+#include "jibe/tool/util/fs_helpers.hpp"
+#include "jibe/tool/util/utf8.hpp"
+#include "jibe/util/lock_levels.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -42,7 +42,7 @@
 #include <maya/runtime.hpp>
 #include <nlohmann/json.hpp>
 
-namespace xibe::tools::memory {
+namespace jibe::tools::memory {
 
 namespace {
 
@@ -53,7 +53,7 @@ using json = nlohmann::json;
 // Helpers that need the lock take the Files token, which only exists inside.
 //
 // store() covers THIS process only. The user-scope file is shared by every
-// xibe on the machine, and the project file by every xibe in the repo,
+// jibe on the machine, and the project file by every jibe in the repo,
 // so a rewrite also holds the files' cross-process locks (persistence::
 // FileLocks, bounded, sorted so two processes can't deadlock), taken inside
 // the body.
@@ -333,7 +333,7 @@ StoreLock& store() { static StoreLock f; return f; }
     return "could not write " + p.string();
 }
 
-// Append one record in ONE write(2) with O_APPEND, so two xibe processes
+// Append one record in ONE write(2) with O_APPEND, so two jibe processes
 // appending at once never splice into each other's line. Empty on success.
 [[nodiscard]] std::string append_line(const fs::path& p, std::string_view line) {
     std::string rec{line};
@@ -511,20 +511,20 @@ ScopeSuggestion suggest_scope(std::string_view text) noexcept {
 }
 
 fs::path path_for(Scope s) {
-    // Memory is the first consumer of xibe::scope. It owns edge resolution
+    // Memory is the first consumer of jibe::scope. It owns edge resolution
     // (its home_dir() carries a getpwuid_r fallback scope's doesn't) and hands
     // scope a fabricated Env; scope::plan() then centralises the Locus ×
     // Dialect layout + the project-clamp/writability guard that used to live
-    // inline here. Behaviour is identical: User → ~/.xibe/memory.jsonl,
-    // Project → <project-root>/.xibe/memory.jsonl (empty at "/" or when
-    // unwritable). Memory only uses the native .xibe dialect, so we take
-    // the Xibe source for the requested locus.
-    const scope::Layout& layout = ::xibe::config::kMemoryLayout;
+    // inline here. Behaviour is identical: User → ~/.jibe/memory.jsonl,
+    // Project → <project-root>/.jibe/memory.jsonl (empty at "/" or when
+    // unwritable). Memory only uses the native .jibe dialect, so we take
+    // the Jibe source for the requested locus.
+    const scope::Layout& layout = ::jibe::config::kMemoryLayout;
     scope::Env env;
     env.home             = home_dir();       // richer than scope's own
-    env.user_native_base = ::xibe::util::user_root();
+    env.user_native_base = ::jibe::util::user_root();
     env.project_root     = util::project_root();
-    env.project_writable = dir_path_writable(env.project_root / ".xibe");
+    env.project_writable = dir_path_writable(env.project_root / ".jibe");
 
     const scope::Locus want =
         (s == Scope::User) ? scope::Locus::User : scope::Locus::Project;
@@ -533,7 +533,7 @@ fs::path path_for(Scope s) {
         // Locus is still a filter here — path_for answers "the path for THIS
         // scope", not "the winning path". The dialect check that used to sit
         // beside it is gone: the Layout asks for native only, so every source
-        // plan() yields is already .xibe.
+        // plan() yields is already .jibe.
         if (src.locus != want) continue;
         // Project scope must be writable to be a valid store target (a
         // project fact silently promoted to user scope would bleed across
@@ -590,7 +590,7 @@ AppendResult append(const locks::below_memory_store& cap, Scope s,
             + "' is not writable, so there is nowhere to store a project-"
               "scoped fact. Re-run with scope=\"user\" if you intended a "
               "global fact (it will load into every workspace), or start "
-              "xibe in a writable project directory.";
+              "jibe in a writable project directory.";
         return res;
     }
     if (p.empty()) {
@@ -613,7 +613,7 @@ namespace {
 AppendResult append_locked(Files&, Scope actual_scope, std::string body,
                            std::vector<std::string> tags_norm, AppendOptions opts,
                            const fs::path& p, AppendResult res) {
-    // Other xibe processes: see the note on store(). A supersede may also
+    // Other jibe processes: see the note on store(). A supersede may also
     // rewrite the OTHER scope's file, so when it's asked for, both files are
     // locked up front in one fixed order (user, then project) -- a fixed
     // order is what keeps two processes from each holding one and waiting
@@ -1000,4 +1000,4 @@ std::optional<std::size_t> wipe(const locks::below_memory_store& cap, Scope s) {
     return n;
 }
 
-} // namespace xibe::tools::memory
+} // namespace jibe::tools::memory

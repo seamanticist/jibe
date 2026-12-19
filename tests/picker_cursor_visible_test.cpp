@@ -22,10 +22,10 @@
 #include <string>
 #include <vector>
 
-#include "xibe/runtime/panel/filtered_picker.hpp"
-#include "xibe/util/snapshot.hpp"
+#include "jibe/runtime/panel/filtered_picker.hpp"
+#include "jibe/util/snapshot.hpp"
 
-using namespace xibe;
+using namespace jibe;
 
 namespace {
 

@@ -4,7 +4,7 @@
 // setting, which is the whole point: adding a knob is adding a row, and these
 // four functions plus the UI pick it up for free.
 
-#include "xibe/runtime/settings_registry.hpp"
+#include "jibe/runtime/settings_registry.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -15,9 +15,9 @@
 
 #include <nlohmann/json.hpp>
 
-#include "xibe/util/parse_num.hpp"
+#include "jibe/util/parse_num.hpp"
 
-namespace xibe::settings::registry {
+namespace jibe::settings::registry {
 
 namespace {
 
@@ -300,10 +300,10 @@ EnvSnapshot read_env(Io) {
             e.set.emplace_back(var, raw);
     }
     namespace t = smart::tuning;
-    e.smart_enabled        = t::parse_enabled(std::getenv("XIBE_SMART_MODE"));
-    e.smart_no_internal    = t::parse_disabled(std::getenv("XIBE_SMART_NO_INTERNAL"));
-    e.smart_no_orchestrate = t::parse_disabled(std::getenv("XIBE_SMART_NO_ORCHESTRATE"));
-    e.smart_no_subagents   = t::parse_disabled(std::getenv("XIBE_SMART_NO_SUBAGENTS"));
+    e.smart_enabled        = t::parse_enabled(std::getenv("JIBE_SMART_MODE"));
+    e.smart_no_internal    = t::parse_disabled(std::getenv("JIBE_SMART_NO_INTERNAL"));
+    e.smart_no_orchestrate = t::parse_disabled(std::getenv("JIBE_SMART_NO_ORCHESTRATE"));
+    e.smart_no_subagents   = t::parse_disabled(std::getenv("JIBE_SMART_NO_SUBAGENTS"));
     return e;
 }
 
@@ -316,10 +316,10 @@ void apply_env(smart::RoleConfig& s, const EnvSnapshot& env) {
 void apply_env(Io io, smart::RoleConfig& s) { apply_env(s, read_env(io)); }
 void apply_env(web_search_cfg::Config& c, const EnvSnapshot& env) {
     apply_env_impl(c, env);
-    // XIBE_WEB_SEARCH also takes the boolean spellings people reach for
+    // JIBE_WEB_SEARCH also takes the boolean spellings people reach for
     // (0/1/true/false/yes/no). False is Off; true means "search available",
     // which is Auto, not On (On would start clamping counts).
-    if (const std::string* raw = env.find("XIBE_WEB_SEARCH")) {
+    if (const std::string* raw = env.find("JIBE_WEB_SEARCH")) {
         const std::string v = lower(*raw);
         bool b{};
         if (v != "on" && v != "off" && parse_bool(v, b))
@@ -333,4 +333,4 @@ std::string env_override(const SettingDef& d, const EnvSnapshot& env) {
     return env.find(d.env) ? std::string{d.env} : std::string{};
 }
 
-} // namespace xibe::settings::registry
+} // namespace jibe::settings::registry

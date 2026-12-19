@@ -18,8 +18,8 @@
 #include <string_view>
 #include <vector>
 
-#include "maya/widget/xibe/markdown.hpp"
-#include "maya/widget/xibe/markdown/engine/cm_engine.hpp"  // pure-core parse (no ext)
+#include "maya/widget/jibe/markdown.hpp"
+#include "maya/widget/jibe/markdown/engine/cm_engine.hpp"  // pure-core parse (no ext)
 #include "cm_html.hpp"
 #include "check.hpp"
 

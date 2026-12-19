@@ -30,9 +30,9 @@
 #include <maya/core/target.hpp>
 #include <maya/host/run.hpp>
 #include <maya/maya.hpp>
-#include <maya/widget/xibe/html.hpp>
-#include <maya/widget/xibe/markdown.hpp>
-#include <maya/widget/xibe/scrollbar.hpp>
+#include <maya/widget/jibe/html.hpp>
+#include <maya/widget/jibe/markdown.hpp>
+#include <maya/widget/jibe/scrollbar.hpp>
 #include <maya/render/diff.hpp>  // detail::encode_utf8
 
 #include <algorithm>

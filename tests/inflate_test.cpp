@@ -1,20 +1,20 @@
 // inflate_test — gzip / zlib / raw-DEFLATE decoding for HTTP response bodies.
 //
 // Regression coverage for issue #30: a custom OpenAI host (z.ai's GLM Coding
-// Plan) gzips its /models JSON even when xibe sends `accept-encoding:
+// Plan) gzips its /models JSON even when jibe sends `accept-encoding:
 // identity`. Without an inflater the compressed bytes reach the JSON parser
 // as garbage and the model list silently comes back empty. These vectors were
 // produced by Python's gzip/zlib for the exact response shape the picker reads.
 
-#include "xibe/io/inflate.hpp"
+#include "jibe/io/inflate.hpp"
 
 #include <string>
 #include <vector>
 
 #include <doctest/doctest.h>
 
-using xibe::io::compress::decode_content_encoding;
-using xibe::io::compress::inflate_deflate;
+using jibe::io::compress::decode_content_encoding;
+using jibe::io::compress::inflate_deflate;
 
 namespace {
 // The uncompressed payload every vector below decodes back to.

@@ -9,8 +9,8 @@
 // the typed state machine is what guarantees we never read OAuthCode
 // fields from an ApiKeyInput modal, etc.
 
-#include "xibe/runtime/app/update/internal.hpp"
-#include "xibe/runtime/app/update.hpp"   // app::update (LoginBack re-entry)
+#include "jibe/runtime/app/update/internal.hpp"
+#include "jibe/runtime/app/update.hpp"   // app::update (LoginBack re-entry)
 
 #include <chrono>
 #include <utility>
@@ -18,25 +18,25 @@
 
 #include <maya/core/overload.hpp>
 
-#include "xibe/auth/auth.hpp"
-#include "xibe/auth/accounts.hpp"
-#include "xibe/io/clipboard.hpp"
-#include "xibe/provider/registry.hpp"
-#include "xibe/provider/selection.hpp"
-#include "xibe/provider/credentials.hpp"
-#include "xibe/provider/auth_state.hpp"
-#include "xibe/provider/openai/transport.hpp"
-#include "xibe/auth/vault.hpp"
-#include "xibe/runtime/app/cmd_factory.hpp"
-#include "xibe/util/logx.hpp"
-#include "xibe/runtime/app/deps.hpp"
-#include "xibe/runtime/view/helpers.hpp"
-#include "xibe/tool/subagent.hpp"
+#include "jibe/auth/auth.hpp"
+#include "jibe/auth/accounts.hpp"
+#include "jibe/io/clipboard.hpp"
+#include "jibe/provider/registry.hpp"
+#include "jibe/provider/selection.hpp"
+#include "jibe/provider/credentials.hpp"
+#include "jibe/provider/auth_state.hpp"
+#include "jibe/provider/openai/transport.hpp"
+#include "jibe/auth/vault.hpp"
+#include "jibe/runtime/app/cmd_factory.hpp"
+#include "jibe/util/logx.hpp"
+#include "jibe/runtime/app/deps.hpp"
+#include "jibe/runtime/view/helpers.hpp"
+#include "jibe/tool/subagent.hpp"
 
-namespace xibe::app::detail {
+namespace jibe::app::detail {
 
 using maya::overload;
-namespace login = xibe::ui::login;
+namespace login = jibe::ui::login;
 
 namespace {
 
@@ -282,7 +282,7 @@ Cmd host_probed(Model& m, HostProbed r) {
         // Name the place instead. The provider picker is where this host's
         // row lives, so it is where someone who wants to change something
         // about the host will already be.
-        ctx = " \xc2\xb7 ctx not checked \xe2\x80\x94 set XIBE_PROBE_HOSTS="
+        ctx = " \xc2\xb7 ctx not checked \xe2\x80\x94 set JIBE_PROBE_HOSTS="
             + provider::parse_selection(spec).openai_endpoint.host;
     } else {
         // Nothing advertised and nothing to probe: the catalog default is
@@ -1426,4 +1426,4 @@ Cmd login_update(Model& m, msg::LoginMsg lm) {
     }, lm);
 }
 
-} // namespace xibe::app::detail
+} // namespace jibe::app::detail

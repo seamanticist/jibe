@@ -20,10 +20,10 @@
 #include <string>
 #include <string_view>
 
-#include "xibe/runtime/view/palette.hpp"
-#include "xibe/runtime/view/look.hpp"
+#include "jibe/runtime/view/palette.hpp"
+#include "jibe/runtime/view/look.hpp"
 
-namespace xibe::ui::detail {
+namespace jibe::ui::detail {
 
 namespace {
 
@@ -302,9 +302,9 @@ bool task_body(const ToolUse& tc, maya::ToolBodyPreview::Config& out) {
     return true;
 }
 
-} // namespace xibe::ui::detail
+} // namespace jibe::ui::detail
 
-namespace xibe::ui {
+namespace jibe::ui {
 std::string task_status_row(std::string_view first_line) {
     return detail::status_row(first_line);
 }
@@ -328,4 +328,4 @@ std::vector<std::string> task_trailer(const ToolUse& tc) {
     }
     return rows;
 }
-} // namespace xibe::ui
+} // namespace jibe::ui

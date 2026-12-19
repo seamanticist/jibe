@@ -1,32 +1,32 @@
-// xibe::auth::accounts — named per-provider credential slots.
+// jibe::auth::accounts — named per-provider credential slots.
 //
 // One JSON document, sealed at rest with crypt::seal (machine-bound). A
 // legacy plaintext body is accepted and re-sealed on the next write.
 //
-// Every xibe on the machine shares this file, so each change is one
+// Every jibe on the machine shares this file, so each change is one
 // read-modify-write inside its shared-file section (io/shared_file.hpp):
 // two windows adding accounts at once both keep theirs.
 
-#include "xibe/auth/accounts.hpp"
+#include "jibe/auth/accounts.hpp"
 
 #include <algorithm>
 #include <chrono>
 
 #include <nlohmann/json.hpp>
 
-#include "xibe/auth/auth.hpp"          // config_dir()
-#include "xibe/auth/cred_crypt.hpp"    // crypt::seal / unseal / looks_sealed
-#include "xibe/io/shared_file.hpp"
+#include "jibe/auth/auth.hpp"          // config_dir()
+#include "jibe/auth/cred_crypt.hpp"    // crypt::seal / unseal / looks_sealed
+#include "jibe/io/shared_file.hpp"
 
-namespace xibe::auth::accounts {
+namespace jibe::auth::accounts {
 
 namespace {
 
 using json = nlohmann::json;
 namespace fs = std::filesystem;
-namespace crypt = xibe::auth::crypt;
+namespace crypt = jibe::auth::crypt;
 
-fs::path registry_path() { return xibe::auth::config_dir() / "accounts.json"; }
+fs::path registry_path() { return jibe::auth::config_dir() / "accounts.json"; }
 
 std::int64_t now_ms() {
     return std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -217,4 +217,4 @@ bool remove(Io, const lock_levels::below_file_lane& cap, const std::string& prov
     }, provider, label);
 }
 
-} // namespace xibe::auth::accounts
+} // namespace jibe::auth::accounts

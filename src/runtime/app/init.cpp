@@ -1,33 +1,33 @@
-#include "xibe/runtime/app/program.hpp"
-#include "xibe/runtime/app/cmd_factory.hpp"
-#include "xibe/runtime/app/env.hpp"
-#include "xibe/util/startup_trace.hpp"
-#include "xibe/util/parse_num.hpp"
+#include "jibe/runtime/app/program.hpp"
+#include "jibe/runtime/app/cmd_factory.hpp"
+#include "jibe/runtime/app/env.hpp"
+#include "jibe/util/startup_trace.hpp"
+#include "jibe/util/parse_num.hpp"
 #include <maya/terminal/scrollback.hpp>
-#include "xibe/mcp/client.hpp"   // mcp_config_present()
-#include "xibe/runtime/login.hpp"
-#include "xibe/runtime/view/helpers.hpp"
-#include "xibe/auth/auth.hpp"
-#include "xibe/domain/catalog.hpp"
-#include "xibe/domain/bundled_catalog.hpp"
-#include "xibe/provider/selection.hpp"
-#include "xibe/provider/auth_state.hpp"
-#include "xibe/provider/kimi/kimi_oauth.hpp"
-#include "xibe/provider/openai/transport.hpp"
-#include "xibe/workspace/files.hpp"
-#include "xibe/workspace/checkpoint.hpp"
-#include "xibe/tool/registry.hpp"   // tools::registry (warm at startup)
-#include "xibe/workspace/symbols.hpp"
-#include "xibe/io/blob_gc.hpp"
-#include "xibe/util/modelsdev.hpp"
-#include "xibe/util/dbglog.hpp"
-#include "xibe/util/logx.hpp"
-#include "xibe/tool/subagent.hpp"   // set_smart: push pins to the task router
+#include "jibe/mcp/client.hpp"   // mcp_config_present()
+#include "jibe/runtime/login.hpp"
+#include "jibe/runtime/view/helpers.hpp"
+#include "jibe/auth/auth.hpp"
+#include "jibe/domain/catalog.hpp"
+#include "jibe/domain/bundled_catalog.hpp"
+#include "jibe/provider/selection.hpp"
+#include "jibe/provider/auth_state.hpp"
+#include "jibe/provider/kimi/kimi_oauth.hpp"
+#include "jibe/provider/openai/transport.hpp"
+#include "jibe/workspace/files.hpp"
+#include "jibe/workspace/checkpoint.hpp"
+#include "jibe/tool/registry.hpp"   // tools::registry (warm at startup)
+#include "jibe/workspace/symbols.hpp"
+#include "jibe/io/blob_gc.hpp"
+#include "jibe/util/modelsdev.hpp"
+#include "jibe/util/dbglog.hpp"
+#include "jibe/util/logx.hpp"
+#include "jibe/tool/subagent.hpp"   // set_smart: push pins to the task router
 
 #include <cstdlib>
 #include <vector>
 
-namespace xibe::app {
+namespace jibe::app {
 
 namespace {
 std::vector<ModelInfo> seed_models(const provider::Selection& sel) {
@@ -70,7 +70,7 @@ std::pair<Model, Cmd> init(const LaunchFlags& flags) {
     m.d.selection = provider::active();
     // Seed the composer idle-blink clock at launch so the 15 s
     // blink-stop countdown starts now, not on the first keystroke. A
-    // freshly-opened, never-touched xibe is exactly the idle-CPU case
+    // freshly-opened, never-touched jibe is exactly the idle-CPU case
     // (a forever-blinking painted cursor keeps a GPU terminal compositing),
     // so it must time out even if the user never types.
     m.ui.composer.last_edit_ms = maya::anim::default_clock().now_ms();
@@ -261,13 +261,13 @@ std::pair<Model, Cmd> init(const LaunchFlags& flags) {
     // fields, then the numeric policy, then a push to the subagent router) is
     // either already in the struct or done by apply_smart's fan-out.
     m.d.smart = settings.smart;
-    // Session pin: XIBE_SMART_MODE overrides the persisted master switch
+    // Session pin: JIBE_SMART_MODE overrides the persisted master switch
     // for THIS process (scripted runs, benchmarks, bisecting).
     // persist_settings skips the field while pinned, so the user's saved
     // preference survives the session untouched.
     if (m.env.settings.smart_enabled)
         m.d.smart.enabled = *m.env.settings.smart_enabled;
-    // `xibe --model X` binds every role interactively too: without this,
+    // `jibe --model X` binds every role interactively too: without this,
     // compaction routed away from the model the user named (#70).
     m.d.smart.pinned_model = smart::tuning::model_pinned();
     // Env overrides for the numeric policy, resolved once here so the
@@ -328,7 +328,7 @@ std::pair<Model, Cmd> init(const LaunchFlags& flags) {
             // part of a tool name that happens to contain '@'.
             if (hex.size() == 16
                 && hex.find_first_not_of("0123456789abcdefABCDEF") == std::string::npos) {
-                hash = ::xibe::util::parse_num<std::uint64_t>(hex, 16).value_or(0);
+                hash = ::jibe::util::parse_num<std::uint64_t>(hex, 16).value_or(0);
             } else {
                 name = g;   // not a hash suffix after all
             }
@@ -356,7 +356,7 @@ std::pair<Model, Cmd> init(const LaunchFlags& flags) {
     // No credentials installed yet → main() invoked install() with an
     // empty header. Open the login modal so the user can authenticate
     // without leaving the TUI; subscribe.cpp routes all input there
-    // until they finish (or Esc out, leaving xibe unauth'd — they'll
+    // until they finish (or Esc out, leaving jibe unauth'd — they'll
     // hit a stream error on first send and can /login from the palette).
     //
     // Gate on the active provider being Anthropic: the modal is
@@ -473,11 +473,11 @@ std::pair<Model, Cmd> init(const LaunchFlags& flags) {
     // task so the network copy can never lose to the disk copy.
     // Community-maintained metadata absorbs provider drift between
     // releases; the learned-from-rejection registry still outranks it.
-    // XIBE_NO_UPDATE_CHECK=1 (or airgap mode) turns it off: airgap installs
+    // JIBE_NO_UPDATE_CHECK=1 (or airgap mode) turns it off: airgap installs
     // must not dial out.
     const bool no_net = m.env.no_update_check;
     startup::mark("  cmds queued");
-    xibe::modelsdev::start_background_refresh(no_net);
+    jibe::modelsdev::start_background_refresh(no_net);
 
     // Prewarm the composer's `@` (files) and `#` (symbols) indices so that by
     // the time the user types either trigger the picker opens instantly
@@ -548,4 +548,4 @@ std::pair<Model, Cmd> init(const LaunchFlags& flags) {
     return {std::move(m), Cmd::batch(std::move(cmds))};
 }
 
-} // namespace xibe::app
+} // namespace jibe::app

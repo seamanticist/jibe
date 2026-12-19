@@ -1,18 +1,18 @@
 // test_ghost_caret_runtime.cpp — REPRO at the FULL RUNTIME level for the
 // "ghost caret on line 2" report (test + diagnosis credit: davidwed,
-// xibe PR #24):
+// jibe PR #24):
 //
 //   fill the composer line to the wrap edge → type 1 char (composer
 //   wraps to a 2nd visual row) → backspace (composer shrinks back to 1
 //   visual row). User sees the painted caret still on the (erased)
 //   second row until the next repaint.
 //
-// Drives the REAL xibe view() + update() + REAL maya Screen::present
+// Drives the REAL jibe view() + update() + REAL maya Screen::present
 // through a PTY into a compact VT emulator, then inspects the SCREEN
 // rows: after the shrink, the caret block must be back on the line
 // above, and the previously-caret-holding row must be empty.
 //
-// Build: link against the xibe tests lib (see CMake xibe_test()).
+// Build: link against the jibe tests lib (see CMake jibe_test()).
 #include <maya/core/target.hpp>
 #include <atomic>
 #include <cerrno>
@@ -34,14 +34,14 @@
 #include <maya/screen.hpp>
 #include <maya/core/anim_clock.hpp>
 
-#include "xibe/runtime/app/update.hpp"
-#include "xibe/runtime/msg.hpp"
-#include "xibe/runtime/model.hpp"
-#include "xibe/runtime/view/view.hpp"
-#include "xibe/runtime/view/composer.hpp"
+#include "jibe/runtime/app/update.hpp"
+#include "jibe/runtime/msg.hpp"
+#include "jibe/runtime/model.hpp"
+#include "jibe/runtime/view/view.hpp"
+#include "jibe/runtime/view/composer.hpp"
 
-using xibe::Model;
-using xibe::Msg;
+using jibe::Model;
+using jibe::Msg;
 
 // ── Compact VT emulator (screen + cursor only; scrollback not needed) ──
 struct VtEmu {
@@ -253,26 +253,26 @@ int main() {
     // The composer only shows the hardware caret when it is safe. Each
     // gate below fixes a real ghost-cursor report; assert the decision
     // directly (cheaper + more precise than driving the whole app).
-    // Skipped under the XIBE_PAINTED_CARET wholesale opt-out (which
+    // Skipped under the JIBE_PAINTED_CARET wholesale opt-out (which
     // forces every gate off) — the painted-mode run covers that path.
-    if (std::getenv("XIBE_PAINTED_CARET") == nullptr) {
+    if (std::getenv("JIBE_PAINTED_CARET") == nullptr) {
         Model g;
         g.d.current.messages.push_back({});
-        g.d.current.messages.back().role = xibe::Role::User;
+        g.d.current.messages.back().role = jibe::Role::User;
         g.ui.composer.text = "hi";
         g.ui.composer.cursor = 2;
         g.ui.terminal_focused = true;
-        g.s.phase = xibe::phase::Idle{};
+        g.s.phase = jibe::phase::Idle{};
 
         // Base case (focused, idle): hardware caret ON.
-        if (!xibe::ui::composer_config(g).hardware_caret) {
+        if (!jibe::ui::composer_config(g).hardware_caret) {
             std::fprintf(stderr, "FAIL(gate): hardware caret off in the "
                          "safe base case (focused, idle)\n");
             return 1;
         }
         // Unfocused terminal: off (no blinking bar in an inactive pane).
         g.ui.terminal_focused = false;
-        if (xibe::ui::composer_config(g).hardware_caret) {
+        if (jibe::ui::composer_config(g).hardware_caret) {
             std::fprintf(stderr, "FAIL(gate): hardware caret ON while the "
                          "terminal window is unfocused\n");
             return 1;
@@ -280,10 +280,10 @@ int main() {
         g.ui.terminal_focused = true;
         // Streaming with no recent edit: OFF (rows scroll; a reading user
         // scrolled up must not have a caret re-aimed onto thread content).
-        g.s.phase = xibe::phase::Streaming{xibe::phase::Active{}};
+        g.s.phase = jibe::phase::Streaming{jibe::phase::Active{}};
         g.ui.composer.last_edit_ms = maya::anim::default_clock().now_ms();
         maya::testing::advance_anim_clock_ms(10'000);   // 10 s later
-        if (xibe::ui::composer_config(g).hardware_caret) {
+        if (jibe::ui::composer_config(g).hardware_caret) {
             std::fprintf(stderr, "FAIL(gate): hardware caret ON while "
                          "streaming with no recent edit\n");
             return 1;
@@ -299,7 +299,7 @@ int main() {
         // deliberately removed.)
         g.ui.composer.last_edit_ms = maya::anim::default_clock().now_ms();
         maya::testing::advance_anim_clock_ms(500);      // 0.5 s later
-        if (xibe::ui::composer_config(g).hardware_caret) {
+        if (jibe::ui::composer_config(g).hardware_caret) {
             std::fprintf(stderr, "FAIL(gate): hardware caret ON while "
                          "streaming (painted caret expected, even when "
                          "actively typing)\n");
@@ -347,21 +347,21 @@ int main() {
     // The host sends the size as a Msg at attach and on every SIGWINCH;
     // view() reads it from the Model, so the test has to do the same.
     auto resized = [&](int cols, int rows) {
-        auto [m2, cmd] = xibe::app::update(std::move(m),
-                                              Msg{xibe::TerminalResized{cols, rows}});
+        auto [m2, cmd] = jibe::app::update(std::move(m),
+                                              Msg{jibe::TerminalResized{cols, rows}});
         m = std::move(m2);
         (void)cmd;
     };
     resized(W, H);
     // Welcome screen off → plain composer-only frame.
     m.d.current.messages.push_back({});
-    m.d.current.messages.back().role = xibe::Role::User;
+    m.d.current.messages.back().role = jibe::Role::User;
 
     VtEmu emu(W, H2);   // sized for the LATER resize phase (H2=16)
 
     auto frame = [&](const char* tag) {
         tick(20);
-        maya::Element root = xibe::ui::view(m);
+        maya::Element root = jibe::ui::view(m);
         // Drain the master WHILE rendering. A macOS pty buffers only a few
         // KB; a full-frame write larger than that stalls (or is deferred by
         // a non-blocking writer) until someone reads, so draining after the
@@ -395,14 +395,14 @@ int main() {
         (void)tag;
     };
     auto type = [&](char32_t ch) {
-        auto [m2, cmd] = xibe::app::update(std::move(m),
-                                              Msg{xibe::ComposerCharInput{ch}});
+        auto [m2, cmd] = jibe::app::update(std::move(m),
+                                              Msg{jibe::ComposerCharInput{ch}});
         m = std::move(m2);
         (void)cmd;
     };
     auto backspace = [&]() {
-        auto [m2, cmd] = xibe::app::update(std::move(m),
-                                              Msg{xibe::ComposerBackspace{}});
+        auto [m2, cmd] = jibe::app::update(std::move(m),
+                                              Msg{jibe::ComposerBackspace{}});
         m = std::move(m2);
         (void)cmd;
     };
@@ -420,7 +420,7 @@ int main() {
         first_text_row = caret_row = caret_col = -1;
         // The caret is EITHER the visible hardware cursor (hardware-
         // caret mode — the default since the maya CursorHint work) OR a
-        // painted '#' block (painted mode / XIBE_PAINTED_CARET).
+        // painted '#' block (painted mode / JIBE_PAINTED_CARET).
         // Both map to "exactly one caret on screen"; the assertions
         // below are mode-agnostic.
         if (!emu.cursor_hidden) {
@@ -546,7 +546,7 @@ int main() {
     // through the cross-frame ComponentCache (keyed on cache_id, which
     // folds text+cursor+state, so a cached blit must never serve stale
     // wrap geometry).
-    m.s.phase = xibe::phase::Streaming{xibe::phase::Active{}};
+    m.s.phase = jibe::phase::Streaming{jibe::phase::Active{}};
 
     // Type until wrapped again.
     scan();
@@ -632,10 +632,10 @@ int main() {
         tick(50);
         frame("resize-tall");
 
-        m.s.phase = xibe::phase::Idle{};
+        m.s.phase = jibe::phase::Idle{};
         m.ui.composer.text.clear();
         m.ui.composer.cursor = 0;
-        m.ui.composer.browsing = xibe::ComposerState::Live{};
+        m.ui.composer.browsing = jibe::ComposerState::Live{};
         m.ui.composer.draft_save.reset();
         frame("cleared");
 
@@ -751,10 +751,10 @@ int main() {
         m.d.current.messages.clear();          // back to welcome screen
         m.d.threads.clear();                   // first_run starters path
         m.s.threads_loading = false;
-        m.s.phase = xibe::phase::Idle{};
+        m.s.phase = jibe::phase::Idle{};
         m.ui.composer.text.clear();
         m.ui.composer.cursor = 0;
-        m.ui.composer.browsing = xibe::ComposerState::Live{};
+        m.ui.composer.browsing = jibe::ComposerState::Live{};
         m.ui.composer.draft_save.reset();
         frame("welcome-fresh");
         dump(emu, "welcome (first start)");
@@ -863,7 +863,7 @@ int main() {
                      "wrap/shrink is clean.\n", Hw);
     }
 
-    // ── Exit path: the "xibe eats composer lines on close" repro ───
+    // ── Exit path: the "jibe eats composer lines on close" repro ───
     // In hardware-caret mode every frame ends with the physical cursor
     // AT THE CARET CELL — inside the composer box, rows above the frame
     // bottom. Runtime::cleanup() must emit the finalize bytes (CUD back
@@ -872,7 +872,7 @@ int main() {
     // remaining composer rows from scrollback.
     {
         // Ensure a normal focused idle composer with the caret shown.
-        m.s.phase = xibe::phase::Idle{};
+        m.s.phase = jibe::phase::Idle{};
         frame("pre-exit");
         scan_caret(br, bc);
         const bool caret_was_shown = !emu.cursor_hidden;

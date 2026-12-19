@@ -1,9 +1,9 @@
 // prefill.cpp - the Settings -> Prefill panel, via the shared form.
 
 #include "panels_prologue.hpp"
-#include "xibe/runtime/view/form_panel.hpp"
+#include "jibe/runtime/view/form_panel.hpp"
 
-namespace xibe::ui {
+namespace jibe::ui {
 
 Element prefill_panel(const Model& m) {
     auto* o = m.ui.panel.get<pn::Prefill>();
@@ -12,4 +12,4 @@ Element prefill_panel(const Model& m) {
                                    panel_terminal_cols())}.build();
 }
 
-} // namespace xibe::ui
+} // namespace jibe::ui

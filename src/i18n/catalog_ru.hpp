@@ -1,4 +1,4 @@
-// xibe::i18n — Russian.
+// jibe::i18n — Russian.
 //
 // The THREE-FORM PLURAL case, and the reason it is in this batch. Every
 // language shipped so far has one form (zh, ja) or two (en, de, es, fr);
@@ -35,13 +35,13 @@
 
 #include <string_view>
 
-namespace xibe::i18n::catalogs {
+namespace jibe::i18n::catalogs {
 
 inline constexpr std::string_view kRussian = R"JSON({
   "_meta": { "lang": "ru", "plurals": ["one", "few", "many"] },
 
   "lang.picker.title":   { "text": "Язык" },
-  "lang.picker.help":    { "text": "собственные подписи xibe · модель отвечает на том языке, на котором ты пишешь" },
+  "lang.picker.help":    { "text": "собственные подписи jibe · модель отвечает на том языке, на котором ты пишешь" },
   "lang.auto":           { "text": "Автоматически (система)" },
   "lang.incomplete":     { "text": "переведено на {pct}%" },
 
@@ -87,4 +87,4 @@ inline constexpr std::string_view kRussian = R"JSON({
   "common.custom": { "text": "Своё" }
 })JSON";
 
-}  // namespace xibe::i18n::catalogs
+}  // namespace jibe::i18n::catalogs

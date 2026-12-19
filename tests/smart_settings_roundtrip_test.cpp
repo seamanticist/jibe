@@ -24,13 +24,13 @@
 
 #include "agtest.hpp"
 
-#include "xibe/runtime/settings_registry.hpp"
-#include "xibe/domain/smart_mode.hpp"
+#include "jibe/runtime/settings_registry.hpp"
+#include "jibe/domain/smart_mode.hpp"
 
 #include <string>
 
 TEST_CASE("smart settings: every registry row round-trips through set()") {
-    namespace reg = xibe::settings::registry;
+    namespace reg = jibe::settings::registry;
 
     // Walk the Smart Mode rows and prove each accepts a written value and
     // reads it back. A row that silently ignores a write is exactly the
@@ -40,7 +40,7 @@ TEST_CASE("smart settings: every registry row round-trips through set()") {
         if (d.owner() != reg::Owner::Smart) continue;
         ++checked;
 
-        xibe::smart::RoleConfig cfg;   // defaults
+        jibe::smart::RoleConfig cfg;   // defaults
 
         switch (d.type) {
             case reg::Type::Bool: {
@@ -97,7 +97,7 @@ TEST_CASE("smart settings: the reported row is an Enum, and its siblings vary") 
     // their types here means a future change that makes the reported row a
     // Number again (and thus accidentally "fixes" it) still leaves the
     // general contract above as the real guard.
-    namespace reg = xibe::settings::registry;
+    namespace reg = jibe::settings::registry;
 
     const auto* floor_row = reg::find("smart.main_turn_floor");
     REQUIRE(floor_row != nullptr);

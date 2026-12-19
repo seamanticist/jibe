@@ -4,7 +4,7 @@
 // into a brand-new one (new id, forked_from = parent) that starts FRESH
 // with near-zero context — NOT a copy or a summary of the parent. The
 // parent's full transcript is exported to a Markdown file under
-// ~/.xibe/threads, and the fork is seeded with a single synthetic
+// ~/.jibe/threads, and the fork is seeded with a single synthetic
 // `fork_note` message (Role::User) that:
 //   • tells the MODEL where that transcript lives, to be read ON DEMAND
 //     with the `read` tool only when earlier context is actually needed;
@@ -16,25 +16,25 @@
 // The original thread is saved and left completely untouched — a fork is
 // non-destructive by construction.
 
-#include "xibe/runtime/app/update/internal.hpp"
-#include "xibe/runtime/app/update.hpp"
-#include "xibe/runtime/app/deps.hpp"
-#include "xibe/runtime/app/cmd_factory.hpp"
+#include "jibe/runtime/app/update/internal.hpp"
+#include "jibe/runtime/app/update.hpp"
+#include "jibe/runtime/app/deps.hpp"
+#include "jibe/runtime/app/cmd_factory.hpp"
 
 #include <chrono>
 #include <utility>
 
 #include <maya/core/overload.hpp>
 
-#include "xibe/runtime/panel/common.hpp"
-#include "xibe/store/store.hpp"
-#include "xibe/io/persistence.hpp"
-#include "xibe/tool/skills.hpp"
-#include "xibe/provider/selection.hpp"   // prewarm_active_provider
+#include "jibe/runtime/panel/common.hpp"
+#include "jibe/store/store.hpp"
+#include "jibe/io/persistence.hpp"
+#include "jibe/tool/skills.hpp"
+#include "jibe/provider/selection.hpp"   // prewarm_active_provider
 
-namespace pn = xibe::ui::panel;
+namespace pn = jibe::ui::panel;
 
-namespace xibe::app::detail {
+namespace jibe::app::detail {
 
 using maya::overload;
 
@@ -150,4 +150,4 @@ Cmd fork_update(Model& m, msg::ForkMsg fm) {
     }, fm);
 }
 
-} // namespace xibe::app::detail
+} // namespace jibe::app::detail

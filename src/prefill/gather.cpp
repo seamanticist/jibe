@@ -1,13 +1,13 @@
-// xibe::prefill::gather - reads the world compose() needs. See gather.hpp.
+// jibe::prefill::gather - reads the world compose() needs. See gather.hpp.
 
-#include "xibe/prefill/gather.hpp"
+#include "jibe/prefill/gather.hpp"
 
-#include "xibe/prefill/user_files.hpp"
-#include "xibe/tool/memory_store.hpp"
-#include "xibe/tool/skills.hpp"
-#include "xibe/tool/util/fs_helpers.hpp"   // workspace_root / project_root: AGENTS.md anchor and walk start
-#include "xibe/tool/util/sandbox.hpp"      // is_active / config_snapshot / degraded_walls
-#include "xibe/util/dbglog.hpp"
+#include "jibe/prefill/user_files.hpp"
+#include "jibe/tool/memory_store.hpp"
+#include "jibe/tool/skills.hpp"
+#include "jibe/tool/util/fs_helpers.hpp"   // workspace_root / project_root: AGENTS.md anchor and walk start
+#include "jibe/tool/util/sandbox.hpp"      // is_active / config_snapshot / degraded_walls
+#include "jibe/util/dbglog.hpp"
 
 #include <maya/runtime.hpp>
 #include <algorithm>
@@ -17,7 +17,7 @@
 #include <unordered_map>
 #include <utility>
 
-namespace xibe::prefill {
+namespace jibe::prefill {
 
 namespace {
 
@@ -176,7 +176,7 @@ Inputs gather_pinned(Io io, SectionSet on, std::string_view pin_key) {
 }
 
 std::string default_system_prompt(Io io, bool lean, const Reach& reach) {
-    Composition c = lean ? Composition{Identity::Xibe, kLeanSections, {}}
+    Composition c = lean ? Composition{Identity::Jibe, kLeanSections, {}}
                          : Composition{default_config().identity, default_config().sections, {}};
     c.reach = reach;
     return compose(c, gather(io, c.sections));
@@ -187,4 +187,4 @@ std::string system_prompt_with_overlay(Io io, std::string_view provider_id, bool
     return with_overlay(default_system_prompt(io, lean, reach), provider_id);
 }
 
-} // namespace xibe::prefill
+} // namespace jibe::prefill

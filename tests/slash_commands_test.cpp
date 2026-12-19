@@ -8,7 +8,7 @@
 
 #include "agtest.hpp"
 
-#include "xibe/tool/commands.hpp"
+#include "jibe/tool/commands.hpp"
 
 #include <cstdlib>
 #include <filesystem>
@@ -19,7 +19,7 @@
 #include <unistd.h>
 
 namespace fs = std::filesystem;
-namespace cmds = xibe::tools::commands;
+namespace cmds = jibe::tools::commands;
 
 namespace {
 
@@ -39,31 +39,31 @@ void rescan() { cmds::invalidate_cache(); }
 void discovery_and_shadowing(const fs::path& sandbox, const fs::path& home) {
     std::println("--- discovery_and_shadowing ---");
 
-    write_file(sandbox / ".xibe" / "commands" / "review.md",
+    write_file(sandbox / ".jibe" / "commands" / "review.md",
                "---\ndescription: project review\nargument-hint: <file>\n---\n"
                "Review $1 carefully.");
     write_file(sandbox / ".claude" / "commands" / "review.md",
                "CLAUDE ROOT SHADOWED BODY");
-    write_file(home / ".xibe" / "commands" / "review.md",
+    write_file(home / ".jibe" / "commands" / "review.md",
                "USER ROOT SHADOWED BODY");
     write_file(home / ".claude" / "commands" / "deploy.md",
                "Deploy the service: $ARGUMENTS");
     rescan();
 
-    const auto& all = cmds::all(::xibe::IoAccess::grant());
+    const auto& all = cmds::all(::jibe::IoAccess::grant());
     check(all.size() == 2, "two distinct names discovered (got "
                            + std::to_string(all.size()) + ")");
 
-    const auto review = cmds::find(::xibe::IoAccess::grant(), "review");
+    const auto review = cmds::find(::jibe::IoAccess::grant(), "review");
     check(review.has_value(), "review found");
     if (review) {
         check(review->source == "project", "project shadows user+claude roots");
         check(review->body == "Review $1 carefully.",
-              ".xibe root wins over .claude and ~/");
+              ".jibe root wins over .claude and ~/");
         check(review->description == "project review", "frontmatter description");
         check(review->argument_hint == "<file>", "frontmatter argument-hint");
     }
-    const auto deploy = cmds::find(::xibe::IoAccess::grant(), "deploy");
+    const auto deploy = cmds::find(::jibe::IoAccess::grant(), "deploy");
     check(deploy.has_value(), "user-root .claude command found (Claude compat)");
     if (deploy) check(deploy->source == "user", "deploy is user-sourced");
     std::println("PASS\n");
@@ -71,20 +71,20 @@ void discovery_and_shadowing(const fs::path& sandbox, const fs::path& home) {
 
 void namespaced_subdirs(const fs::path& sandbox) {
     std::println("--- namespaced_subdirs ---");
-    write_file(sandbox / ".xibe" / "commands" / "git" / "fixup.md",
+    write_file(sandbox / ".jibe" / "commands" / "git" / "fixup.md",
                "Create a fixup commit for $1.");
     rescan();
-    const auto c = cmds::find(::xibe::IoAccess::grant(), "git:fixup");
+    const auto c = cmds::find(::jibe::IoAccess::grant(), "git:fixup");
     check(c.has_value(), "git/fixup.md discovered as git:fixup");
     std::println("PASS\n");
 }
 
 void no_frontmatter_fallback(const fs::path& sandbox) {
     std::println("--- no_frontmatter_fallback ---");
-    write_file(sandbox / ".xibe" / "commands" / "bare.md",
+    write_file(sandbox / ".jibe" / "commands" / "bare.md",
                "Just a bare prompt line.\nSecond line.");
     rescan();
-    const auto c = cmds::find(::xibe::IoAccess::grant(), "bare");
+    const auto c = cmds::find(::jibe::IoAccess::grant(), "bare");
     check(c.has_value(), "frontmatter-less file loads");
     if (c) {
         check(c->body == "Just a bare prompt line.\nSecond line.",
@@ -112,23 +112,23 @@ void substitution() {
 
 void try_expand_shapes(const fs::path& sandbox) {
     std::println("--- try_expand_shapes ---");
-    write_file(sandbox / ".xibe" / "commands" / "echo.md", "Echo: $ARGUMENTS");
+    write_file(sandbox / ".jibe" / "commands" / "echo.md", "Echo: $ARGUMENTS");
     rescan();
 
-    auto r = cmds::try_expand(::xibe::IoAccess::grant(), "/echo hello world");
+    auto r = cmds::try_expand(::jibe::IoAccess::grant(), "/echo hello world");
     check(r.has_value() && *r == "Echo: hello world", "basic /name args");
 
-    r = cmds::try_expand(::xibe::IoAccess::grant(), "/echo");
+    r = cmds::try_expand(::jibe::IoAccess::grant(), "/echo");
     check(r.has_value() && *r == "Echo: ",
           "bare /name: empty $ARGUMENTS, template's own spacing is kept "
           "verbatim (got '" + r.value_or("<none>") + "')");
 
-    check(!cmds::try_expand(::xibe::IoAccess::grant(), "/etc/hosts is interesting").has_value(),
+    check(!cmds::try_expand(::jibe::IoAccess::grant(), "/etc/hosts is interesting").has_value(),
           "/unknown-name falls through as plain text");
-    check(!cmds::try_expand(::xibe::IoAccess::grant(), " /echo hi").has_value(),
+    check(!cmds::try_expand(::jibe::IoAccess::grant(), " /echo hi").has_value(),
           "leading whitespace means prose, not a command");
-    check(!cmds::try_expand(::xibe::IoAccess::grant(), "/").has_value(), "bare slash is prose");
-    check(!cmds::try_expand(::xibe::IoAccess::grant(), "no slash").has_value(), "plain text untouched");
+    check(!cmds::try_expand(::jibe::IoAccess::grant(), "/").has_value(), "bare slash is prose");
+    check(!cmds::try_expand(::jibe::IoAccess::grant(), "no slash").has_value(), "plain text untouched");
     std::println("PASS\n");
 }
 
@@ -138,14 +138,14 @@ TEST_CASE("slash commands") {
     agtest::ScopedEnvSandbox _env_guard;
     // Sandbox CWD + HOME.
     const fs::path sandbox =
-        fs::temp_directory_path() / ("xibe_cmds_test_" +
+        fs::temp_directory_path() / ("jibe_cmds_test_" +
                                      std::to_string(::getpid()));
     const fs::path home = sandbox / "home";
     fs::create_directories(home);
     fs::current_path(sandbox);
-    // home_dir() reads $HOME; set it and clear XIBE_HOME.
+    // home_dir() reads $HOME; set it and clear JIBE_HOME.
     ::setenv("HOME", home.string().c_str(), 1);
-    ::unsetenv("XIBE_HOME");
+    ::unsetenv("JIBE_HOME");
 
     std::println("=== slash_commands_test ===");
     discovery_and_shadowing(sandbox, home);

@@ -1,14 +1,14 @@
 # Authentication
 
-xibe is bring-your-own-model. For **any provider** (OpenAI, Groq, OpenRouter, Together, Cerebras, or a local Ollama model) it reads an API key from the provider's env var or the in-app modal. For the **Anthropic** backend specifically it supports two methods: an **API key** and **OAuth** (Claude.ai login). OAuth reuses Claude Code's OAuth client, so users with a Pro/Max subscription can authenticate without separate API billing. The in-app modal and `xibe login` both present the API-key path first.
+jibe is bring-your-own-model. For **any provider** (OpenAI, Groq, OpenRouter, Together, Cerebras, or a local Ollama model) it reads an API key from the provider's env var or the in-app modal. For the **Anthropic** backend specifically it supports two methods: an **API key** and **OAuth** (Claude.ai login). OAuth reuses Claude Code's OAuth client, so users with a Pro/Max subscription can authenticate without separate API billing. The in-app modal and `jibe login` both present the API-key path first.
 
 ## Quick Start
 
 ```bash
-xibe login          # Interactive login (OAuth or API key)
-xibe status         # Show current auth status
-xibe logout         # Remove saved credentials
-xibe -k sk-ant-...  # One-off API-key override for this session
+jibe login          # Interactive login (OAuth or API key)
+jibe status         # Show current auth status
+jibe logout         # Remove saved credentials
+jibe -k sk-ant-...  # One-off API-key override for this session
 ```
 
 CLI flags:
@@ -33,7 +33,7 @@ provider-specific env var) is sent **raw** under that name — no `Bearer `
 prefix:
 
 ```bash
-xibe --provider my-gateway.lan:9000 --auth-header X-API-Key -k sk-xxx
+jibe --provider my-gateway.lan:9000 --auth-header X-API-Key -k sk-xxx
 # emits:  x-api-key: sk-xxx     (instead of authorization: Bearer sk-xxx)
 ```
 
@@ -42,12 +42,12 @@ xibe --provider my-gateway.lan:9000 --auth-header X-API-Key -k sk-xxx
 If the gateway doesn't serve on the standard `/v1` path, specify a full URL instead of a bare `host:port`:
 
 ```bash
-xibe --provider https://chat.example.org/api --auth-header X-API-Key -k sk-xxx
+jibe --provider https://chat.example.org/api --auth-header X-API-Key -k sk-xxx
 # chats at https://chat.example.org/api/chat/completions
 # auth:   x-api-key: sk-xxx
 ```
 
-The URL's path is a prefix — xibe appends `/chat/completions` and `/models`.
+The URL's path is a prefix — jibe appends `/chat/completions` and `/models`.
 
 Session-scoped like `-k` (not persisted). Applies to every OpenAI-family
 request — chat completions, model listing, the Ollama capability probe —
@@ -61,7 +61,7 @@ unaffected. Empty/unset keeps the standard bearer header.
 Uses OAuth 2.0 Authorization Code with PKCE (S256). The token is sent as
 `Authorization: Bearer <token>` and enables Pro/Max subscription billing.
 
-**OAuth client config** (`include/xibe/auth.hpp:26-34`, `OAuthConfig`):
+**OAuth client config** (`include/jibe/auth.hpp:26-34`, `OAuthConfig`):
 
 | Field | Value |
 |---|---|
@@ -86,8 +86,8 @@ priority order:
 1. **`-k` / `--key`** — CLI flag, API key for a single session
 2. **`ANTHROPIC_API_KEY`** env var — API key
 3. **`CLAUDE_CODE_OAUTH_TOKEN`** env var — OAuth token (reuse Claude Code's auth)
-4. **Credentials file** — `~/.xibe/credentials/credentials.json`
-   (or `$XIBE_HOME/credentials/credentials.json`)
+4. **Credentials file** — `~/.jibe/credentials/credentials.json`
+   (or `$JIBE_HOME/credentials/credentials.json`)
 
 If a stored OAuth token is expired and a refresh token is present, `resolve()`
 refreshes inline before returning. If the refresh fails (or there is no refresh
@@ -96,7 +96,7 @@ authenticated" message.
 
 ## Credentials File
 
-**Path:** `~/.xibe/credentials/credentials.json` (mode `0600`, set via
+**Path:** `~/.jibe/credentials/credentials.json` (mode `0600`, set via
 `restrict_perms()` → `chmod` on POSIX; best-effort on Windows).
 
 ```json
@@ -112,12 +112,12 @@ authenticated" message.
 - `expires_at` — Unix milliseconds; `0` means no expiration info (API keys never expire)
 
 `config_dir()` resolves to `<user-root>/credentials` — the single per-user
-root `~/.xibe` (override: `$XIBE_HOME`), or `$XIBE_CREDENTIALS_DIR`
+root `~/.jibe` (override: `$JIBE_HOME`), or `$JIBE_CREDENTIALS_DIR`
 when set. Never `$XDG_CONFIG_HOME`. See
-`include/xibe/util/user_root.hpp` for the full rationale (secrets and
+`include/jibe/util/user_root.hpp` for the full rationale (secrets and
 conversation data must not ride along when users sync `~/.config` as
 dotfiles) and the one-time migration that moves a legacy
-`~/.config/xibe` install into place. Both the root and `credentials/`
+`~/.config/jibe` install into place. Both the root and `credentials/`
 are created on first use and `chmod 0700`'d best-effort.
 
 ### At-Rest Encryption
@@ -152,7 +152,7 @@ protection.
 > empty.
 
 On top of that floor, one further **opt-in** layer is available
-(`src/io/cred_crypt.cpp`, `include/xibe/auth/cred_crypt.hpp`):
+(`src/io/cred_crypt.cpp`, `include/jibe/auth/cred_crypt.hpp`):
 
 **Passphrase-derived encryption.** When enabled, the credential blob is
 sealed under a key derived from a passphrase rather than from the
@@ -161,9 +161,9 @@ old files keep opening.
 
 | Env var | Effect |
 |---|---|
-| `XIBE_ENCRYPT_PASSPHRASE=1` | Prompt for a passphrase on `/dev/tty` (echo off) and seal new writes |
-| `XIBE_PASSPHRASE=<secret>` | Supply the passphrase non-interactively (CI/scripts) |
-| `XIBE_KDF=scrypt` | Force the portable scrypt KDF instead of Argon2id |
+| `JIBE_ENCRYPT_PASSPHRASE=1` | Prompt for a passphrase on `/dev/tty` (echo off) and seal new writes |
+| `JIBE_PASSPHRASE=<secret>` | Supply the passphrase non-interactively (CI/scripts) |
+| `JIBE_KDF=scrypt` | Force the portable scrypt KDF instead of Argon2id |
 
 KDF selection is automatic: **Argon2id** (t=3, m=64 MiB, p=1) when the linked
 OpenSSL exposes it (≥ 3.2, probed at runtime via `EVP_KDF_fetch("ARGON2ID")`),
@@ -179,9 +179,9 @@ are on, the keystore stores the (already passphrase-sealed) blob.
 
 ## OS Keystore (opt-in)
 
-Set `XIBE_USE_KEYSTORE=1` to store the credential blob in the platform
+Set `JIBE_USE_KEYSTORE=1` to store the credential blob in the platform
 secret store instead of (well, in addition to) the file
-(`src/io/keystore.cpp`, `include/xibe/auth/keystore.hpp`):
+(`src/io/keystore.cpp`, `include/jibe/auth/keystore.hpp`):
 
 | Platform | Backend | Mechanism |
 |---|---|---|
@@ -193,11 +193,11 @@ Integration in `src/io/auth.cpp`:
 
 - `load_credentials` prefers the keystore, then falls back to the file.
 - `save_credentials` writes **both** the keystore and the file.
-- `clear_credentials` (`xibe logout`) removes the keystore item and deletes
+- `clear_credentials` (`jibe logout`) removes the keystore item and deletes
   the file.
 
 When no backend is available (no `secret-tool`, headless macOS, etc.) the
-keystore silently reports "unsupported" and xibe falls back to the file —
+keystore silently reports "unsupported" and jibe falls back to the file —
 enabling the flag never breaks login.
 
 **Secret hygiene.** The secret is never placed in a command line where `ps`
@@ -207,32 +207,32 @@ or the process table could reveal it:
 - macOS `security add-generic-password -w` is invoked with **no value**, so
   `security` prompts for the password via `readpassphrase()`. The child is
   spawned into its own session (`POSIX_SPAWN_SETSID`) so it has no controlling
-  tty and `readpassphrase` falls back to the stdin pipe xibe feeds — the
+  tty and `readpassphrase` falls back to the stdin pipe jibe feeds — the
   secret never reaches argv.
 - Windows passes the blob through the `CredWriteW` API, not a command line.
 
-`xibe status` reports both layers (`At-rest encryption:` and `OS keystore:`
+`jibe status` reports both layers (`At-rest encryption:` and `OS keystore:`
 lines) so you can confirm what's active.
 
 ## TLS / Certificate Trust
 
-`auth::apply_tls_options(curl)` is called on every libcurl handle xibe creates
+`auth::apply_tls_options(curl)` is called on every libcurl handle jibe creates
 (`src/io/auth.cpp`). It honours:
 
 | Env var | Effect |
 |---|---|
 | `CURL_CA_BUNDLE` | `CURLOPT_CAINFO = $CURL_CA_BUNDLE` |
 | `SSL_CERT_FILE` | Same, used only if `CURL_CA_BUNDLE` is unset |
-| `XIBE_INSECURE=1` | Disables `SSL_VERIFYPEER` and `SSL_VERIFYHOST` (debug only) |
-| `XIBE_TLS_PINS` | Opt-in public-key (SPKI) pinning — see below |
+| `JIBE_INSECURE=1` | Disables `SSL_VERIFYPEER` and `SSL_VERIFYHOST` (debug only) |
+| `JIBE_TLS_PINS` | Opt-in public-key (SPKI) pinning — see below |
 
 Both `CURL_CA_BUNDLE` and `SSL_CERT_FILE` are commonly set by Nix, certain
-corporate VPN proxies, and tools like `mitmproxy`. `XIBE_INSECURE` should never
+corporate VPN proxies, and tools like `mitmproxy`. `JIBE_INSECURE` should never
 be set against a real Anthropic endpoint.
 
-### Public-Key Pinning (`XIBE_TLS_PINS`)
+### Public-Key Pinning (`JIBE_TLS_PINS`)
 
-Off by default. When set, xibe installs a custom verify callback
+Off by default. When set, jibe installs a custom verify callback
 (`pin_verify_cb`, `src/io/tls.cpp`) on top of the normal chain verification
 (`SSL_VERIFY_PEER`): after the platform trust store validates the chain, the
 leaf certificate's **Subject Public Key Info** is SHA-256'd and compared
@@ -241,7 +241,7 @@ against the configured pin set. If none match, the handshake fails closed.
 ```bash
 # One or more base64(SHA-256(SPKI)) values, comma-separated.
 # Include a backup pin (next cert's key) so rotation can't brick clients.
-export XIBE_TLS_PINS="LQfSFZEKft9yS7oIKOIO5Vu7Fj33L2H3SDN8/uADlWg=,<backup>"
+export JIBE_TLS_PINS="LQfSFZEKft9yS7oIKOIO5Vu7Fj33L2H3SDN8/uADlWg=,<backup>"
 ```
 
 The pin format is HPKP-style (base64 SHA-256 of the DER SPKI, matching
@@ -251,12 +251,12 @@ the operator to manage rotation with a backup pin.
 
 ## OAuth PKCE Flow
 
-The interactive login (`xibe login` → option 1) implements Authorization Code
+The interactive login (`jibe login` → option 1) implements Authorization Code
 with PKCE (`src/io/auth.cpp`, `cmd_login()`). `random_urlsafe()` draws from
 OpenSSL `RAND_bytes` (CSPRNG) with an unbiased 6-bit mask:
 
 ```
-┌─ xibe ────────────────────────────────────────────────────┐
+┌─ jibe ────────────────────────────────────────────────────┐
 │                                                           │
 │  1. verifier  = random_urlsafe(128)                       │
 │  2. challenge = base64url_no_pad(SHA-256(verifier))       │
@@ -276,7 +276,7 @@ OpenSSL `RAND_bytes` (CSPRNG) with an unbiased 6-bit mask:
 └───────────────────────────┬───────────────────────────────┘
                             │ user pastes "<code>#<state>"
                             ▼
-┌─ xibe ────────────────────────────────────────────────────┐
+┌─ jibe ────────────────────────────────────────────────────┐
 │                                                           │
 │  6. exchange_code() splits on '#'; the code half is kept and
 │     the echoed state half is constant-time-compared against the
@@ -294,7 +294,7 @@ OpenSSL `RAND_bytes` (CSPRNG) with an unbiased 6-bit mask:
 │                                                           │
 │  8. Receive: { access_token, refresh_token, expires_in }  │
 │  9. expires_at_ms = now_ms() + expires_in * 1000          │
-│ 10. save_credentials() → ~/.xibe/credentials/credentials.json  │
+│ 10. save_credentials() → ~/.jibe/credentials/credentials.json  │
 │                                                           │
 └───────────────────────────────────────────────────────────┘
 ```
@@ -319,16 +319,16 @@ grant_type=refresh_token
 ```
 
 The response provides a new `access_token` and `expires_in`, and optionally a
-new `refresh_token`. xibe persists the refreshed values to disk and continues.
+new `refresh_token`. jibe persists the refreshed values to disk and continues.
 
 There is no in-flight refresh during a streaming request — if the token expires
-mid-conversation, the server returns 401 and the user must restart xibe (which
+mid-conversation, the server returns 401 and the user must restart jibe (which
 will refresh on the next startup).
 
 ## How Auth Headers Are Attached
 
 The `anthropic::Request` struct carries the resolved auth header
-(`include/xibe/anthropic.hpp:21-31`):
+(`include/jibe/anthropic.hpp:21-31`):
 
 ```cpp
 struct Request {
@@ -401,16 +401,16 @@ API-key requests skip this entirely: `body["system"] = req.system_prompt;` (a pl
 ## Error Handling
 
 Authentication failures (HTTP 401/403) bubble up as a `StreamError` from
-`run_stream_sync()` and surface in the TUI. The user must run `xibe login`
+`run_stream_sync()` and surface in the TUI. The user must run `jibe login`
 again (or fix the env var). They are **not** automatically retried — there's no
-recovery xibe can do for a bad/revoked token mid-stream.
+recovery jibe can do for a bad/revoked token mid-stream.
 
 Network errors and overload (5xx) within a single request are surfaced as
 `StreamError` events to the UI loop, which is responsible for any retry policy.
 
 ## Data Structures
 
-### `Credentials` (`include/xibe/auth.hpp:13-23`)
+### `Credentials` (`include/jibe/auth.hpp:13-23`)
 
 ```cpp
 enum class Method { None, ApiKey, OAuth };
@@ -432,12 +432,12 @@ struct Credentials {
 JSON disk format uses `"expires_at"` as the key for the `expires_at_ms` field
 (historical naming — value is still milliseconds).
 
-### `OAuthConfig` (`include/xibe/auth.hpp:26-34`)
+### `OAuthConfig` (`include/jibe/auth.hpp:26-34`)
 
 A `struct` of `static constexpr const char*` constants for the OAuth client.
 Not instantiated — accessed as `OAuthConfig::client_id`, etc.
 
-### `TokenResponse` (`include/xibe/auth.hpp:56-62`)
+### `TokenResponse` (`include/jibe/auth.hpp:56-62`)
 
 Result of `exchange_code()` and `refresh_access_token()`:
 
@@ -475,7 +475,7 @@ main()                                                    (src/main.cpp:1400)
   │
   ├─ persistence::load_settings(), apply --model override
   │
-  └─ maya::run<XibeApp>()                                 — TUI event loop
+  └─ maya::run<JibeApp>()                                 — TUI event loop
         │
         └─ user submits message
               │
@@ -496,15 +496,15 @@ main()                                                    (src/main.cpp:1400)
 
 | File | Purpose |
 |---|---|
-| `include/xibe/auth.hpp` | Public types: `Method`, `Style`, `Credentials`, `OAuthConfig`, `TokenResponse`; function declarations |
-| `include/xibe/auth/cred_crypt.hpp` | Passphrase at-rest encryption interface (`seal`/`unseal`, `passphrase_active`) |
-| `include/xibe/auth/keys.hpp` | Sealed provider-key vault (`path`/`load`/`save`) |
+| `include/jibe/auth.hpp` | Public types: `Method`, `Style`, `Credentials`, `OAuthConfig`, `TokenResponse`; function declarations |
+| `include/jibe/auth/cred_crypt.hpp` | Passphrase at-rest encryption interface (`seal`/`unseal`, `passphrase_active`) |
+| `include/jibe/auth/keys.hpp` | Sealed provider-key vault (`path`/`load`/`save`) |
 | `src/io/keys.cpp` | provider-keys.json: AES-256-GCM envelope + keystore mirror + legacy import |
-| `include/xibe/auth/keystore.hpp` | OS keystore interface (`store`/`retrieve`/`remove`, `Status`) |
+| `include/jibe/auth/keystore.hpp` | OS keystore interface (`store`/`retrieve`/`remove`, `Status`) |
 | `src/io/auth.cpp` | All auth logic: paths, TLS opts, load/save/clear (keystore-aware), PKCE helpers, token exchange/refresh, `resolve()`, login/logout/status subcommands |
 | `src/io/tls.cpp` | libcurl TLS options + opt-in SPKI pinning (`pin_verify_cb`) |
 | `src/io/cred_crypt.cpp` | Passphrase-derived AES-256-GCM sealing; scrypt / Argon2id KDF with runtime probe |
 | `src/io/keystore.cpp` | Linux libsecret / macOS security / Windows CredMan backends |
-| `include/xibe/anthropic.hpp` | `Request` struct (carries `auth_header` + `auth_style`), `run_stream_sync()` |
+| `include/jibe/anthropic.hpp` | `Request` struct (carries `auth_header` + `auth_style`), `run_stream_sync()` |
 | `src/anthropic.cpp` | Attaches auth headers, rewrites system prompt with billing block for OAuth |
 | `src/main.cpp` | CLI arg parsing, subcommand dispatch, calls `auth::resolve()`, wires `Credentials` into each `Request` |

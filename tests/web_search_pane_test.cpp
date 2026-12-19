@@ -11,17 +11,17 @@
 #include "agtest.hpp"
 #include "agtest_fx.hpp"
 
-#include "xibe/io/persistence.hpp"
-#include "xibe/runtime/app/update.hpp"
-#include "xibe/runtime/app/update/internal.hpp"
-#include "xibe/runtime/model.hpp"
-#include "xibe/runtime/msg.hpp"
-#include "xibe/runtime/panel/nav.hpp"
-#include "xibe/runtime/panel/settings/items.hpp"
-#include "xibe/runtime/panel/web_search_form.hpp"
-#include "xibe/runtime/settings_registry.hpp"
+#include "jibe/io/persistence.hpp"
+#include "jibe/runtime/app/update.hpp"
+#include "jibe/runtime/app/update/internal.hpp"
+#include "jibe/runtime/model.hpp"
+#include "jibe/runtime/msg.hpp"
+#include "jibe/runtime/panel/nav.hpp"
+#include "jibe/runtime/panel/settings/items.hpp"
+#include "jibe/runtime/panel/web_search_form.hpp"
+#include "jibe/runtime/settings_registry.hpp"
 
-#include "xibe/tool/web_search_secret.hpp"
+#include "jibe/tool/web_search_secret.hpp"
 
 #include <unistd.h>
 
@@ -30,11 +30,11 @@
 #include <string>
 #include <vector>
 
-using namespace xibe;
-namespace pn = xibe::ui::panel;
-namespace reg  = xibe::settings::registry;
-namespace se   = xibe::settings;
-namespace wtf  = xibe::web_search_form;
+using namespace jibe;
+namespace pn = jibe::ui::panel;
+namespace reg  = jibe::settings::registry;
+namespace se   = jibe::settings;
+namespace wtf  = jibe::web_search_form;
 namespace fx   = agtest::fx;
 
 namespace {
@@ -144,7 +144,7 @@ TEST_CASE("web search pane: turning search off persists and publishes") {
           "the Model holds the new value");
 
     // Persist effect: a save was RETURNED, for a settings.json with the row.
-    const auto* saved = fx::find<xibe::SaveSettings>(cmd);
+    const auto* saved = fx::find<jibe::SaveSettings>(cmd);
     REQUIRE(saved != nullptr);
     CHECK(saved->settings.web_search.mode_text == "off");
 
@@ -152,16 +152,16 @@ TEST_CASE("web search pane: turning search off persists and publishes") {
     // layer is publish_derived's job (update.cpp), which runs after every
     // fold in the app. Apply it here the way the app does and assert the
     // effect names the NEW policy.
-    const int saves  = fx::count<xibe::SaveSettings>(cmd);
+    const int saves  = fx::count<jibe::SaveSettings>(cmd);
     CHECK(saves == 1, "persist");
-    m2.published_web_search = xibe::web_search_cfg::Config{};   // as if published before
+    m2.published_web_search = jibe::web_search_cfg::Config{};   // as if published before
     const Cmd seam = app::publish_derived(m2, Cmd::none());
-    const auto* pub = fx::find<xibe::PublishWebSearchPolicy>(seam);
+    const auto* pub = fx::find<jibe::PublishWebSearchPolicy>(seam);
     REQUIRE(pub != nullptr);
     CHECK(web_search_cfg::mode(pub->policy) == web_search_cfg::Mode::Off,
           "the tool layer is told search is off");
     // And not again on a fold that changes nothing.
-    CHECK(fx::find<xibe::PublishWebSearchPolicy>(
+    CHECK(fx::find<jibe::PublishWebSearchPolicy>(
               app::publish_derived(m2, Cmd::none())) == nullptr);
 
     // The pane now reflects the disabled state, cursor kept on the row.
@@ -182,14 +182,14 @@ TEST_CASE("web search pane: typed rows commit on leaving the field, not per keys
 
     auto [m2, c2] = app::update(std::move(m1),
         Msg{WebSearchKey{form::keys::Action{form::keys::Intent::Insert, U'1'}}});
-    CHECK(fx::find<xibe::SaveSettings>(c2) == nullptr,
+    CHECK(fx::find<jibe::SaveSettings>(c2) == nullptr,
           "mid-edit: nothing saved yet");
     CHECK(m2.d.persisted.web_search.count == 10, "mid-edit: model untouched");
 
     // Leave the field (Esc/arrow out — one Msg) — THAT is the commit.
     auto [m3, c3] = app::update(std::move(m2), key(form::keys::Intent::MoveNext));
     CHECK(m3.d.persisted.web_search.count == 1, "left the field: committed");
-    CHECK(fx::find<xibe::SaveSettings>(c3) != nullptr);
+    CHECK(fx::find<jibe::SaveSettings>(c3) != nullptr);
 }
 
 TEST_CASE("web search pane: the exclusion text normalises at the tool, not the field") {
@@ -210,7 +210,7 @@ TEST_CASE("web search pane: the exclusion text normalises at the tool, not the f
     // The pane shows exactly what was typed; normalising is the tool's job
     // (web_search_cfg), or the pane and the wire would disagree about the value.
     CHECK(m2.d.persisted.web_search.exclude_sites == typed);
-    CHECK(fx::find<xibe::SaveSettings>(c2) != nullptr);
+    CHECK(fx::find<jibe::SaveSettings>(c2) != nullptr);
     const auto sites =
         web_search_cfg::exclude_list(m2.d.persisted.web_search.exclude_sites);
     CHECK(sites == std::vector<std::string>{"pinterest.com"});
@@ -218,7 +218,7 @@ TEST_CASE("web search pane: the exclusion text normalises at the tool, not the f
     // Leaving the field committed it: a save was returned. Look up the
     // payload type (SaveSettings), not the effect descriptor alias
     // (save_settings), which never appears inside a Cmd.
-    CHECK(fx::find<xibe::SaveSettings>(c2) != nullptr);
+    CHECK(fx::find<jibe::SaveSettings>(c2) != nullptr);
 }
 
 TEST_CASE("web search pane: Esc closes back out, and close_msg names it") {
@@ -285,7 +285,7 @@ TEST_CASE("web search pane: a locked count row ignores keys and saves nothing") 
     focus_row(m, "web_search.count");
     auto [m1, c1] = app::update(std::move(m), key(form::keys::Intent::AdjustUp));
     CHECK(m1.d.persisted.web_search.count == 10);
-    CHECK(fx::find<xibe::SaveSettings>(c1) == nullptr);
+    CHECK(fx::find<jibe::SaveSettings>(c1) == nullptr);
     auto [m2, c2] = app::update(std::move(m1), key(form::keys::Intent::Activate));
     CHECK(!pane_of(m2).form.editing(), "a locked row cannot be entered");
     (void)c2;
@@ -409,16 +409,16 @@ struct KeyHome {
     bool had_home = false;
     KeyHome() {
         dir = std::filesystem::temp_directory_path()
-            / ("xibe_wt_keys_" + std::to_string(::getpid()));
+            / ("jibe_wt_keys_" + std::to_string(::getpid()));
         std::filesystem::remove_all(dir);
         std::filesystem::create_directories(dir / "home");
-        if (const char* h = ::getenv("XIBE_HOME")) { had_home = true; old_home = h; }
-        ::setenv("XIBE_HOME", (dir / "home").c_str(), 1);
-        ::unsetenv("XIBE_WEB_SEARCH_KEY_EXA_API");
+        if (const char* h = ::getenv("JIBE_HOME")) { had_home = true; old_home = h; }
+        ::setenv("JIBE_HOME", (dir / "home").c_str(), 1);
+        ::unsetenv("JIBE_WEB_SEARCH_KEY_EXA_API");
     }
     ~KeyHome() {
-        if (had_home) ::setenv("XIBE_HOME", old_home.c_str(), 1);
-        else          ::unsetenv("XIBE_HOME");
+        if (had_home) ::setenv("JIBE_HOME", old_home.c_str(), 1);
+        else          ::unsetenv("JIBE_HOME");
         std::error_code ec;
         std::filesystem::remove_all(dir, ec);
     }
@@ -476,7 +476,7 @@ TEST_CASE("web search pane: a typed API key is stored, not kept in the Model") {
     // stores the key. It does no IO itself.
     {
         auto [m2, cmd] = app::update(std::move(m), key(form::keys::Intent::LeaveField));
-        CHECK(!xibe::tools::web_search_secret::has("exa-api"),
+        CHECK(!jibe::tools::web_search_secret::has("exa-api"),
               "the reducer stored nothing itself");
         CHECK(std::get<form::field::Secret>(
                   pane_of(m2).form.find("web_search.key.exa-api")->value).value.empty(),
@@ -485,7 +485,7 @@ TEST_CASE("web search pane: a typed API key is stored, not kept in the Model") {
         for (auto& r : fx::run_tasks(std::move(cmd))) m = settle(std::move(m), std::move(r));
     }
 
-    CHECK(xibe::tools::web_search_secret::load("exa-api") == "exa-SECRET-0123456789");
+    CHECK(jibe::tools::web_search_secret::load("exa-api") == "exa-SECRET-0123456789");
     // The row was emptied and now says where the key lives, never what it is.
     const auto* row = pane_of(m).form.find("web_search.key.exa-api");
     REQUIRE(row != nullptr);
@@ -512,7 +512,7 @@ TEST_CASE("web search pane: a paste on a focused, empty key row lands without a 
     // ...and Enter alone stores it: the reported flow, end to end. The row
     // then says so, is locked, and offers Remove key.
     m = settle(std::move(m), key(form::keys::Intent::LeaveField));
-    CHECK(xibe::tools::web_search_secret::load("exa-api") == "exa-PASTED-0123456789");
+    CHECK(jibe::tools::web_search_secret::load("exa-api") == "exa-PASTED-0123456789");
     const auto* row = pane_of(m).form.find("web_search.key.exa-api");
     REQUIRE(row != nullptr);
     CHECK(std::get<form::field::Secret>(row->value).value.empty());
@@ -536,7 +536,7 @@ TEST_CASE("web search pane: a paste on a row that takes no text is dropped") {
 
 TEST_CASE("web search pane: a paste on a locked key row is dropped") {
     KeyHome home;
-    REQUIRE(xibe::tools::web_search_secret::store(::xibe::IoAccess::grant(), agtest::cap(), "exa-api", "exa-STORED-0123456789"));
+    REQUIRE(jibe::tools::web_search_secret::store(::jibe::IoAccess::grant(), agtest::cap(), "exa-api", "exa-STORED-0123456789"));
     Model m = with_exa_primary();
     focus_row(m, "web_search.key.exa-api");
     m = send(std::move(m), Msg{WebSearchPaste{"exa-PASTED-0123456789"}});
@@ -547,7 +547,7 @@ TEST_CASE("web search pane: a paste on a locked key row is dropped") {
 
 TEST_CASE("web search pane: opening reads key origins on a worker, not in the reducer") {
     KeyHome home;
-    REQUIRE(xibe::tools::web_search_secret::store(::xibe::IoAccess::grant(), agtest::cap(), "exa-api", "exa-STORED-0123456789"));
+    REQUIRE(jibe::tools::web_search_secret::store(::jibe::IoAccess::grant(), agtest::cap(), "exa-api", "exa-STORED-0123456789"));
     Model m;
     m.d.persisted.web_search.primary = "exa-api";
     auto [m1, cmd] = app::update(std::move(m), Msg{OpenWebSearch{}});
@@ -589,7 +589,7 @@ TEST_CASE("web search pane: a stale key read does not undo a newer change") {
 
 TEST_CASE("web search pane: key origins that arrive mid-edit are shown when the edit ends") {
     KeyHome home;
-    REQUIRE(xibe::tools::web_search_secret::store(::xibe::IoAccess::grant(), agtest::cap(), "exa-api", "exa-STORED-0123456789"));
+    REQUIRE(jibe::tools::web_search_secret::store(::jibe::IoAccess::grant(), agtest::cap(), "exa-api", "exa-STORED-0123456789"));
     Model m;
     m.d.persisted.web_search.primary = "exa-api";
     auto [m1, open_cmd] = app::update(std::move(m), Msg{OpenWebSearch{}});
@@ -614,7 +614,7 @@ TEST_CASE("web search pane: a key that does not look like one is refused, not st
     m = send(std::move(m), key(form::keys::Intent::Activate));
     type_text(m, "nope");
     m = settle(std::move(m), key(form::keys::Intent::LeaveField));
-    CHECK(!xibe::tools::web_search_secret::has("exa-api"));
+    CHECK(!jibe::tools::web_search_secret::has("exa-api"));
     CHECK(std::get<form::field::Secret>(
               pane_of(m).form.find("web_search.key.exa-api")->value).value.empty());
     CHECK(!pane_of(m).form.find("web_search.key.exa-api")->locked);
@@ -622,12 +622,12 @@ TEST_CASE("web search pane: a key that does not look like one is refused, not st
 
 TEST_CASE("web search pane: Remove key forgets a stored key") {
     KeyHome home;
-    REQUIRE(xibe::tools::web_search_secret::store(::xibe::IoAccess::grant(), agtest::cap(), "exa-api", "exa-STORED-0123456789"));
+    REQUIRE(jibe::tools::web_search_secret::store(::jibe::IoAccess::grant(), agtest::cap(), "exa-api", "exa-STORED-0123456789"));
     Model m = with_exa_primary();
     REQUIRE(pane_of(m).form.find("web_search.keyclear.exa-api") != nullptr);
     focus_row(m, "web_search.keyclear.exa-api");
     m = settle(std::move(m), key(form::keys::Intent::Activate));
-    CHECK(!xibe::tools::web_search_secret::has("exa-api"));
+    CHECK(!jibe::tools::web_search_secret::has("exa-api"));
     CHECK(pane_of(m).form.find("web_search.keyclear.exa-api") == nullptr);
     CHECK(!pane_of(m).form.find("web_search.key.exa-api")->locked,
           "removing the key unlocks the row for a new one");
@@ -667,7 +667,7 @@ TEST_CASE("web search pane: choosing a dial value persists it") {
     m = send(std::move(m), key(form::keys::Intent::MenuNext));      // -> Past week
     auto [m2, cmd] = app::update(std::move(m), key(form::keys::Intent::MenuCommit));
     CHECK(m2.d.persisted.web_search.dials.at("brave-free.freshness") == "pw");
-    const auto* saved = fx::find<xibe::SaveSettings>(cmd);
+    const auto* saved = fx::find<jibe::SaveSettings>(cmd);
     REQUIRE(saved != nullptr);
     CHECK(saved->settings.web_search.dials.at("brave-free.freshness") == "pw");
 }

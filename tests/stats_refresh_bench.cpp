@@ -9,12 +9,12 @@
 // This is not a test of behaviour -- it prints numbers for a human. Kept as
 // a NO_TEST probe so it builds with the suite and cannot bit-rot silently.
 
-#include "xibe/domain/stats/facts.hpp"
-#include "xibe/domain/conversation.hpp"
-#include "xibe/runtime/app/update.hpp"
-#include "xibe/runtime/model.hpp"
-#include "xibe/runtime/msg.hpp"
-#include "xibe/runtime/view/panels.hpp"
+#include "jibe/domain/stats/facts.hpp"
+#include "jibe/domain/conversation.hpp"
+#include "jibe/runtime/app/update.hpp"
+#include "jibe/runtime/model.hpp"
+#include "jibe/runtime/msg.hpp"
+#include "jibe/runtime/view/panels.hpp"
 
 #include <maya/render/canvas.hpp>
 #include <maya/render/renderer.hpp>
@@ -24,7 +24,7 @@
 #include <cstdio>
 #include <string>
 
-using namespace xibe;
+using namespace jibe;
 
 namespace {
 

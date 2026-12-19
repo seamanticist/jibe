@@ -11,12 +11,12 @@
 
 #include "agtest.hpp"
 
-#include "xibe/runtime/panel/palette.hpp"
+#include "jibe/runtime/panel/palette.hpp"
 
 #include <array>
 #include <string_view>
 
-using namespace xibe;
+using namespace jibe;
 
 
 // Every enum value, so we can assert the catalog covers each exactly once.

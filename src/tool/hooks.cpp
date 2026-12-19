@@ -3,31 +3,31 @@
 //
 //   • The payload is JSON on the hook's stdin, in Claude Code's shape, so a
 //     hook written for Claude Code runs unchanged. It is also written to
-//     XIBE_HOOK_PAYLOAD_FILE for hooks written before stdin existed.
+//     JIBE_HOOK_PAYLOAD_FILE for hooks written before stdin existed.
 //   • Hook commands run through run_shell_command_io — the SAME sandbox the
 //     shell tool uses — so an approved hook is workspace-confined exactly
 //     like model-driven shell. stdout and stderr come back apart: stdout is
 //     the JSON reply, stderr the reason for exit 2.
 //   • Approval store: content-hash trust via the SHARED scope::Approvals
 //     primitive (the same one plugins use), persisted at
-//     ~/.xibe/hooks_approved.json as a list of approved file hashes. Any
+//     ~/.jibe/hooks_approved.json as a list of approved file hashes. Any
 //     byte change to a hooks file yields a new hash → re-gated. A pre-scope
 //     {path: hash} store is migrated transparently on first read.
 
-#include "xibe/tool/hooks.hpp"
-#include <maya/widget/xibe/report.hpp>
-#include "xibe/util/user_root.hpp"
-#include "xibe/config/inventory.hpp"   // kHooksApprovals — the one name
-#include "xibe/util/capped_read.hpp"   // the one capped-read primitive
+#include "jibe/tool/hooks.hpp"
+#include <maya/widget/jibe/report.hpp>
+#include "jibe/util/user_root.hpp"
+#include "jibe/config/inventory.hpp"   // kHooksApprovals — the one name
+#include "jibe/util/capped_read.hpp"   // the one capped-read primitive
 
-#include "xibe/auth/auth.hpp"            // auth::sha256_hex (file-content hash)
-#include "xibe/scope/scope.hpp"          // scope::Approvals (shared trust store)
-#include "xibe/io/persistence.hpp"       // random_hex_id
-#include "xibe/io/shared_file.hpp"       // create_exclusive
-#include "xibe/tool/util/sandbox.hpp"    // run_shell_command
-#include "xibe/tool/util/subprocess.hpp"
-#include "xibe/tool/util/utf8.hpp"        // strip_terminal_controls, to_valid_utf8
-#include "xibe/util/logx.hpp"             // AGT_LOG: broken hooks
+#include "jibe/auth/auth.hpp"            // auth::sha256_hex (file-content hash)
+#include "jibe/scope/scope.hpp"          // scope::Approvals (shared trust store)
+#include "jibe/io/persistence.hpp"       // random_hex_id
+#include "jibe/io/shared_file.hpp"       // create_exclusive
+#include "jibe/tool/util/sandbox.hpp"    // run_shell_command
+#include "jibe/tool/util/subprocess.hpp"
+#include "jibe/tool/util/utf8.hpp"        // strip_terminal_controls, to_valid_utf8
+#include "jibe/util/logx.hpp"             // AGT_LOG: broken hooks
 
 #include <nlohmann/json.hpp>
 
@@ -50,7 +50,7 @@
 namespace fs = std::filesystem;
 using nlohmann::json;
 
-namespace xibe::tools::hooks {
+namespace jibe::tools::hooks {
 
 namespace {
 
@@ -66,7 +66,7 @@ struct HookEntry {
     std::string match;   // matcher on the tool name (see name_matches)
     std::string run;     // shell command
     std::chrono::seconds timeout{kHookTimeout};
-    // Claude Code's protocol (exit 2 blocks, JSON reply) vs xibe's own
+    // Claude Code's protocol (exit 2 blocks, JSON reply) vs jibe's own
     // (any non-zero exit blocks, stdout is the reason).
     bool cc = false;
 };
@@ -96,13 +96,13 @@ struct HooksSet {
 };
 
 [[nodiscard]] bool hooks_disabled() {
-    const char* off = std::getenv("XIBE_NO_HOOKS");
+    const char* off = std::getenv("JIBE_NO_HOOKS");
     return off && off[0] && off[0] != '0';
 }
 
 // NOTE: the local read_all() is gone — see util/capped_read.hpp. It, and the
 // two other copies in skills.cpp and commands.cpp, all shipped the same bug:
-// "" meant missing AND too big, so `xibe hooks` printed "no hooks file"
+// "" meant missing AND too big, so `jibe hooks` printed "no hooks file"
 // with the user's file right there and a blocking hook silently inert.
 
 // Parse one hooks file. NOT cached across calls on purpose: hooks fire once
@@ -113,10 +113,10 @@ struct HooksSet {
     HooksFile out;
     if (c.empty()) return out;
     {
-        const auto got = ::xibe::util::capped_read(c, kMaxHooksFileBytes);
-        if (::xibe::util::oversize_bytes(got) > 0)
+        const auto got = ::jibe::util::capped_read(c, kMaxHooksFileBytes);
+        if (::jibe::util::oversize_bytes(got) > 0)
             out.too_big = c.string();
-        const std::string& raw = ::xibe::util::bytes_or_empty(got);
+        const std::string& raw = ::jibe::util::bytes_or_empty(got);
         if (raw.empty()) return out;
         std::error_code ec;
         auto abs = fs::weakly_canonical(c, ec);
@@ -175,9 +175,9 @@ struct HooksSet {
 
 [[nodiscard]] HooksSet load_hooks() {
     HooksSet s;
-    const auto root = ::xibe::util::user_root();
+    const auto root = ::jibe::util::user_root();
     const fs::path global = root.empty() ? fs::path{} : root / "hooks.json";
-    const fs::path project = fs::path{".xibe"} / "hooks.json";
+    const fs::path project = fs::path{".jibe"} / "hooks.json";
     s.global = load_one(global);
     // Working in the home directory: the project file IS the global one.
     std::error_code ec;
@@ -190,11 +190,11 @@ struct HooksSet {
 // current location (user root / state/); this only has to find an old file
 // to migrate, so it looks in both.
 [[nodiscard]] fs::path legacy_approvals_path() {
-    auto root = ::xibe::util::user_root();
+    auto root = ::jibe::util::user_root();
     if (root.empty()) return {};
-    const fs::path leaf{::xibe::config::kHooksApprovals};
+    const fs::path leaf{::jibe::config::kHooksApprovals};
     std::error_code ec;
-    const fs::path in_state = ::xibe::util::user_state_dir() / leaf;
+    const fs::path in_state = ::jibe::util::user_state_dir() / leaf;
     if (fs::is_regular_file(in_state, ec)) return in_state;
     return root / leaf;
 }
@@ -212,7 +212,7 @@ struct HooksSet {
 // load_hook_approvals() reads either — an object is migrated in place by
 // taking its hash VALUES — so nobody loses an approval across the upgrade.
 constexpr std::string_view kHooksApprovalsLeaf =
-    ::xibe::config::kHooksApprovals;
+    ::jibe::config::kHooksApprovals;
 
 [[nodiscard]] scope::Approvals load_hook_approvals() {
     // Fast path: the scope loader handles the new array form (and returns
@@ -221,8 +221,8 @@ constexpr std::string_view kHooksApprovalsLeaf =
     if (!a.shas.empty()) return a;
     // Legacy {path: hash} object — migrate its values into the list.
     const auto p = legacy_approvals_path();
-    std::string raw = std::string{::xibe::util::bytes_or_empty(
-        ::xibe::util::capped_read(p, kMaxHooksFileBytes))};
+    std::string raw = std::string{::jibe::util::bytes_or_empty(
+        ::jibe::util::capped_read(p, kMaxHooksFileBytes))};
     if (raw.empty()) return a;
     json j = json::parse(raw, nullptr, /*throw=*/false);
     if (j.is_object())
@@ -271,7 +271,7 @@ struct Active {
 // Claude Code's matcher rules, so its configs mean the same thing here:
 // empty or "*" matches all; only letters, digits, _ - space , | is an exact
 // name or a list of them; anything else is an unanchored regex. A tool
-// matches under its xibe name or its Claude Code name, so "Bash" and
+// matches under its jibe name or its Claude Code name, so "Bash" and
 // "shell" both pick the shell tool.
 [[nodiscard]] bool one_matches(const std::string& m, std::string_view name) {
     if (m.empty() || m == "*") return true;
@@ -304,7 +304,7 @@ struct Active {
     return one_matches(m, tool) || one_matches(m, cc_tool_name(tool));
 }
 
-// xibe's own `match`: a POSIX ERE on xibe's tool name, unchanged.
+// jibe's own `match`: a POSIX ERE on jibe's tool name, unchanged.
 [[nodiscard]] bool legacy_matches(const std::string& ere, std::string_view tool) {
     if (ere.empty()) return true;
     try {
@@ -327,7 +327,7 @@ struct Active {
     std::error_code ec;
     auto dir = fs::temp_directory_path(ec);
     if (ec) return {};
-    const auto base = "xibe_hook_" + std::to_string(current_pid()) + "_"
+    const auto base = "jibe_hook_" + std::to_string(current_pid()) + "_"
                     + persistence::random_hex_id();
     for (int attempt = 0; attempt < 8; ++attempt) {
         auto p = dir / (base + "_" + std::to_string(attempt));
@@ -343,7 +343,7 @@ struct Active {
 // are an event name, a tool name and a temp path, none of which carry `"`
 // or `%`. The `call` is load-bearing: cmd expands %VAR% when it PARSES the
 // line, before any `set` on it has run, so a hook written as
-// `findstr x "%XIBE_HOOK_PAYLOAD_FILE%"` saw the literal text. `call`
+// `findstr x "%JIBE_HOOK_PAYLOAD_FILE%"` saw the literal text. `call`
 // re-parses its argument after the sets, which is when the vars exist.
 [[nodiscard]] std::string with_hook_env(
     const std::string& cmd,
@@ -365,7 +365,7 @@ struct Active {
     return out;
 }
 
-// Run one hook: payload on stdin and in XIBE_HOOK_PAYLOAD_FILE, stdout
+// Run one hook: payload on stdin and in JIBE_HOOK_PAYLOAD_FILE, stdout
 // and stderr kept apart.
 struct HookRun { int exit_code = 0; bool timed_out = false; std::string out, err; };
 [[nodiscard]] HookRun run_hook(const HookEntry& h, std::string_view event,
@@ -375,10 +375,10 @@ struct HookRun { int exit_code = 0; bool timed_out = false; std::string out, err
     // setenv/unsetenv mutate state every thread shares, so concurrent tools
     // needed a global lock around the whole run. A prefix is per-process.
     const std::string cmd = with_hook_env(h.run, {
-        {"XIBE_HOOK_EVENT",        std::string{event}},
-        {"XIBE_HOOK_TOOL",         std::string{tool}},
-        {"XIBE_HOOK_PAYLOAD_FILE", pf},
-        {"XIBE_PROJECT_DIR",       fs::current_path().string()},
+        {"JIBE_HOOK_EVENT",        std::string{event}},
+        {"JIBE_HOOK_TOOL",         std::string{tool}},
+        {"JIBE_HOOK_PAYLOAD_FILE", pf},
+        {"JIBE_PROJECT_DIR",       fs::current_path().string()},
         {"CLAUDE_PROJECT_DIR",        fs::current_path().string()},
     });
     auto res = util::sandbox::run_shell_command_io(cmd, payload, kMaxPayloadBytes, h.timeout);
@@ -431,8 +431,8 @@ struct HookRun { int exit_code = 0; bool timed_out = false; std::string out, err
         {"permission_mode", "default"},
         {"tool_name",       cc_tool_name(tool)},
         {"tool_input",      to_cc_input(tool, args)},
-        // xibe's own names, for hooks written against xibe.
-        {"xibe_tool",    std::string{tool}},
+        // jibe's own names, for hooks written against jibe.
+        {"jibe_tool",    std::string{tool}},
         {"event",           event == "PreToolUse" ? "pre_tool" : "post_tool"},
         {"tool",            std::string{tool}},
         {"args",            args.dump(-1, ' ', false, json::error_handler_t::replace)},
@@ -507,7 +507,7 @@ json to_cc_input(std::string_view tool, const json& args) {
     };
     const auto name = cc_tool_name(tool);
     if (name == "Bash") {
-        // Claude Code's Bash has `description`; xibe's shell has
+        // Claude Code's Bash has `description`; jibe's shell has
         // display_description. Timeout is ms there, seconds here.
         rekey("display_description", "description");
         if (auto it = in.find("timeout"); it != in.end() && it->is_number())
@@ -516,7 +516,7 @@ json to_cc_input(std::string_view tool, const json& args) {
         rekey("path", "file_path");
     } else if (name == "Edit") {
         rekey("path", "file_path");
-        // One edit is Claude Code's shape; xibe batches them.
+        // One edit is Claude Code's shape; jibe batches them.
         if (auto it = in.find("edits"); it != in.end() && it->is_array() && it->size() == 1) {
             const auto& e = (*it)[0];
             in["old_string"]  = e.value("old_text", e.value("old_string", std::string{}));
@@ -541,7 +541,7 @@ json from_cc_input(std::string_view tool, const json& in, const json& original) 
         rekey("description", "display_description");
         if (auto it = out.find("timeout"); it != out.end() && it->is_number())
             out["timeout"] = std::max<std::int64_t>(1, static_cast<std::int64_t>(it->get<double>() / 1000));
-        // Claude Code-only fields xibe's shell would reject.
+        // Claude Code-only fields jibe's shell would reject.
         out.erase("run_in_background");
         out.erase("dangerouslyDisableSandbox");
     } else if (name == "Read" || name == "Write") {
@@ -566,7 +566,7 @@ json from_cc_input(std::string_view tool, const json& in, const json& original) 
 
 // ── events ──────────────────────────────────────────────────────────────
 
-// A matcher string from pre_tool_matchers: "ere:<pattern>" for xibe's own
+// A matcher string from pre_tool_matchers: "ere:<pattern>" for jibe's own
 // entries, the Claude Code matcher otherwise.
 bool pre_tool_matches(const std::vector<std::string>& matchers, std::string_view tool) {
     return std::any_of(matchers.begin(), matchers.end(), [&](const std::string& m) {
@@ -603,7 +603,7 @@ PreToolDecision run_pre_tool(std::string_view tool, const json& args,
         const auto reply = r.exit_code == 0 ? reply_json(r.out) : std::nullopt;
 
         if (!h.cc) {
-            // xibe's own protocol: any non-zero exit blocks, stdout is
+            // jibe's own protocol: any non-zero exit blocks, stdout is
             // the reason. A JSON reply on exit 0 is read like Claude Code's.
             if (r.exit_code != 0) {
                 std::string why = clean_text(r.out.empty() ? r.err : r.out, 4096);
@@ -665,7 +665,7 @@ PostToolDecision run_post_tool(std::string_view tool, const json& args,
     PostToolDecision d;
     if (hooks_disabled()) return d;
     const Active hf = active_hooks(load_hooks());
-    // xibe's own post_tool hooks fire on every result; Claude Code's
+    // jibe's own post_tool hooks fire on every result; Claude Code's
     // PostToolUse only on success, PostToolUseFailure only on failure.
     std::vector<const HookEntry*> todo;
     for (const auto& h : hf.post_tool)
@@ -682,7 +682,7 @@ PostToolDecision run_post_tool(std::string_view tool, const json& args,
                                       ? current.substr(0, kMaxPayloadBytes) : current;
         json p = base_payload(h->cc ? event : "PostToolUse", tool, args, tool_use_id, session_id);
         p["event"]  = "post_tool";
-        p["result"] = shown;   // xibe's own name
+        p["result"] = shown;   // jibe's own name
         if (failed) {
             p["error"] = shown;
         } else if (cc_tool_name(tool) == "Bash") {
@@ -783,8 +783,8 @@ int cli(Io io, const maya::unlocked& cap, const std::string& verb) {
                                 f->too_big.c_str(), kMaxHooksFileBytes / 1024);
                     return 1;
                 }
-            std::printf("no hooks file (.xibe/hooks.json or "
-                        "~/.xibe/hooks.json)\n");
+            std::printf("no hooks file (.jibe/hooks.json or "
+                        "~/.jibe/hooks.json)\n");
             return 0;
         }
         int rc = 0;
@@ -811,7 +811,7 @@ int cli(Io io, const maya::unlocked& cap, const std::string& verb) {
             std::printf("  approval:  %s\n",
                         is_approved(hf) ? "APPROVED"
                                         : "NOT APPROVED (hooks will not run — "
-                                          "`xibe hooks approve`)");
+                                          "`jibe hooks approve`)");
             if (is_global && project_on && set.project.no_global)
                 std::printf("  off here:  the project's hooks.json sets "
                             "\"global_hooks\": false\n");
@@ -853,8 +853,8 @@ int cli(Io io, const maya::unlocked& cap, const std::string& verb) {
             {
                 // The frame is maya's; the file goes out byte-for-byte between
                 // its rules -- this is a security prompt, nothing may wrap it.
-                const std::string body{::xibe::util::bytes_or_empty(
-                    ::xibe::util::capped_read(hf.path, kMaxHooksFileBytes))};
+                const std::string body{::jibe::util::bytes_or_empty(
+                    ::jibe::util::capped_read(hf.path, kMaxHooksFileBytes))};
                 std::fflush(stdout);
                 maya::report::print(maya::report::framed_open(hf.path));
                 std::fwrite(body.data(), 1, body.size(), stdout);
@@ -887,8 +887,8 @@ int cli(Io io, const maya::unlocked& cap, const std::string& verb) {
         }
         return approved == pending ? 0 : 1;
     }
-    std::fprintf(stderr, "usage: xibe hooks [list|approve]\n");
+    std::fprintf(stderr, "usage: jibe hooks [list|approve]\n");
     return 2;
 }
 
-} // namespace xibe::tools::hooks
+} // namespace jibe::tools::hooks

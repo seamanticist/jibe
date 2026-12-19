@@ -1,21 +1,21 @@
-// xibe::provider::dispatch_stream — the single provider-routing point.
+// jibe::provider::dispatch_stream — the single provider-routing point.
 // See dispatch.hpp for why this lives here and not inline in main.cpp, and why
 // it is provider-agnostic (type-erased routes) rather than naming concrete
 // transports.
 
-#include "xibe/provider/dispatch.hpp"
+#include "jibe/provider/dispatch.hpp"
 
 #include <utility>
 
 #include <maya/runtime.hpp>
 
-#include "xibe/provider/ollama/provider.hpp"
-#include "xibe/provider/openai/provider.hpp"
-#include "xibe/provider/parallel_fanout.hpp"
-#include "xibe/provider/selection.hpp"
-#include "xibe/util/logx.hpp"
+#include "jibe/provider/ollama/provider.hpp"
+#include "jibe/provider/openai/provider.hpp"
+#include "jibe/provider/parallel_fanout.hpp"
+#include "jibe/provider/selection.hpp"
+#include "jibe/util/logx.hpp"
 
-namespace xibe::provider {
+namespace jibe::provider {
 
 namespace {
 // Human tag for the route taken — which ADAPTER (thin ugly per-provider
@@ -86,7 +86,7 @@ StreamResult dispatch_routed(const maya::unlocked& cap, const ProviderRouter& ro
     // 11434 is Ollama's PORT, not proof of its protocol: llama.cpp can be
     // told to serve there, and then /api/chat 404s every turn (#73). Ask the
     // host once; if it has no /api/tags, treat it as OpenAI-compatible.
-    if (openai::endpoint_speaks_native(::xibe::IoAccess::grant(), sel.openai_endpoint)) {
+    if (openai::endpoint_speaks_native(::jibe::IoAccess::grant(), sel.openai_endpoint)) {
         ollama::OllamaProvider p{sel.openai_endpoint};
         return p.stream(cap, std::move(req), std::move(sink));
     }
@@ -124,4 +124,4 @@ StreamResult dispatch_stream(const maya::unlocked& cap, const ProviderRouter& ro
     return dispatch_stream(cap, router, sel, std::move(req), std::move(sink));
 }
 
-} // namespace xibe::provider
+} // namespace jibe::provider

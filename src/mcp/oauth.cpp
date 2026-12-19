@@ -1,19 +1,19 @@
-// xibe::mcp::oauth — interactive OAuth 2.1 login for MCP servers.
+// jibe::mcp::oauth — interactive OAuth 2.1 login for MCP servers.
 //
 // Protocol logic (PKCE, RFC 9207 iss validation, DCR/CIMD, token parsing) is
-// mcp-cpp's <mcp/auth.hpp>. This TU is the I/O + lifecycle: xibe's HTTP
+// mcp-cpp's <mcp/auth.hpp>. This TU is the I/O + lifecycle: jibe's HTTP
 // client, a cross-platform loopback callback server on an EPHEMERAL port (MCP
 // redirect URIs are dynamic, unlike Codex's fixed 1455), the browser open, and
 // an at-rest-encrypted per-server token store.
 
 #include <maya/core/target.hpp>
-#include <maya/widget/xibe/report.hpp>
-#include "xibe/mcp/oauth.hpp"
-#include "xibe/version.hpp"
-#include "xibe/util/lock_levels.hpp"
-#include "xibe/util/home_dir.hpp"
-#include "xibe/util/user_root.hpp"
-#include "xibe/util/url.hpp"
+#include <maya/widget/jibe/report.hpp>
+#include "jibe/mcp/oauth.hpp"
+#include "jibe/version.hpp"
+#include "jibe/util/lock_levels.hpp"
+#include "jibe/util/home_dir.hpp"
+#include "jibe/util/user_root.hpp"
+#include "jibe/util/url.hpp"
 
 #include <maya/runtime.hpp>
 #include <cctype>
@@ -39,12 +39,12 @@
 #include <nlohmann/json.hpp>
 #include <mcp/auth.hpp>
 
-#include "xibe/auth/auth.hpp"
-#include "xibe/auth/cred_crypt.hpp"
-#include "xibe/io/http.hpp"
-#include "xibe/io/shared_file.hpp"
+#include "jibe/auth/auth.hpp"
+#include "jibe/auth/cred_crypt.hpp"
+#include "jibe/io/http.hpp"
+#include "jibe/io/shared_file.hpp"
 
-namespace xibe::mcp::oauth {
+namespace jibe::mcp::oauth {
 namespace {
 using json = nlohmann::json;
 namespace fs = std::filesystem;
@@ -73,7 +73,7 @@ Url split_url(std::string_view u) {
     return r;
 }
 
-// ── One HTTP GET/POST via xibe's client, returning parsed JSON ──────────
+// ── One HTTP GET/POST via jibe's client, returning parsed JSON ──────────
 // Returns {status, body}. status 0 on transport failure (detail in body).
 struct HttpOut { int status = 0; std::string body; std::string www_authenticate; };
 
@@ -92,15 +92,15 @@ HttpOut do_http(http::HttpMethod method, const std::string& url,
     req.body      = body;
     req.max_body_bytes = 1ull * 1024 * 1024;   // metadata/token JSON is tiny
     req.headers.push_back({"accept", "application/json"});
-    req.headers.push_back({"user-agent", ::xibe::user_agent()});
+    req.headers.push_back({"user-agent", ::jibe::user_agent()});
     if (method == http::HttpMethod::Post)
         req.headers.push_back({"content-type",
             form ? "application/x-www-form-urlencoded" : "application/json"});
     if (!bearer.empty()) req.headers.push_back({"authorization", bearer});
 
     http::Timeouts tos; tos.total = std::chrono::milliseconds(20'000);
-    auto res = http::default_client(::xibe::IoAccess::grant()).send(req, tos);
-    // xibe's send() delivers ANY HTTP status — including a 401 — as a
+    auto res = http::default_client(::jibe::IoAccess::grant()).send(req, tos);
+    // jibe's send() delivers ANY HTTP status — including a 401 — as a
     // successful Response with headers + body intact (only transport failures
     // become an unexpected HttpError). So a 401's WWW-Authenticate challenge is
     // read directly off res->headers here; no well-known fallback is needed
@@ -240,13 +240,13 @@ CallbackResult wait_for_callback(sock_t srv, int timeout_s) {
 
         const bool ok = !out.code.empty() && err.empty();
         const std::string page = ok
-            ? "<html><head><title>xibe</title></head><body "
+            ? "<html><head><title>jibe</title></head><body "
               "style='font-family:system-ui;background:#0b0d10;color:#e6e6e6;"
               "display:flex;align-items:center;justify-content:center;height:100vh'>"
               "<div style='text-align:center'><h2>&#10003; Authorized</h2>"
-              "<p>You can close this tab and return to xibe.</p></div></body></html>"
+              "<p>You can close this tab and return to jibe.</p></div></body></html>"
             : "<html><body style='font-family:system-ui'><h2>Authorization failed</h2>"
-              "<p>Return to xibe and try again.</p></body></html>";
+              "<p>Return to jibe and try again.</p></body></html>";
         std::string resp = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\n"
                            "Content-Length: " + std::to_string(page.size())
                          + "\r\nConnection: close\r\n\r\n" + page;
@@ -294,7 +294,7 @@ StoredToken from_json(const json& j) {
 bool save_token(const std::string& server, const StoredToken& t) {
     auto sealed = auth::crypt::seal(to_json(t).dump());
     if (!sealed) return false;
-    return persistence::write_atomic(::xibe::IoAccess::grant(), token_path(server), *sealed,
+    return persistence::write_atomic(::jibe::IoAccess::grant(), token_path(server), *sealed,
                                      {.durability = persistence::Durability::Durable,
                                       .mode = 0600});
 }
@@ -433,7 +433,7 @@ LoginResult login(Io io, const std::string& server_name, const std::string& endp
         client.client_id = client_id;
         client.issuer    = issuer;
     } else if (as.registration_endpoint) {
-        json body = ::mcp::auth::registration_request("xibe", redirect_uri);
+        json body = ::mcp::auth::registration_request("jibe", redirect_uri);
         HttpOut rr = do_http(http::HttpMethod::Post, *as.registration_endpoint, body.dump());
         if (rr.status != 200 && rr.status != 201) {
             r.message = "dynamic client registration failed: HTTP " + std::to_string(rr.status);
@@ -456,7 +456,7 @@ LoginResult login(Io io, const std::string& server_name, const std::string& endp
         as, client, redirect_uri, resource, verifier_seed, state);
     const std::string url = sess.authorize_url(as.authorization_endpoint);
 
-    std::fprintf(stderr, "\nOpening your browser to authorize xibe for '%s'.\n"
+    std::fprintf(stderr, "\nOpening your browser to authorize jibe for '%s'.\n"
                          "If it doesn't open, visit:\n\n  %s\n\n", server_name.c_str(), url.c_str());
     auth::open_browser(url);
 
@@ -546,15 +546,15 @@ bool has_token(const std::string& server_name) {
 
 namespace {
 // Resolve <server> → endpoint URL from mcp.json (same precedence as bridge.cpp:
-// $XIBE_MCP_CONFIG, then ./.xibe/mcp.json, then ~/.xibe/mcp.json).
+// $JIBE_MCP_CONFIG, then ./.jibe/mcp.json, then ~/.jibe/mcp.json).
 fs::path resolve_mcp_config() {
     std::error_code ec;
-    if (const char* env = std::getenv("XIBE_MCP_CONFIG"); env && env[0]) {
+    if (const char* env = std::getenv("JIBE_MCP_CONFIG"); env && env[0]) {
         fs::path p(env);
         return fs::is_regular_file(p, ec) ? p : fs::path{};
     }
-    if (const fs::path local = fs::path{".xibe"} / "mcp.json"; fs::is_regular_file(local, ec)) return local;
-    // Single per-user root (~/.xibe or $XIBE_HOME — see
+    if (const fs::path local = fs::path{".jibe"} / "mcp.json"; fs::is_regular_file(local, ec)) return local;
+    // Single per-user root (~/.jibe or $JIBE_HOME — see
     // util/user_root.hpp) — the same place the bridge + plugin write it.
     if (auto user = util::user_root() / "mcp.json";
         fs::is_regular_file(user, ec)) {
@@ -585,13 +585,13 @@ std::string endpoint_of(const json& servers, const std::string& name) {
 }
 
 // Resolve a pre-registered / CIMD client_id for the server, if any: the
-// server's "client_id" field in mcp.json, else $XIBE_MCP_CLIENT_ID.
+// server's "client_id" field in mcp.json, else $JIBE_MCP_CLIENT_ID.
 std::string client_id_of(const json& servers, const std::string& name) {
     if (servers.contains(name) && servers[name].is_object()) {
         std::string cid = servers[name].value("client_id", std::string{});
         if (!cid.empty()) return cid;
     }
-    if (const char* env = std::getenv("XIBE_MCP_CLIENT_ID"); env && env[0]) return env;
+    if (const char* env = std::getenv("JIBE_MCP_CLIENT_ID"); env && env[0]) return env;
     return {};
 }
 } // namespace
@@ -599,7 +599,7 @@ std::string client_id_of(const json& servers, const std::string& name) {
 int cmd_mcp_login(Io io, const std::string& server_name, const std::string& metadata_url,
                   const std::string& client_id) {
     if (server_name.empty()) {
-        std::fprintf(stderr, "usage: xibe mcp-login <server> [--metadata <url>] [--client-id <id|https-url>]\n");
+        std::fprintf(stderr, "usage: jibe mcp-login <server> [--metadata <url>] [--client-id <id|https-url>]\n");
         return 2;
     }
     json servers = load_mcp_servers();
@@ -610,7 +610,7 @@ int cmd_mcp_login(Io io, const std::string& server_name, const std::string& meta
             server_name.c_str());
         return 1;
     }
-    std::fprintf(stderr, "Authorizing xibe for MCP server '%s' (%s)...\n",
+    std::fprintf(stderr, "Authorizing jibe for MCP server '%s' (%s)...\n",
                  server_name.c_str(), endpoint.c_str());
     // --client-id wins; else the server's mcp.json "client_id"; else the env var.
     std::string cid = client_id.empty() ? client_id_of(servers, server_name) : client_id;
@@ -626,7 +626,7 @@ int cmd_mcp_login(Io io, const std::string& server_name, const std::string& meta
 
 int cmd_mcp_logout(const std::string& server_name) {
     if (server_name.empty()) {
-        std::fprintf(stderr, "usage: xibe mcp-logout <server>\n");
+        std::fprintf(stderr, "usage: jibe mcp-logout <server>\n");
         return 2;
     }
     const bool had = has_token(server_name);
@@ -667,4 +667,4 @@ int cmd_mcp_status() {
     return 0;
 }
 
-} // namespace xibe::mcp::oauth
+} // namespace jibe::mcp::oauth

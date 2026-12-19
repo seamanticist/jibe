@@ -33,9 +33,9 @@
 
 #include "agtest.hpp"
 
-#include <maya/widget/xibe/panel/context.hpp>
-#include <maya/widget/xibe/panel/item/slider.hpp>
-#include <maya/widget/xibe/panel/theme.hpp>
+#include <maya/widget/jibe/panel/context.hpp>
+#include <maya/widget/jibe/panel/item/slider.hpp>
+#include <maya/widget/jibe/panel/theme.hpp>
 
 #include <maya/text/unicode_width.hpp>
 

@@ -1,5 +1,5 @@
 #include <maya/core/target.hpp>
-#include "xibe/workspace/files.hpp"
+#include "jibe/workspace/files.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -17,17 +17,17 @@
 
 #include <maya/runtime.hpp>
 
-#include "xibe/tool/util/fs_helpers.hpp"
-#include "xibe/tool/util/handoff_gate.hpp"   // TrustedSnapshot: one walk for both git calls
-#include "xibe/tool/util/sandbox.hpp"   // run_git_confined: status runs the repo's fsmonitor
-#include "xibe/workspace/checkpoint.hpp"   // git_toplevel: the sandbox covers the whole repo
-#include "xibe/tool/util/subprocess.hpp"
+#include "jibe/tool/util/fs_helpers.hpp"
+#include "jibe/tool/util/handoff_gate.hpp"   // TrustedSnapshot: one walk for both git calls
+#include "jibe/tool/util/sandbox.hpp"   // run_git_confined: status runs the repo's fsmonitor
+#include "jibe/workspace/checkpoint.hpp"   // git_toplevel: the sandbox covers the whole repo
+#include "jibe/tool/util/subprocess.hpp"
 
 #include <pthread.h>
 #include <sched.h>
 #include <sys/resource.h>
 
-namespace xibe {
+namespace jibe {
 
 namespace {
 namespace fs = std::filesystem;
@@ -592,4 +592,4 @@ filter_files(const std::vector<std::string>& files, std::string_view query) {
     return matches;
 }
 
-} // namespace xibe
+} // namespace jibe

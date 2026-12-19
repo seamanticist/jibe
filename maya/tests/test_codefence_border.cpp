@@ -13,8 +13,8 @@
 // output.
 
 #include <maya/maya.hpp>
-#include <maya/widget/xibe/markdown.hpp>
-#include <maya/widget/xibe/turn.hpp>
+#include <maya/widget/jibe/markdown.hpp>
+#include <maya/widget/jibe/turn.hpp>
 #include <cassert>
 #include <print>
 #include <string>

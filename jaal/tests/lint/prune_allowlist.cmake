@@ -3,8 +3,8 @@
 # with the check it feeds.
 #
 # Lives next to banlist.cmake because all three trees in the chain (jaal,
-# maya, xibe) point the same banlist at their own sources and so need the
-# same rot check on their own allowlists. It was written in xibe first;
+# maya, jibe) point the same banlist at their own sources and so need the
+# same rot check on their own allowlists. It was written in jibe first;
 # keeping a copy per consumer is how the two would drift apart.
 #
 # Two kinds of rot, both invisible to the banlist itself (it walks the files

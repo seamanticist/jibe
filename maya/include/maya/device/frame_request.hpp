@@ -109,7 +109,7 @@ inline void request_animation_frame_after(std::int64_t delay_ms) noexcept {
 //         mix(now_ms / our_timer_period);
 //     }
 //
-// xibe hit the failure this prevents: it bucketed the RAF-driven welcome
+// jibe hit the failure this prevents: it bucketed the RAF-driven welcome
 // screen at its own 80 ms tick while the widget asked for 110 ms, producing
 // 42 hash values for 30 requested frames and a visibly flickering idle
 // screen.

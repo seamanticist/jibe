@@ -1,6 +1,6 @@
 # Plugins
 
-A plugin in xibe **is an MCP server**. That's the whole model — there
+A plugin in jibe **is an MCP server**. That's the whole model — there
 is no separate plugin API, no SDK to link, no manifest format, no ABI.
 
 This is the reference. To write your first plugin step by step (Python, then
@@ -8,18 +8,18 @@ C++), see [Build a Plugin](website/build-a-plugin.md); for the user guide, see
 [Plugins](website/plugins.md).
 Anything that speaks the [Model Context Protocol](https://modelcontextprotocol.io)
 over stdio is a plugin: a Python script, a Node package, a Go binary, a
-shell wrapper — even another xibe (`xibe mcp-serve`). Whatever you
+shell wrapper — even another jibe (`jibe mcp-serve`). Whatever you
 write also works unchanged in Claude Desktop, Zed, Cursor, and every
 other MCP host, and every published MCP server on PyPI/npm works in
-xibe.
+jibe.
 
 ## How it's integrated
 
-At startup xibe reads its MCP config (first found wins):
+At startup jibe reads its MCP config (first found wins):
 
-1. `$XIBE_MCP_CONFIG` — explicit path
-2. `./.xibe/mcp.json` — project-local *(gated, see below)*
-3. `~/.xibe/mcp.json` — user-global
+1. `$JIBE_MCP_CONFIG` — explicit path
+2. `./.jibe/mcp.json` — project-local *(gated, see below)*
+3. `~/.jibe/mcp.json` — user-global
 
 For each configured server it spawns the command as a child process,
 performs the MCP `initialize` + `tools/list` handshake over the child's
@@ -35,10 +35,10 @@ catalog for the whole session:
   accounting as built-in tools. The model cannot tell them apart.
 - **Live**: a server that emits `tools/list_changed` gets its catalog
   re-pulled mid-session — plugins can grow tools at runtime.
-- **Everywhere**: the TUI, `xibe run` (headless one-shot), the ACP
+- **Everywhere**: the TUI, `jibe run` (headless one-shot), the ACP
   agent mode, and subagents (`task`) all see the same merged catalog.
 - **OAuth-ready**: servers that require authorization use the standard
-  MCP OAuth flow — `xibe mcp-login <name>` / `mcp-logout` /
+  MCP OAuth flow — `jibe mcp-login <name>` / `mcp-logout` /
   `mcp-status`.
 
 Config shape (Claude-Desktop-compatible; `env` vars are passed to the
@@ -56,11 +56,11 @@ child):
 
 ### Passthrough tools (proxy-advertised)
 
-Running xibe behind a compressing/augmenting proxy (LiteLLM + headroom,
+Running jibe behind a compressing/augmenting proxy (LiteLLM + headroom,
 an enterprise gateway) that **injects its own tool schemas** into your
 requests? The model will call those tools, but a proxy cannot execute a
 tool — only the client can. Declare them as a `passthrough` server and
-xibe fulfils each call by POSTing its arguments to your URL and
+jibe fulfils each call by POSTing its arguments to your URL and
 returning the response body as the tool result:
 
 ```json
@@ -78,7 +78,7 @@ returning the response body as the tool result:
 }
 ```
 
-Inline add: press `^A` in the Plugins pane (or `xibe plugin add`) with
+Inline add: press `^A` in the Plugins pane (or `jibe plugin add`) with
 `headroom --passthrough http://localhost:8787/v1/retrieve headroom_retrieve`.
 (In the pane, `^A` opens a kind-first form where "passthrough" is one of
 the listed kinds — no flag to remember.)
@@ -86,8 +86,8 @@ the listed kinds — no flag to remember.)
 Semantics worth knowing:
 
 - **Dispatch-only by default.** The proxy already advertised the schema in
-  your request; xibe registering it again would collide. `"advertise":
-  true` on an entry flips it to a full first-class tool (xibe puts the
+  your request; jibe registering it again would collide. `"advertise":
+  true` on an entry flips it to a full first-class tool (jibe puts the
   schema on the wire too) — for plain HTTP tool services that aren't
   proxies.
 - **"Allowing" one is a real decision**: passthrough tools carry the
@@ -101,36 +101,36 @@ Semantics worth knowing:
   plugin row.
 
 > **Trust gate**: the project-local config only connects when
-> `XIBE_MCP_ALLOW_PROJECT=1` is set. A cloned repo must not be able to
+> `JIBE_MCP_ALLOW_PROJECT=1` is set. A cloned repo must not be able to
 > run code on your machine just because you opened it. Your user-global
 > config has no gate — you wrote it.
 
 **Why out-of-process, in one paragraph**: a plugin can't segfault the
-TUI, can't read xibe's credentials or heap, is killed cleanly on
+TUI, can't read jibe's credentials or heap, is killed cleanly on
 cancel, brings its own runtime (no Python-version or ABI fights), and on
 Linux can be sandbox-wrapped like any child. Tool calls take seconds —
 the model round-trip dominates — so stdio IPC (~1 ms) is noise. This is
 a deliberate architecture decision, not a limitation.
 
-## Managing plugins: `xibe plugin`
+## Managing plugins: `jibe plugin`
 
 A thin, safe editor over the mcp.json — you never hand-write JSON unless
 you want to:
 
 ```bash
-xibe plugin add today --python tools/today.py     # local Python script
-xibe plugin add fetch --uvx mcp-server-fetch      # PyPI package via uv
-xibe plugin add fs    --npx @modelcontextprotocol/server-filesystem /tmp
-xibe plugin add gomcp -- /usr/local/bin/my-go-server --flag x
-xibe plugin list
-xibe plugin remove fetch
+jibe plugin add today --python tools/today.py     # local Python script
+jibe plugin add fetch --uvx mcp-server-fetch      # PyPI package via uv
+jibe plugin add fs    --npx @modelcontextprotocol/server-filesystem /tmp
+jibe plugin add gomcp -- /usr/local/bin/my-go-server --flag x
+jibe plugin list
+jibe plugin remove fetch
 ```
 
-- `--project` writes `./.xibe/mcp.json` instead of `~/.xibe/mcp.json`.
+- `--project` writes `./.jibe/mcp.json` instead of `~/.jibe/mcp.json`.
 - `--force` overwrites an existing name (refused otherwise).
 - The editor preserves everything it doesn't own (other servers, their
   `env` blocks, unknown keys), refuses to rewrite a file it can't parse,
-  and writes atomically. Restart xibe to connect.
+  and writes atomically. Restart jibe to connect.
 
 ## The simplest possible plugin: today's date
 
@@ -156,10 +156,10 @@ mcp.run()
 ```
 
 ```bash
-xibe plugin add today --python today.py
+jibe plugin add today --python today.py
 ```
 
-Restart xibe, ask *"what day is it?"* — the model calls
+Restart jibe, ask *"what day is it?"* — the model calls
 `mcp__today__current_date` instead of guessing. That's the entire
 lifecycle: one file, one command, a new capability.
 
@@ -179,16 +179,16 @@ await server.connect(new StdioServerTransport());
 ```
 
 ```bash
-xibe plugin add today -- node /abs/path/today.mjs
+jibe plugin add today -- node /abs/path/today.mjs
 ```
 
 Or no SDK at all — MCP is just JSON-RPC on stdio, so a static server fits
-in a shell script; and `xibe mcp-serve` turns xibe itself into a
+in a shell script; and `jibe mcp-serve` turns jibe itself into a
 plugin for some *other* MCP host. The interface is symmetric.
 
 ## A compiled one: C++ with mcp-cpp
 
-xibe's own MCP stack — [mcp-cpp](https://github.com/xibe-ai/mcp-cpp), the
+jibe's own MCP stack — [mcp-cpp](https://github.com/xibe-ai/mcp-cpp), the
 header-only library its built-in tools are served with — works just as
 well for writing plugins. A compiled plugin makes sense when the tool
 wraps native code, needs real performance, or should ship as a single
@@ -201,7 +201,7 @@ and `bash` answers only with flag-soup guessing.
 `sysmon.cpp`:
 
 ```cpp
-// sysmon — a tiny xibe plugin in C++ (mcp-cpp): live system stats.
+// sysmon — a tiny jibe plugin in C++ (mcp-cpp): live system stats.
 #include <mcp/mcp.hpp>
 
 #include <cstdio>
@@ -298,10 +298,10 @@ Build and install:
 
 ```bash
 cmake -B build && cmake --build build -j
-xibe plugin add sysmon -- $(pwd)/build/sysmon
+jibe plugin add sysmon -- $(pwd)/build/sysmon
 ```
 
-Restart xibe and ask *"what's eating my CPU right now?"* — the model
+Restart jibe and ask *"what's eating my CPU right now?"* — the model
 calls `mcp__sysmon__top_processes` and reads live `ps` output.
 
 The anatomy mirrors the Python version one-to-one: `Tool` spec =
@@ -400,7 +400,7 @@ if __name__ == "__main__":
 ```
 
 ```bash
-xibe plugin add timemachine --python server.py
+jibe plugin add timemachine --python server.py
 ```
 
 Now ask, in a git repo: *"when was the retry backoff constant changed,
@@ -420,10 +420,10 @@ its own, because the docstrings make the workflow discoverable.
 - **Fail as text, not crashes**, so the model sees an actionable error
   and adapts.
 - **Debug before involving an agent**: `uv run mcp dev server.py` opens
-  the MCP Inspector for interactive tool calls; xibe logs spawn/
+  the MCP Inspector for interactive tool calls; jibe logs spawn/
   connect diagnostics to stderr.
 
-## Where plugins fit among xibe's extension surfaces
+## Where plugins fit among jibe's extension surfaces
 
 | Surface | What it is | When to use |
 |---------|-----------|-------------|

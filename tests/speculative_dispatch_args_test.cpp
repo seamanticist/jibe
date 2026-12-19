@@ -30,17 +30,17 @@
 
 #include "agtest.hpp"
 
-#include "xibe/runtime/app/update/internal.hpp"
-#include "xibe/runtime/model.hpp"
-#include "xibe/runtime/msg.hpp"
+#include "jibe/runtime/app/update/internal.hpp"
+#include "jibe/runtime/model.hpp"
+#include "jibe/runtime/msg.hpp"
 
-namespace A = xibe;
-namespace D = xibe::app::detail;
+namespace A = jibe;
+namespace D = jibe::app::detail;
 
 namespace {
 
 A::Model apply(A::Model m, A::msg::StreamMsg event) {
-    auto [next, cmd] = D::step(::xibe::app::detail::stream_update,
+    auto [next, cmd] = D::step(::jibe::app::detail::stream_update,
                                std::move(m), std::move(event));
     (void)cmd;
     return std::move(next);

@@ -13,16 +13,16 @@
 #include <maya/print.hpp>
 #include <maya/core/render_context.hpp>
 
-#include "xibe/runtime/app/update.hpp"
-#include "xibe/runtime/model.hpp"
-#include "xibe/runtime/msg.hpp"
-#include "xibe/runtime/view/changes_strip.hpp"
-#include "xibe/runtime/view/diff_review.hpp"
-#include "xibe/diff/diff.hpp"
-#include "xibe/runtime/panel/top.hpp"
-#include "xibe/runtime/view/view.hpp"
+#include "jibe/runtime/app/update.hpp"
+#include "jibe/runtime/model.hpp"
+#include "jibe/runtime/msg.hpp"
+#include "jibe/runtime/view/changes_strip.hpp"
+#include "jibe/runtime/view/diff_review.hpp"
+#include "jibe/diff/diff.hpp"
+#include "jibe/runtime/panel/top.hpp"
+#include "jibe/runtime/view/view.hpp"
 
-using namespace xibe;
+using namespace jibe;
 
 namespace {
 

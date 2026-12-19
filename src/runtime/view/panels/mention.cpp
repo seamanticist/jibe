@@ -4,10 +4,10 @@
 // owns every chrome decision. Shared scaffolding: panels_prologue.hpp.
 
 #include "panels_prologue.hpp"
-#include "xibe/runtime/view/look.hpp"
-#include <maya/widget/xibe/rows.hpp>
+#include "jibe/runtime/view/look.hpp"
+#include <maya/widget/jibe/rows.hpp>
 
-namespace xibe::ui {
+namespace jibe::ui {
 
 Element mention_panel(const Model& m) {
     auto* o = m.ui.panel.get<pn::Mention>();
@@ -98,4 +98,4 @@ Element mention_panel(const Model& m) {
 }
 
 
-} // namespace xibe::ui
+} // namespace jibe::ui

@@ -4,16 +4,16 @@
 // shape at least one of them got wrong (see url.hpp's header comment).
 #include <string>
 
-#include "xibe/util/parse_num.hpp"
-#include "xibe/util/url.hpp"
+#include "jibe/util/parse_num.hpp"
+#include "jibe/util/url.hpp"
 #include "agtest.hpp"
 
-using xibe::util::parse_url;
-using xibe::util::parse_num;
-using xibe::util::parse_port;
-using xibe::util::env_num;
-using xibe::util::SchemePolicy;
-using xibe::util::UrlError;
+using jibe::util::parse_url;
+using jibe::util::parse_num;
+using jibe::util::parse_port;
+using jibe::util::env_num;
+using jibe::util::SchemePolicy;
+using jibe::util::UrlError;
 
 TEST_CASE("parse_url: the plain shapes") {
     auto u = parse_url("https://api.example.com/v1/chat?x=1#frag");
@@ -102,7 +102,7 @@ TEST_CASE("parse_num: whole-string, locale-free, never throws") {
 }
 
 TEST_CASE("env_num: default when unset or junk, clamp when out of range") {
-    const char* k = "XIBE_TEST_ENV_NUM";
+    const char* k = "JIBE_TEST_ENV_NUM";
     unsetenv(k);
     CHECK(env_num<int>(k, 5, 1, 10) == 5);
     setenv(k, "junk", 1);

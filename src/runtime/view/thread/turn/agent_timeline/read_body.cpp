@@ -19,10 +19,10 @@
 #include <string_view>
 #include <utility>
 
-#include "xibe/runtime/view/palette.hpp"
-#include "xibe/runtime/view/thread/turn/agent_timeline/tool_args.hpp"
+#include "jibe/runtime/view/palette.hpp"
+#include "jibe/runtime/view/thread/turn/agent_timeline/tool_args.hpp"
 
-namespace xibe::ui::detail {
+namespace jibe::ui::detail {
 
 namespace {
 // Returns {first line number, text without prefixes}, or {0, ""} when the
@@ -163,4 +163,4 @@ bool read_body(const ToolUse& tc,
     return true;
 }
 
-} // namespace xibe::ui::detail
+} // namespace jibe::ui::detail

@@ -1,10 +1,10 @@
-#include "xibe/runtime/view/thread/turn/permission.hpp"
+#include "jibe/runtime/view/thread/turn/permission.hpp"
 
-#include "xibe/runtime/view/thread/turn/agent_timeline/tool_args.hpp"
-#include "xibe/runtime/view/thread/turn/agent_timeline/tool_helpers.hpp"
-#include "xibe/runtime/view/look.hpp"
+#include "jibe/runtime/view/thread/turn/agent_timeline/tool_args.hpp"
+#include "jibe/runtime/view/thread/turn/agent_timeline/tool_helpers.hpp"
+#include "jibe/runtime/view/look.hpp"
 
-namespace xibe::ui {
+namespace jibe::ui {
 
 namespace {
 
@@ -126,4 +126,4 @@ maya::Permission::Config inline_permission_config(const PendingPermission& pp,
     return cfg;
 }
 
-} // namespace xibe::ui
+} // namespace jibe::ui

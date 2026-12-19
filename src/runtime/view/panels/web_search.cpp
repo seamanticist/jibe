@@ -4,9 +4,9 @@
 // owns every chrome decision. Shared scaffolding: panels_prologue.hpp.
 
 #include "panels_prologue.hpp"
-#include "xibe/runtime/view/form_panel.hpp"
+#include "jibe/runtime/view/form_panel.hpp"
 
-namespace xibe::ui {
+namespace jibe::ui {
 
 Element web_search_panel(const Model& m) {
     auto* o = m.ui.panel.get<pn::WebSearch>();
@@ -19,4 +19,4 @@ Element web_search_panel(const Model& m) {
                                   panel_terminal_cols())}.build();
 }
 
-} // namespace xibe::ui
+} // namespace jibe::ui

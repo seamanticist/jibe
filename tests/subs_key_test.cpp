@@ -6,11 +6,11 @@
 // subscribe() for nothing.
 #include "agtest.hpp"
 
-#include "xibe/runtime/app/subscribe.hpp"
-#include "xibe/runtime/model.hpp"
-#include "xibe/runtime/panel/appearance.hpp"
+#include "jibe/runtime/app/subscribe.hpp"
+#include "jibe/runtime/model.hpp"
+#include "jibe/runtime/panel/appearance.hpp"
 
-using namespace xibe;
+using namespace jibe;
 
 TEST_CASE("subs_key: stable when nothing subscribe() reads has changed") {
     Model m;

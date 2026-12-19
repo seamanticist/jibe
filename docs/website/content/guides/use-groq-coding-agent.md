@@ -1,16 +1,16 @@
 ---
-title: "How to use Groq for fast coding with xibe"
-description: "Use Groq's ultra-fast inference as your coding agent backend with xibe — step-by-step setup for low-latency, high-throughput terminal coding."
+title: "How to use Groq for fast coding with jibe"
+description: "Use Groq's ultra-fast inference as your coding agent backend with jibe — step-by-step setup for low-latency, high-throughput terminal coding."
 competitor: "Groq coding agent"
-verdict: "Point xibe at Groq for extremely low-latency inference — great for fast, iterative edits where responsiveness matters more than frontier reasoning."
+verdict: "Point jibe at Groq for extremely low-latency inference — great for fast, iterative edits where responsiveness matters more than frontier reasoning."
 updated: "2026-08-19"
 ---
 
-# How to use Groq for fast coding with xibe
+# How to use Groq for fast coding with jibe
 
-Groq's LPU inference is exceptionally fast. Paired with xibe's native binary and built-in retrieval, you get a snappy, low-latency coding loop.
+Groq's LPU inference is exceptionally fast. Paired with jibe's native binary and built-in retrieval, you get a snappy, low-latency coding loop.
 
-## 1. Install xibe
+## 1. Install jibe
 
 ```
 curl -fsSL https://xibe.ai/install.sh | sh
@@ -22,9 +22,9 @@ Configure the Groq provider with your API key and pick a model (e.g. a Llama or 
 
 ## 3. Code at speed
 
-Run `xibe` in your project. Because retrieval runs locally and only relevant code is sent, requests stay small — which plays to Groq's throughput. Use Smart Mode to route mechanical steps to Groq and reserve a frontier model for hard reasoning.
+Run `jibe` in your project. Because retrieval runs locally and only relevant code is sent, requests stay small — which plays to Groq's throughput. Use Smart Mode to route mechanical steps to Groq and reserve a frontier model for hard reasoning.
 
-## Why Groq + xibe
+## Why Groq + jibe
 
 - **Very low latency** — near-instant responses for iterative edits.
 - **Cost-effective** for high-volume mechanical work.

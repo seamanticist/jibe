@@ -13,15 +13,15 @@
 #include <maya/core/target.hpp>
 #include "agtest.hpp"
 
-#include "xibe/tool/util/sandbox.hpp"
-#include "xibe/tool/util/fs_helpers.hpp"   // workspace_root
+#include "jibe/tool/util/sandbox.hpp"
+#include "jibe/tool/util/fs_helpers.hpp"   // workspace_root
 
 #include <cstdlib>
 #include <filesystem>
 #include <string>
 #include <string_view>
 
-namespace sb = xibe::tools::util::sandbox;
+namespace sb = jibe::tools::util::sandbox;
 
 TEST_CASE("sandbox: JIT commands are recognised for the W^X exemption") {
     for (const char* c : {"node -e 1", "npm install", "cd web && pnpm test",

@@ -3,7 +3,7 @@
 //
 // OpenAI-style usage counts cached tokens INSIDE the prompt
 // (prompt_tokens / input_tokens include cached_tokens). Anthropic counts them
-// beside it. xibe used to read both the same way, so on any OpenAI-shaped
+// beside it. jibe used to read both the same way, so on any OpenAI-shaped
 // server with a warm cache the gauge showed prompt + cached: a 33k context
 // read as 65k (Strata, llama.cpp, vLLM, ChatGPT/Codex). Here the real SSE each
 // server sends goes through the real transport and the real reducer, and the
@@ -15,19 +15,19 @@
 #include "agtest.hpp"
 #include "agtest_fx.hpp"
 
-#include "xibe/domain/conversation.hpp"
-#include "xibe/runtime/panel/settings/items.hpp"
-#include "xibe/io/http.hpp"
-#include "xibe/runtime/model.hpp"
-#include "xibe/runtime/app/deps.hpp"
-#include "xibe/runtime/app/update.hpp"
-#include "xibe/store/store.hpp"
-#include "xibe/provider/openai/transport.hpp"
-#include "xibe/provider/anthropic/transport.hpp"
-#include "xibe/provider/selection.hpp"
-#include "xibe/runtime/app/update/internal.hpp"
+#include "jibe/domain/conversation.hpp"
+#include "jibe/runtime/panel/settings/items.hpp"
+#include "jibe/io/http.hpp"
+#include "jibe/runtime/model.hpp"
+#include "jibe/runtime/app/deps.hpp"
+#include "jibe/runtime/app/update.hpp"
+#include "jibe/store/store.hpp"
+#include "jibe/provider/openai/transport.hpp"
+#include "jibe/provider/anthropic/transport.hpp"
+#include "jibe/provider/selection.hpp"
+#include "jibe/runtime/app/update/internal.hpp"
 
-using namespace xibe;
+using namespace jibe;
 
 namespace {
 

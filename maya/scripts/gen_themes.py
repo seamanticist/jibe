@@ -197,7 +197,7 @@ def readable(c: int, bg: int, fg: int, ratio: float = 3.0) -> int:
 
     Upstream palettes set color8 ("bright black") for a DARK background and
     a lot of them make it nearly invisible on their own: measured across the
-    57 schemes we ship, 35 had a muted tone below 3:1 — the tier xibe uses
+    57 schemes we ship, 35 had a muted tone below 3:1 — the tier jibe uses
     for timestamps, hints, and every piece of chrome that is supposed to
     recede but still be legible. Several were under 2:1, which is decorative
     rather than readable.

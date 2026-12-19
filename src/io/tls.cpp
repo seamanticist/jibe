@@ -1,6 +1,6 @@
 #include <maya/core/target.hpp>
-#include "xibe/io/tls.hpp"
-#include "xibe/util/env.hpp"
+#include "jibe/io/tls.hpp"
+#include "jibe/util/env.hpp"
 
 #include <atomic>
 #include <cstdlib>
@@ -21,7 +21,7 @@
 #include <maya/runtime.hpp>
 
 
-namespace xibe::tls {
+namespace jibe::tls {
 
 namespace {
 
@@ -82,17 +82,17 @@ private:
     SSL_SESSION* s_ = nullptr;
 };
 } // namespace
-} // namespace xibe::tls
+} // namespace jibe::tls
 
 // A Ticket owns its own reference (OpenSSL session refcounts are atomic), so
 // it can move between threads.
-MAYA_SENDABLE(xibe::tls::Ticket);
+MAYA_SENDABLE(jibe::tls::Ticket);
 // Frozen: an established SSL_SESSION is never mutated by us after capture;
 // OpenSSL documents sessions as shareable across SSL objects/threads once
 // handed out, and every holder only reads it (SSL_set_session up-refs).
-MAYA_FROZEN(xibe::tls::Ticket);
+MAYA_FROZEN(jibe::tls::Ticket);
 
-namespace xibe::tls {
+namespace jibe::tls {
 namespace {
 using Tickets = std::unordered_map<std::string, Ticket>;
 // Leaked on purpose: freeing sessions at exit can race OpenSSL's own teardown.
@@ -168,7 +168,7 @@ bool load_system_roots(SSL_CTX* ctx) {
 // by default — a silent server-side key rotation would brick every client
 // that couldn't update in time. Instead pinning is OPT-IN via env:
 //
-//   XIBE_TLS_PINS="base64sha256spki[,base64sha256spki...]"
+//   JIBE_TLS_PINS="base64sha256spki[,base64sha256spki...]"
 //
 // Each pin is base64(SHA-256(DER SubjectPublicKeyInfo)) — the same value as
 // an HPKP "pin-sha256" / the `openssl ... | openssl dgst -sha256 -binary |
@@ -179,7 +179,7 @@ bool load_system_roots(SSL_CTX* ctx) {
 const std::vector<std::string>& configured_pins() {
     static const std::vector<std::string> pins = [] {
         std::vector<std::string> out;
-        const char* raw = std::getenv("XIBE_TLS_PINS");
+        const char* raw = std::getenv("JIBE_TLS_PINS");
         if (!raw || !*raw) return out;
         std::string s{raw};
         size_t start = 0;
@@ -248,7 +248,7 @@ int pin_verify_cb(int preverify_ok, X509_STORE_CTX* store_ctx) {
 
 // --------------------------------------------------------------------------
 // One-time SSL_CTX build. Two contexts: one with peer verification, one
-// insecure (for XIBE_INSECURE=1 / --insecure).  Lazy-initialized under a
+// insecure (for JIBE_INSECURE=1 / --insecure).  Lazy-initialized under a
 // mutex; the first caller pays the setup cost, the rest see the cached ptr.
 // Leaked at process exit — SSL_CTX_free would race any in-flight SSL that
 // outlives main's cleanup.
@@ -307,7 +307,7 @@ SSL_CTX* build_ctx(bool insecure) {
         SSL_CTX_set_verify(ctx, SSL_VERIFY_NONE, nullptr);
     } else {
         // Chain + hostname verification, plus opt-in SPKI pinning layered in
-        // via the callback (a no-op unless XIBE_TLS_PINS is set).
+        // via the callback (a no-op unless JIBE_TLS_PINS is set).
         SSL_CTX_set_verify(ctx, SSL_VERIFY_PEER, pin_verify_cb);
         load_system_roots(ctx);
     }
@@ -325,33 +325,33 @@ SharedCtx& shared() {
     static std::once_flag once;
     maya::once(once, [] {
         s->verifying = build_ctx(false);
-        // Env gate: XIBE_INSECURE=1 collapses both handles into the insecure
+        // Env gate: JIBE_INSECURE=1 collapses both handles into the insecure
         // one, so a code path that asks for the "verified" handle still
         // follows the user's explicit opt-out.
         //
-        // ── XIBE_INSECURE lifecycle (read this before exporting the var) ──
+        // ── JIBE_INSECURE lifecycle (read this before exporting the var) ──
         //
         // The env var is sampled exactly ONCE — here, on the first call to
         // shared() — and cached for the rest of the process via call_once.
         // Effects of that:
         //
-        //   • In a CLI run (the only intended use): set XIBE_INSECURE=1
-        //     before launching `xibe`, the first TLS handshake reads it
+        //   • In a CLI run (the only intended use): set JIBE_INSECURE=1
+        //     before launching `jibe`, the first TLS handshake reads it
         //     and both contexts become insecure. Working as intended.
         //
-        //   • A mid-process setenv("XIBE_INSECURE", "1", 1) is silently
+        //   • A mid-process setenv("JIBE_INSECURE", "1", 1) is silently
         //     ignored — we already built the verifying context. Same for
         //     unsetenv(). This breaks the obvious test pattern:
         //
-        //       setenv("XIBE_INSECURE", "1", 1);
+        //       setenv("JIBE_INSECURE", "1", 1);
         //       run_request();           // verifies (already cached)
-        //       unsetenv("XIBE_INSECURE");
+        //       unsetenv("JIBE_INSECURE");
         //
         //     If you need that flow, set the var BEFORE the first http
         //     request of the process — typically in main() or a test
         //     fixture's SetUp(), not between assertions.
         //
-        //   • If xibe is ever embedded as a library, callers can't
+        //   • If jibe is ever embedded as a library, callers can't
         //     change verification posture after the first SSL handshake
         //     short of restarting the process. Document this at the
         //     embedding seam if you go that route.
@@ -482,4 +482,4 @@ std::string last_error(SSL* ssl) {
     return out;
 }
 
-} // namespace xibe::tls
+} // namespace jibe::tls

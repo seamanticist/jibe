@@ -1,7 +1,7 @@
-// xibe::provider::openai — OpenAI-compatible Chat Completions transport.
+// jibe::provider::openai — OpenAI-compatible Chat Completions transport.
 //
 // Mirrors the Anthropic transport's structure (SSE parser → StreamCtx →
-// dispatch → the SAME xibe Msgs) but speaks the OpenAI wire format:
+// dispatch → the SAME jibe Msgs) but speaks the OpenAI wire format:
 //
 //   POST {base}/v1/chat/completions   {model, messages, tools, stream:true}
 //   SSE: data: {"choices":[{"delta":{...},"finish_reason":...}], "usage":...}
@@ -15,19 +15,19 @@
 //   • there is no explicit "tool call done" event — a call closes when a
 //     NEW index appears, or when the stream finishes / finish_reason arrives.
 //
-// We translate that into xibe's block model: StreamToolUseStart on first
+// We translate that into jibe's block model: StreamToolUseStart on first
 // sight of an index, StreamToolUseDelta per arguments fragment, and
 // StreamToolUseEnd when the index is superseded or the stream ends.
 
 #include <maya/core/target.hpp>
-#include "xibe/provider/openai/transport.hpp"
-#include "xibe/domain/reasoning_off.hpp"
-#include "xibe/version.hpp"
+#include "jibe/provider/openai/transport.hpp"
+#include "jibe/domain/reasoning_off.hpp"
+#include "jibe/version.hpp"
 
 #include <maya/runtime.hpp>
 // The observation tables: every way this spec-less wire spells a field lives
 // there, not here. See lens.hpp for why a Lens and not an acp::Codec.
-#include "xibe/provider/openai/dialect.hpp"
+#include "jibe/provider/openai/dialect.hpp"
 
 #include <map>
 #include <algorithm>
@@ -48,24 +48,24 @@
 #include <nlohmann/json.hpp>
 #include <simdjson.h>
 
-#include "xibe/provider/debug.hpp"   // wire dump → logx `wire` channel
-#include "xibe/provider/registry.hpp" // endpoint columns: from_spec's SSOT
-#include "xibe/provider/error_class.hpp" // OptionalField: learned rejections (#93)
-#include "xibe/provider/stream_epilogue.hpp"
-#include "xibe/provider/stream_scaffold.hpp"
-#include "xibe/provider/usage.hpp"
-#include "xibe/provider/msg_shared.hpp"
-#include "xibe/provider/wire.hpp"
-#include "xibe/provider/wire/streamed.hpp"
-#include "xibe/provider/wire/tool_calls.hpp"
-#include "xibe/provider/wire_supersede.hpp"
-#include "xibe/runtime/composer_attachment.hpp"
-#include "xibe/tool/util/fs_helpers.hpp"   // util::workspace_root/project_root — AGENTS.md anchor + walk start
-#include "xibe/util/base64.hpp"
-#include "xibe/util/dbglog.hpp"
-#include "xibe/util/parse_num.hpp"
+#include "jibe/provider/debug.hpp"   // wire dump → logx `wire` channel
+#include "jibe/provider/registry.hpp" // endpoint columns: from_spec's SSOT
+#include "jibe/provider/error_class.hpp" // OptionalField: learned rejections (#93)
+#include "jibe/provider/stream_epilogue.hpp"
+#include "jibe/provider/stream_scaffold.hpp"
+#include "jibe/provider/usage.hpp"
+#include "jibe/provider/msg_shared.hpp"
+#include "jibe/provider/wire.hpp"
+#include "jibe/provider/wire/streamed.hpp"
+#include "jibe/provider/wire/tool_calls.hpp"
+#include "jibe/provider/wire_supersede.hpp"
+#include "jibe/runtime/composer_attachment.hpp"
+#include "jibe/tool/util/fs_helpers.hpp"   // util::workspace_root/project_root — AGENTS.md anchor + walk start
+#include "jibe/util/base64.hpp"
+#include "jibe/util/dbglog.hpp"
+#include "jibe/util/parse_num.hpp"
 
-namespace xibe::provider::openai {
+namespace jibe::provider::openai {
 
 using json = nlohmann::json;
 
@@ -113,7 +113,7 @@ struct StreamCtx {
     bool show_reasoning = true;
 
     // Byte-level stream framing lives in the shared wire helpers (see
-    // include/xibe/provider/wire.hpp). Exactly one is driven per request:
+    // include/jibe/provider/wire.hpp). Exactly one is driven per request:
     // `sse` for the /v1/chat/completions compat path, `ndjson` for Ollama's
     // native /api/chat. Both own their own buffer + read cursor + compaction;
     // the transport only supplies the per-event/per-line dispatch.
@@ -227,7 +227,7 @@ using wire::could_be_tool_json;
 
 [[nodiscard]] StopReason parse_openai_finish(std::string_view fr) noexcept {
     // OpenAI finish_reason: "stop" | "length" | "tool_calls" |
-    // "content_filter" | "function_call" (legacy). Map onto xibe's enum.
+    // "content_filter" | "function_call" (legacy). Map onto jibe's enum.
     if (fr == "stop")           return StopReason::EndTurn;
     if (fr == "length")         return StopReason::MaxTokens;
     if (fr == "tool_calls")     return StopReason::ToolUse;
@@ -1843,7 +1843,7 @@ Endpoint Endpoint::from_spec(std::string_view spec) {
                          "/v1/models", false, "llama.cpp"};
     }
     // Full URL form: "https://host[:port][/path]" or "http://host[:port][/path]".
-    // The path is a BASE PREFIX — xibe appends /chat/completions and /models
+    // The path is a BASE PREFIX — jibe appends /chat/completions and /models
     // to it, so "https://gw.example.com/api" → path "/api/chat/completions".
     // No path after scheme://authority → empty prefix → "/chat/completions".
     // This lets users reach servers that don't serve on /v1 (e.g. gateways
@@ -2179,8 +2179,8 @@ http::Headers build_request_headers(const AuthHeader& auth,
     http::Headers h;
     h.push_back({"accept", "application/json"});
     h.push_back({"content-type", "application/json"});
-    h.push_back({"user-agent", ::xibe::user_agent()});
-    // Ask for an UNCOMPRESSED body. xibe's HTTP client does not decode
+    h.push_back({"user-agent", ::jibe::user_agent()});
+    // Ask for an UNCOMPRESSED body. jibe's HTTP client does not decode
     // content-encodings (no gzip/deflate/br inflater), so a gateway that
     // gzips its JSON response — z.ai's GLM Coding Plan does this on /models
     // even with no Accept-Encoding sent — hands us bytes we can't parse: the
@@ -2205,7 +2205,7 @@ http::Headers build_request_headers(const AuthHeader& auth,
         // Custom header name (--auth-header): key goes out raw, no "Bearer "
         // prefix, for gateways that authenticate with e.g. `X-API-Key`.
         // Lowercased — header names are case-insensitive and every other
-        // header xibe sends is lowercase.
+        // header jibe sends is lowercase.
         std::string name = endpoint.auth_header_name;
         std::transform(name.begin(), name.end(), name.begin(),
                        [](unsigned char c) { return std::tolower(c); });
@@ -2233,7 +2233,7 @@ bool hosted_preset(std::string_view provider_id) {
     return row && row->http_dialled() && !row->is_local && row->use_tls;
 }
 
-// One id per xibe process, for a host that REQUIRES a session header on
+// One id per jibe process, for a host that REQUIRES a session header on
 // a request with no conversation behind it (a models probe, a one-shot).
 const std::string& process_session_id() {
     static const std::string id = [] {
@@ -2266,7 +2266,7 @@ std::string session_header_value(std::string_view key, std::string_view host,
     if (!hosted_preset(provider_id)) return std::string{key};
     // Keyed hash of (conversation, host): the same conversation always maps
     // to the same id at one vendor, and to unrelated ids at two vendors.
-    std::string material = "xibe.session\x1f";
+    std::string material = "jibe.session\x1f";
     material.append(key);
     material.push_back('\x1f');
     material.append(host);
@@ -2397,7 +2397,7 @@ provider::StreamResult run_stream_sync(Request req, EventSink sink, http::Cancel
     const bool custom_host = provider::preset_for(req.endpoint.label) == nullptr;
     if (req.endpoint.use_tls && is_empty(req.auth) && !custom_host) {
         sink(StreamError{"not authenticated — set the provider's API key "
-                         "(e.g. GROQ_API_KEY) or run 'xibe login'"});
+                         "(e.g. GROQ_API_KEY) or run 'jibe login'"});
         return provider::StreamResult::failed("not authenticated");
     }
 
@@ -2412,7 +2412,7 @@ provider::StreamResult run_stream_sync(Request req, EventSink sink, http::Cancel
     // close tag in ordinary prose is kept verbatim.
     // The family list is a MODEL fact and lives in the catalog
     // (reasons_by_default) — one authority for every transport.
-    ctx.reason_by_default = xibe::reasons_by_default(req.model);
+    ctx.reason_by_default = jibe::reasons_by_default(req.model);
     set_memory_salvage_intent(ctx, req);
     // Tools we advertised this turn — the salvage path only converts a
     // leaked-JSON "tool call" into a real one when it names one of these.
@@ -2443,7 +2443,7 @@ provider::StreamResult run_stream_sync(Request req, EventSink sink, http::Cancel
     hreq.port    = req.endpoint.port;
     hreq.path    = req.endpoint.path;
     hreq.plaintext = !req.endpoint.use_tls;
-    if (const auto& ov = http::xibe_api_host_override(); ov.active()) {
+    if (const auto& ov = http::jibe_api_host_override(); ov.active()) {
         hreq.dial_host = ov.host;
         hreq.dial_port = ov.port;
     }
@@ -2463,7 +2463,7 @@ provider::StreamResult run_stream_sync(Request req, EventSink sink, http::Cancel
             req.endpoint.use_tls ? "https" : "http", req.endpoint.host,
             static_cast<unsigned>(req.endpoint.port), req.endpoint.path,
             req.model, native ? 1 : 0, hreq.body.size());
-    AGT_LOG(Wire, Trace, "openai.request.body", "bytes={} raw={}", hreq.body.size(), ::xibe::logx::body(hreq.body));
+    AGT_LOG(Wire, Trace, "openai.request.body", "bytes={} raw={}", hreq.body.size(), ::jibe::logx::body(hreq.body));
 
     provider::StreamScaffold sc;
     sc.dialect = native ? "ollama-native" : "openai-chat";
@@ -2489,13 +2489,13 @@ provider::StreamResult run_stream_sync(Request req, EventSink sink, http::Cancel
     // finish_stream needs it to distinguish a user cancel from a transport
     // error at the post-loop.
     http::CancelTokenPtr cancel_for_end = cancel;
-    auto result = http::default_client(::xibe::IoAccess::grant()).stream(hreq, std::move(handler),
+    auto result = http::default_client(::jibe::IoAccess::grant()).stream(hreq, std::move(handler),
                                                 tos, cancel);
 
     // A host that refuses the request for want of a session header it names
     // ("missing x-opencode-session"): learn that name for the host and
     // resend once. Same place and reasoning as the field learner below --
-    // `xibe run`, ACP, subagents, titles and compaction all heal, and
+    // `jibe run`, ACP, subagents, titles and compaction all heal, and
     // learn_session_header() returns false for a name we already send, so
     // this can't loop. A 4xx body never reached the sink.
     if (sc.http_status >= 400 && sc.http_status < 500
@@ -2508,7 +2508,7 @@ provider::StreamResult run_stream_sync(Request req, EventSink sink, http::Cancel
     // An off field this host doesn't take (an older server 400s
     // reasoning_effort:"none", a strict one the template field): learn it
     // for the host and resend once without it. Here rather than in the
-    // reducer so `xibe run`, ACP and subagents heal the same way; the TUI
+    // reducer so `jibe run`, ACP and subagents heal the same way; the TUI
     // persists the learned bit with the rest of the host's rejected fields.
     // A 4xx body goes to error_body, never the sink, so nothing has shown.
     if (sc.http_status == 400 || sc.http_status == 422) {
@@ -2711,7 +2711,7 @@ OllamaProbe probe_ollama_model(Io io, const AuthHeader& auth,
 }
 } // namespace
 
-// The exact JSON xibe puts on the wire. Pure: Request in, json out.
+// The exact JSON jibe puts on the wire. Pure: Request in, json out.
 // See the header for why this is not inline in the stream path, and
 // conformance.hpp for the evidence behind each tier decision below.
 json build_request_body(const Request& req) {
@@ -2861,7 +2861,7 @@ json build_request_body(const Request& req) {
     // the effort-none arm in stream.cpp), persisted per host, and the turn
     // is resent. Models that can't stop reasoning get nothing: the picker
     // never offers them off.
-    using xibe::ReasoningOff;
+    using jibe::ReasoningOff;
     const auto off_how = static_cast<ReasoningOff>(req.reasoning_off);
     const bool custom_host = provider::preset_for(req.endpoint.label) == nullptr;
     const bool want_off = req.effort.empty() && (req.no_reasoning || req.quick);
@@ -2946,7 +2946,7 @@ HostProbe probe_host(Io io, const AuthHeader& auth, const Endpoint& endpoint) {
         r.port      = endpoint.port;
         r.path      = path;
         r.plaintext = !endpoint.use_tls;
-        if (const auto& ov = http::xibe_api_host_override(); ov.active()) {
+        if (const auto& ov = http::jibe_api_host_override(); ov.active()) {
             r.dial_host = ov.host;
             r.dial_port = ov.port;
         }
@@ -3057,7 +3057,7 @@ namespace detail {
     // Any of those reaching the gauge is worse than reporting nothing: a
     // NEGATIVE window disables compaction entirely (every `used < window`
     // test is false), and a window of 1 compacts on every single turn. Both
-    // read as "xibe is broken" rather than "this gateway lies".
+    // read as "jibe is broken" rather than "this gateway lies".
     //
     // So: widen first, validate, THEN narrow. Reject anything outside a
     // plausible band — below 1024 is not a usable agent window (it is almost
@@ -3319,7 +3319,7 @@ maya::snapshot<std::set<std::string>>& probe_opt_in() {
     // Explicit opt-in, for anything the heuristics cannot see: a server on a
     // public address, behind a VPN with its own DNS, or reached through a
     // tunnel. Set in the app (the add-host toast offers it when it matters)
-    // and persisted in Settings::probe_hosts; XIBE_PROBE_HOSTS adds to it
+    // and persisted in Settings::probe_hosts; JIBE_PROBE_HOSTS adds to it
     // for one run without persisting.
     //
     // This exists because the alternative is telling someone their setup is
@@ -3327,7 +3327,7 @@ maya::snapshot<std::set<std::string>>& probe_opt_in() {
     // refusing to run it makes the window permanently wrong.
     if (probe_opt_in().load()->count(h) > 0)
         return true;
-    if (const char* v = std::getenv("XIBE_PROBE_HOSTS")) {
+    if (const char* v = std::getenv("JIBE_PROBE_HOSTS")) {
         std::string_view list{v};
         while (!list.empty()) {
             const auto comma = list.find(',');
@@ -3424,11 +3424,11 @@ maya::snapshot<std::set<std::string>>& probe_opt_in() {
         hreq.plaintext = !ep.use_tls;
         hreq.headers   = build_request_headers(auth, ep);
         hreq.max_body_bytes = 2ull * 1024 * 1024;
-        if (const auto& ov = http::xibe_api_host_override(); ov.active()) {
+        if (const auto& ov = http::jibe_api_host_override(); ov.active()) {
             hreq.dial_host = ov.host;
             hreq.dial_port = ov.port;
         }
-        auto resp = http::default_client(::xibe::IoAccess::grant()).send(hreq, tos);
+        auto resp = http::default_client(::jibe::IoAccess::grant()).send(hreq, tos);
         if (!resp || resp->status != 200) return std::nullopt;
         return resp->body;
     };
@@ -3791,7 +3791,7 @@ std::vector<ModelInfo> list_models(Io io, const AuthHeader& auth, const Endpoint
     hreq.port   = endpoint.port;
     hreq.path   = endpoint.models_path;
     hreq.plaintext = !endpoint.use_tls;
-    if (const auto& ov = http::xibe_api_host_override(); ov.active()) {
+    if (const auto& ov = http::jibe_api_host_override(); ov.active()) {
         hreq.dial_host = ov.host;
         hreq.dial_port = ov.port;
     }
@@ -4123,4 +4123,4 @@ std::vector<Msg> parse_ndjson_for_test(std::string_view ndjson_bytes,
     return out;
 }
 
-} // namespace xibe::provider::openai
+} // namespace jibe::provider::openai

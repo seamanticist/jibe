@@ -3,15 +3,15 @@
 
 #include "agtest.hpp"
 
-#include "xibe/domain/prefill_config.hpp"
-#include "xibe/tool/registry.hpp"
-#include "xibe/tool/tool_plan.hpp"
+#include "jibe/domain/prefill_config.hpp"
+#include "jibe/tool/registry.hpp"
+#include "jibe/tool/tool_plan.hpp"
 
 #include <optional>
 #include <string>
 
-namespace pf = xibe::prefill;
-namespace tools = xibe::tools;
+namespace pf = jibe::prefill;
+namespace tools = jibe::tools;
 
 // A native tool missing from kToolTable falls into Other, which only `local`
 // and `full` carry. That is safe, but it means the table is stale.

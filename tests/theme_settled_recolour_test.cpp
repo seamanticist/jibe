@@ -56,11 +56,11 @@
 #include <maya/maya.hpp>
 #include <maya/style/schemes.hpp>
 #include <maya/style/theme.hpp>
-#include <maya/widget/xibe/markdown.hpp>
+#include <maya/widget/jibe/markdown.hpp>
 
-#include "xibe/domain/ui_theme.hpp"
+#include "jibe/domain/ui_theme.hpp"
 
-using namespace xibe;
+using namespace jibe;
 
 namespace {
 
@@ -272,7 +272,7 @@ int main() {
     }
 
     // ── The REGRESSION guard: the same gesture on the ASYNC feed path, the
-    // one a settled message actually takes in xibe (turn.cpp routes
+    // one a settled message actually takes in jibe (turn.cpp routes
     // settled bodies through set_content_async). Same expectation — the
     // recolour must not depend on which parse path the body took.
     std::printf("\nregression guard (async feed path)\n");

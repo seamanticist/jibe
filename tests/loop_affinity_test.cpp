@@ -1,14 +1,14 @@
-// loop_affinity_test — xibe's loop-only state is loop-only, provably.
+// loop_affinity_test — jibe's loop-only state is loop-only, provably.
 //
-// WHY THIS IS AN XIBE TEST AND NOT A JAAL ONE.
+// WHY THIS IS AN JIBE TEST AND NOT A JAAL ONE.
 //
 // jaal's own tests prove loop_bound<T> behaves. They say nothing about
 // whether THIS codebase uses it, and that gap is exactly where the guarantee
 // used to die: jaal shipped loop_bound, the header explained the bug it
 // prevents ("a worker calling the renderer would silently get its own empty
 // caches — a wrong answer, which is worse than a crash"), and across jaal,
-// maya and xibe the number of loop_bound<T> in production code was ZERO.
-// All 68 of maya's thread_locals and all 25 of xibe's stayed raw, each one
+// maya and jibe the number of loop_bound<T> in production code was ZERO.
+// All 68 of maya's thread_locals and all 25 of jibe's stayed raw, each one
 // asserting the one-thread rule in a comment.
 //
 // The reason adoption was zero turned out to be a defect, not apathy: a token
@@ -20,7 +20,7 @@
 // So this test covers the half jaal can't:
 //
 //   1. the forge is gone (static_asserts below — the shape of the hole)
-//   2. xibe's view caches are reachable on the loop and not off it
+//   2. jibe's view caches are reachable on the loop and not off it
 //   3. a worker that touches them DIES rather than rendering from an empty
 //      copy, which is the whole behavioural claim
 //
@@ -46,14 +46,14 @@ namespace k = maya;
 // ── 1. The hole, pinned shut ─────────────────────────────────────────────
 //
 // Each of these corresponds to a route into loop-bound state. They are
-// static_asserts rather than compile_fail cases because xibe has no
+// static_asserts rather than compile_fail cases because jibe has no
 // compile-fail harness; jaal carries the negative cases (CASE 1..7 in
 // jaal/tests/compile_fail/loop_bound.cpp) and these pin the same facts from
-// the consumer side, so a jaal bump that regresses them breaks xibe's
-// build rather than silently widening xibe's exposure.
+// the consumer side, so a jaal bump that regresses them breaks jibe's
+// build rather than silently widening jibe's exposure.
 
 // loop_key isn't asserted here because maya doesn't export it at all: the
-// key that mints a token is jaal's, and xibe can't even name it.
+// key that mints a token is jaal's, and jibe can't even name it.
 static_assert(!std::is_copy_constructible_v<k::loop_token>,
               "a copyable token could be stashed in a global and used off-loop");
 static_assert(!std::is_move_constructible_v<k::loop_token>,
@@ -74,7 +74,7 @@ static_assert(!maya::Sendable<k::loop_bound<int>>,
 static_assert(!maya::Sendable<k::loop_token>,
               "a token is proof about ONE thread; it must not travel");
 
-// ── 2. A stand-in for xibe's view caches ──────────────────────────────
+// ── 2. A stand-in for jibe's view caches ──────────────────────────────
 //
 // Same shape as the real ones in
 // src/runtime/view/thread/turn/agent_timeline/agent_timeline.cpp: a cache the

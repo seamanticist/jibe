@@ -26,9 +26,9 @@
 
 #include "agtest.hpp"
 
-#include "xibe/domain/catalog.hpp"
-#include "xibe/runtime/view/helpers.hpp"
-#include "xibe/store/store.hpp"
+#include "jibe/domain/catalog.hpp"
+#include "jibe/runtime/view/helpers.hpp"
+#include "jibe/store/store.hpp"
 
 #include <string>
 #include <cstdlib>
@@ -37,35 +37,35 @@ namespace {
 
 // A models.dev-shaped declaration, without needing the snapshot on disk.
 void declare(const std::string& scope, const std::string& model, int tokens) {
-    xibe::set_catalog_context_window(scope + "/" + model, tokens);
+    jibe::set_catalog_context_window(scope + "/" + model, tokens);
 }
 
 }  // namespace
 
 TEST_CASE("context ladder: models.dev rescues the non-Claude models") {
-    xibe::store::Settings s;
+    jibe::store::Settings s;
 
     // Before any declaration: an unknown family has nothing to go on, so the
     // conservative default stands. This is the reported bug's starting state.
-    CHECK(xibe::ui::resolve_context_window("google", "ctxtest-unknown-1", 0, s)
-          == xibe::ui::kDefaultContextWindow);
+    CHECK(jibe::ui::resolve_context_window("google", "ctxtest-unknown-1", 0, s)
+          == jibe::ui::kDefaultContextWindow);
 
     // With a declaration, the real window is used.
     declare("google", "ctxtest-wide-1", 1'048'576);
-    CHECK(xibe::ui::resolve_context_window("google", "ctxtest-wide-1", 0, s)
+    CHECK(jibe::ui::resolve_context_window("google", "ctxtest-wide-1", 0, s)
           == 1'048'576);
 
     // Claude keeps its id-inferred window — the new rung must not disturb
     // what already worked.
-    CHECK(xibe::ui::resolve_context_window("anthropic", "claude-sonnet-4-5", 0, s)
+    CHECK(jibe::ui::resolve_context_window("anthropic", "claude-sonnet-4-5", 0, s)
           == 200'000);
     // …including the explicit [1m] variant.
-    CHECK(xibe::ui::resolve_context_window("anthropic", "claude-sonnet-4-5[1m]", 0, s)
+    CHECK(jibe::ui::resolve_context_window("anthropic", "claude-sonnet-4-5[1m]", 0, s)
           == 1'000'000);
 }
 
 TEST_CASE("context ladder: the API outranks every static source") {
-    xibe::store::Settings s;
+    jibe::store::Settings s;
     declare("acme", "ctxtest-wide-2", 1'000'000);
 
     // models.dev says 1M; the gateway says 32k. The gateway wins — it is the
@@ -73,25 +73,25 @@ TEST_CASE("context ladder: the API outranks every static source") {
     // can reject the request for overflowing. A third-party catalog
     // describing the model in general cannot overrule the host describing
     // this deployment.
-    CHECK(xibe::ui::resolve_context_window("acme", "ctxtest-wide-2",
+    CHECK(jibe::ui::resolve_context_window("acme", "ctxtest-wide-2",
                                               /*advertised=*/32'768, s) == 32'768);
 
     // And with nothing advertised, the declaration is used.
-    CHECK(xibe::ui::resolve_context_window("acme", "ctxtest-wide-2", 0, s)
+    CHECK(jibe::ui::resolve_context_window("acme", "ctxtest-wide-2", 0, s)
           == 1'000'000);
 }
 
 TEST_CASE("context ladder: the user override outranks even the API") {
-    xibe::store::Settings s;
+    jibe::store::Settings s;
     declare("acme", "ctxtest-wide-3", 1'000'000);
-    s.context_overrides[xibe::ui::context_override_key("acme", "ctxtest-wide-3")]
+    s.context_overrides[jibe::ui::context_override_key("acme", "ctxtest-wide-3")]
         = 512'000;
 
     // The user configured the gateway; nothing inferred beats that. Not the
     // declaration, and not even the advertisement.
-    CHECK(xibe::ui::resolve_context_window("acme", "ctxtest-wide-3", 0, s)
+    CHECK(jibe::ui::resolve_context_window("acme", "ctxtest-wide-3", 0, s)
           == 512'000);
-    CHECK(xibe::ui::resolve_context_window("acme", "ctxtest-wide-3",
+    CHECK(jibe::ui::resolve_context_window("acme", "ctxtest-wide-3",
                                               /*advertised=*/32'768, s) == 512'000);
 }
 
@@ -101,20 +101,20 @@ TEST_CASE("context ladder: hosts disagreeing about a bare id poisons it") {
     // and 1M on another. A shared key that kept the first writer's number
     // would bleed one host's figure onto another's, so disagreement must
     // read as "no declaration" and fall through to inference instead.
-    xibe::merge_catalog_context_window("ctxtest-shared-1", 256'000);
-    CHECK(xibe::catalog_context_window_for("ctxtest-shared-1") == 256'000);
+    jibe::merge_catalog_context_window("ctxtest-shared-1", 256'000);
+    CHECK(jibe::catalog_context_window_for("ctxtest-shared-1") == 256'000);
 
-    xibe::merge_catalog_context_window("ctxtest-shared-1", 1'000'000);
-    CHECK(xibe::catalog_context_window_for("ctxtest-shared-1") == 0);
+    jibe::merge_catalog_context_window("ctxtest-shared-1", 1'000'000);
+    CHECK(jibe::catalog_context_window_for("ctxtest-shared-1") == 0);
 
     // Poison is permanent for the session: a later agreeing write does not
     // resurrect a key two sources already contradicted each other on.
-    xibe::merge_catalog_context_window("ctxtest-shared-1", 256'000);
-    CHECK(xibe::catalog_context_window_for("ctxtest-shared-1") == 0);
+    jibe::merge_catalog_context_window("ctxtest-shared-1", 256'000);
+    CHECK(jibe::catalog_context_window_for("ctxtest-shared-1") == 0);
 
     // A SCOPED record is unaffected — that is the whole point of scoping.
     declare("acme", "ctxtest-shared-1", 777'000);
-    CHECK(xibe::catalog_context_window_for("ctxtest-shared-1", "acme") == 777'000);
+    CHECK(jibe::catalog_context_window_for("ctxtest-shared-1", "acme") == 777'000);
 }
 
 TEST_CASE("context ladder: a vendor-prefixed id meets its bare form") {
@@ -124,25 +124,25 @@ TEST_CASE("context ladder: a vendor-prefixed id meets its bare form") {
     // detected, and the reader — which looks up the tail — would miss every
     // prefixed write. That asymmetry exists in a sibling registry; this
     // pins that this one does not copy it.
-    xibe::merge_catalog_context_window("vendorx/ctxtest-tail-1", 128'000);
-    CHECK(xibe::catalog_context_window_for("ctxtest-tail-1") == 128'000);
+    jibe::merge_catalog_context_window("vendorx/ctxtest-tail-1", 128'000);
+    CHECK(jibe::catalog_context_window_for("ctxtest-tail-1") == 128'000);
 
-    xibe::merge_catalog_context_window("ctxtest-tail-1", 999'000);
-    CHECK(xibe::catalog_context_window_for("ctxtest-tail-1") == 0);
+    jibe::merge_catalog_context_window("ctxtest-tail-1", 999'000);
+    CHECK(jibe::catalog_context_window_for("ctxtest-tail-1") == 0);
 }
 
 TEST_CASE("context ladder: a non-declaration is never recorded as one") {
     // 0 and negatives are "nothing was declared", not tiny windows. Storing
     // them would be indistinguishable from a real declaration of zero and
     // would short-circuit the rungs below.
-    xibe::set_catalog_context_window("acme/ctxtest-zero-1", 0);
-    CHECK(xibe::catalog_context_window_for("ctxtest-zero-1", "acme") == 0);
-    xibe::merge_catalog_context_window("ctxtest-zero-2", -5);
-    CHECK(xibe::catalog_context_window_for("ctxtest-zero-2") == 0);
+    jibe::set_catalog_context_window("acme/ctxtest-zero-1", 0);
+    CHECK(jibe::catalog_context_window_for("ctxtest-zero-1", "acme") == 0);
+    jibe::merge_catalog_context_window("ctxtest-zero-2", -5);
+    CHECK(jibe::catalog_context_window_for("ctxtest-zero-2") == 0);
 
-    xibe::store::Settings s;
-    CHECK(xibe::ui::resolve_context_window("acme", "ctxtest-zero-1", 0, s)
-          == xibe::ui::kDefaultContextWindow);
+    jibe::store::Settings s;
+    CHECK(jibe::ui::resolve_context_window("acme", "ctxtest-zero-1", 0, s)
+          == jibe::ui::kDefaultContextWindow);
 }
 
 TEST_CASE("context ladder: the picker column and the status bar agree") {
@@ -162,40 +162,40 @@ TEST_CASE("context ladder: the picker column and the status bar agree") {
     //
     // bake_context_window() is that construction: one function, used by the
     // catalog loaders, that gives a row the same number the ladder would.
-    xibe::store::Settings s;
-    xibe::set_catalog_context_window("ctxprov/ctxtest-baked-1", 1'000'000);
+    jibe::store::Settings s;
+    jibe::set_catalog_context_window("ctxprov/ctxtest-baked-1", 1'000'000);
 
     // A gateway that advertised nothing.
-    xibe::ModelInfo row;
-    row.id = xibe::ModelId{"ctxtest-baked-1"};
+    jibe::ModelInfo row;
+    row.id = jibe::ModelId{"ctxtest-baked-1"};
     row.provider = "ctxprov";
     row.context_window = 0;
 
-    xibe::ui::bake_context_window(row, "ctxprov", s);
-    const int ladder = xibe::ui::resolve_context_window(
+    jibe::ui::bake_context_window(row, "ctxprov", s);
+    const int ladder = jibe::ui::resolve_context_window(
         "ctxprov", "ctxtest-baked-1", 0, s);
 
     CHECK(row.context_window == ladder);
     CHECK(row.context_window == 1'000'000);   // not "auto", not 200k
 
     // An ADVERTISED window still wins, and both surfaces still agree.
-    xibe::ModelInfo adv;
-    adv.id = xibe::ModelId{"ctxtest-baked-1"};
+    jibe::ModelInfo adv;
+    adv.id = jibe::ModelId{"ctxtest-baked-1"};
     adv.provider = "ctxprov";
     adv.context_window = 32'768;              // the gateway spoke
-    xibe::ui::bake_context_window(adv, "ctxprov", s);
+    jibe::ui::bake_context_window(adv, "ctxprov", s);
     CHECK(adv.context_window == 32'768);
-    CHECK(adv.context_window == xibe::ui::resolve_context_window(
+    CHECK(adv.context_window == jibe::ui::resolve_context_window(
               "ctxprov", "ctxtest-baked-1", 32'768, s));
 
     // And a per-model override outranks both, on both surfaces.
-    s.context_overrides[xibe::ui::context_override_key(
+    s.context_overrides[jibe::ui::context_override_key(
         "ctxprov", "ctxtest-baked-1")] = 512'000;
-    xibe::ModelInfo ovr;
-    ovr.id = xibe::ModelId{"ctxtest-baked-1"};
+    jibe::ModelInfo ovr;
+    ovr.id = jibe::ModelId{"ctxtest-baked-1"};
     ovr.provider = "ctxprov";
     ovr.context_window = 32'768;
-    xibe::ui::bake_context_window(ovr, "ctxprov", s);
+    jibe::ui::bake_context_window(ovr, "ctxprov", s);
     CHECK(ovr.context_window == 512'000);
 }
 
@@ -213,9 +213,9 @@ TEST_CASE("context ladder: the env floor catches what no catalog can know") {
         }
         ~ScopedEnv() { ::unsetenv(k); }
     };
-    xibe::store::Settings s;
-    const char* kEnv = "XIBE_MAX_CONTEXT_TOKENS";
-    namespace ui = xibe::ui;
+    jibe::store::Settings s;
+    const char* kEnv = "JIBE_MAX_CONTEXT_TOKENS";
+    namespace ui = jibe::ui;
 
     // The ladder takes the parsed value (Model::Env::max_context_tokens).
     // Unset (0): the conservative default stands.
@@ -230,7 +230,7 @@ TEST_CASE("context ladder: the env floor catches what no catalog can know") {
     CHECK(ui::resolve_context_window("priv", "ctxtest-env-1",
                                      /*advertised=*/32'768, s, 1'000'000)
           == 32'768);
-    xibe::set_catalog_context_window("priv/ctxtest-env-2", 262'144);
+    jibe::set_catalog_context_window("priv/ctxtest-env-2", 262'144);
     CHECK(ui::resolve_context_window("priv", "ctxtest-env-2", 0, s, 1'000'000)
           == 262'144);
     CHECK(ui::resolve_context_window("anthropic", "claude-sonnet-4-5", 0, s,

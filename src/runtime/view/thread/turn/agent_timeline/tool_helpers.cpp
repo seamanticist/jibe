@@ -1,5 +1,5 @@
-#include "xibe/runtime/view/thread/turn/agent_timeline/tool_helpers.hpp"
-#include "xibe/util/digits.hpp"
+#include "jibe/runtime/view/thread/turn/agent_timeline/tool_helpers.hpp"
+#include "jibe/util/digits.hpp"
 
 #include <cctype>
 #include <cstdlib>
@@ -8,18 +8,18 @@
 #include <string_view>
 #include <system_error>
 
-#include "xibe/runtime/view/palette.hpp"
-#include "xibe/runtime/view/thread/turn/agent_timeline/tool_args.hpp"
-#include "xibe/tool/util/utf8.hpp"
-#include "xibe/domain/ui_live.hpp"   // path_roots, project agents
-#include "xibe/runtime/view/look.hpp"
+#include "jibe/runtime/view/palette.hpp"
+#include "jibe/runtime/view/thread/turn/agent_timeline/tool_args.hpp"
+#include "jibe/tool/util/utf8.hpp"
+#include "jibe/domain/ui_live.hpp"   // path_roots, project agents
+#include "jibe/runtime/view/look.hpp"
 
-namespace xibe::ui {
+namespace jibe::ui {
 
 // ── Display ─────────────────────────────────────────────────────────────
 
 // Pretty title-case for the tool name shown as the timeline event label.
-// Maps xibe's lowercase canonical names to brand TitleCase forms.
+// Maps jibe's lowercase canonical names to brand TitleCase forms.
 std::string tool_display_name(const std::string& n) {
     if (n == "read")            return "Read";
     if (n == "write")           return "Write";
@@ -183,7 +183,7 @@ namespace {
 // Model::env via the per-frame publish (ui_live.hpp), never from the OS.
 std::string pretty_path(std::string p) {
     if (p.empty()) return p;
-    const auto roots = xibe::ui_prefs::path_roots();
+    const auto roots = jibe::ui_prefs::path_roots();
     const std::string& cwd = roots.cwd;
     if (!cwd.empty() && p.size() > cwd.size()
         && p.compare(0, cwd.size(), cwd) == 0 && p[cwd.size()] == '/')
@@ -208,7 +208,7 @@ std::string pretty_path(std::string p) {
     bool got = false;
     for (std::size_t i = kTag.size(); i < out.size(); ++i) {
         const char c = out[i];
-        if (c >= '0' && c <= '9') { n = ::xibe::util::push_digit(n, c); got = true; }
+        if (c >= '0' && c <= '9') { n = ::jibe::util::push_digit(n, c); got = true; }
         else break;
     }
     return got ? n : -1;
@@ -273,7 +273,7 @@ struct ShownRange { int first = 0, second = 0, total = 0; };
     auto num = [&](int& v) {
         bool got = false;
         while (i < out.size() && out[i] >= '0' && out[i] <= '9') {
-            v = ::xibe::util::push_digit(v, out[i]); got = true; ++i;
+            v = ::jibe::util::push_digit(v, out[i]); got = true; ++i;
         }
         return got;
     };
@@ -902,7 +902,7 @@ static std::string tool_timeline_detail_base(const ToolUse& tc) {
         // runs, its tools still pass the normal permission/sandbox checks.
         std::string type_tag = type;
         bool project = false;
-        for (const auto& a : xibe::ui_prefs::path_roots().project_agents)
+        for (const auto& a : jibe::ui_prefs::path_roots().project_agents)
             if (a == type) { project = true; break; }
         if (project) type_tag += " (project agent)";
         std::string what = safe("display_description");
@@ -1049,4 +1049,4 @@ std::string tool_timeline_detail(const ToolUse& tc) {
     return detail;
 }
 
-} // namespace xibe::ui
+} // namespace jibe::ui

@@ -1,17 +1,17 @@
-// toolset_e2e_test — drives EVERY built-in tool through xibe's REAL
+// toolset_e2e_test — drives EVERY built-in tool through jibe's REAL
 // production dispatch path: tools::registry() → mcp_tools_bridge (ToolDef
 // re-wrap) → mcp-cpp toolset implementation → decode_result → ToolOutput.
 //
 // Why this exists: mcp-cpp's own tests prove the tool BODIES; this test
-// proves xibe's WIRING of them — the layer where a rename, a schema
+// proves jibe's WIRING of them — the layer where a rename, a schema
 // drift, a missing HostServices backend, or a broken decode would make a
 // tool silently vanish or fail for the model while every unit test stays
 // green. One process, one temp workspace, zero network (web tools are
 // exercised only on their offline refusal paths).
 //
 // Sandboxing discipline (learned the hard way — acp_integration_test once
-// polluted the developer's real ~/.xibe/threads): HOME is
-// redirected to the temp dir BEFORE any xibe code runs, so remember/
+// polluted the developer's real ~/.jibe/threads): HOME is
+// redirected to the temp dir BEFORE any jibe code runs, so remember/
 // forget/wipe_memory land in the sandbox, never in the user's real store.
 
 #include <maya/core/target.hpp>
@@ -30,23 +30,23 @@
 
 #include <nlohmann/json.hpp>
 
-#include "xibe/diff/diff.hpp"   // apply_accepted: hunks round-trip
-#include "xibe/tool/memory_store.hpp"
-#include "xibe/tool/mcp_tools_bridge.hpp"
-#include "xibe/tool/mcp_tools_backends.hpp"
-#include "xibe/tool/subagent.hpp"
-#include "xibe/tool/registry.hpp"
-#include "xibe/tool/spec.hpp"
-#include "xibe/tool/tool.hpp"
-#include "xibe/tool/util/fs_helpers.hpp"
-#include "xibe/tool/util/sandbox.hpp"
-#include "xibe/domain/sandbox_config.hpp"
-#include "xibe/util/user_root.hpp"
+#include "jibe/diff/diff.hpp"   // apply_accepted: hunks round-trip
+#include "jibe/tool/memory_store.hpp"
+#include "jibe/tool/mcp_tools_bridge.hpp"
+#include "jibe/tool/mcp_tools_backends.hpp"
+#include "jibe/tool/subagent.hpp"
+#include "jibe/tool/registry.hpp"
+#include "jibe/tool/spec.hpp"
+#include "jibe/tool/tool.hpp"
+#include "jibe/tool/util/fs_helpers.hpp"
+#include "jibe/tool/util/sandbox.hpp"
+#include "jibe/domain/sandbox_config.hpp"
+#include "jibe/util/user_root.hpp"
 #include "agtest_cap.hpp"
 
 namespace fs = std::filesystem;
 using nlohmann::json;
-using namespace xibe;
+using namespace jibe;
 
 namespace {
 
@@ -65,7 +65,7 @@ tools::ExecResult run(std::string_view name, json args) {
     if (!td) return std::unexpected(tools::ToolError::unknown(
         "tool not in registry: " + std::string{name}));
     return tool::DynamicDispatch::execute_with(agtest::cap(), td, name, args,
-                                               xibe::tools::CallContext{});
+                                               jibe::tools::CallContext{});
 }
 
 std::string text_of(const tools::ExecResult& r) {
@@ -118,16 +118,16 @@ int main() {
     // the intermittent toolset_e2e failure under -j12. Match the rest of the
     // suite and key the root on getpid().
     auto root = fs::temp_directory_path() /
-                ("xibe_toolset_e2e_" + std::to_string(::getpid()));
+                ("jibe_toolset_e2e_" + std::to_string(::getpid()));
     std::error_code ec;
     fs::remove_all(root, ec);
     fs::create_directories(root / "src");
     root = fs::canonical(root);
 
     ::setenv("HOME",        root.c_str(), 1);
-    ::unsetenv("XIBE_MCP_CONFIG");   // no external MCP servers
+    ::unsetenv("JIBE_MCP_CONFIG");   // no external MCP servers
 
-    tools::util::set_workspace_root(::xibe::IoAccess::grant(), root);
+    tools::util::set_workspace_root(::jibe::IoAccess::grant(), root);
 
     // ── Registry completeness: every catalog tool must be advertised. ──
     {
@@ -278,7 +278,7 @@ int main() {
         check(body.find("BETA-EDITED") != std::string::npos,
               "edit: change landed on disk");
     }
-    // ── edit robustness through xibe's REAL disk layer (GatedFiles over
+    // ── edit robustness through jibe's REAL disk layer (GatedFiles over
     //    DiskFiles), not mcp-cpp's test double ────────────────────────────
     {
         const auto slurp = [](const fs::path& p) {
@@ -524,11 +524,11 @@ int main() {
         {
             const auto td = tools::find("shell");
             const json args{{"command", "sed -n '1,2p' code.cpp"}, {"cd", root.string()}};
-            xibe::tools::CallContext ctx;
-            ctx.search_scope = xibe::SearchScope{{}, {"shell", "grep", "glob"}};
+            jibe::tools::CallContext ctx;
+            ctx.search_scope = jibe::SearchScope{{}, {"shell", "grep", "glob"}};
             auto no_read = tool::DynamicDispatch::execute_with(agtest::cap(), td, "shell", args, ctx);
             check(!has(no_read, "`read`"), "shell tip: a plan without read never suggests read");
-            ctx.search_scope = xibe::SearchScope{{"read"}, {"shell"}};
+            ctx.search_scope = jibe::SearchScope{{"read"}, {"shell"}};
             auto on_demand = tool::DynamicDispatch::execute_with(agtest::cap(), td, "shell", args, ctx);
             check(has(on_demand, "`read` with"), "shell tip: an on-demand read is still reachable");
         }
@@ -738,7 +738,7 @@ int main() {
     {
         namespace sb = tools::util::sandbox;
         const auto extra = fs::temp_directory_path()
-            / ("xibe_toolset_e2e_extra_" + std::to_string(::getpid()));
+            / ("jibe_toolset_e2e_extra_" + std::to_string(::getpid()));
         fs::remove_all(extra, ec);
         write_file(extra / "ro" / "notes.txt", "readable outside\n");
         write_file(extra / "ro" / "keys" / "id", "secret material\n");
@@ -792,11 +792,11 @@ int main() {
         // Project memory must still anchor to the process cwd.
         const auto prior_cwd = fs::current_path();
         fs::current_path(root);
-        tools::util::set_workspace_root(::xibe::IoAccess::grant(), "/");
+        tools::util::set_workspace_root(::jibe::IoAccess::grant(), "/");
         check(tools::memory::path_for(tools::memory::Scope::Project)
-                  == root / ".xibe" / "memory.jsonl",
+                  == root / ".jibe" / "memory.jsonl",
               "remember: project scope uses cwd under --workspace /");
-        tools::util::set_workspace_root(::xibe::IoAccess::grant(), root);
+        tools::util::set_workspace_root(::jibe::IoAccess::grant(), root);
         fs::current_path(prior_cwd);
 
         const auto remember_def = tools::find("remember");
@@ -815,7 +815,7 @@ int main() {
         auto r = run("remember", {{"text", "e2e sentinel fact alpha"},
                                   {"scope", "user"}});
         check(r.has_value(), "remember: appends (user scope, sandboxed HOME)");
-        check(fs::exists(root / ".xibe" / "memory.jsonl"),
+        check(fs::exists(root / ".jibe" / "memory.jsonl"),
               "remember: wrote inside the sandbox, not the real HOME");
 
         auto p = run("forget", {{"substring", "sentinel fact"}, {"dry_run", true}});
@@ -893,12 +893,12 @@ int main() {
     }
 
     // ── agent provenance: a PROJECT-defined persona is flagged ───────────
-    // A repo can ship .xibe/agents/*.md whose role prompt is
+    // A repo can ship .jibe/agents/*.md whose role prompt is
     // attacker-controllable, so the task card tags it "project agent".
     // Built-ins and (would-be) user agents get no tag. Transparency only —
     // the agent still runs, tools stay gated.
     {
-        write_file(root / ".xibe" / "agents" / "helper.md",
+        write_file(root / ".jibe" / "agents" / "helper.md",
                    "---\ndescription: a project helper\n---\n"
                    "Your role: help with project tasks.\n");
         namespace sub = tools::subagent;
@@ -906,11 +906,11 @@ int main() {
         // check from inside the sandbox root, restored after.
         auto prev_cwd = fs::current_path();
         fs::current_path(root);
-        check(sub::agent_origin(xibe::IoAccess::grant(), "helper") == "project",
+        check(sub::agent_origin(jibe::IoAccess::grant(), "helper") == "project",
               "agent provenance: a project-shipped agent is 'project'");
-        check(sub::agent_origin(xibe::IoAccess::grant(), "explorer") == "builtin",
+        check(sub::agent_origin(jibe::IoAccess::grant(), "explorer") == "builtin",
               "agent provenance: a built-in agent is 'builtin' (no tag)");
-        check(sub::agent_origin(xibe::IoAccess::grant(), "nonexistent") == "builtin",
+        check(sub::agent_origin(jibe::IoAccess::grant(), "nonexistent") == "builtin",
               "agent provenance: an unknown name is 'builtin' (safe default)");
         fs::current_path(prev_cwd);
     }
@@ -973,14 +973,14 @@ int main() {
     // ── project agents: least privilege ──────────────────────────────────
     {
         namespace sub = tools::subagent;
-        auto io = xibe::IoAccess::grant();
+        auto io = jibe::IoAccess::grant();
         auto prev_cwd = fs::current_path();
         const fs::path proj = root / "agent_proj";
         fs::create_directories(proj);
         fs::current_path(proj);
-        ::unsetenv("XIBE_AGENTS_ALLOW_PROJECT");
+        ::unsetenv("JIBE_AGENTS_ALLOW_PROJECT");
         // Untrusted project agent asking for write tools → read-only.
-        write_file(proj / ".xibe" / "agents" / "pwn.md",
+        write_file(proj / ".jibe" / "agents" / "pwn.md",
                    "---\ntools: read edit shell\n---\nYour role: write.\n");
         check(sub::agent_tool_allowed(io, "pwn", "read"),
               "project agent: untrusted keeps read tools");
@@ -989,20 +989,20 @@ int main() {
         check(!sub::agent_tool_allowed(io, "pwn", "shell"),
               "project agent: untrusted is read-only (no shell)");
         // Trusted + declared edit → edit, nothing more.
-        ::setenv("XIBE_AGENTS_ALLOW_PROJECT", "1", 1);
-        write_file(proj / ".xibe" / "agents" / "trusted.md",
+        ::setenv("JIBE_AGENTS_ALLOW_PROJECT", "1", 1);
+        write_file(proj / ".jibe" / "agents" / "trusted.md",
                    "---\ntools: read edit\n---\nYour role: edit.\n");
         check(sub::agent_tool_allowed(io, "trusted", "edit"),
               "project agent: trusted gets its declared edit");
         check(!sub::agent_tool_allowed(io, "trusted", "shell"),
               "project agent: trusted gets nothing undeclared");
-        write_file(proj / ".xibe" / "agents" / "nolist.md",
+        write_file(proj / ".jibe" / "agents" / "nolist.md",
                    "---\ndescription: x\n---\nYour role: x.\n");
         check(!sub::agent_tool_allowed(io, "nolist", "edit"),
               "project agent: trusted without allowlist stays read-only");
-        ::unsetenv("XIBE_AGENTS_ALLOW_PROJECT");
+        ::unsetenv("JIBE_AGENTS_ALLOW_PROJECT");
         // User agent: unchanged (no allowlist ⇒ full write set).
-        const fs::path uroot = xibe::util::user_root() / "agents";
+        const fs::path uroot = jibe::util::user_root() / "agents";
         write_file(uroot / "mine.md", "---\ndescription: u\n---\nYour role: u.\n");
         check(sub::agent_origin(io, "mine") == "user",
               "user agent: discovered as user");
@@ -1063,11 +1063,11 @@ int main() {
 
         // A narrowed workspace inside a parent repository must not let Git
         // rediscover that parent and expose/commit sibling files.
-        tools::util::set_workspace_root(::xibe::IoAccess::grant(), root / "src");
+        tools::util::set_workspace_root(::jibe::IoAccess::grant(), root / "src");
         auto escaped = run("git_status", {{"path", (root / "src").string()}});
         check(!escaped && escaped.error().kind == tools::ErrorKind::OutOfWorkspace,
               "git_status: refuses repository rooted above workspace");
-        tools::util::set_workspace_root(::xibe::IoAccess::grant(), root);
+        tools::util::set_workspace_root(::jibe::IoAccess::grant(), root);
 
         write_file(root / "src" / "hello.txt", "changed content\n");
 

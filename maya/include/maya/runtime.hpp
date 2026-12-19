@@ -1,7 +1,7 @@
 #pragma once
 // maya/runtime.hpp — the runtime, as an app sees it.
 //
-// An app depends on maya and never on jaal: xibe → maya → jaal, strictly.
+// An app depends on maya and never on jaal: jibe → maya → jaal, strictly.
 // Everything an app needs from the runtime — the program types, effects,
 // subscriptions, tasks, locks, cancellation, processes, polling, test hosts —
 // is here under a maya:: name. They are ALIASES of jaal's, not copies: no
@@ -265,8 +265,8 @@ using ::jaal::run_tasks_inline;   // run a Cmd's tasks inline, get their message
 // specialise jaal's templates (the only place a specialisation may live)
 // without the app naming jaal.
 //
-//   MAYA_SENDABLE(xibe::LazyBytes);                        // one type
-//   template <class Tag> MAYA_SENDABLE_T(xibe::Id<Tag>);   // a family
+//   MAYA_SENDABLE(jibe::LazyBytes);                        // one type
+//   template <class Tag> MAYA_SENDABLE_T(jibe::Id<Tag>);   // a family
 #define MAYA_SENDABLE(...) \
     template <> inline constexpr bool ::jaal::sendable_opt_in<__VA_ARGS__> = true
 #define MAYA_FROZEN(...) \

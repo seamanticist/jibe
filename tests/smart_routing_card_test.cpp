@@ -15,19 +15,19 @@
 
 #include "agtest.hpp"
 
-#include "xibe/domain/complexity.hpp"
-#include "xibe/domain/catalog.hpp"
-#include "xibe/domain/smart_mode.hpp"
-#include "xibe/domain/smart_tuning.hpp"
-#include "xibe/runtime/app/cmd_factory.hpp"
-#include "xibe/runtime/model.hpp"
+#include "jibe/domain/complexity.hpp"
+#include "jibe/domain/catalog.hpp"
+#include "jibe/domain/smart_mode.hpp"
+#include "jibe/domain/smart_tuning.hpp"
+#include "jibe/runtime/app/cmd_factory.hpp"
+#include "jibe/runtime/model.hpp"
 
 #include <string>
 
 namespace {
 
-using namespace xibe;
-namespace sm = xibe::smart;
+using namespace jibe;
+namespace sm = jibe::smart;
 
 // A model on the brink of a turn: Smart Mode on, one user message, the
 // classifier about to run. `tuning` is the user's configured policy.

@@ -12,9 +12,9 @@
 
 #include "agtest.hpp"
 
-#include "xibe/runtime/model.hpp"
-#include "xibe/runtime/view/thread/conversation.hpp"
-#include "xibe/runtime/view/composer.hpp"
+#include "jibe/runtime/model.hpp"
+#include "jibe/runtime/view/thread/conversation.hpp"
+#include "jibe/runtime/view/composer.hpp"
 
 #include <maya/render/canvas.hpp>
 #include <maya/render/renderer.hpp>
@@ -22,7 +22,7 @@
 
 #include <string>
 
-using namespace xibe;
+using namespace jibe;
 
 namespace {
 

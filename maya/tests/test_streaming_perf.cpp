@@ -25,7 +25,7 @@
 static int g_failed = 0;
 
 #include <maya/maya.hpp>
-#include <maya/widget/xibe/markdown.hpp>
+#include <maya/widget/jibe/markdown.hpp>
 
 #include <algorithm>
 #include <chrono>

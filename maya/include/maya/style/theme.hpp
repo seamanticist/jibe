@@ -1190,9 +1190,9 @@ inline constexpr std::string_view kTrueColorTerms[] = {
 // what a CI log or a `TERM=dumb make` invocation reports.
 //
 // Checked in ONE place, because it used to be checked in exactly one place
-// and that place was the COLOUR tier — so xibe honoured it for colour
+// and that place was the COLOUR tier — so jibe honoured it for colour
 // and then emitted cursor hides and mode switches anyway (issue #37: "I
-// found xibe doesn't respect TERM"). A capability question needs one
+// found jibe doesn't respect TERM"). A capability question needs one
 // answer every layer can ask, not a per-layer opinion.
 [[nodiscard]] inline bool terminal_is_dumb() {
     return detail::env_or("TERM") == "dumb";

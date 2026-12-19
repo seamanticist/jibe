@@ -5,8 +5,8 @@
 # jaal decides the platform once (jaal/meta/target.hpp); maya re-exports it
 # (maya/core/target.hpp: MAYA_OS_* / MAYA_CC_* / MAYA_CPU_* / MAYA_ISA_*).
 # This runs jaal's lint over ROOTS with maya's prefix, so a project above
-# maya (xibe) holds every file to the same rule without naming jaal —
-# xibe → maya → jaal, strictly. SELF=ON is maya checking itself (it may
+# maya (jibe) holds every file to the same rule without naming jaal —
+# jibe → maya → jaal, strictly. SELF=ON is maya checking itself (it may
 # also include core/target.hpp by a relative path, and test JAAL_*).
 
 set(_jaal ${CMAKE_CURRENT_LIST_DIR}/../../../jaal)

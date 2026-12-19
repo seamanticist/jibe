@@ -183,7 +183,7 @@ template <typename T>
 //     bright_black -> Named(8) -> rgb(8, 0, 0) -> "38;2;8;0;0"
 //
 // near-black, invisible on a dark terminal, and emitted for EVERY line of
-// every reasoning block under theme::native (xibe #45). Default was
+// every reasoning block under theme::native (jibe #45). Default was
 // worse: rgb(0,0,0), literal black.
 //
 // The fix is not to project. `native` states Named and Default slots on

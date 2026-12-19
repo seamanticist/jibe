@@ -7,13 +7,13 @@
 
 #include "agtest.hpp"
 
-#include "xibe/runtime/app/update.hpp"
-#include "xibe/runtime/model.hpp"
-#include "xibe/runtime/msg.hpp"
-#include "xibe/tool/hooks.hpp"
+#include "jibe/runtime/app/update.hpp"
+#include "jibe/runtime/model.hpp"
+#include "jibe/runtime/msg.hpp"
+#include "jibe/tool/hooks.hpp"
 
-namespace A = xibe;
-using P = xibe::tools::hooks::PreToolDecision::Permission;
+namespace A = jibe;
+using P = jibe::tools::hooks::PreToolDecision::Permission;
 
 namespace {
 
@@ -42,7 +42,7 @@ A::Model waiting_model(A::Profile profile = A::Profile::Write) {
 }
 
 A::Model deliver(A::Model m, A::PreToolHooksDone e) {
-    auto [next, cmd] = xibe::app::update(std::move(m), A::Msg{std::move(e)});
+    auto [next, cmd] = jibe::app::update(std::move(m), A::Msg{std::move(e)});
     (void)cmd;
     return std::move(next);
 }

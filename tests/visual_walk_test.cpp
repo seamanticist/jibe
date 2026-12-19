@@ -12,13 +12,13 @@
 
 #include "agtest.hpp"
 
-#include "xibe/runtime/panel/visual_parts.hpp"
-#include "xibe/runtime/model.hpp"   // TodoState
+#include "jibe/runtime/panel/visual_parts.hpp"
+#include "jibe/runtime/model.hpp"   // TodoState
 
 #include <string>
 
-using namespace xibe;
-namespace pn = xibe::ui::panel;
+using namespace jibe;
+namespace pn = jibe::ui::panel;
 
 namespace {
 

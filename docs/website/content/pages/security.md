@@ -1,14 +1,14 @@
 ---
 title: Security Policy
-description: How to report a security vulnerability in xibe.
+description: How to report a security vulnerability in jibe.
 slug: security
 ---
 
-We take the security of xibe seriously — it handles your provider credentials and executes shell commands on your behalf.
+We take the security of jibe seriously — it handles your provider credentials and executes shell commands on your behalf.
 
 ## Reporting a vulnerability
 
-Please **do not** open a public issue for security vulnerabilities. Instead, report privately through GitHub's [private security advisory](https://github.com/xibe-ai/xibe/security/advisories/new) form. Include a description, reproduction steps, affected versions, and impact.
+Please **do not** open a public issue for security vulnerabilities. Instead, report privately through GitHub's [private security advisory](https://github.com/seamanticist/jibe/security/advisories/new) form. Include a description, reproduction steps, affected versions, and impact.
 
 ## What to expect
 
@@ -19,11 +19,11 @@ Please **do not** open a public issue for security vulnerabilities. Instead, rep
 
 ## Supported versions
 
-xibe is pre-1.0; security fixes land on the latest release. Always update to the newest version (re-run the install one-liner) before reporting — the issue may already be fixed.
+jibe is pre-1.0; security fixes land on the latest release. Always update to the newest version (re-run the install one-liner) before reporting — the issue may already be fixed.
 
 ## Security model at a glance
 
-- **Credentials** live at `~/.xibe/credentials/credentials.json`, mode `0600`, written atomically.
+- **Credentials** live at `~/.jibe/credentials/credentials.json`, mode `0600`, written atomically.
 - **Shell calls** are sandboxed by default on Linux, macOS and Windows (`mudbin`: namespaces + Landlock + seccomp + cgroup2, seatbelt + rlimits, or AppContainer + job object respectively) — see [Sandboxing](/docs/sandboxing).
 - **Filesystem tools** are confined to the workspace — see [Workspace Boundary](/docs/workspace).
 - **TLS** is pinned end-to-end, including through the air-gap SOCKS tunnel.

@@ -8,10 +8,10 @@
 //   2. a disk load that is still in flight when invalidate() announces an
 //      outside write must not cache the old file over it.
 //
-// Run under: -DXIBE_SANITIZE_ALL=thread
+// Run under: -DJIBE_SANITIZE_ALL=thread
 
-#include "xibe/runtime/app/settings_cache.hpp"
-#include "xibe/util/teardown.hpp"
+#include "jibe/runtime/app/settings_cache.hpp"
+#include "jibe/util/teardown.hpp"
 #include "agtest_cap.hpp"
 
 #include <atomic>
@@ -23,12 +23,12 @@
 #include <thread>
 #include <vector>
 
-namespace sc = xibe::app::settings_cache;
-using xibe::store::Settings;
+namespace sc = jibe::app::settings_cache;
+using jibe::store::Settings;
 
 // settings_cache registers itself for outside-write notices; the test calls
 // invalidate() directly, so the hook is a no-op here.
-namespace xibe::persistence {
+namespace jibe::persistence {
 void on_settings_written(std::function<void(const maya::unlocked&)>) {}
 }
 
@@ -51,7 +51,7 @@ Disk g_disk;
 
 Settings settings_with(const std::string& id) {
     Settings s;
-    s.model_id = xibe::ModelId{id};
+    s.model_id = jibe::ModelId{id};
     return s;
 }
 
@@ -130,7 +130,7 @@ int main() {
     hammer(seam);
     stale_load_vs_invalidate(seam);
     sc::shutdown(agtest::cap());
-    xibe::util::teardown::run(agtest::cap());
+    jibe::util::teardown::run(agtest::cap());
     if (g_failures) {
         std::printf("FAILED (%d)\n", g_failures);
         return 1;

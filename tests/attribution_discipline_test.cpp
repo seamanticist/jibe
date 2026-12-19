@@ -93,7 +93,7 @@ namespace {
 }  // namespace
 
 TEST_CASE("attribution: no decoder picks an arbitrary call as an owner") {
-    const fs::path root{XIBE_SRC_ROOT};
+    const fs::path root{JIBE_SRC_ROOT};
     const fs::path dir = root / "src" / "provider";
     REQUIRE(fs::exists(dir));
 
@@ -185,7 +185,7 @@ TEST_CASE("attribution: every transport states how it attributes") {
          "flight to misattribute."},
     };
 
-    const fs::path root{XIBE_SRC_ROOT};
+    const fs::path root{JIBE_SRC_ROOT};
     for (const auto& t : kTransports) {
         const auto path = root / "src" / "provider" / t.path;
         INFO("transport = " << t.path);
@@ -221,7 +221,7 @@ TEST_CASE("attribution: no transport keeps a single current-call slot") {
         "latest_tool_item",
     };
 
-    const fs::path root{XIBE_SRC_ROOT};
+    const fs::path root{JIBE_SRC_ROOT};
     const fs::path dir = root / "src" / "provider";
     REQUIRE(fs::exists(dir));
 

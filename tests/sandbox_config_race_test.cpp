@@ -25,15 +25,15 @@
 
 #include <doctest/doctest.h>
 
-#include "xibe/tool/util/sandbox.hpp"
+#include "jibe/tool/util/sandbox.hpp"
 
 #include <atomic>
 #include <string>
 #include <thread>
 #include <vector>
 
-namespace sb  = xibe::tools::util::sandbox;
-namespace cfgn = xibe::sandbox_cfg;
+namespace sb  = jibe::tools::util::sandbox;
+namespace cfgn = jibe::sandbox_cfg;
 
 TEST_CASE("sandbox config: the seal holds under a concurrent install storm") {
     // Many threads try to install different policies at once. The seal is a

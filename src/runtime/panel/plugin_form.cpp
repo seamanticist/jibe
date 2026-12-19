@@ -1,9 +1,9 @@
 // plugin_form.cpp — the plugin editor's row model. See header for the
 // kind-first add contract. Pure projection: inputs → rows, no IO.
 
-#include "xibe/runtime/panel/plugin_form.hpp"
+#include "jibe/runtime/panel/plugin_form.hpp"
 
-namespace xibe::plugin_form {
+namespace jibe::plugin_form {
 
 namespace {
 
@@ -92,7 +92,7 @@ form::Form build_form(const PluginFormInputs& in) {
                    "comma-separated tool names the proxy advertises");
         }
         b.toggle(kAdvertise, "Advertise on the wire", in.advertise,
-                 "off = proxy owns the schema (usual); on = xibe "
+                 "off = proxy owns the schema (usual); on = jibe "
                  "advertises it too");
     } else {   // http / sse
         b.text(kUrl, "URL", in.url,
@@ -102,7 +102,7 @@ form::Form build_form(const PluginFormInputs& in) {
     // ── Scope + provenance ─────────────────────────────────────────
     if (add) {
         b.toggle(kScopeProject, "Project-scoped", in.project,
-                 "write to ./.xibe/mcp.json instead of your user config");
+                 "write to ./.jibe/mcp.json instead of your user config");
     } else {
         b.header("Where it lives");
         b.text("scope_ro", "Scope", in.scope_label, {});
@@ -146,4 +146,4 @@ form::Form build_form(const PluginFormInputs& in) {
     return b.build();
 }
 
-} // namespace xibe::plugin_form
+} // namespace jibe::plugin_form

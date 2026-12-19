@@ -356,7 +356,7 @@ without pretending a slot enum is a channel.
 ### Paintable is not numeric
 
 Resolving buys you a colour the terminal can render. It does **not** buy you
-a colour you can do arithmetic on, and conflating those is xibe #45:
+a colour you can do arithmetic on, and conflating those is jibe #45:
 
 | Kind | `r()` / `g()` / `b()` hold |
 |------|---------------------------|

@@ -1,7 +1,7 @@
 // test_math.cpp — coverage for the LaTeX math markdown extension.
 //
 // Two layers:
-//   1. The standalone TeX typesetter (widget/xibe/markdown/tex_math.hpp): assert on
+//   1. The standalone TeX typesetter (widget/jibe/markdown/tex_math.hpp): assert on
 //      the exact typeset cell grid for representative formulae — deterministic,
 //      no layout engine involved.
 //   2. Integration: `$…$`, `\(…\)`, `$$…$$` and ```math fences flow through the
@@ -14,8 +14,8 @@
 
 #include "check.hpp"
 
-#include "maya/widget/xibe/markdown/tex_math.hpp"
-#include "maya/widget/xibe/markdown.hpp"
+#include "maya/widget/jibe/markdown/tex_math.hpp"
+#include "maya/widget/jibe/markdown.hpp"
 #include "maya/text/unicode_width.hpp"
 #include "maya/render/canvas.hpp"
 #include "maya/render/renderer.hpp"
@@ -78,7 +78,7 @@ TEST_CASE("escaped punctuation prints itself") {
     // as a literal "\\_", which is worse than no math support: the escape is
     // invisible to whoever wrote the source (\_ reads as an underscore) and
     // the reader sees a stray backslash they cannot account for. A real
-    // xibe answer rendered `bright\_black` verbatim, backslash included.
+    // jibe answer rendered `bright\_black` verbatim, backslash included.
     CHECK(joined("bright\\_black", false) == "bright_black", "\\_ is _");
     CHECK(joined("50\\%", false)          == "50%",          "\\% is %");
     CHECK(joined("a\\&b", false)          == "a&b",          "\\& is &");

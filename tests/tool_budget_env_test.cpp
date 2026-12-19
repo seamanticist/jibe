@@ -1,15 +1,15 @@
 // tool_budget_env_test — #98: every MCP tool stays callable, and
-// $XIBE_MCP_TOOL_BUDGET caps how many load per request, not which exist.
+// $JIBE_MCP_TOOL_BUDGET caps how many load per request, not which exist.
 //
 // The old budget trimmed the CATALOG, so a tool past it was "unknown" even
 // when the model called it by its exact name. Drives the real producer (the
 // date_server example, 2 tools) and checks both halves: the catalog keeps
 // every tool, and the per-request plan honours the env cap.
 
-#include "xibe/tool/registry.hpp"
-#include "xibe/tool/tool_loading.hpp"
-#include "xibe/tool/tool_plan.hpp"
-#include "xibe/mcp/client.hpp"
+#include "jibe/tool/registry.hpp"
+#include "jibe/tool/tool_loading.hpp"
+#include "jibe/tool/tool_plan.hpp"
+#include "jibe/mcp/client.hpp"
 
 #include <csignal>
 #include <cstdio>
@@ -23,9 +23,9 @@
 #include <unistd.h>
 
 namespace fs = std::filesystem;
-using namespace xibe;
+using namespace jibe;
 
-namespace {  // fold: TU-local (bundled into xibe_standalone_tests)
+namespace {  // fold: TU-local (bundled into jibe_standalone_tests)
 static int g_fails = 0;
 static void check(bool ok, const std::string& what) {
     std::printf("  [%s] %s\n", ok ? "PASS" : "FAIL", what.c_str());
@@ -59,10 +59,10 @@ int main() {
 #ifdef SIGPIPE
     std::signal(SIGPIPE, SIG_IGN);
 #endif
-    ::setenv("XIBE_MCP_CONNECT_TIMEOUT_MS", "5000", 1);
-    ::unsetenv("XIBE_MCP_TOOL_BUDGET");
+    ::setenv("JIBE_MCP_CONNECT_TIMEOUT_MS", "5000", 1);
+    ::unsetenv("JIBE_MCP_TOOL_BUDGET");
 
-    const char* bin = std::getenv("XIBE_DATE_SERVER");
+    const char* bin = std::getenv("JIBE_DATE_SERVER");
     fs::path date_server = bin && *bin
         ? fs::path{bin}
         : fs::path{"build/third_party/mcp-cpp/examples/date-mcp/date_server"};
@@ -76,19 +76,19 @@ int main() {
     }
     if (!fs::exists(date_server)) {
         std::printf("  (skip: date_server example not built — set "
-                    "XIBE_DATE_SERVER)\nAll tool-budget tests passed.\n");
+                    "JIBE_DATE_SERVER)\nAll tool-budget tests passed.\n");
         return 0;
     }
     date_server = fs::absolute(date_server);
 
     auto tmp = fs::temp_directory_path()
-             / ("xibe_tool_budget_" + std::to_string(::getpid()));
+             / ("jibe_tool_budget_" + std::to_string(::getpid()));
     fs::remove_all(tmp);
-    fs::create_directories(tmp / ".xibe");
-    ::setenv("XIBE_HOME", (tmp / ".xibe").c_str(), 1);
+    fs::create_directories(tmp / ".jibe");
+    ::setenv("JIBE_HOME", (tmp / ".jibe").c_str(), 1);
     ::setenv("HOME", tmp.c_str(), 1);
     {
-        std::ofstream f(tmp / ".xibe" / "mcp.json");
+        std::ofstream f(tmp / ".jibe" / "mcp.json");
         f << R"({"mcpServers":{"demo":{"command":")" << date_server.string() << R"("}}})";
     }
     constexpr std::size_t kN = 2;   // current_date, days_between
@@ -111,7 +111,7 @@ int main() {
 
     // ── 2. Cap = native + 1: one tool loads, one is on demand, both callable
     {
-        ::setenv("XIBE_MCP_TOOL_BUDGET", std::to_string(native + 1).c_str(), 1);
+        ::setenv("JIBE_MCP_TOOL_BUDGET", std::to_string(native + 1).c_str(), 1);
         (void)tools::reload_mcp_plugins();
         check(demo_in_catalog() == kN,
               "the cap never trims the catalog (demo tools=" + std::to_string(demo_in_catalog()) + ")");
@@ -127,19 +127,19 @@ int main() {
 
     // ── 3. 0 = no cap ───────────────────────────────────────────────────
     {
-        ::setenv("XIBE_MCP_TOOL_BUDGET", "0", 1);
+        ::setenv("JIBE_MCP_TOOL_BUDGET", "0", 1);
         auto [p, wire] = plan_now();
         check(p.on_demand == 0 && !p.search, "0 lifts the cap: everything loads");
     }
 
     // ── 4. Unparsable keeps the provider default ────────────────────────
     {
-        ::setenv("XIBE_MCP_TOOL_BUDGET", "not-a-number", 1);
+        ::setenv("JIBE_MCP_TOOL_BUDGET", "not-a-number", 1);
         auto [p, wire] = plan_now();
         check(p.on_demand == 0 && wire <= 128, "unparsable falls back to the provider's cap");
     }
 
-    ::unsetenv("XIBE_MCP_TOOL_BUDGET");
+    ::unsetenv("JIBE_MCP_TOOL_BUDGET");
     (void)tools::reload_mcp_plugins();
     fs::remove_all(tmp);
     if (g_fails == 0) { std::printf("\nAll tool-budget tests passed.\n"); return 0; }

@@ -25,11 +25,11 @@
 #include <maya/style/schemes.hpp>
 #include <maya/style/theme.hpp>
 
-#include "xibe/domain/conversation.hpp"
-#include "xibe/runtime/view/palette.hpp"
-#include "xibe/runtime/view/thread/turn/agent_timeline/agent_timeline.hpp"
+#include "jibe/domain/conversation.hpp"
+#include "jibe/runtime/view/palette.hpp"
+#include "jibe/runtime/view/thread/turn/agent_timeline/agent_timeline.hpp"
 
-using namespace xibe;
+using namespace jibe;
 
 namespace {
 

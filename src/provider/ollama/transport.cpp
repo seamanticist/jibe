@@ -1,4 +1,4 @@
-// xibe::provider::ollama — native /api/chat transport for a local Ollama
+// jibe::provider::ollama — native /api/chat transport for a local Ollama
 // server. See transport.hpp for the rationale. Modelled on zed-industries/zed
 // crates/ollama/src/ollama.rs: NDJSON stream, structured message.tool_calls,
 // object-form tool arguments, keep_alive + options.num_predict.
@@ -12,9 +12,9 @@
 // arrives, salvage is disabled (the model can drive the real channel).
 
 #include <maya/core/target.hpp>
-#include "xibe/provider/ollama/transport.hpp"
-#include "xibe/domain/reasoning_off.hpp"
-#include "xibe/version.hpp"
+#include "jibe/provider/ollama/transport.hpp"
+#include "jibe/domain/reasoning_off.hpp"
+#include "jibe/version.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -30,21 +30,21 @@
 
 #include <nlohmann/json.hpp>
 
-#include "xibe/provider/stream_epilogue.hpp"
-#include "xibe/provider/stream_scaffold.hpp"
-#include "xibe/provider/usage.hpp"
-#include "xibe/provider/msg_shared.hpp"
-#include "xibe/provider/wire.hpp"
-#include "xibe/provider/debug.hpp"
-#include "xibe/provider/openai/transport.hpp"
-#include "xibe/provider/wire_supersede.hpp"
-#include "xibe/runtime/composer_attachment.hpp"
-#include "xibe/tool/util/fs_helpers.hpp"   // util::workspace_root/project_root — AGENTS.md anchor + walk start
-#include "xibe/util/base64.hpp"
-#include "xibe/util/dbglog.hpp"
-#include "xibe/util/parse_num.hpp"
+#include "jibe/provider/stream_epilogue.hpp"
+#include "jibe/provider/stream_scaffold.hpp"
+#include "jibe/provider/usage.hpp"
+#include "jibe/provider/msg_shared.hpp"
+#include "jibe/provider/wire.hpp"
+#include "jibe/provider/debug.hpp"
+#include "jibe/provider/openai/transport.hpp"
+#include "jibe/provider/wire_supersede.hpp"
+#include "jibe/runtime/composer_attachment.hpp"
+#include "jibe/tool/util/fs_helpers.hpp"   // util::workspace_root/project_root — AGENTS.md anchor + walk start
+#include "jibe/util/base64.hpp"
+#include "jibe/util/dbglog.hpp"
+#include "jibe/util/parse_num.hpp"
 
-namespace xibe::provider::ollama {
+namespace jibe::provider::ollama {
 
 using json = nlohmann::json;
 using auth::AuthHeader;
@@ -63,7 +63,7 @@ http::Headers build_request_headers(const AuthHeader& auth) {
     http::Headers h;
     h.push_back({"accept", "application/json"});
     h.push_back({"content-type", "application/json"});
-    h.push_back({"user-agent", ::xibe::user_agent()});
+    h.push_back({"user-agent", ::jibe::user_agent()});
     // Ollama needs no auth by default, but a remote / proxied instance may
     // sit behind a bearer key — emit it the same way the OpenAI family does
     // (auth::bearer_token is the single source of truth for extraction).
@@ -87,7 +87,7 @@ struct StreamCtx {
     // true so the test harnesses keep capture semantics.
     bool        show_reasoning = true;
     // NDJSON line framing (buffer + read cursor + compaction) lives in the
-    // shared wire::LineFramer — see include/xibe/provider/wire.hpp. Ollama
+    // shared wire::LineFramer — see include/jibe/provider/wire.hpp. Ollama
     // uses a larger compaction threshold than the SSE default because its
     // native frames (whole message objects) run bigger than SSE deltas.
     wire::LineFramer framer{256 * 1024};
@@ -1396,7 +1396,7 @@ json json_protocol_schema(const std::vector<provider::ToolSpec>& tools) {
 // Build the Ollama `options` object: num_ctx, num_predict, and sampling. This
 // is the single highest-leverage robustness lever for local models. Exposed
 // (non-anonymous) so a unit test can assert the chosen values without a
-// network round-trip. Reads XIBE_OLLAMA_NUM_CTX / _NUM_PREDICT overrides.
+// network round-trip. Reads JIBE_OLLAMA_NUM_CTX / _NUM_PREDICT overrides.
 int effective_num_ctx(int advertised) noexcept {
     // The ONE place the served window is decided. build_options() below
     // calls this for the wire, and the runtime calls it for the gauge, so
@@ -1409,7 +1409,7 @@ int effective_num_ctx(int advertised) noexcept {
     // rather than only in build_options, or the gauge would ignore it and
     // reintroduce the same divergence for exactly the users who cared
     // enough to configure it.
-    if (const char* v = std::getenv("XIBE_OLLAMA_NUM_CTX")) {
+    if (const char* v = std::getenv("JIBE_OLLAMA_NUM_CTX")) {
         char* end = nullptr;
         const long n = std::strtol(v, &end, 10);
         if (end && *end == '\0' && n > 0 && n <= std::numeric_limits<int>::max())
@@ -1435,14 +1435,14 @@ json build_options(const Request& req) {
     // ── num_ctx (context window) ── THE critical option for agents ───────────
     //
     // Ollama's default num_ctx is a tiny 2048 (4096 on newer builds),
-    // INDEPENDENT of the model's real window. Since xibe never set it, every
+    // INDEPENDENT of the model's real window. Since jibe never set it, every
     // request silently truncated to that floor — after a few tool round-trips
     // the system prompt + tool catalog + early conversation scroll off the
     // front and the model "forgets" its tools/instructions mid-session. This is
     // the #1 cause of weak-model agent failure on Ollama.
     //
     // Precedence:
-    //   1. XIBE_OLLAMA_NUM_CTX env override (power-user escape hatch).
+    //   1. JIBE_OLLAMA_NUM_CTX env override (power-user escape hatch).
     //   2. The model's real context window probed from /api/show model_info
     //      (req.context_window), clamped to a sane agent ceiling so we don't
     //      try to allocate a 128k-token KV cache on a laptop and OOM the
@@ -1466,7 +1466,7 @@ json build_options(const Request& req) {
     // window so the prompt always has room, with a floor of 2048 (enough for a
     // substantial answer or a tool call's args) and honour an explicit
     // override / the request's own max_tokens as the upper bound.
-    int num_predict = env_int("XIBE_OLLAMA_NUM_PREDICT");
+    int num_predict = env_int("JIBE_OLLAMA_NUM_PREDICT");
     if (num_predict <= 0) {
         num_predict = req.max_tokens > 0 ? req.max_tokens : 4096;
         const int half_ctx = num_ctx / 2;
@@ -1485,12 +1485,12 @@ json build_options(const Request& req) {
     // or wander into prose mid-call. A low (not zero) temperature keeps a
     // little diversity for chat while sharply reducing tool-JSON corruption.
     // Only set when the model is on the weak/json-protocol path; capable models
-    // keep their Modelfile defaults. Override via XIBE_OLLAMA_TEMPERATURE.
+    // keep their Modelfile defaults. Override via JIBE_OLLAMA_TEMPERATURE.
     if (req.json_protocol) {
         opts["temperature"] = 0.2;
         opts["top_p"]       = 0.9;
     }
-    if (const char* t = std::getenv("XIBE_OLLAMA_TEMPERATURE")) {
+    if (const char* t = std::getenv("JIBE_OLLAMA_TEMPERATURE")) {
         if (const auto v = util::parse_num<double>(t)) opts["temperature"] = *v;
         else util::dbglog("ollama.env_temperature.parse", t);
     }
@@ -1576,7 +1576,7 @@ provider::StreamResult run_stream_sync(Request req, EventSink sink, http::Cancel
             body["think"] = true;
         } else if ((req.no_reasoning || req.quick)
                    && req.reasoning_off
-                          != static_cast<std::uint8_t>(::xibe::ReasoningOff::Impossible)) {
+                          != static_cast<std::uint8_t>(::jibe::ReasoningOff::Impossible)) {
             // Off is an instruction, not an omission: thinking models
             // (qwen3, deepseek) think when `think` is absent.
             body["think"] = false;
@@ -1627,7 +1627,7 @@ provider::StreamResult run_stream_sync(Request req, EventSink sink, http::Cancel
     hreq.port      = req.endpoint.port;
     hreq.path      = "/api/chat";
     hreq.plaintext = !req.endpoint.use_tls;
-    if (const auto& ov = http::xibe_api_host_override(); ov.active()) {
+    if (const auto& ov = http::jibe_api_host_override(); ov.active()) {
         hreq.dial_host = ov.host;
         hreq.dial_port = ov.port;
     }
@@ -1656,7 +1656,7 @@ provider::StreamResult run_stream_sync(Request req, EventSink sink, http::Cancel
     // finish_stream needs it to distinguish a user cancel from a transport
     // error at the post-loop.
     http::CancelTokenPtr cancel_for_end = cancel;
-    auto result = http::default_client(::xibe::IoAccess::grant()).stream(hreq, std::move(handler),
+    auto result = http::default_client(::jibe::IoAccess::grant()).stream(hreq, std::move(handler),
                                                 tos, std::move(cancel));
 
     // Uniform end-of-turn pair via the scaffold — this transport previously
@@ -1769,4 +1769,4 @@ std::vector<Msg> parse_ndjson_for_test(std::string_view ndjson_bytes,
     return out;
 }
 
-} // namespace xibe::provider::ollama
+} // namespace jibe::provider::ollama

@@ -1,19 +1,19 @@
 ---
 title: "agentty 0.2.12 — Zed-native ACP parity, a smarter retrieval pipeline, and a hardened composer"
 date: 2026-08-04
-author: xibe
+author: jibe
 tags: [release, acp, retrieval, editor]
 excerpt: "0.2.12 closes the remaining ACP gaps with Zed's native agent (slash commands, model picker, sign-in, line-numbered reads), upgrades retrieval to rag-cpp's measured-best pipeline with a visible retrieval funnel and ~13% fewer tokens per query, and fixes six composer editing bugs including a queued-message data-loss bug."
 ---
 
 # agentty 0.2.12
 
-> Written before the rename to **xibe** (same program, new name); the install commands below are current.
+> Written before the rename to **jibe** (same program, new name); the install commands below are current.
 
 A dense release: **ACP shell parity** with Zed's own agent, a **retrieval
 quality upgrade** with a funnel you can actually see, and a **composer
 editing sweep** that closes six real bugs, one of them data loss. Full
-detail in the [changelog](https://github.com/xibe-ai/xibe/blob/master/CHANGELOG.md).
+detail in the [changelog](https://github.com/seamanticist/jibe/blob/master/CHANGELOG.md).
 
 ## ACP: agentty now looks native inside Zed
 
@@ -117,8 +117,8 @@ the README and the [keybindings](/docs/keybindings) page.
 ```bash
 curl -fsSL https://xibe.ai/install.sh | sh
 # or
-brew tap 1ay1/tap && brew install xibe
+brew tap 1ay1/tap && brew install jibe
 ```
 
-See the [full changelog](https://github.com/xibe-ai/xibe/blob/master/CHANGELOG.md)
+See the [full changelog](https://github.com/seamanticist/jibe/blob/master/CHANGELOG.md)
 for every detail.

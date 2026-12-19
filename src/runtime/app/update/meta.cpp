@@ -3,12 +3,12 @@
 // watchdog + token-rate sampler, profile cycling, conversation
 // compaction kickoff, scroll/toggle, status-toast cleanup, and Quit.
 
-#include "xibe/runtime/app/update/internal.hpp"
-#include "xibe/runtime/app/update.hpp"
-#include "xibe/util/parse_num.hpp"
+#include "jibe/runtime/app/update/internal.hpp"
+#include "jibe/runtime/app/update.hpp"
+#include "jibe/util/parse_num.hpp"
 
 #include <cmath>
-#include "xibe/domain/smart_mode.hpp"   // kSmartModeRows
+#include "jibe/domain/smart_mode.hpp"   // kSmartModeRows
 
 #include <algorithm>
 #include <chrono>
@@ -17,30 +17,30 @@
 #include <maya/core/overload.hpp>
 #include <maya/core/motion.hpp>   // anim::keep_animating — frame requests
 
-#include "xibe/runtime/app/cmd_factory.hpp"
-#include "xibe/runtime/app/deps.hpp"
-#include "xibe/provider/selection.hpp"   // provider::active (stall watchdog)
-#include "xibe/provider/ollama/transport.hpp"  // effective_num_ctx
-#include "xibe/provider/openai/transport.hpp"  // endpoint_speaks_native_cached
-#include "xibe/runtime/composer_attachment.hpp"
-#include "xibe/runtime/compact_label.hpp"   // Compact at toast
-#include "xibe/runtime/mem.hpp"
-#include "xibe/runtime/panel/settings/items.hpp"      // ascend(): revalidate a restored list
-#include "xibe/runtime/settings_registry.hpp"   // tuning row write-back
-#include "xibe/runtime/view/helpers.hpp"   // ui::profile_label
-#include "xibe/runtime/view/palette.hpp"   // ui::palette_context
-#include "xibe/store/store.hpp"
-#include "xibe/tool/subagent.hpp"   // set_smart: the task router's own copy
-#include "xibe/tool/tool_plan.hpp"  // CycleToolLoading (#98)
-#include "xibe/tool/util/sandbox.hpp"  // profile toast: sandbox still applies
-#include "xibe/workspace/checkpoint.hpp"
-#include "xibe/runtime/panel/smart_form.hpp"
-#include "xibe/runtime/app/settings_cache.hpp"
-#include "xibe/runtime/view/helpers.hpp"
+#include "jibe/runtime/app/cmd_factory.hpp"
+#include "jibe/runtime/app/deps.hpp"
+#include "jibe/provider/selection.hpp"   // provider::active (stall watchdog)
+#include "jibe/provider/ollama/transport.hpp"  // effective_num_ctx
+#include "jibe/provider/openai/transport.hpp"  // endpoint_speaks_native_cached
+#include "jibe/runtime/composer_attachment.hpp"
+#include "jibe/runtime/compact_label.hpp"   // Compact at toast
+#include "jibe/runtime/mem.hpp"
+#include "jibe/runtime/panel/settings/items.hpp"      // ascend(): revalidate a restored list
+#include "jibe/runtime/settings_registry.hpp"   // tuning row write-back
+#include "jibe/runtime/view/helpers.hpp"   // ui::profile_label
+#include "jibe/runtime/view/palette.hpp"   // ui::palette_context
+#include "jibe/store/store.hpp"
+#include "jibe/tool/subagent.hpp"   // set_smart: the task router's own copy
+#include "jibe/tool/tool_plan.hpp"  // CycleToolLoading (#98)
+#include "jibe/tool/util/sandbox.hpp"  // profile toast: sandbox still applies
+#include "jibe/workspace/checkpoint.hpp"
+#include "jibe/runtime/panel/smart_form.hpp"
+#include "jibe/runtime/app/settings_cache.hpp"
+#include "jibe/runtime/view/helpers.hpp"
 
-namespace pn = xibe::ui::panel;
+namespace pn = jibe::ui::panel;
 
-namespace xibe::app::detail {
+namespace jibe::app::detail {
 
 using maya::overload;
 
@@ -73,7 +73,7 @@ form::Form build_smart_form(const Model& m, bool advanced) {
     // An env pin is a LOCK, not a late refusal: the row renders read-only and
     // names the variable, instead of looking live and toasting on Enter.
     if (m.env.settings.smart_enabled)
-        in.enabled_lock = "env: XIBE_SMART_MODE";
+        in.enabled_lock = "env: JIBE_SMART_MODE";
     in.strategic      = slot(smart::ModelRole::Strategic);
     in.implementation = slot(smart::ModelRole::Implementation);
     in.utility        = slot(smart::ModelRole::Utility);
@@ -101,14 +101,14 @@ int resolved_context_max(const Model& m, std::string_view provider_id) {
                                    m.env.max_context_tokens);
 
     // Ollama does not serve what the weights claim. It allocates a KV cache
-    // to match, so xibe clamps num_ctx to a ceiling that will actually
+    // to match, so jibe clamps num_ctx to a ceiling that will actually
     // load on a laptop instead of OOMing the server mid-request.
     //
     // The GAUGE has to agree with that clamp. It did not: the wire sent
     // num_ctx=32768 while this returned the model's unclamped 131072, so
     // the context bar read a quarter of true usage and auto-compaction
     // waited for four times the thread it should have. The model silently
-    // truncated its own prompt long before xibe thought to compact —
+    // truncated its own prompt long before jibe thought to compact —
     // "local models forget everything", invisible from inside because
     // every layer was individually correct.
     //
@@ -231,7 +231,7 @@ Cmd meta_update(Model& m, msg::MetaMsg mm) {
                                               : "MCP tools: auto, load what fits");
             // The Plugins pane counts depend on the mode.
             return Cmd::batch(std::move(save), std::move(toast),
-                              xibe::app::cmd::load_plugins_async(/*reconnect=*/false));
+                              jibe::app::cmd::load_plugins_async(/*reconnect=*/false));
         },
 
         [&](CycleCompactAt) -> Cmd {
@@ -640,7 +640,7 @@ Cmd meta_update(Model& m, msg::MetaMsg mm) {
 
             // ── pending_stream → streaming_text ──────────────────────
             // Move buffered wire bytes into streaming_text every tick.
-            // No host-side pacing: xibe does NOT animate the stream.
+            // No host-side pacing: jibe does NOT animate the stream.
             // The view feeds text + streaming_text + pending_stream in
             // full to the StreamingMarkdown widget, and maya's reveal_fx
             // owns the live-edge animation. It is a plain append; the
@@ -780,7 +780,7 @@ Cmd meta_update(Model& m, msg::MetaMsg mm) {
                                 : 0;
                         }
                         if (it->is_string())
-                            return ::xibe::util::parse_num<std::int64_t>(
+                            return ::jibe::util::parse_num<std::int64_t>(
                                        it->get_ref<const std::string&>()).value_or(0);
                         return 0;
                     };
@@ -1004,13 +1004,13 @@ Cmd meta_update(Model& m, msg::MetaMsg mm) {
             // rows that have already overflowed the terminal viewport
             // are owned by the terminal emulator and cannot be
             // repainted by an inline-mode application without also
-            // overwriting any non-xibe content above the frame.
+            // overwriting any non-jibe content above the frame.
             // The hard contract lives at
             // third_party/maya/src/render/serialize.cpp’s case-(B) emit — see
             // the SCOPE CONTRACT comment there for the full rationale.
             //
             // If the user's scrollback is mangled (a stray subprocess
-            // wrote past xibe, a tmux pane swap got confused,
+            // wrote past jibe, a tmux pane swap got confused,
             // bytes were dropped during a resize), Ctrl-L will not
             // help. The right recoveries in that situation are:
             //   • The terminal emulator's own redraw hotkey — most
@@ -1122,4 +1122,4 @@ void ascend(Model& m) {
     return smart_save;
 }
 
-} // namespace xibe::app::detail
+} // namespace jibe::app::detail

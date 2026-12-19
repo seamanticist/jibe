@@ -1,4 +1,4 @@
-// xibe::i18n — implementation.
+// jibe::i18n — implementation.
 //
 // See i18n.hpp for the design and plural.hpp for the CLDR rules. This file
 // is the storage and the lookup, and it has three jobs worth naming:
@@ -14,8 +14,8 @@
 // a parser -- the thing to avoid was a parser on the RENDER path, and there
 // is none: after install_catalog the structure is a flat hash map.
 
-#include "xibe/i18n/i18n.hpp"
-#include "xibe/i18n/plural.hpp"
+#include "jibe/i18n/i18n.hpp"
+#include "jibe/i18n/plural.hpp"
 
 #include <maya/runtime.hpp>
 #include <nlohmann/json.hpp>
@@ -25,7 +25,7 @@
 #include <cctype>
 #include <unordered_map>
 
-namespace xibe::i18n {
+namespace jibe::i18n {
 
 namespace {
 
@@ -429,4 +429,4 @@ double completeness(Lang l) {
     return static_cast<double>(have) / static_cast<double>(en->table.size());
 }
 
-}  // namespace xibe::i18n
+}  // namespace jibe::i18n

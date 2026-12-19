@@ -7,11 +7,11 @@
 // can say "still streaming" vs "no blocks".
 #include "agtest.hpp"
 
-#include "xibe/runtime/panel/code_blocks.hpp"
+#include "jibe/runtime/panel/code_blocks.hpp"
 
 #include <string_view>
 
-namespace cbp = xibe::code_blocks;
+namespace cbp = jibe::code_blocks;
 
 
 TEST_CASE("code block extract") {

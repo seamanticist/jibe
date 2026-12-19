@@ -1,14 +1,14 @@
 // web_search_config.cpp — web_search policy: pure request rewriting.
 
-#include "xibe/domain/web_search_config.hpp"
-#include "xibe/util/parse_num.hpp"
+#include "jibe/domain/web_search_config.hpp"
+#include "jibe/util/parse_num.hpp"
 
 #include <algorithm>
 #include <cctype>
 #include <cmath>
 #include <string>
 
-namespace xibe::web_search_cfg {
+namespace jibe::web_search_cfg {
 
 namespace {
 
@@ -180,4 +180,4 @@ bool dial_entry_ok(std::string_view key, std::string_view value) noexcept {
     return printable(key) && printable(value);
 }
 
-} // namespace xibe::web_search_cfg
+} // namespace jibe::web_search_cfg

@@ -1,10 +1,10 @@
-#include "xibe/util/base64.hpp"
+#include "jibe/util/base64.hpp"
 
 #include <array>
 #include <cctype>
 #include <cstdint>
 
-namespace xibe::util {
+namespace jibe::util {
 
 namespace {
 
@@ -76,4 +76,4 @@ std::string base64_decode(std::string_view encoded) {
     return out;
 }
 
-} // namespace xibe::util
+} // namespace jibe::util

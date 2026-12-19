@@ -1,15 +1,15 @@
 // cmd::read_clipboard: Ctrl+V's clipboard read, on a worker (wl-paste can wait on the compositor).
 
-#include "xibe/runtime/app/cmd_factory.hpp"
+#include "jibe/runtime/app/cmd_factory.hpp"
 
-#include "xibe/io/clipboard.hpp"
+#include "jibe/io/clipboard.hpp"
 
-namespace xibe::app::cmd {
+namespace jibe::app::cmd {
 
 Cmd read_clipboard() {
     return Cmd::task_isolated([](maya::Sink<Msg> out, std::stop_token) {
         ClipboardRead r;
-        auto c  = ::xibe::read_clipboard();
+        auto c  = ::jibe::read_clipboard();
         r.items = std::move(c.items);
         r.miss  = c.miss;
         r.error = std::move(c.error);
@@ -17,4 +17,4 @@ Cmd read_clipboard() {
     });
 }
 
-} // namespace xibe::app::cmd
+} // namespace jibe::app::cmd

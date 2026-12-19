@@ -2,8 +2,8 @@
 // live-switches the active backend (no restart). Split from panels.cpp;
 // self-contained (none of the fused/MRU machinery).
 
-#include "xibe/runtime/app/update/internal.hpp"
-#include "xibe/runtime/app/update.hpp"
+#include "jibe/runtime/app/update/internal.hpp"
+#include "jibe/runtime/app/update.hpp"
 
 #include <algorithm>
 #include <utility>
@@ -11,26 +11,26 @@
 #include <maya/core/overload.hpp>
 #include <maya/platform/io.hpp>
 
-#include "xibe/runtime/app/cmd_factory.hpp"
-#include "xibe/runtime/app/deps.hpp"
-#include "xibe/provider/registry.hpp"
-#include "xibe/provider/auth_state.hpp"
-#include "xibe/provider/selection.hpp"
-#include "xibe/auth/vault.hpp"
-#include "xibe/provider/credentials.hpp"
-#include "xibe/auth/auth.hpp"
-#include "xibe/auth/accounts.hpp"
-#include "xibe/runtime/login.hpp"
-#include "xibe/runtime/panel/common.hpp"
-#include "xibe/runtime/provider_rows.hpp"
-#include "xibe/runtime/view/cache.hpp"
-#include "xibe/runtime/view/helpers.hpp"
-#include "xibe/tool/skills.hpp"
-#include "xibe/tool/subagent.hpp"
+#include "jibe/runtime/app/cmd_factory.hpp"
+#include "jibe/runtime/app/deps.hpp"
+#include "jibe/provider/registry.hpp"
+#include "jibe/provider/auth_state.hpp"
+#include "jibe/provider/selection.hpp"
+#include "jibe/auth/vault.hpp"
+#include "jibe/provider/credentials.hpp"
+#include "jibe/auth/auth.hpp"
+#include "jibe/auth/accounts.hpp"
+#include "jibe/runtime/login.hpp"
+#include "jibe/runtime/panel/common.hpp"
+#include "jibe/runtime/provider_rows.hpp"
+#include "jibe/runtime/view/cache.hpp"
+#include "jibe/runtime/view/helpers.hpp"
+#include "jibe/tool/skills.hpp"
+#include "jibe/tool/subagent.hpp"
 
-namespace pn = xibe::ui::panel;
+namespace pn = jibe::ui::panel;
 
-namespace xibe::app::detail {
+namespace jibe::app::detail {
 
 namespace {
 // Re-enter the whole-Msg reducer, in place.
@@ -41,14 +41,14 @@ namespace {
 // dispatch table. update() still returns a pair, so unpack it here — one
 // place rather than at every row.
 [[nodiscard]] Cmd reenter(Model& m, Msg msg) {
-    auto [next, cmd] = xibe::app::update(std::move(m), std::move(msg));
+    auto [next, cmd] = jibe::app::update(std::move(m), std::move(msg));
     m = std::move(next);
     return std::move(cmd);
 }
 } // namespace
 
 
-namespace pick = xibe::ui::pick;
+namespace pick = jibe::ui::pick;
 using maya::overload;
 // ── Provider picker ────────────────────────────────────────────────────────
 // Selecting a row live-switches the active backend: parse the preset id
@@ -429,4 +429,4 @@ Cmd providers_update(Model& m, msg::ProvidersMsg pm) {
     }, pm);
 }
 
-} // namespace xibe::app::detail
+} // namespace jibe::app::detail

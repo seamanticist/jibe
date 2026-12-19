@@ -13,10 +13,10 @@
 #include <string>
 #include <utility>
 
-#include "xibe/runtime/view/palette.hpp"
-#include "xibe/runtime/view/thread/turn/agent_timeline/tool_args.hpp"
+#include "jibe/runtime/view/palette.hpp"
+#include "jibe/runtime/view/thread/turn/agent_timeline/tool_args.hpp"
 
-namespace xibe::ui::detail {
+namespace jibe::ui::detail {
 
 namespace {
 // Matches the start of tools::util::sandbox::denial_note().
@@ -56,4 +56,4 @@ bool bash_body(const ToolUse& tc, maya::ToolBodyPreview::Config& out) {
     return true;
 }
 
-} // namespace xibe::ui::detail
+} // namespace jibe::ui::detail

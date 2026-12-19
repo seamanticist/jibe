@@ -4,7 +4,7 @@
 // on the UI thread before the request goes to a worker: copying the Thread
 // snapshot. Also times the Anthropic wire body build (worker side) so we can
 // see both halves of "tool finished -> bytes on the wire".
-//   xibe_standalone_tests turn_prep_bench <thread-id> [runs]
+//   jibe_standalone_tests turn_prep_bench <thread-id> [runs]
 
 #include "agtest_cap.hpp"
 #include <algorithm>
@@ -15,12 +15,12 @@
 #include <string>
 #include <vector>
 
-#include "xibe/io/persistence.hpp"
-#include "xibe/io/thread_log.hpp"
+#include "jibe/io/persistence.hpp"
+#include "jibe/io/thread_log.hpp"
 #include <optional>
-#include "xibe/domain/conversation.hpp"
+#include "jibe/domain/conversation.hpp"
 
-using namespace xibe;
+using namespace jibe;
 
 namespace {
 long pct(std::vector<long> v, double p) {
@@ -38,7 +38,7 @@ int main(int argc, char** argv) {
     std::optional<Thread> loaded;
     if (src.extension() == ".jsonl") {
         if (auto log = ThreadLog::open_path(src)) loaded = log->load_thread(agtest::cap());
-    } else if (auto t = persistence::load_thread_file(::xibe::IoAccess::grant(), src)) {
+    } else if (auto t = persistence::load_thread_file(::jibe::IoAccess::grant(), src)) {
         loaded = std::move(*t);
     }
     if (!loaded) {

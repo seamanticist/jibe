@@ -1,4 +1,4 @@
-// xibe::i18n — Portuguese (Brazil).
+// jibe::i18n — Portuguese (Brazil).
 //
 // pt-BR specifically, not pt. The two differ in vocabulary where it matters
 // for a dev tool -- "tela" vs "ecrã", "arquivo" vs "ficheiro" -- and this
@@ -22,13 +22,13 @@
 
 #include <string_view>
 
-namespace xibe::i18n::catalogs {
+namespace jibe::i18n::catalogs {
 
 inline constexpr std::string_view kPortugueseBR = R"JSON({
   "_meta": { "lang": "pt-BR", "plurals": ["one", "other"] },
 
   "lang.picker.title":   { "text": "Idioma" },
-  "lang.picker.help":    { "text": "os rótulos do próprio xibe · o modelo responde no idioma em que você escrever" },
+  "lang.picker.help":    { "text": "os rótulos do próprio jibe · o modelo responde no idioma em que você escrever" },
   "lang.auto":           { "text": "Automático (do sistema)" },
   "lang.incomplete":     { "text": "{pct}% traduzido" },
 
@@ -74,4 +74,4 @@ inline constexpr std::string_view kPortugueseBR = R"JSON({
   "common.custom": { "text": "Personalizado" }
 })JSON";
 
-}  // namespace xibe::i18n::catalogs
+}  // namespace jibe::i18n::catalogs

@@ -29,16 +29,16 @@
 //   5. Trivial is still hard-off regardless of base, so the raised anchor
 //      costs nothing on cheap turns.
 
-#include "xibe/domain/smart_mode.hpp"
+#include "jibe/domain/smart_mode.hpp"
 
 #include "agtest.hpp"
 
 #include <string>
 
-using namespace xibe;
-namespace sm = xibe::smart;
+using namespace jibe;
+namespace sm = jibe::smart;
 using E = Effort;
-using Cx = xibe::smart::Complexity;
+using Cx = jibe::smart::Complexity;
 
 namespace {
 

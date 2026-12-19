@@ -12,19 +12,19 @@
 
 #include "agtest.hpp"
 
-#include "xibe/runtime/app/update.hpp"
-#include "xibe/runtime/app/deps.hpp"
-#include "xibe/runtime/model.hpp"
-#include "xibe/runtime/view/panels.hpp"
-#include "xibe/runtime/panel/palette.hpp"
+#include "jibe/runtime/app/update.hpp"
+#include "jibe/runtime/app/deps.hpp"
+#include "jibe/runtime/model.hpp"
+#include "jibe/runtime/view/panels.hpp"
+#include "jibe/runtime/panel/palette.hpp"
 
 #include <maya/print.hpp>
 
 #include <string>
 #include <vector>
 
-namespace pn = xibe::ui::panel;
-using namespace xibe;
+namespace pn = jibe::ui::panel;
+using namespace jibe;
 
 namespace {
 

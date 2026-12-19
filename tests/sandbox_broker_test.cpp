@@ -26,7 +26,7 @@
 // seatbelt backend reports `syscall.filter: none` precisely because the
 // mechanism does not exist on this platform.
 
-#include "xibe/tool/util/sandbox_broker.hpp"
+#include "jibe/tool/util/sandbox_broker.hpp"
 
 #include <sys/ptrace.h>
 #include <sys/syscall.h>
@@ -37,7 +37,7 @@
 #include <thread>
 #include <vector>
 
-namespace br = xibe::tools::util::sandbox::broker;
+namespace br = jibe::tools::util::sandbox::broker;
 
 namespace {
 

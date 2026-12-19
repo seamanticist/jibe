@@ -1,18 +1,18 @@
-// xibe::tools::question_tool — see the header.
+// jibe::tools::question_tool — see the header.
 
-#include "xibe/tool/question_tool.hpp"
+#include "jibe/tool/question_tool.hpp"
 
 #include <format>
 #include <span>
 #include <string>
 #include <string_view>
 
-#include "xibe/domain/question.hpp"
+#include "jibe/domain/question.hpp"
 #include <mcp/tools/block_lookup.hpp>
-#include "xibe/tool/blocks/question.hpp"
-#include "xibe/util/snapshot.hpp"
+#include "jibe/tool/blocks/question.hpp"
+#include "jibe/util/snapshot.hpp"
 
-namespace xibe::tools::question_tool {
+namespace jibe::tools::question_tool {
 
 namespace {
 namespace blk = blocks::question;
@@ -98,4 +98,4 @@ const ToolDef& def() {
     return d;
 }
 
-}  // namespace xibe::tools::question_tool
+}  // namespace jibe::tools::question_tool

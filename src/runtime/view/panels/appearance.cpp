@@ -15,12 +15,12 @@
 //      highlighted scheme, and the list is a caption on its own preview.
 
 #include "panels_prologue.hpp"
-#include "xibe/runtime/view/form_panel.hpp"
-#include "xibe/runtime/panel/appearance.hpp"
-#include "xibe/runtime/view/look.hpp"
-#include <maya/widget/xibe/rows.hpp>
+#include "jibe/runtime/view/form_panel.hpp"
+#include "jibe/runtime/panel/appearance.hpp"
+#include "jibe/runtime/view/look.hpp"
+#include <maya/widget/jibe/rows.hpp>
 
-namespace xibe::ui {
+namespace jibe::ui {
 
 namespace {
 
@@ -123,4 +123,4 @@ Element appearance_panel(const Model& m) {
                                    panel_terminal_cols())}.build();
 }
 
-}  // namespace xibe::ui
+}  // namespace jibe::ui

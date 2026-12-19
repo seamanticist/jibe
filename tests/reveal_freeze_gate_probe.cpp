@@ -26,7 +26,7 @@
 //   never ran, and the typewriter froze until the next caret flip / key.
 //
 // THIS PROBE constructs exactly that window with the REAL widget and the
-// REAL XibeApp::visual_hash, and asserts:
+// REAL JibeApp::visual_hash, and asserts:
 //   (A) In the freeze window, live_tail_reveal_settled(m) == false
 //       (so the Tick/RAF frame sources ARE armed — the frames exist).
 //   (B) In the freeze window, visual_hash advances across a 16 ms
@@ -44,18 +44,18 @@
 #include <cstdlib>   // setenv
 #include <thread>
 
-#include <maya/widget/xibe/markdown.hpp>   // maya::StreamingMarkdown
+#include <maya/widget/jibe/markdown.hpp>   // maya::StreamingMarkdown
 
-#include "xibe/runtime/app/program.hpp"
-#include "xibe/runtime/app/update/internal.hpp"
-#include "xibe/runtime/model.hpp"
+#include "jibe/runtime/app/program.hpp"
+#include "jibe/runtime/app/update/internal.hpp"
+#include "jibe/runtime/model.hpp"
 
-using xibe::Model;
-using xibe::Message;
-using xibe::Role;
-using xibe::app::XibeApp;
+using jibe::Model;
+using jibe::Message;
+using jibe::Role;
+using jibe::app::JibeApp;
 
-namespace {  // fold: TU-local (bundled into xibe_standalone_tests)
+namespace {  // fold: TU-local (bundled into jibe_standalone_tests)
 static int g_checks = 0, g_failures = 0;
 #define CHECK(cond, msg)                                                    \
     do {                                                                    \
@@ -88,7 +88,7 @@ static bool revealing_text(const Model& m) {
 // view cache is still live_ + finalizing (reveal cursor gliding).
 static Model freeze_window_model() {
     Model m;
-    m.d.current.id = xibe::ThreadId{"freeze"};
+    m.d.current.id = jibe::ThreadId{"freeze"};
 
     Message u; u.role = Role::User; u.text = "explain";
     m.d.current.messages.push_back(std::move(u));
@@ -106,7 +106,7 @@ static Model freeze_window_model() {
 
     // Phase is IDLE — the tell-tale of the window. m.s.active() is false,
     // so `revealing_text` and the spinner/fine-anim buckets are all off.
-    m.s.phase = xibe::phase::Idle{};
+    m.s.phase = jibe::phase::Idle{};
 
     // Populate the view cache with a widget mid-reveal: live_ on, content
     // set, then request_finalize so is_finalizing()/reveal_in_progress()
@@ -131,7 +131,7 @@ static void test_freeze_window_exists_and_is_now_driven() {
     // (A) The frame SOURCES are armed: the subscription/RAF predicate is
     //     false, so Ticks + RAF are firing. The frames exist — the only
     //     question is whether visual_hash lets them paint.
-    const bool settled = xibe::app::detail::live_tail_reveal_settled(m);
+    const bool settled = jibe::app::detail::live_tail_reveal_settled(m);
     CHECK(!settled,
           "precondition: reveal still in progress (live_tail_reveal_settled "
           "must be false here, else this isn't the freeze window)");
@@ -186,13 +186,13 @@ static void test_freeze_window_exists_and_is_now_driven() {
     //     provably advanced past a full bucket boundary; the moment it
     //     crosses, the hash MUST move. Bounded so a genuinely dead gate
     //     still fails loudly instead of spinning.
-    const std::uint64_t h0 = XibeApp::visual_hash(m);
+    const std::uint64_t h0 = JibeApp::visual_hash(m);
     bool advanced = false;
     const auto deadline =
         std::chrono::steady_clock::now() + std::chrono::milliseconds(500);
     while (std::chrono::steady_clock::now() < deadline) {
         std::this_thread::sleep_for(std::chrono::milliseconds(8));
-        if (XibeApp::visual_hash(m) != h0) { advanced = true; break; }
+        if (JibeApp::visual_hash(m) != h0) { advanced = true; break; }
     }
     CHECK(advanced,
           "FIX BROKEN: visual_hash did NOT advance across a reveal-bucket "
@@ -212,7 +212,7 @@ static void test_settled_turn_is_hash_stable() {
     cache.streaming->finish();
     (void)cache.streaming->build();
 
-    const bool settled = xibe::app::detail::live_tail_reveal_settled(m);
+    const bool settled = jibe::app::detail::live_tail_reveal_settled(m);
     CHECK(settled,
           "after finish(): live_tail_reveal_settled must be true — the "
           "widget dropped live_/reveal/finalize/parse");
@@ -231,11 +231,11 @@ static void test_settled_turn_is_hash_stable() {
     // ONCE if the sampling window happens to straddle a 265 ms parity edge.
     // So the tell is the number of *transitions*: 0 (or 1, one boundary
     // crossing) is settled; many transitions is a leak.
-    std::uint64_t prev = XibeApp::visual_hash(m);
+    std::uint64_t prev = JibeApp::visual_hash(m);
     int transitions = 0;
     for (int i = 0; i < 8; ++i) {
         std::this_thread::sleep_for(std::chrono::milliseconds(4));
-        const std::uint64_t h = XibeApp::visual_hash(m);
+        const std::uint64_t h = JibeApp::visual_hash(m);
         if (h != prev) { ++transitions; prev = h; }
     }
     CHECK(transitions <= 1,
@@ -251,7 +251,7 @@ static Model reasoning_window_model() {
     m.d.show_reasoning = true;
 
     Message a; a.role = Role::Assistant;
-    a.id = xibe::MessageId{"reason1"};
+    a.id = jibe::MessageId{"reason1"};
     // PURE-REASONING window: the answer body has NOT started (text +
     // streaming_text + pending_stream all empty), but the reasoning channel
     // (msg.thinking) is streaming. This is the exact state the user hit where
@@ -263,12 +263,12 @@ static Model reasoning_window_model() {
     m.d.current.messages.push_back(std::move(a));
 
     // Phase STREAMING (reasoning arrives during the streaming phase in
-    // xibe — there is no separate Thinking phase).
-    m.s.phase = xibe::phase::Streaming{xibe::phase::Active{}};
+    // jibe — there is no separate Thinking phase).
+    m.s.phase = jibe::phase::Streaming{jibe::phase::Active{}};
 
     // Prime the sibling REASONING slot (id + "#r") with a widget mid-reveal,
     // exactly as cached_markdown_for(MdView::Reasoning) does.
-    const auto rid = xibe::MessageId{
+    const auto rid = jibe::MessageId{
         m.d.current.messages.back().id.value + "#r"};
     auto& cache = m.ui.view_cache.message_md_live(m.d.current.id, rid);
     cache.streaming = std::make_shared<maya::StreamingMarkdown>();
@@ -287,7 +287,7 @@ static void test_reasoning_reveal_drives_the_hash() {
 
     // Precondition: the reasoning reveal is genuinely mid-glide, so the frame
     // is NOT settled. If this trips, the widget priming above is wrong.
-    CHECK(!xibe::app::detail::live_tail_reveal_settled(m),
+    CHECK(!jibe::app::detail::live_tail_reveal_settled(m),
           "precondition: reasoning reveal in progress (live_tail_reveal_settled "
           "must be false while the #r slot is animating)");
 
@@ -296,13 +296,13 @@ static void test_reasoning_reveal_drives_the_hash() {
     // and the typewriter glides. Before the fix, revealing_text/draining were
     // both keyed off the ANSWER channel only, the hash fell to the 265 ms
     // caret bucket, and the reasoning froze until a keypress.
-    const std::uint64_t h0 = XibeApp::visual_hash(m);
+    const std::uint64_t h0 = JibeApp::visual_hash(m);
     bool advanced = false;
     const auto deadline =
         std::chrono::steady_clock::now() + std::chrono::milliseconds(500);
     while (std::chrono::steady_clock::now() < deadline) {
         std::this_thread::sleep_for(std::chrono::milliseconds(8));
-        if (XibeApp::visual_hash(m) != h0) { advanced = true; break; }
+        if (JibeApp::visual_hash(m) != h0) { advanced = true; break; }
     }
     CHECK(advanced,
           "FIX BROKEN: visual_hash did NOT advance while reasoning was "

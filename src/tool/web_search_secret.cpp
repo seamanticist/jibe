@@ -1,10 +1,10 @@
 // web_search_secret.cpp — API keys for web_search services. See the header.
 
-#include "xibe/tool/web_search_secret.hpp"
+#include "jibe/tool/web_search_secret.hpp"
 
-#include "xibe/auth/auth.hpp"
-#include "xibe/auth/cred_crypt.hpp"
-#include "xibe/io/shared_file.hpp"
+#include "jibe/auth/auth.hpp"
+#include "jibe/auth/cred_crypt.hpp"
+#include "jibe/io/shared_file.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -16,7 +16,7 @@
 
 #include <maya/runtime.hpp>
 
-namespace xibe::tools::web_search_secret {
+namespace jibe::tools::web_search_secret {
 
 namespace {
 
@@ -104,7 +104,7 @@ persistence::Update update_key(Io io, const lock_levels::below_file_lane& cap,
 } // namespace
 
 std::string env_name(std::string_view service) {
-    std::string out = "XIBE_WEB_SEARCH_KEY_";
+    std::string out = "JIBE_WEB_SEARCH_KEY_";
     for (char c : service)
         out.push_back(c == '-' ? '_'
                       : static_cast<char>(std::toupper(static_cast<unsigned char>(c))));
@@ -115,7 +115,7 @@ std::string load(std::string_view service) {
     if (service.empty()) return {};
     if (auto e = from_env(service); !e.empty()) return e;
     // A search reads up to three keys per call. Keep what we read, per secrets file (a different
-    // XIBE_HOME is a different store); store()/erase() drop the entry.
+    // JIBE_HOME is a different store); store()/erase() drop the entry.
     const std::string ck = secrets_path().string() + '\n' + std::string{service};
     {
         const auto c = key_cache().load();
@@ -123,7 +123,7 @@ std::string load(std::string_view service) {
     }
     std::string got = from_store(service);
     // Only a found key is kept: "none" must not hide one stored by another
-    // xibe window later.
+    // jibe window later.
     if (!got.empty())
         (void)key_cache().update([](const KeyCache& old, std::string s, std::string k) {
             KeyCache c = old;
@@ -168,4 +168,4 @@ bool erase(Io io, const lock_levels::below_file_lane& cap, std::string_view serv
     return update_key(io, cap, std::string{service}, {}) == persistence::Update::Written;
 }
 
-} // namespace xibe::tools::web_search_secret
+} // namespace jibe::tools::web_search_secret

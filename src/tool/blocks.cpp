@@ -1,7 +1,7 @@
-// Compile-time checks over xibe's tool blocks (include/xibe/tool/blocks), by
+// Compile-time checks over jibe's tool blocks (include/jibe/tool/blocks), by
 // the laws mcp-cpp applies to its own (mcp/tools/block_laws.hpp).
 
-#include "xibe/tool/blocks/all.hpp"
+#include "jibe/tool/blocks/all.hpp"
 
 #include <mcp/tools/blocks/all.hpp>
 #include <mcp/tools/block_laws.hpp>
@@ -11,14 +11,14 @@
 #include <iterator>
 #include <utility>
 
-namespace xibe::tools::blocks {
+namespace jibe::tools::blocks {
 namespace {
 
 using ::mcp::tools::blocks::laws::args_well_formed;
 using ::mcp::tools::blocks::laws::names_no_other_tool;
 using ::mcp::tools::blocks::laws::sendable;
 
-// No xibe tool shares a name with another xibe tool or an mcp-cpp built-in.
+// No jibe tool shares a name with another jibe tool or an mcp-cpp built-in.
 constexpr bool names_unique() {
     if (!::mcp::tools::blocks::laws::unique_names(kTools)) return false;
     for (const auto& x : kTools)
@@ -27,7 +27,7 @@ constexpr bool names_unique() {
     return true;
 }
 
-// Every tool a xibe request can carry: mcp-cpp's built-ins and xibe's own.
+// Every tool a jibe request can carry: mcp-cpp's built-ins and jibe's own.
 constexpr auto kCatalogue = [] {
     constexpr auto& m = ::mcp::tools::blocks::kTools;
     std::array<ToolBlock, std::size(m) + std::size(kTools)> all{};
@@ -48,15 +48,15 @@ constexpr bool question_items_self_contained() {
 
 } // namespace
 
-static_assert(names_unique(), "a xibe tool block shares a tool name");
+static_assert(names_unique(), "a jibe tool block shares a tool name");
 
 // Every entry of kTools is well formed and names no other tool, mcp-cpp's or
-// xibe's: a block added there is checked with no other edit. A failure names
+// jibe's: a block added there is checked with no other edit. A failure names
 // Lawful<i>, the index into kTools.
 template <std::size_t I>
 struct Lawful {
     static_assert(::mcp::tools::blocks::laws::lawful(kTools[I], kCatalogue),
-                  "a xibe tool block breaks a law (see Lawful<i>: kTools[i])");
+                  "a jibe tool block breaks a law (see Lawful<i>: kTools[i])");
     static constexpr bool value = true;
 };
 template <std::size_t... I>
@@ -77,4 +77,4 @@ static_assert(names_no_other_tool(tool_search::kServers, "tool_search", tool_sea
               && names_no_other_tool(tool_search::kSkippedOnPlugin, "tool_search", tool_search::kArgs, kCatalogue),
               "block: tool_search, per-request paragraphs name another tool");
 
-} // namespace xibe::tools::blocks
+} // namespace jibe::tools::blocks

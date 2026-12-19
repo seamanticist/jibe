@@ -4,26 +4,26 @@
 // re-enters the top-level update() to fan a Command::* into the matching
 // domain Msg.
 
-#include "xibe/runtime/app/update/internal.hpp"
-#include "xibe/runtime/app/update.hpp"
-#include "xibe/runtime/app/cmd_factory.hpp"
-#include "xibe/runtime/view/palette.hpp"   // ui::palette_context
+#include "jibe/runtime/app/update/internal.hpp"
+#include "jibe/runtime/app/update.hpp"
+#include "jibe/runtime/app/cmd_factory.hpp"
+#include "jibe/runtime/view/palette.hpp"   // ui::palette_context
 
 #include <algorithm>
 #include <utility>
 
 #include <maya/core/overload.hpp>
 
-#include "xibe/runtime/panel/common.hpp"
-#include "xibe/runtime/app/deps.hpp"
-#include "xibe/runtime/panel/code_blocks.hpp"
-#include "xibe/runtime/view/helpers.hpp"
+#include "jibe/runtime/panel/common.hpp"
+#include "jibe/runtime/app/deps.hpp"
+#include "jibe/runtime/panel/code_blocks.hpp"
+#include "jibe/runtime/view/helpers.hpp"
 
-namespace pn = xibe::ui::panel;
+namespace pn = jibe::ui::panel;
 
-namespace xibe::app::detail {
+namespace jibe::app::detail {
 
-namespace pick = xibe::ui::pick;
+namespace pick = jibe::ui::pick;
 using maya::overload;
 
 // Build the live visibility context for the palette from the current Model,
@@ -56,7 +56,7 @@ namespace {
 template <class T>
 [[nodiscard]] CommandHandler emit() {
     return [](Model& m) {
-        auto [next, cmd] = xibe::app::update(std::move(m), Msg{T{}});
+        auto [next, cmd] = jibe::app::update(std::move(m), Msg{T{}});
         m = std::move(next);
         return std::move(cmd);
     };
@@ -65,7 +65,7 @@ template <class T>
 template <class T, class V>
 [[nodiscard]] CommandHandler emit_val(V v) {
     return [v](Model& m) {
-        auto [next, cmd] = xibe::app::update(std::move(m), Msg{T{v}});
+        auto [next, cmd] = jibe::app::update(std::move(m), Msg{T{v}});
         m = std::move(next);
         return std::move(cmd);
     };
@@ -166,7 +166,7 @@ Cmd palette_update(Model& m, msg::PaletteMsg pm) {
                   : m.ui.panel.is<pn::ThreadList>() ? Msg{ThreadListFilterInput{ch}}
                   : m.ui.panel.is<pn::SettingsList>() ? Msg{SettingsSearchInput{ch}}
                                                    : Msg{NoOp{}};
-                auto [next, cmd] = xibe::app::update(std::move(m),
+                auto [next, cmd] = jibe::app::update(std::move(m),
                                                         std::move(per_char));
                 m = std::move(next);
                 // Last writer wins, as before: the typed path's Cmds are
@@ -257,4 +257,4 @@ Cmd todo_update(Model& m, msg::TodoMsg tm) {
     }, tm);
 }
 
-} // namespace xibe::app::detail
+} // namespace jibe::app::detail

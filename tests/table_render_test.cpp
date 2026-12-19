@@ -8,7 +8,7 @@
 
 #include "agtest.hpp"
 
-#include <maya/widget/xibe/markdown.hpp>
+#include <maya/widget/jibe/markdown.hpp>
 
 using K = maya::StreamingMarkdown::BlockKind;
 

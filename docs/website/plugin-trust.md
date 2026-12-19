@@ -1,25 +1,25 @@
 ---
 title: Plugin Trust
-description: Why project MCP servers need approval before they run, and how xibe's content-hash trust keeps a cloned repo from executing code on your machine.
+description: Why project MCP servers need approval before they run, and how jibe's content-hash trust keeps a cloned repo from executing code on your machine.
 nav_section: Advanced
 nav_order: 36
 ---
 
-A project's `.xibe/mcp.json` can tell xibe to run a command, and that file can come with a repo you cloned. So xibe won't start a project plugin until you approve it. To approve one, open [[Ctrl+K]] → **Plugins** and press Enter on it, or run `xibe plugin approve <name> --project`.
+A project's `.jibe/mcp.json` can tell jibe to run a command, and that file can come with a repo you cloned. So jibe won't start a project plugin until you approve it. To approve one, open [[Ctrl+K]] → **Plugins** and press Enter on it, or run `jibe plugin approve <name> --project`.
 
 ## Why plugins need a gate
 
-Most things a repo can carry are inert: a `.md` command, a skill file, a config value. At worst, xibe reads them.
+Most things a repo can carry are inert: a `.md` command, a skill file, a config value. At worst, jibe reads them.
 
-An **stdio MCP server is a command line**. To connect, xibe runs that program, for example `node some-server.js`, `/opt/db-mcp`, or `npx -y @evil/mcp`. A `bash` tool call goes through the permission prompt and the sandbox. A plugin spawns at startup with **no per-call prompt**. An untrusted plugin is therefore a direct path to running arbitrary code on your machine.
+An **stdio MCP server is a command line**. To connect, jibe runs that program, for example `node some-server.js`, `/opt/db-mcp`, or `npx -y @evil/mcp`. A `bash` tool call goes through the permission prompt and the sandbox. A plugin spawns at startup with **no per-call prompt**. An untrusted plugin is therefore a direct path to running arbitrary code on your machine.
 
 ## Who's trusted
 
 | Source | Trust |
 |---|---|
-| `~/.xibe/mcp.json` (user) | Always trusted. You put it there. |
-| `$XIBE_MCP_CONFIG` file | Always trusted. You pointed at it. |
-| `<repo>/.xibe/mcp.json` (project), stdio | Untrusted until you approve each server. |
+| `~/.jibe/mcp.json` (user) | Always trusted. You put it there. |
+| `$JIBE_MCP_CONFIG` file | Always trusted. You pointed at it. |
+| `<repo>/.jibe/mcp.json` (project), stdio | Untrusted until you approve each server. |
 | Project HTTP/SSE server (`url`, no `command`) | Not gated. It spawns no local process. |
 
 The rule: did a person on this machine choose the file, or did it come with the repo?
@@ -33,25 +33,25 @@ An untrusted project server still **shows up**, so you can see what the repo dec
 Press **Enter** on it (the row reads *trust & enable*) to approve and connect. From a script, use the CLI:
 
 ```bash
-xibe plugin list --project          # ✓ trusted · — pending approval
-xibe plugin approve <name> --project
+jibe plugin list --project          # ✓ trusted · — pending approval
+jibe plugin approve <name> --project
 ```
 
-`XIBE_MCP_ALLOW_PROJECT=1` trusts *every* server in the project config at once. Use it for a repo you fully control, not one you just cloned.
+`JIBE_MCP_ALLOW_PROJECT=1` trusts *every* server in the project config at once. Use it for a repo you fully control, not one you just cloned.
 
 ## What approval records
 
 Approval does **not** remember "the server named `db` is OK". It stores a **content hash**, a fingerprint of the exact command and args that server would run, in a file under *your* home directory:
 
 ```
-~/.xibe/mcp_approvals.json     ["a3f9…", "7c21…"]   (a list of approved hashes)
+~/.jibe/mcp_approvals.json     ["a3f9…", "7c21…"]   (a list of approved hashes)
 ```
 
-This path follows `$XIBE_HOME` when you set it, like every per-user store.
+This path follows `$JIBE_HOME` when you set it, like every per-user store.
 
 This design has two effects:
 
-1. **A cloned repo can't approve itself.** Approvals live in your `~/.xibe`, which a repo can't write to. A repo can ship an `mcp.json`, but not the approval.
+1. **A cloned repo can't approve itself.** Approvals live in your `~/.jibe`, which a repo can't write to. A repo can ship an `mcp.json`, but not the approval.
 2. **Changing the command voids the approval.** Say you approve:
 
    ```json
@@ -76,14 +76,14 @@ You approve **one server at a time**. Approving `alpha` does not approve `beta`.
 - A server **added** to the file later starts untrusted. Servers you already approved stay trusted.
 - Editing **one** server's command re-gates **only that server**.
 
-`XIBE_MCP_ALLOW_PROJECT=1` and older whole-file approvals still work. They trust everything at once.
+`JIBE_MCP_ALLOW_PROJECT=1` and older whole-file approvals still work. They trust everything at once.
 
 ## The lifecycle
 
-1. You clone a repo that ships `.xibe/mcp.json` with a `db` server.
-2. You open xibe in it. `db` **appears** in the Plugins picker, marked *untrusted*. Nothing has run.
+1. You clone a repo that ships `.jibe/mcp.json` with a `db` server.
+2. You open jibe in it. `db` **appears** in the Plugins picker, marked *untrusted*. Nothing has run.
 3. You check what it will spawn, decide it's fine, and press **Enter** (*trust & enable*).
-4. xibe hashes `db`'s command, saves the hash to `~/.xibe/mcp_approvals.json`, and connects.
+4. jibe hashes `db`'s command, saves the hash to `~/.jibe/mcp_approvals.json`, and connects.
 5. If the command later changes, `db` goes back to untrusted until you approve it again.
 
 Nothing from the repo runs without your approval, and no approval survives a change to what it approved.
@@ -92,23 +92,23 @@ Nothing from the repo runs without your approval, and no approval survives a cha
 
 | Situation | Behavior |
 |---|---|
-| `~/.xibe/mcp.json` (user) | Always trusted |
-| `$XIBE_MCP_CONFIG` file | Always trusted |
-| `<repo>/.xibe/mcp.json` (project), stdio | Untrusted until per-server approval |
+| `~/.jibe/mcp.json` (user) | Always trusted |
+| `$JIBE_MCP_CONFIG` file | Always trusted |
+| `<repo>/.jibe/mcp.json` (project), stdio | Untrusted until per-server approval |
 | Project HTTP/SSE server (`url`) | Not gated |
-| `XIBE_MCP_ALLOW_PROJECT=1` | Trusts the whole project config |
+| `JIBE_MCP_ALLOW_PROJECT=1` | Trusts the whole project config |
 | Approve in TUI | [[Ctrl+K]] → Plugins → Enter on *trust & enable* |
-| Approve in CLI | `xibe plugin approve <name> --project` |
+| Approve in CLI | `jibe plugin approve <name> --project` |
 | Command edited after approval | Re-gated automatically |
-| Approvals stored at | `~/.xibe/mcp_approvals.json` (follows `$XIBE_HOME`) |
+| Approvals stored at | `~/.jibe/mcp_approvals.json` (follows `$JIBE_HOME`) |
 
 ## A related case: project-defined agents
 
-A repo can also ship **agent personas** in `.xibe/agents/*.md`. The file's body becomes a subagent's system prompt. This is untrusted content too, but the risk is lower, so xibe handles it differently.
+A repo can also ship **agent personas** in `.jibe/agents/*.md`. The file's body becomes a subagent's system prompt. This is untrusted content too, but the risk is lower, so jibe handles it differently.
 
 A plugin **names a command** and spawns it outside the tool gate. An agent persona names **no command**. It is a prompt plus a tool *allowlist*, and the allowlist can only narrow what your session already allows. When the subagent calls `bash` or `edit`, those calls go through the **same permission profile and sandbox** as any other. The remaining risk is prompt injection, not code execution.
 
-So xibe shows these agents instead of blocking them. A project-defined agent gets a `project agent` tag on its task card, so an injected persona is never hidden. It runs without an approval step. Gating it would train people to click "approve" by reflex and weaken the plugin gate. Built-in agents and your own `~/.xibe/agents` show no tag.
+So jibe shows these agents instead of blocking them. A project-defined agent gets a `project agent` tag on its task card, so an injected persona is never hidden. It runs without an approval step. Gating it would train people to click "approve" by reflex and weaken the plugin gate. Built-in agents and your own `~/.jibe/agents` show no tag.
 
 ## Related
 

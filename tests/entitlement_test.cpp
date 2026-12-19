@@ -17,11 +17,11 @@
 
 #include "agtest.hpp"
 
-#include "xibe/domain/entitlement.hpp"
+#include "jibe/domain/entitlement.hpp"
 
 #include <string>
 
-using namespace xibe;
+using namespace jibe;
 using ent = domain::entitlement::Fact;
 namespace E = domain::entitlement;
 

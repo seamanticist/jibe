@@ -8,9 +8,9 @@
 // commands write marker files so execution (or its absence) is observable.
 
 #include "agtest_cap.hpp"
-#include "xibe/tool/hooks.hpp"
-#include "xibe/tool/util/sandbox.hpp"
-#include "xibe/auth/auth.hpp"
+#include "jibe/tool/hooks.hpp"
+#include "jibe/tool/util/sandbox.hpp"
+#include "jibe/auth/auth.hpp"
 
 #include "agtest.hpp"
 
@@ -26,7 +26,7 @@
 #include <unistd.h>
 
 namespace fs = std::filesystem;
-namespace hooks = xibe::tools::hooks;
+namespace hooks = jibe::tools::hooks;
 
 namespace {
 
@@ -50,27 +50,27 @@ void write_file(const fs::path& p, const std::string& body) {
 }
 
 // Approve the CURRENT bytes of the hooks file by writing the approval map
-// directly (the interactive `xibe hooks approve` does the same store).
+// directly (the interactive `jibe hooks approve` does the same store).
 void approve_current(const fs::path& hooks_file, const fs::path& home) {
     std::string raw = read_all(hooks_file);
     std::error_code ec;
     auto abs = fs::weakly_canonical(hooks_file, ec);
     nlohmann::json j = nlohmann::json::object();
     j[(ec ? fs::absolute(hooks_file, ec) : abs).string()] =
-        xibe::auth::sha256_hex(raw);
-    write_file(home / ".xibe" / "hooks_approved.json", j.dump(2));
+        jibe::auth::sha256_hex(raw);
+    write_file(home / ".jibe" / "hooks_approved.json", j.dump(2));
 }
 
 void unapproved_never_runs(const fs::path& sandbox) {
     std::println("--- unapproved_never_runs ---");
     const fs::path marker = sandbox / "pre_ran.marker";
-    write_file(sandbox / ".xibe" / "hooks.json",
+    write_file(sandbox / ".jibe" / "hooks.json",
                nlohmann::json{
                    {"pre_tool", {{{"match", ""},
                                   {"run", touch_cmd(marker)}}}},
                }.dump());
 
-    check(hooks::pending_approval(::xibe::IoAccess::grant()), "unapproved file reports pending");
+    check(hooks::pending_approval(::jibe::IoAccess::grant()), "unapproved file reports pending");
     auto d = hooks::run_pre_tool("shell", nlohmann::json::object());
     check(!d.blocked(), "unapproved hooks never block");
     check(!fs::exists(marker), "unapproved hook COMMAND NEVER EXECUTED");
@@ -82,20 +82,20 @@ void approved_runs_and_blocks(const fs::path& sandbox, const fs::path& home) {
     const fs::path marker = sandbox / "post_ran.marker";
     // pre_tool guard: block any bash whose args mention "rm -rf".
     // post_tool: drop a marker (observability for fire-and-forget).
-    write_file(sandbox / ".xibe" / "hooks.json",
+    write_file(sandbox / ".jibe" / "hooks.json",
                nlohmann::json{
                    {"pre_tool",
                     {{{"match", "shell"},
                       {"run",
-                       "grep -q 'rm -rf' \"$XIBE_HOOK_PAYLOAD_FILE\" "
+                       "grep -q 'rm -rf' \"$JIBE_HOOK_PAYLOAD_FILE\" "
                        "&& { echo 'dangerous command blocked'; exit 1; } "
                        "|| exit 0"
                       }}}},
                    {"post_tool", {{{"match", "shell"},
                                    {"run", touch_cmd(marker)}}}},
                }.dump());
-    approve_current(sandbox / ".xibe" / "hooks.json", home);
-    check(!hooks::pending_approval(::xibe::IoAccess::grant()), "approved file no longer pending");
+    approve_current(sandbox / ".jibe" / "hooks.json", home);
+    check(!hooks::pending_approval(::jibe::IoAccess::grant()), "approved file no longer pending");
 
     // Benign call: allowed, post fires.
     auto ok = hooks::run_pre_tool("shell", nlohmann::json{{"command", "ls -la"}});
@@ -119,12 +119,12 @@ void byte_change_regates(const fs::path& sandbox) {
     std::println("--- byte_change_regates ---");
     const fs::path marker = sandbox / "regate.marker";
     // Mutate the approved file (append a space — ANY byte change).
-    const fs::path hf = sandbox / ".xibe" / "hooks.json";
+    const fs::path hf = sandbox / ".jibe" / "hooks.json";
     write_file(hf, nlohmann::json{
                        {"pre_tool", {{{"match", ""},
                                       {"run", touch_cmd(marker)}}}},
                    }.dump() + " ");
-    check(hooks::pending_approval(::xibe::IoAccess::grant()),
+    check(hooks::pending_approval(::jibe::IoAccess::grant()),
           "byte change to an approved file re-gates (pending again)");
     (void)hooks::run_pre_tool("shell", nlohmann::json::object());
     check(!fs::exists(marker), "re-gated hook did not execute");
@@ -134,31 +134,31 @@ void byte_change_regates(const fs::path& sandbox) {
 void kill_switch(const fs::path& sandbox, const fs::path& home) {
     std::println("--- kill_switch ---");
     const fs::path marker = sandbox / "killswitch.marker";
-    write_file(sandbox / ".xibe" / "hooks.json",
+    write_file(sandbox / ".jibe" / "hooks.json",
                nlohmann::json{
                    {"pre_tool", {{{"match", ""},
                                   {"run", touch_cmd(marker)}}}},
                }.dump());
-    approve_current(sandbox / ".xibe" / "hooks.json", home);
-    ::setenv("XIBE_NO_HOOKS", "1", 1);
-    check(!hooks::pending_approval(::xibe::IoAccess::grant()), "kill switch silences pending notice");
+    approve_current(sandbox / ".jibe" / "hooks.json", home);
+    ::setenv("JIBE_NO_HOOKS", "1", 1);
+    check(!hooks::pending_approval(::jibe::IoAccess::grant()), "kill switch silences pending notice");
     (void)hooks::run_pre_tool("shell", nlohmann::json::object());
-    check(!fs::exists(marker), "XIBE_NO_HOOKS=1 disables approved hooks");
-    ::unsetenv("XIBE_NO_HOOKS");
+    check(!fs::exists(marker), "JIBE_NO_HOOKS=1 disables approved hooks");
+    ::unsetenv("JIBE_NO_HOOKS");
     std::println("PASS\n");
 }
 
 // An oversized hooks.json must not read as "no hooks file".
 //
 // read_all returned empty for "past the cap" exactly as it did for
-// "missing", so `xibe hooks` printed "no hooks file" while the user's
+// "missing", so `jibe hooks` printed "no hooks file" while the user's
 // file sat right there -- a PreToolUse hook written to BLOCK something was
 // silently inert and nothing said so. Of all the caps in this tree this is
 // the one that matters most: it gates command execution, and the failure is
 // a user believing a guard is armed when it is not.
 void oversized_file_is_reported(const fs::path& sandbox) {
     std::println("--- oversized_file_is_reported ---");
-    const fs::path cfg = sandbox / ".xibe" / "hooks.json";
+    const fs::path cfg = sandbox / ".jibe" / "hooks.json";
     // A real, valid hook -- padded past the 64 KiB cap.
     nlohmann::json j{
         {"pre_tool", {{{"match", ""}, {"run", "exit 2"}}}},
@@ -168,12 +168,12 @@ void oversized_file_is_reported(const fs::path& sandbox) {
     check(fs::file_size(cfg) > 64u * 1024u, "fixture is past the cap");
 
     // The hook does NOT run -- that part was always true and stays true.
-    check(!hooks::pending_approval(::xibe::IoAccess::grant()),
+    check(!hooks::pending_approval(::jibe::IoAccess::grant()),
           "an unloadable file offers nothing to approve");
 
-    // `xibe hooks` must SAY the file was too big rather than claim there
+    // `jibe hooks` must SAY the file was too big rather than claim there
     // is none. Exit 1 so CI notices.
-    const int rc = hooks::cli(::xibe::IoAccess::grant(), agtest::cap(), "list");
+    const int rc = hooks::cli(::jibe::IoAccess::grant(), agtest::cap(), "list");
     check(rc == 1, "hooks list exits non-zero for an oversized file");
     std::println("PASS\n");
 }
@@ -181,8 +181,8 @@ void oversized_file_is_reported(const fs::path& sandbox) {
 // Approve exactly these files' current bytes (legacy {path: hash} store).
 void approve_files(std::initializer_list<fs::path> files, const fs::path& home) {
     nlohmann::json j = nlohmann::json::object();
-    for (const auto& f : files) j[f.string()] = xibe::auth::sha256_hex(read_all(f));
-    write_file(home / ".xibe" / "hooks_approved.json", j.dump(2));
+    for (const auto& f : files) j[f.string()] = jibe::auth::sha256_hex(read_all(f));
+    write_file(home / ".jibe" / "hooks_approved.json", j.dump(2));
 }
 
 // #149: a project hooks file used to REPLACE the global one, so a user's
@@ -190,8 +190,8 @@ void approve_files(std::initializer_list<fs::path> files, const fs::path& home) 
 void global_and_project_merge(const fs::path& sandbox, const fs::path& home) {
     std::println("--- global_and_project_merge ---");
     const fs::path order = sandbox / "order.log";
-    const fs::path global = home / ".xibe" / "hooks.json";
-    const fs::path project = sandbox / ".xibe" / "hooks.json";
+    const fs::path global = home / ".jibe" / "hooks.json";
+    const fs::path project = sandbox / ".jibe" / "hooks.json";
     auto appender = [&](const char* tag) {
         return nlohmann::json{{"pre_tool", {{{"match", ""},
                                             {"run", std::string{"echo "} + tag + ">> \""
@@ -211,7 +211,7 @@ void global_and_project_merge(const fs::path& sandbox, const fs::path& home) {
     check(log.find("global") != std::string::npos && log.find("project") != std::string::npos,
           "both the global and the project hooks run");
     check(log.find("global") < log.find("project"), "global hooks run first");
-    check(hooks::files(::xibe::IoAccess::grant()).size() == 2, "both files are listed");
+    check(hooks::files(::jibe::IoAccess::grant()).size() == 2, "both files are listed");
 
     // Each file is gated on its own approval: an unapproved project file
     // does not run, and does not stop the approved global one.
@@ -219,7 +219,7 @@ void global_and_project_merge(const fs::path& sandbox, const fs::path& home) {
     log = ran();
     check(log.find("global") != std::string::npos && log.find("project") == std::string::npos,
           "unapproved project file never runs; the global one still does");
-    check(hooks::pending_approval(::xibe::IoAccess::grant()), "the project file is pending");
+    check(hooks::pending_approval(::jibe::IoAccess::grant()), "the project file is pending");
 
     // Opt-out, honoured only once the project file is approved.
     auto off = appender("project");
@@ -246,8 +246,8 @@ namespace {
 
 // A hooks file in Claude Code's shape, approved.
 void cc_hooks(const fs::path& sandbox, const fs::path& home, nlohmann::json hooks) {
-    write_file(sandbox / ".xibe" / "hooks.json", nlohmann::json{{"hooks", std::move(hooks)}}.dump());
-    approve_current(sandbox / ".xibe" / "hooks.json", home);
+    write_file(sandbox / ".jibe" / "hooks.json", nlohmann::json{{"hooks", std::move(hooks)}}.dump());
+    approve_current(sandbox / ".jibe" / "hooks.json", home);
 }
 nlohmann::json one(const char* matcher, std::string cmd) {
     return nlohmann::json::array({{{"matcher", matcher},
@@ -343,7 +343,7 @@ void claude_code_protocol(const fs::path& sandbox, const fs::path& home) {
     back["new_string"] = "c";
     const auto out = hooks::from_cc_input("edit", back, nlohmann::json::object());
     check(out.value("path", "") == "x.cpp" && out["edits"][0].value("new_text", "") == "c",
-          "a hook's edit maps back to xibe's shape");
+          "a hook's edit maps back to jibe's shape");
 
     // Matchers, Claude Code's rules.
     check(hooks::pre_tool_matches({"Edit|Write"}, "write"), "exact list");
@@ -356,26 +356,26 @@ void claude_code_protocol(const fs::path& sandbox, const fs::path& home) {
 } // namespace
 
 TEST_CASE("hooks_gate") {
-    // xibe's main() ignores SIGPIPE process-wide; a hook that exits
+    // jibe's main() ignores SIGPIPE process-wide; a hook that exits
     // before reading its stdin JSON (`true`, `exit 2`) otherwise kills THIS
     // test binary when the write lands after the exit -- a load-dependent
     // race that flaked it under `ctest -j12`. Match production.
     std::signal(SIGPIPE, SIG_IGN);
     const fs::path sandbox =
-        fs::temp_directory_path() / ("xibe_hooks_test_" +
+        fs::temp_directory_path() / ("jibe_hooks_test_" +
                                      std::to_string(::getpid()));
     const fs::path home = sandbox / "home";
     fs::create_directories(home);
     fs::current_path(sandbox);
-    // User-scope config resolves via util::user_root() ($XIBE_HOME, else
-    // home_dir()/.xibe): point both at this test's home so the files written
-    // under home/.xibe are the ones the loader reads.
+    // User-scope config resolves via util::user_root() ($JIBE_HOME, else
+    // home_dir()/.jibe): point both at this test's home so the files written
+    // under home/.jibe are the ones the loader reads.
     ::setenv("HOME", home.string().c_str(), 1);
-    ::unsetenv("XIBE_HOME");   // fall back to home_dir()/.xibe
+    ::unsetenv("JIBE_HOME");   // fall back to home_dir()/.jibe
     // Hooks run through the sandbox, whose mode and workspace are process-wide
     // and may be left set by an earlier test case (with a workspace that is
     // not this temp dir). This test is about the consent gate, not the walls.
-    (void)xibe::tools::util::sandbox::init(xibe::tools::util::sandbox::Mode::Off);
+    (void)jibe::tools::util::sandbox::init(jibe::tools::util::sandbox::Mode::Off);
 
     std::println("=== hooks_gate_test ===");
     unapproved_never_runs(sandbox);

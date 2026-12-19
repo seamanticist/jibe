@@ -29,7 +29,7 @@
 #include "../element/text.hpp"
 #include "../style/color.hpp"
 #include "../style/style.hpp"
-#include "xibe/markdown/highlight.hpp"
+#include "jibe/markdown/highlight.hpp"
 
 namespace maya {
 

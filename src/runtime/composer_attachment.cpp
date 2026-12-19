@@ -1,13 +1,13 @@
-#include "xibe/runtime/composer_attachment.hpp"
+#include "jibe/runtime/composer_attachment.hpp"
 
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
 #include <sstream>
 
-#include "xibe/tool/util/fs_helpers.hpp"
+#include "jibe/tool/util/fs_helpers.hpp"
 
-namespace xibe::attachment {
+namespace jibe::attachment {
 
 std::string make_placeholder(std::size_t idx) {
     // \x01ATT:N\x01 — see header for layout rationale.
@@ -365,4 +365,4 @@ std::string chip_label(const Attachment& a) {
     return buf;
 }
 
-} // namespace xibe::attachment
+} // namespace jibe::attachment

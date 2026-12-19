@@ -37,7 +37,7 @@ from it.
 
 ## The layers
 
-maya is the middle of a strict chain: **app → maya → jaal**. An app (xibe)
+maya is the middle of a strict chain: **app → maya → jaal**. An app (jibe)
 depends on maya and never on jaal. Every runtime and concurrency primitive
 the app uses — the program types, tasks, threads, locks, cancellation,
 processes, polling — reaches it as a `maya::` name re-exported from jaal by

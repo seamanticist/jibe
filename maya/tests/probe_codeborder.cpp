@@ -1,7 +1,7 @@
 // Reproduce: code-fence right border missing inside Turn rail.
 #include <maya/maya.hpp>
-#include <maya/widget/xibe/markdown.hpp>
-#include <maya/widget/xibe/turn.hpp>
+#include <maya/widget/jibe/markdown.hpp>
+#include <maya/widget/jibe/turn.hpp>
 #include <iostream>
 #include <string>
 

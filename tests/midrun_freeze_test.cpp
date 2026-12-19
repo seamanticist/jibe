@@ -26,23 +26,23 @@
 #include <maya/render/canvas.hpp>
 #include <maya/render/renderer.hpp>
 #include <maya/style/theme.hpp>
-#include <maya/widget/xibe/app_layout.hpp>
+#include <maya/widget/jibe/app_layout.hpp>
 
-#include "xibe/runtime/app/update/internal.hpp"
-#include "xibe/runtime/model.hpp"
-#include "xibe/runtime/msg.hpp"
-#include "xibe/runtime/view/changes_strip.hpp"
-#include "xibe/runtime/view/composer.hpp"
-#include "xibe/runtime/view/status_bar/status_bar.hpp"
-#include "xibe/runtime/view/thread/conversation.hpp"
-#include "xibe/runtime/view/thread/thread.hpp"
+#include "jibe/runtime/app/update/internal.hpp"
+#include "jibe/runtime/model.hpp"
+#include "jibe/runtime/msg.hpp"
+#include "jibe/runtime/view/changes_strip.hpp"
+#include "jibe/runtime/view/composer.hpp"
+#include "jibe/runtime/view/status_bar/status_bar.hpp"
+#include "jibe/runtime/view/thread/conversation.hpp"
+#include "jibe/runtime/view/thread/thread.hpp"
 
-using xibe::Model;
-using xibe::Message;
-using xibe::Role;
-using xibe::ToolCallId;
-using xibe::ToolName;
-using xibe::ToolUse;
+using jibe::Model;
+using jibe::Message;
+using jibe::Role;
+using jibe::ToolCallId;
+using jibe::ToolName;
+using jibe::ToolUse;
 using std::chrono::steady_clock;
 using std::chrono::milliseconds;
 
@@ -51,10 +51,10 @@ using std::chrono::milliseconds;
 static std::string render_dump(const Model& m, int width = 100,
                                int height = 40000) {
     auto root = maya::AppLayout{{
-        .thread        = xibe::ui::thread_config(m),
-        .changes_strip = xibe::ui::changes_strip_config(m),
-        .composer      = xibe::ui::composer_config(m),
-        .status_bar    = xibe::ui::status_bar_config(m),
+        .thread        = jibe::ui::thread_config(m),
+        .changes_strip = jibe::ui::changes_strip_config(m),
+        .composer      = jibe::ui::composer_config(m),
+        .status_bar    = jibe::ui::status_bar_config(m),
         .overlay       = std::nullopt,
     }}.build();
 
@@ -114,7 +114,7 @@ static ToolUse settled_edit(const std::string& tag) {
 // agent_session discipline. The run freezes once, at settle.
 static Model active_run(int n) {
     Model m;
-    m.d.current.id = xibe::ThreadId{"midrun"};
+    m.d.current.id = jibe::ThreadId{"midrun"};
     Message u; u.role = Role::User; u.text = "please do many edits";
     m.d.current.messages.push_back(std::move(u));
     for (int e = 0; e < n; ++e) {
@@ -125,10 +125,10 @@ static Model active_run(int n) {
     Message tail; tail.role = Role::Assistant;
     tail.streaming_text = "continuing to work";
     m.d.current.messages.push_back(std::move(tail));
-    m.s.phase = xibe::phase::Streaming{xibe::phase::Active{}};
+    m.s.phase = jibe::phase::Streaming{jibe::phase::Active{}};
 
-    xibe::app::detail::clear_frozen(m);
-    xibe::app::detail::freeze_through(m, 1);          // User
+    jibe::app::detail::clear_frozen(m);
+    jibe::app::detail::freeze_through(m, 1);          // User
     return m;
 }
 
@@ -147,8 +147,8 @@ TEST_CASE("live bounded") {
         back.text = std::move(back.streaming_text);
         back.streaming_text.clear();
     }
-    m.s.phase = xibe::phase::Idle{};
-    xibe::app::detail::freeze_through(m, m.d.current.messages.size());
+    m.s.phase = jibe::phase::Idle{};
+    jibe::app::detail::freeze_through(m, m.d.current.messages.size());
     CHECK(m.ui.frozen_through == m.d.current.messages.size(),
           "settle freeze didn't freeze the whole run");
 }
@@ -188,12 +188,12 @@ TEST_CASE("split preserves content") {
     constexpr int N = 15;
     Model split = active_run(N);
     // Settle + freeze whole (production path).
-    split.s.phase = xibe::phase::Idle{};
-    xibe::app::detail::freeze_through(split,
+    split.s.phase = jibe::phase::Idle{};
+    jibe::app::detail::freeze_through(split,
         split.d.current.messages.size());
 
     Model whole;
-    whole.d.current.id = xibe::ThreadId{"whole"};
+    whole.d.current.id = jibe::ThreadId{"whole"};
     Message u; u.role = Role::User; u.text = "please do many edits";
     whole.d.current.messages.push_back(std::move(u));
     for (int e = 0; e < N; ++e) {
@@ -204,9 +204,9 @@ TEST_CASE("split preserves content") {
     Message tail; tail.role = Role::Assistant;
     tail.streaming_text = "continuing to work";
     whole.d.current.messages.push_back(std::move(tail));
-    whole.s.phase = xibe::phase::Streaming{xibe::phase::Active{}};
-    xibe::app::detail::clear_frozen(whole);
-    xibe::app::detail::freeze_through(whole, 1);   // freeze User only
+    whole.s.phase = jibe::phase::Streaming{jibe::phase::Active{}};
+    jibe::app::detail::clear_frozen(whole);
+    jibe::app::detail::freeze_through(whole, 1);   // freeze User only
 
     auto a = render_dump(split);
     auto b = render_dump(whole);
@@ -226,7 +226,7 @@ TEST_CASE("split preserves content") {
 //    only mid-run safety the single-freeze discipline still needs.)
 TEST_CASE("trailing tool batch freezes") {
     Model m;
-    m.d.current.id = xibe::ThreadId{"trailing"};
+    m.d.current.id = jibe::ThreadId{"trailing"};
     Message u; u.role = Role::User; u.text = "write a file";
     m.d.current.messages.push_back(std::move(u));
     Message a; a.role = Role::Assistant;
@@ -234,23 +234,23 @@ TEST_CASE("trailing tool batch freezes") {
     running.status = ToolUse::Running{steady_clock::now(), ""};
     a.tool_calls.push_back(std::move(running));
     m.d.current.messages.push_back(std::move(a));
-    m.s.phase = xibe::phase::Streaming{xibe::phase::Active{}};
+    m.s.phase = jibe::phase::Streaming{jibe::phase::Active{}};
 
-    xibe::app::detail::clear_frozen(m);
+    jibe::app::detail::clear_frozen(m);
     // Even an (erroneous) whole-thread freeze attempt must stop at the
     // non-terminal run — run_is_freezable is the gate.
-    xibe::app::detail::freeze_through(m, m.d.current.messages.size());
+    jibe::app::detail::freeze_through(m, m.d.current.messages.size());
     CHECK(m.ui.frozen_through == 1,
           "froze a run with a Running tool — spinner pinned in scrollback");
 
     // The tool settles; the turn finishes; the settle freeze takes all.
-    xibe::app::detail::with_live_tool(
+    jibe::app::detail::with_live_tool(
         m, ToolCallId{"edit_only"}, [](ToolUse& t) {
             auto now = steady_clock::now();
             t.status = ToolUse::Done{now - milliseconds{5}, now, "edited"};
         });
-    m.s.phase = xibe::phase::Idle{};
-    xibe::app::detail::freeze_through(m, m.d.current.messages.size());
+    m.s.phase = jibe::phase::Idle{};
+    jibe::app::detail::freeze_through(m, m.d.current.messages.size());
     CHECK(m.ui.frozen_through == m.d.current.messages.size(),
           "settled run did not freeze at the settle boundary");
     auto txt = render_dump(m);
@@ -297,7 +297,7 @@ static int leading_blank_rows(const Model& m) {
 //    turn whose header was cut off.)
 TEST_CASE("rehydrate top is header") {
     Model m;
-    m.d.current.id = xibe::ThreadId{"saved"};
+    m.d.current.id = jibe::ThreadId{"saved"};
     // Several complete user+assistant exchanges, then one GIANT final
     // auto-pilot run (many big write/edit sub-turns) settled idle.
     for (int t = 0; t < 4; ++t) {
@@ -320,9 +320,9 @@ TEST_CASE("rehydrate top is header") {
     }
     Message done; done.role = Role::Assistant; done.text = "all done";
     m.d.current.messages.push_back(std::move(done));
-    m.s.phase = xibe::phase::Idle{};
+    m.s.phase = jibe::phase::Idle{};
 
-    xibe::app::detail::rehydrate_frozen(m);
+    jibe::app::detail::rehydrate_frozen(m);
 
     // The whole transcript is idle, so nothing should be live.
     CHECK(m.ui.frozen_through == m.d.current.messages.size(),
@@ -350,7 +350,7 @@ TEST_CASE("rehydrate top is header") {
 //    entry must be a turn, not the inter-turn gap_row that preceded it.
 TEST_CASE("trim no leading gap") {
     Model m;
-    m.d.current.id = xibe::ThreadId{"trim"};
+    m.d.current.id = jibe::ThreadId{"trim"};
     // Many complete idle exchanges so freeze pushes [turn][gap][turn]...
     // and the row budget is exceeded, forcing a front trim.
     for (int t = 0; t < 80; ++t) {
@@ -361,10 +361,10 @@ TEST_CASE("trim no leading gap") {
         a.tool_calls.push_back(settled_edit("t" + std::to_string(t)));
         m.d.current.messages.push_back(std::move(a));
     }
-    m.s.phase = xibe::phase::Idle{};
-    xibe::app::detail::clear_frozen(m);
-    xibe::app::detail::freeze_through(m, m.d.current.messages.size());
-    auto cmd = xibe::app::detail::trim_frozen_if_oversized(m);
+    m.s.phase = jibe::phase::Idle{};
+    jibe::app::detail::clear_frozen(m);
+    jibe::app::detail::freeze_through(m, m.d.current.messages.size());
+    auto cmd = jibe::app::detail::trim_frozen_if_oversized(m);
     (void)cmd;
 
     CHECK(leading_blank_rows(m) <= 1,
@@ -392,7 +392,7 @@ TEST_CASE("trim no leading gap") {
 //    commit_scrollback(removed_rows).
 TEST_CASE("trim commits exact dropped rows") {
     Model m;
-    m.d.current.id = xibe::ThreadId{"trimrows"};
+    m.d.current.id = jibe::ThreadId{"trimrows"};
     // A handful of tall write turns, each well over a viewport, so the
     // frozen prefix blows past frozen_row_budget() and the front trim
     // fires — the exact shape of the reported repro (repeated big writes).
@@ -401,23 +401,23 @@ TEST_CASE("trim commits exact dropped rows") {
         u.text = "write a file (" + std::to_string(t) + ")";
         m.d.current.messages.push_back(std::move(u));
         Message a; a.role = Role::Assistant;
-        xibe::ToolUse tw;
-        tw.id   = xibe::ToolCallId{"w" + std::to_string(t)};
-        tw.name = xibe::ToolName{"write"};
+        jibe::ToolUse tw;
+        tw.id   = jibe::ToolCallId{"w" + std::to_string(t)};
+        tw.name = jibe::ToolName{"write"};
         std::string content;
         for (int i = 0; i < 80; ++i)
             content += "line " + std::to_string(i) + ": file body content\n";
         tw.args = {{"file_path", "/tmp/f" + std::to_string(t) + ".txt"},
                    {"content", content}};
         auto now = std::chrono::steady_clock::now();
-        tw.status = xibe::ToolUse::Done{
+        tw.status = jibe::ToolUse::Done{
             now - std::chrono::milliseconds{5}, now, "Created"};
         a.tool_calls.push_back(std::move(tw));
         m.d.current.messages.push_back(std::move(a));
     }
-    m.s.phase = xibe::phase::Idle{};
-    xibe::app::detail::clear_frozen(m);
-    xibe::app::detail::freeze_through(m, m.d.current.messages.size());
+    m.s.phase = jibe::phase::Idle{};
+    jibe::app::detail::clear_frozen(m);
+    jibe::app::detail::freeze_through(m, m.d.current.messages.size());
 
     // Simulate one rendered frame: the ledger's provability gate only
     // drops blocks whose height maya's paint has recorded, and this
@@ -433,7 +433,7 @@ TEST_CASE("trim commits exact dropped rows") {
     const std::size_t rows_before = m.ui.frozen.row_total();
     const std::size_t entries_before = m.ui.frozen.size();
 
-    auto cmd = xibe::app::detail::trim_frozen_if_oversized(m);
+    auto cmd = jibe::app::detail::trim_frozen_if_oversized(m);
 
     const std::size_t rows_after   = m.ui.frozen.row_total();
     const std::size_t dropped_rows = rows_before - rows_after;
@@ -489,7 +489,7 @@ TEST_CASE("rehydrate bounds a LATER oversized run") {
     // Shape: a SMALL newest run (so the first iteration does not trip the
     // old cut), then a huge one behind it.
     Model m;
-    m.d.current.id = xibe::ThreadId{"laterbig"};
+    m.d.current.id = jibe::ThreadId{"laterbig"};
 
     for (int t = 0; t < 4; ++t) {
         Message u; u.role = Role::User;
@@ -512,9 +512,9 @@ TEST_CASE("rehydrate bounds a LATER oversized run") {
     m.d.current.messages.push_back(std::move(lu));
     Message la; la.role = Role::Assistant; la.text = "you're welcome";
     m.d.current.messages.push_back(std::move(la));
-    m.s.phase = xibe::phase::Idle{};
+    m.s.phase = jibe::phase::Idle{};
 
-    xibe::app::detail::rehydrate_frozen(m);
+    jibe::app::detail::rehydrate_frozen(m);
 
     // What this test is really about: the oversized run must not be taken
     // WHOLE. It used to check `rows < 1000`, which worked only because
@@ -561,7 +561,7 @@ TEST_CASE("a run split on rehydrate is still ONE turn") {
     // an inter-turn gap -- so one long turn came back as dozens of turns,
     // all numbered the same.
     Model m;
-    m.d.current.id = xibe::ThreadId{"splitone"};
+    m.d.current.id = jibe::ThreadId{"splitone"};
     Message u; u.role = Role::User; u.text = "do a huge refactor";
     m.d.current.messages.push_back(std::move(u));
     for (int e = 0; e < 60; ++e) {
@@ -570,8 +570,8 @@ TEST_CASE("a run split on rehydrate is still ONE turn") {
         a.tool_calls.push_back(settled_edit("s" + std::to_string(e)));
         m.d.current.messages.push_back(std::move(a));
     }
-    m.s.phase = xibe::phase::Idle{};
-    xibe::app::detail::rehydrate_frozen(m);
+    m.s.phase = jibe::phase::Idle{};
+    jibe::app::detail::rehydrate_frozen(m);
     REQUIRE(m.ui.frozen.size() > 4);   // it really was split
 
     const auto txt = render_dump(m);
@@ -584,27 +584,27 @@ TEST_CASE("a run split on rehydrate is still ONE turn") {
 
 TEST_CASE("output elided tool row estimate matches render") {
     Model m;
-    m.d.current.id = xibe::ThreadId{"bashcap"};
+    m.d.current.id = jibe::ThreadId{"bashcap"};
     Message u; u.role = Role::User; u.text = "run a noisy command";
     m.d.current.messages.push_back(std::move(u));
     Message a; a.role = Role::Assistant;
-    xibe::ToolUse tb;
-    tb.id   = xibe::ToolCallId{"bash_noisy"};
-    tb.name = xibe::ToolName{"shell"};
+    jibe::ToolUse tb;
+    tb.id   = jibe::ToolCallId{"bash_noisy"};
+    tb.name = jibe::ToolName{"shell"};
     tb.args = {{"command", "grep -rn pattern src"}};
     std::string output;
     for (int i = 0; i < 200; ++i)
         output += "src/file" + std::to_string(i) + ".cpp:"
                 + std::to_string(i) + ": some matching line of text\n";
     auto now = steady_clock::now();
-    tb.status = xibe::ToolUse::Done{now - milliseconds{5}, now,
+    tb.status = jibe::ToolUse::Done{now - milliseconds{5}, now,
                                        std::move(output)};
     a.tool_calls.push_back(std::move(tb));
     m.d.current.messages.push_back(std::move(a));
-    m.s.phase = xibe::phase::Idle{};
+    m.s.phase = jibe::phase::Idle{};
 
-    xibe::app::detail::clear_frozen(m);
-    xibe::app::detail::freeze_through(m, m.d.current.messages.size());
+    jibe::app::detail::clear_frozen(m);
+    jibe::app::detail::freeze_through(m, m.d.current.messages.size());
 
     // The bash card elides 200 output lines to ~4 tail rows. The stored
     // frozen_row_total must be in the same ballpark as the REAL rendered
@@ -647,30 +647,30 @@ TEST_CASE("output elided row estimate matches render for every such tool") {
         const std::string tool{tool_cstr};
         CAPTURE(tool);
         Model m;
-        m.d.current.id = xibe::ThreadId{"elide"};
+        m.d.current.id = jibe::ThreadId{"elide"};
         Message u; u.role = Role::User; u.text = "do a thing";
         m.d.current.messages.push_back(std::move(u));
         Message a; a.role = Role::Assistant;
 
-        xibe::ToolUse tc;
-        tc.id   = xibe::ToolCallId{tool + "_1"};
-        tc.name = xibe::ToolName{tool};
+        jibe::ToolUse tc;
+        tc.id   = jibe::ToolCallId{tool + "_1"};
+        tc.name = jibe::ToolName{tool};
         tc.args = nlohmann::json::object();
         std::string output;
         for (int i = 0; i < 400; ++i)
             output += "output line " + std::to_string(i)
                     + " with some trailing text to make it wrap-ish\n";
         auto now = steady_clock::now();
-        tc.status = xibe::ToolUse::Done{now - milliseconds{5}, now,
+        tc.status = jibe::ToolUse::Done{now - milliseconds{5}, now,
                                            std::move(output)};
         a.tool_calls.push_back(std::move(tc));
         m.d.current.messages.push_back(std::move(a));
-        m.s.phase = xibe::phase::Idle{};
+        m.s.phase = jibe::phase::Idle{};
 
         // The REAL rendered height of the whole transcript at this width.
         constexpr int kCols = 100;
-        xibe::app::detail::clear_frozen(m);
-        xibe::app::detail::freeze_through(m, m.d.current.messages.size());
+        jibe::app::detail::clear_frozen(m);
+        jibe::app::detail::freeze_through(m, m.d.current.messages.size());
         auto txt = render_dump(m, kCols);
         int real_rows = 0;
         for (char c : txt) if (c == '\n') ++real_rows;
@@ -679,7 +679,7 @@ TEST_CASE("output elided row estimate matches render for every such tool") {
         // measured from the real render, so asserting on it can't catch an
         // estimator bug — estimate_msg_rows is the function under test.
         const std::size_t est =
-            xibe::app::detail::estimate_msg_rows(
+            jibe::app::detail::estimate_msg_rows(
                 m.d.current.messages[1], kCols);
 
         // One-sided: UNDER-counting only keeps more history (safe); an

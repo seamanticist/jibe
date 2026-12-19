@@ -1,9 +1,9 @@
-#include "xibe/runtime/view/cache.hpp"
+#include "jibe/runtime/view/cache.hpp"
 
 #include <cstddef>
 #include <string>
 
-namespace xibe::ui {
+namespace jibe::ui {
 
 std::string ViewCache::make_key_(const ThreadId& tid, const MessageId& mid) {
     // tid + ':' + mid. Both are hex-shaped strings; the separator means
@@ -104,4 +104,4 @@ const MessageMdCache* ViewCache::peek(const ThreadId& tid,
     return nullptr;
 }
 
-} // namespace xibe::ui
+} // namespace jibe::ui

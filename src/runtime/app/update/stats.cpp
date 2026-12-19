@@ -8,21 +8,21 @@
 // live transcript (cached against a stamp), which keeps the reducer free of
 // a snapshot that could go stale the moment the next turn lands.
 
-#include "xibe/runtime/app/update/internal.hpp"
-#include "xibe/runtime/app/update.hpp"
+#include "jibe/runtime/app/update/internal.hpp"
+#include "jibe/runtime/app/update.hpp"
 
 #include <utility>
 
 #include <maya/core/overload.hpp>
 
-#include "xibe/runtime/panel/skills.hpp"
-#include "xibe/runtime/panel/stats.hpp"
+#include "jibe/runtime/panel/skills.hpp"
+#include "jibe/runtime/panel/stats.hpp"
 
-namespace pn = xibe::ui::panel;
+namespace pn = jibe::ui::panel;
 
-namespace xibe::app::detail {
+namespace jibe::app::detail {
 
-using namespace xibe::msg;
+using namespace jibe::msg;
 
 Cmd stats_update(Model& m, msg::StatsMsg sm) {
     return std::visit(maya::overload{
@@ -137,4 +137,4 @@ Cmd stats_update(Model& m, msg::StatsMsg sm) {
     }, std::move(sm));
 }
 
-} // namespace xibe::app::detail
+} // namespace jibe::app::detail

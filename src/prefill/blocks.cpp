@@ -1,4 +1,4 @@
-// Compile-time laws over the prefill blocks (include/xibe/prefill/blocks).
+// Compile-time laws over the prefill blocks (include/jibe/prefill/blocks).
 // The blocks are hand-edited prose; these catch an edit that breaks the
 // frame compose() relies on, or names a tool wrongly, at build time.
 //
@@ -6,12 +6,12 @@
 // MSVC stop constant evaluation at 2^20 steps (GCC at 2^25), and the release
 // build is clang. A law over all blocks at once does not fit.
 
-#include "xibe/domain/prefill_config.hpp"
-#include "xibe/domain/static_assert_msg.hpp"
-#include "xibe/prefill/blocks/identity.hpp"
-#include "xibe/prefill/blocks/no_tools.hpp"
-#include "xibe/prefill/sections.hpp"
-#include "xibe/prefill/tool_mentions.hpp"
+#include "jibe/domain/prefill_config.hpp"
+#include "jibe/domain/static_assert_msg.hpp"
+#include "jibe/prefill/blocks/identity.hpp"
+#include "jibe/prefill/blocks/no_tools.hpp"
+#include "jibe/prefill/sections.hpp"
+#include "jibe/prefill/tool_mentions.hpp"
 
 #include <array>
 #include <cstddef>
@@ -21,7 +21,7 @@
 #include <string_view>
 #include <vector>
 
-namespace xibe::prefill {
+namespace jibe::prefill {
 namespace {
 
 namespace mn = mentions;
@@ -68,23 +68,23 @@ constexpr std::string fault_of(Section s) {
     if (auto f = mn::fault(*marked_block(s)); !f.empty()) return std::string{tag_name(s)} + ": " + f;
     return {};
 }
-#define XIBE_BLOCK_PARSES(S) XIBE_STATIC_ASSERT_MSG(fault_of(S).empty(), fault_of(S))
-XIBE_BLOCK_PARSES(Section::FileEditing);
-XIBE_BLOCK_PARSES(Section::Shell);
-XIBE_BLOCK_PARSES(Section::OutputFormatting);
-XIBE_BLOCK_PARSES(Section::ToolBatching);
-XIBE_BLOCK_PARSES(Section::SearchStrategy);
-XIBE_BLOCK_PARSES(Section::ContextEconomy);
-XIBE_BLOCK_PARSES(Section::BigCodebases);
-XIBE_BLOCK_PARSES(Section::InHouseLanguages);
-XIBE_BLOCK_PARSES(Section::ConversationMemory);
-XIBE_BLOCK_PARSES(Section::ToolRules);
-XIBE_BLOCK_PARSES(Section::DoingWork);
-XIBE_BLOCK_PARSES(Section::OutputRules);
-XIBE_BLOCK_PARSES(Section::MemoryTools);
-#undef XIBE_BLOCK_PARSES
-XIBE_STATIC_ASSERT_MSG(mn::fault(blocks::kXibeIdentity).empty(), mn::fault(blocks::kXibeIdentity));
-XIBE_STATIC_ASSERT_MSG(mn::fault(blocks::kCompactIdentity).empty(), mn::fault(blocks::kCompactIdentity));
+#define JIBE_BLOCK_PARSES(S) JIBE_STATIC_ASSERT_MSG(fault_of(S).empty(), fault_of(S))
+JIBE_BLOCK_PARSES(Section::FileEditing);
+JIBE_BLOCK_PARSES(Section::Shell);
+JIBE_BLOCK_PARSES(Section::OutputFormatting);
+JIBE_BLOCK_PARSES(Section::ToolBatching);
+JIBE_BLOCK_PARSES(Section::SearchStrategy);
+JIBE_BLOCK_PARSES(Section::ContextEconomy);
+JIBE_BLOCK_PARSES(Section::BigCodebases);
+JIBE_BLOCK_PARSES(Section::InHouseLanguages);
+JIBE_BLOCK_PARSES(Section::ConversationMemory);
+JIBE_BLOCK_PARSES(Section::ToolRules);
+JIBE_BLOCK_PARSES(Section::DoingWork);
+JIBE_BLOCK_PARSES(Section::OutputRules);
+JIBE_BLOCK_PARSES(Section::MemoryTools);
+#undef JIBE_BLOCK_PARSES
+JIBE_STATIC_ASSERT_MSG(mn::fault(blocks::kJibeIdentity).empty(), mn::fault(blocks::kJibeIdentity));
+JIBE_STATIC_ASSERT_MSG(mn::fault(blocks::kCompactIdentity).empty(), mn::fault(blocks::kCompactIdentity));
 
 // ── 2. Per-section laws ──
 
@@ -200,7 +200,7 @@ static_assert(source_law(Section::MemoryTools));
 constexpr std::size_t slices(Section s) {
     return ((std::size_t{1} << guarded(mn::parse_checked(*marked_block(s))).size()) + kSlice - 1) / kSlice;
 }
-#define XIBE_SECTION_LAW(S)                                              \
+#define JIBE_SECTION_LAW(S)                                              \
     static_assert(section_law(S, 0)); static_assert(section_law(S, 1));    \
     static_assert(section_law(S, 2)); static_assert(section_law(S, 3));    \
     static_assert(section_law(S, 4)); static_assert(section_law(S, 5));    \
@@ -210,20 +210,20 @@ constexpr std::size_t slices(Section s) {
     static_assert(section_law(S, 12)); static_assert(section_law(S, 13));  \
     static_assert(section_law(S, 14)); static_assert(section_law(S, 15));  \
     static_assert(slices(S) <= 16)
-XIBE_SECTION_LAW(Section::FileEditing);
-XIBE_SECTION_LAW(Section::Shell);
-XIBE_SECTION_LAW(Section::OutputFormatting);
-XIBE_SECTION_LAW(Section::ToolBatching);
-XIBE_SECTION_LAW(Section::SearchStrategy);
-XIBE_SECTION_LAW(Section::ContextEconomy);
-XIBE_SECTION_LAW(Section::BigCodebases);
-XIBE_SECTION_LAW(Section::InHouseLanguages);
-XIBE_SECTION_LAW(Section::ConversationMemory);
-XIBE_SECTION_LAW(Section::ToolRules);
-XIBE_SECTION_LAW(Section::DoingWork);
-XIBE_SECTION_LAW(Section::OutputRules);
-XIBE_SECTION_LAW(Section::MemoryTools);
-#undef XIBE_SECTION_LAW
+JIBE_SECTION_LAW(Section::FileEditing);
+JIBE_SECTION_LAW(Section::Shell);
+JIBE_SECTION_LAW(Section::OutputFormatting);
+JIBE_SECTION_LAW(Section::ToolBatching);
+JIBE_SECTION_LAW(Section::SearchStrategy);
+JIBE_SECTION_LAW(Section::ContextEconomy);
+JIBE_SECTION_LAW(Section::BigCodebases);
+JIBE_SECTION_LAW(Section::InHouseLanguages);
+JIBE_SECTION_LAW(Section::ConversationMemory);
+JIBE_SECTION_LAW(Section::ToolRules);
+JIBE_SECTION_LAW(Section::DoingWork);
+JIBE_SECTION_LAW(Section::OutputRules);
+JIBE_SECTION_LAW(Section::MemoryTools);
+#undef JIBE_SECTION_LAW
 
 // proof: exhaustive - the per-section lists in this file cover exactly the
 // sections with fixed text (checked here once; the lists are hand-written).
@@ -255,7 +255,7 @@ constexpr bool identity_law(std::string_view text) {
     }
     return true;
 }
-static_assert(identity_law(blocks::kXibeIdentity));
+static_assert(identity_law(blocks::kJibeIdentity));
 static_assert(identity_law(blocks::kCompactIdentity));
 static_assert(one_line(blocks::kNoTools));
 static_assert(mn::parse(blocks::kNoTools).parts.size() == 1);   // no marks: sent with no tools
@@ -277,7 +277,7 @@ constexpr bool unchanged(std::string_view marked, std::uint64_t hash) {
 static_assert(unchanged(blocks::kFileEditing, 0x73dcc5d9a712a75aull));
 static_assert(unchanged(blocks::kShell, 0xb8b5d7bea1b8378eull));
 static_assert(unchanged(blocks::kOutputFormatting, 0x8c3c9ccd9711e965ull));
-static_assert(unchanged(blocks::kToolBatching, 0xc3ca9d256214bed4ull));
+static_assert(unchanged(blocks::kToolBatching, 0xce377404c1b793a2ull));
 static_assert(unchanged(blocks::kSearchStrategy, 0xae9575dd9806a74full));
 static_assert(unchanged(blocks::kContextEconomy, 0xfd35289ba0d2f59bull));
 static_assert(unchanged(blocks::kBigCodebases, 0x34df8a0ede5aecb8ull));
@@ -286,9 +286,9 @@ static_assert(unchanged(blocks::kConversationMemory, 0xd3596b4f345720fbull));
 static_assert(unchanged(blocks::kToolRules, 0x873ca515863635bdull));
 static_assert(unchanged(blocks::kDoingWork, 0x3f5f30f20af1ae34ull));
 static_assert(unchanged(blocks::kOutputRules, 0x76fb7f5570131cd3ull));
-static_assert(unchanged(blocks::kMemoryTools, 0xb9980e3f9102a20bull));
-static_assert(unchanged(blocks::kXibeIdentity, 0xcbbe5572f7ba42adull));
-static_assert(unchanged(blocks::kCompactIdentity, 0x9cda0fb002cd183eull));
+static_assert(unchanged(blocks::kMemoryTools, 0xd34fe825ff5cac1full));
+static_assert(unchanged(blocks::kJibeIdentity, 0x7db13da72a575d23ull));
+static_assert(unchanged(blocks::kCompactIdentity, 0x6af83cc02ed65818ull));
 
 // ── 4. M1b: what each preset reads ──
 
@@ -390,4 +390,4 @@ static_assert(note(Section::BigCodebases, assumed_reach(apply_profile({}, Profil
 static_assert(!sends_dynamic(Section::Skills, assumed_reach(without(Profile::Build, "skill"))));
 
 } // namespace
-} // namespace xibe::prefill
+} // namespace jibe::prefill

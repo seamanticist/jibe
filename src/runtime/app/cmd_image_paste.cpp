@@ -5,7 +5,7 @@
 // worker and replies with ImagePathSniffed. The reducer attaches the image,
 // or pastes the text as text when the path turns out not to be one.
 
-#include "xibe/runtime/app/cmd_factory.hpp"
+#include "jibe/runtime/app/cmd_factory.hpp"
 
 #include <cctype>
 #include <filesystem>
@@ -13,13 +13,13 @@
 #include <string>
 #include <string_view>
 
-#include "xibe/util/home_dir.hpp"
+#include "jibe/util/home_dir.hpp"
 
-namespace xibe::app::detail {
+namespace jibe::app::detail {
 const char* detect_image_media_type(std::string_view bytes) noexcept;
 }
 
-namespace xibe::app::cmd {
+namespace jibe::app::cmd {
 
 namespace {
 
@@ -46,7 +46,7 @@ std::string normalize_path_candidate(std::string_view in) {
     std::string s;
     s.reserve(in.size());
     if (in.size() >= 2 && in[0] == '~' && in[1] == '/') {
-        const fs::path home = xibe::util::home_dir();
+        const fs::path home = jibe::util::home_dir();
         if (!home.empty()) {
             s.append(home.string());
             in.remove_prefix(1);  // keep the '/'
@@ -151,4 +151,4 @@ Cmd sniff_image_path(std::string text) {
         std::move(text));
 }
 
-}  // namespace xibe::app::cmd
+}  // namespace jibe::app::cmd

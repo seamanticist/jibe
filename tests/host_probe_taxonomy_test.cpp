@@ -19,9 +19,9 @@
 
 #include <string>
 
-#include "xibe/provider/openai/transport.hpp"
+#include "jibe/provider/openai/transport.hpp"
 
-using xibe::provider::openai::HostProbe;
+using jibe::provider::openai::HostProbe;
 
 namespace {
 HostProbe failed(HostProbe::Failure f, int status = 0) {

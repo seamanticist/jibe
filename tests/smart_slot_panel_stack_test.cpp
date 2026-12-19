@@ -18,23 +18,23 @@
 
 #include "agtest.hpp"
 
-#include "xibe/runtime/app/update.hpp"
-#include "xibe/runtime/app/deps.hpp"
-#include "xibe/runtime/app/update/internal.hpp"  // app::detail::fused_rows_for_model
-#include "xibe/runtime/panel/common.hpp"
-#include "xibe/domain/smart_mode.hpp"   // kSmartModeRows
-#include "xibe/runtime/panel/smart_form.hpp"
-#include "xibe/runtime/panel/form_keys.hpp"
-#include "xibe/provider/selection.hpp"
+#include "jibe/runtime/app/update.hpp"
+#include "jibe/runtime/app/deps.hpp"
+#include "jibe/runtime/app/update/internal.hpp"  // app::detail::fused_rows_for_model
+#include "jibe/runtime/panel/common.hpp"
+#include "jibe/domain/smart_mode.hpp"   // kSmartModeRows
+#include "jibe/runtime/panel/smart_form.hpp"
+#include "jibe/runtime/panel/form_keys.hpp"
+#include "jibe/provider/selection.hpp"
 
 #include <optional>
 #include <set>
 #include <string>
 #include <vector>
 
-namespace pn = xibe::ui::panel;
+namespace pn = jibe::ui::panel;
 
-using namespace xibe;
+using namespace jibe;
 
 namespace {
 
@@ -112,7 +112,7 @@ TEST_CASE("smart slot picker stack") {
     {
         provider::Selection sel;
         sel.kind = provider::Kind::Anthropic;
-        provider::select(::xibe::IoAccess::grant(), sel);
+        provider::select(::jibe::IoAccess::grant(), sel);
     }
 
     // ── Esc in slot-assign pops back to Smart Mode, does NOT exit ──

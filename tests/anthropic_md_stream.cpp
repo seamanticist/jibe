@@ -6,7 +6,7 @@
 // Modes:
 //   --capture <out.jsonl> [--prompt "..."] [--model claude-...]
 //       Performs ONE live call to api.anthropic.com using the same auth
-//       resolution as the main binary (~/.config/xibe/credentials.json
+//       resolution as the main binary (~/.config/jibe/credentials.json
 //       or ANTHROPIC_API_KEY). Appends each StreamTextDelta as a JSON
 //       line: {"t_ms": <int>, "delta": "<text>"}. t_ms is the monotonic
 //       offset from the first delta.
@@ -39,19 +39,19 @@
 
 #include <nlohmann/json.hpp>
 
-#include "xibe/auth/auth.hpp"
-#include "xibe/domain/conversation.hpp"
-#include "xibe/provider/provider.hpp"
-#include "xibe/provider/stream_epilogue.hpp"  // complete provider::StreamResult
-#include "xibe/prefill/gather.hpp"   // default_system_prompt
-#include "xibe/provider/anthropic/transport.hpp"
-#include "xibe/runtime/msg.hpp"
+#include "jibe/auth/auth.hpp"
+#include "jibe/domain/conversation.hpp"
+#include "jibe/provider/provider.hpp"
+#include "jibe/provider/stream_epilogue.hpp"  // complete provider::StreamResult
+#include "jibe/prefill/gather.hpp"   // default_system_prompt
+#include "jibe/provider/anthropic/transport.hpp"
+#include "jibe/runtime/msg.hpp"
 
 #include <maya/maya.hpp>
 #include <maya/print.hpp>
-#include <maya/widget/xibe/markdown.hpp>
+#include <maya/widget/jibe/markdown.hpp>
 
-using namespace xibe;
+using namespace jibe;
 using namespace std::chrono;
 using json = nlohmann::json;
 
@@ -85,10 +85,10 @@ int do_capture(const std::string& out_path,
                const std::string& prompt,
                const std::string& model) {
     // Resolve creds exactly like main.cpp does.
-    auth::Credentials creds = auth::resolve(::xibe::IoAccess::grant(), /*cli_api_key=*/"");
+    auth::Credentials creds = auth::resolve(::jibe::IoAccess::grant(), /*cli_api_key=*/"");
     auth::AuthHeader  hdr   = auth::make_auth_header(creds);
     if (auth::is_empty(hdr)) {
-        die("no credentials — set ANTHROPIC_API_KEY or run `xibe login`", 3);
+        die("no credentials — set ANTHROPIC_API_KEY or run `jibe login`", 3);
     }
 
     Thread t;
@@ -99,7 +99,7 @@ int do_capture(const std::string& out_path,
 
     provider::anthropic::Request req;
     req.model         = model.empty() ? std::string{"claude-sonnet-4-5"} : model;
-    req.system_prompt = prefill::default_system_prompt(::xibe::IoAccess::grant(), false, ::xibe::prefill::kReachEverything);
+    req.system_prompt = prefill::default_system_prompt(::jibe::IoAccess::grant(), false, ::jibe::prefill::kReachEverything);
     req.messages      = t.messages;
     req.max_tokens    = provider::kSafeMaxTokens;
     req.auth          = hdr;
@@ -458,7 +458,7 @@ int do_det(const std::string& in_path, int width, double floor_cps,
             ++di;
         }
         if (di >= deltas.size()) md.request_finalize(200);
-        // Simulate a TOOL BOUNDARY: xibe calls snap_reveal_to_edge() when
+        // Simulate a TOOL BOUNDARY: jibe calls snap_reveal_to_edge() when
         // a tool card appears mid-stream (turn.cpp) — it jumps the reveal
         // cursor straight to the edge, pasting the whole typed-but-unrevealed
         // backlog in one frame. This is the burst the user sees on real
@@ -472,7 +472,7 @@ int do_det(const std::string& in_path, int width, double floor_cps,
         const std::size_t vis = visible_of(md.build());
         // WIRE COST. Content cells are the right metric for "does the reveal
         // glide", but they are not what a high-latency link pays for
-        // (issue #36: xibe over mosh). What crosses the wire is the
+        // (issue #36: jibe over mosh). What crosses the wire is the
         // RENDERED FRAME, escape sequences and all, so measure that too —
         // and measure how much of it CHANGED, since an unchanged frame is
         // one the render gate should have skipped entirely.

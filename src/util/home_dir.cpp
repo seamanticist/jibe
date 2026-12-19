@@ -1,9 +1,9 @@
-// xibe::util::home_dir — see the header for the MSYS2 split-brain rationale.
-#include "xibe/util/home_dir.hpp"
+// jibe::util::home_dir — see the header for the MSYS2 split-brain rationale.
+#include "jibe/util/home_dir.hpp"
 
 #include <cstdlib>
 
-namespace xibe::util {
+namespace jibe::util {
 
 namespace fs = std::filesystem;
 
@@ -19,4 +19,4 @@ fs::path home_dir_or_empty() {
     return {};
 }
 
-} // namespace xibe::util
+} // namespace jibe::util

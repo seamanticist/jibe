@@ -1,17 +1,17 @@
-#include "xibe/runtime/view/status_bar/model_badge.hpp"
+#include "jibe/runtime/view/status_bar/model_badge.hpp"
 
-#include <maya/widget/xibe/model_chip.hpp>
+#include <maya/widget/jibe/model_chip.hpp>
 
 #include <string>
 
-#include "xibe/provider/auth_state.hpp"
-#include "xibe/domain/model_name.hpp"
-#include "xibe/provider/registry.hpp"
-#include "xibe/provider/selection.hpp"
-#include "xibe/runtime/view/palette.hpp"   // fg_dim / muted palette
-#include "xibe/runtime/view/look.hpp"
+#include "jibe/provider/auth_state.hpp"
+#include "jibe/domain/model_name.hpp"
+#include "jibe/provider/registry.hpp"
+#include "jibe/provider/selection.hpp"
+#include "jibe/runtime/view/palette.hpp"   // fg_dim / muted palette
+#include "jibe/runtime/view/look.hpp"
 
-namespace xibe::ui {
+namespace jibe::ui {
 
 maya::Element model_badge_config(const Model& m, std::string trailing) {
     using Chip = maya::ModelChip;
@@ -80,7 +80,7 @@ maya::Element model_badge_config(const Model& m, std::string trailing) {
     //
     // inverse_text was the obvious slot and the wrong one — under native it
     // is Default, the same colour as ordinary text, so the chip painted
-    // normal foreground on a bright band (xibe #45).
+    // normal foreground on a bright band (jibe #45).
     const auto& active_sel = m.d.selection;
     std::string prov = provider::provider_display_name(active_sel);
     // Multi-account providers only: say WHICH identity is serving. With one
@@ -178,4 +178,4 @@ maya::Element model_badge_config(const Model& m, std::string trailing) {
     return Chip{std::move(chip)}.build();
 }
 
-} // namespace xibe::ui
+} // namespace jibe::ui

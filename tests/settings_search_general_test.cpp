@@ -4,16 +4,16 @@
 
 #include "agtest.hpp"
 
-#include "xibe/runtime/app/update.hpp"
-#include "xibe/runtime/app/update/internal.hpp"   // settings_search_index
-#include "xibe/runtime/panel/settings/categories.hpp"
-#include "xibe/runtime/panel/settings/items.hpp"
+#include "jibe/runtime/app/update.hpp"
+#include "jibe/runtime/app/update/internal.hpp"   // settings_search_index
+#include "jibe/runtime/panel/settings/categories.hpp"
+#include "jibe/runtime/panel/settings/items.hpp"
 
 #include <string>
 
-namespace pn = xibe::ui::panel;
-namespace se = xibe::settings;
-using namespace xibe;
+namespace pn = jibe::ui::panel;
+namespace se = jibe::settings;
+using namespace jibe;
 
 TEST_CASE("settings search: every General action row is indexed") {
     Model m;

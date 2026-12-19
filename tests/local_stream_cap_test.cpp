@@ -13,16 +13,16 @@
 #include <string>
 #include <thread>
 
-#include "xibe/io/http.hpp"
-#include "xibe/provider/stream_scaffold.hpp"
-#include "xibe/util/io.hpp"
+#include "jibe/io/http.hpp"
+#include "jibe/provider/stream_scaffold.hpp"
+#include "jibe/util/io.hpp"
 
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
-using namespace xibe;
+using namespace jibe;
 using namespace std::chrono_literals;
 
 namespace {

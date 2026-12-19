@@ -1,12 +1,12 @@
-// xibe::question — see the header.
+// jibe::question — see the header.
 
-#include "xibe/domain/question.hpp"
+#include "jibe/domain/question.hpp"
 
 #include <algorithm>
 
 #include <nlohmann/json.hpp>
 
-namespace xibe::question {
+namespace jibe::question {
 
 namespace {
 
@@ -310,4 +310,4 @@ std::vector<std::string> answers_in(std::string_view result) {
     return out;
 }
 
-}  // namespace xibe::question
+}  // namespace jibe::question

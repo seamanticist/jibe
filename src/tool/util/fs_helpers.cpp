@@ -1,6 +1,6 @@
-#include "xibe/tool/util/fs_helpers.hpp"
-#include "xibe/tool/util/disk_files.hpp"
-#include "xibe/util/home_dir.hpp"
+#include "jibe/tool/util/fs_helpers.hpp"
+#include "jibe/tool/util/disk_files.hpp"
+#include "jibe/util/home_dir.hpp"
 
 #include <maya/runtime.hpp>
 #include <mcp/tools/util/fs_helpers.hpp>   // project_root(): one rule for both layers
@@ -12,7 +12,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace xibe::tools::util {
+namespace jibe::tools::util {
 
 
 fs::path normalize_path(std::string_view s) {
@@ -33,7 +33,7 @@ fs::path normalize_path(std::string_view s) {
     // getpwnam_r for that and the model's never seen it work.)
     std::string expanded;
     if (!s.empty() && s.front() == '~' && (s.size() == 1 || s[1] == '/')) {
-        const fs::path home = xibe::util::home_dir();
+        const fs::path home = jibe::util::home_dir();
         if (!home.empty()) {
             expanded = home.string();
             expanded.append(s.data() + 1, s.size() - 1);
@@ -87,7 +87,7 @@ void set_workspace_root(Io, fs::path root) {
         auto abs = fs::absolute(resolved, aec);
         if (!aec) resolved = std::move(abs);
     }
-    // The mcp-cpp tools read this same root: the tool state xibe hands
+    // The mcp-cpp tools read this same root: the tool state jibe hands
     // them takes the boundary from here on every call.
     mutable_workspace_root() = std::move(resolved);
 }
@@ -98,7 +98,7 @@ const fs::path& workspace_root() {
 
 fs::path project_root() {
     // mcp-cpp's rule (the cwd, clamped inside the boundary), over our
-    // boundary, so xibe-native and mcp-served tools resolve relative paths
+    // boundary, so jibe-native and mcp-served tools resolve relative paths
     // to the identical directory.
     static DiskFiles disk;   // stateless: one is enough
     return ::mcp::tools::util::project_root(
@@ -162,7 +162,7 @@ bool is_within_workspace(const fs::path& target) {
 namespace {
 
 // Canonicalised roots the READ gate also accepts (skill directories
-// under ~/.xibe/skills etc.). Reads come from tool threads, registration
+// under ~/.jibe/skills etc.). Reads come from tool threads, registration
 // from the skills scanner. A snapshot: a handful of roots, read on every
 // gate check, appended rarely — no lock, so the gate needs no capability.
 using Roots = std::vector<std::string>;
@@ -268,7 +268,7 @@ make_workspace_path(std::string_view raw, std::string_view tool_name) {
             "tool '" + std::string{tool_name} + "' refused: '"
             + p.string() + "' is outside the workspace root '"
             + workspace_root().string() + "'. "
-            "Restart xibe in a parent directory or pass "
+            "Restart jibe in a parent directory or pass "
             "--workspace <dir> to widen the scope."));
     }
     return p;
@@ -302,7 +302,7 @@ make_readable_path_checked(std::string_view raw, std::string_view tool_name) {
         "tool '" + std::string{tool_name} + "' refused: '"
         + p.string() + "' is outside the workspace root '"
         + workspace_root().string() + "' and not under any skill "
-        "directory. Restart xibe in a parent directory or pass "
+        "directory. Restart jibe in a parent directory or pass "
         "--workspace <dir> to widen the scope."));
 }
 
@@ -441,4 +441,4 @@ StaleVerdict staleness_of(const fs::path& path) noexcept {
     return StaleVerdict::Stale;
 }
 
-} // namespace xibe::tools::util
+} // namespace jibe::tools::util

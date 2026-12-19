@@ -1,9 +1,9 @@
-// native_visibility_test — nothing xibe paints goes invisible under
+// native_visibility_test — nothing jibe paints goes invisible under
 // theme::native.
 //
 // ── The bug ─────────────────────────────────────────────────────────────
 //
-// xibe #45: reasoning blocks rendered near-black on a black terminal —
+// jibe #45: reasoning blocks rendered near-black on a black terminal —
 // invisible, but selectable, so the text was demonstrably there. It was
 // reported as a reasoning bug and was not one.
 //
@@ -22,13 +22,13 @@
 //
 // ── The invariant ───────────────────────────────────────────────────────
 //
-// Under native, NOTHING xibe renders may emit a truecolor SGR. Not
+// Under native, NOTHING jibe renders may emit a truecolor SGR. Not
 // "should mostly avoid" — a 38;2 sequence under native is by construction a
 // colour the user did not choose, computed from bytes that were not
 // channels. An effect that cannot be computed must degrade to NO EFFECT.
 //
 // third_party/maya/tests/test_blend_safety.cpp pins the helpers in isolation. This pins
-// the property end-to-end, on real rendered xibe frames, which is the
+// the property end-to-end, on real rendered jibe frames, which is the
 // level #45 was actually reported at.
 #include "agtest.hpp"
 
@@ -40,19 +40,19 @@
 #include <maya/render/canvas.hpp>
 #include <maya/render/renderer.hpp>
 #include <maya/style/theme.hpp>
-#include <maya/widget/xibe/app_layout.hpp>
+#include <maya/widget/jibe/app_layout.hpp>
 #include <nlohmann/json.hpp>
 
-#include "xibe/domain/ui_theme.hpp"
-#include "xibe/runtime/model.hpp"
-#include "xibe/runtime/app/update/internal.hpp"
-#include "xibe/runtime/view/thread/thread.hpp"
-#include "xibe/runtime/view/changes_strip.hpp"
-#include "xibe/runtime/view/composer.hpp"
-#include "xibe/runtime/view/status_bar/status_bar.hpp"
-#include "xibe/runtime/view/palette.hpp"   // theme_owns_canvas
+#include "jibe/domain/ui_theme.hpp"
+#include "jibe/runtime/model.hpp"
+#include "jibe/runtime/app/update/internal.hpp"
+#include "jibe/runtime/view/thread/thread.hpp"
+#include "jibe/runtime/view/changes_strip.hpp"
+#include "jibe/runtime/view/composer.hpp"
+#include "jibe/runtime/view/status_bar/status_bar.hpp"
+#include "jibe/runtime/view/palette.hpp"   // theme_owns_canvas
 
-using namespace xibe;
+using namespace jibe;
 using namespace maya;
 using json = nlohmann::json;
 
@@ -102,7 +102,7 @@ TEST_CASE("native: every slot states a palette colour, never an RGB literal") {
 TEST_CASE("native: no pairwise slot blend fabricates a truecolor triple") {
     const auto bad = native_blend_offenders();
     const std::string msg =
-        "native slot blend(s) fabricated an RGB triple — this is the xibe "
+        "native slot blend(s) fabricated an RGB triple — this is the jibe "
         "#45 shape (first: " + std::string(bad.empty() ? "-" : bad.front())
         + ")";
     CHECK(bad.empty(), msg);
@@ -263,7 +263,7 @@ TEST_CASE("native: a rendered reasoning turn paints no truecolor cell") {
     const std::string msg =
         "cell(s) painted a truecolor value under theme::native — native states "
         "no RGB, so every triple here was computed from bytes that were not "
-        "channels (xibe #45). First: "
+        "channels (jibe #45). First: "
         + std::string(bad.empty() ? "-" : bad.front());
     CHECK(bad.empty(), msg);
 }
@@ -302,7 +302,7 @@ TEST_CASE("native: the reveal animation paints no truecolor") {
     // a colour, both run on the live tail, and neither is exercised by a
     // settled render.
     ui_prefs::publish_theme(theme::native);
-    ::setenv("XIBE_REVEAL", "1", 1);
+    ::setenv("JIBE_REVEAL", "1", 1);
 
     Model m;
     m.d.show_reasoning = true;
@@ -316,7 +316,7 @@ TEST_CASE("native: the reveal animation paints no truecolor") {
         maya::testing::advance_anim_clock_ms(16);
         bad = truecolor_cells(m);
     }
-    ::unsetenv("XIBE_REVEAL");
+    ::unsetenv("JIBE_REVEAL");
 
     const std::string msg =
         "the reveal animation painted truecolor under native. First: "

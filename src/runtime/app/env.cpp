@@ -5,7 +5,7 @@
 // in Model::env; every reducer reads the Model. See the comment on Model::Env
 // for why a reducer must never read the environment itself.
 
-#include "xibe/runtime/app/env.hpp"
+#include "jibe/runtime/app/env.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -18,12 +18,12 @@
 #include <maya/terminal/ansi.hpp>
 #include <maya/terminal/scrollback.hpp>
 
-#include "xibe/util/home_dir.hpp"
-#include "xibe/util/user_root.hpp"
-#include "xibe/runtime/view/helpers.hpp"      // max_context_tokens_from_env
-#include "xibe/runtime/view/host_escape.hpp"  // detect_integration
+#include "jibe/util/home_dir.hpp"
+#include "jibe/util/user_root.hpp"
+#include "jibe/runtime/view/helpers.hpp"      // max_context_tokens_from_env
+#include "jibe/runtime/view/host_escape.hpp"  // detect_integration
 
-namespace xibe::app {
+namespace jibe::app {
 
 namespace {
 
@@ -35,7 +35,7 @@ bool flag(const char* name) noexcept {
     return v && v[0] && v[0] != '0';
 }
 
-// "1", "t"/"T", "y"/"Y" — the truthy spellings XIBE_FROZEN_COLLAPSE has
+// "1", "t"/"T", "y"/"Y" — the truthy spellings JIBE_FROZEN_COLLAPSE has
 // always accepted. Kept exact so no existing setting changes meaning.
 bool truthy(const char* name) noexcept {
     const char* v = std::getenv(name);
@@ -61,9 +61,9 @@ bool detect_remote() noexcept {
     // Explicit FORCE-ON: a session the env sniff can't see (a bespoke remote
     // wrapper, a serial console, a laggy container attach) opts into the
     // remote cadence.
-    if (flag("XIBE_FORCE_REMOTE")) return true;
+    if (flag("JIBE_FORCE_REMOTE")) return true;
     // Escape hatch: a fast LAN SSH hop doesn't need throttling.
-    if (flag("XIBE_NO_SSH_THROTTLE")) return false;
+    if (flag("JIBE_NO_SSH_THROTTLE")) return false;
     // Direct SSH: sshd exports these into the remote shell.
     if (set("SSH_CONNECTION") || set("SSH_TTY") || set("SSH_CLIENT"))
         return true;
@@ -78,12 +78,12 @@ bool detect_remote() noexcept {
 
 // How much history a replay prints is the Scrollback setting
 // (scrollback_replay_limits). These are the launch facts around it:
-// XIBE_REPLAY_ROWS (0 = replay off, N = exactly N rows) beats the
+// JIBE_REPLAY_ROWS (0 = replay off, N = exactly N rows) beats the
 // setting.
 void read_replay_caps(Model::Env& e) noexcept {
     e.replay_rows_override = -1;
     e.replay_max_bytes = std::numeric_limits<std::size_t>::max();
-    if (const char* v = std::getenv("XIBE_REPLAY_ROWS"); v && *v) {
+    if (const char* v = std::getenv("JIBE_REPLAY_ROWS"); v && *v) {
         char* end = nullptr;
         const long n = std::strtol(v, &end, 10);
         if (end && *end == '\0' && n >= 0)
@@ -103,16 +103,16 @@ Model::Env read_launch_env(Io io) noexcept {
     // `remote`, because the question there is "does OSC 52 ride an SSH pty",
     // not "are frames slow" — they were always two separate checks.
     e.ssh                 = set("SSH_CONNECTION") || set("SSH_TTY");
-    e.no_reveal_glide     = flag("XIBE_NO_REVEAL_GLIDE");
+    e.no_reveal_glide     = flag("JIBE_NO_REVEAL_GLIDE");
     e.synchronized_output = maya::ansi::env_supports_synchronized_output();
-    e.frozen_collapse     = truthy("XIBE_FROZEN_COLLAPSE");
-    e.no_update_check     = set("XIBE_NO_UPDATE_CHECK");
+    e.frozen_collapse     = truthy("JIBE_FROZEN_COLLAPSE");
+    e.no_update_check     = set("JIBE_NO_UPDATE_CHECK");
     e.max_context_tokens  = ui::max_context_tokens_from_env();
-    e.reveal              = on_unless_off("XIBE_REVEAL");
-    e.reveal_typewriter   = on_unless_off("XIBE_REVEAL_TYPEWRITER");
-    e.reveal_decorate     = on_unless_off("XIBE_REVEAL_DECORATE");
-    e.painted_caret       = set("XIBE_PAINTED_CARET");
-    for (const char* name : {"XIBE_EDITOR", "EDITOR"})
+    e.reveal              = on_unless_off("JIBE_REVEAL");
+    e.reveal_typewriter   = on_unless_off("JIBE_REVEAL_TYPEWRITER");
+    e.reveal_decorate     = on_unless_off("JIBE_REVEAL_DECORATE");
+    e.painted_caret       = set("JIBE_PAINTED_CARET");
+    for (const char* name : {"JIBE_EDITOR", "EDITOR"})
         if (const char* v = std::getenv(name); v && *v) { e.editor = v; break; }
     e.host_integration    = ui::host::detect_integration();
     read_replay_caps(e);
@@ -128,4 +128,4 @@ Model::Env read_launch_env(Io io) noexcept {
     return e;
 }
 
-}  // namespace xibe::app
+}  // namespace jibe::app

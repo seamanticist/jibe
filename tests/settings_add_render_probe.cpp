@@ -1,8 +1,8 @@
 // settings_add_render_probe — the settings-list add-prompt, mid-edit:
-//   ./xibe_standalone_tests settings_add_render_probe            short input
-//   ./xibe_standalone_tests settings_add_render_probe --long     pasted long line (must WINDOW, not overflow)
-//   ./xibe_standalone_tests settings_add_render_probe --mid      caret mid-string (←←←)
-//   ./xibe_standalone_tests settings_add_render_probe --armed    browsing, delete armed
+//   ./jibe_standalone_tests settings_add_render_probe            short input
+//   ./jibe_standalone_tests settings_add_render_probe --long     pasted long line (must WINDOW, not overflow)
+//   ./jibe_standalone_tests settings_add_render_probe --mid      caret mid-string (←←←)
+//   ./jibe_standalone_tests settings_add_render_probe --armed    browsing, delete armed
 #include <cstdio>
 #include <cstdlib>
 #include <string>
@@ -10,13 +10,13 @@
 #include <maya/print.hpp>
 #include <maya/core/render_context.hpp>
 
-#include "xibe/runtime/model.hpp"
-#include "xibe/runtime/panel/appearance.hpp"
-#include "xibe/runtime/panel/settings/list.hpp"
-#include "xibe/runtime/view/panels.hpp"
+#include "jibe/runtime/model.hpp"
+#include "jibe/runtime/panel/appearance.hpp"
+#include "jibe/runtime/panel/settings/list.hpp"
+#include "jibe/runtime/view/panels.hpp"
 
-using namespace xibe;
-namespace pn = xibe::ui::panel;
+using namespace jibe;
+namespace pn = jibe::ui::panel;
 
 int main(int argc, char** argv) {
     const std::string arg = argc > 1 ? argv[1] : "";
@@ -47,14 +47,14 @@ int main(int argc, char** argv) {
         pm.context_window = 128'000;
         auto add = [&](std::string name, int n, int on_demand_from, bool connected,
                        bool disabled, std::string error, std::string command) {
-            xibe::mcp::ServerState s;
+            jibe::mcp::ServerState s;
             s.name = std::move(name);
             s.connected = connected;
             s.disabled = disabled;
             s.error = std::move(error);
             s.command = std::move(command);
             for (int i = 0; i < n; ++i) {
-                xibe::mcp::ToolState t;
+                jibe::mcp::ToolState t;
                 t.name = s.name + "_tool_" + std::to_string(i);
                 t.description = "does thing number " + std::to_string(i);
                 t.on_demand = connected && !disabled && i >= on_demand_from;

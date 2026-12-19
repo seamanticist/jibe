@@ -146,7 +146,7 @@ def main() -> int:
     #
     # This list used to be written by hand in unicode_width.hpp and covered
     # only Latin, Cyrillic, Hebrew and Arabic. Everything it missed measured
-    # one column too wide per mark: Hangul conjoining jamo (xibe#55 — an
+    # one column too wide per mark: Hangul conjoining jamo (jibe#55 — an
     # IME-decomposed Korean syllable came out 4 columns instead of 2), and
     # the same bug for Thai, Devanagari, Bengali, Tamil and the rest.
     #
@@ -170,7 +170,7 @@ def main() -> int:
     #
     # Without this, typing Korean through an IME — which delivers the
     # decomposed form, e.g. 한 as U+1112 U+1161 U+11AB — measured one
-    # syllable as 4 columns instead of 2 (xibe#55).
+    # syllable as 4 columns instead of 2 (jibe#55).
     zero_cps |= set(range(0x1160, 0x1200))    # Jamo    V + T
     zero_cps |= set(range(0xD7B0, 0xD800))    # Jamo Ext-B (V + T)
 

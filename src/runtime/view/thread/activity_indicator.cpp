@@ -1,4 +1,4 @@
-#include "xibe/runtime/view/thread/activity_indicator.hpp"
+#include "jibe/runtime/view/thread/activity_indicator.hpp"
 #include <maya/core/anim_clock.hpp>   // anim_now: the frame clock
 
 #include <algorithm>
@@ -8,13 +8,13 @@
 #include <string_view>
 #include <vector>
 
-#include "xibe/domain/catalog.hpp"
-#include "xibe/domain/model_name.hpp"
-#include "xibe/runtime/view/helpers.hpp"
-#include "xibe/runtime/view/palette.hpp"
-#include "xibe/runtime/view/thread/activity_indicator_words.hpp"
+#include "jibe/domain/catalog.hpp"
+#include "jibe/domain/model_name.hpp"
+#include "jibe/runtime/view/helpers.hpp"
+#include "jibe/runtime/view/palette.hpp"
+#include "jibe/runtime/view/thread/activity_indicator_words.hpp"
 
-namespace xibe::ui {
+namespace jibe::ui {
 
 namespace {
 
@@ -104,4 +104,4 @@ activity_indicator_config(const Model& m) {
     return cfg;
 }
 
-} // namespace xibe::ui
+} // namespace jibe::ui

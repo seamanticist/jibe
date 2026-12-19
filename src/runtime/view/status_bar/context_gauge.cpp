@@ -1,8 +1,8 @@
-#include "xibe/runtime/view/status_bar/context_gauge.hpp"
+#include "jibe/runtime/view/status_bar/context_gauge.hpp"
 
 #include <algorithm>
 
-namespace xibe::ui {
+namespace jibe::ui {
 
 maya::ContextGauge::Config context_gauge_config(const Model& m) {
     maya::ContextGauge::Config cfg;
@@ -17,4 +17,4 @@ maya::ContextGauge::Config context_gauge_config(const Model& m) {
     return cfg;
 }
 
-} // namespace xibe::ui
+} // namespace jibe::ui

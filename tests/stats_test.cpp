@@ -19,9 +19,9 @@
 
 #include "agtest.hpp"
 
-#include "xibe/domain/stats/facts.hpp"
-#include "xibe/domain/stats/tabs.hpp"
-#include "xibe/domain/stats/unit.hpp"
+#include "jibe/domain/stats/facts.hpp"
+#include "jibe/domain/stats/tabs.hpp"
+#include "jibe/domain/stats/unit.hpp"
 
 #include <chrono>
 #include <span>
@@ -29,12 +29,12 @@
 #include <string_view>
 #include <vector>
 
-using xibe::Message;
-using xibe::ModelId;
-using xibe::Role;
-using xibe::Thread;
-using xibe::smart::ModelRole;
-namespace st = xibe::stats;
+using jibe::Message;
+using jibe::ModelId;
+using jibe::Role;
+using jibe::Thread;
+using jibe::smart::ModelRole;
+namespace st = jibe::stats;
 
 namespace {
 
@@ -85,7 +85,7 @@ Message with_usage(std::uint32_t in, std::uint32_t out,
 
 Thread thread_of(std::vector<Message> msgs) {
     Thread t;
-    t.id = xibe::ThreadId{"t1"};
+    t.id = jibe::ThreadId{"t1"};
     t.messages = std::move(msgs);
     return t;
 }
@@ -136,13 +136,13 @@ TEST_CASE("stats: a turn that never ran is not counted") {
     Message m = unrouted("m1");
     const auto base = std::chrono::steady_clock::time_point{
         std::chrono::milliseconds{1}};
-    xibe::ToolUse tc;
-    tc.id   = xibe::ToolCallId{"call1"};
-    tc.name = xibe::ToolName{"shell"};
+    jibe::ToolUse tc;
+    tc.id   = jibe::ToolCallId{"call1"};
+    tc.name = jibe::ToolName{"shell"};
     // Card born "long before" execution; whatever that gap is, only the
     // exec window may reach the stats.
     const auto born = base - std::chrono::milliseconds{300'000};
-    xibe::ToolUse::Done done{born,
+    jibe::ToolUse::Done done{born,
                        base + std::chrono::milliseconds{
                            static_cast<std::int64_t>(exec_ms)},
                        "+ok"};
@@ -168,10 +168,10 @@ TEST_CASE("stats: a tool that never dispatched contributes no tool time") {
     // exec window. Zero is a statement — "no executions happened" — not a
     // sample to average in.
     Message m = unrouted("m1");
-    xibe::ToolUse tc;
-    tc.id = xibe::ToolCallId{"call1"};
-    tc.name = xibe::ToolName{"shell"};
-    tc.status = xibe::ToolUse::Rejected{
+    jibe::ToolUse tc;
+    tc.id = jibe::ToolCallId{"call1"};
+    tc.name = jibe::ToolName{"shell"};
+    tc.status = jibe::ToolUse::Rejected{
         std::chrono::steady_clock::time_point{std::chrono::milliseconds{5}}};
     m.tool_calls.push_back(std::move(tc));
 
@@ -186,10 +186,10 @@ TEST_CASE("stats: pre-exec-window threads fall back to no tool time, not garbage
     // not count a bogus span: the tool TIME row goes missing while the
     // call COUNT stays whole.
     Message m = unrouted("m1");
-    xibe::ToolUse tc;
-    tc.id = xibe::ToolCallId{"call1"};
-    tc.name = xibe::ToolName{"shell"};
-    tc.status = xibe::ToolUse::Done{{}, {}, std::string{"+ok"}};
+    jibe::ToolUse tc;
+    tc.id = jibe::ToolCallId{"call1"};
+    tc.name = jibe::ToolName{"shell"};
+    tc.status = jibe::ToolUse::Done{{}, {}, std::string{"+ok"}};
     m.tool_calls.push_back(std::move(tc));
 
     const auto f = rebuild(thread_of({std::move(m)}));
@@ -228,11 +228,11 @@ using Clock = std::chrono::steady_clock;
 // What every settle site now does: ToolUse::settle_failed. Driven through
 // the REAL helper rather than a re-implementation in the test, so if the
 // helper ever goes back to reading the liveness accessor these fail.
-Message settle_failed(xibe::ToolUse::Status before, Clock::time_point now) {
+Message settle_failed(jibe::ToolUse::Status before, Clock::time_point now) {
     Message m = unrouted("m1");
-    xibe::ToolUse tc;
-    tc.id = xibe::ToolCallId{"call1"};
-    tc.name = xibe::ToolName{"shell"};
+    jibe::ToolUse tc;
+    tc.id = jibe::ToolCallId{"call1"};
+    tc.name = jibe::ToolName{"shell"};
     tc.status = std::move(before);
     tc.settle_failed(now, "rejected");
     m.tool_calls.push_back(std::move(tc));
@@ -241,16 +241,16 @@ Message settle_failed(xibe::ToolUse::Status before, Clock::time_point now) {
 
 // The pre-fix settle, kept ONLY as the negative control: capture with the
 // liveness accessor, overwrite, write it back -- what ~17 sites did by hand.
-Message settle_failed_the_old_way(xibe::ToolUse::Status before,
+Message settle_failed_the_old_way(jibe::ToolUse::Status before,
                                   Clock::time_point now) {
     Message m = unrouted("m1");
-    xibe::ToolUse tc;
-    tc.id = xibe::ToolCallId{"call1"};
-    tc.name = xibe::ToolName{"shell"};
+    jibe::ToolUse tc;
+    tc.id = jibe::ToolCallId{"call1"};
+    tc.name = jibe::ToolName{"shell"};
     tc.status = std::move(before);
     const auto stamp = tc.executing_since();
-    tc.status = xibe::ToolUse::Failed{tc.started_at(), now, "rejected"};
-    std::get<xibe::ToolUse::Failed>(tc.status).executing_since = stamp;
+    tc.status = jibe::ToolUse::Failed{tc.started_at(), now, "rejected"};
+    std::get<jibe::ToolUse::Failed>(tc.status).executing_since = stamp;
     m.tool_calls.push_back(std::move(tc));
     return m;
 }
@@ -260,7 +260,7 @@ Message settle_failed_the_old_way(xibe::ToolUse::Status before,
 TEST_CASE("stats: a tool rejected at the prompt bills no tool time") {
     // Card born at t=1s, user stares at the permission prompt for 300 s,
     // then rejects. It never ran. Tool time must be ZERO.
-    auto m = settle_failed(xibe::ToolUse::Pending{at_ms(1'000)}, at_ms(301'000));
+    auto m = settle_failed(jibe::ToolUse::Pending{at_ms(1'000)}, at_ms(301'000));
     const auto f = rebuild(thread_of({std::move(m)}));
     CHECK_MESSAGE(f.tools.latency.count() == 0,
                   "a never-dispatched tool has no execution window");
@@ -270,7 +270,7 @@ TEST_CASE("stats: a tool rejected at the prompt bills no tool time") {
 TEST_CASE("stats: an approved-but-queued tool that is cancelled bills nothing") {
     // Approved, then cancelled before dispatch -- the batch was still being
     // kicked. Same rule, different pre-dispatch state.
-    auto m = settle_failed(xibe::ToolUse::Approved{at_ms(1'000)}, at_ms(90'000));
+    auto m = settle_failed(jibe::ToolUse::Approved{at_ms(1'000)}, at_ms(90'000));
     const auto f = rebuild(thread_of({std::move(m)}));
     CHECK(f.tools.latency.count() == 0);
 }
@@ -281,7 +281,7 @@ TEST_CASE("stats: the old settle laundered the approval wait") {
     // into a fake dispatch stamp, and the 300 s spent at the prompt comes
     // back as tool time. If this ever stops reporting 300 s, the accessors'
     // semantics changed and the tests above need re-reading.
-    auto m = settle_failed_the_old_way(xibe::ToolUse::Pending{at_ms(1'000)},
+    auto m = settle_failed_the_old_way(jibe::ToolUse::Pending{at_ms(1'000)},
                                        at_ms(301'000));
     const auto f = rebuild(thread_of({std::move(m)}));
     CHECK(f.tools.latency.count() == 1);
@@ -292,7 +292,7 @@ TEST_CASE("stats: a tool that DID run keeps its window through a failed settle")
     // The other half: the fix must not lose a real window. Dispatched at
     // t=301s after a 300 s wait, killed by the watchdog at t=303.5s. Tool
     // time is the 2.5 s it actually ran.
-    xibe::ToolUse::Running run{};
+    jibe::ToolUse::Running run{};
     run.started_at = at_ms(1'000);
     run.executing_since = at_ms(301'000);
 
@@ -306,10 +306,10 @@ TEST_CASE("stats: settling twice is idempotent on the window") {
     // A tool can be settled, then hit by a later sweep (cancel after a
     // watchdog kill). Failed carries the window, and exec_window_at() reads
     // Failed, so the second settle must preserve -- not drop or reset -- it.
-    xibe::ToolUse tc;
-    tc.id = xibe::ToolCallId{"call1"};
-    tc.name = xibe::ToolName{"shell"};
-    xibe::ToolUse::Running run{};
+    jibe::ToolUse tc;
+    tc.id = jibe::ToolCallId{"call1"};
+    tc.name = jibe::ToolName{"shell"};
+    jibe::ToolUse::Running run{};
     run.started_at = at_ms(1'000);
     run.executing_since = at_ms(301'000);
     tc.status = std::move(run);
@@ -497,7 +497,7 @@ TEST_CASE("stats: switching threads rebuilds") {
     CHECK(p.refresh(a).tokens.output == 10);
 
     Thread b = thread_of({with_usage(100, 77)});
-    b.id = xibe::ThreadId{"t2"};
+    b.id = jibe::ThreadId{"t2"};
     CHECK(p.refresh(b).tokens.output == 77);
 }
 

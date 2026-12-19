@@ -19,9 +19,9 @@
 
 #include "agtest.hpp"
 
-#include "xibe/runtime/model.hpp"
-#include "xibe/runtime/panel/settings/list.hpp"
-#include "xibe/runtime/view/panels.hpp"
+#include "jibe/runtime/model.hpp"
+#include "jibe/runtime/panel/settings/list.hpp"
+#include "jibe/runtime/view/panels.hpp"
 
 #include <maya/render/canvas.hpp>
 #include <maya/render/renderer.hpp>
@@ -31,9 +31,9 @@
 #include <string_view>
 #include <vector>
 
-namespace pn = xibe::ui::panel;
+namespace pn = jibe::ui::panel;
 
-using namespace xibe;
+using namespace jibe;
 
 namespace {
 

@@ -31,11 +31,11 @@
 
 #include "agtest.hpp"
 
-#include "xibe/runtime/app/wire_audit.hpp"
-#include "xibe/domain/catalog.hpp"
+#include "jibe/runtime/app/wire_audit.hpp"
+#include "jibe/domain/catalog.hpp"
 
-using namespace xibe;
-using namespace xibe::app::cmd;
+using namespace jibe;
+using namespace jibe::app::cmd;
 
 namespace {
 

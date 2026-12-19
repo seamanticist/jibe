@@ -1,11 +1,11 @@
-// read_library — the on-disk half of xibe::Library. Runs on a worker.
+// read_library — the on-disk half of jibe::Library. Runs on a worker.
 
-#include "xibe/runtime/library.hpp"
+#include "jibe/runtime/library.hpp"
 
-#include "xibe/tool/hooks.hpp"
-#include "xibe/tool/mcp_tools_backends.hpp"   // project_agent_names
+#include "jibe/tool/hooks.hpp"
+#include "jibe/tool/mcp_tools_backends.hpp"   // project_agent_names
 
-namespace xibe {
+namespace jibe {
 
 Library read_library(Io io) {
     Library l;
@@ -23,4 +23,4 @@ Library read_library(Io io) {
     return l;
 }
 
-}  // namespace xibe
+}  // namespace jibe

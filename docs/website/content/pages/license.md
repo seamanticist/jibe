@@ -1,10 +1,10 @@
 ---
 title: License
-description: xibe is released under the MIT License.
+description: jibe is released under the MIT License.
 slug: license
 ---
 
-xibe is free and open source software, released under the MIT License. Use it, fork it, ship it.
+jibe is free and open source software, released under the MIT License. Use it, fork it, ship it.
 
 ```
 MIT License
@@ -30,4 +30,4 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-The canonical copy lives in [the repository](https://github.com/xibe-ai/xibe/blob/master/LICENSE).
+The canonical copy lives in [the repository](https://github.com/seamanticist/jibe/blob/master/LICENSE).

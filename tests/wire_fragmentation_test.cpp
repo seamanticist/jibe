@@ -14,11 +14,11 @@
 
 #include "agtest.hpp"
 
-#include "xibe/provider/openai/transport.hpp"
-#include "xibe/provider/wire/streamed.hpp"
-#include "xibe/runtime/msg.hpp"
+#include "jibe/provider/openai/transport.hpp"
+#include "jibe/provider/wire/streamed.hpp"
+#include "jibe/runtime/msg.hpp"
 
-using namespace xibe;
+using namespace jibe;
 using json = nlohmann::json;
 
 template <class Leaf>

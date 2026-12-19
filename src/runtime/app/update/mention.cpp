@@ -15,20 +15,20 @@
 // caught on keystroke one. The refill now happens on every READ of the
 // snapshot, which is total by construction.
 
-#include "xibe/runtime/app/update/internal.hpp"
-#include "xibe/runtime/app/update.hpp"
+#include "jibe/runtime/app/update/internal.hpp"
+#include "jibe/runtime/app/update.hpp"
 
 #include <utility>
 
 #include <maya/core/overload.hpp>
 
-#include "xibe/runtime/composer_attachment.hpp"
-#include "xibe/runtime/panel/mention.hpp"
-#include "xibe/workspace/files.hpp"
+#include "jibe/runtime/composer_attachment.hpp"
+#include "jibe/runtime/panel/mention.hpp"
+#include "jibe/workspace/files.hpp"
 
-namespace pn = xibe::ui::panel;
+namespace pn = jibe::ui::panel;
 
-namespace xibe::app::detail {
+namespace jibe::app::detail {
 
 using maya::overload;
 
@@ -97,4 +97,4 @@ Cmd mention_update(Model& m, msg::MentionMsg mm) {
     }, mm);
 }
 
-} // namespace xibe::app::detail
+} // namespace jibe::app::detail

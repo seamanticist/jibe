@@ -1,7 +1,7 @@
-// xibe::mcp::serve_stdio — expose xibe's native tools OVER MCP.
+// jibe::mcp::serve_stdio — expose jibe's native tools OVER MCP.
 //
 // The inverse of bridge.cpp. We build one mcp::Server (a table of what we
-// answer), register every tool in tools::native_registry() that xibe's
+// answer), register every tool in tools::native_registry() that jibe's
 // settings allow (tools::withheld_by_policy) as an MCP tool, and serve it over
 // stdio on an rpc::Peer. A registered tool's
 // handler round-trips through tool::DynamicDispatch::execute(name, args) — the
@@ -12,25 +12,25 @@
 // Effects → annotations is the reverse of bridge.cpp's effects_for(): a tool
 // that neither writes the filesystem nor execs is advertised readOnlyHint:true
 // (and not destructive); anything that writes/execs is destructiveHint:true.
-// These are HINTS for the client's own UX — xibe's permission policy still
+// These are HINTS for the client's own UX — jibe's permission policy still
 // lives wholly on the consuming side. The schema is the tool's own JSON schema
 // decoded straight into mcp::JsonSchema.
 //
 // The heavy mcp-cpp templates stay confined to this TU (it's part of the
-// xibe_mcp object library); the xibe-facing header is mcp-cpp-free.
+// jibe_mcp object library); the jibe-facing header is mcp-cpp-free.
 
 #include <maya/core/target.hpp>
-#include "xibe/mcp/serve.hpp"
-#include "xibe/version.hpp"
+#include "jibe/mcp/serve.hpp"
+#include "jibe/version.hpp"
 
-#include "xibe/tool/tool.hpp"        // DynamicDispatch
-#include "xibe/tool/registry.hpp"    // registry(), ToolDef
-#include "xibe/tool/effects.hpp"
-#include "xibe/domain/profile.hpp"
+#include "jibe/tool/tool.hpp"        // DynamicDispatch
+#include "jibe/tool/registry.hpp"    // registry(), ToolDef
+#include "jibe/tool/effects.hpp"
+#include "jibe/domain/profile.hpp"
 
 #include <mcp/mcp.hpp>
 
-#include "xibe/rpc/peer.hpp"
+#include "jibe/rpc/peer.hpp"
 
 #include <cstdio>
 #include <iostream>
@@ -38,7 +38,7 @@
 
 
 
-namespace xibe::mcp {
+namespace jibe::mcp {
 
 namespace {
 
@@ -60,7 +60,7 @@ using ::mcp::Json;
     return a;
 }
 
-// Project xibe's ExecResult onto an MCP CallToolResult. Success → the
+// Project jibe's ExecResult onto an MCP CallToolResult. Success → the
 // tool's text as a single content block; if the tool produced a FileChange
 // (write/edit), surface its summary as structuredContent so a remote caller
 // that wants the diff metadata can read it without it polluting the text the
@@ -103,17 +103,17 @@ using ::mcp::Json;
 
 int serve_stdio(const maya::unlocked& cap) {
     ::mcp::Server server(
-        ::mcp::Implementation{"xibe", ::xibe::version(),
-                              std::string("xibe native tools"),
+        ::mcp::Implementation{"jibe", ::jibe::version(),
+                              std::string("jibe native tools"),
                               ::mcp::Nothing, ::mcp::Nothing, ::mcp::Nothing});
     server.set_capabilities(::mcp::ServerCapabilities{
         .tools = ::mcp::ToolsCapability{},
     });
     server.set_instructions(
-        "xibe's native coding tools served over MCP: file read/edit/write, "
+        "jibe's native coding tools served over MCP: file read/edit/write, "
         "shell (bash), code search (grep/glob/find_definition), web fetch/search, "
         "diagnostics, and git. Filesystem tools are sandboxed to the workspace "
-        "the xibe process was launched in.");
+        "the jibe process was launched in.");
 
     // MCP 2026-07-28 stateless core: advertise `server/discover` cacheability.
     // Our tool catalog is static for the process lifetime (built once from
@@ -122,7 +122,7 @@ int serve_stdio(const maya::unlocked& cap) {
     // per-request `_meta` reading come with mcp::Server.
     server.set_discover_cache(::mcp::CacheHint{3'600'000, "public"});
 
-    // Register every native tool xibe's own settings allow. xibe is the
+    // Register every native tool jibe's own settings allow. jibe is the
     // parent: a tool switched off for the model (Settings → Web Search) is
     // not offered to another MCP client either — not listed, so not callable
     // through this server. The policy is read once here (env overrides
@@ -157,10 +157,10 @@ int serve_stdio(const maya::unlocked& cap) {
 
     if (withheld)
         std::fprintf(stderr,
-            "xibe: MCP server ready on stdio (%zu tools; %zu withheld by "
+            "jibe: MCP server ready on stdio (%zu tools; %zu withheld by "
             "settings)\n", n, withheld);
     else
-        std::fprintf(stderr, "xibe: MCP server ready on stdio (%zu tools)\n", n);
+        std::fprintf(stderr, "jibe: MCP server ready on stdio (%zu tools)\n", n);
 
     // Calls are answered on the reader, one at a time, in arrival order.
     rpc::Dispatch d;
@@ -180,4 +180,4 @@ int serve_stdio(const maya::unlocked& cap) {
     return 0;
 }
 
-} // namespace xibe::mcp
+} // namespace jibe::mcp

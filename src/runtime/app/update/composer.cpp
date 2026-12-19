@@ -4,7 +4,7 @@
 // streaming / tools. ComposerEnter / ComposerSubmit route through
 // detail::submit_message which handles the broader "kick a new turn" flow.
 
-#include "xibe/runtime/app/update.hpp"
+#include "jibe/runtime/app/update.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -15,27 +15,27 @@
 
 #include <maya/core/overload.hpp>
 
-#include "xibe/runtime/app/update/internal.hpp"
-#include "xibe/runtime/app/cmd_factory.hpp"   // cmd::refresh_oauth
-#include "xibe/runtime/app/cmd_composer_editor.hpp"
-#include "xibe/auth/auth.hpp"                  // oauth_proactive_refresh_token
-#include "xibe/io/clipboard.hpp"
-#include "xibe/util/logx.hpp"          // AGT_LOG — paste-path tracing
-#include "xibe/provider/selection.hpp"   // prewarm_active_provider
-#include "xibe/util/env.hpp"
-#include "xibe/util/image_dims.hpp"
-#include "xibe/runtime/panel/palette.hpp"
-#include "xibe/runtime/composer_attachment.hpp"
-#include "xibe/runtime/panel/mention.hpp"
-#include "xibe/runtime/panel/symbol.hpp"
-#include "xibe/runtime/slash.hpp"
-#include "xibe/workspace/files.hpp"
-#include "xibe/workspace/symbols.hpp"
-#include "xibe/runtime/view/helpers.hpp"
+#include "jibe/runtime/app/update/internal.hpp"
+#include "jibe/runtime/app/cmd_factory.hpp"   // cmd::refresh_oauth
+#include "jibe/runtime/app/cmd_composer_editor.hpp"
+#include "jibe/auth/auth.hpp"                  // oauth_proactive_refresh_token
+#include "jibe/io/clipboard.hpp"
+#include "jibe/util/logx.hpp"          // AGT_LOG — paste-path tracing
+#include "jibe/provider/selection.hpp"   // prewarm_active_provider
+#include "jibe/util/env.hpp"
+#include "jibe/util/image_dims.hpp"
+#include "jibe/runtime/panel/palette.hpp"
+#include "jibe/runtime/composer_attachment.hpp"
+#include "jibe/runtime/panel/mention.hpp"
+#include "jibe/runtime/panel/symbol.hpp"
+#include "jibe/runtime/slash.hpp"
+#include "jibe/workspace/files.hpp"
+#include "jibe/workspace/symbols.hpp"
+#include "jibe/runtime/view/helpers.hpp"
 
-namespace pn = xibe::ui::panel;
+namespace pn = jibe::ui::panel;
 
-namespace xibe::app::detail {
+namespace jibe::app::detail {
 
 // Image-paste detection. Terminal bracketed-paste delivers UTF-8 text
 // only — to attach an image the user drops the file's *path* (drag-
@@ -334,7 +334,7 @@ Cmd composer_update(Model& m, msg::ComposerMsg cm) {
     // edit, cursor move, paste, history walk). The idle blink-stop in the
     // maya composer widget keys off this: 15 s after the last interaction
     // the painted cursor goes solid and stops requesting frames, so an
-    // idle xibe stops driving the terminal compositor. Stamping here
+    // idle jibe stops driving the terminal compositor. Stamping here
     // (the single entry point for all composer msgs) covers every path
     // without touching each arm.
     m.ui.composer.last_edit_ms = maya::anim::default_clock().now_ms();
@@ -342,7 +342,7 @@ Cmd composer_update(Model& m, msg::ComposerMsg cm) {
     // ── LOOP mode makes the composer READ-ONLY ───────────────────────
     // While ^B is armed the box DISPLAYS the prompt that is being re-sent
     // every turn. That display must stay identical to loop_text, or the
-    // user is reading one thing while xibe sends another — so every
+    // user is reading one thing while jibe sends another — so every
     // mutating message is dropped rather than allowed to diverge it.
     //
     // ComposerToggleLoop is the deliberate exception: the way out has to
@@ -515,7 +515,7 @@ Cmd composer_update(Model& m, msg::ComposerMsg cm) {
         },
         [&](ComposerOpenEditor) -> Cmd {
             if (m.env.editor.empty())
-                return set_status_toast(m, "neither XIBE_EDITOR nor EDITOR is set");
+                return set_status_toast(m, "neither JIBE_EDITOR nor EDITOR is set");
             // Chips are \x01ATT:N\x01 bytes an editor would mangle.
             if (m.ui.composer.text.find(attachment::kSentinel) != std::string::npos)
                 return set_status_toast(m, "remove attachments before editing in $EDITOR");
@@ -1182,4 +1182,4 @@ Cmd composer_update(Model& m, msg::ComposerMsg cm) {
                       std::move(proactive_refresh));
 }
 
-} // namespace xibe::app::detail
+} // namespace jibe::app::detail

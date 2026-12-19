@@ -18,12 +18,12 @@
 // the same act, and these tests pin exactly that.
 #include "agtest.hpp"
 
-#include "xibe/runtime/app/subscribe.hpp"
-#include "xibe/runtime/app/update.hpp"
-#include "xibe/runtime/login.hpp"
-#include "xibe/runtime/model.hpp"
+#include "jibe/runtime/app/subscribe.hpp"
+#include "jibe/runtime/app/update.hpp"
+#include "jibe/runtime/login.hpp"
+#include "jibe/runtime/model.hpp"
 
-using namespace xibe;
+using namespace jibe;
 
 namespace {
 

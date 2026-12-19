@@ -7,7 +7,7 @@
 // is the part that should be readable.
 
 #include <maya/core/target.hpp>
-#include "xibe/tool/util/exec.hpp"
+#include "jibe/tool/util/exec.hpp"
 
 #include <algorithm>
 #include <thread>
@@ -19,14 +19,14 @@
 #include <vector>
 
 #include <maya/runtime.hpp>
-#include "xibe/util/background.hpp"   // util::WorkerGroup, run_isolated_detached
+#include "jibe/util/background.hpp"   // util::WorkerGroup, run_isolated_detached
 
 #include <mcp/tools/util/utf8.hpp>
-#include "xibe/tool/util/utf8.hpp"   // progress_tail
+#include "jibe/tool/util/utf8.hpp"   // progress_tail
 
-#include "xibe/tool/util/sandbox.hpp"
-#include "xibe/tool/util/sandbox_mudbin.hpp"
-#include "xibe/tool/host_call.hpp"   // the dispatcher's per-call data
+#include "jibe/tool/util/sandbox.hpp"
+#include "jibe/tool/util/sandbox_mudbin.hpp"
+#include "jibe/tool/host_call.hpp"   // the dispatcher's per-call data
 
 
 #include <fcntl.h>
@@ -39,7 +39,7 @@
 #include <sys/mman.h>   // MFD_CLOEXEC
 #include <sys/syscall.h>
 
-namespace xibe::tools::util {
+namespace jibe::tools::util {
 namespace {
 
 namespace pf = maya::platform;
@@ -55,11 +55,11 @@ constexpr std::uint64_t kBrokerToken = 3;
 constexpr std::uint64_t kInToken   = 4;
 constexpr std::uint64_t kErrToken  = 5;
 
-// XIBE_STOP_TRACE=1 logs the exec stop sequence to stderr, each line
+// JIBE_STOP_TRACE=1 logs the exec stop sequence to stderr, each line
 // prefixed with ms since `since`.
 bool stop_trace_on() {
     static const bool on = [] {
-        const char* v = std::getenv("XIBE_STOP_TRACE");
+        const char* v = std::getenv("JIBE_STOP_TRACE");
         return v && v[0] == '1';
     }();
     return on;
@@ -92,7 +92,7 @@ sandbox_spawner(const std::vector<std::string>& argv, const std::string& cwd,
                 std::vector<std::string> extra_roots = {},
                 const handoff::TrustedSnapshot* trusted = nullptr,
                 std::vector<std::pair<std::string, std::string>> env = {}) {
-    namespace sb = xibe::tools::util::sandbox;
+    namespace sb = jibe::tools::util::sandbox;
     if (sb::is_active()) {
         // `trusted` is the dispatcher's, alive for the whole call; the spawn
         // runs inside that call (start_child), never later.
@@ -147,9 +147,9 @@ start_child(const ChildRun& run) {
         // at spawn time, and a pipe's write end held there means the guest
         // never reads EOF. A file has no write end. It also can't fill up.
         if (!run.stdin_data.empty()) {
-            in[0] = static_cast<int>(::syscall(SYS_memfd_create, "xibe-stdin", MFD_CLOEXEC));
+            in[0] = static_cast<int>(::syscall(SYS_memfd_create, "jibe-stdin", MFD_CLOEXEC));
             if (in[0] < 0) {
-                std::string tmpl = (std::filesystem::temp_directory_path() / "xibe-stdin-XXXXXX").string();
+                std::string tmpl = (std::filesystem::temp_directory_path() / "jibe-stdin-XXXXXX").string();
                 in[0] = ::mkstemp(tmpl.data());
                 if (in[0] >= 0) {
                     ::unlink(tmpl.c_str());
@@ -262,7 +262,7 @@ std::size_t drain_into(pf::borrowed_handle h, std::string& out, std::size_t cap,
 }
 
 std::optional<std::chrono::seconds> env_wall_override() {
-    const char* e = std::getenv("XIBE_TOOL_HARD_TIMEOUT_SECS");
+    const char* e = std::getenv("JIBE_TOOL_HARD_TIMEOUT_SECS");
     if (!e || !e[0]) return std::nullopt;
     char* end = nullptr;
     const long v = std::strtol(e, &end, 10);
@@ -287,7 +287,7 @@ struct SandboxHooks {
 
 // A background session's complete output, for when the bounded window the
 // model polls has scrolled (process_start / shell's on_timeout="background" ask for it
-// with ExecRequest::keep_full_log). Lives in $TMPDIR/xibe-proc-<uid>/
+// with ExecRequest::keep_full_log). Lives in $TMPDIR/jibe-proc-<uid>/
 // (0700, owner-checked), one 0600 file per session, capped at 64 MiB with a
 // marker. Opened by the handle BEFORE the pump starts; after that only the
 // pump appends, so there is no lock. At most 32 logs are kept, and none
@@ -307,7 +307,7 @@ class FullLog {
         std::error_code ec;
         const auto base = std::filesystem::temp_directory_path(ec);
         if (ec || base.empty()) return;
-        const auto dir = base / ("xibe-proc-" + std::to_string(::getuid()));
+        const auto dir = base / ("jibe-proc-" + std::to_string(::getuid()));
         ::mkdir(dir.c_str(), 0700);
         struct stat st{};
         // Refuse a directory someone else planted (or a symlink to one).
@@ -375,13 +375,13 @@ class FullLog {
 };
 }  // namespace session_detail
 }  // namespace
-}  // namespace xibe::tools::util
+}  // namespace jibe::tools::util
 // Moved once into the pump, never shared: the closures own what they
 // capture (the listener and the cgroup, by shared_ptr only they hold), and
 // the FullLog is created by the constructor and dropped by it before the
 // pump starts, so the pump holds the only reference.
-MAYA_SENDABLE(xibe::tools::util::session_detail::SandboxHooks);
-namespace xibe::tools::util {
+MAYA_SENDABLE(jibe::tools::util::session_detail::SandboxHooks);
+namespace jibe::tools::util {
 namespace {
 
 namespace session_detail {
@@ -396,7 +396,7 @@ namespace session_detail {
 // That split is what makes it Sync (the opt-in below the namespace).
 class PumpKey {
     PumpKey() = default;
-    friend class ::xibe::tools::util::JaalSession;
+    friend class ::jibe::tools::util::JaalSession;
 };
 class PumpReactor {
   public:
@@ -413,10 +413,10 @@ class PumpReactor {
 };
 }  // namespace session_detail
 }  // namespace
-}  // namespace xibe::tools::util
+}  // namespace jibe::tools::util
 // wake() is thread-safe; drive() is reachable only from the pump (PumpKey).
-MAYA_SYNC(xibe::tools::util::session_detail::PumpReactor);
-namespace xibe::tools::util {
+MAYA_SYNC(jibe::tools::util::session_detail::PumpReactor);
+namespace jibe::tools::util {
 namespace {
 
 /// A started program, polled for later: an actor.
@@ -434,14 +434,14 @@ namespace {
 ///     blocks. The pump sends SIGTERM, then SIGKILL after a grace.
 ///   * destruction: stop(), and that's all. The pump finishes the kill, keeps
 ///     draining to EOF, reaps, and exits on its own. It runs as an isolated
-///     background job, so it never ties up a pool worker, and xibe's
+///     background job, so it never ties up a pool worker, and jibe's
 ///     teardown bounds it at exit.
 ///
 /// Lock order: the Stream is a LEAF whose bodies only move bytes and flags.
 /// read() is an mcp-cpp virtual whose signature the library fixes, so it
 /// re-states `unlocked` with thread_root at that one entry (listed in
 /// tests/lint/allowlist.txt); sound because mcp-cpp calls it only from a
-/// tool body, outside every xibe lock. stop() takes no capability at all:
+/// tool body, outside every jibe lock. stop() takes no capability at all:
 /// a leaf lock is the only thing it touches.
 class JaalSession final : public mt::Session {
   public:
@@ -476,7 +476,7 @@ class JaalSession final : public mt::Session {
             });
             return;
         }
-        ::xibe::util::run_isolated_detached("exec.session.pump",
+        ::jibe::util::run_isolated_detached("exec.session.pump",
             [](const maya::unlocked& c, std::stop_token st, process_t proc,
                std::size_t win, core_t core, session_detail::SandboxHooks hk) {
                 pump(c, std::move(st), std::move(proc), win, std::move(core), std::move(hk));
@@ -740,7 +740,7 @@ class JaalExec final : public mt::Exec {
         std::vector<std::string> roots;
         for (const auto& r : call.scope_extra_roots) roots.push_back(r.string());
         run.spawn_adopted = sandbox_spawner(run.argv, run.cwd, roots,
-                                            ::xibe::tools::host_call(call.host).trusted,
+                                            ::jibe::tools::host_call(call.host).trusted,
                                             run.env);
         return std::nullopt;
     }
@@ -1046,8 +1046,8 @@ ChildResult run_child(const ChildRun& run) {
 // Splitter (a std::function whose signature those libraries fix). Joining
 // helpers needs `unlocked`; it is re-stated here, the one reviewed root for
 // the splitter (tests/lint/allowlist.txt). Sound: the libraries call it from
-// a tool body, never from inside an xibe lock body, and `fn` (their
-// per-share scan) takes no xibe lock.
+// a tool body, never from inside an jibe lock body, and `fn` (their
+// per-share scan) takes no jibe lock.
 //
 // Never hand this splitter to an object that runs inside a lock body: the
 // RAG index builds and searches holding rag_index, so its engines get an
@@ -1068,4 +1068,4 @@ mt::Splitter make_splitter() {
     return mt::Splitter{scope_fan_out, fan_out_width()};
 }
 
-}  // namespace xibe::tools::util
+}  // namespace jibe::tools::util

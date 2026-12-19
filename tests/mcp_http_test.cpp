@@ -1,4 +1,4 @@
-// mcp_http_test — end-to-end smoke for the xibe MCP Streamable HTTP
+// mcp_http_test — end-to-end smoke for the jibe MCP Streamable HTTP
 // transport (HttpServerProvider). Stands up a tiny in-process HTTP/1.1 server
 // that speaks the MCP wire protocol (initialize → tools/list → tools/call,
 // plus one resource + one prompt) over a single endpoint, then drives the
@@ -27,7 +27,7 @@
 
 #include <nlohmann/json.hpp>
 
-#include "xibe/mcp/http_server.hpp"
+#include "jibe/mcp/http_server.hpp"
 #include <mcp/cap/cap.hpp>
 
 using json = nlohmann::json;
@@ -240,13 +240,13 @@ int main() {
     std::thread server_thread([&] { serve(listen_fd, stop); });
 
     // Drive the HTTP MCP provider.
-    xibe::mcp::HttpConfig cfg;
+    jibe::mcp::HttpConfig cfg;
     cfg.url = "http://127.0.0.1:" + std::to_string(port) + "/mcp";
     cfg.handshake_timeout = std::chrono::milliseconds(5000);
     cfg.call_timeout      = std::chrono::milliseconds(5000);
     std::string err;
     const auto t0 = std::chrono::steady_clock::now();
-    auto provider = xibe::mcp::make_http_provider("httpdemo", cfg, err);
+    auto provider = jibe::mcp::make_http_provider("httpdemo", cfg, err);
     CHECK(static_cast<bool>(provider));
     if (!provider) std::fprintf(stderr, "  provider failed: %s\n", err.c_str());
     // The 400 on server/discover must fail that call at once, not after the
@@ -305,11 +305,11 @@ int main() {
     // that 400 made the fallback initialize a 404.
     {
         g_python_sdk.store(true);
-        xibe::mcp::HttpConfig sdk = cfg;
+        jibe::mcp::HttpConfig sdk = cfg;
         sdk.url = "http://localhost:" + std::to_string(port) + "/servers/qemu/mcp";
         std::string serr;
         const auto s0 = std::chrono::steady_clock::now();
-        auto p = xibe::mcp::make_http_provider("mcp-proxy", sdk, serr);
+        auto p = jibe::mcp::make_http_provider("mcp-proxy", sdk, serr);
         CHECK(static_cast<bool>(p));
         if (!p) std::fprintf(stderr, "  mcp-proxy provider failed: %s\n", serr.c_str());
         CHECK(std::chrono::steady_clock::now() - s0 < std::chrono::milliseconds(3000));

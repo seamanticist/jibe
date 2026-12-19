@@ -10,9 +10,9 @@
 
 #include <nlohmann/json.hpp>
 
-#include "xibe/tool/schema.hpp"
+#include "jibe/tool/schema.hpp"
 
-namespace sc = xibe::tools::schema;
+namespace sc = jibe::tools::schema;
 using nlohmann::json;
 
 TEST_CASE("schema check: what the live API rejects is caught") {

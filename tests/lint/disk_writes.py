@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""disk_writes: xibe writes shared files one way (include/xibe/io/shared_file.hpp).
+"""disk_writes: jibe writes shared files one way (include/jibe/io/shared_file.hpp).
 
   lock     no file lock outside the section: CrossProcessFileLock, flock(),
            LockFileEx, fcntl F_SETLK*, or native_file_lock::acquire
@@ -30,7 +30,7 @@ RULES = {
         r"|native_file_lock::(try_)?acquire\b|\bacquire_within\s*<",
         {
             "src/io/shared_file.cpp",     # the section
-            "src/util/storage_lock.cpp",  # the session-long "xibe is running" lock
+            "src/util/storage_lock.cpp",  # the session-long "jibe is running" lock
         },
     ),
     "rename": (
@@ -39,8 +39,8 @@ RULES = {
         {
             "src/io/shared_file.cpp",           # write_atomic / create_exclusive
             "src/tool/util/disk_files.cpp",     # the edit tool's writer (keeps symlinks, modes)
-            "include/xibe/tool/util/disk_files.hpp",
-            "include/xibe/tool/util/gated_files.hpp",  # gates, then forwards to DiskFiles
+            "include/jibe/tool/util/disk_files.hpp",
+            "include/jibe/tool/util/gated_files.hpp",  # gates, then forwards to DiskFiles
             "src/config/inventory.cpp",         # `config move`: moves whole dirs, store idle
             "src/util/user_root.cpp",           # one-time legacy layout migration
         },
@@ -52,10 +52,10 @@ RULES = {
             "src/io/shared_file.cpp",
             "src/tool/util/disk_files.cpp",
             "src/util/logx.cpp",                # the log: one process, O_APPEND
-            # XIBE_STARTUP_TRACE=<path>: a dev-only timing log the user
+            # JIBE_STARTUP_TRACE=<path>: a dev-only timing log the user
             # names on the command line, appended by one process. Not a
             # shared file; nothing else reads or writes it.
-            "include/xibe/util/startup_trace.hpp",
+            "include/jibe/util/startup_trace.hpp",
         },
     ),
     "setvbuf": (
@@ -120,7 +120,7 @@ def main():
                             hits.append(f"{rel}:{no}: [{rule}] {modes[no - 1].strip()}")
     print("disk_writes: shared files go through persistence::with_shared_file / write_atomic")
     if hits:
-        print(f"\n{len(hits)} violation(s). Use include/xibe/io/shared_file.hpp"
+        print(f"\n{len(hits)} violation(s). Use include/jibe/io/shared_file.hpp"
               " ([setvbuf]: pass BUFSIZ, not 0):")
         for h in hits:
             print("  " + h)

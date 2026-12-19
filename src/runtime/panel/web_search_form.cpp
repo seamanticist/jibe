@@ -1,8 +1,8 @@
 // web_search_form.cpp — Settings → Web Search row model.
 
-#include "xibe/runtime/panel/web_search_form.hpp"
+#include "jibe/runtime/panel/web_search_form.hpp"
 
-#include "xibe/runtime/settings_registry.hpp"
+#include "jibe/runtime/settings_registry.hpp"
 
 #include <mcp/tools/web_search.hpp>
 
@@ -14,7 +14,7 @@
 #include <type_traits>
 #include <variant>
 
-namespace xibe::web_search_form {
+namespace jibe::web_search_form {
 
 namespace reg = settings::registry;
 
@@ -258,4 +258,4 @@ void apply_form(const form::Form& f, web_search_cfg::Config& c) {
     }
 }
 
-} // namespace xibe::web_search_form
+} // namespace jibe::web_search_form

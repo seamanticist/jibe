@@ -1,14 +1,14 @@
 ---
 title: Acknowledgements
-description: The projects and people that make xibe possible.
+description: The projects and people that make jibe possible.
 slug: acknowledgements
 ---
 
-xibe stands on the shoulders of excellent open source software. Thank you to the maintainers of every project below.
+jibe stands on the shoulders of excellent open source software. Thank you to the maintainers of every project below.
 
 ## Built with
 
-- [**maya**](https://github.com/xibe-ai/maya) — The sister TUI engine xibe renders through — owns every glyph, layout, and animation.
+- [**maya**](https://github.com/xibe-ai/maya) — The sister TUI engine jibe renders through — owns every glyph, layout, and animation.
 - [**OpenSSL**](https://www.openssl.org/) — TLS and cryptography for the HTTP/2 transport and OAuth (PKCE).
 - [**nghttp2**](https://nghttp2.org/) — The HTTP/2 implementation behind the streaming providers.
 - [**nlohmann/json**](https://github.com/nlohmann/json) — JSON parsing and serialization for the API and thread persistence.
@@ -18,12 +18,12 @@ xibe stands on the shoulders of excellent open source software. Thank you to the
 
 ## Inspiration
 
-xibe exists because of [Anthropic's](https://www.anthropic.com/) Claude and the `claude-code` experience — the goal was a native, dependency-free client for the same workflow. Backoff and transport details drew on ideas from the Zed editor's Anthropic crate.
+jibe exists because of [Anthropic's](https://www.anthropic.com/) Claude and the `claude-code` experience — the goal was a native, dependency-free client for the same workflow. Backoff and transport details drew on ideas from the Zed editor's Anthropic crate.
 
 ## Contributors
 
-xibe is maintained by its contributors. See the full list on [GitHub](https://github.com/xibe-ai/xibe/graphs/contributors). Want to join them? Start with the [contributing guide](/contributing).
+jibe is maintained by its contributors. See the full list on [GitHub](https://github.com/seamanticist/jibe/graphs/contributors). Want to join them? Start with the [contributing guide](/contributing).
 
 ## License
 
-xibe is released under the [MIT License](/license). Bundled third-party components retain their own licenses; see the repository for details.
+jibe is released under the [MIT License](/license). Bundled third-party components retain their own licenses; see the repository for details.

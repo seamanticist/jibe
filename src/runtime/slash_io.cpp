@@ -1,14 +1,14 @@
 // slash_io.cpp — the disk + MCP side of slash.hpp, for callers with no
-// Model (ACP, `xibe run`). The TUI builds its catalog from the Model.
-#include "xibe/runtime/slash.hpp"
+// Model (ACP, `jibe run`). The TUI builds its catalog from the Model.
+#include "jibe/runtime/slash.hpp"
 
-#include "xibe/tool/commands.hpp"
-#include "xibe/tool/skills.hpp"
-#if XIBE_MCP
-#include "xibe/mcp/client.hpp"
+#include "jibe/tool/commands.hpp"
+#include "jibe/tool/skills.hpp"
+#if JIBE_MCP
+#include "jibe/mcp/client.hpp"
 #endif
 
-namespace xibe::slash {
+namespace jibe::slash {
 
 Catalog discover(Io io, bool with_actions) {
     std::vector<Source> cmds, skills, prompts;
@@ -16,7 +16,7 @@ Catalog discover(Io io, bool with_actions) {
         cmds.push_back({c.name, c.description, c.argument_hint});
     for (const auto& s : tools::skills::all(io))
         if (!s.name.empty()) skills.push_back({s.name, s.description, {}});
-#if XIBE_MCP
+#if JIBE_MCP
     try {
         for (const auto& p : mcp::mcp_prompts()) {
             std::string hint;
@@ -39,7 +39,7 @@ std::optional<Expanded> expand_checked(Io io, std::string_view text, const Catal
             if (auto t = tools::commands::try_expand(io, text)) return Expanded{std::move(*t)};
             return std::nullopt;
         case Resolved::What::Prompt:
-#if XIBE_MCP
+#if JIBE_MCP
         {
             bool usage = false;
             if (auto t = mcp::mcp_expand_prompt(text, &usage)) return Expanded{std::move(*t), usage};
@@ -77,4 +77,4 @@ std::optional<std::string> expand(Io io, std::string_view text, const Catalog& c
     return std::move(e->text);
 }
 
-}  // namespace xibe::slash
+}  // namespace jibe::slash

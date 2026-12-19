@@ -1,4 +1,4 @@
-// xibe::auth::keys — impl of the sealed provider-key vault. See
+// jibe::auth::keys — impl of the sealed provider-key vault. See
 // keys.hpp for the security rationale.
 //
 // Persistence mirrors auth.cpp's credentials store exactly: seal the JSON
@@ -6,7 +6,7 @@
 // atomically at 0600; a legacy plaintext body is never
 // written back — the caller migrates it out of settings.json instead.
 
-#include "xibe/auth/keys.hpp"
+#include "jibe/auth/keys.hpp"
 
 #include <cstdio>
 #include <filesystem>
@@ -16,21 +16,21 @@
 
 #include <nlohmann/json.hpp>
 
-#include "xibe/auth/auth.hpp"        // config_dir()
-#include "xibe/auth/cred_crypt.hpp"  // crypt::seal / unseal / looks_sealed
-#include "xibe/io/shared_file.hpp"
-#include "xibe/util/dbglog.hpp"
+#include "jibe/auth/auth.hpp"        // config_dir()
+#include "jibe/auth/cred_crypt.hpp"  // crypt::seal / unseal / looks_sealed
+#include "jibe/io/shared_file.hpp"
+#include "jibe/util/dbglog.hpp"
 
-namespace xibe::auth::keys {
+namespace jibe::auth::keys {
 
 namespace {
 
 using json = nlohmann::json;
 namespace fs = std::filesystem;
-namespace crypt = xibe::auth::crypt;
+namespace crypt = jibe::auth::crypt;
 
 fs::path vault_path() {
-    return xibe::auth::config_dir() / "provider-keys.json";
+    return jibe::auth::config_dir() / "provider-keys.json";
 }
 
 // Atomic + 0600 write of the sealed envelope. Its only writer is
@@ -115,4 +115,4 @@ void clear() {
     fs::remove(vault_path(), ec);
 }
 
-} // namespace xibe::auth::keys
+} // namespace jibe::auth::keys

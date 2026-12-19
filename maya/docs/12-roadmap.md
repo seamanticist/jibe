@@ -36,7 +36,7 @@ The following features from the original roadmap have been fully implemented:
 
 ### Tier 3 — Rich Content ✅
 
-- **Markdown Rendering** — `src/widget/xibe/markdown/`: full renderer supporting headers, code blocks (fenced), ordered/unordered lists, links (OSC 8 hyperlinks), bold/italic emphasis, and tables
+- **Markdown Rendering** — `src/widget/jibe/markdown/`: full renderer supporting headers, code blocks (fenced), ordered/unordered lists, links (OSC 8 hyperlinks), bold/italic emphasis, and tables
 
 ### Tier 4 — Motion, Layering, Partial Updates & Highlighting ✅
 
@@ -117,7 +117,7 @@ actually built.
 
 ### Themeable syntax highlighting
 
-`#include <maya/widget/xibe/markdown/highlight.hpp>` — namespace `maya::syntax`.
+`#include <maya/widget/jibe/markdown/highlight.hpp>` — namespace `maya::syntax`.
 
 Tokenizing returns a flat, sorted, non-overlapping span stream over the source
 (gaps are implicitly `Capture::None`). A `HighlightTheme` maps each `Capture`

@@ -124,7 +124,7 @@ namespace detail {
 // happen to land at the same raw address (allocator recycling — common
 // when shared_ptrs churn during streaming/scrolling), a get()-derived
 // id would collide and the renderer would blit stale cells from the
-// dead shared_ptr's cache entry under the new one. Observed in xibe
+// dead shared_ptr's cache entry under the new one. Observed in jibe
 // as a hard-to-reproduce ghost composer + footer that resize cleared.
 //
 // The map keys weak_ptrs by std::owner_less, which compares CONTROL

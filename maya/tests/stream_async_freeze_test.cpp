@@ -36,7 +36,7 @@
 // Links maya only (header-driven StreamingMarkdown), same as
 // reveal_pacing_test.
 
-#include "maya/widget/xibe/markdown.hpp"
+#include "maya/widget/jibe/markdown.hpp"
 
 #include <chrono>
 #include <cstdio>

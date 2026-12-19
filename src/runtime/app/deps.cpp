@@ -1,14 +1,14 @@
-#include "xibe/runtime/app/deps.hpp"
-#include "xibe/tool/subagent.hpp"
-#include "xibe/provider/credentials.hpp"
-#include "xibe/provider/selection.hpp"
-#include "xibe/provider/registry.hpp"
+#include "jibe/runtime/app/deps.hpp"
+#include "jibe/tool/subagent.hpp"
+#include "jibe/provider/credentials.hpp"
+#include "jibe/provider/selection.hpp"
+#include "jibe/provider/registry.hpp"
 
 #include <maya/runtime.hpp>
 #include <stdexcept>
 #include <variant>
 
-namespace xibe::app {
+namespace jibe::app {
 
 namespace {
 Deps* g_deps = nullptr;
@@ -26,7 +26,7 @@ maya::snapshot<auth::AuthHeader>& g_auth() {
 auth::AuthHeader live_auth() { return g_auth().get(); }
 
 const Deps& deps(Io) {
-    if (!g_deps) throw std::logic_error("xibe::app::deps() called before install_deps()");
+    if (!g_deps) throw std::logic_error("jibe::app::deps() called before install_deps()");
     return *g_deps;
 }
 
@@ -72,4 +72,4 @@ void update_auth(Io io, auth::AuthHeader auth) {
     tools::subagent::set_auth(io, std::move(auth));
 }
 
-} // namespace xibe::app
+} // namespace jibe::app

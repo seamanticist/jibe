@@ -601,7 +601,7 @@ static void test_midscreen_ghost_recovery_no_duplicates() {
     TermEmu emu(W, TERM_H);
 
     // Host output anchors the frame mid-screen: cursor lands on row
-    // HOST_ROWS, exactly like launching xibe at a shell prompt.
+    // HOST_ROWS, exactly like launching jibe at a shell prompt.
     for (int i = 0; i < HOST_ROWS; ++i) {
         std::string host = "HOST-" + std::to_string(i) + "\r\n";
         emu.feed(host);

@@ -13,14 +13,14 @@
 
 #include "agtest.hpp"
 
-#include "xibe/io/http.hpp"
-#include "xibe/runtime/app/deps.hpp"
-#include "xibe/runtime/app/update/internal.hpp"
-#include "xibe/runtime/model.hpp"
-#include "xibe/runtime/msg.hpp"
+#include "jibe/io/http.hpp"
+#include "jibe/runtime/app/deps.hpp"
+#include "jibe/runtime/app/update/internal.hpp"
+#include "jibe/runtime/model.hpp"
+#include "jibe/runtime/msg.hpp"
 
-namespace A = xibe;
-namespace D = xibe::app::detail;
+namespace A = jibe;
+namespace D = jibe::app::detail;
 
 namespace {
 void install_stub_deps() {
@@ -57,7 +57,7 @@ TEST_CASE("Quit cancels the in-flight stream token") {
     check(!token->is_cancelled(), "precondition: token starts un-cancelled");
 
     // Dispatch Quit through the meta reducer.
-    auto [next, cmd] = D::step(::xibe::app::detail::meta_update, std::move(m), A::Quit{});
+    auto [next, cmd] = D::step(::jibe::app::detail::meta_update, std::move(m), A::Quit{});
     (void)next; (void)cmd;
 
     check(token->is_cancelled(),
@@ -68,7 +68,7 @@ TEST_CASE("Quit with no active stream is safe") {
     install_stub_deps();
     // Idle model: no active_ctx. Quit must not crash on the null cancel path.
     A::Model m;
-    auto [next, cmd] = D::step(::xibe::app::detail::meta_update, std::move(m), A::Quit{});
+    auto [next, cmd] = D::step(::jibe::app::detail::meta_update, std::move(m), A::Quit{});
     (void)next; (void)cmd;
     check(true, "Quit is a no-op on the cancel token when nothing is in flight");
 }

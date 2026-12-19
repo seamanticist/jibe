@@ -1,16 +1,16 @@
 ---
 title: "An open-source Continue alternative for the terminal (2026)"
-description: "xibe is a native, open-source terminal coding agent and a Continue alternative — one static binary, multi-provider, sandboxed, editor-agnostic."
+description: "jibe is a native, open-source terminal coding agent and a Continue alternative — one static binary, multi-provider, sandboxed, editor-agnostic."
 competitor: "Continue"
-verdict: "Continue is an open-source IDE extension. xibe brings the same open, multi-provider approach to the terminal as a single native binary with a sandbox by default."
+verdict: "Continue is an open-source IDE extension. jibe brings the same open, multi-provider approach to the terminal as a single native binary with a sandbox by default."
 updated: "2026-11-09"
 ---
 
 # An open-source Continue alternative for the terminal
 
-Continue is a great open-source autocomplete/chat extension for your IDE. xibe is for developers who want an autonomous coding agent **in the terminal**.
+Continue is a great open-source autocomplete/chat extension for your IDE. jibe is for developers who want an autonomous coding agent **in the terminal**.
 
-## How xibe compares
+## How jibe compares
 
 - **Terminal-first, editor-agnostic** — standalone, or in Zed or JetBrains over ACP.
 - **Single native binary** — millisecond startup, no runtime to manage.
@@ -21,7 +21,7 @@ Continue is a great open-source autocomplete/chat extension for your IDE. xibe i
 
 ## When to keep Continue
 
-If you want inline IDE completions and chat inside your editor, Continue is excellent. For a terminal-native autonomous agent, choose xibe.
+If you want inline IDE completions and chat inside your editor, Continue is excellent. For a terminal-native autonomous agent, choose jibe.
 
 ## Install in one line
 

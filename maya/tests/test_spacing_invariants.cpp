@@ -40,11 +40,11 @@
 // depend on anyone guessing which one.
 
 #include <maya/maya.hpp>
-#include <maya/widget/xibe/status_bar.hpp>
-#include <maya/widget/xibe/composer.hpp>
-#include <maya/widget/xibe/model_badge.hpp>
+#include <maya/widget/jibe/status_bar.hpp>
+#include <maya/widget/jibe/composer.hpp>
+#include <maya/widget/jibe/model_badge.hpp>
 #include <maya/widget/shortcut_row.hpp>
-#include <maya/widget/xibe/token_stream_sparkline.hpp>
+#include <maya/widget/jibe/token_stream_sparkline.hpp>
 #include <maya/text/unicode_width.hpp>
 
 #include <print>

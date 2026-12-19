@@ -10,36 +10,36 @@
 //   • add   — a one-line prompt (header) with a live caret; footer shows
 //             the format hint + submit/cancel keys.
 
-#include "xibe/runtime/view/panels.hpp"
+#include "jibe/runtime/view/panels.hpp"
 #include "panels_common.hpp"   // kPanel* widths, panel_viewport_h
 
-#include "xibe/runtime/view/helpers.hpp"
-#include "xibe/runtime/view/hints.hpp"   // key_hints — the shared footer idiom
-#include "xibe/runtime/view/palette.hpp"
-#include "xibe/runtime/panel/settings/list.hpp"
-#include "xibe/runtime/panel/settings/items.hpp"
-#include "xibe/runtime/fuzzy.hpp"   // search hit highlight
+#include "jibe/runtime/view/helpers.hpp"
+#include "jibe/runtime/view/hints.hpp"   // key_hints — the shared footer idiom
+#include "jibe/runtime/view/palette.hpp"
+#include "jibe/runtime/panel/settings/list.hpp"
+#include "jibe/runtime/panel/settings/items.hpp"
+#include "jibe/runtime/fuzzy.hpp"   // search hit highlight
 
-#include <maya/widget/xibe/panel.hpp>
-#include <maya/widget/xibe/panel/caret.hpp>
+#include <maya/widget/jibe/panel.hpp>
+#include <maya/widget/jibe/panel/caret.hpp>
 
 #include <algorithm>
 #include <string>
-#include "xibe/runtime/view/look.hpp"
-#include <maya/widget/xibe/rows.hpp>
+#include "jibe/runtime/view/look.hpp"
+#include <maya/widget/jibe/rows.hpp>
 
-namespace pn = xibe::ui::panel;
+namespace pn = jibe::ui::panel;
 
-namespace xibe::ui {
+namespace jibe::ui {
 
-namespace se = xibe::settings;
+namespace se = jibe::settings;
 
 namespace {
 
 struct Badge { std::string glyph; Color color; };
 
 // Health badge — the LEADING glyph on a top-level row. A row shows its STATE
-// at a glance (connected / connecting / failed), the way every xibe status
+// at a glance (connected / connecting / failed), the way every jibe status
 // surface does. The Enter action (remove / approve) is communicated by the
 // footer + the right-aligned hint, NOT the badge — so a healthy connected
 // server never wears a scary red ✕.
@@ -86,8 +86,8 @@ const char* add_prompt(se::Category c) {
         case se::Category::Plugins:
             return "name command args\xe2\x80\xa6  (or --http url / --python f.py / "
                    "--uvx pkg / --npx pkg; add --project for the repo)";
-        case se::Category::Commands: return "new command name (creates .xibe/commands/<name>.md)";
-        case se::Category::Agents:   return "new subagent name (creates .xibe/agents/<name>.md)";
+        case se::Category::Commands: return "new command name (creates .jibe/commands/<name>.md)";
+        case se::Category::Agents:   return "new subagent name (creates .jibe/agents/<name>.md)";
         default:                     return "";
     }
 }
@@ -286,7 +286,7 @@ Element settings_list_panel(const Model& m) {
         if (it.indented && it.status == se::Item::Status::Bad)
             row.trailing_style = fg_of(warn);
         // Info rows (no Enter action) carry PROSE in `secondary` — "press
-        // `a` to add one, or xibe plugin add <name>…". As a trailing
+        // `a` to add one, or jibe plugin add <name>…". As a trailing
         // cell that prose right-aligns and fights the leading for one row's
         // width (the leading truncated to "(no plugins configure…" on a
         // standard panel). Prose belongs UNDER the row — the same
@@ -369,4 +369,4 @@ Element settings_list_panel(const Model& m) {
     return Panel{std::move(cfg)}.build();
 }
 
-} // namespace xibe::ui
+} // namespace jibe::ui

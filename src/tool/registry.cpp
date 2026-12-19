@@ -1,11 +1,11 @@
-#include "xibe/tool/registry.hpp"
+#include "jibe/tool/registry.hpp"
 
-#include "xibe/mcp/client.hpp"
-#include "xibe/tool/mcp_tools_bridge.hpp"
-#include "xibe/tool/question_tool.hpp"
-#include "xibe/tool/web_search_policy.hpp"
-#include "xibe/tool/tool_loading.hpp"
-#include "xibe/tool/tool_plan.hpp"
+#include "jibe/mcp/client.hpp"
+#include "jibe/tool/mcp_tools_bridge.hpp"
+#include "jibe/tool/question_tool.hpp"
+#include "jibe/tool/web_search_policy.hpp"
+#include "jibe/tool/tool_loading.hpp"
+#include "jibe/tool/tool_plan.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -19,7 +19,7 @@
 #include <utility>
 #include <vector>
 
-namespace xibe::tools {
+namespace jibe::tools {
 
 std::string_view to_string(ErrorKind k) noexcept {
     switch (k) {
@@ -85,7 +85,7 @@ namespace {
 // re-wraps each advertised tool as a ToolDef whose execute() dispatches into
 // the provider and reads the typed effects + FileChange off each Result back
 // into ToolOutput. The host-coupled SHELLS (remember/forget/wipe/todo/skill/
-// task) are backed by xibe adapters injected via HostServices.
+// task) are backed by jibe adapters injected via HostServices.
 // mcp-cpp is the SOLE source of truth for tools — there is no native path.
 std::vector<ToolDef> build_native_registry() {
     auto tools = build_mcp_tool_defs();
@@ -165,7 +165,7 @@ std::shared_ptr<const Snapshot> native_only() {
 // caller that connects: it froze the UI when it beat init's warm-up task to
 // the first access. A find() before the connect sees the native tools, the
 // same as any caller arriving mid-connect. Every other access may connect:
-// on ACP and `xibe run` the first wire_tools() on a turn worker is
+// on ACP and `jibe run` the first wire_tools() on a turn worker is
 // what brings MCP up.
 enum class Connect { May, Never };
 
@@ -321,7 +321,7 @@ void invalidate_catalog() {
 
 std::string unknown_tool_error(std::string_view name) {
     std::string msg = "unknown tool: " + std::string{name}
-        + ". This tool is not part of xibe's toolset — if a proxy or "
+        + ". This tool is not part of jibe's toolset — if a proxy or "
           "gateway advertised it, call it through that channel, not here. "
           "Available tools:";
     for (const auto& td : *wire_tools()) {
@@ -355,7 +355,7 @@ bool withheld_by_policy(const ToolDef& tool, bool web_search_enabled,
                         bool questions_enabled) {
     if (tool.origin != ToolOrigin::Native) return false;
     if (!web_search_enabled && tool.name.value == "web_search") return true;
-    // No one to ask (xibe run, acp, mcp serve), or the user turned it off.
+    // No one to ask (jibe run, acp, mcp serve), or the user turned it off.
     if (!questions_enabled && tool.name.value == question_tool::kName) return true;
     return false;
 }
@@ -421,4 +421,4 @@ void invalidate_mcp_catalog(Io) {
     invalidate_catalog();
 }
 
-} // namespace xibe::tools
+} // namespace jibe::tools

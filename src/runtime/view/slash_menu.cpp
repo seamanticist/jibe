@@ -4,21 +4,21 @@
 // draws it, as a maya::CompletionMenu sitting directly on top of the
 // composer. The typed text never leaves the composer.
 
-#include "xibe/runtime/view/slash_menu.hpp"
+#include "jibe/runtime/view/slash_menu.hpp"
 
 #include <algorithm>
 #include <string>
 
 #include <maya/core/render_context.hpp>
-#include <maya/widget/xibe/completion_menu.hpp>
-#include <maya/widget/xibe/composer.hpp>
-#include <maya/widget/xibe/status_bar.hpp>
+#include <maya/widget/jibe/completion_menu.hpp>
+#include <maya/widget/jibe/composer.hpp>
+#include <maya/widget/jibe/status_bar.hpp>
 
-#include "xibe/runtime/slash.hpp"
-#include "xibe/runtime/view/palette.hpp"
-#include "xibe/runtime/view/look.hpp"
+#include "jibe/runtime/slash.hpp"
+#include "jibe/runtime/view/palette.hpp"
+#include "jibe/runtime/view/look.hpp"
 
-namespace xibe::ui {
+namespace jibe::ui {
 
 namespace {
 
@@ -110,4 +110,4 @@ maya::Element slash_menu(const Model& m) {
     return menu.build();
 }
 
-}  // namespace xibe::ui
+}  // namespace jibe::ui

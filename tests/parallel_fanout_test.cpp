@@ -3,8 +3,8 @@
 
 #include "agtest.hpp"
 
-#include "xibe/provider/parallel_fanout.hpp"
-#include "xibe/runtime/msg.hpp"
+#include "jibe/provider/parallel_fanout.hpp"
+#include "jibe/runtime/msg.hpp"
 
 #include <string>
 #include <vector>
@@ -12,7 +12,7 @@
 #include <nlohmann/json.hpp>
 
 using json = nlohmann::json;
-using namespace xibe;
+using namespace jibe;
 using provider::ParallelFanout;
 
 namespace {

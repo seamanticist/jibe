@@ -9,16 +9,16 @@
 // So the target is not "match the spec", it is "be correct for the endpoint
 // we are actually talking to" — a per-endpoint decision. conformance.hpp
 // records those decisions with their evidence; this pins the properties that
-// make the table trustworthy, and asserts the two places where xibe
+// make the table trustworthy, and asserts the two places where jibe
 // deliberately diverges from OpenAI's document.
 
 #include <doctest/doctest.h>
 
 #include <string_view>
 
-#include "xibe/provider/openai/conformance.hpp"
+#include "jibe/provider/openai/conformance.hpp"
 
-namespace cf = xibe::provider::openai::conformance;
+namespace cf = jibe::provider::openai::conformance;
 
 TEST_CASE("conformance: every field rule carries its evidence") {
     // A tier assignment without a reason is a guess that will be cargo-culted

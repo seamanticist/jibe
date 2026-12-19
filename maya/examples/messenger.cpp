@@ -45,8 +45,8 @@
 
 #include <maya/host/run.hpp>
 #include <maya/maya.hpp>
-#include <maya/widget/xibe/overlay.hpp>
-#include <maya/widget/xibe/scrollbar.hpp>
+#include <maya/widget/jibe/overlay.hpp>
+#include <maya/widget/jibe/scrollbar.hpp>
 
 #include <algorithm>
 #include <array>

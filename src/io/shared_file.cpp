@@ -1,7 +1,7 @@
-// src/io/shared_file.cpp — see include/xibe/io/shared_file.hpp
+// src/io/shared_file.cpp — see include/jibe/io/shared_file.hpp
 
 #include <maya/core/target.hpp>
-#include "xibe/io/shared_file.hpp"
+#include "jibe/io/shared_file.hpp"
 
 #include <algorithm>
 #include <array>
@@ -12,13 +12,13 @@
 #include <set>
 #include <string>
 
-#include "xibe/util/logx.hpp"
+#include "jibe/util/logx.hpp"
 
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
-namespace xibe::persistence {
+namespace jibe::persistence {
 
 namespace fs = std::filesystem;
 
@@ -95,13 +95,13 @@ std::optional<maya::platform::native_file_lock> acquire_cross(const std::string&
     if (first_failure_for(t)) {
         if (got)
             AGT_LOG(Persist, Warn, "shared_file.busy",
-                    "file={} another xibe held its lock past {} ms; going on "
+                    "file={} another jibe held its lock past {} ms; going on "
                     "with the in-process guarantee only",
                     t, kSharedFileWait.count());
         else
             AGT_LOG(Persist, Warn, "shared_file.degraded",
                     "file={} err={} — in-process guarantee only; a second "
-                    "xibe instance can interleave on this file",
+                    "jibe instance can interleave on this file",
                     t, got.error().what);
     }
     return std::nullopt;
@@ -249,4 +249,4 @@ std::optional<std::string> read_file(Io, const fs::path& p) {
     return out;
 }
 
-}  // namespace xibe::persistence
+}  // namespace jibe::persistence

@@ -1,7 +1,7 @@
-#include "xibe/tool/util/subprocess.hpp"
-#include "xibe/tool/registry.hpp"
-#include "xibe/tool/util/utf8.hpp"
-#include "xibe/io/fsm.hpp"
+#include "jibe/tool/util/subprocess.hpp"
+#include "jibe/tool/registry.hpp"
+#include "jibe/tool/util/utf8.hpp"
+#include "jibe/io/fsm.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -9,10 +9,10 @@
 #include <string>
 #include <vector>
 
-#include "xibe/tool/util/exec.hpp"   // run_child: the one supervise loop
+#include "jibe/tool/util/exec.hpp"   // run_child: the one supervise loop
 #include <maya/runtime.hpp>                // windows command-line helpers
 
-namespace xibe::tools::util {
+namespace jibe::tools::util {
 
 namespace {
 
@@ -32,7 +32,7 @@ std::string clean_capture(std::string s) {
 
 namespace {
 
-// One supervise loop for every child xibe runs: run_child (exec.cpp) on
+// One supervise loop for every child jibe runs: run_child (exec.cpp) on
 // jaal's native process. This only maps the options across. `win_cmdline`,
 // when set, is the verbatim Windows command line.
 SubprocessResult run_via_child(std::vector<std::string> argv, const SubprocessOptions& opts,
@@ -42,9 +42,9 @@ SubprocessResult run_via_child(std::vector<std::string> argv, const SubprocessOp
     run.windows_command_line = std::move(win_cmdline);
     run.idle = opts.timeout;
     run.wall = [&]() -> std::chrono::seconds {
-        // $XIBE_TOOL_HARD_TIMEOUT_SECS overrides for the whole process;
+        // $JIBE_TOOL_HARD_TIMEOUT_SECS overrides for the whole process;
         // 0 switches the ceiling off.
-        if (const char* e = std::getenv("XIBE_TOOL_HARD_TIMEOUT_SECS"); e && e[0]) {
+        if (const char* e = std::getenv("JIBE_TOOL_HARD_TIMEOUT_SECS"); e && e[0]) {
             char* end = nullptr;
             const long v = std::strtol(e, &end, 10);
             if (end != e && v >= 0) return std::chrono::seconds{v};
@@ -116,7 +116,7 @@ SubprocessResult Subprocess::run(SubprocessOptions opts) {
 
 // ── Convenience wrappers ────────────────────────────────────────────────
 //
-// For xibe's own helpers (git for checkpoints, keyring, hooks). No live
+// For jibe's own helpers (git for checkpoints, keyring, hooks). No live
 // progress: these are not tool calls, so nobody is watching a card.
 
 SubprocessResult run_command_s(const std::string& cmd,
@@ -174,4 +174,4 @@ std::string run_argv(const std::vector<std::string>& argv,
     return legacy_format(run_argv_s(argv, max_bytes, timeout), timeout);
 }
 
-} // namespace xibe::tools::util
+} // namespace jibe::tools::util

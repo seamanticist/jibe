@@ -25,10 +25,10 @@
 
 #include "agtest.hpp"
 
-#include "xibe/runtime/app/update.hpp"
-#include "xibe/runtime/model.hpp"
-#include "xibe/runtime/msg.hpp"
-#include "xibe/runtime/view/panels.hpp"
+#include "jibe/runtime/app/update.hpp"
+#include "jibe/runtime/model.hpp"
+#include "jibe/runtime/msg.hpp"
+#include "jibe/runtime/view/panels.hpp"
 
 #include <maya/render/canvas.hpp>
 #include <maya/render/renderer.hpp>
@@ -36,9 +36,9 @@
 
 #include <cstdlib>
 
-namespace pn = xibe::ui::panel;
+namespace pn = jibe::ui::panel;
 
-using namespace xibe;
+using namespace jibe;
 
 namespace {
 

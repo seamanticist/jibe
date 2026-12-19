@@ -10,8 +10,8 @@
 // existing RestoreCheckpoint flow (meta.cpp) — the destructive
 // worktree+transcript rewind, unchanged.
 
-#include "xibe/runtime/app/update/internal.hpp"
-#include "xibe/runtime/app/update.hpp"
+#include "jibe/runtime/app/update/internal.hpp"
+#include "jibe/runtime/app/update.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -19,15 +19,15 @@
 
 #include <maya/core/overload.hpp>
 
-#include "xibe/runtime/panel/checkpoints.hpp"
-#include "xibe/runtime/composer_attachment.hpp"
-#include "xibe/workspace/checkpoint.hpp"
+#include "jibe/runtime/panel/checkpoints.hpp"
+#include "jibe/runtime/composer_attachment.hpp"
+#include "jibe/workspace/checkpoint.hpp"
 
-namespace pn = xibe::ui::panel;
+namespace pn = jibe::ui::panel;
 
-namespace xibe::app::detail {
+namespace jibe::app::detail {
 
-namespace cp = xibe::checkpoints;
+namespace cp = jibe::checkpoints;
 using maya::overload;
 
 namespace {
@@ -208,4 +208,4 @@ Cmd checkpoint_update(Model& m, msg::CheckpointMsg cm) {
     }, cm);
 }
 
-} // namespace xibe::app::detail
+} // namespace jibe::app::detail

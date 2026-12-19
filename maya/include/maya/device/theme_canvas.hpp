@@ -62,7 +62,7 @@ namespace detail {
     //
     // A percentage resolves against the parent's content box, and this box
     // IS the root: it has no parent to take a percentage of, so it ends up
-    // sized to its own child. xibe's layout is content-sized (81 columns
+    // sized to its own child. jibe's layout is content-sized (81 columns
     // of chrome in a 100-column window), which left a 19-column unpainted
     // stripe down the right of every row — the hard edge where the fill
     // visibly stopped. Stating the real width is the only thing that makes

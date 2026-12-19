@@ -1,14 +1,14 @@
 // slash.cpp — the one catalog + resolver for `/name`. See slash.hpp.
-#include "xibe/runtime/slash.hpp"
+#include "jibe/runtime/slash.hpp"
 
-#include "xibe/runtime/fuzzy.hpp"
-#include "xibe/runtime/model.hpp"
+#include "jibe/runtime/fuzzy.hpp"
+#include "jibe/runtime/model.hpp"
 
 #include <algorithm>
 #include <climits>
 #include <unordered_set>
 
-namespace xibe::slash {
+namespace jibe::slash {
 
 namespace {
 
@@ -42,7 +42,7 @@ const std::vector<Entry>& builtin_actions() {
         action("settings", "Open settings",                         Action::Settings),
         action("tools",    "Plugin tools: loaded, on demand, pinned", Action::Tools),
         action("login",    "Sign in or add an account",             Action::Login),
-        action("quit",     "Quit xibe",                          Action::Quit),
+        action("quit",     "Quit jibe",                          Action::Quit),
     };
     return v;
 }
@@ -194,4 +194,4 @@ std::vector<Match> menu_rows(const Model& m, const Catalog& cat) {
     return filter(cat, q->query);
 }
 
-}  // namespace xibe::slash
+}  // namespace jibe::slash

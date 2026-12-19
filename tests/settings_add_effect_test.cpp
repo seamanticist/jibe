@@ -14,15 +14,15 @@
 #include <filesystem>
 #include <string>
 
-#include "xibe/runtime/app/update.hpp"
-#include "xibe/runtime/model.hpp"
-#include "xibe/runtime/panel/settings/list.hpp"
+#include "jibe/runtime/app/update.hpp"
+#include "jibe/runtime/model.hpp"
+#include "jibe/runtime/panel/settings/list.hpp"
 
 namespace fs = std::filesystem;
-using namespace xibe;
-namespace pn = xibe::ui::panel;
+using namespace jibe;
+namespace pn = jibe::ui::panel;
 
-namespace {  // fold: TU-local (bundled into xibe_standalone_tests)
+namespace {  // fold: TU-local (bundled into jibe_standalone_tests)
 int g_fail = 0;
 void check(bool ok, const char* what) {
     std::printf("  [%s] %s\n", ok ? "PASS" : "FAIL", what);
@@ -37,12 +37,12 @@ void type(Model& m, const std::string& s) {
 
 int main() {
     std::printf("=== settings_add_effect_test ===\n");
-    const fs::path home = fs::temp_directory_path() / "xibe_settings_add_effect";
+    const fs::path home = fs::temp_directory_path() / "jibe_settings_add_effect";
     fs::remove_all(home);
     fs::create_directories(home);
-    ::setenv("XIBE_HOME", (home / ".xibe").c_str(), 1);
+    ::setenv("JIBE_HOME", (home / ".jibe").c_str(), 1);
     ::setenv("HOME", home.c_str(), 1);
-    const fs::path mcp = home / ".xibe" / "mcp.json";
+    const fs::path mcp = home / ".jibe" / "mcp.json";
 
     Model m;
     pn::SettingsList o;

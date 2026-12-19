@@ -1,4 +1,4 @@
-// xibe::model_name — implementation of the display-name SSOT.
+// jibe::model_name — implementation of the display-name SSOT.
 //
 // Structure of this file:
 //
@@ -18,13 +18,13 @@
 // this?", normalize answers "how do humans spell this token?", and nothing
 // answers both.
 
-#include "xibe/domain/model_name.hpp"
+#include "jibe/domain/model_name.hpp"
 
 #include <algorithm>
 #include <cctype>
 #include <vector>
 
-namespace xibe::model_name {
+namespace jibe::model_name {
 
 namespace {
 
@@ -606,7 +606,7 @@ ModelName decode(std::string_view id, std::string_view server_name) {
         return n;
     };
 
-    // ── 1. Peel the xibe extended-context marker ───────────────────
+    // ── 1. Peel the jibe extended-context marker ───────────────────
     // `[1m]`/`[2m]` are selection-time markers (wire_model_id strips them
     // before the id reaches the wire). They must not leak as literal text,
     // but they must not be silently DROPPED either: the variant is the whole
@@ -750,4 +750,4 @@ std::string ModelName::qualified() const {
     return s;
 }
 
-} // namespace xibe::model_name
+} // namespace jibe::model_name

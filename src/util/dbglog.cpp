@@ -1,8 +1,8 @@
-#include "xibe/util/dbglog.hpp"
+#include "jibe/util/dbglog.hpp"
 
-#include "xibe/util/logx.hpp"
+#include "jibe/util/logx.hpp"
 
-namespace xibe::util {
+namespace jibe::util {
 
 // dbglog is a COMPAT SHIM over logx (the structured log).
 //
@@ -79,4 +79,4 @@ void dbglog(std::string_view where, std::string_view msg) noexcept {
     logx::emit(channel_for(where), logx::Level::Error, where, msg);
 }
 
-} // namespace xibe::util
+} // namespace jibe::util

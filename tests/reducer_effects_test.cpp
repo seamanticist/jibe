@@ -14,11 +14,11 @@
 #include "agtest.hpp"
 #include "agtest_fx.hpp"
 
-#include "xibe/runtime/app/update.hpp"
-#include "xibe/runtime/app/update/internal.hpp"
-#include "xibe/runtime/model.hpp"
+#include "jibe/runtime/app/update.hpp"
+#include "jibe/runtime/app/update/internal.hpp"
+#include "jibe/runtime/model.hpp"
 
-using namespace xibe;
+using namespace jibe;
 
 TEST_CASE("effects: toggling a pref returns exactly one settings save") {
     Model m;

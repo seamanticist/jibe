@@ -1,4 +1,4 @@
-// xibe::tools::skills — untrusted-text sanitising and injection screening.
+// jibe::tools::skills — untrusted-text sanitising and injection screening.
 //
 // WHAT THE RESEARCH SAID, AND WHAT IT CHANGED HERE
 //
@@ -35,9 +35,9 @@
 // evadable by aliases, wrapper scripts, encoded payloads, and any pattern
 // nobody has published yet. Datadog's own guidance on the equivalent greps:
 // treat matches as review leads and a clean result as ONE piece of
-// evidence. xibe's wording follows that and never says "safe".
+// evidence. jibe's wording follows that and never says "safe".
 
-#include "xibe/tool/skills.hpp"
+#include "jibe/tool/skills.hpp"
 
 #include <algorithm>
 #include <array>
@@ -46,7 +46,7 @@
 #include <string_view>
 #include <vector>
 
-namespace xibe::tools::skills {
+namespace jibe::tools::skills {
 namespace {
 
 bool contains_ci(std::string_view hay, std::string_view needle) {
@@ -109,7 +109,7 @@ std::string sanitize_author_text(std::string_view raw, std::size_t max_len) {
 
         // Newlines and control characters collapse to a single space: a
         // description must never be able to open a new "line" in the
-        // prompt and impersonate xibe's own framing.
+        // prompt and impersonate jibe's own framing.
         if (c < 0x20 || c == 0x7F) {
             if (!last_was_space && !out.empty()) { out += ' '; last_was_space = true; }
             ++i;
@@ -277,13 +277,13 @@ std::vector<Finding> screen_body(std::string_view body) {
                 "asks to pre-approve unrestricted shell access", line);
         }
 
-        // ── xibe does NOT implement `!`-dynamic context. If a skill was
+        // ── jibe does NOT implement `!`-dynamic context. If a skill was
         // written expecting it (ported from Claude Code), say so: the user
         // should know those lines are inert here, and that the skill was
         // authored for a tool where they would have run BEFORE any review.
         if (l.find("!`") != std::string_view::npos) {
             add(out, S::Note, "dynamic-context",
-                "uses Claude Code's !`cmd` dynamic context, which xibe "
+                "uses Claude Code's !`cmd` dynamic context, which jibe "
                 "does not execute — these lines are inert here", line);
         }
 
@@ -298,4 +298,4 @@ std::vector<Finding> screen_body(std::string_view body) {
     return out;
 }
 
-} // namespace xibe::tools::skills
+} // namespace jibe::tools::skills

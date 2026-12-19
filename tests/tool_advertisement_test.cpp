@@ -26,9 +26,9 @@
 
 #include "agtest.hpp"
 
-#include "xibe/domain/catalog.hpp"
-#include "xibe/domain/bundled_catalog.hpp"
-#include "xibe/provider/registry.hpp"
+#include "jibe/domain/catalog.hpp"
+#include "jibe/domain/bundled_catalog.hpp"
+#include "jibe/provider/registry.hpp"
 
 #include <optional>
 #include <string>
@@ -36,14 +36,14 @@
 
 namespace {
 
-// The ONE predicate every call site now uses (xibe::tools_allowed).
+// The ONE predicate every call site now uses (jibe::tools_allowed).
 [[nodiscard]] bool withholds_tools(std::optional<bool> supports) {
-    return !xibe::tools_allowed(supports);
+    return !jibe::tools_allowed(supports);
 }
 
 // The exact lookup cmd_factory uses to find the active model's capability.
 [[nodiscard]] std::optional<bool>
-capability_for(const std::vector<xibe::ModelInfo>& models,
+capability_for(const std::vector<jibe::ModelInfo>& models,
                const std::string& model_id) {
     for (const auto& mi : models)
         if (mi.id.value == model_id) return mi.supports_tools;
@@ -60,9 +60,9 @@ TEST_CASE("tools: the member and free predicates agree") {
     for (std::optional<bool> v : {std::optional<bool>{},
                                   std::optional<bool>{true},
                                   std::optional<bool>{false}}) {
-        xibe::ModelInfo mi;
+        jibe::ModelInfo mi;
         mi.supports_tools = v;
-        CHECK(mi.tools_allowed() == xibe::tools_allowed(v));
+        CHECK(mi.tools_allowed() == jibe::tools_allowed(v));
     }
 }
 
@@ -75,19 +75,19 @@ TEST_CASE("tools: unknown capability means SEND, never withhold") {
     CHECK(withholds_tools(false));   // the ONLY withholding case
 
     // A model id that isn't in the catalog is unknown, not unsupported.
-    std::vector<xibe::ModelInfo> catalog = xibe::catalog::bundled("kimi");
+    std::vector<jibe::ModelInfo> catalog = jibe::catalog::bundled("kimi");
     REQUIRE(!catalog.empty());
     CHECK(!withholds_tools(capability_for(catalog, "some-model-we-never-listed")));
 }
 
 TEST_CASE("tools: no bundled model claims to lack tool support") {
-    // Every provider xibe ships a bundled catalog for is a tool-calling
+    // Every provider jibe ships a bundled catalog for is a tool-calling
     // provider — that is why it is in the picker. A bundled row asserting
     // supports_tools=false would silently strip tools for every user on that
     // model before any live catalog arrives, which is exactly the class of
     // failure this file exists to prevent.
-    for (const auto& p : xibe::provider::providers()) {
-        const auto models = xibe::catalog::bundled(p.id);
+    for (const auto& p : jibe::provider::providers()) {
+        const auto models = jibe::catalog::bundled(p.id);
         for (const auto& mi : models) {
             const bool bad = withholds_tools(mi.supports_tools);
             if (bad) {
@@ -104,9 +104,9 @@ TEST_CASE("tools: every OAuth provider's default model can call tools") {
     // withholds tools the agent is inert on arrival — it can talk, but it
     // cannot read a file — which reads as "tools are broken with this
     // provider" rather than as a capability mismatch.
-    for (const auto& p : xibe::provider::providers()) {
+    for (const auto& p : jibe::provider::providers()) {
         if (!p.token_in_transport) continue;      // OAuth providers
-        const auto models = xibe::catalog::bundled(p.id);
+        const auto models = jibe::catalog::bundled(p.id);
         if (models.empty()) continue;             // catalog is live-only
         const std::string def{p.default_model};
         if (def.empty()) continue;

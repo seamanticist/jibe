@@ -1,6 +1,6 @@
-// xibe::tools::schema — see schema.hpp.
+// jibe::tools::schema — see schema.hpp.
 
-#include "xibe/tool/schema.hpp"
+#include "jibe/tool/schema.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -10,7 +10,7 @@
 #include <set>
 #include <vector>
 
-namespace xibe::tools::schema {
+namespace jibe::tools::schema {
 
 using json = nlohmann::json;
 
@@ -378,4 +378,4 @@ std::string wire_name(std::string_view server, std::string_view tool,
     }
 }
 
-} // namespace xibe::tools::schema
+} // namespace jibe::tools::schema

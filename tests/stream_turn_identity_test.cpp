@@ -24,17 +24,17 @@
 #include <string>
 #include <vector>
 
-#include "xibe/runtime/app/cmd_factory.hpp"
-#include "xibe/runtime/app/deps.hpp"
-#include "xibe/runtime/app/update.hpp"
-#include "xibe/runtime/app/update/internal.hpp"
-#include "xibe/runtime/model.hpp"
-#include "xibe/runtime/msg.hpp"
-#include "xibe/store/store.hpp"
+#include "jibe/runtime/app/cmd_factory.hpp"
+#include "jibe/runtime/app/deps.hpp"
+#include "jibe/runtime/app/update.hpp"
+#include "jibe/runtime/app/update/internal.hpp"
+#include "jibe/runtime/model.hpp"
+#include "jibe/runtime/msg.hpp"
+#include "jibe/store/store.hpp"
 #include "agtest.hpp"
 
-using namespace xibe;
-namespace cmd = xibe::app::cmd;
+using namespace jibe;
+namespace cmd = jibe::app::cmd;
 
 namespace {
 

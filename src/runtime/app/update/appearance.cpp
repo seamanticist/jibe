@@ -1,6 +1,6 @@
 // appearance_update — reducer for the Appearance pane.
 //
-// How xibe looks: theme, colour tier, background polarity, density,
+// How jibe looks: theme, colour tier, background polarity, density,
 // motion, chrome. One pane, one rule — EVERY row is live.
 //
 // ── Why there is no apply step ───────────────────────────────────────────
@@ -20,14 +20,14 @@
 // ── Why appearance is a USER setting ─────────────────────────────────────
 // A light terminal is a property of your eyes, not of the repo. These go to
 // the user store and follow you between checkouts, never to a project
-// .xibe/settings.json.
+// .jibe/settings.json.
 
-#include <maya/widget/xibe/look.hpp>
-#include "xibe/domain/ui_theme.hpp"
-#include "xibe/i18n/startup.hpp"   // resolve_language on Auto
-#include "xibe/runtime/app/update/internal.hpp"
-#include "xibe/runtime/app/update.hpp"
-#include "xibe/runtime/app/deps.hpp"
+#include <maya/widget/jibe/look.hpp>
+#include "jibe/domain/ui_theme.hpp"
+#include "jibe/i18n/startup.hpp"   // resolve_language on Auto
+#include "jibe/runtime/app/update/internal.hpp"
+#include "jibe/runtime/app/update.hpp"
+#include "jibe/runtime/app/deps.hpp"
 
 #include <algorithm>
 #include <string>
@@ -35,15 +35,15 @@
 
 #include <maya/core/overload.hpp>
 
-#include "xibe/runtime/panel/appearance.hpp"
-#include "xibe/runtime/panel/form_keys.hpp"
+#include "jibe/runtime/panel/appearance.hpp"
+#include "jibe/runtime/panel/form_keys.hpp"
 
-namespace pn = xibe::ui::panel;
+namespace pn = jibe::ui::panel;
 
-namespace xibe::app::detail {
+namespace jibe::app::detail {
 
 using maya::overload;
-namespace up = xibe::ui_prefs;
+namespace up = jibe::ui_prefs;
 
 namespace {
 
@@ -150,7 +150,7 @@ void restyle_sealed_turns(Model& m) {
     // every SECOND theme you passed. "Slow" and "skips entries" were one
     // symptom. Late binding deletes the work instead of optimising it.
     //
-    // publish_theme drives BOTH sinks (see ui_theme.hpp): xibe's own
+    // publish_theme drives BOTH sinks (see ui_theme.hpp): jibe's own
     // token atom and maya::app_set_theme, which bumps the theme epoch and
     // re-derives every projected palette. Publishing only one half is its
     // own bug — markdown prose renders from a projection, so a half-publish
@@ -558,4 +558,4 @@ Cmd appearance_update(Model& m, msg::AppearanceMsg am) {
     }, am);
 }
 
-}  // namespace xibe::app::detail
+}  // namespace jibe::app::detail

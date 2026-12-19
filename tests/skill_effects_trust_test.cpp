@@ -18,13 +18,13 @@
 //
 // Credit: the frontmatter-declared capability idea grew out of PR #47
 // (Arag Agrawal, Cohesivity), which proposed bundling an effectful skill
-// and made it obvious xibe had no vocabulary for "this skill will run
+// and made it obvious jibe had no vocabulary for "this skill will run
 // programs and reach the network".
 
 #include <maya/core/target.hpp>
 #include "agtest_cap.hpp"
-#include "xibe/tool/skills.hpp"
-#include "xibe/scope/scope.hpp"
+#include "jibe/tool/skills.hpp"
+#include "jibe/scope/scope.hpp"
 
 #include <cstdlib>
 #include <filesystem>
@@ -33,9 +33,9 @@
 
 #include "agtest.hpp"
 
-using namespace xibe;
-using namespace xibe::tools;
-using namespace xibe::tools::skills;
+using namespace jibe;
+using namespace jibe::tools;
+using namespace jibe::tools::skills;
 
 namespace {
 
@@ -54,7 +54,7 @@ Skill effectful_skill() {
     s.description = "deploy temporary apps";
     s.body = "Run `npx --yes @example/init`, then POST to the deploy API.";
     s.effects = EffectSet{Effect::Exec, Effect::Net, Effect::WriteFs};
-    s.origin = "github.com/example/xibe-sites";
+    s.origin = "github.com/example/jibe-sites";
     s.source = "user";
     return s;
 }
@@ -92,7 +92,7 @@ TEST_CASE("skill_effects_parse_is_lenient") {
 }
 
 TEST_CASE("skill_effects_unknown_words_are_ignored_not_fatal") {
-    // Forward compatibility: a skill written for a future xibe that
+    // Forward compatibility: a skill written for a future jibe that
     // knows `gpu` must still load here, with the effects we DO know.
     const auto e = parse_effects("[exec, gpu, net]");
     CHECK(e.has(Effect::Exec));
@@ -191,7 +191,7 @@ TEST_CASE("gaining_an_effect_revokes_the_approval") {
 TEST_CASE("hand_authored_user_skill_is_trusted_project_is_not") {
     scope::Approvals none;
 
-    // The human wrote it in their own ~/.xibe — same standing scope
+    // The human wrote it in their own ~/.jibe — same standing scope
     // gives User-locus config.
     Skill mine = effectful_skill();
     mine.origin.clear();
@@ -219,16 +219,16 @@ TEST_CASE("approval_does_not_leak_between_different_skills") {
     CHECK(std::holds_alternative<scope::Pending>(trust_of(b, store)));
 }
 
-TEST_CASE("approval_store_follows_XIBE_HOME") {
-    // The store must resolve through util::user_root(), not $HOME/".xibe":
-    // when XIBE_HOME relocates the root, trust approvals must land BESIDE
+TEST_CASE("approval_store_follows_JIBE_HOME") {
+    // The store must resolve through util::user_root(), not $HOME/".jibe":
+    // when JIBE_HOME relocates the root, trust approvals must land BESIDE
     // the credentials/hooks/skills they gate — not stay behind in the real
-    // ~/.xibe, where every relocated run silently lost them (re-prompt,
+    // ~/.jibe, where every relocated run silently lost them (re-prompt,
     // re-approve, nothing carried forward). Regression for the approvals_path
-    // bypass: it used to join $HOME + dir_name(Dialect::Xibe) directly.
+    // bypass: it used to join $HOME + dir_name(Dialect::Jibe) directly.
     namespace fs = std::filesystem;
 
-    const char* old_at_home = std::getenv("XIBE_HOME");
+    const char* old_at_home = std::getenv("JIBE_HOME");
     const char* old_home    = std::getenv("HOME");
     const bool  had_at_home = old_at_home != nullptr;
     const bool  had_home    = old_home    != nullptr;
@@ -237,20 +237,20 @@ TEST_CASE("approval_store_follows_XIBE_HOME") {
 
     // PID-unique so parallel consolidated workers never share state.
     const auto root = fs::temp_directory_path() /
-                      ("xibe_approvals_home_" + std::to_string(::getpid()));
+                      ("jibe_approvals_home_" + std::to_string(::getpid()));
     fs::remove_all(root);
 
-    // Split the two roots so the bypass is distinguishable: XIBE_HOME
+    // Split the two roots so the bypass is distinguishable: JIBE_HOME
     // relocates the store here, while HOME (which the OLD code joined) points
     // at a DIFFERENT tree. Repointing HOME is also what keeps the old path
-    // from touching the developer's real ~/.xibe when this test runs.
+    // from touching the developer's real ~/.jibe when this test runs.
     const auto redirected = root / "relocated";
-    set_env("XIBE_HOME", redirected.string());
+    set_env("JIBE_HOME", redirected.string());
     set_env("HOME", root.string());
 
     const auto restore = [&] {
-        if (had_at_home) set_env("XIBE_HOME", keep_at_home);
-        else             unset_env("XIBE_HOME");
+        if (had_at_home) set_env("JIBE_HOME", keep_at_home);
+        else             unset_env("JIBE_HOME");
         if (had_home)    set_env("HOME", keep_home);
         else             unset_env("HOME");
         fs::remove_all(root);
@@ -264,19 +264,19 @@ TEST_CASE("approval_store_follows_XIBE_HOME") {
           "empty store reads as empty under a relocated root");
 
     // 2. Round-trip: save through the relocated root, then verify the file
-    //    landed under $XIBE_HOME (NOT $HOME/.xibe) and reads back.
+    //    landed under $JIBE_HOME (NOT $HOME/.jibe) and reads back.
     const auto skill = effectful_skill();
     const std::string sha =
         std::get<scope::Pending>(trust_of(skill, scope::Approvals{})).content_sha;
     scope::Approvals store;
     store.approve(sha);
-    CHECK(scope::save_approvals(::xibe::IoAccess::grant(), agtest::cap(), leaf, store),
+    CHECK(scope::save_approvals(::jibe::IoAccess::grant(), agtest::cap(), leaf, store),
           "save_approvals succeeds against the relocated root");
 
     CHECK(fs::exists(redirected / "state" / leaf),
-          "approvals file written under $XIBE_HOME");
-    CHECK(!fs::exists(root / ".xibe"),
-          "NO approvals file behind in the $HOME/.xibe layout");
+          "approvals file written under $JIBE_HOME");
+    CHECK(!fs::exists(root / ".jibe"),
+          "NO approvals file behind in the $HOME/.jibe layout");
 
     const auto loaded = scope::load_approvals(leaf);
     CHECK(loaded.approved(sha),

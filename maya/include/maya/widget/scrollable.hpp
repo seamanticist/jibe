@@ -21,7 +21,7 @@
 #include "../style/style.hpp"
 #include "../style/color.hpp"
 #include "../terminal/input.hpp"
-#include "xibe/scrollbar.hpp"
+#include "jibe/scrollbar.hpp"
 
 #include <algorithm>
 #include <string>

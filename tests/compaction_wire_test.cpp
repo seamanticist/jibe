@@ -21,12 +21,12 @@
 
 #include "agtest.hpp"
 
-#include "xibe/runtime/app/cmd_factory.hpp"
-#include "xibe/domain/conversation.hpp"
+#include "jibe/runtime/app/cmd_factory.hpp"
+#include "jibe/domain/conversation.hpp"
 
 #include <string>
 
-using namespace xibe;
+using namespace jibe;
 
 
 static Message umsg(std::string t) {

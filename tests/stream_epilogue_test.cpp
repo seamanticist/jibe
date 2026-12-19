@@ -5,16 +5,16 @@
 // transit. That has to come out as a retryable error, not a clean turn that
 // silently stops half way.
 
-#include "xibe/provider/error_class.hpp"
-#include "xibe/provider/stream_epilogue.hpp"
+#include "jibe/provider/error_class.hpp"
+#include "jibe/provider/stream_epilogue.hpp"
 
 #include "agtest.hpp"
 
 #include <variant>
 #include <vector>
 
-using namespace xibe;
-namespace P = xibe::provider;
+using namespace jibe;
+namespace P = jibe::provider;
 
 namespace {
 

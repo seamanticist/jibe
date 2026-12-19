@@ -31,7 +31,7 @@
 // ── Why the preview recompiles on every edit anyway ──────────────────────
 //
 // The pane's entire reason to exist is that a boundary you cannot observe is
-// one you cannot trust -- xibe has shipped "sandbox: active" while every
+// one you cannot trust -- jibe has shipped "sandbox: active" while every
 // command died on a uid_map denial (issue #21). mudbin's compile() is pure
 // over a described host, so the walls can be recomputed without spawning
 // anything: it is a compile, not a probe. That makes it cheap enough to run
@@ -39,10 +39,10 @@
 // describing a config the rows no longer say.
 
 #include <maya/core/target.hpp>
-#include "xibe/runtime/app/update/internal.hpp"
-#include "xibe/runtime/app/update.hpp"
-#include "xibe/runtime/app/deps.hpp"
-#include "xibe/tool/util/sandbox.hpp"
+#include "jibe/runtime/app/update/internal.hpp"
+#include "jibe/runtime/app/update.hpp"
+#include "jibe/runtime/app/deps.hpp"
+#include "jibe/tool/util/sandbox.hpp"
 
 #include <algorithm>
 #include <string>
@@ -50,20 +50,20 @@
 
 #include <maya/core/overload.hpp>
 
-#include "xibe/runtime/panel/sandbox.hpp"
-#include "xibe/runtime/panel/form_keys.hpp"
-#include "xibe/tool/util/sandbox_mudbin.hpp"
-#include "xibe/tool/util/handoff_gate.hpp"
+#include "jibe/runtime/panel/sandbox.hpp"
+#include "jibe/runtime/panel/form_keys.hpp"
+#include "jibe/tool/util/sandbox_mudbin.hpp"
+#include "jibe/tool/util/handoff_gate.hpp"
 
-namespace pn = xibe::ui::panel;
+namespace pn = jibe::ui::panel;
 
-namespace xibe::app::detail {
+namespace jibe::app::detail {
 
 using maya::overload;
 
 namespace {
 
-namespace sb = xibe::tools::util::sandbox;
+namespace sb = jibe::tools::util::sandbox;
 
 // What the HOST can do, which decides which rows are even offered. A pane
 // that showed per-port network on a kernel without landlock abi 4 would be
@@ -760,4 +760,4 @@ Cmd sandbox_update(Model& m, msg::SandboxMsg sm) {
     }, sm);
 }
 
-}  // namespace xibe::app::detail
+}  // namespace jibe::app::detail

@@ -1,10 +1,10 @@
-#include "xibe/tool/util/utf8.hpp"
+#include "jibe/tool/util/utf8.hpp"
 
 #include <algorithm>
 #include <cstdint>
 
 
-namespace xibe::tools::util {
+namespace jibe::tools::util {
 
 bool is_valid_utf8(std::string_view s) noexcept {
     size_t i = 0;
@@ -169,4 +169,4 @@ std::string strip_terminal_controls(std::string_view in) {
     return out;
 }
 
-} // namespace xibe::tools::util
+} // namespace jibe::tools::util

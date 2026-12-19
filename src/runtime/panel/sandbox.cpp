@@ -1,4 +1,4 @@
-// xibe::ui::panel::Sandbox — form construction, readback, and the live
+// jibe::ui::panel::Sandbox — form construction, readback, and the live
 // wall preview.
 //
 // The form is built from a config and the HOST's capabilities, because a row
@@ -8,11 +8,11 @@
 // came to mean nothing in issue #21.
 
 #include <maya/core/target.hpp>
-#include "xibe/runtime/panel/sandbox.hpp"
-#include "xibe/runtime/panel/mention.hpp"   // file_source/file_filter, shared with @
-#include "xibe/i18n/i18n.hpp"              // t() — row labels and help
-#include "xibe/util/parse_num.hpp"         // parse_port: one rule for every port
-#include "xibe/tool/util/sandbox_netproxy.hpp"   // normalize_host_entry: one rule, pane and proxy
+#include "jibe/runtime/panel/sandbox.hpp"
+#include "jibe/runtime/panel/mention.hpp"   // file_source/file_filter, shared with @
+#include "jibe/i18n/i18n.hpp"              // t() — row labels and help
+#include "jibe/util/parse_num.hpp"         // parse_port: one rule for every port
+#include "jibe/tool/util/sandbox_netproxy.hpp"   // normalize_host_entry: one rule, pane and proxy
 
 #include <algorithm>
 #include <string>
@@ -31,9 +31,9 @@
 #include "mudbin/policy/policy.hpp"
 #include "mudbin/policy/profiles.hpp"
 #include "mudbin/plan/compile.hpp"
-#include "xibe/tool/util/sandbox_mudbin.hpp"   // host(): the cached probe
+#include "jibe/tool/util/sandbox_mudbin.hpp"   // host(): the cached probe
 
-namespace xibe::ui::panel {
+namespace jibe::ui::panel {
 
 namespace {
 
@@ -49,7 +49,7 @@ form::Field header(std::string label) {
 // `hints` is per-OPTION and is the difference between a row you can operate
 // and a row you have to already understand. The help line explains what the
 // row is; the hint explains what the option you are looking at DOES, as you
-// cycle onto it. Every other form pane in xibe passes these and this one
+// cycle onto it. Every other form pane in jibe passes these and this one
 // did not, which is most of why its enum rows read as jargon: "toolchain /
 // minimal / host-readable" names three things without saying what any of them
 // grants.
@@ -404,7 +404,7 @@ form::Form build_sandbox_form(const sandbox_cfg::Config& cfg,
 
     // ── Resources ─────────────────────────────────────────────────────
     // All four are cgroup2 (with rlimit as a backstop for memory/procs), and
-    // xibe passes bwrap no cgroup at all. These were the rows the pane
+    // jibe passes bwrap no cgroup at all. These were the rows the pane
     // shipped UNGATED -- they rendered live under bwrap and enforced nothing,
     // which is the exact failure this pane exists to prevent.
     form.fields.push_back(header("Resources"));
@@ -469,7 +469,7 @@ form::Form build_sandbox_form(const sandbox_cfg::Config& cfg,
         "an inherited descriptor is authority the sandbox cannot revoke",
         cfg.close_inherited_fds,
         "on: the command starts with only stdin/stdout/stderr",
-        "off: it inherits xibe's open files \xc2\xb7 a handle to a masked "
+        "off: it inherits jibe's open files \xc2\xb7 a handle to a masked "
         "file still reads it"));
     if (!mudbin_live) lock_row(form, kSbCloseFds, why_locked);
 
@@ -679,9 +679,9 @@ sandbox_cfg::Config read_sandbox_form(const form::Form& f,
 // type by hand.
 [[nodiscard]] ui::SnapshotSource<std::string> path_source() {
     return {
-        .ready = [] { return xibe::files_ready(); },
+        .ready = [] { return jibe::files_ready(); },
         .fetch = [] {
-            auto files = xibe::list_workspace_files();
+            auto files = jibe::list_workspace_files();
             std::vector<std::string> all;
             all.reserve(files->size() * 2);
             // Keyed by VALUE, not by view into `all`. The views would dangle
@@ -708,7 +708,7 @@ sandbox_cfg::Config read_sandbox_form(const form::Form& f,
 }
 
 SandboxListPane::SandboxListPane()
-    : complete(path_source(), xibe::mention::file_filter()) {}
+    : complete(path_source(), jibe::mention::file_filter()) {}
 
 form::Field list_entry_text(std::string_view id, std::string label,
                             std::string help) {
@@ -782,7 +782,7 @@ void renumber_sandbox_list(SandboxListPane& p) {
             const auto& v = t->value;
             if (p.kind == SandboxListPane::ListKind::Port) {
                 if (v.find_first_not_of("0123456789") != std::string::npos
-                    || !::xibe::util::parse_port(v))
+                    || !::jibe::util::parse_port(v))
                     hint = "not a port (1-65535) \xc2\xb7 dropped on close";
             } else if (p.kind == SandboxListPane::ListKind::Host) {
                 const auto ne = tools::util::sandbox::netproxy::normalize_host_entry(v);
@@ -894,7 +894,7 @@ std::vector<std::string> read_sandbox_list(const SandboxListPane& p) {
             // clamped: silently turning "8O80" into 8080 would be inventing a
             // rule the user did not ask for.
             if (v.find_first_not_of("0123456789") != std::string::npos) continue;
-            const auto port = ::xibe::util::parse_port(v);
+            const auto port = ::jibe::util::parse_port(v);
             if (!port) continue;
             out.push_back(std::to_string(*port));   // normalised: drops "0443"
         } else if (p.kind == SandboxListPane::ListKind::Host) {
@@ -1297,7 +1297,7 @@ void annotate_host_risks(form::Form& f, const HostFacts& facts) {
     // writable, including login files and ~/.local/bin.
     if (facts.workspace_is_home)
         warn(kSbFsScope, "workspace is your home dir \xc2\xb7 every dotfile is "
-                         "writable \xc2\xb7 start xibe in a project dir instead");
+                         "writable \xc2\xb7 start jibe in a project dir instead");
 
     // The handoff snapshot hit its cap, so a write below the cut would not be
     // reported. The read-only binds for what WAS found still hold.
@@ -1312,4 +1312,4 @@ void annotate_host_risks(form::Form& f, const HostFacts& facts) {
 }
 
 
-}  // namespace xibe::ui::panel
+}  // namespace jibe::ui::panel

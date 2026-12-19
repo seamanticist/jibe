@@ -1,6 +1,6 @@
-#include "xibe/runtime/app/cmd_factory.hpp"
-#include "xibe/runtime/library.hpp"
-#include "xibe/runtime/app/wire_audit.hpp"
+#include "jibe/runtime/app/cmd_factory.hpp"
+#include "jibe/runtime/library.hpp"
+#include "jibe/runtime/app/wire_audit.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -14,45 +14,45 @@
 #include <unordered_set>
 #include <utility>
 
-#include "xibe/auth/auth.hpp"
-#include "xibe/domain/question.hpp"
-#include "xibe/tool/question_tool.hpp"
-#include "xibe/domain/catalog.hpp"
-#include "xibe/runtime/app/deps.hpp"
-#include "xibe/runtime/app/update/internal.hpp"
-#include "xibe/io/http.hpp"
-#include "xibe/provider/kimi/kimi_oauth.hpp"
-#include "xibe/prefill/compose.hpp"          // smart_mode_block
-#include "xibe/prefill/policy.hpp"
-#include "xibe/prefill/identity_file.hpp"
-#include "xibe/provider/selection.hpp"
-#include "xibe/provider/credentials.hpp"
-#include "xibe/provider/openai/transport.hpp"
-#include "xibe/util/logx.hpp"
+#include "jibe/auth/auth.hpp"
+#include "jibe/domain/question.hpp"
+#include "jibe/tool/question_tool.hpp"
+#include "jibe/domain/catalog.hpp"
+#include "jibe/runtime/app/deps.hpp"
+#include "jibe/runtime/app/update/internal.hpp"
+#include "jibe/io/http.hpp"
+#include "jibe/provider/kimi/kimi_oauth.hpp"
+#include "jibe/prefill/compose.hpp"          // smart_mode_block
+#include "jibe/prefill/policy.hpp"
+#include "jibe/prefill/identity_file.hpp"
+#include "jibe/provider/selection.hpp"
+#include "jibe/provider/credentials.hpp"
+#include "jibe/provider/openai/transport.hpp"
+#include "jibe/util/logx.hpp"
 
-#if XIBE_MCP
+#if JIBE_MCP
 #include <mcp/tools/util/shell_detour.hpp>
 #endif
-#include "xibe/util/dbglog.hpp"
-#include "xibe/tool/registry.hpp"
-#include "xibe/tool/util/sandbox.hpp"   // permission prompt: runs sandboxed
-#include "xibe/tool/util/handoff_gate.hpp"   // in_git_dir: the git review's Undo
-#include "xibe/tool/tool_loading.hpp"
-#include "xibe/tool/tool_plan.hpp"
-#include "xibe/tool/skills.hpp"   // active_in: derived "already active" set
-#include "xibe/tool/mcp_tools_backends.hpp"
-#include "xibe/runtime/panel/settings/items.hpp"   // add_plugin_from_line / create_starter
-#include "xibe/mcp/client.hpp"   // plugin_model(), reload_mcp_plugins via registry
-#include "xibe/tool/hooks.hpp"
-#include "xibe/tool/spec.hpp"
-#include "xibe/tool/tool.hpp"
-#include "xibe/tool/util/fs_helpers.hpp"
-#include "xibe/tool/util/utf8.hpp"   // safe_utf8_cut: trims the title prompt
-#include "xibe/io/persistence.hpp"
-#include "xibe/foreign/sessions.hpp"
-#include "xibe/runtime/view/helpers.hpp"
+#include "jibe/util/dbglog.hpp"
+#include "jibe/tool/registry.hpp"
+#include "jibe/tool/util/sandbox.hpp"   // permission prompt: runs sandboxed
+#include "jibe/tool/util/handoff_gate.hpp"   // in_git_dir: the git review's Undo
+#include "jibe/tool/tool_loading.hpp"
+#include "jibe/tool/tool_plan.hpp"
+#include "jibe/tool/skills.hpp"   // active_in: derived "already active" set
+#include "jibe/tool/mcp_tools_backends.hpp"
+#include "jibe/runtime/panel/settings/items.hpp"   // add_plugin_from_line / create_starter
+#include "jibe/mcp/client.hpp"   // plugin_model(), reload_mcp_plugins via registry
+#include "jibe/tool/hooks.hpp"
+#include "jibe/tool/spec.hpp"
+#include "jibe/tool/tool.hpp"
+#include "jibe/tool/util/fs_helpers.hpp"
+#include "jibe/tool/util/utf8.hpp"   // safe_utf8_cut: trims the title prompt
+#include "jibe/io/persistence.hpp"
+#include "jibe/foreign/sessions.hpp"
+#include "jibe/runtime/view/helpers.hpp"
 
-namespace xibe::app::cmd {
+namespace jibe::app::cmd {
 
 
 namespace {
@@ -1128,7 +1128,7 @@ Cmd launch_stream(Model& m) {
     // the wire happened to dump — i.e. the Strategic turn only, with no way
     // to tell it apart from an ordinary one. Every dispatch that Smart Mode
     // influences now names itself here (subagents log their own line in
-    // run_one_completion), so `XIBE_LOG=smart=debug` yields the complete
+    // run_one_completion), so `JIBE_LOG=smart=debug` yields the complete
     // delegation trace.
     AGT_LOG(Smart, Debug, "route.turn",
             "role={} model={} effort={} complexity={} orchestrate={} "
@@ -1257,7 +1257,7 @@ Cmd launch_stream(Model& m) {
         // so long agent conversations aren't truncated to Ollama's tiny default.
         req.context_window = model_context_window;
         // The TUI turn's text is the user's prefill config (Settings ->
-        // Prefill, or the XIBE_PREFILL_PROFILE pin), on every model.
+        // Prefill, or the JIBE_PREFILL_PROFILE pin), on every model.
         const auto sel_now = in.selection;
         req.selection = sel_now;   // route to the provider this was built for
         // Weak models (small local / coder ids) still hide a few footgun
@@ -1518,12 +1518,12 @@ Cmd launch_stream(Model& m) {
             // Compaction and a model without tools plan nothing, so the text
             // names no tool for them.
             // A custom identity that fails verification is replaced by the
-            // xibe line for this turn, never sent empty; the pane says why.
+            // jibe line for this turn, never sent empty; the pane says why.
             auto text_cfg = in.prefill;
             std::string identity;
             if (text_cfg.identity == prefill::Identity::Custom) {
                 if (auto got = prefill::load_identity(io)) identity = std::move(*got);
-                else text_cfg.identity = prefill::Identity::Xibe;
+                else text_cfg.identity = prefill::Identity::Jibe;
             }
             req.system_prompt = prefill::system_prompt_for(io, sel_now, text_cfg, identity, reach, prompt_pin);
         }
@@ -1653,7 +1653,7 @@ Cmd run_tool(ToolCallId id, ToolName tool_name, nlohmann::json args,
             // Everything this call carries besides its arguments, handed to
             // the tool explicitly. The skills the model can already see were
             // derived by the reducer from the visible transcript.
-            xibe::tools::CallContext ctx;
+            jibe::tools::CallContext ctx;
             ctx.active_skills = std::move(active_skills);
             ctx.conversation  = std::move(conversation);
             ctx.search_scope  = std::move(search_scope);
@@ -1706,12 +1706,12 @@ Cmd run_tool(ToolCallId id, ToolName tool_name, nlohmann::json args,
                 //
                 // Args ride behind logx::body() because they are user data
                 // and routinely carry paths, env values and command lines;
-                // they appear only with XIBE_LOG_BODIES, same contract as
+                // they appear only with JIBE_LOG_BODIES, same contract as
                 // the wire channel.
                 AGT_LOG(Tool, Debug, "tool.dispatch",
                         "name={} seq={} args={}",
                         name.value, exec_seq,
-                        ::xibe::logx::body(args_dump));
+                        ::jibe::logx::body(args_dump));
 
                 // PreToolUse hooks already ran before the permission check
                 // (run_pre_tool_hooks); `args` is what they left.
@@ -1733,7 +1733,7 @@ Cmd run_tool(ToolCallId id, ToolName tool_name, nlohmann::json args,
                 // classifier as the tip, so the log measures what the model
                 // was told.
                 std::string shell_cat = "-";
-#if XIBE_MCP
+#if JIBE_MCP
                 if (name.value == "shell" && args.is_object())
                     if (auto it = args.find("command"); it != args.end() && it->is_string()) {
                         namespace mu = ::mcp::tools::util;
@@ -1751,8 +1751,8 @@ Cmd run_tool(ToolCallId id, ToolName tool_name, nlohmann::json args,
                         if (d.substitutable()) shell_cat += "+detour";
                     }
 #endif
-                AGT_LOGL(Tool, result ? ::xibe::logx::Level::Debug
-                                      : ::xibe::logx::Level::Warn,
+                AGT_LOGL(Tool, result ? ::jibe::logx::Level::Debug
+                                      : ::jibe::logx::Level::Warn,
                          "tool.exec", "name={} seq={} ms={} ok={} err={} shell={} args={}",
                          name.value, exec_seq, t_ms, result ? 1 : 0,
                          result ? std::string{"-"}
@@ -2018,7 +2018,7 @@ namespace {
 // presence in a call's output is how the breaker knows a streak was already
 // nudged — the transcript is the only state, so the decision survives a
 // reload and needs no extra field on Model.
-constexpr std::string_view kLoopNudgeMarker = "[xibe loop guard] ";
+constexpr std::string_view kLoopNudgeMarker = "[jibe loop guard] ";
 
 // One (tool, args) key's consecutive run of identical outcomes.
 struct Streak {
@@ -2466,7 +2466,7 @@ Cmd kick_pending_tools(Model& m) {
                 // for deriving one (a scan of the visible transcript).
                 std::vector<std::string> active_skills;
                 if (tc.name.value == "skill")
-                    active_skills = tools::skills::active_in(::xibe::visible_text(m.d.current));
+                    active_skills = tools::skills::active_in(::jibe::visible_text(m.d.current));
                 cmds.push_back(run_tool(tc.id, tc.name, tc.args,
                                         std::move(cancel), seq,
                                         tc.approved_def_hash,
@@ -2734,8 +2734,8 @@ Cmd fetch_models(provider::Selection sel,
             // An empty list is how BOTH the custom-host Copilot bug and a
             // dead local server present, so log the count and the reason
             // together — they are indistinguishable in the UI.
-            AGT_LOGL(Wire, models.empty() ? ::xibe::logx::Level::Warn
-                                          : ::xibe::logx::Level::Info,
+            AGT_LOGL(Wire, models.empty() ? ::jibe::logx::Level::Warn
+                                          : ::jibe::logx::Level::Info,
                      "models.loaded", "provider={} count={} err={}",
                      for_provider, models.size(),
                      err.empty() ? std::string{"-"} : err);
@@ -3001,7 +3001,7 @@ Cmd render_slash_prompt(std::string typed) {
         [](maya::Sink<Msg> out, std::stop_token, std::string line) {
             std::string text;
             bool usage = false;
-#if XIBE_MCP
+#if JIBE_MCP
             if (auto r = mcp::mcp_expand_prompt(line, &usage)) text = std::move(*r);
 #endif
             out.send(Msg{SlashPromptRendered{std::move(line), std::move(text), usage}});
@@ -3117,7 +3117,7 @@ Cmd write_fork_transcript(Thread parent) {
             } catch (...) {
                 r.path.clear();
             }
-            // The transcript sits under ~/.xibe/threads, outside the
+            // The transcript sits under ~/.jibe/threads, outside the
             // workspace the read tool is sandboxed to. Open just that file
             // (the mcp-cpp tools see the same read roots) so the model can
             // read what the fork note points at, and nothing else there.
@@ -3212,7 +3212,7 @@ Cmd open_foreign_async(ThreadId id, Thread::Import im) {
                     return;
                 }
                 // Re-read after more was said in the other tool. Turns added
-                // in xibe since the import stay on the end.
+                // in jibe since the import stay on the end.
                 const std::size_t from = std::min<std::size_t>(keep->imported->messages,
                                                                keep->messages.size());
                 const std::size_t base = fresh->messages.size();
@@ -3532,11 +3532,11 @@ Cmd refresh_oauth(std::string refresh_token) {
         }, std::move(refresh_token));
 }
 
-} // namespace xibe::app::cmd
+} // namespace jibe::app::cmd
 
-namespace xibe {
+namespace jibe {
 void end_turn(Phase& p) noexcept {
     if (auto* a = active_ctx(p); a && a->cancel) a->cancel->cancel();
     p = phase::Idle{};
 }
-} // namespace xibe
+} // namespace jibe

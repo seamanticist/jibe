@@ -15,18 +15,18 @@
 //                         once the query was non-empty the guard could never
 //                         fire again.
 
-#include "xibe/runtime/panel/filtered_picker.hpp"
-#include "xibe/util/snapshot.hpp"
+#include "jibe/runtime/panel/filtered_picker.hpp"
+#include "jibe/util/snapshot.hpp"
 
 #include <doctest/doctest.h>
 
 #include <string>
 #include <vector>
 
-using xibe::ui::FilteredPicker;
-using xibe::ui::SnapshotSource;
-using xibe::util::Snapshot;
-using xibe::util::make_snapshot;
+using jibe::ui::FilteredPicker;
+using jibe::ui::SnapshotSource;
+using jibe::util::Snapshot;
+using jibe::util::make_snapshot;
 
 namespace {
 

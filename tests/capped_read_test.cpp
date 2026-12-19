@@ -12,7 +12,7 @@
 // continue;` silently discarded the second case. What that cost:
 //
 //   skills    an oversized SKILL.md vanished with `0 warning(s)`
-//   hooks     `xibe hooks` said "no hooks file" with the file right
+//   hooks     `jibe hooks` said "no hooks file" with the file right
 //             there, and a blocking PreToolUse hook was inert
 //   AGENTS.md cut at 64 KiB with no marker, so a rule near the bottom
 //             never reached the model
@@ -25,7 +25,7 @@
 #include <maya/core/target.hpp>
 #include "agtest.hpp"
 
-#include "xibe/util/capped_read.hpp"
+#include "jibe/util/capped_read.hpp"
 
 #include <filesystem>
 #include <fstream>
@@ -36,7 +36,7 @@
 #include <unistd.h>
 
 namespace fs = std::filesystem;
-namespace u  = xibe::util;
+namespace u  = jibe::util;
 
 namespace {
 
@@ -44,7 +44,7 @@ namespace {
     // Per process: ctest runs each case as its own process in parallel, and
     // a shared directory let one case's remove_all delete another's files.
     const auto d = fs::temp_directory_path()
-        / ("xibe_capped_read_test." + std::to_string(::getpid()));
+        / ("jibe_capped_read_test." + std::to_string(::getpid()));
     fs::remove_all(d);
     fs::create_directories(d);
     return d;
@@ -58,7 +58,7 @@ void write_file(const fs::path& p, const std::string& body) {
 [[nodiscard]] fs::path repo_root() {
     std::error_code ec;
     for (fs::path p = fs::current_path(ec); !p.empty(); p = p.parent_path()) {
-        if (fs::exists(p / "cmake" / "XibeSources.cmake", ec)) return p;
+        if (fs::exists(p / "cmake" / "JibeSources.cmake", ec)) return p;
         if (p == p.parent_path()) break;
     }
     return {};
@@ -96,8 +96,8 @@ TEST_CASE("capped_read: the four outcomes are distinct") {
 
 TEST_CASE("capped_read: a directory is Absent, never a crash") {
     // std::ifstream OPENS a directory successfully on Linux and throws out
-    // of the first read. That aborted xibe once, from `mkdir
-    // .xibe/mcp.json`, with a message naming neither xibe nor the
+    // of the first read. That aborted jibe once, from `mkdir
+    // .jibe/mcp.json`, with a message naming neither jibe nor the
     // path. The is_regular_file check in front is what makes it impossible.
     const auto dir = sandbox();
     fs::create_directories(dir / "shaped-like-a-file.json");

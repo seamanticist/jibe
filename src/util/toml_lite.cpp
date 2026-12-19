@@ -1,14 +1,14 @@
 // util/toml_lite.cpp — see toml_lite.hpp.
 
-#include "xibe/util/toml_lite.hpp"
-#include "xibe/util/parse_num.hpp"
+#include "jibe/util/toml_lite.hpp"
+#include "jibe/util/parse_num.hpp"
 
 #include <cstdint>
 #include <limits>
 #include <string>
 #include <vector>
 
-namespace xibe::util::toml_lite {
+namespace jibe::util::toml_lite {
 
 using json = nlohmann::json;
 
@@ -373,4 +373,4 @@ bool parse(std::string_view text, json& out, std::string& error) {
     return false;
 }
 
-}  // namespace xibe::util::toml_lite
+}  // namespace jibe::util::toml_lite

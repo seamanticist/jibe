@@ -1,10 +1,10 @@
-# tests/lint/layering.cmake — maya sits between xibe and jaal.
+# tests/lint/layering.cmake — maya sits between jibe and jaal.
 #
-#   xibe → maya → jaal
+#   jibe → maya → jaal
 #
 # maya may use jaal (it is built on it), but never anything above it: no
-# xibe includes, no xibe:: names, no XIBE_ macros in code. Comments
-# and string literals may mention xibe (an env-var alias kept for old
+# jibe includes, no jibe:: names, no JIBE_ macros in code. Comments
+# and string literals may mention jibe (an env-var alias kept for old
 # hosts lives in a string, which is fine).
 #
 # Run with: cmake -DROOT=<maya source dir> -P layering.cmake
@@ -17,7 +17,7 @@ set(hits "")
 foreach(dir include src tests examples)
     file(GLOB_RECURSE files ${ROOT}/${dir}/*.cpp ${ROOT}/${dir}/*.hpp ${ROOT}/${dir}/*.h)
     foreach(f IN LISTS files)
-        file(STRINGS ${f} lines REGEX "xibe|XIBE")
+        file(STRINGS ${f} lines REGEX "jibe|JIBE")
         if(NOT lines)
             continue()
         endif()
@@ -25,9 +25,9 @@ foreach(dir include src tests examples)
         foreach(l IN LISTS lines)
             string(REGEX REPLACE "//.*$" "" code "${l}")
             string(REGEX REPLACE "\"[^\"]*\"" "\"\"" code "${code}")
-            if(code MATCHES "#[ \t]*include[ \t]*[<\"]xibe/"
-               OR code MATCHES "(^|[^A-Za-z0-9_])xibe::"
-               OR code MATCHES "(^|[^A-Za-z0-9_])XIBE_[A-Z]")
+            if(code MATCHES "#[ \t]*include[ \t]*[<\"]jibe/"
+               OR code MATCHES "(^|[^A-Za-z0-9_])jibe::"
+               OR code MATCHES "(^|[^A-Za-z0-9_])JIBE_[A-Z]")
                 string(STRIP "${l}" s)
                 list(APPEND hits "${rel}: ${s}")
             endif()
@@ -38,9 +38,9 @@ endforeach()
 if(hits)
     list(JOIN hits "\n  " msg)
     message(FATAL_ERROR
-        "maya reaches up into xibe:\n  ${msg}\n\n"
-        "maya is a library xibe builds on. Expose a hook or an option "
-        "and let xibe pass the policy down.")
+        "maya reaches up into jibe:\n  ${msg}\n\n"
+        "maya is a library jibe builds on. Expose a hook or an option "
+        "and let jibe pass the policy down.")
 endif()
 
 # Inside maya, only the adapter to the runtime may name jaal: host/ (where

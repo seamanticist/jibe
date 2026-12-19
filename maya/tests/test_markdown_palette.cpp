@@ -25,8 +25,8 @@
 
 #include <maya/style/schemes.hpp>
 #include <maya/style/theme.hpp>
-#include <maya/widget/xibe/markdown.hpp>
-#include <maya/widget/xibe/markdown/internal.hpp>
+#include <maya/widget/jibe/markdown.hpp>
+#include <maya/widget/jibe/markdown/internal.hpp>
 
 #include <atomic>
 #include <print>

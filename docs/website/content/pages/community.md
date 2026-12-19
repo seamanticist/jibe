@@ -1,21 +1,21 @@
 ---
 title: Community
-description: Get involved with xibe — contribute, report bugs, and help others.
+description: Get involved with jibe — contribute, report bugs, and help others.
 slug: community
 ---
 
-xibe is built in the open. Whether you write C++, file good bug reports, or help others get unstuck — there's a way to pitch in.
+jibe is built in the open. Whether you write C++, file good bug reports, or help others get unstuck — there's a way to pitch in.
 
-**Join the Discord** to ask questions, share sessions, and get help — the server has an **AI helper bot** that answers xibe questions using the real agent. [discord.gg/xibe →](https://discord.gg/ZEM3CTAJH7)
+**Join the Discord** to ask questions, share sessions, and get help — the server has an **AI helper bot** that answers jibe questions using the real agent. [discord.gg/jibe →](https://discord.gg/ZEM3CTAJH7)
 
-Prefer IRC? Join **#xibe on Libera.Chat** (`irc.libera.chat`, port 6697, TLS) or use the [web client](https://web.libera.chat/#xibe). Matrix users can join `#xibe:libera.chat`.
+Prefer IRC? Join **#jibe on Libera.Chat** (`irc.libera.chat`, port 6697, TLS) or use the [web client](https://web.libera.chat/#jibe). Matrix users can join `#jibe:libera.chat`.
 
 ## Ways to get involved
 
 - **Join the [Discord](https://discord.gg/ZEM3CTAJH7)** — chat, get help, and ask the AI helper bot anything.
-- **Join [#xibe on Libera.Chat](https://web.libera.chat/#xibe)** — the IRC channel.
-- **Star & watch** the [repository](https://github.com/xibe-ai/xibe) to follow releases.
-- **Report bugs** on the [issue tracker](https://github.com/xibe-ai/xibe/issues) — include `$TERM`, emulator, version, and a screenshot.
+- **Join [#jibe on Libera.Chat](https://web.libera.chat/#jibe)** — the IRC channel.
+- **Star & watch** the [repository](https://github.com/seamanticist/jibe) to follow releases.
+- **Report bugs** on the [issue tracker](https://github.com/seamanticist/jibe/issues) — include `$TERM`, emulator, version, and a screenshot.
 - **Open a PR** — read the [contributing guide](/contributing) first.
 - **Improve the docs** — typos, gaps, and clarifications are all welcome.
 - **Help triage** — reproduce reported issues and add detail.
@@ -30,10 +30,10 @@ Prefer IRC? Join **#xibe on Libera.Chat** (`irc.libera.chat`, port 6697, TLS) or
 ## Project links
 
 - [Discord](https://discord.gg/ZEM3CTAJH7) — the community chat, with an AI helper bot.
-- [#xibe on Libera.Chat](https://web.libera.chat/#xibe) — the IRC channel.
-- [Source code](https://github.com/xibe-ai/xibe) — the xibe repository.
-- [Releases](https://github.com/xibe-ai/xibe/releases/latest) — prebuilt binaries and packages.
-- [maya](https://github.com/xibe-ai/maya) — the sister TUI engine xibe renders through.
+- [#jibe on Libera.Chat](https://web.libera.chat/#jibe) — the IRC channel.
+- [Source code](https://github.com/seamanticist/jibe) — the jibe repository.
+- [Releases](https://github.com/seamanticist/jibe/releases/latest) — prebuilt binaries and packages.
+- [maya](https://github.com/xibe-ai/maya) — the sister TUI engine jibe renders through.
 
 ## Be excellent to each other
 

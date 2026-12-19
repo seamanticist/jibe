@@ -13,9 +13,9 @@
 // only on request, Windows degradation).
 
 #include <maya/core/target.hpp>
-#include "xibe/runtime/app/cmd_code_block_run.hpp"
+#include "jibe/runtime/app/cmd_code_block_run.hpp"
 
-#include "xibe/runtime/app/update/internal.hpp"
+#include "jibe/runtime/app/update/internal.hpp"
 
     #include <cerrno>
     #include <csignal>
@@ -32,14 +32,14 @@
 #include <utility>
 
 #include <maya/style/theme.hpp>
-#include <maya/widget/xibe/run_transcript.hpp>
+#include <maya/widget/jibe/run_transcript.hpp>
 
-#include "xibe/runtime/panel/code_blocks.hpp"
-#include "xibe/tool/util/subprocess.hpp"
+#include "jibe/runtime/panel/code_blocks.hpp"
+#include "jibe/tool/util/subprocess.hpp"
 
-namespace xibe::app::cmd {
+namespace jibe::app::cmd {
 
-namespace cbp = xibe::code_blocks;
+namespace cbp = jibe::code_blocks;
 
 namespace {
 // the real terminal with a stdout/stderr tee — fully interactive, output
@@ -116,7 +116,7 @@ namespace runner_ui {
     const int exit_fd = proc.exit_handle().get();
 
     // ── Parent ── classic system() semantics: ignore INT/QUIT while the
-    // child runs so Ctrl+C kills only the command, not xibe.
+    // child runs so Ctrl+C kills only the command, not jibe.
     struct sigaction ign{}, old_int{}, old_quit{};
     ign.sa_handler = SIG_IGN;
     ::sigaction(SIGINT,  &ign, &old_int);
@@ -273,4 +273,4 @@ Cmd run_code_block(std::string command, cbp::BlockShell shell) {
     return run_block_cmd(std::move(command), shell);
 }
 
-} // namespace xibe::app::cmd
+} // namespace jibe::app::cmd

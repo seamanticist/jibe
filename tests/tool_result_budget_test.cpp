@@ -19,16 +19,16 @@
 
 #include "agtest.hpp"
 
-#include "xibe/domain/conversation.hpp"
-#include "xibe/provider/anthropic/transport.hpp"
+#include "jibe/domain/conversation.hpp"
+#include "jibe/provider/anthropic/transport.hpp"
 
-using xibe::Message;
-using xibe::Role;
-using xibe::Thread;
-using xibe::ThreadId;
-using xibe::ToolCallId;
-using xibe::ToolName;
-using xibe::ToolUse;
+using jibe::Message;
+using jibe::Role;
+using jibe::Thread;
+using jibe::ThreadId;
+using jibe::ToolCallId;
+using jibe::ToolName;
+using jibe::ToolUse;
 
 namespace {
 
@@ -98,7 +98,7 @@ Thread make_thread_with_n_tool_turns(int n, const std::string& big) {
 } // namespace
 
 TEST_CASE("tool result budget") {
-    namespace ap = xibe::provider::anthropic;
+    namespace ap = jibe::provider::anthropic;
 
     // ── 1. Small result: byte-identical passthrough, no marker ──
     {
@@ -170,9 +170,9 @@ TEST_CASE("tool result budget") {
     // emitting `"data":""` 400s the whole request ("image cannot be
     // empty"). A REAL image in the same message must still ship.
     {
-        using xibe::ImageContent;
-        using xibe::Message;
-        using xibe::Role;
+        using jibe::ImageContent;
+        using jibe::Message;
+        using jibe::Role;
 
         Message user;
         user.role = Role::User;

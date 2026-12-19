@@ -190,7 +190,7 @@ jobs:
           #
           # 3G is not tight for the sanitizer lane any more even though it
           # measured 3.0/3.0 (100.3%, self-evicting): that reading was from
-          # when sanitizer_tests still pulled xibe_tests and compiled 467
+          # when sanitizer_tests still pulled jibe_tests and compiled 467
           # TUs. It compiles 109 now, so the working set is roughly a quarter
           # of what filled that cache. If the hit rate does not climb well
           # past the old 54%, check the TU count before raising the ceiling.
@@ -218,20 +218,20 @@ jobs:
           cmake -S . -B build -GNinja -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache \
             -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
-            -DXIBE_AUTO_PULL_MAYA=OFF \
-            -DXIBE_USE_MIMALLOC=OFF \
+            -DJIBE_AUTO_PULL_MAYA=OFF \
+            -DJIBE_USE_MIMALLOC=OFF \
             -DMAYA_NATIVE_TUNING=OFF \
-            -DXIBE_BUILD_TESTS=OFF
+            -DJIBE_BUILD_TESTS=OFF
 
       - name: Build
         # Only the binary. Tests (and the perf gate) run in nightly.yml.
-        run: cmake --build build -j"$(nproc)" --target xibe
+        run: cmake --build build -j"$(nproc)" --target jibe
       - name: Smoke
         # Also: xibe.ai/paste must be what this binary prints (the one
         # static check that needs a built binary).
         run: |
-          ./build/xibe --version
-          cmake -DBIN=./build/xibe -DPAGE=docs/website/static/paste.html \
+          ./build/jibe --version
+          cmake -DBIN=./build/jibe -DPAGE=docs/website/static/paste.html \
                 -P tests/lint/paste_page_sync.cmake
 
   # ── Static checks ── the source lints (elm purity, layering, io roots,
@@ -268,8 +268,8 @@ jobs:
           CXX: g++-16
         run: |
           cmake -S . -B build -GNinja -DCMAKE_BUILD_TYPE=Debug \
-            -DXIBE_AUTO_PULL_MAYA=OFF -DXIBE_USE_MIMALLOC=OFF \
-            -DXIBE_BUILD_TESTS=ON
+            -DJIBE_AUTO_PULL_MAYA=OFF -DJIBE_USE_MIMALLOC=OFF \
+            -DJIBE_BUILD_TESTS=ON
       - name: Static checks
         # paste_page_sync runs the binary, so it lives in the linux build lane.
         run: ctest --test-dir build -L static -E '^paste_page_sync$' --output-on-failure -j"$(nproc)"

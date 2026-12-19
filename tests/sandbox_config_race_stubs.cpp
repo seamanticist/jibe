@@ -21,10 +21,10 @@
 // reason -- that header is what reaches into mcp.
 #include <filesystem>
 
-#include "xibe/util/io.hpp"
+#include "jibe/util/io.hpp"
 #include <string_view>
 
-namespace xibe::tools::util {
+namespace jibe::tools::util {
 
 namespace {
 std::filesystem::path& stub_root() {
@@ -39,12 +39,12 @@ const std::filesystem::path& workspace_root() { return stub_root(); }
 // of sandbox.cpp does not have to wonder which one it got.
 void set_workspace_root(Io, std::filesystem::path p) { stub_root() = std::move(p); }
 
-}  // namespace xibe::tools::util
+}  // namespace jibe::tools::util
 
-namespace xibe::tools::progress {
+namespace jibe::tools::progress {
 
 // subprocess.cpp reports live output through this. Neither target consumes
 // progress events, so this only has to resolve.
 void emit(std::string_view) {}
 
-}  // namespace xibe::tools::progress
+}  // namespace jibe::tools::progress

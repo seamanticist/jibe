@@ -1,21 +1,21 @@
 ---
 title: "agentty 0.3.0 — Smart Mode: a self-supervised orchestrator that learns your repo"
 date: 2026-08-13
-author: xibe
+author: jibe
 tags: [release, smart-mode, routing, retrieval]
 excerpt: "0.3.0 introduces Smart Mode — a role-based execution router that pins your flagship, mid, and cheap models to Strategic / Implementation / Utility roles, delegates mechanical work to subagents, scales reasoning effort per turn, and gets measurably better at your repo across sessions. Off = a byte-for-byte no-op. Plus a one-decision RAG picker, thread forking, and fixes for a cross-process OAuth refresh loop and widened-workspace path resolution."
 ---
 
 # agentty 0.3.0
 
-> Written before the rename to **xibe** (same program, new name); the install commands below are current.
+> Written before the rename to **jibe** (same program, new name); the install commands below are current.
 
 The headline of this release is **[Smart Mode](/docs/smart-mode)** — a
 self-supervised orchestrator that routes each turn to the right model at the
 right effort, delegates the mechanical work, and gets better at *your* repo
 the more you use it. It's everything-toggleable, and **off it is a
 byte-for-byte no-op**. Full detail in the
-[changelog](https://github.com/xibe-ai/xibe/blob/master/CHANGELOG.md).
+[changelog](https://github.com/seamanticist/jibe/blob/master/CHANGELOG.md).
 
 ## Smart Mode: the right model, for the right role, at the right effort
 
@@ -127,8 +127,8 @@ untouched.
 ```bash
 curl -fsSL https://xibe.ai/install.sh | sh
 # or
-brew tap 1ay1/tap && brew install xibe
+brew tap 1ay1/tap && brew install jibe
 ```
 
-See the [full changelog](https://github.com/xibe-ai/xibe/blob/master/CHANGELOG.md)
+See the [full changelog](https://github.com/seamanticist/jibe/blob/master/CHANGELOG.md)
 for every detail.

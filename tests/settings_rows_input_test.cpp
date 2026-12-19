@@ -8,19 +8,19 @@
 
 #include "agtest.hpp"
 
-#include "xibe/runtime/app/deps.hpp"
-#include "xibe/runtime/app/cmd_factory.hpp"   // generate_thread_title
-#include "xibe/runtime/app/program.hpp"   // XibeApp::visual_hash (the render gate)
-#include "xibe/runtime/app/subscribe.hpp"
-#include "xibe/runtime/app/update.hpp"
-#include "xibe/runtime/panel/form.hpp"
-#include "xibe/runtime/panel/nav.hpp"
-#include "xibe/runtime/panel/settings/categories.hpp"
-#include "xibe/runtime/panel/settings/items.hpp"
-#include "xibe/runtime/panel/step.hpp"
-#include "xibe/runtime/panel/thread_filter.hpp"
-#include "xibe/runtime/panel/top.hpp"
-#include "xibe/io/persistence.hpp"   // kTitleMaxBytes
+#include "jibe/runtime/app/deps.hpp"
+#include "jibe/runtime/app/cmd_factory.hpp"   // generate_thread_title
+#include "jibe/runtime/app/program.hpp"   // JibeApp::visual_hash (the render gate)
+#include "jibe/runtime/app/subscribe.hpp"
+#include "jibe/runtime/app/update.hpp"
+#include "jibe/runtime/panel/form.hpp"
+#include "jibe/runtime/panel/nav.hpp"
+#include "jibe/runtime/panel/settings/categories.hpp"
+#include "jibe/runtime/panel/settings/items.hpp"
+#include "jibe/runtime/panel/step.hpp"
+#include "jibe/runtime/panel/thread_filter.hpp"
+#include "jibe/runtime/panel/top.hpp"
+#include "jibe/io/persistence.hpp"   // kTitleMaxBytes
 #include "agtest_fx.hpp"
 
 #include <maya/terminal/input.hpp>
@@ -34,9 +34,9 @@
 #include <utility>
 #include <vector>
 
-namespace pn = xibe::ui::panel;
-namespace se = xibe::settings;
-using namespace xibe;
+namespace pn = jibe::ui::panel;
+namespace se = jibe::settings;
+using namespace jibe;
 
 namespace {
 
@@ -338,7 +338,7 @@ TEST_CASE("settings: Esc closes the Skills pane, and close_msg names it") {
 // (cmd_factory.cpp:3109) and fx:: has no accessor for tasks (agtest_fx.hpp
 // covers effects only), so walk the Cmd here. A task payload is recognised by
 // SHAPE — it holds a `thunk` and a `where` — rather than by naming its type:
-// tests/lint/layering.cmake forbids xibe's tree (tests included) from
+// tests/lint/layering.cmake forbids jibe's tree (tests included) from
 // mentioning the runtime under maya.
 bool has_task(const Cmd& c) {
     return std::visit([]<class X>(const X& x) -> bool {
@@ -361,18 +361,18 @@ namespace {
 
 // nullptr removes the variable (an empty value is what the CRT calls removal).
 void set_cap_env(const char* v) {
-    if (v) setenv("XIBE_MAX_SKILLS", v, 1);
-    else   unsetenv("XIBE_MAX_SKILLS");
+    if (v) setenv("JIBE_MAX_SKILLS", v, 1);
+    else   unsetenv("JIBE_MAX_SKILLS");
 }
 
-// This shell exports XIBE_MAX_SKILLS=500 and compute_cap() reads it LIVE,
+// This shell exports JIBE_MAX_SKILLS=500 and compute_cap() reads it LIVE,
 // so any case about the DEFAULT has to take it off the process and put it
 // back (precedent: tests/agents_md_test.cpp:416-429).
 struct EnvCapRestore {
     bool        had = false;
     std::string val;
     EnvCapRestore() {
-        const char* e = std::getenv("XIBE_MAX_SKILLS");
+        const char* e = std::getenv("JIBE_MAX_SKILLS");
         had = e != nullptr;
         if (had) val = e;
         set_cap_env(nullptr);
@@ -532,7 +532,7 @@ TEST_CASE("settings: the cap row's help names the value in force and its source"
     // would send the reader to a knob that cannot move the number.
     set_cap_env("500");
     const auto from_env = help_with(std::size_t{128});
-    CHECK(from_env.find("XIBE_MAX_SKILLS") != std::string::npos);
+    CHECK(from_env.find("JIBE_MAX_SKILLS") != std::string::npos);
     CHECK(from_env.find("500") != std::string::npos);
     CHECK(from_env.find("settings") == std::string::npos);
     CHECK(from_env.find("128") == std::string::npos);
@@ -791,7 +791,7 @@ TEST_CASE("threads: a reload read before the rename landed keeps it") {
     m = app::update(std::move(m), Msg{ThreadsLoaded{std::move(from_disk)}}).first;
     CHECK(row(m).title == "mine");
 
-    // A rename from disk that is newer (another xibe) does replace it.
+    // A rename from disk that is newer (another jibe) does replace it.
     from_disk = m.d.threads;
     for (auto& t : from_disk)
         if (t.id == id) { t.title = "theirs"; t.renamed_at = at + 10; }
@@ -1137,10 +1137,10 @@ TEST_CASE("settings rows: a cleared number row takes any number (#97)") {
     REQUIRE(row != nullptr);
     REQUIRE(row->id == kRow);
 
-    auto h = app::XibeApp::visual_hash(m);
+    auto h = app::JibeApp::visual_hash(m);
     const auto step = [&](const maya::KeyEvent& ev, const char* what) {
         m = press(std::move(m), ev);
-        const auto h2 = app::XibeApp::visual_hash(m);
+        const auto h2 = app::JibeApp::visual_hash(m);
         CHECK_MESSAGE(h2 != h, what << " did not repaint");
         h = h2;
     };

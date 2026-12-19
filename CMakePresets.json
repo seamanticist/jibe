@@ -10,7 +10,7 @@
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build",
       "cacheVariables": {
-        "XIBE_COMPILER_CACHE": "ON"
+        "JIBE_COMPILER_CACHE": "ON"
       }
     },
 
@@ -20,7 +20,7 @@
       "inherits": "base",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
-        "XIBE_BUILD_TESTS": "ON"
+        "JIBE_BUILD_TESTS": "ON"
       }
     },
 
@@ -28,7 +28,7 @@
       "name": "debug-full",
       "displayName": "Debug + full DWARF — when you need `print localvar` in gdb",
       "inherits": "debug",
-      "cacheVariables": { "XIBE_FAST_DEBUG": "OFF" }
+      "cacheVariables": { "JIBE_FAST_DEBUG": "OFF" }
     },
 
     {
@@ -37,7 +37,7 @@
       "inherits": "base",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
-        "XIBE_BUILD_TESTS": "ON"
+        "JIBE_BUILD_TESTS": "ON"
       }
     },
 
@@ -45,7 +45,7 @@
       "name": "pch",
       "displayName": "Release + shared PCH (opt-in; measured net-negative on 8 cores)",
       "inherits": "release",
-      "cacheVariables": { "XIBE_PCH": "ON" }
+      "cacheVariables": { "JIBE_PCH": "ON" }
     },
 
     {
@@ -54,20 +54,20 @@
       "inherits": "base",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
-        "XIBE_USE_MIMALLOC": "OFF",
-        "XIBE_BUILD_TESTS": "ON"
+        "JIBE_USE_MIMALLOC": "OFF",
+        "JIBE_BUILD_TESTS": "ON"
       }
     },
 
     {
       "name": "sanitizer",
-      "displayName": "ASan+UBSan gate — instruments xibe's own-logic set (mirrors CI)",
+      "displayName": "ASan+UBSan gate — instruments jibe's own-logic set (mirrors CI)",
       "inherits": "base",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
-        "XIBE_USE_MIMALLOC": "OFF",
-        "XIBE_BUILD_TESTS": "ON",
-        "XIBE_SANITIZE_ALL": "address,undefined"
+        "JIBE_USE_MIMALLOC": "OFF",
+        "JIBE_BUILD_TESTS": "ON",
+        "JIBE_SANITIZE_ALL": "address,undefined"
       }
     }
   ],
@@ -80,7 +80,7 @@
 
     {
       "name": "ci",
-      "displayName": "CI build — xibe + the gating test set (skips perf probes/benches)",
+      "displayName": "CI build — jibe + the gating test set (skips perf probes/benches)",
       "configurePreset": "ci",
       "targets": ["all", "tests_gating"]
     },

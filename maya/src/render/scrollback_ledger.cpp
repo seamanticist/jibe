@@ -9,7 +9,7 @@
 // Before: hosts ran the block through build_layout_tree + compute at a
 // width THEY reconstructed ("terminal columns minus the chrome
 // paddings I believe wrap my fragment"). That reconstruction was a
-// fossil of the drift class the ledger exists to kill: xibe's
+// fossil of the drift class the ledger exists to kill: jibe's
 // famous -2 vs -4 comment stack (AppLayout pads 2, Conversation pads
 // 2, forget one and every wrapped block under-measures on narrow
 // terminals — the phone-over-SSH duplication ghost).

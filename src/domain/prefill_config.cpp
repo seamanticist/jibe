@@ -1,7 +1,7 @@
-// xibe::prefill - compile-time checks of the profile laws. Everything in the
+// jibe::prefill - compile-time checks of the profile laws. Everything in the
 // header is constexpr; this translation unit exists so the checks are paid once.
 
-#include "xibe/domain/prefill_config.hpp"
+#include "jibe/domain/prefill_config.hpp"
 
 #include <array>
 #include <string_view>
@@ -9,7 +9,7 @@
 
 #include <maya/runtime.hpp>   // maya::Sendable
 
-namespace xibe::prefill {
+namespace jibe::prefill {
 namespace {
 
 // Every preset, plus the empty config, as base values for the laws below.
@@ -94,7 +94,7 @@ static_assert(names_round_trip());
 static_assert(!parse_profile("custom").has_value());
 static_assert(!parse_profile("").has_value() && !parse_profile("Full").has_value());
 // evidence: witnesses - names saved before the renames still read as full.
-static_assert(parse_profile("xibe") == Profile::Full && parse_profile("agentty") == Profile::Full);
+static_assert(parse_profile("jibe") == Profile::Full && parse_profile("agentty") == Profile::Full);
 
 // proof: exhaustive - no section tag is a tag that chat templates emit
 // (Qwen3, Hermes, Qwen3-Coder), which a model could read as template structure.
@@ -272,7 +272,7 @@ constexpr bool edits_report_custom() {
 }
 static_assert(edits_report_custom());
 
-// proof: exhaustive - every tag xibe emits is escaped when closed, in any
+// proof: exhaustive - every tag jibe emits is escaped when closed, in any
 // case and with leading spaces; no wrapper tag collides with a section tag.
 constexpr bool every_emitted_tag_escapes() {
     auto closes = [](std::string_view name) {
@@ -341,4 +341,4 @@ constexpr bool identity_witnesses() {
 static_assert(identity_witnesses());
 
 } // namespace
-} // namespace xibe::prefill
+} // namespace jibe::prefill

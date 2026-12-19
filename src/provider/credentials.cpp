@@ -1,4 +1,4 @@
-// xibe::provider::credentials — implementation. See credentials.hpp for the
+// jibe::provider::credentials — implementation. See credentials.hpp for the
 // design. Storage backends per provider:
 //   • Anthropic          → auth::credentials.json (OAuth or x-api-key).
 //   • Kimi (oauth_native) → their own credential files, read at
@@ -10,16 +10,16 @@
 //   • Local (AuthStyle::None) → no credential; still persisted as an empty
 //     keyless row so host pickers keep their entry.
 
-#include "xibe/provider/credentials.hpp"
+#include "jibe/provider/credentials.hpp"
 
 #include <cstdlib>
 
-#include "xibe/provider/registry.hpp"
-#include "xibe/provider/selection.hpp"
-#include "xibe/provider/kimi/kimi_oauth.hpp"
-#include "xibe/io/persistence.hpp"
+#include "jibe/provider/registry.hpp"
+#include "jibe/provider/selection.hpp"
+#include "jibe/provider/kimi/kimi_oauth.hpp"
+#include "jibe/io/persistence.hpp"
 
-namespace xibe::provider::credentials {
+namespace jibe::provider::credentials {
 
 namespace {
 
@@ -158,4 +158,4 @@ bool add_key(Io io, const maya::unlocked& cap, std::string_view provider_id,
     return true;
 }
 
-} // namespace xibe::provider::credentials
+} // namespace jibe::provider::credentials

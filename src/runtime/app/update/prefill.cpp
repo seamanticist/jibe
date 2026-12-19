@@ -1,7 +1,7 @@
 // prefill.cpp - Settings -> Prefill: what the TUI turn sends before the prompt.
 //
 // One form pane. The rows are a projection of m.d.persisted.prefill (or the
-// XIBE_PREFILL_PROFILE pin), rebuilt after every commit, like Paste.
+// JIBE_PREFILL_PROFILE pin), rebuilt after every commit, like Paste.
 //
 // Picking a profile writes every row (apply_profile); editing any row stores
 // the edited config, and the profile row then reports `custom` because it is
@@ -15,8 +15,8 @@
 // IDENTITY.md approval is two steps (D6): the first Enter shows the file's
 // text in the footer, the second approves exactly those bytes on a worker.
 
-#include "xibe/runtime/app/update/internal.hpp"
-#include "xibe/runtime/app/update.hpp"
+#include "jibe/runtime/app/update/internal.hpp"
+#include "jibe/runtime/app/update.hpp"
 
 #include <span>
 #include <string>
@@ -25,20 +25,20 @@
 
 #include <maya/core/overload.hpp>
 
-#include "xibe/domain/prefill_config.hpp"
-#include "xibe/prefill/identity_file.hpp"
-#include "xibe/prefill/budget.hpp"
-#include "xibe/prefill/gather.hpp"
-#include "xibe/prefill/policy.hpp"
-#include "xibe/prefill/sections.hpp"   // section_note
-#include "xibe/runtime/view/helpers.hpp"   // context_window_label
-#include "xibe/util/capped_read.hpp"
-#include "xibe/scope/scope.hpp"         // content_hash
+#include "jibe/domain/prefill_config.hpp"
+#include "jibe/prefill/identity_file.hpp"
+#include "jibe/prefill/budget.hpp"
+#include "jibe/prefill/gather.hpp"
+#include "jibe/prefill/policy.hpp"
+#include "jibe/prefill/sections.hpp"   // section_note
+#include "jibe/runtime/view/helpers.hpp"   // context_window_label
+#include "jibe/util/capped_read.hpp"
+#include "jibe/scope/scope.hpp"         // content_hash
 
-namespace pn = xibe::ui::panel;
-namespace pf = xibe::prefill;
+namespace pn = jibe::ui::panel;
+namespace pf = jibe::prefill;
 
-namespace xibe::app::detail {
+namespace jibe::app::detail {
 
 using maya::overload;
 
@@ -147,9 +147,9 @@ constexpr std::array kContextRows{
 constexpr std::array kRoutingRows{pf::Section::SmartMode};
 
 // OutputFormatting and OutputRules are one row, the formatting choice, drawn
-// first under xibe's instructions.
+// first under jibe's instructions.
 constexpr std::array kGroups{
-    Groups{"xibe's instructions", kInstructionRows},
+    Groups{"jibe's instructions", kInstructionRows},
     Groups{"Compact for local models", kCompactRows},
     Groups{"Environment", kEnvironmentRows},
     Groups{"Your context", kContextRows},
@@ -215,11 +215,11 @@ form::Form prefill_form(const pf::Config& cfg, const pn::Prefill* pane, int wind
         f.subtitle("measuring this session's prefill\xe2\x80\xa6");
     }
     if (!pin.invalid.empty())
-        f.error("XIBE_PREFILL_PROFILE=" + pin.invalid
+        f.error("JIBE_PREFILL_PROFILE=" + pin.invalid
                 + " names no profile (none, chat, draft, refine, build, local, full); ignored");
 
     const std::string lock = pin.pinned
-        ? "pinned by XIBE_PREFILL_PROFILE=" + std::string{pf::to_string(*pin.pinned)}
+        ? "pinned by JIBE_PREFILL_PROFILE=" + std::string{pf::to_string(*pin.pinned)}
         : std::string{};
     const auto locked = [&] { if (!lock.empty()) f.lock(lock); };
 
@@ -251,9 +251,9 @@ form::Form prefill_form(const pf::Config& cfg, const pn::Prefill* pane, int wind
     f.spacer();
 
     f.header("Identity");
-    f.choice(std::string{kIdentityRow}, "Identity", {"xibe", "compact", "none", "custom"}, {},
+    f.choice(std::string{kIdentityRow}, "Identity", {"jibe", "compact", "none", "custom"}, {},
              pf::to_string(cfg.identity),
-             "custom reads ~/.xibe/IDENTITY.md once approved");
+             "custom reads ~/.jibe/IDENTITY.md once approved");
     locked();
     if (cfg.identity == pf::Identity::Custom) {
         const std::string st = pane && !pane->identity_status.empty() ? pane->identity_status
@@ -261,7 +261,7 @@ form::Form prefill_form(const pf::Config& cfg, const pn::Prefill* pane, int wind
         const bool ok = st == "verified";
         f.action(std::string{kIdentityFile}, "IDENTITY.md",
                  ok ? std::string{"in use"}
-                    : "not in use: " + st + " \xc2\xb7 the xibe line is sent instead",
+                    : "not in use: " + st + " \xc2\xb7 the jibe line is sent instead",
                  ok ? "verified" : (st == "not approved" ? "Enter: review & approve" : st));
     }
 
@@ -323,11 +323,11 @@ form::Form prefill_tools_form(const pf::Config& cfg, const pn::Prefill* pane,
     f.subtitle(std::move(sub));
     const auto& wire_pin = pf::wire_pin();
     if (!wire_pin.invalid.empty())
-        f.error("XIBE_WIRE_TOOL_PROFILE=" + wire_pin.invalid
+        f.error("JIBE_WIRE_TOOL_PROFILE=" + wire_pin.invalid
                 + " names no profile (none, draft, refine, build, core, full); ignored");
     const std::string lock =
-        wire_pin.pinned ? "pinned by XIBE_WIRE_TOOL_PROFILE=" + std::string{pf::to_string(*wire_pin.pinned)}
-      : pin.pinned      ? "pinned by XIBE_PREFILL_PROFILE=" + std::string{pf::to_string(*pin.pinned)}
+        wire_pin.pinned ? "pinned by JIBE_WIRE_TOOL_PROFILE=" + std::string{pf::to_string(*wire_pin.pinned)}
+      : pin.pinned      ? "pinned by JIBE_PREFILL_PROFILE=" + std::string{pf::to_string(*pin.pinned)}
                         : std::string{};
     const auto locked = [&] { if (!lock.empty()) f.lock(lock); };
 
@@ -637,4 +637,4 @@ Cmd prefill_update(Model& m, msg::PrefillMsg pm) {
     }, pm);
 }
 
-} // namespace xibe::app::detail
+} // namespace jibe::app::detail

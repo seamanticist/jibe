@@ -6,7 +6,7 @@ each `.md` through a dynamic route — there are no hand-written page components
 the site anymore. Edit docs *here*, next to the code.
 
 Deploys are driven by a **GitHub webhook** on this repo pointed at
-`https://xibe.ai/_deploy-hook`, handled by the `xibe-deploy-hook`
+`https://xibe.ai/_deploy-hook`, handled by the `jibe-deploy-hook`
 service on the web host: it pulls this directory, rebuilds, and reloads nginx.
 A systemd timer re-runs the same deploy every 30 minutes as a backstop, so the
 site also picks up anything it fetches live from GitHub (release version,
@@ -78,9 +78,9 @@ Files in `static/` are served as-is at the site root, not rendered:
 
 - `static/paste.html` → <https://xibe.ai/paste>: the images-as-text page
   from [Clipboard & Images](/docs/clipboard). It must be byte-identical to
-  `xibe paste page` (the page encodes, xibe decodes); the
+  `jibe paste page` (the page encodes, jibe decodes); the
   `paste_page_sync` test (`ctest -L static`) fails when they drift. Regenerate
-  with `xibe paste page > docs/website/static/paste.html`.
+  with `jibe paste page > docs/website/static/paste.html`.
 - `static/install.ps1` → <https://xibe.ai/install.ps1>: the Windows
   installer (`irm https://xibe.ai/install.ps1 | iex`). The POSIX one is the
   repo-root `install.sh`, which the site serves at <https://xibe.ai/install.sh>.

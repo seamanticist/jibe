@@ -5,8 +5,8 @@
 // build_smart_form / apply_smart stay in meta.cpp (shared with models.cpp
 // and ascend()); declared in internal.hpp.
 
-#include "xibe/runtime/app/update/internal.hpp"
-#include "xibe/runtime/app/update.hpp"
+#include "jibe/runtime/app/update/internal.hpp"
+#include "jibe/runtime/app/update.hpp"
 
 #include <algorithm>
 #include <type_traits>
@@ -15,12 +15,12 @@
 
 #include <maya/core/overload.hpp>
 
-#include "xibe/runtime/panel/smart_form.hpp"
-#include "xibe/runtime/settings_registry.hpp"   // tuning row write-back
+#include "jibe/runtime/panel/smart_form.hpp"
+#include "jibe/runtime/settings_registry.hpp"   // tuning row write-back
 
-namespace pn = xibe::ui::panel;
+namespace pn = jibe::ui::panel;
 
-namespace xibe::app::detail {
+namespace jibe::app::detail {
 
 using maya::overload;
 
@@ -155,4 +155,4 @@ Cmd smart_mode_update(Model& m, msg::SmartModeMsg sm) {
     }, sm);
 }
 
-} // namespace xibe::app::detail
+} // namespace jibe::app::detail

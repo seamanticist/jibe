@@ -1,6 +1,6 @@
 #include <cstdlib>
 #include <limits>
-#include "xibe/runtime/view/helpers.hpp"
+#include "jibe/runtime/view/helpers.hpp"
 
 #include <concepts>
 #include <cctype>
@@ -11,12 +11,12 @@
 #include <variant>
 #include <vector>
 
-#include "xibe/domain/catalog.hpp"
-#include "xibe/domain/model_name.hpp"
-#include "xibe/runtime/composer_attachment.hpp"
-#include "xibe/runtime/view/palette.hpp"
+#include "jibe/domain/catalog.hpp"
+#include "jibe/domain/model_name.hpp"
+#include "jibe/runtime/composer_attachment.hpp"
+#include "jibe/runtime/view/palette.hpp"
 
-namespace xibe::ui {
+namespace jibe::ui {
 
 maya::Color profile_color(Profile p) noexcept {
     // Each profile gets a distinct, saturated identity hue. Minimal used
@@ -218,7 +218,7 @@ std::string context_override_key(std::string_view provider_id,
 }
 
 int max_context_tokens_from_env() noexcept {
-    const char* env = std::getenv("XIBE_MAX_CONTEXT_TOKENS");   // launch-env: read once by read_launch_env
+    const char* env = std::getenv("JIBE_MAX_CONTEXT_TOKENS");   // launch-env: read once by read_launch_env
     if (!env || !*env) return 0;
     char* end = nullptr;
     const long v = std::strtol(env, &end, 10);
@@ -241,7 +241,7 @@ int resolve_context_window(std::string_view provider_id,
     //   4. id inference         Claude/GPT families, [1m] suffix
     //   5. env / 200k default   nothing is known
     //
-    // Rungs 2-4 are AUTOMATIC and cover ~95% of what xibe ships: measured
+    // Rungs 2-4 are AUTOMATIC and cover ~95% of what jibe ships: measured
     // against the live catalogs, openrouter declares a window for 368/368
     // models, google 39/39, anthropic 14/14, openai 43/48, xai 12/12. The
     // manual rungs exist for the case no catalog can reach — a private
@@ -319,7 +319,7 @@ int resolve_context_window(std::string_view provider_id,
     // 5. An explicit floor for the unknowable case, then the conservative
     //    default.
     //
-    //    XIBE_MAX_CONTEXT_TOKENS is the escape hatch for a private
+    //    JIBE_MAX_CONTEXT_TOKENS is the escape hatch for a private
     //    gateway: an id no catalog has published, served by a host that
     //    advertises nothing. Every serious client keeps one of these because
     //    discovery provably cannot cover that case — Zed requires max_tokens
@@ -471,4 +471,4 @@ bool model_order_less(std::string_view a, std::string_view b) noexcept {
     return a < b;
 }
 
-} // namespace xibe::ui
+} // namespace jibe::ui

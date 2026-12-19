@@ -2,7 +2,7 @@
 //
 // Most tests dispatch Msg values straight into update(), which skips the
 // half of the input path that decides WHICH handler a key reaches. These
-// drive it: route a key through XibeApp::on (what jaal calls, with the
+// drive it: route a key through JibeApp::on (what jaal calls, with the
 // live model), apply the result, route the next key.
 //
 // Routing used to be a router closed over a snapshot built by subscribe(),
@@ -15,27 +15,27 @@
 #include <optional>
 #include <vector>
 
-#include "xibe/runtime/model.hpp"
-#include "xibe/runtime/msg.hpp"
-#include "xibe/runtime/app/program.hpp"
-#include "xibe/runtime/app/update.hpp"
-#include "xibe/runtime/app/update/internal.hpp"
-#include "xibe/runtime/app/subscribe.hpp"
-#include "xibe/runtime/panel/appearance.hpp"
-#include "xibe/runtime/panel/top.hpp"
-#include "xibe/runtime/panel/settings/categories.hpp"
-#include "xibe/runtime/composer_attachment.hpp"
-#include "xibe/runtime/app/deps.hpp"
+#include "jibe/runtime/model.hpp"
+#include "jibe/runtime/msg.hpp"
+#include "jibe/runtime/app/program.hpp"
+#include "jibe/runtime/app/update.hpp"
+#include "jibe/runtime/app/update/internal.hpp"
+#include "jibe/runtime/app/subscribe.hpp"
+#include "jibe/runtime/panel/appearance.hpp"
+#include "jibe/runtime/panel/top.hpp"
+#include "jibe/runtime/panel/settings/categories.hpp"
+#include "jibe/runtime/composer_attachment.hpp"
+#include "jibe/runtime/app/deps.hpp"
 
-using namespace xibe;
-namespace pn = xibe::ui::panel;
+using namespace jibe;
+namespace pn = jibe::ui::panel;
 
 namespace {
 
 // Route one key the way the kernel does: the program's on() for KeyEvent,
 // called with the model as it is now.
 std::optional<Msg> route(const Model& m, const maya::KeyEvent& ev) {
-    return app::XibeApp::on(m, ev);
+    return app::JibeApp::on(m, ev);
 }
 
 // Press a key: route it against the current model, then apply whatever it

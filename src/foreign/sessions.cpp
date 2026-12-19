@@ -3,15 +3,15 @@
 // Both tools write one JSON object per line. Unknown lines and fields are
 // skipped, never fatal: neither format is documented, and both change.
 
-#include "xibe/foreign/sessions.hpp"
-#include <maya/widget/xibe/report.hpp>
-#include <maya/widget/xibe/look.hpp>
+#include "jibe/foreign/sessions.hpp"
+#include <maya/widget/jibe/report.hpp>
+#include <maya/widget/jibe/look.hpp>
 
-#include "xibe/io/persistence.hpp"
-#include "xibe/util/base64.hpp"
-#include "xibe/util/home_dir.hpp"
-#include "xibe/util/logx.hpp"
-#include "xibe/util/parse_num.hpp"
+#include "jibe/io/persistence.hpp"
+#include "jibe/util/base64.hpp"
+#include "jibe/util/home_dir.hpp"
+#include "jibe/util/logx.hpp"
+#include "jibe/util/parse_num.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -25,7 +25,7 @@
 #include <map>
 #include <unordered_map>
 
-namespace xibe::foreign {
+namespace jibe::foreign {
 
 namespace fs = std::filesystem;
 using json = nlohmann::json;
@@ -157,7 +157,7 @@ void mark_unfinished(std::vector<Message>& msgs) {
 
 namespace {
 
-// Claude Code tool → xibe tool name + args.
+// Claude Code tool → jibe tool name + args.
 void map_claude_tool(std::string& name, json& args) {
     if (!args.is_object()) return;
     if (name == "Bash") {
@@ -289,7 +289,7 @@ Parsed parse_claude(std::string_view text, ParseOptions opt) {
         if (d.value("isSidechain", false)) continue;
         if (out.session_id.empty()) out.session_id = str(d, "sessionId");
         if (out.cwd.empty()) out.cwd = str(d, "cwd");
-        // SDK and ACP runs (xibe itself spawns these) are not the
+        // SDK and ACP runs (jibe itself spawns these) are not the
         // user's own Claude Code sessions.
         const std::string ep = str(d, "entrypoint");
         if (ep.starts_with("sdk") || ep == "claude-agent-acp" || ep == "acp") out.skip = true;
@@ -599,11 +599,11 @@ int cli(Io io, const std::vector<std::string>& argv) {
     int dump = -1;
     for (std::size_t i = 0; i < argv.size(); ++i) {
         if (argv[i] == "--dump" && i + 1 < argv.size())
-            dump = ::xibe::util::parse_num<int>(argv[i + 1]).value_or(-1);
+            dump = ::jibe::util::parse_num<int>(argv[i + 1]).value_or(-1);
         else if (argv[i] == "-h" || argv[i] == "--help") {
-            std::printf("usage: xibe sessions [--dump N]\n\n"
+            std::printf("usage: jibe sessions [--dump N]\n\n"
                         "Claude Code sessions on this machine, newest first.\n"
-                        "Open them from ^J in xibe to continue them there.\n");
+                        "Open them from ^J in jibe to continue them there.\n");
             return 0;
         }
     }
@@ -672,4 +672,4 @@ int cli(Io io, const std::vector<std::string>& argv) {
     return 0;
 }
 
-}  // namespace xibe::foreign
+}  // namespace jibe::foreign

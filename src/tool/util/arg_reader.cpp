@@ -1,4 +1,4 @@
-#include "xibe/tool/util/arg_reader.hpp"
+#include "jibe/tool/util/arg_reader.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -7,7 +7,7 @@
 #include <limits>
 #include <span>
 
-namespace xibe::tools::util {
+namespace jibe::tools::util {
 
 using nlohmann::json;
 
@@ -143,4 +143,4 @@ bool ArgReader::boolean(std::string_view key, bool def) const {
     return def;
 }
 
-} // namespace xibe::tools::util
+} // namespace jibe::tools::util

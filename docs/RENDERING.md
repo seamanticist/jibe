@@ -1,6 +1,6 @@
-# Conversation rendering — xibe as controller, maya as view
+# Conversation rendering — jibe as controller, maya as view
 
-How a `Model` becomes terminal cells. xibe is a pure data adapter: it
+How a `Model` becomes terminal cells. jibe is a pure data adapter: it
 extracts state from the runtime model and emits **widget Configs**.
 maya owns every Element, every chrome glyph, every layout decision,
 every breathing animation. The host app constructs no Elements.
@@ -69,9 +69,9 @@ debugging new burst/stutter complaints.
 
 ## 1. The architectural rule
 
-> **xibe constructs no Elements.** Every `Element{...}`, every
+> **jibe constructs no Elements.** Every `Element{...}`, every
 > `dsl::v(...)`, every `dsl::h(...)`, every `dsl::text(...)` lives in
-> a maya widget. xibe extracts state into widget Configs and lets
+> a maya widget. jibe extracts state into widget Configs and lets
 > maya render.
 
 Concrete: every `.cpp` under `src/runtime/view/` (except the legacy
@@ -83,7 +83,7 @@ adapter file**, and the directory layout mirrors the widget tree
 The single exception is `cached_markdown_for` (private to
 `thread/turn/turn.cpp`): it returns an `Element` because
 `maya::StreamingMarkdown` is stateful and its block-cache must
-persist across frames. xibe caches the widget *instance*, calls
+persist across frames. jibe caches the widget *instance*, calls
 `set_content()` on it, and slots the resulting `Element` into a Turn
 body slot via the typed `Element` variant. No `Element{...}` literals
 — only `widget.build()` calls.
@@ -175,7 +175,7 @@ Every name above is a real widget at `third_party/maya/include/maya/widget/<name
 ## 3. Data flow — `view(m)` to terminal cells
 
 ```
-xibe::ui::view(m)                                       [view.cpp]
+jibe::ui::view(m)                                       [view.cpp]
     ↓
     builds maya::AppLayout::Config { … }
         .thread          = thread_config(m)             [thread/thread.cpp]
@@ -254,7 +254,7 @@ return Conversation{cfg_.conversation}.build();
 
 `Thread::Config` nests `WelcomeScreen::Config` *and*
 `Conversation::Config`; the widget just picks the branch. Each
-sub-widget gets its own xibe adapter (`thread/welcome_screen.cpp`,
+sub-widget gets its own jibe adapter (`thread/welcome_screen.cpp`,
 `thread/conversation.cpp`).
 
 `Conversation::Config` itself nests typed sub-configs:
@@ -309,9 +309,9 @@ Per-slot widget invocation:
 
 The escape-hatch `Element` slot exists for one reason: cross-frame
 caching. `maya::StreamingMarkdown` keeps a per-block parse cache that
-must survive between renders, so xibe holds the widget instance in
+must survive between renders, so jibe holds the widget instance in
 its `MessageMdCache` and feeds the resulting `Element` back through
-the slot list. That's the only `Element`-producing call xibe makes.
+the slot list. That's the only `Element`-producing call jibe makes.
 
 ---
 
@@ -381,7 +381,7 @@ A discriminated body widget. `Config::kind` picks the renderer:
 | `TodoList`  | `todos[]`           | `✓` completed (dim), `◍` in-progress, `○` pending           |
 
 All elision math (split lines → keep first `head` + last `tail` →
-insert dim middle marker) lives inside the widget. xibe just provides
+insert dim middle marker) lives inside the widget. jibe just provides
 the raw `text` / `hunks[]` / `todos[]`.
 
 ---
@@ -410,7 +410,7 @@ the raw `text` / `hunks[]` / `todos[]`.
       type to begin  ·  ^K palette  ·  ^J threads  ·  ^N new
 ```
 
-xibe supplies brand content (wordmark glyphs, tagline, starter
+jibe supplies brand content (wordmark glyphs, tagline, starter
 prompts, hint keys); the widget owns the layout, the wordmark gradient
 ("last row dim"), the small-caps title, the centering.
 
@@ -441,7 +441,7 @@ word-and-token counters / profile chip.
 ### `maya::StatusBar` — bottom panel
 
 `StatusBar::Config` nests **typed sub-widget Configs**, so each
-sub-widget gets its own xibe adapter (one widget = one adapter file):
+sub-widget gets its own jibe adapter (one widget = one adapter file):
 
 ```cpp
 struct StatusBar::Config {
@@ -497,7 +497,7 @@ the bottom edge, with an opaque background to mask the base.
 
 ---
 
-## 10. xibe's adapter side — one widget, one adapter file
+## 10. jibe's adapter side — one widget, one adapter file
 
 Every adapter file under `src/runtime/view/` has the same shape: one
 function `Model → SomeWidget::Config`. Filenames mirror the widget
@@ -553,7 +553,7 @@ frames.
 
 `StreamingMarkdown` is the only widget held across frames — its
 internal block-boundary cache makes each delta `O(new_chars)` rather
-than re-parsing the full transcript. xibe keeps the instance alive,
+than re-parsing the full transcript. jibe keeps the instance alive,
 calls `set_content(streaming_text)` each frame, slots
 `instance.build()` into the Turn body via the `Element` variant.
 
@@ -623,7 +623,7 @@ view(m)                                    ┐
    (slotted into AppLayout's vstack alongside changes_strip / composer / status_bar)
 ```
 
-Every transition is `widget.build()` returning an `Element`. xibe
+Every transition is `widget.build()` returning an `Element`. jibe
 participates only at the entry: building the top-level Config tree.
 
 ---
@@ -658,7 +658,7 @@ third_party/maya/include/maya/widget/
 └── overlay.hpp                   z-stack base + centered modal
 ```
 
-### xibe adapters — directory tree mirrors the widget hierarchy
+### jibe adapters — directory tree mirrors the widget hierarchy
 
 ```
 src/runtime/view/
@@ -691,7 +691,7 @@ src/runtime/view/
     └── shortcut_row.cpp                  # ShortcutRow        (shortcut row)
 ```
 
-Headers mirror the same layout under `include/xibe/runtime/view/`.
+Headers mirror the same layout under `include/jibe/runtime/view/`.
 
 `login.cpp`, `pickers.cpp`, `diff_review.cpp` are modal overlays that
 still construct elements directly — they predate the controller-only

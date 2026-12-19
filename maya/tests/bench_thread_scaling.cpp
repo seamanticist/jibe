@@ -1,7 +1,7 @@
 // bench_thread_scaling.cpp — does per-frame render cost stay flat as a
 // thread grows?
 //
-// xibe's transcript model (src/runtime/app/update/frozen.cpp): settled
+// jibe's transcript model (src/runtime/app/update/frozen.cpp): settled
 // turns are built into Element values ONCE, pushed into a vector, and handed
 // to maya via list_ref(&frozen). Per-frame cost is supposed to be
 // O(visible_live), independent of how many turns have accumulated — the
@@ -18,8 +18,8 @@
 // rising µs/turn ⇒ a real superlinear regression.
 
 #include <maya/maya.hpp>
-#include <maya/widget/xibe/markdown.hpp>
-#include <maya/widget/xibe/tool_body_preview.hpp>
+#include <maya/widget/jibe/markdown.hpp>
+#include <maya/widget/jibe/tool_body_preview.hpp>
 #include <maya/render/cache_id.hpp>
 #include <maya/style/style.hpp>
 
@@ -37,13 +37,13 @@ namespace {
 
 // ── Tool-card simulations ──────────────────────────────────────────────
 //
-// Real xibe frozen turns are dominated by tool cards (write / edit /
-// read / bash). The cards are NOT hand-rolled boxes — xibe routes each
+// Real jibe frozen turns are dominated by tool cards (write / edit /
+// read / bash). The cards are NOT hand-rolled boxes — jibe routes each
 // tool's body through maya's ToolBodyPreview widget (Kind::EditDiff,
 // FileWrite, FileRead, BashOutput), which builds line gutters, per-line
 // diff coloring, footers, and elision. We build the bench cards through
 // the SAME widget so this measures the actual render/layout/paint path,
-// then wrap each in a hash-keyed ComponentElement exactly as xibe's
+// then wrap each in a hash-keyed ComponentElement exactly as jibe's
 // frozen.cpp / agent_timeline.cpp do (so settled cards blit from the cell
 // cache).
 
@@ -62,7 +62,7 @@ Element cache_keyed(const char* kind, int turn, int seq, Element body) {
 }
 
 // One timeline event row: a header line (`edit  path · N edits`) over the
-// ToolBodyPreview body — the (header + body) sub-tree xibe wraps per
+// ToolBodyPreview body — the (header + body) sub-tree jibe wraps per
 // terminal tool event.
 Element tool_event(std::string header, TBP::Config body_cfg) {
     std::vector<Element> rows;
@@ -136,7 +136,7 @@ Element bash_card(int turn, int seq) {
     return tool_event("bash  cmake --build build -j10", std::move(c));
 }
 
-// Build one settled turn the way xibe's frozen.cpp does: an assistant
+// Build one settled turn the way jibe's frozen.cpp does: an assistant
 // markdown reply FOLLOWED BY a panel of tool cards (the realistic mix is a
 // few write/edit/read calls per turn). The whole turn is wrapped in ONE
 // hash-keyed ComponentElement so the renderer blits the entire settled turn
@@ -154,7 +154,7 @@ Element make_frozen_turn(int turn_idx) {
 
     // Tool-call panel: a realistic multi-step agent turn — read context,
     // make two edits, write a new file, run the build. Each card is wrapped
-    // in its own hash-keyed component (xibe's per-event freeze).
+    // in its own hash-keyed component (jibe's per-event freeze).
     std::vector<Element> turn_rows;
     turn_rows.push_back(md->build());
     turn_rows.push_back(cache_keyed("card-read",  turn_idx, 0, read_card(turn_idx, 0)));
@@ -226,7 +226,7 @@ int main() {
     std::println("");
     std::println("base us/turn (10 turns): {:.3f}", base_per_turn);
 
-    // Production reality check: xibe trims the LIVE frozen tree to ~2
+    // Production reality check: jibe trims the LIVE frozen tree to ~2
     // viewports of rows (trim_frozen_if_oversized / trim_frozen_above_
     // viewport in frozen.cpp) AND to kFrozenMaxEntries=120. Older turns
     // graduate into native terminal scrollback and leave the live tree.
@@ -234,7 +234,7 @@ int main() {
     // regardless of total thread length. Measure that window directly:
     // the most recent ~8 full turns (the kKeepMinEntries floor).
     //
-    // This is the pass/fail guard: if xibe's trim ever regresses (live
+    // This is the pass/fail guard: if jibe's trim ever regresses (live
     // tree grows unbounded) OR maya's cell-blit cache breaks (settled
     // cards re-render every frame), this window blows past budget.
     //

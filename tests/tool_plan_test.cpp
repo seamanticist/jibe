@@ -6,12 +6,12 @@
 #include <unordered_set>
 #include <vector>
 
-#include "xibe/tool/tool_plan.hpp"
+#include "jibe/tool/tool_plan.hpp"
 
-using namespace xibe;
-namespace tp = xibe::tools::plan;
-using xibe::tools::ToolDef;
-using xibe::tools::ToolOrigin;
+using namespace jibe;
+namespace tp = jibe::tools::plan;
+using jibe::tools::ToolDef;
+using jibe::tools::ToolOrigin;
 
 namespace {
 
@@ -313,8 +313,8 @@ std::unordered_set<std::string> on_wire(const tp::Plan& p) {
         if (!w.deferred) s.insert(w.tool->name.value);
     return s;
 }
-xibe::prefill::ToolSelection core() {
-    return *xibe::prefill::wire_tools(xibe::prefill::WireToolProfile::Core);
+jibe::prefill::ToolSelection core() {
+    return *jibe::prefill::wire_tools(jibe::prefill::WireToolProfile::Core);
 }
 } // namespace
 
@@ -327,7 +327,7 @@ TEST_CASE("tool plan: core carries the core tools and tool_search, nothing else"
     const auto p = tp::make_plan(cat, {}, &search, tp::Loading::Auto, lim);
     const auto w = on_wire(p);
     std::size_t n_core = 0;
-    for (const auto& e : xibe::prefill::kToolTable)
+    for (const auto& e : jibe::prefill::kToolTable)
         if (tp::is_core(e.name)) { ++n_core; CHECK_MESSAGE(w.contains(std::string{e.name}), e.name); }
     CHECK(w.contains(std::string{tp::kSearchToolName}));
     CHECK(!w.contains("git_commit"));
@@ -353,7 +353,7 @@ TEST_CASE("tool plan: an on-demand native stays on demand in every mode; plugins
     cat.push_back(ext("gh", "list_prs", "List PRs"));
     const auto search = search_tool();
     tp::Limits lim;
-    lim.natives.set_state("web_fetch", xibe::prefill::ToolState::OnDemand);
+    lim.natives.set_state("web_fetch", jibe::prefill::ToolState::OnDemand);
     for (auto mode : {tp::Loading::Auto, tp::Loading::All, tp::Loading::OnDemand}) {
         const auto p = tp::make_plan(cat, {}, &search, mode, lim);
         const auto w = on_wire(p);

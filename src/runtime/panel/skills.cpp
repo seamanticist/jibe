@@ -5,14 +5,14 @@
 // nothing. Same reasoning as the stats panel's projection — the cache
 // lives on the open panel because its lifetime is exactly the panel's.
 
-#include "xibe/runtime/panel/skills.hpp"
+#include "jibe/runtime/panel/skills.hpp"
 
-#include "xibe/tool/skills.hpp"
+#include "jibe/tool/skills.hpp"
 
 #include <algorithm>
 #include <variant>
 
-namespace xibe::skills_panel {
+namespace jibe::skills_panel {
 
 Open scan(const Library& lib) {
     Open out;
@@ -25,8 +25,8 @@ Open scan(const Library& lib) {
     for (const auto& s : all) {
         Row r;
         // Sanitise at the boundary, once. Everything downstream of here is
-        // safe to render inside xibe's own chrome — which matters because
-        // the detail pane puts a description directly under xibe's
+        // safe to render inside jibe's own chrome — which matters because
+        // the detail pane puts a description directly under jibe's
         // headings, and author text that can open a new line can impersonate
         // them (91% of confirmed-malicious skills carry injection).
         r.name        = tools::skills::sanitize_author_text(s.name, 64);
@@ -77,4 +77,4 @@ Open scan(const Library& lib) {
     return out;
 }
 
-} // namespace xibe::skills_panel
+} // namespace jibe::skills_panel

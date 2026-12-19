@@ -2,9 +2,9 @@
 // filter/select, slot-assign, the MRU ring, catalog freshness, and the
 // switch_to_model_ref / open_login_for helpers other arms dispatch to.
 
-#include "xibe/runtime/panel/smart_form.hpp"
-#include "xibe/runtime/app/update/internal.hpp"
-#include "xibe/runtime/app/update.hpp"
+#include "jibe/runtime/panel/smart_form.hpp"
+#include "jibe/runtime/app/update/internal.hpp"
+#include "jibe/runtime/app/update.hpp"
 
 #include <algorithm>
 #include <array>
@@ -17,32 +17,32 @@
 #include <maya/core/anim_clock.hpp>   // anim_now_ms (catalog freshness clock)
 #include <maya/platform/io.hpp>
 
-#include "xibe/runtime/app/cmd_factory.hpp"
-#include "xibe/runtime/app/deps.hpp"
-#include "xibe/provider/kimi/kimi_oauth.hpp"
-#include "xibe/provider/registry.hpp"
-#include "xibe/provider/auth_state.hpp"
-#include "xibe/provider/selection.hpp"
-#include "xibe/provider/catalog_sources.hpp"
-#include "xibe/auth/vault.hpp"
-#include "xibe/provider/credentials.hpp"
-#include "xibe/auth/auth.hpp"
-#include "xibe/auth/accounts.hpp"
-#include "xibe/runtime/login.hpp"
-#include "xibe/runtime/fused_models.hpp"
-#include "xibe/runtime/mem.hpp"
-#include "xibe/runtime/panel/common.hpp"
-#include "xibe/runtime/provider_rows.hpp"
-#include "xibe/runtime/view/cache.hpp"
-#include "xibe/runtime/view/helpers.hpp"
-#include "xibe/tool/skills.hpp"
-#include "xibe/tool/subagent.hpp"
+#include "jibe/runtime/app/cmd_factory.hpp"
+#include "jibe/runtime/app/deps.hpp"
+#include "jibe/provider/kimi/kimi_oauth.hpp"
+#include "jibe/provider/registry.hpp"
+#include "jibe/provider/auth_state.hpp"
+#include "jibe/provider/selection.hpp"
+#include "jibe/provider/catalog_sources.hpp"
+#include "jibe/auth/vault.hpp"
+#include "jibe/provider/credentials.hpp"
+#include "jibe/auth/auth.hpp"
+#include "jibe/auth/accounts.hpp"
+#include "jibe/runtime/login.hpp"
+#include "jibe/runtime/fused_models.hpp"
+#include "jibe/runtime/mem.hpp"
+#include "jibe/runtime/panel/common.hpp"
+#include "jibe/runtime/provider_rows.hpp"
+#include "jibe/runtime/view/cache.hpp"
+#include "jibe/runtime/view/helpers.hpp"
+#include "jibe/tool/skills.hpp"
+#include "jibe/tool/subagent.hpp"
 
-namespace pn = xibe::ui::panel;
+namespace pn = jibe::ui::panel;
 
-namespace xibe::app::detail {
+namespace jibe::app::detail {
 
-namespace pick = xibe::ui::pick;
+namespace pick = jibe::ui::pick;
 using maya::overload;
 
 namespace {
@@ -544,7 +544,7 @@ Cmd apply_pending_switch(Model& m) {
 }
 
 Cmd models_update(Model& m, msg::ModelsMsg pm) {
-    using namespace xibe::msg;
+    using namespace jibe::msg;
 
     // Clamp the cursor to the current row count after any list change.
     auto clamp_cursor = [](Model& mm) {
@@ -817,7 +817,7 @@ Cmd models_update(Model& m, msg::ModelsMsg pm) {
         [&](ModelsCycleContext e) -> Cmd {
             // ^W steps the HIGHLIGHTED model's context-window override along
             // kContextLadder, wrapping. "auto" is rung 0, so a full lap
-            // always returns to "let xibe decide" — the control clears
+            // always returns to "let jibe decide" — the control clears
             // itself and needs no separate reset.
             //
             // Scoped to the ROW's provider, not the active one: the same
@@ -1348,7 +1348,7 @@ Cmd models_update(Model& m, msg::ModelsMsg pm) {
             proven_save = Cmd::batch(std::move(proven_save), std::move(unlisted_note));
             // The active model may have remained valid, in which case the
             // old branch did not refresh its context cap. Codex publishes a
-            // 272K window (rather than Xibe's generic 200K fallback), and
+            // 272K window (rather than Jibe's generic 200K fallback), and
             // the status-bar gauge must reflect that immediately. Routed
             // through the resolver so a user override outranks the catalog:
             // a gateway that under-reports (or reports nothing) must not
@@ -1440,4 +1440,4 @@ Cmd models_update(Model& m, msg::ModelsMsg pm) {
     }, pm);
 }
 
-} // namespace xibe::app::detail
+} // namespace jibe::app::detail

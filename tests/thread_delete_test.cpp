@@ -14,22 +14,22 @@
 //   5. No use-after-erase: the toast quotes the deleted title correctly even
 //      though the vector element is destroyed mid-reducer.
 
-#include "xibe/runtime/app/update/internal.hpp"
+#include "jibe/runtime/app/update/internal.hpp"
 #include "agtest_fx.hpp"
-#include "xibe/runtime/model.hpp"
-#include "xibe/runtime/app/deps.hpp"
-#include "xibe/runtime/panel/common.hpp"
+#include "jibe/runtime/model.hpp"
+#include "jibe/runtime/app/deps.hpp"
+#include "jibe/runtime/panel/common.hpp"
 
 #include <optional>
 #include <print>
 #include <string>
 #include <vector>
 
-namespace pn = xibe::ui::panel;
+namespace pn = jibe::ui::panel;
 
-using namespace xibe;
-namespace detail = xibe::app::detail;
-namespace pick = xibe::ui::pick;
+using namespace jibe;
+namespace detail = jibe::app::detail;
+namespace pick = jibe::ui::pick;
 
 namespace {
 
@@ -43,12 +43,12 @@ std::vector<std::string> g_deleted;   // ids of the DeleteThread effects returne
 
 void install_stub_deps() {
     g_deleted.clear();
-    xibe::app::install_deps(xibe::app::Deps{
+    jibe::app::install_deps(jibe::app::Deps{
         .stream        = [](const maya::unlocked&, provider::Request, provider::EventSink) {},
-        .save_thread   = [](const xibe::Thread&) {},
-        .delete_thread = [](const xibe::ThreadId& id) { g_deleted.push_back(id.value); },
-        .load_threads  = [] { return std::vector<xibe::Thread>{}; },
-        .load_thread   = [](const ThreadId&) { return std::optional<xibe::Thread>{}; },
+        .save_thread   = [](const jibe::Thread&) {},
+        .delete_thread = [](const jibe::ThreadId& id) { g_deleted.push_back(id.value); },
+        .load_threads  = [] { return std::vector<jibe::Thread>{}; },
+        .load_thread   = [](const ThreadId&) { return std::optional<jibe::Thread>{}; },
         .load_settings = [] { return store::Settings{}; },
         .save_settings = [](const store::Settings&) {},
         .new_thread_id = [] { return ThreadId{"fresh-" + std::to_string(++g_new_ids)}; },
@@ -164,7 +164,7 @@ int main() {
         check(m.d.current.messages.empty(), "the fresh thread is empty");
         check(std::holds_alternative<phase::Idle>(m.s.phase),
               "a mid-stream active-thread delete drops phase back to Idle");
-        check(!m.ui.panel.is<xibe::ui::panel::ThreadList>(),
+        check(!m.ui.panel.is<jibe::ui::panel::ThreadList>(),
               "the picker closes on an active-thread delete (full reset_inline swap)");
     }
 

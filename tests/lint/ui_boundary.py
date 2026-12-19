@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-"""ui_boundary -- xibe describes UI, maya draws it.
+"""ui_boundary -- jibe describes UI, maya draws it.
 
 THE RULE
 ========
-xibe's view layer builds `maya::Element` values and hands them over. It
+jibe's view layer builds `maya::Element` values and hands them over. It
 never touches a cell, a canvas, or a raw escape sequence. Every pixel decision
 -- layout, truncation, colour resolution, the cursor -- belongs to maya, which
-is why a maya widget can change its mind about width negotiation and xibe
+is why a maya widget can change its mind about width negotiation and jibe
 keeps working.
 
 That boundary holds today by habit. This makes it hold by rule.
 
-WHAT IT BANS, in xibe's src/ and include/:
+WHAT IT BANS, in jibe's src/ and include/:
 
   * writing a canvas or cell directly (canvas.set/put, Canvas&, Cell{)
   * defining a widget: a paint/draw/render method, a layout() that returns
@@ -28,9 +28,9 @@ WHAT IT ALLOWS, and why each is not a hole:
 
 There is no per-file allowance any more. Even where maya is not running
 (the Ctrl+G runner on the real tty, a CLI report), the bytes come from a
-maya widget (RunTranscript, report::print); xibe only writes them.
+maya widget (RunTranscript, report::print); jibe only writes them.
 
-Usage: ui_boundary.py <xibe source root>
+Usage: ui_boundary.py <jibe source root>
 """
 import re
 import sys
@@ -41,7 +41,7 @@ from pathlib import Path
 # bytes (see the docstring). Adding a path here needs a reason, not a path.
 ALLOW: dict[str, str] = {}
 
-# A terminal cell is `maya::Cell`. Matching a bare `Cell{` caught xibe's
+# A terminal cell is `maya::Cell`. Matching a bare `Cell{` caught jibe's
 # own unrelated Cell types -- a cache slot in gen_cache.hpp, a lazy-bytes
 # holder -- which have nothing to do with a screen. Qualify it.
 CANVAS = re.compile(r"\bcanvas\s*\.\s*(set|put|write)\b"
@@ -106,7 +106,7 @@ def strip_comments(text: str) -> str:
 
 def main() -> None:
     if len(sys.argv) != 2:
-        print("usage: ui_boundary.py <xibe source root>", file=sys.stderr)
+        print("usage: ui_boundary.py <jibe source root>", file=sys.stderr)
         sys.exit(2)
     root = Path(sys.argv[1])
     bad: list[str] = []
@@ -136,15 +136,15 @@ def main() -> None:
                                    f"ui_boundary.py's ALLOW")
 
     if bad:
-        print("ui_boundary: xibe must describe UI, not draw it\n",
+        print("ui_boundary: jibe must describe UI, not draw it\n",
               file=sys.stderr)
         for b in bad:
             print(f"  {b}", file=sys.stderr)
-        print("\nmaya owns every pixel decision. xibe returns Elements.",
+        print("\nmaya owns every pixel decision. jibe returns Elements.",
               file=sys.stderr)
         sys.exit(1)
 
-    print(f"ui_boundary: {scanned} files, no UI drawing in xibe")
+    print(f"ui_boundary: {scanned} files, no UI drawing in jibe")
 
 
 if __name__ == "__main__":

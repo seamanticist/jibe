@@ -1,14 +1,14 @@
 ---
 title: "agentty 0.2.0 — run your terminal agent inside Zed"
 date: 2026-06-06
-author: xibe
+author: jibe
 tags: [release, acp, zed]
 excerpt: "0.2.0 teaches agentty to speak the Agent Client Protocol, so the same engine that drives the TUI now drives a first-class agent panel inside Zed — streaming text, inline diffs, native permission prompts, and session reload."
 ---
 
 # agentty 0.2.0 — run your terminal agent inside Zed
 
-> Written before the rename to **xibe** (same program, new name); the install commands below are current.
+> Written before the rename to **jibe** (same program, new name); the install commands below are current.
 
 agentty has always been one thing: a fast, single-binary Claude agent that lives
 in your terminal. **0.2.0** keeps that, and adds a second front door — the
@@ -77,7 +77,7 @@ real `x-stainless-retry-count` header, and a fix for the stale-pooled-connection
 churn that produced most of the "transient — retrying…" banners after long
 sessions.
 
-Full notes are on the [release page](https://github.com/xibe-ai/xibe/releases).
+Full notes are on the [release page](https://github.com/seamanticist/jibe/releases).
 Install or update with the same one line:
 
 ```

@@ -6,16 +6,16 @@
 // rather than a second opinion. See inventory.hpp for the argument.
 
 #include <maya/core/target.hpp>
-#include <maya/widget/xibe/report.hpp>
-#include "xibe/config/inventory.hpp"
+#include <maya/widget/jibe/report.hpp>
+#include "jibe/config/inventory.hpp"
 
-#include "xibe/util/home_dir.hpp"
-#include "xibe/util/logx.hpp"
-#include "xibe/util/storage_lock.hpp"
+#include "jibe/util/home_dir.hpp"
+#include "jibe/util/logx.hpp"
+#include "jibe/util/storage_lock.hpp"
 
 #include <unistd.h>
-#if XIBE_MCP
-#include "xibe/mcp/import.hpp"   // foreign configs, named with their fix
+#if JIBE_MCP
+#include "jibe/mcp/import.hpp"   // foreign configs, named with their fix
 #endif
 
 #include <array>
@@ -27,7 +27,7 @@
 #include <system_error>
 #include <variant>
 
-namespace xibe::config {
+namespace jibe::config {
 
 namespace fs = std::filesystem;
 
@@ -52,7 +52,7 @@ constexpr std::array<Entry, 10> kEntries{{
 // place the complete set is spelled; the skipped list is a set difference
 // against the layout's own `dialects`, so it can never disagree with plan().
 constexpr scope::Dialect kAllDialects[] = {
-    scope::Dialect::Xibe, scope::Dialect::Agents, scope::Dialect::Claude};
+    scope::Dialect::Jibe, scope::Dialect::Agents, scope::Dialect::Claude};
 
 [[nodiscard]] bool reads_dialect(const scope::Layout& l, scope::Dialect d) noexcept {
     // An empty span means "defaulted", and plan() treats that as native-only
@@ -113,7 +113,7 @@ constexpr std::string_view kMcpApprovalsLeaf = kMcpApprovals;
 }
 
 // Bytes under `dir`, recursively. Symlinks are NOT followed: a link into
-// someone else's tree would make xibe report their disk as ours, and a
+// someone else's tree would make jibe report their disk as ours, and a
 // cycle would hang the command.
 //
 // `out_partial` is set when some of the tree could not be examined. The
@@ -221,10 +221,10 @@ Report describe(const Entry& e) {
             if (reads_dialect(*e.read, d)) continue;
             r.skipped.push_back({d, std::string{scope::dir_name(d)}});
         }
-#if XIBE_MCP
+#if JIBE_MCP
         // Foreign configs that EXIST on this machine. Only listed when
         // present: naming a path nobody has is noise, while naming one they
-        // do have is the answer to "why is xibe ignoring my servers".
+        // do have is the answer to "why is jibe ignoring my servers".
         if (executable(e.name)) {
             const fs::path home = util::home_dir_or_empty();
             std::error_code fec;
@@ -235,7 +235,7 @@ Report describe(const Entry& e) {
                     if (p.empty() || !fs::is_regular_file(p, fec)) continue;
                     r.foreign.push_back(
                         {std::string{mcp::import_::name_of(t)}, p.string(),
-                         "xibe mcp import --from "
+                         "jibe mcp import --from "
                              + std::string{mcp::import_::name_of(t)}});
                 }
             }
@@ -398,10 +398,10 @@ void print_one(const Report& r) {
 // directory under them. Storage is configured by environment only.
 void print_env() {
     std::printf("storage model\n\n");
-    std::printf("  ~/.xibe           follows you         $XIBE_HOME%s\n",
-                env_set("XIBE_HOME") ? "         (set)" : "");
-    std::printf("  <project>/.xibe   follows the code    $XIBE_PROJECT_DIR%s\n",
-                env_set("XIBE_PROJECT_DIR") ? "  (set)" : "");
+    std::printf("  ~/.jibe           follows you         $JIBE_HOME%s\n",
+                env_set("JIBE_HOME") ? "         (set)" : "");
+    std::printf("  <project>/.jibe   follows the code    $JIBE_PROJECT_DIR%s\n",
+                env_set("JIBE_PROJECT_DIR") ? "  (set)" : "");
     std::printf("\neach directory can also move on its own:\n\n");
     namespace rep = maya::report;
     rep::Table t;
@@ -412,15 +412,15 @@ void print_env() {
         const char* v = std::getenv(env.c_str());
         t.rows.push_back({{"$" + env}, {std::string{e.name}}, {v && *v ? v : ""}});
     }
-    const char* kd = std::getenv("XIBE_THREADS_KEEP_DAYS");
+    const char* kd = std::getenv("JIBE_THREADS_KEEP_DAYS");
     t.rows.push_back({{""}, {""}, {""}});
-    t.rows.push_back({{"$XIBE_THREADS_KEEP_DAYS"}, {"retention"},
+    t.rows.push_back({{"$JIBE_THREADS_KEEP_DAYS"}, {"retention"},
                       {kd && *kd ? kd : "(unset: threads are kept)"}});
     std::fflush(stdout);
     rep::print(t);
     std::printf("\nrelative paths resolve against the root, not the current dir.\n");
-    std::printf("$XIBE_MCP_CONFIG is not storage, it names one file to read.%s\n",
-                env_set("XIBE_MCP_CONFIG") ? "   (set)" : "");
+    std::printf("$JIBE_MCP_CONFIG is not storage, it names one file to read.%s\n",
+                env_set("JIBE_MCP_CONFIG") ? "   (set)" : "");
     std::printf("full map: https://xibe.ai/docs/storage\n");
 }
 
@@ -479,11 +479,11 @@ struct Tally { std::uintmax_t files = 0, bytes = 0; bool ok = true; };
     return true;
 }
 
-// `xibe config move <dir> <path>`: copy, verify, then remove. xibe
+// `jibe config move <dir> <path>`: copy, verify, then remove. jibe
 // never writes its own config; it prints the export line for the user to add.
 int cmd_move(std::span<const std::string> argv) {
     auto usage = [] {
-        std::fprintf(stderr, "usage: xibe config move <dir> <path>\n       dirs:");
+        std::fprintf(stderr, "usage: jibe config move <dir> <path>\n       dirs:");
         for (const Entry& e : kEntries)
             if (e.write && !e.write->env.empty()) std::fprintf(stderr, " %s", std::string{e.name}.c_str());
         std::fprintf(stderr, "\n       a path of `default` moves it back.\n");
@@ -495,13 +495,13 @@ int cmd_move(std::span<const std::string> argv) {
     const std::string env{entry->write->env};
 
     const auto from_r = dirs::resolve_dry(*entry->write);
-    if (!from_r) { std::fprintf(stderr, "xibe: can't resolve %s\n", argv[0].c_str()); return 1; }
+    if (!from_r) { std::fprintf(stderr, "jibe: can't resolve %s\n", argv[0].c_str()); return 1; }
     const fs::path from = absolute_clean(from_r->path);
     const bool to_default = argv[1] == "default";
     fs::path to;
     if (to_default) {
         auto d = dirs::resolve_dry(dirs::Spec{.root = entry->write->root, .leaf = entry->write->leaf});
-        if (!d) { std::fprintf(stderr, "xibe: no default for %s\n", argv[0].c_str()); return 1; }
+        if (!d) { std::fprintf(stderr, "jibe: no default for %s\n", argv[0].c_str()); return 1; }
         to = absolute_clean(d->path);
     } else {
         std::string raw = argv[1];
@@ -523,18 +523,18 @@ int cmd_move(std::span<const std::string> argv) {
                 from.string().c_str(), to.string().c_str());
     if (to == from) { std::printf("already there.\n"); return 0; }
     if (inside(to, from) || inside(from, to)) {
-        std::fprintf(stderr, "xibe: one path is inside the other; pick a separate folder.\n");
+        std::fprintf(stderr, "jibe: one path is inside the other; pick a separate folder.\n");
         return 1;
     }
     std::error_code ec;
     if (fs::exists(to, ec) && !(fs::is_directory(to, ec) && fs::is_empty(to, ec))) {
-        std::fprintf(stderr, "xibe: %s already exists and isn't empty.\n", to.string().c_str());
+        std::fprintf(stderr, "jibe: %s already exists and isn't empty.\n", to.string().c_str());
         return 1;
     }
     // Nobody may be writing while we copy.
     const auto lock = util::try_store_exclusive();
     if (!lock) {
-        std::fprintf(stderr, "xibe: another xibe is running. quit it and try again.\n");
+        std::fprintf(stderr, "jibe: another jibe is running. quit it and try again.\n");
         return 1;
     }
 
@@ -544,7 +544,7 @@ int cmd_move(std::span<const std::string> argv) {
         return 0;
     }
     const Tally before = tally(from);
-    if (!before.ok) { std::fprintf(stderr, "xibe: can't read all of %s\n", from.string().c_str()); return 1; }
+    if (!before.ok) { std::fprintf(stderr, "jibe: can't read all of %s\n", from.string().c_str()); return 1; }
     std::printf("  %ju files, %s\n", before.files, human_bytes(before.bytes).c_str());
     if (fs::exists(to, ec)) fs::remove(to, ec);   // the empty dir checked above
     fs::create_directories(to.parent_path(), ec);
@@ -557,7 +557,7 @@ int cmd_move(std::span<const std::string> argv) {
         fs::copy(from, to, fs::copy_options::recursive | fs::copy_options::copy_symlinks, ec);
         const Tally after = tally(to);
         if (ec || !after.ok || after.files != before.files || after.bytes != before.bytes) {
-            std::fprintf(stderr, "xibe: copy didn't verify (%s). nothing changed; removed the partial copy.\n",
+            std::fprintf(stderr, "jibe: copy didn't verify (%s). nothing changed; removed the partial copy.\n",
                          ec ? ec.message().c_str() : "size mismatch");
             std::error_code rec;
             fs::remove_all(to, rec);
@@ -627,17 +627,17 @@ int cmd_doctor() {
     }
 
     // Retention set but unusable is worth saying out loud.
-    if (const char* kd = std::getenv("XIBE_THREADS_KEEP_DAYS"); kd && *kd) {
+    if (const char* kd = std::getenv("JIBE_THREADS_KEEP_DAYS"); kd && *kd) {
         char* end = nullptr;
         const long n = std::strtol(kd, &end, 10);
         if (end == kd || *end != '\0' || n <= 0)
-            bad(std::string{"$XIBE_THREADS_KEEP_DAYS='"} + kd + "' is not a positive whole number, so threads are kept");
+            bad(std::string{"$JIBE_THREADS_KEEP_DAYS='"} + kd + "' is not a positive whole number, so threads are kept");
         else
             good("threads expire after " + std::to_string(n) + " days idle");
     }
 
     if (const auto stale = find_stale(); !stale.empty())
-        note(std::to_string(stale.size()) + " file(s) left by older versions; see `xibe config clean`");
+        note(std::to_string(stale.size()) + " file(s) left by older versions; see `jibe config clean`");
 
     std::printf("\n%s\n", problems ? "needs attention." : notes ? "healthy, with notes." : "healthy.");
     return problems ? 1 : 0;
@@ -657,7 +657,7 @@ int print_clean(bool apply) {
     }
     maya::report::print(t);
     std::printf("\n%s %s\n", apply ? "removed" : "would remove", human_bytes(total).c_str());
-    if (!apply) std::printf("run `xibe config clean --yes` to delete them.\n");
+    if (!apply) std::printf("run `jibe config clean --yes` to delete them.\n");
     return 0;
 }
 
@@ -690,11 +690,11 @@ void print_table() {
     t.rows.push_back({{""}, {"total"}, {""}, {human_bytes(total)}});
     std::fflush(stdout);
     maya::report::print(t);
-    std::printf("\n`xibe config <concern>`  details for one row\n"
-                "`xibe config env`        every override and which are set\n"
-                "`xibe config move <dir> <path>`  move a folder, safely\n"
-                "`xibe config doctor`     check permissions and overrides\n"
-                "`xibe config clean`      files old versions left behind\n");
+    std::printf("\n`jibe config <concern>`  details for one row\n"
+                "`jibe config env`        every override and which are set\n"
+                "`jibe config move <dir> <path>`  move a folder, safely\n"
+                "`jibe config doctor`     check permissions and overrides\n"
+                "`jibe config clean`      files old versions left behind\n");
 }
 
 }  // namespace
@@ -726,4 +726,4 @@ int cmd_config(std::span<const std::string> argv) {
     return 1;
 }
 
-}  // namespace xibe::config
+}  // namespace jibe::config

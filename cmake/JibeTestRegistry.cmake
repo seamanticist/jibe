@@ -1,0 +1,343 @@
+# JibeTestRegistry.cmake — one declaration per test, aggregates derived.
+#
+# Replaces the old 4-list system (jibe_add_full_test + JIBE_MIGRATED_TESTS
+# + hand-listed `tests`/`sanitizer_tests` aggregates + the explicit jibe_tests
+# source list). A test's name is now written EXACTLY ONCE, in an jibe_test()
+# call; every downstream set is computed from a global registry at finalize.
+#
+# ── API ────────────────────────────────────────────────────────────────────
+#   jibe_test(<name>
+#       [MODE consolidated|standalone|raw]  # default consolidated
+#       [SRCS <extra .cpp> ...]             # extra TUs beyond tests/<name>.cpp
+#       [OBJS <$<TARGET_OBJECTS:x>> ...]    # extra object libs (standalone)
+#       [LIBS <lib> ...]                    # extra link libraries (standalone)
+#       [TIMEOUT <seconds>]                 # default 60; ctest entries only
+#       [LABELS <label> ...]                # ctest labels; `sanitizer`/`perf` drive derived sets
+#       [UNIX_LIBS <lib> ...]               # extra libs on UNIX AND NOT APPLE (e.g. util for openpty)
+#       [ENV "K=V" ...]                     # ctest ENVIRONMENT property
+#       [NO_TEST]                           # build but register NO ctest entry (probes / capture tools)
+#       [GATE <VAR>]                        # only define when ${VAR} is truthy (e.g. JIBE_MCP)
+#   )
+#     - consolidated → source appended to the jibe_tests doctest binary (no exe).
+#     - standalone   → own EXCLUDE_FROM_ALL exe with the FULL shared-object link
+#                      recipe applied once (forkers / PTY / fuzzers / benches / mcp).
+#     - raw          → caller defines the add_executable + add_test itself
+#                      (narrow-source sanitizer tests that must NOT link the full
+#                      shared set); we only record it in the aggregates/labels.
+#
+#   jibe_add_ctest(<name> COMMAND <argv...> [TIMEOUT n] [LABELS ...])
+#       # a ctest entry running an EXISTING target with args (reveal_stream_gate arms).
+#
+#   jibe_finalize_tests()
+#       # define jibe_tests from the accumulated consolidated sources, and
+#       # build the derived `tests` / `tests_gating` / `sanitizer_tests` targets.
+#
+# Registry state lives in DIRECTORY properties (append-only).
+
+define_property(DIRECTORY PROPERTY JIBE_T_CONSOLIDATED_SRCS
+    BRIEF_DOCS "sources folded into jibe_tests" FULL_DOCS "JibeTestRegistry")
+define_property(DIRECTORY PROPERTY JIBE_T_STANDALONE
+    BRIEF_DOCS "standalone test target names" FULL_DOCS "JibeTestRegistry")
+define_property(DIRECTORY PROPERTY JIBE_T_SANITIZER
+    BRIEF_DOCS "sanitizer-labelled test names" FULL_DOCS "JibeTestRegistry")
+define_property(DIRECTORY PROPERTY JIBE_T_PERF
+    BRIEF_DOCS "perf/probe/bench names (skippable on the fast gate)" FULL_DOCS "JibeTestRegistry")
+
+# ── The full-stack link recipe, applied to any target that links the shared
+#    object set (standalone tests + jibe_tests). Mirrors the original
+#    jibe_add_full_test body exactly so codegen is byte-identical.
+function(_jibe_test_link_full name)
+    target_include_directories(${name} PRIVATE ${CMAKE_SOURCE_DIR}/include)
+    target_compile_definitions(${name} PRIVATE
+        # Source path for the picker row-style convention guard: those rules
+        # are view-layer style constants with no runtime seam to assert
+        # against, so the test reads the source. The pickers were split into
+        # several files under this dir; the test concatenates them all.
+        JIBE_PICKERS_SRC_DIR="${CMAKE_SOURCE_DIR}/src/runtime/view/panels"
+        # Source root for the theme-discipline guard: "jibe has no UI of
+        # its own" is a rule about where colour may be SPELLED, which has no
+        # runtime seam either, so that test reads the tree as well.
+        JIBE_SRC_ROOT="${CMAKE_SOURCE_DIR}"
+        JIBE_MCP=1)
+    target_link_libraries(${name} PRIVATE
+        maya::maya
+        nlohmann_json::nlohmann_json
+        simdjson::simdjson
+        nghttp2::nghttp2
+        OpenSSL::SSL
+        OpenSSL::Crypto
+        Threads::Threads)
+    # The runtime is a jaal program now: include/jibe/runtime/cmd.hpp pulls
+    # <jaal/jaal.hpp>, and the render probes pull <maya/app/inline.hpp>. Both
+    # arrive through maya::app (an INTERFACE target carrying jaal's include
+    # dir), which is what the `jibe` exe links. Tests linked only
+    # maya::maya, so every TU touching the runtime failed to find the headers.
+    if(TARGET maya::app)
+        target_link_libraries(${name} PRIVATE maya::app)
+    endif()
+    # libstdc++ ships std::print's Windows terminal path (__open_terminal /
+    # __write_to_terminal) in the experimental archive, not libstdc++ proper.
+    # registry.cpp routes the whole tool set through the mcp-cpp bridge.
+    if(TARGET mcp::mcp)
+        target_link_libraries(${name} PRIVATE mcp::mcp)
+    endif()
+    if(TARGET mcp::tools)
+        target_link_libraries(${name} PRIVATE mcp::tools)
+    endif()
+    # The mudbin sandbox backend. Needed by every test binary, not just the
+    # sandbox ones: the shared object set includes sandbox_mudbin.cpp, so
+    # without the library any test that links the tool layer fails to resolve
+    # mud::* at link time. Unconditional, like the submodule.
+    target_link_libraries(${name} PRIVATE mudbin)
+    if(JIBE_HAS_MIMALLOC)
+        target_link_libraries(${name} PRIVATE mimalloc-static)
+        target_compile_definitions(${name} PRIVATE JIBE_USE_MIMALLOC=1)
+    endif()
+endfunction()
+
+function(jibe_test name)
+    cmake_parse_arguments(T
+        "NO_TEST"
+        "MODE;TIMEOUT;GATE"
+        "SRCS;OBJS;LIBS;LABELS;UNIX_LIBS;ENV"
+        ${ARGN})
+
+    if(T_GATE AND NOT ${T_GATE})
+        return()
+    endif()
+    if(NOT T_MODE)
+        set(T_MODE consolidated)
+    endif()
+
+    set(_primary "${CMAKE_SOURCE_DIR}/tests/${name}.cpp")
+
+    if(T_MODE STREQUAL "consolidated")
+        set_property(DIRECTORY APPEND PROPERTY JIBE_T_CONSOLIDATED_SRCS
+            "${_primary}" ${T_SRCS})
+        return()
+    endif()
+
+    # Both standalone and raw record into the aggregates + label sets.
+    # NO_TEST tools (visual dumps, benches) run nothing in ctest, so CI has
+    # no reason to link them; build them by name.
+    if(NOT T_NO_TEST)
+        set_property(DIRECTORY APPEND PROPERTY JIBE_T_STANDALONE ${name})
+    endif()
+    if("sanitizer" IN_LIST T_LABELS)
+        set_property(DIRECTORY APPEND PROPERTY JIBE_T_SANITIZER ${name})
+    endif()
+    if("perf" IN_LIST T_LABELS)
+        set_property(DIRECTORY APPEND PROPERTY JIBE_T_PERF ${name})
+    endif()
+
+    if(T_MODE STREQUAL "raw")
+        return()   # caller owns add_executable + add_test
+    endif()
+
+    # ── standalone: full shared-object link ─────────────────────────────────
+    add_executable(${name} EXCLUDE_FROM_ALL
+        ${_primary} ${T_SRCS} ${JIBE_SHARED_OBJECTS} ${T_OBJS})
+    _jibe_test_link_full(${name})
+    target_link_libraries(${name} PRIVATE ${T_LIBS})
+    # Test binaries are never shipped: no LTO (faster + avoids the GCC
+    # -flto=auto init-order hazard that bit jibe_tests). LTO stays on the
+    # shipped `jibe` only.
+    set_target_properties(${name} PROPERTIES INTERPROCEDURAL_OPTIMIZATION OFF)
+    # And no module scanning: it makes every TU uncacheable by ccache (the scan
+    # adds -fmodule-mapper, which ccache rejects). See jibe_objlib().
+    set_target_properties(${name} PROPERTIES CXX_SCAN_FOR_MODULES OFF)
+    if(T_UNIX_LIBS)
+        target_link_libraries(${name} PRIVATE ${T_UNIX_LIBS})
+    endif()
+
+    if(NOT T_NO_TEST)
+        add_test(NAME ${name} COMMAND ${name})
+        if(NOT T_TIMEOUT)
+            set(T_TIMEOUT 60)
+        endif()
+        set_tests_properties(${name} PROPERTIES TIMEOUT ${T_TIMEOUT})
+        if(T_LABELS)
+            set_tests_properties(${name} PROPERTIES LABELS "${T_LABELS}")
+        endif()
+        if(T_ENV)
+            set_tests_properties(${name} PROPERTIES ENVIRONMENT "${T_ENV}")
+        endif()
+    endif()
+endfunction()
+
+# Raw ctest entry that runs an EXISTING target with arguments (no new binary).
+function(jibe_add_ctest name)
+    cmake_parse_arguments(C "" "TIMEOUT" "COMMAND;LABELS" ${ARGN})
+    add_test(NAME ${name} COMMAND ${C_COMMAND})
+    if(NOT C_TIMEOUT)
+        set(C_TIMEOUT 120)
+    endif()
+    set_tests_properties(${name} PROPERTIES TIMEOUT ${C_TIMEOUT})
+    if(C_LABELS)
+        set_tests_properties(${name} PROPERTIES LABELS "${C_LABELS}")
+    endif()
+endfunction()
+
+# Record a raw target (defined by the caller) into the sanitizer set.
+function(jibe_mark_sanitizer)
+    foreach(name ${ARGN})
+        set_property(DIRECTORY APPEND PROPERTY JIBE_T_SANITIZER ${name})
+    endforeach()
+endfunction()
+
+# ── The folded standalone-test binary ───────────────────────────────────────
+# jibe_standalone_tests: ONE exe holding the full-stack standalone tests
+# (forkers / PTY / fuzzers / e2e / benches) that can't be doctest cases in a
+# shared process. Each is still run in its OWN process per ctest entry via
+# argv dispatch (jibe_standalone_tests <name> [args]) — so fork/PTY/chdir
+# isolation is preserved — but ~16 heavy 100 MB+ links collapse into one.
+#
+#   jibe_fold_test(<name> [TIMEOUT n] [LABELS ..] [ARGS] [UNIX_LIBS ..])
+# records the test; jibe_finalize_fold() builds the single binary + the
+# per-test ctest entries. Extra link libs/objs the fold needs (mcp::mcp,
+# ) are added once on the binary in JibeTests.cmake.
+define_property(DIRECTORY PROPERTY JIBE_FOLD_NAMES
+    BRIEF_DOCS "folded standalone test names" FULL_DOCS "JibeTestRegistry")
+
+function(jibe_fold_test name)
+    cmake_parse_arguments(F "ARGS" "TIMEOUT;SKIP_CODE;FIXTURE" "LABELS;UNIX_LIBS" ${ARGN})
+    set_property(DIRECTORY APPEND PROPERTY JIBE_FOLD_NAMES ${name})
+    # Rename this TU's main() to <name>_main so the dispatcher can call it.
+    set_source_files_properties(${CMAKE_SOURCE_DIR}/tests/${name}.cpp
+        PROPERTIES COMPILE_DEFINITIONS "main=${name}_main")
+    if(F_UNIX_LIBS)
+        set_property(DIRECTORY APPEND PROPERTY JIBE_FOLD_UNIX_LIBS ${F_UNIX_LIBS})
+    endif()
+    # ctest entry: run this test as its own process via the shared binary.
+    if(NOT F_TIMEOUT)
+        set(F_TIMEOUT 60)
+    endif()
+    # FIXTURE supplies the operand a bench needs, resolved against the source
+    # tree so the test does not depend on ctest's working directory.
+    if(F_FIXTURE)
+        add_test(NAME ${name}
+                 COMMAND jibe_standalone_tests ${name}
+                         ${CMAKE_SOURCE_DIR}/${F_FIXTURE})
+        # Run from the source root: a fixture may itself name repo-relative
+        # paths (symbol_read_corpus's TSV does), and ctest's default cwd is
+        # the build tree, where none of them resolve.
+        set_tests_properties(${name} PROPERTIES
+                             WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+    else()
+        add_test(NAME ${name} COMMAND jibe_standalone_tests ${name})
+    endif()
+    set_tests_properties(${name} PROPERTIES TIMEOUT ${F_TIMEOUT})
+    if(F_ARGS AND NOT F_SKIP_CODE AND NOT F_FIXTURE)
+        # ARGS marks a test that takes OPTIONAL operands (a thread file, a
+        # corpus) and is run by hand with them. ctest runs it with none, where
+        # it prints its usage and exits 2. That is "nothing to do here", not a
+        # failure — without this the test is permanently red and everyone
+        # learns to ignore it. Give it a fixture instead when one exists.
+        set_tests_properties(${name} PROPERTIES SKIP_RETURN_CODE 2)
+    endif()
+    if(F_SKIP_CODE)
+        # A test may bail with this exit code when its environment can't
+        # produce the geometry it needs (e.g. a PTY-driven repro whose
+        # composer refuses to wrap) — ctest reports "Skipped", not FAILED.
+        set_tests_properties(${name} PROPERTIES SKIP_RETURN_CODE ${F_SKIP_CODE})
+    endif()
+    if(F_LABELS)
+        set_tests_properties(${name} PROPERTIES LABELS "${F_LABELS}")
+        if("perf" IN_LIST F_LABELS)
+            set_property(DIRECTORY APPEND PROPERTY JIBE_T_PERF ${name})
+            # A wall-clock probe measured against a threshold cannot share a
+            # machine with anything. RESOURCE_LOCK only serialises the perf
+            # tests against EACH OTHER -- the other ~1100 tests still run
+            # alongside at -j12, which is what made md_cache_probe flaky: its
+            # quote_fence_300 shape sits at ~2.9x against a 3.0x growth
+            # threshold, so any stolen CPU or memory bandwidth tipped it over
+            # and it read as a broken cache rather than a busy box.
+            #
+            # RUN_SERIAL is the property that actually means "give this test
+            # the machine": ctest runs it with no other test in flight. Cost
+            # is small (the perf label is ~19s total) and it buys a probe
+            # whose failure means something.
+            set_tests_properties(${name} PROPERTIES RESOURCE_LOCK wallclock
+                                                    RUN_SERIAL TRUE)
+        endif()
+    endif()
+endfunction()
+
+# Build the one binary from all recorded fold TUs + the dispatcher. Extra
+# libs/objs are passed by the caller (union of every folded test's needs).
+function(jibe_finalize_fold)
+    cmake_parse_arguments(FF "" "" "OBJS;LIBS" ${ARGN})
+    get_property(_names DIRECTORY PROPERTY JIBE_FOLD_NAMES)
+    set(_srcs ${CMAKE_SOURCE_DIR}/tests/jibe_standalone_tests_main.cpp)
+    foreach(_n ${_names})
+        list(APPEND _srcs ${CMAKE_SOURCE_DIR}/tests/${_n}.cpp)
+    endforeach()
+    add_executable(jibe_standalone_tests EXCLUDE_FROM_ALL
+        ${_srcs} ${JIBE_SHARED_OBJECTS} ${FF_OBJS})
+    _jibe_test_link_full(jibe_standalone_tests)
+    target_link_libraries(jibe_standalone_tests PRIVATE ${FF_LIBS})
+    get_property(_ulibs DIRECTORY PROPERTY JIBE_FOLD_UNIX_LIBS)
+    if(_ulibs)
+        target_link_libraries(jibe_standalone_tests PRIVATE ${_ulibs})
+    endif()
+    # Test binaries never ship — no LTO (faster + dodges the GCC init-order
+    # hazard, same rationale as jibe_tests).
+    set_target_properties(jibe_standalone_tests PROPERTIES
+        INTERPROCEDURAL_OPTIMIZATION OFF)
+    # The dispatcher #includes tests/jibe_standalone_tests.def.
+    target_include_directories(jibe_standalone_tests PRIVATE ${CMAKE_SOURCE_DIR}/tests)
+    # It counts as one entry in the standalone aggregate.
+    set_property(DIRECTORY APPEND PROPERTY JIBE_T_STANDALONE jibe_standalone_tests)
+endfunction()
+
+function(jibe_finalize_tests)
+    get_property(_srcs DIRECTORY PROPERTY JIBE_T_CONSOLIDATED_SRCS)
+    add_executable(jibe_tests EXCLUDE_FROM_ALL
+        ${CMAKE_SOURCE_DIR}/tests/test_main.cpp
+        ${_srcs}
+        ${JIBE_SHARED_OBJECTS})
+    _jibe_test_link_full(jibe_tests)
+    # No module scanning: it makes every TU uncacheable by ccache. This binary
+    # holds ~90 test TUs, so it is where the hit rate matters most.
+    set_target_properties(jibe_tests PROPERTIES CXX_SCAN_FOR_MODULES OFF)
+    target_link_libraries(jibe_tests PRIVATE doctest::doctest)
+    # Test binaries are never shipped, so they don't need LTO — and GCC's
+    # -flto=auto re-partitions the whole shared object set's dynamic-init
+    # sequence, which surfaced a latent static-init/codegen hazard that CRASHED
+    # jibe_tests at startup (doctest_discover_tests runs it POST_BUILD to
+    # enumerate cases, so a startup crash broke the whole build — "links fine,
+    # dies at discovery"). Turning IPO off for the test binary removes the LTO
+    # trigger, keeps LTO where it matters (the shipped `jibe`), and builds
+    # the test faster. See cmake/BEST_PRACTICES.md.
+    set_target_properties(jibe_tests PROPERTIES INTERPROCEDURAL_OPTIMIZATION OFF)
+    include(${doctest_SOURCE_DIR}/scripts/cmake/doctest.cmake)
+    doctest_discover_tests(jibe_tests)
+
+    # ── Derived aggregates (computed, never hand-listed) ────────────────────
+    get_property(_standalone DIRECTORY PROPERTY JIBE_T_STANDALONE)
+    get_property(_sanitizer  DIRECTORY PROPERTY JIBE_T_SANITIZER)
+    get_property(_perf       DIRECTORY PROPERTY JIBE_T_PERF)
+
+    add_custom_target(tests DEPENDS jibe_tests ${_standalone})
+
+    set(_gating ${_standalone})
+    if(_perf)
+        list(REMOVE_ITEM _gating ${_perf})
+    endif()
+    add_custom_target(tests_gating DEPENDS jibe_tests ${_gating})
+
+    # sanitizer_tests deliberately does NOT depend on jibe_tests.
+    #
+    # Every `sanitizer`-labelled entry is a narrow-source binary of its own
+    # (concurrency_primitives, cred_crypt, keystore, race_harness,
+    # real_subsystem_race) — they are narrow precisely so they stay
+    # asan-clean without linking maya's un-instrumented renderer. Not one
+    # test in the label comes out of jibe_tests, so depending on it made
+    # the ASan CI lane compile and link the ~1.1 GB doctest binary, with
+    # instrumentation, to then run nothing from it.
+    #
+    # If a doctest case ever needs to run under a sanitizer, give it its own
+    # narrow target and the `sanitizer` label — that is the pattern here,
+    # and it is what keeps this lane from rebuilding the world.
+    add_custom_target(sanitizer_tests DEPENDS ${_sanitizer})
+endfunction()

@@ -4,7 +4,7 @@
 // agent loop calls) against a real source tree, N runs each, and prints
 // p50 / p90 / max in microseconds. Not a pass/fail test: a measuring stick
 // for "is the tool layer fast?". Point it at a tree with
-//   xibe_standalone_tests tool_latency_bench [workspace] [runs]
+//   jibe_standalone_tests tool_latency_bench [workspace] [runs]
 // (default: the current directory, 30 runs).
 
 #include "agtest_cap.hpp"
@@ -19,16 +19,16 @@
 
 #include <nlohmann/json.hpp>
 
-#include "xibe/tool/mcp_tools_bridge.hpp"
-#include "xibe/tool/registry.hpp"
-#include "xibe/tool/tool.hpp"
-#include "xibe/tool/util/fs_helpers.hpp"
-#include "xibe/tool/util/sandbox.hpp"
-#include "xibe/domain/sandbox_config.hpp"
+#include "jibe/tool/mcp_tools_bridge.hpp"
+#include "jibe/tool/registry.hpp"
+#include "jibe/tool/tool.hpp"
+#include "jibe/tool/util/fs_helpers.hpp"
+#include "jibe/tool/util/sandbox.hpp"
+#include "jibe/domain/sandbox_config.hpp"
 
 namespace fs = std::filesystem;
 using nlohmann::json;
-using namespace xibe;
+using namespace jibe;
 
 namespace {
 
@@ -45,12 +45,12 @@ int main(int argc, char** argv) {
     const fs::path root = fs::canonical(argc > 1 ? argv[1] : ".");
     const int runs = argc > 2 ? std::atoi(argv[2]) : 30;
     fs::current_path(root);   // the agent runs with cwd = workspace
-    ::setenv("XIBE_OLLAMA_HOST", "127.0.0.1:1", 1);
-    ::unsetenv("XIBE_MCP_CONFIG");
-    tools::util::set_workspace_root(::xibe::IoAccess::grant(), root);
-    // XIBE_BENCH_SANDBOX=1: measure under the default sandbox, as a user
+    ::setenv("JIBE_OLLAMA_HOST", "127.0.0.1:1", 1);
+    ::unsetenv("JIBE_MCP_CONFIG");
+    tools::util::set_workspace_root(::jibe::IoAccess::grant(), root);
+    // JIBE_BENCH_SANDBOX=1: measure under the default sandbox, as a user
     // runs it (every program the tools start goes through mudbin).
-    if (const char* s = std::getenv("XIBE_BENCH_SANDBOX"); s && *s == '1') {
+    if (const char* s = std::getenv("JIBE_BENCH_SANDBOX"); s && *s == '1') {
         namespace sb = tools::util::sandbox;
         sandbox_cfg::Config cfg;
         cfg.configured = true;
@@ -84,17 +84,17 @@ int main(int argc, char** argv) {
 
     std::printf("tool_latency_bench  root=%s  runs=%d\n", root.c_str(), runs);
     std::printf("%-18s %9s %9s %9s  %s\n", "case", "p50 us", "p90 us", "max us", "ok");
-    const char* only = std::getenv("XIBE_BENCH_ONLY");   // profile one case
+    const char* only = std::getenv("JIBE_BENCH_ONLY");   // profile one case
     for (const auto& c : cases) {
         if (only && std::string_view{c.label} != only) continue;
         const auto td = tools::find(c.tool);
         if (!td) { std::printf("%-18s  (tool not registered)\n", c.label); continue; }
         std::vector<long> us;
         bool ok = true;
-        (void)xibe::tool::DynamicDispatch::execute_with(agtest::cap(), td, td->name.value, c.args, xibe::tools::CallContext{});   // warm: first-touch caches, page cache
+        (void)jibe::tool::DynamicDispatch::execute_with(agtest::cap(), td, td->name.value, c.args, jibe::tools::CallContext{});   // warm: first-touch caches, page cache
         for (int i = 0; i < runs; ++i) {
             const auto t0 = std::chrono::steady_clock::now();
-            auto r = xibe::tool::DynamicDispatch::execute_with(agtest::cap(), td, td->name.value, c.args, xibe::tools::CallContext{});
+            auto r = jibe::tool::DynamicDispatch::execute_with(agtest::cap(), td, td->name.value, c.args, jibe::tools::CallContext{});
             const auto t1 = std::chrono::steady_clock::now();
             if (!r.has_value() && ok)
                 std::printf("  [%s] %s\n", c.label,

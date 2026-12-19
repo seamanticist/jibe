@@ -1,14 +1,14 @@
 // web_search_policy.cpp — the process-wide web_search policy slot.
 
-#include "xibe/tool/web_search_policy.hpp"
+#include "jibe/tool/web_search_policy.hpp"
 
-#include "xibe/io/persistence.hpp"
-#include "xibe/util/dbglog.hpp"
-#include "xibe/util/snapshot.hpp"
+#include "jibe/io/persistence.hpp"
+#include "jibe/util/dbglog.hpp"
+#include "jibe/util/snapshot.hpp"
 
 #include <exception>
 
-namespace xibe::tools::web_search_policy {
+namespace jibe::tools::web_search_policy {
 
 namespace {
 
@@ -44,4 +44,4 @@ void install(web_search_cfg::Config c) {
     slot().store(std::move(c));
 }
 
-} // namespace xibe::tools::web_search_policy
+} // namespace jibe::tools::web_search_policy

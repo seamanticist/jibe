@@ -11,8 +11,8 @@
 // carry cross-line lexer state, plus plain code, and assert equivalence.
 
 #include <maya/maya.hpp>
-#include <maya/widget/xibe/markdown/internal.hpp>
-#include <maya/widget/xibe/markdown.hpp>
+#include <maya/widget/jibe/markdown/internal.hpp>
+#include <maya/widget/jibe/markdown.hpp>
 
 #include "agtest.hpp"
 #include <print>

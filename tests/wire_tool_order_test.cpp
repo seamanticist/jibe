@@ -7,15 +7,15 @@
 
 #include "agtest.hpp"
 
-#include "xibe/tool/registry.hpp"
-#include "xibe/tool/tool_plan.hpp"
+#include "jibe/tool/registry.hpp"
+#include "jibe/tool/tool_plan.hpp"
 
 #include <string>
 #include <vector>
 
-using xibe::ToolName;
-namespace tools = xibe::tools;
-namespace tp = xibe::tools::plan;
+using jibe::ToolName;
+namespace tools = jibe::tools;
+namespace tp = jibe::tools::plan;
 
 namespace {
 
@@ -81,9 +81,9 @@ TEST_CASE("web_search switch removes only the native tool, order intact") {
           "and the MCP tool of the same name is untouched");
 }
 
-// `xibe mcp-serve` registers native_registry() minus withheld_by_policy():
+// `jibe mcp-serve` registers native_registry() minus withheld_by_policy():
 // the SAME predicate the request builders use, so another MCP client is never
-// offered a tool xibe's settings switched off for its own model.
+// offered a tool jibe's settings switched off for its own model.
 TEST_CASE("mcp-serve and the wire withhold exactly the same tools") {
     std::vector<tools::ToolDef> cat;
     for (const char* n : {"read", "web_fetch", "web_search", "grep"}) cat.push_back(native_tool(n));

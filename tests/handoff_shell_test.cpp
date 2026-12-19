@@ -35,13 +35,13 @@
 
 #include <unistd.h>   // getpid — unique sandbox dir per test run
 
-#include "xibe/tool/util/handoff_gate.hpp"
-#include "xibe/tool/util/sandbox.hpp"
+#include "jibe/tool/util/handoff_gate.hpp"
+#include "jibe/tool/util/sandbox.hpp"
 #include "agtest.hpp"
 
 namespace fs = std::filesystem;
-namespace hg = xibe::tools::util::handoff;
-namespace sc = xibe::sandbox_cfg;
+namespace hg = jibe::tools::util::handoff;
+namespace sc = jibe::sandbox_cfg;
 
 namespace {
 
@@ -81,7 +81,7 @@ TEST_CASE("handoff: the shell path is watched by observation, not parsing") {
     // outs under Allow, so a test that forgot this would pass vacuously by
     // measuring nothing.
     {
-        namespace sb = xibe::tools::util::sandbox;
+        namespace sb = jibe::tools::util::sandbox;
         sb::reset_config_for_test();
         sc::Config cfg;
         cfg.configured = true;
@@ -93,7 +93,7 @@ TEST_CASE("handoff: the shell path is watched by observation, not parsing") {
     }
 
     g_root = fs::temp_directory_path() /
-             ("xibe_handoff_shell_" + std::to_string(::getpid()));
+             ("jibe_handoff_shell_" + std::to_string(::getpid()));
     std::error_code ec;
     fs::remove_all(g_root, ec);
     fs::create_directories(g_root / ".vscode");
@@ -179,7 +179,7 @@ TEST_CASE("handoff: the shell path is watched by observation, not parsing") {
 
     // -- 5. Allow stops nothing but still reports --
     {
-        namespace sb = xibe::tools::util::sandbox;
+        namespace sb = jibe::tools::util::sandbox;
         sb::reset_config_for_test();
         sc::Config cfg;
         cfg.configured = true;
@@ -457,7 +457,7 @@ TEST_CASE("handoff: the shell path is watched by observation, not parsing") {
     }
 
     // ── 13. the file tools see git-config targets too ─────────────────────
-    // write/edit run in xibe's process, outside the sandbox's binds, so
+    // write/edit run in jibe's process, outside the sandbox's binds, so
     // their gate must resolve the repo's config itself.
     {
         // The snapshot names the root it walked, so the sandbox can reuse it

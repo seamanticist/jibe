@@ -16,20 +16,20 @@
 
 #include "agtest.hpp"
 
-#include "xibe/runtime/app/deps.hpp"
-#include "xibe/runtime/app/update.hpp"
-#include "xibe/runtime/panel/form_keys.hpp"
-#include "xibe/runtime/panel/settings/categories.hpp"
-#include "xibe/runtime/panel/settings/items.hpp"   // items_for, Action
-#include "xibe/runtime/settings_registry.hpp"
-#include "xibe/runtime/view/palette.hpp"   // ui::palette_context
+#include "jibe/runtime/app/deps.hpp"
+#include "jibe/runtime/app/update.hpp"
+#include "jibe/runtime/panel/form_keys.hpp"
+#include "jibe/runtime/panel/settings/categories.hpp"
+#include "jibe/runtime/panel/settings/items.hpp"   // items_for, Action
+#include "jibe/runtime/settings_registry.hpp"
+#include "jibe/runtime/view/palette.hpp"   // ui::palette_context
 
 #include <string>
 #include <vector>
 
-namespace pn = xibe::ui::panel;
+namespace pn = jibe::ui::panel;
 
-using namespace xibe;
+using namespace jibe;
 
 namespace {
 

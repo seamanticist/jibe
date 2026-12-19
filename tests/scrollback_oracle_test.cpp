@@ -1,5 +1,5 @@
 // scrollback_oracle — drive the REAL maya Runtime::render (app.cpp inline
-// path) through a PTY with the REAL xibe view + freeze/trim + tool-card
+// path) through a PTY with the REAL jibe view + freeze/trim + tool-card
 // lifecycle, and enforce the APPEND-ONLY SCROLLBACK ORACLE:
 //
 //   At every frame N, the emulator's committed scrollback must be a
@@ -39,16 +39,16 @@
 #include <maya/screen.hpp>
 #include <maya/core/anim_clock.hpp>
 
-#include "xibe/runtime/app/update/internal.hpp"
-#include "xibe/runtime/model.hpp"
-#include "xibe/runtime/view/view.hpp"
+#include "jibe/runtime/app/update/internal.hpp"
+#include "jibe/runtime/model.hpp"
+#include "jibe/runtime/view/view.hpp"
 
-using xibe::Model;
-using xibe::Message;
-using xibe::Role;
-using xibe::ToolUse;
+using jibe::Model;
+using jibe::Message;
+using jibe::Role;
+using jibe::ToolUse;
 
-namespace {  // fold: TU-local (bundled into xibe_standalone_tests)
+namespace {  // fold: TU-local (bundled into jibe_standalone_tests)
 
 static FILE* err = nullptr;
 static int g_failures = 0;
@@ -481,7 +481,7 @@ struct Ctx {
         // that were committed and about to be rewritten.
         std::vector<std::string> sb_snapshot = emu->scrollback;
         const unsigned long recov_before = rt->scrollback_recovery_count();
-        maya::Element root = xibe::ui::view(*m);
+        maya::Element root = jibe::ui::view(*m);
         (void)rt->render(root);
         // Residue drain — REQUIRED on macOS, where the PTY buffer is ~1 KB
         // and any frame bigger than that leaves bytes in the writer's
@@ -641,12 +641,12 @@ static bool settle_freeze_trim(Ctx& cx, const std::string& st) {
             b.streaming_text.clear();
         }
     }
-    m.s.phase = xibe::phase::Idle{};
+    m.s.phase = jibe::phase::Idle{};
     int guard = 0;
     do {
         tick();
         if (cx.frame("t" + st + "-settle" + std::to_string(guard))) return true;
-    } while (!xibe::app::detail::live_tail_reveal_settled(m)
+    } while (!jibe::app::detail::live_tail_reveal_settled(m)
              && ++guard < 200);
 
     // Reveal drained — NOW settle each message's markdown (byte-idempotent
@@ -656,13 +656,13 @@ static bool settle_freeze_trim(Ctx& cx, const std::string& st) {
          i < m.d.current.messages.size(); ++i) {
         auto& b = m.d.current.messages[i];
         if (b.role != Role::Assistant || b.text.empty()) continue;
-        xibe::app::detail::settle_message_md(m, b);
+        jibe::app::detail::settle_message_md(m, b);
     }
-    xibe::app::detail::freeze_through(m, m.d.current.messages.size());
+    jibe::app::detail::freeze_through(m, m.d.current.messages.size());
     std::fprintf(err, "  [dbg] t%s pre-trim: maya_rows=%d frozen_row_total=%zu frozen_entries=%zu\n",
                  st.c_str(), cx.rt->inline_content_rows(),
                  (std::size_t)m.ui.frozen.row_total(), m.ui.frozen.size());
-    auto trim = xibe::app::detail::trim_frozen_if_oversized(m);
+    auto trim = jibe::app::detail::trim_frozen_if_oversized(m);
     if (const auto* c = std::get_if<maya::CommitScrollback>(&trim.inner)) {
         std::fprintf(err, "  [info] turn %s: trim commit_scrollback(%d) -> frozen_row_total=%zu\n",
                      st.c_str(), c->debt.rows(), (std::size_t)m.ui.frozen.row_total());
@@ -687,8 +687,8 @@ static bool prose_turn(Ctx& cx, int t, int H) {
         Message u; u.role = Role::User;
         u.text = "turn " + st + ": please explain everything again";
         m.d.current.messages.push_back(std::move(u));
-        xibe::app::detail::freeze_through(m, m.d.current.messages.size());
-        m.s.phase = xibe::phase::Streaming{xibe::phase::Active{}};
+        jibe::app::detail::freeze_through(m, m.d.current.messages.size());
+        m.s.phase = jibe::phase::Streaming{jibe::phase::Active{}};
         if (cx.frame("t" + st + "-submit")) return true;
     }
 
@@ -719,14 +719,14 @@ static bool tool_turn(Ctx& cx, int t, int H) {
         Message u; u.role = Role::User;
         u.text = "turn " + st + ": run the checks and explain uniq-" + st + "-ask.";
         m.d.current.messages.push_back(std::move(u));
-        xibe::app::detail::freeze_through(m, m.d.current.messages.size());
-        auto trim = xibe::app::detail::trim_frozen_if_oversized(m);
+        jibe::app::detail::freeze_through(m, m.d.current.messages.size());
+        auto trim = jibe::app::detail::trim_frozen_if_oversized(m);
         if (const auto* c = std::get_if<maya::CommitScrollback>(&trim.inner)) {
             std::fprintf(err, "  [info] turn %s: submit trim commit_scrollback(%d)\n",
                          st.c_str(), c->debt.rows());
             cx.rt->commit_inline_prefix(c->debt.rows());
         }
-        m.s.phase = xibe::phase::Streaming{xibe::phase::Active{}};
+        m.s.phase = jibe::phase::Streaming{jibe::phase::Active{}};
         if (cx.frame("t" + st + "-submit")) return true;
     }
 
@@ -761,9 +761,9 @@ static bool tool_turn(Ctx& cx, int t, int H) {
         if (r == 2) {
             for (int tno = 0; tno < 2; ++tno) {
                 ToolUse tc;
-                tc.id   = xibe::ToolCallId{"tool-" + st + "-" + std::to_string(r)
+                tc.id   = jibe::ToolCallId{"tool-" + st + "-" + std::to_string(r)
                                               + "-" + std::to_string(tno)};
-                tc.name = xibe::ToolName{"Bash"};
+                tc.name = jibe::ToolName{"Bash"};
                 tc.args = nlohmann::json{
                     {"command", "make par-" + std::to_string(tno)},
                     {"display_description",
@@ -772,7 +772,7 @@ static bool tool_turn(Ctx& cx, int t, int H) {
                 tc.status = ToolUse::Pending{maya::anim_now()};
                 msg.tool_calls.push_back(std::move(tc));
             }
-            m.s.phase = xibe::phase::ExecutingTool{xibe::phase::Active{}};
+            m.s.phase = jibe::phase::ExecutingTool{jibe::phase::Active{}};
             tick(); if (cx.frame(rt_tag + "-pending2")) return true;
 
             auto& ta = msg.tool_calls[msg.tool_calls.size() - 2];
@@ -816,7 +816,7 @@ static bool tool_turn(Ctx& cx, int t, int H) {
                 Message cont; cont.role = Role::Assistant;
                 m.d.current.messages.push_back(std::move(cont));
             }
-            m.s.phase = xibe::phase::Streaming{xibe::phase::Active{}};
+            m.s.phase = jibe::phase::Streaming{jibe::phase::Active{}};
             if (stream_paras(cx, m.d.current.messages.back(), st, para_next, 3,
                              (rt_tag + "-post").c_str(), /*wrapping=*/true, /*burst=*/2))
                 return true;
@@ -827,8 +827,8 @@ static bool tool_turn(Ctx& cx, int t, int H) {
         // Tool appears: Pending, args streaming in.
         {
             ToolUse tc;
-            tc.id   = xibe::ToolCallId{"tool-" + st + "-" + std::to_string(r)};
-            tc.name = xibe::ToolName{"Bash"};
+            tc.id   = jibe::ToolCallId{"tool-" + st + "-" + std::to_string(r)};
+            tc.name = jibe::ToolName{"Bash"};
             tc.args = nlohmann::json{
                 {"command", "make check-round-" + std::to_string(r)},
                 // Keep the unique token SHORT and EARLY: narrow shapes
@@ -838,7 +838,7 @@ static bool tool_turn(Ctx& cx, int t, int H) {
                 {"display_description", "uniq-" + st + "c" + std::to_string(r) + ". go"}
             };
             tc.status = ToolUse::Pending{maya::anim_now()};
-            m.s.phase = xibe::phase::ExecutingTool{xibe::phase::Active{}};
+            m.s.phase = jibe::phase::ExecutingTool{jibe::phase::Active{}};
             msg.tool_calls.push_back(std::move(tc));
             tick(); if (cx.frame(rt_tag + "-pending")) return true;
         }
@@ -906,7 +906,7 @@ static bool tool_turn(Ctx& cx, int t, int H) {
             Message cont; cont.role = Role::Assistant;
             m.d.current.messages.push_back(std::move(cont));
         }
-        m.s.phase = xibe::phase::Streaming{xibe::phase::Active{}};
+        m.s.phase = jibe::phase::Streaming{jibe::phase::Active{}};
         if (stream_paras(cx, m.d.current.messages.back(), st, para_next, 3,
                          (rt_tag + "-post").c_str(), /*wrapping=*/true, /*burst=*/2))
             return true;
@@ -932,14 +932,14 @@ static bool write_edit_turn(Ctx& cx, int t, int H) {
         Message u; u.role = Role::User;
         u.text = "turn " + st + ": write the file and fix uniq-" + st + "-ask.";
         m.d.current.messages.push_back(std::move(u));
-        xibe::app::detail::freeze_through(m, m.d.current.messages.size());
-        auto trim = xibe::app::detail::trim_frozen_if_oversized(m);
+        jibe::app::detail::freeze_through(m, m.d.current.messages.size());
+        auto trim = jibe::app::detail::trim_frozen_if_oversized(m);
         if (const auto* c = std::get_if<maya::CommitScrollback>(&trim.inner)) {
             std::fprintf(err, "  [info] turn %s: submit trim commit_scrollback(%d)\n",
                          st.c_str(), c->debt.rows());
             cx.rt->commit_inline_prefix(c->debt.rows());
         }
-        m.s.phase = xibe::phase::Streaming{xibe::phase::Active{}};
+        m.s.phase = jibe::phase::Streaming{jibe::phase::Active{}};
         if (cx.frame("t" + st + "-submit")) return true;
     }
 
@@ -962,8 +962,8 @@ static bool write_edit_turn(Ctx& cx, int t, int H) {
     {
         auto& msg = m.d.current.messages.back();
         ToolUse tc;
-        tc.id   = xibe::ToolCallId{"write-" + st};
-        tc.name = xibe::ToolName{"write"};
+        tc.id   = jibe::ToolCallId{"write-" + st};
+        tc.name = jibe::ToolName{"write"};
         tc.args = nlohmann::json{{"file_path", "src/gen_" + st + ".cpp"},
                                  {"content", ""}};
         tc.args_streaming = "{\"file_path\":\"src/gen_" + st + ".cpp\",\"content\":\"";
@@ -1000,7 +1000,7 @@ static bool write_edit_turn(Ctx& cx, int t, int H) {
             // Execute: Running (brief), then Done. The Done flip switches
             // the body tail-window → show_all FULL content (~3×H rows) —
             // the big one-frame GROW this turn exists to check.
-            m.s.phase = xibe::phase::ExecutingTool{xibe::phase::Active{}};
+            m.s.phase = jibe::phase::ExecutingTool{jibe::phase::Active{}};
             wt.status = ToolUse::Running{maya::anim_now(), ""};
             tick(); if (cx.frame("t" + st + "-w-run")) return true;
             auto started = std::get<ToolUse::Running>(wt.status).started_at;
@@ -1018,7 +1018,7 @@ static bool write_edit_turn(Ctx& cx, int t, int H) {
         Message cont; cont.role = Role::Assistant;
         m.d.current.messages.push_back(std::move(cont));
     }
-    m.s.phase = xibe::phase::Streaming{xibe::phase::Active{}};
+    m.s.phase = jibe::phase::Streaming{jibe::phase::Active{}};
     if (stream_paras(cx, m.d.current.messages.back(), st, lead, 3,
                      ("t" + st + "-w-post").c_str(), /*wrapping=*/true, /*burst=*/2))
         return true;
@@ -1030,14 +1030,14 @@ static bool write_edit_turn(Ctx& cx, int t, int H) {
     {
         auto& msg = m.d.current.messages.back();
         ToolUse tc;
-        tc.id   = xibe::ToolCallId{"edit-" + st};
-        tc.name = xibe::ToolName{"edit"};
+        tc.id   = jibe::ToolCallId{"edit-" + st};
+        tc.name = jibe::ToolName{"edit"};
         tc.args = nlohmann::json{{"path", "src/gen_" + st + ".cpp"},
                                  {"edits", nlohmann::json::array()}};
         tc.args_streaming = "{\"path\":\"src/gen_" + st + ".cpp\",\"edits\":[";
         tc.status = ToolUse::Pending{maya::anim_now()};
         msg.tool_calls.push_back(std::move(tc));
-        m.s.phase = xibe::phase::ExecutingTool{xibe::phase::Active{}};
+        m.s.phase = jibe::phase::ExecutingTool{jibe::phase::Active{}};
         tick(); if (cx.frame("t" + st + "-e-pending")) return true;
 
         // 5 hunks, each ~6 lines per side, landing one per rendered frame.
@@ -1088,7 +1088,7 @@ static bool write_edit_turn(Ctx& cx, int t, int H) {
         Message cont; cont.role = Role::Assistant;
         m.d.current.messages.push_back(std::move(cont));
     }
-    m.s.phase = xibe::phase::Streaming{xibe::phase::Active{}};
+    m.s.phase = jibe::phase::Streaming{jibe::phase::Active{}};
     if (stream_paras(cx, m.d.current.messages.back(), st, lead + 3, 3,
                      ("t" + st + "-e-post").c_str(), /*wrapping=*/true, /*burst=*/2))
         return true;
@@ -1124,11 +1124,11 @@ static bool deep_run_turn(Ctx& cx, int t, int H) {
         Message u; u.role = Role::User;
         u.text = "turn " + st + ": do a long series of edits (uniq-" + st + "-ask).";
         m.d.current.messages.push_back(std::move(u));
-        xibe::app::detail::freeze_through(m, m.d.current.messages.size());
-        auto trim = xibe::app::detail::trim_frozen_if_oversized(m);
+        jibe::app::detail::freeze_through(m, m.d.current.messages.size());
+        auto trim = jibe::app::detail::trim_frozen_if_oversized(m);
         if (const auto* c = std::get_if<maya::CommitScrollback>(&trim.inner))
             cx.rt->commit_inline_prefix(c->debt.rows());
-        m.s.phase = xibe::phase::Streaming{xibe::phase::Active{}};
+        m.s.phase = jibe::phase::Streaming{jibe::phase::Active{}};
         if (cx.frame("t" + st + "-submit")) return true;
     }
 
@@ -1151,7 +1151,7 @@ static bool deep_run_turn(Ctx& cx, int t, int H) {
         op.text = std::move(op.streaming_text);
         op.streaming_text.clear();
         for (int f = 0; f < 40
-                 && !xibe::app::detail::live_tail_reveal_settled(m); ++f) {
+                 && !jibe::app::detail::live_tail_reveal_settled(m); ++f) {
             tick(); if (cx.frame("t" + st + "-o-settle" + std::to_string(f))) return true;
         }
     }
@@ -1167,8 +1167,8 @@ static bool deep_run_turn(Ctx& cx, int t, int H) {
         const std::string et = st + "e" + std::to_string(e);
         Message a; a.role = Role::Assistant;
         ToolUse tc;
-        tc.id   = xibe::ToolCallId{"dedit-" + et};
-        tc.name = xibe::ToolName{"edit"};
+        tc.id   = jibe::ToolCallId{"dedit-" + et};
+        tc.name = jibe::ToolName{"edit"};
         tc.args = nlohmann::json{
             {"path", "src/deep_" + et + ".cpp"},
             {"edits", nlohmann::json::array({{{"old_text", "a();\n"},
@@ -1193,15 +1193,15 @@ static bool deep_run_turn(Ctx& cx, int t, int H) {
     {
         Message a; a.role = Role::Assistant;
         ToolUse tc;
-        tc.id   = xibe::ToolCallId{"drun-" + st};
-        tc.name = xibe::ToolName{"Bash"};
+        tc.id   = jibe::ToolCallId{"drun-" + st};
+        tc.name = jibe::ToolName{"Bash"};
         tc.args = nlohmann::json{
             {"command", "make deep-" + st},
             {"display_description", "uniq-" + st + "-run. go"}};
         tc.status = ToolUse::Running{maya::anim_now(), ""};
         a.tool_calls.push_back(std::move(tc));
         m.d.current.messages.push_back(std::move(a));
-        m.s.phase = xibe::phase::ExecutingTool{xibe::phase::Active{}};
+        m.s.phase = jibe::phase::ExecutingTool{jibe::phase::Active{}};
         tick(); if (cx.frame("t" + st + "-run0")) return true;
 
         const int kProgress = H + 12;
@@ -1228,7 +1228,7 @@ static bool deep_run_turn(Ctx& cx, int t, int H) {
         Message cont; cont.role = Role::Assistant;
         m.d.current.messages.push_back(std::move(cont));
     }
-    m.s.phase = xibe::phase::Streaming{xibe::phase::Active{}};
+    m.s.phase = jibe::phase::Streaming{jibe::phase::Active{}};
     if (stream_paras(cx, m.d.current.messages.back(), st, 0, 3,
                      ("t" + st + "-post").c_str(), /*wrapping=*/true, /*burst=*/2))
         return true;
@@ -1256,7 +1256,7 @@ static std::size_t unique_markers(const TermEmu& emu) {
 static bool knob_rebuild(Ctx& cx) {
     cx.m->d.ui().compact_turns = !cx.m->d.ui().compact_turns;
     const std::size_t before = unique_markers(*cx.emu);
-    xibe::app::detail::rebuild_rendered_content(*cx.m);
+    jibe::app::detail::rebuild_rendered_content(*cx.m);
     for (int f = 0; f < 4; ++f) {
         tick();
         if (cx.frame("knob-" + std::to_string(f))) return true;
@@ -1302,10 +1302,10 @@ static int run_shape(int W, int H) {
     Oracle orc;
 
     Model m;
-    m.d.current.id = xibe::ThreadId{"oracle"};
+    m.d.current.id = jibe::ThreadId{"oracle"};
     m.d.available_models.push_back({});
-    m.d.available_models.back().id = xibe::ModelId{"claude-opus-4-1"};
-    xibe::app::detail::clear_frozen(m);
+    m.d.available_models.back().id = jibe::ModelId{"claude-opus-4-1"};
+    jibe::app::detail::clear_frozen(m);
 
     Ctx cx{&rt, &emu, &orc, master, &m};
 

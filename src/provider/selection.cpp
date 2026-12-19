@@ -1,9 +1,9 @@
-// xibe::provider — active-provider selection (process-global).
+// jibe::provider — active-provider selection (process-global).
 
-#include "xibe/provider/selection.hpp"
+#include "jibe/provider/selection.hpp"
 
-#include "xibe/util/logx.hpp"
-#include "xibe/util/parse_num.hpp"
+#include "jibe/util/logx.hpp"
+#include "jibe/util/parse_num.hpp"
 
 #include <algorithm>
 #include <cstdlib>
@@ -11,19 +11,19 @@
 #include <string_view>
 #include <vector>
 
-#include "xibe/provider/registry.hpp"
-#include "xibe/provider/auth_state.hpp"   // auth_source
-#include "xibe/domain/bundled_catalog.hpp"
-#include "xibe/provider/openai/transport.hpp"   // is_local_endpoint
-#include "xibe/provider/anthropic/transport.hpp"
-#include "xibe/provider/kimi/provider.hpp"
-#include "xibe/provider/openai/transport.hpp"
-#include "xibe/runtime/fuzzy.hpp"
-#include "xibe/io/http.hpp"
+#include "jibe/provider/registry.hpp"
+#include "jibe/provider/auth_state.hpp"   // auth_source
+#include "jibe/domain/bundled_catalog.hpp"
+#include "jibe/provider/openai/transport.hpp"   // is_local_endpoint
+#include "jibe/provider/anthropic/transport.hpp"
+#include "jibe/provider/kimi/provider.hpp"
+#include "jibe/provider/openai/transport.hpp"
+#include "jibe/runtime/fuzzy.hpp"
+#include "jibe/io/http.hpp"
 
 #include <maya/runtime.hpp>
 
-namespace xibe::provider {
+namespace jibe::provider {
 
 namespace {
 // Read by the UI thread (views, reducers) and by workers, replaced wholesale
@@ -153,7 +153,7 @@ auth::AuthHeader resolve_auth_for(std::string_view spec,
                                             : preset_for(spec);
 
     // Anthropic (or an unknown spec that parsed to Anthropic): use the creds
-    // resolved from `xibe login`.
+    // resolved from `jibe login`.
     if ((p && p->kind() == Kind::Anthropic)
         || (!p && parse_selection(spec).kind == Kind::Anthropic)) {
         return anthropic_creds;
@@ -295,11 +295,11 @@ PrewarmTarget prewarm_target(const Selection& s) {
         PrewarmTarget t;
         t.host = std::string{p->prewarm_host};
         t.port = 443;
-        // Anthropic honours the XIBE_API_HOST dial so the warm socket
+        // Anthropic honours the JIBE_API_HOST dial so the warm socket
         // targets the real upstream (kept out of the registry: it's a
         // per-run env override, not a static provider fact).
         if (s.kind == Kind::Anthropic) {
-            const auto& ov = http::xibe_api_host_override();
+            const auto& ov = http::jibe_api_host_override();
             if (ov.active()) {
                 t.override_host = ov.host;
                 t.override_port = ov.port;
@@ -435,4 +435,4 @@ FilteredProviders filter_provider_indices(std::string_view query,
     return out;
 }
 
-} // namespace xibe::provider
+} // namespace jibe::provider

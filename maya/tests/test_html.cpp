@@ -8,8 +8,8 @@
 #include <string_view>
 #include <variant>
 
-#include "maya/widget/xibe/html.hpp"
-#include "maya/widget/xibe/markdown.hpp"
+#include "maya/widget/jibe/html.hpp"
+#include "maya/widget/jibe/markdown.hpp"
 #include "maya/element/element.hpp"
 #include "maya/element/box.hpp"
 #include "maya/element/text.hpp"

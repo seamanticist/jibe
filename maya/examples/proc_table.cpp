@@ -60,7 +60,7 @@ struct Proc {
 std::vector<Proc> fake_procs() {
     struct Seed { const char* user; const char* name; };
     const Seed seeds[] = {
-        {"root",  "systemd"}, {"ayush", "rb"}, {"ayush", "xibe"},
+        {"root",  "systemd"}, {"ayush", "rb"}, {"ayush", "jibe"},
         {"ayush", "kitty"}, {"ayush", "chrome --type=renderer"},
         {"ayush", "tmux: server"}, {"ayush", "pipewire-pulse"},
         {"root",  "kworker/u50:11"}, {"root", "sshd"}, {"ayush", "bash"},

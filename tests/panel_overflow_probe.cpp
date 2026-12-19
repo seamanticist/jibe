@@ -15,7 +15,7 @@
 // committed to a geometry one column too wide.
 //
 // So the contract a panel offers its content is "use all the width, except
-// for the parts I have not told you about". xibe's stats panel is the
+// for the parts I have not told you about". jibe's stats panel is the
 // only caller that compensates, and the compensation is a hand-counted
 // magic number (`sheet.reserve_right(7)`) that is circular by construction:
 // the scrollbar is conditional on content > vh, and vh depends on the width
@@ -37,10 +37,10 @@
 
 #include "agtest.hpp"
 
-#include "xibe/runtime/app/deps.hpp"
-#include "xibe/runtime/model.hpp"
-#include "xibe/runtime/view/panels.hpp"
-#include "xibe/runtime/panel/smart_form.hpp"
+#include "jibe/runtime/app/deps.hpp"
+#include "jibe/runtime/model.hpp"
+#include "jibe/runtime/view/panels.hpp"
+#include "jibe/runtime/panel/smart_form.hpp"
 
 #include <maya/render/canvas.hpp>
 #include <maya/render/renderer.hpp>
@@ -52,10 +52,10 @@
 #include <string>
 #include <vector>
 
-namespace pn    = xibe::ui::panel;
-namespace smart_form = xibe::smart_form;
+namespace pn    = jibe::ui::panel;
+namespace smart_form = jibe::smart_form;
 
-using namespace xibe;
+using namespace jibe;
 
 namespace {
 

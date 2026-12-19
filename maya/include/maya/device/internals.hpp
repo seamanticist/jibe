@@ -321,7 +321,7 @@ public:
     // Pre-warm the cross-frame component cache by laying out + painting
     // `root` into a scratch canvas, WITHOUT touching the wire.
     //
-    // Use case: after a heavy model swap (e.g. xibe resuming a tool-
+    // Use case: after a heavy model swap (e.g. jibe resuming a tool-
     // heavy thread with hundreds of frozen rows), the very first
     // render() call pays the full layout + paint cost — typically tens
     // to hundreds of milliseconds for content the user has yet to see.
@@ -578,7 +578,7 @@ public:
     // the only coherent fix.
     //
     // Cost / caveat: \x1b[3J wipes the terminal's saved-lines
-    // (native scrollback), so any pre-xibe shell history above
+    // (native scrollback), so any pre-jibe shell history above
     // the frame is lost. That is acceptable ONLY for an explicit,
     // destructive, user-initiated content swap — never for a routine
     // frame transition (that's what force_redraw / commit-overflow
@@ -849,7 +849,7 @@ private:
     // for the rest of the session. Styles interned earlier keep working, so
     // the screen degrades piecemeal: the fill shape's half-block card edges
     // turn into thick default-fg bars, fills and tints vanish, text goes
-    // plain. Only the fullscreen path used to rebase; inline (xibe) and
+    // plain. Only the fullscreen path used to rebase; inline (jibe) and
     // grid never did, so a long session always got there eventually.
     //
     // Clearing renumbers every style, which to the wire diffs is exactly a
@@ -993,7 +993,7 @@ private:
     //
     // The exception is TERM=dumb, and it is the DEFAULT that has to know:
     // Device::create() refines this flag, but the inline path a host like
-    // xibe uses never runs create(), so a default of plain `true` meant
+    // jibe uses never runs create(), so a default of plain `true` meant
     // the wrapper was emitted no matter what TERM said. "Unknown modes are
     // no-ops" assumes a DEC private-mode parser; a dumb terminal has none,
     // so the bytes print as garbage. That is issue #37's "doesn't respect

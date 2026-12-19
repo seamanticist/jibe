@@ -1,17 +1,17 @@
-// What does xibe ACTUALLY enforce, capability by capability, on this host?
+// What does jibe ACTUALLY enforce, capability by capability, on this host?
 //
 // Not a scratch policy -- the real posture build_mudbin_posture() produces,
-// so the answer is about xibe rather than about a hand-written example.
+// so the answer is about jibe rather than about a hand-written example.
 // Every `none` here is either a deliberate trade or a gap, and the point of
 // the tool is to stop guessing which.
 //
 // Run it when touching the sandbox:
 //   cmake --build build --target sandbox_audit && ./build/sandbox_audit
 #include <maya/core/target.hpp>
-#include "xibe/util/io.hpp"
-#include "xibe//tool/util/sandbox_mudbin.hpp"
-#include "xibe/tool/util/sandbox.hpp"
-#include "xibe/domain/sandbox_config.hpp"
+#include "jibe/util/io.hpp"
+#include "jibe//tool/util/sandbox_mudbin.hpp"
+#include "jibe/tool/util/sandbox.hpp"
+#include "jibe/domain/sandbox_config.hpp"
 
 #include <mudbin/plan/compile.hpp>
 #include <mudbin/policy/policy.hpp>
@@ -21,11 +21,11 @@
 #include <filesystem>
 #include <string>
 
-namespace cb = xibe::tools::util::sandbox::mudbin_backend;
-namespace cfgn = xibe::sandbox_cfg;
-namespace sb = xibe::tools::util::sandbox;
+namespace cb = jibe::tools::util::sandbox::mudbin_backend;
+namespace cfgn = jibe::sandbox_cfg;
+namespace sb = jibe::tools::util::sandbox;
 
-namespace xibe::tools::util { void set_workspace_root(Io, std::filesystem::path p); }
+namespace jibe::tools::util { void set_workspace_root(Io, std::filesystem::path p); }
 
 namespace {
 
@@ -69,9 +69,9 @@ void audit_cfg(const char* label, const cfgn::Config& cfg) {
 }  // namespace
 
 int main(int argc, char** argv) {
-    const char* ws = "/tmp/xibe-audit-ws";
+    const char* ws = "/tmp/jibe-audit-ws";
     std::filesystem::create_directories(ws);
-    xibe::tools::util::set_workspace_root(::xibe::IoAccess::grant(), ws);
+    jibe::tools::util::set_workspace_root(::jibe::IoAccess::grant(), ws);
 
     // The host facts, per platform. Printing the Linux probe unconditionally
     // was actively misleading on a mac: every field reads 0 (there are no
@@ -120,7 +120,7 @@ int main(int argc, char** argv) {
     }
 
     // 3. Everything the pane can ask for, turned up. The ceiling: if a
-    //    capability is `none` HERE, xibe cannot deliver it at all and it is
+    //    capability is `none` HERE, jibe cannot deliver it at all and it is
     //    a genuine gap rather than a default.
     {
         cfgn::Config cfg;

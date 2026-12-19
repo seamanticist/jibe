@@ -1,20 +1,20 @@
-// xibe::prefill - the custom identity file. See identity_file.hpp.
+// jibe::prefill - the custom identity file. See identity_file.hpp.
 
-#include "xibe/prefill/identity_file.hpp"
+#include "jibe/prefill/identity_file.hpp"
 
 #include <maya/runtime.hpp>
 
-#include "xibe/config/inventory.hpp"   // kIdentityApprovals
-#include "xibe/scope/scope.hpp"        // Approvals, content_hash
-#include "xibe/util/capped_read.hpp"
-#include "xibe/util/user_root.hpp"
+#include "jibe/config/inventory.hpp"   // kIdentityApprovals
+#include "jibe/scope/scope.hpp"        // Approvals, content_hash
+#include "jibe/util/capped_read.hpp"
+#include "jibe/util/user_root.hpp"
 
 #include <cstdint>
 #include <memory>
 #include <system_error>
 #include <variant>
 
-namespace xibe::prefill {
+namespace jibe::prefill {
 
 namespace fs = std::filesystem;
 using prefill::IdentityError;
@@ -104,4 +104,4 @@ std::expected<void, IdentityError> approve_identity(Io io, const maya::unlocked&
     return {};
 }
 
-} // namespace xibe::prefill
+} // namespace jibe::prefill

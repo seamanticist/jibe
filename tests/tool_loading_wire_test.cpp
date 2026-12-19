@@ -16,16 +16,16 @@
 
 #include <nlohmann/json.hpp>
 
-#include "xibe/provider/anthropic/transport.hpp"
-#include "xibe/provider/msg_shared.hpp"
-#include "xibe/tool/tool_loading.hpp"
-#include "xibe/tool/tool_plan.hpp"
+#include "jibe/provider/anthropic/transport.hpp"
+#include "jibe/provider/msg_shared.hpp"
+#include "jibe/tool/tool_loading.hpp"
+#include "jibe/tool/tool_plan.hpp"
 
-using namespace xibe;
-namespace tl = xibe::tools::tool_loading;
-namespace tp = xibe::tools::plan;
-using xibe::tools::ToolDef;
-using xibe::tools::ToolOrigin;
+using namespace jibe;
+namespace tl = jibe::tools::tool_loading;
+namespace tp = jibe::tools::plan;
+using jibe::tools::ToolDef;
+using jibe::tools::ToolOrigin;
 
 namespace {
 
@@ -126,7 +126,7 @@ TEST_CASE("tool loading wire: core sends the core tools as they are, the rest on
     tl::Request r;
     for (const auto& t : cat) r.pool.push_back(&t);
     r.limits = tl::limits_for(sel, 200'000);
-    r.limits.natives = *xibe::prefill::wire_tools(xibe::prefill::WireToolProfile::Core);
+    r.limits.natives = *jibe::prefill::wire_tools(jibe::prefill::WireToolProfile::Core);
     r.mode = tp::Loading::Auto;
     std::vector<provider::ToolSpec> out;
     (void)tl::plan_into(r, out);
@@ -167,7 +167,7 @@ TEST_CASE("tool loading wire: an Off native is not offered, whatever pool the ca
     tl::Request r;
     for (const auto& t : cat) r.pool.push_back(&t);
     r.limits = tl::limits_for(sel, 200'000);
-    r.limits.natives = *xibe::prefill::wire_tools(xibe::prefill::WireToolProfile::None);
+    r.limits.natives = *jibe::prefill::wire_tools(jibe::prefill::WireToolProfile::None);
     r.mode = tp::Loading::Auto;
     std::vector<provider::ToolSpec> out;
     const auto none = tl::plan_into(r, out);
@@ -178,7 +178,7 @@ TEST_CASE("tool loading wire: an Off native is not offered, whatever pool the ca
     CHECK(!reach.has("read"));
 
     // One tool on demand: only it is offered, through tool_search.
-    r.limits.natives.set_state("test", xibe::prefill::ToolState::OnDemand);
+    r.limits.natives.set_state("test", jibe::prefill::ToolState::OnDemand);
     out.clear();
     const auto one = tl::plan_into(r, out);
     REQUIRE(out.size() == 1);
@@ -191,7 +191,7 @@ TEST_CASE("tool loading wire: an Off native is not offered, whatever pool the ca
 }
 
 TEST_CASE("tool loading wire: headless paths pick core for local servers and small models") {
-    using W = xibe::prefill::WireToolProfile;
+    using W = jibe::prefill::WireToolProfile;
     provider::Selection hosted;
     hosted.kind = provider::Kind::Anthropic;
     CHECK(tl::headless_wire_tool_profile(hosted, 200'000, "claude-sonnet-4-5") == W::Full);
@@ -212,9 +212,9 @@ TEST_CASE("tool loading wire: headless paths pick core for local servers and sma
 }
 
 TEST_CASE("tool loading wire: the env pins any wire tool profile, the old name too") {
-    using W = xibe::prefill::WireToolProfile;
+    using W = jibe::prefill::WireToolProfile;
     CHECK(tl::parse_wire_tool_pin("draft", nullptr).pinned == W::Draft);
-    CHECK(tl::parse_wire_tool_pin(nullptr, "lean").pinned == W::Core);       // XIBE_TOOL_PROFILE=lean
+    CHECK(tl::parse_wire_tool_pin(nullptr, "lean").pinned == W::Core);       // JIBE_TOOL_PROFILE=lean
     CHECK(tl::parse_wire_tool_pin("full", "lean").pinned == W::Full);        // the full name wins
     CHECK(!tl::parse_wire_tool_pin(nullptr, "auto").pinned);                 // auto pins nothing
     CHECK(!tl::parse_wire_tool_pin(nullptr, nullptr).pinned);

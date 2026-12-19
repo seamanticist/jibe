@@ -14,17 +14,17 @@
 #include <maya/core/render_context.hpp>
 #include <maya/element/builder.hpp>
 
-#include "xibe/runtime/app/deps.hpp"
-#include "xibe/runtime/app/update.hpp"
-#include "xibe/runtime/panel/form_keys.hpp"
-#include "xibe/runtime/panel/smart_form.hpp"
-#include "xibe/runtime/view/view.hpp"
-#include "xibe/store/store.hpp"
+#include "jibe/runtime/app/deps.hpp"
+#include "jibe/runtime/app/update.hpp"
+#include "jibe/runtime/panel/form_keys.hpp"
+#include "jibe/runtime/panel/smart_form.hpp"
+#include "jibe/runtime/view/view.hpp"
+#include "jibe/store/store.hpp"
 
-using namespace xibe;
-namespace pn = xibe::ui::panel;
+using namespace jibe;
+namespace pn = jibe::ui::panel;
 
-static xibe::store::Settings g_settings;
+static jibe::store::Settings g_settings;
 
 static Model step(Model m, Msg msg, const char* what) {
     std::fprintf(stderr, "[step] %s\n", what);
@@ -58,7 +58,7 @@ int main() {
         .load_threads   = [] { return std::vector<Thread>{}; },
         .load_thread    = [](const ThreadId&) { return std::optional<Thread>{}; },
         .load_settings  = [] { return g_settings; },
-        .save_settings  = [](const xibe::store::Settings& s) { g_settings = s; },
+        .save_settings  = [](const jibe::store::Settings& s) { g_settings = s; },
         .new_thread_id  = [] { return ThreadId{"t-repro"}; },
         .title_from     = [](std::string_view t) { return std::string{t}; },
         .auth           = {},
@@ -208,11 +208,11 @@ int main() {
         auto tr = [&](maya::KeyEvent ev) {
             return form::keys::translate(snap_editing, snap_choosing, ev);
         };
-        auto text_of = [](const xibe::form::Field* fld) -> std::string {
+        auto text_of = [](const jibe::form::Field* fld) -> std::string {
             if (!fld) return {};
-            if (const auto* t = std::get_if<xibe::form::field::Text>(&fld->value))
+            if (const auto* t = std::get_if<jibe::form::field::Text>(&fld->value))
                 return t->value;
-            if (const auto* p = std::get_if<xibe::form::field::Path>(&fld->value))
+            if (const auto* p = std::get_if<jibe::form::field::Path>(&fld->value))
                 return p->value;
             return {};
         };

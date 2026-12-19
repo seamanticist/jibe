@@ -10,18 +10,18 @@
 // never as its value. maya::panel::Secret has no field that could hold the
 // plaintext, so the credential does not cross the rendering boundary at all.
 
-#include "xibe/runtime/view/form_panel.hpp"
+#include "jibe/runtime/view/form_panel.hpp"
 
 #include <algorithm>
 #include <filesystem>
 #include <utility>
-#include "xibe/runtime/view/look.hpp"
+#include "jibe/runtime/view/look.hpp"
 
-namespace xibe::ui {
+namespace jibe::ui {
 
 namespace {
 
-namespace ff = xibe::form::field;
+namespace ff = jibe::form::field;
 
 // Probe a path field so the widget can badge it exists/missing. Done here (the
 // view builds once per frame, off the hot wire path) rather than in the
@@ -36,9 +36,9 @@ namespace ff = xibe::form::field;
               : maya::panel::Path::State::Missing;
 }
 
-[[nodiscard]] maya::PanelControl control_for(const xibe::form::Field& f,
+[[nodiscard]] maya::PanelControl control_for(const jibe::form::Field& f,
                                             bool editing_this_row) {
-    const std::size_t caret = xibe::form::caret_offset(f.value, editing_this_row);
+    const std::size_t caret = jibe::form::caret_offset(f.value, editing_this_row);
 
     return std::visit([&](const auto& v) -> maya::PanelControl {
         using T = std::decay_t<decltype(v)>;
@@ -61,7 +61,7 @@ namespace ff = xibe::form::field;
             // While editing, show exactly what was typed (it may be empty:
             // a cleared port reads as an empty field, not as its minimum).
             if (editing_this_row)
-                return maya::panel::Text{xibe::form::number_text(v), caret,
+                return maya::panel::Text{jibe::form::number_text(v), caret,
                                          std::to_string(v.min) + ui::mark::range
                                              + std::to_string(v.max)};
             return maya::panel::Number{v.value, caret};
@@ -74,7 +74,7 @@ namespace ff = xibe::form::field;
         }
         else if constexpr (std::is_same_v<T, ff::Secret>) {
             // LENGTH ONLY — the plaintext never reaches the widget.
-            return maya::panel::Secret{xibe::form::secret_filled(v), caret, v.placeholder};
+            return maya::panel::Secret{jibe::form::secret_filled(v), caret, v.placeholder};
         }
         else if constexpr (std::is_same_v<T, ff::Path>) {
             return maya::panel::Path{v.value, caret, probe_path(v), {}};
@@ -107,7 +107,7 @@ namespace ff = xibe::form::field;
 
 } // namespace
 
-maya::Panel::Config form_config(const xibe::form::Form& f, maya::Color accent,
+maya::Panel::Config form_config(const jibe::form::Form& f, maya::Color accent,
                                maya::ScrollState* scroll, int viewport_h,
                                int max_width) {
     maya::Panel::Config cfg;
@@ -197,7 +197,7 @@ maya::Panel::Config form_config(const xibe::form::Form& f, maya::Color accent,
     if (const auto* d = f.dropdown()) {
         if (const auto* row = f.focused(); row && row->is_choice()) {
             const auto& c = std::get<ff::Choice>(row->value);
-            const auto opts = xibe::form::visible_options(c);
+            const auto opts = jibe::form::visible_options(c);
 
             maya::Panel::Menu menu;
             menu.options     = opts.labels;
@@ -208,7 +208,7 @@ maya::Panel::Config form_config(const xibe::form::Form& f, maya::Color accent,
             // diverge the moment the user moves.
             menu.current     = c.normalized(c.index);
             menu.scroll      = d->scroll;
-            menu.viewport    = xibe::form::kDropdownViewport;
+            menu.viewport    = jibe::form::kDropdownViewport;
 
             cfg.menu     = std::move(menu);
             cfg.menu_row = f.cursor;
@@ -218,4 +218,4 @@ maya::Panel::Config form_config(const xibe::form::Form& f, maya::Color accent,
     return cfg;
 }
 
-} // namespace xibe::ui
+} // namespace jibe::ui

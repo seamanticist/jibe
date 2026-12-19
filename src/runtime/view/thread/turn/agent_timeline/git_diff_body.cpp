@@ -8,9 +8,9 @@
 
 #include <string>
 
-#include "xibe/runtime/view/palette.hpp"
+#include "jibe/runtime/view/palette.hpp"
 
-namespace xibe::ui::detail {
+namespace jibe::ui::detail {
 
 bool git_diff_body(const ToolUse& tc, maya::ToolBodyPreview::Config& out) {
     using Kind = maya::ToolBodyPreview::Kind;
@@ -24,4 +24,4 @@ bool git_diff_body(const ToolUse& tc, maya::ToolBodyPreview::Config& out) {
     return true;
 }
 
-} // namespace xibe::ui::detail
+} // namespace jibe::ui::detail

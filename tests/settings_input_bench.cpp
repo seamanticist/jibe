@@ -4,13 +4,13 @@
 // Prints the worst and median per pane so a slow keystroke has a name. Not a
 // test: microsecond assertions would test the machine, not the code.
 
-#include "xibe/runtime/app/deps.hpp"
-#include "xibe/runtime/app/subscribe.hpp"
-#include "xibe/runtime/app/update.hpp"
-#include "xibe/runtime/model.hpp"
-#include "xibe/runtime/msg.hpp"
-#include "xibe/runtime/panel/settings/categories.hpp"
-#include "xibe/runtime/view/view.hpp"
+#include "jibe/runtime/app/deps.hpp"
+#include "jibe/runtime/app/subscribe.hpp"
+#include "jibe/runtime/app/update.hpp"
+#include "jibe/runtime/model.hpp"
+#include "jibe/runtime/msg.hpp"
+#include "jibe/runtime/panel/settings/categories.hpp"
+#include "jibe/runtime/view/view.hpp"
 
 #include <maya/render/canvas.hpp>
 #include <maya/render/renderer.hpp>
@@ -23,7 +23,7 @@
 #include <string>
 #include <vector>
 
-using namespace xibe;
+using namespace jibe;
 using clk = std::chrono::steady_clock;
 
 namespace {

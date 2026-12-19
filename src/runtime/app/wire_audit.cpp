@@ -3,11 +3,11 @@
 // One pass over the wire messages, collecting every defect that has ever
 // produced a 400 we had to diagnose from a body dump.
 
-#include "xibe/runtime/app/wire_audit.hpp"
+#include "jibe/runtime/app/wire_audit.hpp"
 
 #include <unordered_set>
 
-namespace xibe::app::cmd {
+namespace jibe::app::cmd {
 
 WireAudit audit_wire(const std::vector<Message>& wire) {
     WireAudit a;
@@ -114,4 +114,4 @@ WireAudit audit_wire(const std::vector<Message>& wire) {
     return a;
 }
 
-}  // namespace xibe::app::cmd
+}  // namespace jibe::app::cmd

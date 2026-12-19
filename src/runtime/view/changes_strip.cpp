@@ -1,8 +1,8 @@
-#include "xibe/runtime/view/changes_strip.hpp"
+#include "jibe/runtime/view/changes_strip.hpp"
 
-#include "xibe/runtime/view/palette.hpp"
+#include "jibe/runtime/view/palette.hpp"
 
-namespace xibe::ui {
+namespace jibe::ui {
 
 maya::ChangesStrip::Config changes_strip_config(const Model& m) {
     maya::ChangesStrip::Config cfg;
@@ -31,4 +31,4 @@ maya::ChangesStrip::Config changes_strip_config(const Model& m) {
     return cfg;
 }
 
-} // namespace xibe::ui
+} // namespace jibe::ui

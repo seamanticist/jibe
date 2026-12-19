@@ -1,14 +1,14 @@
-// xibe::auth::vault — the ONE table answering every per-provider auth
+// jibe::auth::vault — the ONE table answering every per-provider auth
 // question. See vault.hpp for the design rationale.
 
-#include "xibe/auth/vault.hpp"
+#include "jibe/auth/vault.hpp"
 
-#include "xibe/auth/accounts.hpp"          // derive_current_label
-#include "xibe/io/persistence.hpp"         // load/save_settings
-#include "xibe/provider/credentials.hpp"   // central resolve()
-#include "xibe/provider/kimi/kimi_oauth.hpp"
+#include "jibe/auth/accounts.hpp"          // derive_current_label
+#include "jibe/io/persistence.hpp"         // load/save_settings
+#include "jibe/provider/credentials.hpp"   // central resolve()
+#include "jibe/provider/kimi/kimi_oauth.hpp"
 
-namespace xibe::auth::vault {
+namespace jibe::auth::vault {
 
 namespace {
 
@@ -94,4 +94,4 @@ const Desc& of(std::string_view provider_id) {
     return kSettingsKey;   // hosted keys + custom hosts, uniformly
 }
 
-} // namespace xibe::auth::vault
+} // namespace jibe::auth::vault

@@ -1,4 +1,4 @@
-// web_search policy (Settings → Web Search): the request rewrite xibe
+// web_search policy (Settings → Web Search): the request rewrite jibe
 // applies at the dispatch seam, and the registry rows that persist it.
 //
 // The rewrite is the whole of what the setting DOES at call time, so it is
@@ -10,8 +10,8 @@
 
 #include "agtest.hpp"
 
-#include "xibe/domain/web_search_config.hpp"
-#include "xibe/runtime/settings_registry.hpp"
+#include "jibe/domain/web_search_config.hpp"
+#include "jibe/runtime/settings_registry.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -21,8 +21,8 @@
 #include <string_view>
 #include <vector>
 
-namespace sc  = xibe::web_search_cfg;
-namespace reg = xibe::settings::registry;
+namespace sc  = jibe::web_search_cfg;
+namespace reg = jibe::settings::registry;
 using nlohmann::json;
 
 TEST_CASE("web search policy: exclusions normalise what a user pastes") {
@@ -215,12 +215,12 @@ TEST_CASE("web search policy: the row a user sees first is the master switch") {
     CHECK(first->options == std::string_view{"auto|on|off"});
 }
 
-TEST_CASE("web search policy: XIBE_WEB_SEARCH accepts boolean spellings") {
+TEST_CASE("web search policy: JIBE_WEB_SEARCH accepts boolean spellings") {
     const auto with = [](const char* v) {
-        ::setenv("XIBE_WEB_SEARCH", v, 1);
+        ::setenv("JIBE_WEB_SEARCH", v, 1);
         sc::Config c;
-        reg::apply_env(::xibe::IoAccess::grant(), c);
-        ::unsetenv("XIBE_WEB_SEARCH");
+        reg::apply_env(::jibe::IoAccess::grant(), c);
+        ::unsetenv("JIBE_WEB_SEARCH");
         return sc::mode(c);
     };
     // Old spellings: false is off; true was "available, model picks the

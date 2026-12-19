@@ -648,7 +648,7 @@ TEST_CASE("reveal settle window matches defaults") {
 // the loop recomputes 0 and polls again — a hot spin for the entire
 // sub-millisecond remainder of EVERY frame.
 //
-// Measured on an idle xibe welcome screen before the fix: 27,692 polls
+// Measured on an idle jibe welcome screen before the fix: 27,692 polls
 // in 8 s for 134 renders, with the logged time-to-deadline sitting at
 // 100–900 us on every spin. After (ceil): 190 polls, same render count.
 // The cost is a pinned core plus a wire kept busy under a caret the

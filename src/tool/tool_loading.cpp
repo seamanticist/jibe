@@ -1,6 +1,6 @@
-// xibe::tools::tool_loading — see tool_loading.hpp.
+// jibe::tools::tool_loading — see tool_loading.hpp.
 
-#include "xibe/tool/tool_loading.hpp"
+#include "jibe/tool/tool_loading.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -14,19 +14,19 @@
 #include <unordered_set>
 #include <utility>
 
-#include "xibe/domain/catalog.hpp"
-#include "xibe/io/persistence.hpp"
-#include "xibe/mcp/client.hpp"
-#include "xibe/domain/prefill_config.hpp"   // Reach, kSearchTool
-#include "xibe/provider/selection.hpp"
+#include "jibe/domain/catalog.hpp"
+#include "jibe/io/persistence.hpp"
+#include "jibe/mcp/client.hpp"
+#include "jibe/domain/prefill_config.hpp"   // Reach, kSearchTool
+#include "jibe/provider/selection.hpp"
 #include <mcp/tools/block_lookup.hpp>
-#include "xibe/tool/blocks/tool_search.hpp"
-#include "xibe/tool/subagent.hpp"
-#include "xibe/util/snapshot.hpp"
-#include "xibe/util/dbglog.hpp"
-#include "xibe/util/logx.hpp"
+#include "jibe/tool/blocks/tool_search.hpp"
+#include "jibe/tool/subagent.hpp"
+#include "jibe/util/snapshot.hpp"
+#include "jibe/util/dbglog.hpp"
+#include "jibe/util/logx.hpp"
 
-namespace xibe::tools::tool_loading {
+namespace jibe::tools::tool_loading {
 
 namespace {
 
@@ -182,7 +182,7 @@ WireToolPin parse_wire_tool_pin(const char* primary, const char* alias) {
 }
 
 WireToolPin wire_tool_pin() {
-    return parse_wire_tool_pin(std::getenv("XIBE_WIRE_TOOL_PROFILE"), std::getenv("XIBE_TOOL_PROFILE"));
+    return parse_wire_tool_pin(std::getenv("JIBE_WIRE_TOOL_PROFILE"), std::getenv("JIBE_TOOL_PROFILE"));
 }
 
 prefill::WireToolProfile headless_wire_tool_profile(const provider::Selection& sel,
@@ -246,7 +246,7 @@ plan::Limits limits_for(const provider::Selection& sel, std::size_t context_wind
     // Small local models don't search for tools reliably; give them what
     // fits instead. The same family list that hides footgun tools from them.
     l.search_capable = model.empty() || !is_weak_model(model);
-    // A headless path (ACP, `xibe run`, subagents) has no Prefill pane: the
+    // A headless path (ACP, `jibe run`, subagents) has no Prefill pane: the
     // pin, else what suits the model. The TUI overwrites this with its own.
     const auto w = wire_tool_pin().pinned.value_or(headless_wire_tool_profile(sel, context_window, model));
     l.natives = prefill::wire_tools(w).value_or(l.natives);
@@ -262,9 +262,9 @@ plan::Limits limits_for(const provider::Selection& sel, std::size_t context_wind
         l.discovery = plan::Discovery::ClientSide;
         l.max_tools = 128;
     }
-    // XIBE_MCP_TOOL_BUDGET still works: it overrides the per-request cap
+    // JIBE_MCP_TOOL_BUDGET still works: it overrides the per-request cap
     // on loaded tools (0 = no cap). Unparsable or negative keeps the default.
-    if (const char* e = std::getenv("XIBE_MCP_TOOL_BUDGET"); e && e[0]) {
+    if (const char* e = std::getenv("JIBE_MCP_TOOL_BUDGET"); e && e[0]) {
         char* end = nullptr;
         const long v = std::strtol(e, &end, 10);
         if (end && *end == '\0' && v >= 0) l.max_tools = static_cast<std::size_t>(v);
@@ -465,4 +465,4 @@ prefill::Reach reach_of(const std::vector<const ToolDef*>& pool, const plan::Pla
 }
 
 
-} // namespace xibe::tools::tool_loading
+} // namespace jibe::tools::tool_loading
