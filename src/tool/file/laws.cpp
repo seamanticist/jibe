@@ -118,18 +118,43 @@ static_assert(edited("a\n", {{"a", "b"}, {"b", "c"}}) == "c\n");
 // evidence: witnesses
 static_assert(refusal("x\ny\nx\n", {{"x", "z"}}).kind == K::Ambiguous);
 static_assert(refusal("x\ny\nx\n", {{"x", "z"}}).text
-              == "edits[0]: old_text occurs 2 times, at lines 1, 3; add surrounding lines to make it unique, or "
+              == "old_text occurs 2 times, at lines 1, 3; add surrounding lines to make it unique, or "
                  "set replace_all.");
 static_assert(edited("x\ny\nx\n", {{"x", "z", true}}) == "z\ny\nz\n");
 // Occurrences do not overlap.
 static_assert(edited("aaaa", {{"aa", "b", true}}) == "bb");
 
+// expected_replacements: exactly that many, all replaced; any other count is refused with it.
+// evidence: witnesses (fewer, equal, more; one)
+static_assert(edited("x\ny\nx\n", {{"x", "z", false, 2}}) == "z\ny\nz\n");
+static_assert(edited("x\ny\n", {{"y", "z", false, 1}}) == "x\nz\n");
+static_assert(refusal("x\ny\nx\n", {{"x", "z", false, 3}}).text
+              == "old_text occurs 2 times, at lines 1, 3, but expected_replacements is 3.");
+static_assert(refusal("x\ny\n", {{"y", "z", true, 2}}).text
+              == "old_text occurs 1 time, at line 2, but expected_replacements is 2.");
+
+// Hints quote the file as the caller read it, not as the earlier edits of the call left it.
+// evidence: witnesses (lines shifted by an earlier edit; a count the earlier edits changed)
+static_assert(refusal("a\nb\nc\nkey = 1;\n", {{"a", "a\nn1\nn2"}, {"key = 2;", "x"}}).text
+              == "edits[1]: old_text was not found.\nClosest lines in the file:\n     2\tb\n     3\tc\n"
+                 "     4\tkey = 1;\n\nNone of the 2 edits were applied.");
+static_assert(refusal("x\ny\nx\n", {{"y", "y\nq\nq"}, {"x", "z"}}).text.starts_with(
+    "edits[1]: old_text occurs 2 times, at lines 1, 3;"));
+static_assert(refusal("x\ny\n", {{"y", "x"}, {"x", "z"}}).text.starts_with(
+    "edits[1]: old_text occurs 2 times, once the earlier edits are applied;"));
+
 // Not found: say so, and show the closest lines when there are any.
 // evidence: witnesses
 static_assert(refusal("int f() {\n  return 1;\n}\n", {{"  return 2;", "x"}}).text
-              == "edits[0]: old_text was not found.\nClosest lines in the file:\n     1\tint f() {\n"
+              == "old_text was not found.\nClosest lines in the file:\n     1\tint f() {\n"
                  "     2\t  return 1;\n     3\t}\n");
-static_assert(refusal("alpha\n", {{"zzzz", "x"}}).text == "edits[0]: old_text was not found.");
+static_assert(refusal("alpha\n", {{"zzzz", "x"}}).text == "old_text was not found.");
+// A numbered old_text is compared without its numbers.
+static_assert(refusal("int f() {\n  return 1;\n}\n", {{"     2\t  return 2;", "x"}}).text
+              == refusal("int f() {\n  return 1;\n}\n", {{"  return 2;", "x"}}).text);
+// With no shared line, the most similar line wins, not the first similar one.
+static_assert(refusal("value = compute(a);\nx\ny\nz\nvalue = compute(a, b);\n", {{"value = compute(a, b, c);", "v"}})
+                  .text.ends_with("     5\tvalue = compute(a, b);\n"));
 
 // Empty edits and an empty old_text are refused as arguments.
 // evidence: witnesses
@@ -146,6 +171,15 @@ static_assert(apply_edits("a\n", std::array{Edit{"a", "a"}})->text == "a\n");
 static_assert(edited("a\nb\n", {{"     2\tb", "     2\tc"}}) == "a\nc\n");
 static_assert(apply_edits("a\nb\n", std::array{Edit{"     2\tb", "c"}})->how == std::vector{How::Unnumbered});
 static_assert(edited("1\tb\n", {{"1\tb", "2"}}) == "2\n");
+// new_text loses its numbers too, also when only some lines carry them.
+static_assert(edited("a\nb\n", {{"     1\ta\n     2\tb", "     1\ta\nnew\n     2\tb"}}) == "a\nnew\nb\n");
+// Only read's own format counts: six columns, then consecutive numbers. `3\t` in a tab-separated file is data.
+// evidence: witnesses (short width, unpadded, wide numbers, gaps, a blank line between)
+static_assert(refusal("apple\nbanana\n", {{"3\tapple", "x"}}).kind == K::NoMatch);
+static_assert(numbered("     3\tx") && numbered("1234567\tx") && !numbered("3\tx") && !numbered("    3\tx"));
+static_assert(!numbered(" 1234567\tx") && !numbered("     x"));
+static_assert(numbered("     2\ta\n     3\tb") && !numbered("     2\ta\n     4\tb") && !numbered("     3\ta\n     2\tb"));
+static_assert(numbered("     2\ta\n\n     4\tb"));
 
 // A CRLF file stays CRLF whatever line breaks the edit uses.
 // evidence: witnesses

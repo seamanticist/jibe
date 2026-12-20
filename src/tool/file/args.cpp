@@ -7,6 +7,7 @@
 
 #include <charconv>
 #include <cmath>
+#include <cstdint>
 #include <optional>
 #include <span>
 
@@ -51,8 +52,8 @@ std::expected<std::string, Failure> path_of(const json& args, std::vector<std::s
     return p->get<std::string>();
 }
 
-// A line number from a number or a numeric string; below 1 is 0 (no bound).
-std::optional<std::size_t> line_number(const json& v) {
+// A whole number from a number or a numeric string; below 1 is 0 (no bound).
+std::optional<std::size_t> whole_number(const json& v) {
     double d = 0;
     if (v.is_number()) d = v.get<double>();
     else if (v.is_string()) {
@@ -68,10 +69,14 @@ std::optional<std::size_t> line_number(const json& v) {
 
 std::optional<bool> flag(const json& v) {
     if (v.is_boolean()) return v.get<bool>();
+    if (v.is_number_integer() || v.is_number_unsigned()) {
+        const auto n = v.get<std::int64_t>();
+        if (n == 0 || n == 1) return n == 1;
+    }
     if (v.is_string()) {
         const auto& s = v.get_ref<const std::string&>();
-        if (s == "true") return true;
-        if (s == "false") return false;
+        if (s == "true" || s == "1") return true;
+        if (s == "false" || s == "0") return false;
     }
     return std::nullopt;
 }
@@ -95,7 +100,7 @@ std::expected<Repaired<ReadArgs>, Failure> parse_read(const json& raw) {
     auto number = [&](const char* key) -> std::expected<std::optional<std::size_t>, Failure> {
         auto it = args->find(key);
         if (it == args->end() || it->is_null()) return std::nullopt;
-        if (auto n = line_number(*it)) return n;
+        if (auto n = whole_number(*it)) return n;
         return std::unexpected(invalid(std::string{"`"} + key + "` must be a line number"));
     };
     auto start = number("start_line");
@@ -131,38 +136,61 @@ std::expected<Repaired<EditArgs>, Failure> parse_edit(const json& raw) {
     if (!path) return std::unexpected(path.error());
     out.args.path = *std::move(path);
 
-    json items;
-    if (auto it = args->find("edits"); it != args->end() && !it->is_null()) {
-        if (auto list = shaped(*it, json::value_t::array, "edits", out.repairs)) items = *std::move(list);
-        else if (auto one = shaped(*it, json::value_t::object, "edits", out.repairs)) {
+    json items = json::array();
+    const auto edits_at = args->find("edits");
+    const bool listed = edits_at != args->end() && !edits_at->is_null();
+    if (listed) {
+        const json& v = *edits_at;
+        if (auto list = shaped(v, json::value_t::array, "edits", out.repairs)) items = *std::move(list);
+        else if (auto one = shaped(v, json::value_t::object, "edits", out.repairs)) {
             items = json::array({*std::move(one)});
             out.repairs.push_back("edits:object");
         } else
             return std::unexpected(invalid("`edits` must be a list of {old_text, new_text} items"));
-    } else if (has_any(*args, kOldKeys) || has_any(*args, kNewKeys)) {
+    }
+    // One item sent flat, also beside an empty `edits` some models add.
+    const bool flat = items.empty() && (has_any(*args, kOldKeys) || has_any(*args, kNewKeys));
+    if (flat) {
         items = json::array({*args});
         out.repairs.push_back("edits:flat");
-    } else
+    } else if (!listed)
         return std::unexpected(invalid("`edits` is required: a list of {old_text, new_text} items"));
-    if (items.empty())
+    else if (items.empty())
         return std::unexpected(invalid("`edits` is empty: pass at least one {old_text, new_text} item."));
 
     for (std::size_t i = 0; i < items.size(); ++i) {
         const std::string at = "edits[" + std::to_string(i) + "]";
+        const std::string lead = flat ? "" : at + ": ";
         auto item = shaped(items[i], json::value_t::object, at, out.repairs);
         if (!item) return std::unexpected(invalid(at + " must be an object with old_text and new_text"));
         Edit e;
         const json* o = pick(*item, kOldKeys, out.repairs);
         const json* n = pick(*item, kNewKeys, out.repairs);
-        if (!o) return std::unexpected(invalid(at + " has no old_text"));
-        if (!n) return std::unexpected(invalid(at + " has no new_text"));
+        if (!o)
+            return std::unexpected(invalid((flat ? "`old_text` is required. " : at + " has no old_text. ")
+                                           + std::string{kInsertHint}));
+        if (!n)
+            return std::unexpected(invalid((flat ? "`new_text` is required" : at + " has no new_text")
+                                           + std::string{"; \"\" deletes old_text."}));
         if (!o->is_string() || !n->is_string())
-            return std::unexpected(invalid(at + ": old_text and new_text must be strings"));
+            return std::unexpected(invalid(lead + "old_text and new_text must be strings"));
         e.old_text = o->get<std::string>();
         e.new_text = n->get<std::string>();
-        for (const char* k : {"replace_all", "replaceAll"})
-            if (auto r = item->find(k); r != item->end())
-                if (auto b = flag(*r)) e.replace_all = *b;
+        if (const json* r = pick(*item, kReplaceAllKeys, out.repairs)) {
+            auto b = flag(*r);
+            if (!b) return std::unexpected(invalid(lead + "replace_all must be true or false"));
+            e.replace_all = *b;
+        }
+        if (auto r = item->find("regex"); r != item->end() && !r->is_null() && flag(*r).value_or(true))
+            return std::unexpected(invalid(lead + "regex is not supported: old_text is matched literally, "
+                                                  "character for character"));
+        if (auto x = item->find("expected_replacements"); x != item->end() && !x->is_null()) {
+            auto count = whole_number(*x);
+            if (!count || *count == 0)
+                return std::unexpected(invalid(lead + "expected_replacements must be a whole number, 1 or more"));
+            e.expected = *count;
+            out.repairs.push_back(at + ":expected_replacements");
+        }
         out.args.edits.push_back(std::move(e));
     }
     return out;

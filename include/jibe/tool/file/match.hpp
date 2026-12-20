@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
-// edit's matching: each old_text must occur exactly once (or replace_all), the
+// edit's matching: each old_text must occur exactly once (or replace_all, or
+// expected_replacements times), the
 // edits apply in order, and one failure applies none. No fuzzy fallback: the
 // bench (.research/files/bench/runs/full_replay.md) found whitespace rescues
 // mostly wrote mis-indented code. Pure; laws in src/tool/file/laws.cpp.
@@ -22,8 +23,12 @@ struct Edit {
     std::string old_text;
     std::string new_text;
     bool replace_all = false;
+    std::size_t expected = 0;   ///< expected_replacements: exactly this many, all replaced; 0: unset
     friend constexpr bool operator==(const Edit&, const Edit&) = default;
 };
+
+inline constexpr std::string_view kInsertHint
+    = "To insert, include a neighbouring line in old_text and repeat it in new_text.";
 
 /// How an edit found its text.
 enum class How : std::uint8_t {
@@ -61,18 +66,34 @@ namespace detail {
     return out;
 }
 
-/// Length of read's `%6d<TAB>` prefix on `line` (spaces, digits, a tab), 0 without one.
-[[nodiscard]] constexpr std::size_t prefix_len(std::string_view line) noexcept {
+struct Prefix {
+    std::size_t len = 0;   ///< 0: no prefix
+    std::size_t number = 0;
+};
+
+/// Read's `%6d<TAB>` prefix on `line`, in exactly that width: `3\t` in a tab-separated file is data.
+[[nodiscard]] constexpr Prefix prefix(std::string_view line) noexcept {
     std::size_t i = 0;
     while (i < line.size() && line[i] == ' ') ++i;
-    const std::size_t digits = i;
-    while (i < line.size() && line[i] >= '0' && line[i] <= '9') ++i;
-    return i > digits && i < line.size() && line[i] == '\t' ? i + 1 : 0;
+    const std::size_t spaces = i;
+    std::size_t n = 0;
+    while (i < line.size() && line[i] >= '0' && line[i] <= '9' && i - spaces < 13) n = n * 10 + static_cast<std::size_t>(line[i++] - '0');
+    const std::size_t digits = i - spaces;
+    const bool width = digits > 0 && (digits >= 6 ? spaces == 0 : spaces + digits == 6);
+    return width && i < line.size() && line[i] == '\t' ? Prefix{i + 1, n} : Prefix{};
 }
 
-// Similarity of two lines by shared character pairs (Dice); true at 1/2 or more.
-[[nodiscard]] constexpr bool similar(std::string_view a, std::string_view b) {
-    if (a.size() < 2 || b.size() < 2) return a == b && !a.empty();
+// Similarity of two lines by shared character pairs (Dice): twice the shared pairs over all pairs.
+struct Dice {
+    std::size_t twice_shared = 0, total = 1;
+    [[nodiscard]] constexpr bool close() const noexcept { return 2 * twice_shared >= total; }
+    [[nodiscard]] constexpr bool above(const Dice& o) const noexcept {
+        return twice_shared * o.total > o.twice_shared * total;
+    }
+};
+
+[[nodiscard]] constexpr Dice dice(std::string_view a, std::string_view b) {
+    if (a.size() < 2 || b.size() < 2) return a == b && !a.empty() ? Dice{1, 1} : Dice{};
     auto pairs = [](std::string_view s) {
         std::vector<unsigned> p;
         for (std::size_t i = 0; i + 1 < s.size(); ++i)
@@ -87,17 +108,22 @@ namespace detail {
         else if (pa[i] < pb[j]) ++i;
         else ++j;
     }
-    return 4 * shared >= pa.size() + pb.size();
+    return Dice{2 * shared, pa.size() + pb.size()};
 }
 
 }  // namespace detail
 
-/// Every non-blank line of `s` carries read's line-number prefix.
+/// Every non-blank line of `s` carries read's line-number prefix, numbered one after another.
 [[nodiscard]] constexpr bool numbered(std::string_view s) {
     bool any = false;
-    for (auto l : detail::split_lines(s)) {
-        if (detail::trim(l).empty()) continue;
-        if (detail::prefix_len(l) == 0) return false;
+    std::size_t base = 0;   // the number line 0 of `s` would carry
+    const auto lines = detail::split_lines(s);
+    for (std::size_t j = 0; j < lines.size(); ++j) {
+        if (detail::trim(lines[j]).empty()) continue;
+        const auto p = detail::prefix(lines[j]);
+        if (p.len == 0 || p.number < j) return false;
+        if (!any) base = p.number - j;
+        else if (p.number != base + j) return false;
         any = true;
     }
     return any;
@@ -112,13 +138,13 @@ namespace detail {
         const std::size_t nl = s.find('\n', at);
         const std::size_t end = nl == std::string_view::npos ? s.size() : nl + 1;
         const std::string_view line = s.substr(at, end - at);
-        out += line.substr(detail::prefix_len(line));
+        out += line.substr(detail::prefix(line).len);
         at = end;
     }
     return out;
 }
 
-/// Most of the file's line breaks are CRLF.
+/// Most of the file's line breaks are CRLF. A majority, so one stray CRLF in an LF file does not turn every edit CRLF.
 [[nodiscard]] constexpr bool crlf(std::string_view t) noexcept {
     std::size_t lf = 0, cr = 0;
     for (std::size_t i = 0; i < t.size(); ++i)
@@ -159,8 +185,9 @@ namespace detail {
 
 /// The file's lines nearest to `needle`, numbered as read shows them; "" when none is close.
 [[nodiscard]] constexpr std::string closest(std::string_view text, std::string_view needle) {
+    const std::string bare = numbered(needle) ? unnumber(needle) : std::string{needle};
     std::vector<std::string_view> want;
-    for (auto l : detail::split_lines(needle)) want.push_back(detail::trim(l));
+    for (auto l : detail::split_lines(bare)) want.push_back(detail::trim(l));
     while (!want.empty() && want.front().empty()) want.erase(want.begin());
     while (!want.empty() && want.back().empty()) want.pop_back();
     if (want.empty()) return {};
@@ -177,10 +204,10 @@ namespace detail {
         if (s > score) { score = s; best = i; }
     }
     if (score == 0) {
-        bool found = false;
-        for (std::size_t i = 0; i < have.size() && !found; ++i)
-            if (detail::similar(have[i], want.front())) { best = i; found = true; }
-        if (!found) return {};
+        detail::Dice top{};
+        for (std::size_t i = 0; i < have.size(); ++i)
+            if (const auto d = detail::dice(have[i], want.front()); d.above(top)) { top = d; best = i; }
+        if (!top.close()) return {};
     }
     const std::size_t lo = best >= 2 ? best - 2 : 0;
     const std::size_t hi = std::min({lines.size(), best + want.size() + 2, lo + 30});
@@ -191,13 +218,22 @@ namespace detail {
 
 namespace detail {
 
-[[nodiscard]] constexpr std::expected<How, Failure> apply_one(std::string& text, const Edit& e, std::size_t k,
-                                                              bool cr) {
-    const std::string at = "edits[" + decimal(k) + "]";
+// Where the hits sit, as lines of `orig` (the file the caller read); when earlier edits changed the count, say so instead.
+[[nodiscard]] constexpr std::string hit_lines(std::string_view orig, std::string_view old_t, std::size_t count) {
+    const auto seen = occurrences(orig, old_t);
+    if (seen.size() != count) return ", once the earlier edits are applied";
+    std::string where = seen.size() == 1 ? ", at line " : ", at lines ";
+    for (std::size_t i = 0; i < seen.size() && i < 5; ++i) where += (i ? ", " : "") + decimal(line_of(orig, seen[i]));
+    if (seen.size() > 5) where += ", ...";
+    return where;
+}
+
+// One edit on `text`; hints quote `orig`, the file before any edit of the call. `at` labels the edit, or is "".
+[[nodiscard]] constexpr std::expected<How, Failure> apply_one(std::string& text, std::string_view orig, const Edit& e,
+                                                              std::string_view at, bool cr) {
+    const std::string label{at};
     if (e.old_text.empty())
-        return std::unexpected(Failure{Failure::Kind::InvalidArgs,
-                                       at + " has no old_text. To insert, include a neighbouring line in "
-                                            "old_text and repeat it in new_text."});
+        return std::unexpected(Failure{Failure::Kind::InvalidArgs, label + "old_text is empty. " + std::string{kInsertHint}});
     std::string old_t = cr ? to_crlf(e.old_text) : e.old_text;
     std::string new_t = cr ? to_crlf(e.new_text) : e.new_text;
     How how = How::Exact;
@@ -207,25 +243,24 @@ namespace detail {
         if (!bare.empty()) {
             hits = std::move(bare);
             old_t = unnumber(old_t);
-            if (numbered(new_t)) new_t = unnumber(new_t);
+            new_t = unnumber(new_t);
             how = How::Unnumbered;
         }
     }
     if (hits.empty()) {
-        std::string msg = at + ": old_text was not found.";
-        if (auto near = closest(text, e.old_text); !near.empty()) msg += "\n" + near;
+        std::string msg = label + "old_text was not found.";
+        if (auto near = closest(orig, e.old_text); !near.empty()) msg += "\n" + near;
         return std::unexpected(Failure{Failure::Kind::NoMatch, std::move(msg)});
     }
-    if (hits.size() > 1 && !e.replace_all) {
-        std::string where;
-        for (std::size_t i = 0; i < hits.size() && i < 5; ++i)
-            where += (i ? ", " : "") + decimal(line_of(text, hits[i]));
-        if (hits.size() > 5) where += ", ...";
+    const std::string occurs = label + "old_text occurs " + decimal(hits.size()) + (hits.size() == 1 ? " time" : " times");
+    if (e.expected > 0 && hits.size() != e.expected)
+        return std::unexpected(Failure{Failure::Kind::Ambiguous, occurs + hit_lines(orig, old_t, hits.size())
+                                                                     + ", but expected_replacements is "
+                                                                     + decimal(e.expected) + "."});
+    if (e.expected == 0 && hits.size() > 1 && !e.replace_all)
         return std::unexpected(Failure{Failure::Kind::Ambiguous,
-                                       at + ": old_text occurs " + decimal(hits.size()) + " times, at lines "
-                                           + where + "; add surrounding lines to make it unique, or set "
-                                                     "replace_all."});
-    }
+                                       occurs + hit_lines(orig, old_t, hits.size())
+                                           + "; add surrounding lines to make it unique, or set replace_all."});
     if (old_t == new_t) return How::Unchanged;
     std::string out;
     out.reserve(text.size() + hits.size() * new_t.size());
@@ -250,7 +285,8 @@ namespace detail {
     const bool cr = crlf(text);
     Applied out{std::string{text}, {}};
     for (std::size_t k = 0; k < edits.size(); ++k) {
-        auto how = detail::apply_one(out.text, edits[k], k, cr);
+        const std::string at = edits.size() > 1 ? "edits[" + decimal(k) + "]: " : "";
+        auto how = detail::apply_one(out.text, text, edits[k], at, cr);
         if (!how) {
             Failure f = std::move(how.error());
             if (edits.size() > 1) f.text += "\nNone of the " + decimal(edits.size()) + " edits were applied.";

@@ -91,12 +91,55 @@ TEST_CASE("edit args: refusals say what to send") {
            == "`edits` is empty: pass at least one {old_text, new_text} item."));
     CHECK((refused(f::parse_edit({{"path", "a"}})) == "`edits` is required: a list of {old_text, new_text} items"));
     CHECK((refused(f::parse_edit({{"path", "a"}, {"edits", 3}})) == "`edits` must be a list of {old_text, new_text} items"));
-    CHECK((refused(f::parse_edit({{"path", "a"}, {"edits", {{{"new_text", "y"}}}}})) == "edits[0] has no old_text"));
-    CHECK((refused(f::parse_edit({{"path", "a"}, {"edits", {{{"old_text", "y"}}}}})) == "edits[0] has no new_text"));
+    CHECK((refused(f::parse_edit({{"path", "a"}, {"edits", {{{"new_text", "y"}}}}}))
+           == "edits[0] has no old_text. To insert, include a neighbouring line in old_text and repeat it in new_text."));
+    CHECK((refused(f::parse_edit({{"path", "a"}, {"edits", {{{"old_text", "y"}}}}}))
+           == "edits[0] has no new_text; \"\" deletes old_text."));
     CHECK((refused(f::parse_edit({{"path", "a"}, {"edits", {{{"old_text", 1}, {"new_text", "y"}}}}}))
            == "edits[0]: old_text and new_text must be strings"));
     CHECK((refused(f::parse_edit({{"path", "a"}, {"edits", {"not json"}}}))
            == "edits[0] must be an object with old_text and new_text"));
+}
+
+TEST_CASE("edit args: a flat call is refused in its own terms") {
+    CHECK((refused(f::parse_edit({{"path", "a"}, {"new_text", "y"}})).starts_with("`old_text` is required. To insert")));
+    CHECK((refused(f::parse_edit({{"path", "a"}, {"old_string", "y"}})) == "`new_text` is required; \"\" deletes old_text."));
+    CHECK((refused(f::parse_edit({{"path", "a"}, {"old_text", 1}, {"new_text", "y"}}))
+           == "old_text and new_text must be strings"));
+}
+
+TEST_CASE("edit args: deletion and flat keys beside an empty edits") {
+    auto del = ok(f::parse_edit({{"path", "a"}, {"old_string", "x"}, {"new_string", ""}}));
+    CHECK((del.args.edits.at(0) == f::Edit{"x", "", false}));
+    for (const json& empty : {json::array(), json("[]")}) {
+        auto r = ok(f::parse_edit({{"path", "a"}, {"edits", empty}, {"old_text", "x"}, {"new_text", "y"}}));
+        CHECK((r.args.edits.at(0) == f::Edit{"x", "y", false}));
+        CHECK(has(r.repairs, "edits:flat"));
+    }
+}
+
+TEST_CASE("edit args: replace_all, regex, expected_replacements") {
+    auto item = [](json extra) {
+        json e = {{"old_text", "x"}, {"new_text", "y"}};
+        e.update(extra);
+        return f::parse_edit({{"path", "a"}, {"edits", json::array({e})}});
+    };
+    CHECK((ok(item({{"replace_all", 1}})).args.edits.at(0).replace_all));
+    CHECK_FALSE((ok(item({{"replace_all", "0"}})).args.edits.at(0).replace_all));
+    // replace_all wins over replaceAll, whichever comes first in the object
+    CHECK((ok(item({{"replaceAll", false}, {"replace_all", true}})).args.edits.at(0).replace_all));
+    CHECK(has(ok(item({{"replaceAll", true}})).repairs, "replace_all:replaceAll"));
+    CHECK((refused(item({{"replace_all", "yes"}})) == "edits[0]: replace_all must be true or false"));
+    // regex: refused when asked for, ignored when off
+    CHECK((refused(item({{"regex", true}})).starts_with("edits[0]: regex is not supported")));
+    CHECK((refused(item({{"regex", "on"}})).starts_with("edits[0]: regex is not supported")));
+    CHECK((ok(item({{"regex", false}})).args.edits.at(0) == f::Edit{"x", "y", false}));
+    // expected_replacements: a count of 1 or more
+    auto counted = ok(item({{"expected_replacements", "3"}}));
+    CHECK((counted.args.edits.at(0) == f::Edit{"x", "y", false, 3}));
+    CHECK(has(counted.repairs, "edits[0]:expected_replacements"));
+    CHECK((refused(item({{"expected_replacements", 0}})) == "edits[0]: expected_replacements must be a whole number, 1 or more"));
+    CHECK((refused(item({{"expected_replacements", 1.5}})).starts_with("edits[0]: expected_replacements")));
 }
 
 TEST_CASE("write args: content, empty content, aliases") {

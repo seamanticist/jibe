@@ -21,6 +21,7 @@ namespace jibe::tools::file {
 inline constexpr std::string_view kPathKeys[] = {"path", "file_path", "filepath", "filename", "filePath"};
 inline constexpr std::string_view kOldKeys[] = {"old_text", "old_string", "oldText", "oldString", "old_str", "oldStr"};
 inline constexpr std::string_view kNewKeys[] = {"new_text", "new_string", "newText", "newString", "new_str", "newStr"};
+inline constexpr std::string_view kReplaceAllKeys[] = {"replace_all", "replaceAll"};
 inline constexpr std::string_view kContentKeys[] = {"content", "file_text", "text", "file_content", "contents",
                                                     "body", "data"};
 
