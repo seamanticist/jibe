@@ -28,7 +28,6 @@
 #include <cstdlib>
 #include <fstream>
 
-#include "jibe/tool/tool_plan.hpp"   // tool loading modes (#98)
 
 namespace fs = std::filesystem;
 
@@ -121,41 +120,6 @@ std::vector<Item> general(const Model& m) {
             : "off \xc2\xb7 the agent decides, or asks in plain text";
         i.hint      = "Enter: toggle";
         i.action    = Action::ToggleQuestions;
-        out.push_back(std::move(i));
-    }
-    {
-        // #98. What each mode does, in the row, so nobody has to look it up.
-        const auto mode = jibe::tools::plan::loading_from(m.d.persisted.tool_loading);
-        Item i;
-        i.primary   = "MCP tool loading";
-        switch (mode) {
-            case jibe::tools::plan::Loading::Auto:
-                i.secondary = "auto \xc2\xb7 loads plugin tools that fit, the model "
-                              "searches for the rest";
-                break;
-            case jibe::tools::plan::Loading::All:
-                i.secondary = "all \xc2\xb7 loads every plugin tool, up to the "
-                              "provider's limit";
-                break;
-            case jibe::tools::plan::Loading::OnDemand:
-                i.secondary = "on demand \xc2\xb7 loads only pinned and used tools, "
-                              "the model searches for the rest";
-                break;
-        }
-        i.hint      = "Enter: cycle";
-        i.action    = Action::CycleToolLoading;
-        out.push_back(std::move(i));
-    }
-    {
-        // How each built-in tool rides the wire: the same rows as Prefill's
-        // Wire tools, one source of truth, reached from here too.
-        Item i;
-        i.primary = "Wire Tools";
-        const auto cfg = prefill::effective_prefill(m.d.persisted.prefill);
-        i.secondary = prefill::wire_tools_summary(cfg.tools);
-        if (prefill::wire_pin().pinned) i.secondary += " \xc2\xb7 pinned by env";
-        i.hint   = "Enter: configure";
-        i.action = Action::OpenWireTools;
         out.push_back(std::move(i));
     }
     // Appearance. A pane, not rows: it is grouped and has its own theme
@@ -327,11 +291,6 @@ std::vector<Item> general(const Model& m) {
                                         : std::to_string(n) + " slash commands");
     }
     {
-        const auto n = m.ui.library.project_agents.size();
-        door(Category::Agents, n == 0 ? std::string("built-ins only")
-                                      : "built-ins + " + std::to_string(n) + " project");
-    }
-    {
         const auto& lib = m.ui.library;
         door(Category::Hooks, lib.hooks_file.empty() ? std::string("none")
                             : lib.hooks_pending      ? std::string("not approved \xc2\xb7 hooks will not run")
@@ -364,54 +323,6 @@ std::vector<Item> commands(const Library& lib) {
         i.hint      = "docs: slash-commands";
         out.push_back(std::move(i));
     }
-    return out;
-}
-
-std::vector<Item> agents(const Model& m) {
-    const Library& lib = m.ui.library;
-    const auto& chosen = m.d.persisted.subagent_models;
-    // What a row says it runs on. Unset rows say what the automatic routing
-    // does, so the list is the whole truth, not only the overrides.
-    auto describe = [&](const std::string& type, bool read_only) -> std::pair<std::string, bool> {
-        if (const auto it = chosen.find(type); it != chosen.end() && it->second.set)
-            return {it->second.model, true};
-        if (type != "*")
-            if (const auto it = chosen.find("*"); it != chosen.end() && it->second.set)
-                return {it->second.model + "  (from every subagent)", false};
-        if (type == "*") return {"automatic", false};
-        return {read_only ? "automatic \xc2\xb7 one tier below your model"
-                          : "automatic \xc2\xb7 your model", false};
-    };
-    std::vector<Item> out;
-    auto row = [&](const std::string& type, const std::string& label, bool read_only,
-                   const std::string& kind) {
-        Item i;
-        auto [model, set] = describe(type, read_only);
-        i.primary   = label;
-        i.secondary = model + "  \xc2\xb7 " + kind;
-        i.hint      = set ? "Enter: change \xc2\xb7 d: automatic" : "Enter: pick a model";
-        i.action    = Action::PickSubagentModel;
-        i.arg       = type;
-        i.status    = set ? Item::Status::Ok : Item::Status::Neutral;
-        out.push_back(std::move(i));
-    };
-    row("*", "every subagent", false, "default for the types below");
-    // Built-ins first (always available), then this project's own.
-    row("explorer", "explorer", true,  "built-in, read-only");
-    row("reviewer", "reviewer", true,  "built-in, read-only");
-    row("tester",   "tester",   false, "built-in");
-    row("coder",    "coder",    false, "built-in");
-    row("general",  "general",  false, "built-in");
-    for (const auto& a : lib.project_agents)
-        row(a, a, false, "project \xc2\xb7 .jibe/agents/" + a + ".md");
-    // User agents are discovered by the task backend; surface the authoring
-    // path so the pane is self-documenting even before any exist.
-    Item hint;
-    hint.primary   = "+ user subagents";
-    hint.secondary = "author one: .jibe/agents/<name>.md "
-                     "(frontmatter: tools, read-only, model, effort)";
-    hint.hint      = "docs: subagents";
-    out.push_back(std::move(hint));
     return out;
 }
 
@@ -457,7 +368,6 @@ std::vector<Item> items_for(const Model& m, Category cat) {
     switch (cat) {
         case Category::General:  return general(m);
         case Category::Commands: return commands(m.ui.library);
-        case Category::Agents:   return agents(m);
         case Category::Hooks:    return hooks(m.ui.library);
     }
     return {};
@@ -646,15 +556,8 @@ AddResult create_starter(Io io, Category cat, const std::string& name) {
         tmpl = "---\ndescription: " + name + " command\n"
                "argument-hint: <args>\n---\n"
                "Do the thing for $ARGUMENTS.\n";
-    } else if (cat == Category::Agents) {
-        sub = "agents";
-        tmpl = "---\ndescription: " + name + " agent\n"
-               "read-only: false\n"
-               "# tools: read grep glob list_dir   # optional allowlist\n"
-               "---\nYour role: " + name +
-               ". Complete the delegated task end-to-end, then report.\n";
     } else {
-        return {false, "create_starter only supports commands/agents"};
+        return {false, "create_starter only supports commands"};
     }
 
     // Build <user-root>/<sub>/<seg1>/<seg2>/<leaf>.md from the validated

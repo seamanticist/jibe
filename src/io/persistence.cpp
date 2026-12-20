@@ -3177,11 +3177,11 @@ store::Settings load_settings(Io io) {
 
 namespace {
 // The "prefill" key. A preset is stored by name, so it picks up sections
-// and tools added in later releases; a custom config is stored as what the
-// user turned off or left on demand, so additions arrive loaded. Unknown names
-// are ignored; anything unreadable falls back to the default (full). The
-// on-demand keys are additions an older jibe ignores, reading those tools as
-// loaded.
+// added in later releases; a custom config is stored as the sections the user
+// turned off and whether tools are sent. Unknown names are ignored; anything
+// unreadable falls back to the default (full). A custom config from before 5c
+// (per-tool states: tools_off, tools_on_demand, other_tools, mcp) reads as
+// tools on, since every tool it could reach is now one set.
 [[nodiscard]] prefill::Config prefill_from_json(const json& j) {
     namespace pf = prefill;
     if (!j.is_object()) return pf::default_config();
@@ -3191,13 +3191,12 @@ namespace {
             ? pf::parse_profile(j["profile"].get<std::string>()) : std::nullopt;
         return p ? pf::apply_profile({}, *p) : pf::default_config();
     }
-    // Everything on, then the stored offs applied. An object with none of
-    // the custom keys is not a custom config: the default.
-    if (!j.contains("identity") && !j.contains("sections_off") && !j.contains("tools_off")
-        && !j.contains("tools_on_demand") && !j.contains("other_tools") && !j.contains("mcp"))
+    // An object with none of the custom keys is not a custom config: the default.
+    constexpr std::array kCustomKeys{"identity", "sections_off", "tools", "tools_off",
+                                     "tools_on_demand", "other_tools", "mcp"};
+    if (std::ranges::none_of(kCustomKeys, [&](const char* k) { return j.contains(k); }))
         return pf::default_config();
     pf::Config c;
-    c.tools = pf::ToolSelection{pf::detail::kAllTools};
     for (pf::Section s : pf::kSections) c.sections.set(s, true);
     if (j.contains("identity") && j["identity"].is_string())
         if (auto id = pf::parse_identity(j["identity"].get<std::string>())) c.identity = *id;
@@ -3205,21 +3204,7 @@ namespace {
         for (const auto& v : j["sections_off"])
             if (v.is_string())
                 if (auto s = pf::parse_section(v.get<std::string>())) c.sections.set(*s, false);
-    auto set_listed = [&](std::string_view key, pf::ToolState s) {
-        if (!j.contains(key) || !j[key].is_array()) return;
-        for (const auto& v : j[key])
-            if (v.is_string() && pf::tool_index(v.get<std::string>()) < pf::kToolTable.size())
-                c.tools.set_state(v.get<std::string>(), s);
-    };
-    set_listed("tools_on_demand", pf::ToolState::OnDemand);
-    set_listed("tools_off", pf::ToolState::Off);
-    const bool other_on = !j.contains("other_tools") || !j["other_tools"].is_boolean()
-                       || j["other_tools"].get<bool>();
-    const bool other_on_demand = j.contains("other_on_demand") && j["other_on_demand"].is_boolean()
-                              && j["other_on_demand"].get<bool>();
-    c.tools.other = !other_on ? pf::ToolState::Off
-                  : other_on_demand ? pf::ToolState::OnDemand : pf::ToolState::Loaded;
-    c.mcp = j.value("mcp", true);
+    c.tools = !j.contains("tools") || !j["tools"].is_boolean() || j["tools"].get<bool>();
     return c;
 }
 
@@ -3229,22 +3214,12 @@ namespace {
     const auto p = pf::detect_profile(c);
     if (p == pf::Profile::Full) return nullptr;
     if (p != pf::Profile::Custom) return json{{"profile", std::string{pf::to_string(p)}}};
-    json off_s = json::array(), off_t = json::array(), demand_t = json::array();
+    json off_s = json::array();
     for (pf::Section s : pf::kSections)
         if (!c.sections.has(s)) off_s.push_back(std::string{pf::tag_name(s)});
-    for (std::size_t i = 0; i < pf::kToolTable.size(); ++i) {
-        if (c.tools.state[i] == pf::ToolState::Off) off_t.push_back(std::string{pf::kToolTable[i].name});
-        if (c.tools.state[i] == pf::ToolState::OnDemand) demand_t.push_back(std::string{pf::kToolTable[i].name});
-    }
-    json out{{"identity", std::string{pf::to_string(c.identity)}},
-             {"sections_off", std::move(off_s)},
-             {"tools_off", std::move(off_t)},
-             {"other_tools", c.tools.other != pf::ToolState::Off},
-             {"mcp", c.mcp}};
-    // Written only when used, so a config without on-demand tools reads the same as before.
-    if (!demand_t.empty()) out["tools_on_demand"] = std::move(demand_t);
-    if (c.tools.other == pf::ToolState::OnDemand) out["other_on_demand"] = true;
-    return out;
+    return json{{"identity", std::string{pf::to_string(c.identity)}},
+                {"sections_off", std::move(off_s)},
+                {"tools", c.tools}};
 }
 
 store::Settings load_settings_from_disk() {
@@ -3421,43 +3396,14 @@ store::Settings load_settings_from_disk() {
         }
         if (const auto it = j.find("auto_compact"); it != j.end() && it->is_boolean() && !it->get<bool>())
             s.compact_at = CompactAt::Off;
-        // Settings → Subagents: { "<type>|*": {model, effort, provider} }.
-        // A malformed entry is skipped, never fatal.
-        if (const auto it = j.find("subagents"); it != j.end() && it->is_object()) {
-            for (auto e = it->begin(); e != it->end(); ++e) {
-                if (!e->is_object() || e.key().empty() || e.key().size() > 64) continue;
-                smart::SlotOverride o;
-                o.model = e->value("model", "");
-                if (o.model.empty()) continue;
-                o.effort   = effort_from_wire(e->value("effort", ""));
-                o.provider = e->value("provider", "");
-                o.set      = true;
-                s.subagent_models[e.key()] = std::move(o);
-            }
-        }
         s.keep_retrying      = j.value("keep_retrying", false);
         s.questions          = j.value("questions", true);
-        if (j.contains("tool_loading") && j["tool_loading"].is_string())
-            s.tool_loading = j["tool_loading"].get<std::string>();
         // Skill catalog cap: only an unsigned integer counts. A string, a
         // negative or a float leaves it UNSET, so the shipped default applies
         // instead of a silent 0 (= unlimited).
         if (j.contains("max_skills") && j["max_skills"].is_number_unsigned())
             s.max_skills = j["max_skills"].get<std::size_t>();
         if (j.contains("prefill")) s.prefill = prefill_from_json(j["prefill"]);
-        // "tool_profile" was the lean/full/auto setting the tool states
-        // replaced. Lean is the core tools loaded and the rest on demand, so a
-        // lean user keeps it; auto and full keep their states. Read only here
-        // and never written, so the next save drops it.
-        if (j.contains("tool_profile") && j["tool_profile"].is_string()
-            && j["tool_profile"].get<std::string>() == "lean") {
-            auto& t = s.prefill.tools;
-            for (std::size_t i = 0; i < t.state.size(); ++i)
-                if (t.state[i] == prefill::ToolState::Loaded
-                    && prefill::kToolTable[i].group != prefill::ToolGroup::Core)
-                    t.state[i] = prefill::ToolState::OnDemand;
-            if (t.other == prefill::ToolState::Loaded) t.other = prefill::ToolState::OnDemand;
-        }
 
         // Sandbox policy. Every field falls back to the CURRENT value rather
         // than a literal, so the defaults live in one place (the struct) and a
@@ -3887,25 +3833,8 @@ json settings_document(const store::Settings& s) {
     // now a value of compact_at.
     if (s.compact_at != CompactAt::Auto)
         j["compact_at"] = std::string{equiv::compact_at_to_string(s.compact_at)};
-    if (!s.subagent_models.empty()) {
-        json sa = json::object();
-        for (const auto& [type, o] : s.subagent_models) {
-            if (!o.set || o.model.empty()) continue;
-            json e;
-            e["model"] = o.model;
-            // Auto (unset) = think as hard as the parent turn; omitted.
-            if (o.effort != Effort::Auto)
-                e["effort"] = std::string{effort_to_wire_setting(o.effort)};
-            if (!o.provider.empty()) e["provider"] = o.provider;
-            sa[type] = std::move(e);
-        }
-        if (!sa.empty()) j["subagents"] = std::move(sa);
-    }
     if (s.keep_retrying)      j["keep_retrying"] = true;
     if (!s.questions)         j["questions"] = false;
-    // MCP tool loading: absent means auto.
-    if (!s.tool_loading.empty() && s.tool_loading != "auto")
-        j["tool_loading"] = s.tool_loading;
     // Skill catalog cap: absent until the user sets one (0 = unlimited, which
     // IS set, so it is written).
     if (s.max_skills) j["max_skills"] = *s.max_skills;

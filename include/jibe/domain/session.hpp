@@ -23,7 +23,6 @@
 #include "jibe/domain/compaction_style.hpp"
 #include "jibe/domain/complexity.hpp"
 #include "jibe/domain/id.hpp"
-#include "jibe/domain/search_scope.hpp"
 #include "jibe/domain/smart_mode.hpp"
 
 namespace jibe::http { class CancelToken; }
@@ -213,11 +212,6 @@ struct Active {
     // itself against the reducer's cancel. This check runs in the reducer,
     // where the decision and the state it protects are the same step.
     std::uint64_t stream_seq = 0;
-
-    // What tool_search may return for the request in flight (StreamToolScope).
-    // launch_stream empties it, so a request that plans no tools (compaction,
-    // tools off) leaves nothing searchable rather than the last request's set.
-    SearchScope search_scope;
 };
 
 // ── Phase types ──────────────────────────────────────────────────────

@@ -34,16 +34,14 @@ namespace jibe::prefill {
 inline constexpr std::size_t kMaxPinned = 32;
 [[nodiscard]] Inputs gather_pinned(Io, SectionSet on, std::string_view pin_key);
 
-// The system prompt for the full preset (lean = false) or kLeanSections
-// with the jibe identity (lean = true, for subagents, which never call the
-// memory tools and do not drive skills). Gathers, then composes. `reach` is
-// what the request's plan lets the model reach (Composition::reach);
-// kReachEverything renders every block as written.
-[[nodiscard]] std::string default_system_prompt(Io, bool lean, const Reach& reach);
+// The system prompt for the default config. Gathers, then composes. `reach`
+// is what the request carries (Composition::reach); kReachEverything renders
+// every block as written.
+[[nodiscard]] std::string default_system_prompt(Io, const Reach& reach);
 
 // default_system_prompt() with the provider's overlay (prompt_overlay)
 // appended; the policy layer uses it so overlays take effect.
 [[nodiscard]] std::string system_prompt_with_overlay(Io, std::string_view provider_id,
-                                                     bool lean, const Reach& reach);
+                                                     const Reach& reach);
 
 } // namespace jibe::prefill

@@ -172,7 +172,7 @@ TEST_CASE("scheduler path") {
             pending("read", {{"path", "a"}}),
             pending("read", {{"path", "b"}}),
             pending("read", {{"path", "c"}}),
-            pending("grep", {{"pattern", "foo"}}),
+            pending("read", {{"path", "d"}}),
         };
         auto d = schedule_parallel_batch(b);
         expect("read fan-out all parallel", d.promote.size() == 4, promoted_str(d.promote));
@@ -189,44 +189,6 @@ TEST_CASE("scheduler path") {
         auto d = schedule_parallel_batch(b);
         expect("running write blocks overlapping read only",
               !has(d.promote, 1) && has(d.promote, 2), promoted_str(d.promote));
-    }
-
-    // (k) task FAN-OUT: several subagents in one wave ALL run concurrently.
-    //     This is the tool's whole point — sched_effects maps task to
-    //     {ReadFs, Net} (composable) while its PERMISSION gate stays Exec.
-    {
-        std::vector<ToolUse> b = {
-            pending("task", {{"prompt", "explore module A"}}),
-            pending("task", {{"prompt", "explore module B"}}),
-            pending("task", {{"prompt", "review the diff"}}),
-        };
-        auto d = schedule_parallel_batch(b);
-        expect("task fan-out all parallel", d.promote.size() == 3,
-              promoted_str(d.promote));
-    }
-
-    // (l) task + reads compose (a subagent runs alongside direct reads).
-    {
-        std::vector<ToolUse> b = {
-            pending("task", {{"prompt", "map the codebase"}}),
-            pending("read", {{"path", "a.cpp"}}),
-            pending("grep", {{"pattern", "foo"}}),
-        };
-        auto d = schedule_parallel_batch(b);
-        expect("task + reads run together", d.promote.size() == 3,
-              promoted_str(d.promote));
-    }
-
-    // (m) task does NOT ride alongside bash: Exec is exclusive and task's
-    //     sched view still carries ReadFs/Net which conflict with Exec.
-    {
-        std::vector<ToolUse> b = {
-            pending("shell", {{"command", "make -j8"}}),
-            pending("task", {{"prompt", "explore while building"}}),
-        };
-        auto d = schedule_parallel_batch(b);
-        expect("bash excludes task", d.promote.size() == 1 && has(d.promote, 0),
-              promoted_str(d.promote));
     }
 
     // (m2) WAITS are sequential. A batch of "sleep; check" shells means

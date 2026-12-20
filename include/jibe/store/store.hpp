@@ -173,13 +173,9 @@ struct Settings {
     // save writes only rows that moved off their default.
     web_search_cfg::Config web_search;
 
-    // MCP tool loading (#98): "auto" | "all" | "on_demand". See
-    // tools::plan. Empty = auto, and save writes it only when it moved.
-    std::string tool_loading;
-
     // Skill catalog cap (Settings → Skills). nullopt = never set, so the
     // default (skills::kMaxSkills, 64) applies; 0 = unlimited. JIBE_MAX_SKILLS
-    // still overrides this, exactly like JIBE_WIRE_TOOL_PROFILE pins the tools.
+    // still overrides this.
     std::optional<std::size_t> max_skills;
 
     // Sandbox policy (what a shell command may reach). Composed whole for the
@@ -208,13 +204,6 @@ struct Settings {
     // store -> domain is the direction this codebase allows; domain never
     // looks back this way.
     smart::RoleConfig    smart;
-
-    // The model each subagent type runs on (Settings → Subagents), keyed by
-    // agent type ("explorer", "coder", a .jibe/agents name) or "*" for
-    // every type without its own. Same shape as a Smart Mode slot: model,
-    // effort, and the provider it was picked under. Unset types fall back to
-    // "*", then to the automatic routing. See tools::subagent::resolve_model.
-    std::map<std::string, smart::SlotOverride> subagent_models;
 
     // Show the persistent "N changes" review strip after the agent edits
     // files (the banner above the composer). OFF by default — edits apply

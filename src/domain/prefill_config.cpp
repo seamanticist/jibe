@@ -49,8 +49,8 @@ constexpr bool presets_distinct() {
 }
 static_assert(presets_distinct());
 
-// proof: exhaustive - the ladder is cumulative in sections, tool groups and
-// MCP. `none` and `local` are not rungs.
+// proof: exhaustive - the ladder is cumulative in sections and tools. `none`
+// and `local` are not rungs.
 constexpr bool ladder_is_cumulative() {
     constexpr std::array rungs{Profile::Chat, Profile::Draft, Profile::Refine,
                                Profile::Build, Profile::Full};
@@ -58,21 +58,17 @@ constexpr bool ladder_is_cumulative() {
         const Config lo = *detail::preset(rungs[i]);
         const Config hi = *detail::preset(rungs[i + 1]);
         if (!lo.sections.subset_of(hi.sections)) return false;
-        if (!lo.tools.subset_of(hi.tools)) return false;
-        if (lo.mcp && !hi.mcp) return false;
+        if (lo.tools && !hi.tools) return false;
         if (lo.identity != hi.identity) return false;
     }
     return true;
 }
 static_assert(ladder_is_cumulative());
 
-// proof: exhaustive - every preset sets whole groups and no custom identity.
+// proof: exhaustive - no preset names a custom identity.
 constexpr bool presets_are_plain() {
-    for (Profile p : kProfiles) {
-        if (p == Profile::Custom) continue;
-        const Config c = *detail::preset(p);
-        if (!c.tools.whole_groups() || c.identity == Identity::Custom) return false;
-    }
+    for (Profile p : kProfiles)
+        if (p != Profile::Custom && detail::preset(p)->identity == Identity::Custom) return false;
     return true;
 }
 static_assert(presets_are_plain());
@@ -108,148 +104,53 @@ constexpr bool tags_avoid_template_tags() {
 }
 static_assert(tags_avoid_template_tags());
 
-// proof: exhaustive - the tool table names each tool once, never as Other,
-// and tool_index finds each entry at its own position.
-constexpr bool tool_table_well_formed() {
-    for (std::size_t i = 0; i < kToolTable.size(); ++i) {
-        if (kToolTable[i].group == ToolGroup::Other) return false;
-        if (tool_index(kToolTable[i].name) != i) return false;
-        for (std::size_t j = i + 1; j < kToolTable.size(); ++j)
-            if (kToolTable[i].name == kToolTable[j].name) return false;
+// proof: exhaustive - kTools names each tool once and tool_index finds each at
+// its own position; a name that is not a tool is past the end.
+constexpr bool tools_well_formed() {
+    for (std::size_t i = 0; i < kTools.size(); ++i)
+        if (tool_index(kTools[i]) != i) return false;
+    return tool_index("tool_search") == kTools.size() && tool_index("") == kTools.size();
+}
+static_assert(tools_well_formed());
+
+// proof: exhaustive - Reach::set then has round-trips for every tool, moves
+// only that tool, and `any` is true exactly when some tool is on.
+constexpr bool reach_round_trips() {
+    for (std::string_view name : kTools) {
+        Reach r;
+        r.set(name, true);
+        for (std::string_view other : kTools)
+            if (r.has(other) != (other == name)) return false;
+        if (!r.any()) return false;
+        r.set(name, false);
+        if (!(r == Reach{}) || r.any()) return false;
     }
-    return true;
+    Reach r;
+    r.set("not_a_tool", true);
+    return r == Reach{};
 }
-static_assert(tool_table_well_formed());
-static_assert(group_of("not_a_tool") == ToolGroup::Other);
+static_assert(reach_round_trips());
 
-// proof: exhaustive - one value per advertised set. Turning a group on and
-// turning each of its tools on one by one give equal selections, for every
-// group; toggling a tool away and back restores the value. Two asserts, as
-// the constexpr step budget is per evaluation and each walks names.
-constexpr bool group_equals_its_tools() {
-    for (ToolGroup g : kToolGroups) {
-        ToolSelection by_group{}, by_tool{};
-        by_group.set_group(g, ToolState::Loaded);
-        for (const auto& e : kToolTable)
-            if (e.group == g) by_tool.set_tool(e.name, true);
-        if (g == ToolGroup::Other) by_tool.set_tool("not_in_the_table", true);
-        if (!(by_group == by_tool)) return false;
-        if (!by_group.groups().has(g) || !by_group.whole_groups()) return false;
-    }
-    return true;
-}
-static_assert(group_equals_its_tools());
-
-constexpr bool tool_toggle_round_trips() {
-    for (const auto& e : kToolTable) {
-        ToolSelection a = ToolSelection{detail::kAllTools};
-        const ToolSelection before = a;
-        a.set_tool(e.name, false);
-        if (a.enabled(e.name) || a == before) return false;
-        a.set_tool(e.name, true);
-        if (!(a == before)) return false;
-    }
-    return true;
-}
-static_assert(tool_toggle_round_trips());
-
-// proof: exhaustive - == is "offers the same tools the same way": for every
-// pair of presets, equal selections agree on every listed tool and vice versa.
-// tool_table_well_formed proves state_of(kToolTable[i].name) reads state[i], so
-// the per-tool check indexes directly instead of re-searching by name (the
-// name search here alone was ~3M constexpr steps).
-constexpr bool equality_is_same_tools() {
-    for (Profile p : kProfiles)
-        for (Profile q : kProfiles) {
-            if (p == Profile::Custom || q == Profile::Custom) continue;
-            const auto a = detail::preset(p)->tools, b = detail::preset(q)->tools;
-            bool same = a.other == b.other;
-            for (std::size_t i = 0; i < kToolTable.size(); ++i) same = same && a.state[i] == b.state[i];
-            if (same != (a == b)) return false;
-        }
-    return true;
-}
-static_assert(equality_is_same_tools());
-
-// proof: exhaustive - every listed tool and the Other switch, in every state,
-// can be set and set back, and only that tool moves.
-constexpr bool tool_states_round_trip() {
-    const ToolSelection base{detail::kDraftTools, ToolState::OnDemand};
-    for (ToolState s : kToolStates) {
-        // Every listed tool, then one unlisted name (it moves `other`).
-        for (std::size_t i = 0; i <= kToolTable.size(); ++i) {
-            const std::string_view name = i < kToolTable.size() ? kToolTable[i].name : "not_listed";
-            ToolSelection a = base;
-            a.set_state(name, s);
-            if (a.state_of(name) != s || a.enabled(name) != (s != ToolState::Off)
-                || a.loaded(name) != (s == ToolState::Loaded))
-                return false;
-            for (std::size_t j = 0; j < kToolTable.size(); ++j)
-                if (j != i && a.state[j] != base.state[j]) return false;
-            a.set_state(name, base.state_of(name));
-            if (!(a == base)) return false;
-        }
-        if (parse_tool_state(to_string(s)) != s) return false;
-    }
-    return !parse_tool_state("on demand").has_value();
-}
-static_assert(tool_states_round_trip());
-
-// proof: exhaustive - a preset with tools reaches every native, the rest on
-// demand; one without reaches none. Off is only ever a user's choice.
+// proof: exhaustive - a preset with tools reaches every tool, one without none;
+// none and chat are the presets without.
 constexpr bool presets_reach_all_or_nothing() {
     for (Profile p : kProfiles) {
         if (p == Profile::Custom) continue;
-        const ToolSelection t = detail::preset(p)->tools;
+        const Config c = *detail::preset(p);
         const bool none = p == Profile::None || p == Profile::Chat;
-        for (ToolState s : t.state)
-            if ((s == ToolState::Off) != none) return false;
-        if ((t.other == ToolState::Off) != none) return false;
+        if (c.tools == none) return false;
+        if (!(assumed_reach(c) == (none ? Reach{} : kReachEverything))) return false;
     }
-    return true;
+    return kReachEverything.any();
 }
 static_assert(presets_reach_all_or_nothing());
-
-// proof: exhaustive - the wire tool profiles: apply then detect returns the
-// profile from every preset's tools, the presets are distinct, and each
-// Prefill preset's tools are the wire profile it names (chat's are none).
-constexpr bool wire_tool_profiles_round_trip() {
-    for (Profile base : kProfiles)
-        for (WireToolProfile w : kWireToolProfiles) {
-            if (w == WireToolProfile::Custom) continue;
-            const Config c = apply_wire_tool_profile(apply_profile({}, base), w);
-            if (detect_wire_tool_profile(c.tools) != w) return false;
-            if (parse_wire_tool_profile(to_string(w)) != w) return false;
-        }
-    for (Profile p : kProfiles) {
-        if (p == Profile::Custom) continue;
-        const auto w = detect_wire_tool_profile(detail::preset(p)->tools);
-        const auto want = p == Profile::Chat ? Profile::None : p;
-        if (tools_of(w) != want) return false;
-    }
-    return parse_wire_tool_profile("lean") == WireToolProfile::Core
-        && !parse_wire_tool_profile("custom").has_value()
-        && !parse_wire_tool_profile("").has_value()
-        && apply_wire_tool_profile(default_config(), WireToolProfile::Custom) == default_config();
-}
-static_assert(wire_tool_profiles_round_trip());
-
-// evidence: witnesses - the summary names the profile and counts every listed tool once.
-static_assert(wire_tools_summary(*wire_tools(WireToolProfile::Full))
-              == "full \xc2\xb7 41 loaded \xc2\xb7 0 on demand \xc2\xb7 0 off");
-static_assert(wire_tools_summary(*wire_tools(WireToolProfile::Core))
-              == "core \xc2\xb7 8 loaded \xc2\xb7 33 on demand \xc2\xb7 0 off");
-static_assert(wire_tools_summary(*wire_tools(WireToolProfile::None))
-              == "none \xc2\xb7 0 loaded \xc2\xb7 0 on demand \xc2\xb7 41 off");
-static_assert(kToolTable.size() == 41, "update the summary witnesses with the table");
 
 // proof: by construction - every field is public and owned, so jaal walks it
 // and no opt-in is needed. None is tuple-like, which jaal would treat as opaque.
 static_assert(maya::Sendable<Config>);
 template <class T>
 concept tuple_like = requires { std::tuple_size<T>::value; };
-static_assert(!tuple_like<Config> && !tuple_like<ToolSelection> && !tuple_like<SectionSet>
-              && !tuple_like<ToolGroupSet>);
+static_assert(!tuple_like<Config> && !tuple_like<Reach> && !tuple_like<SectionSet>);
 
 // evidence: witnesses - any edit off a preset reports Custom.
 constexpr bool edits_report_custom() {
@@ -258,15 +159,12 @@ constexpr bool edits_report_custom() {
     if (detect_profile(c) != Profile::Custom) return false;
 
     c = default_config();
-    c.tools.set_tool("web_search", false);
+    c.tools = false;
     if (detect_profile(c) != Profile::Custom) return false;
-    c.tools.set_tool("web_search", true);
+    c.tools = true;
     if (detect_profile(c) != Profile::Full) return false;
 
     c = apply_profile(c, Profile::Draft);
-    c.mcp = true;
-    if (detect_profile(c) != Profile::Custom) return false;
-    c.mcp = false;
     c.sections.set(Section::Shell, false);
     return detect_profile(c) == Profile::Custom;
 }

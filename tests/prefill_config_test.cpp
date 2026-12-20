@@ -5,7 +5,6 @@
 
 #include "jibe/domain/prefill_config.hpp"
 #include "jibe/tool/registry.hpp"
-#include "jibe/tool/tool_plan.hpp"
 
 #include <optional>
 #include <string>
@@ -13,36 +12,21 @@
 namespace pf = jibe::prefill;
 namespace tools = jibe::tools;
 
-// A native tool missing from kToolTable falls into Other, which only `local`
-// and `full` carry. That is safe, but it means the table is stale.
-TEST_CASE("every native tool has a prefill group") {
-    std::string missing;
+// kTools (what prompt text may name) and the registry (what a request can
+// carry) are one set: a tool in only one would be named but never sent, or
+// sent but never named.
+TEST_CASE("prefill::kTools is the native registry") {
+    std::string missing, stale;
     for (const auto& t : tools::native_registry())
-        if (t.origin == tools::ToolOrigin::Native && pf::group_of(t.name.value) == pf::ToolGroup::Other)
+        if (t.origin == tools::ToolOrigin::Native && pf::tool_index(t.name.value) == pf::kTools.size())
             missing += t.name.value + " ";
-    check(missing.empty(), "add to prefill::kToolTable: " + missing);
-}
-
-// The reverse: a table entry for a removed or renamed tool would be counted
-// in "n / 46 on" and get a pane row that switches nothing.
-TEST_CASE("every prefill tool-table entry is a native tool") {
-    std::string stale;
-    for (const auto& e : pf::kToolTable) {
+    for (auto n : pf::kTools) {
         bool found = false;
-        for (const auto& t : tools::native_registry())
-            if (t.origin == tools::ToolOrigin::Native && t.name.value == e.name) found = true;
-        if (!found) stale += std::string{e.name} + " ";
+        for (const auto& t : tools::native_registry()) found = found || t.name.value == n;
+        if (!found) stale += std::string{n} + " ";
     }
-    check(stale.empty(), "remove from prefill::kToolTable: " + stale);
-}
-
-// The core group is what the core wire tool profile loads (plan::is_core reads
-// it): the tools minimal harnesses give a model. Changing it is deliberate.
-TEST_CASE("the core group is the eight minimal-harness tools") {
-    std::string core;
-    for (const auto& e : pf::kToolTable)
-        if (tools::plan::is_core(e.name)) core += std::string{e.name} + " ";
-    check(core == "read write edit apply_patch shell grep glob list_dir ", "core: " + core);
+    check(missing.empty(), "add to prefill::kTools: " + missing);
+    check(stale.empty(), "remove from prefill::kTools: " + stale);
 }
 
 // The 64 KiB boundaries of verify_identity. Runtime, not static_assert: a

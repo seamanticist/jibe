@@ -167,8 +167,7 @@ void exercise(const std::string pane, Msg open, const FormOf& form_of,
 TEST_CASE("settings rows: list keys move, open and come back") {
     install_stub_deps();
     for (auto c : {settings::Category::General,
-                   settings::Category::Commands, settings::Category::Agents,
-                   settings::Category::Hooks}) {
+                   settings::Category::Commands, settings::Category::Hooks}) {
         Model m = app::update(Model{}, Msg{OpenSettingsList{c}}).first;
         const auto* o = m.ui.panel.get<pn::SettingsList>();
         REQUIRE(o != nullptr);

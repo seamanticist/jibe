@@ -3,15 +3,11 @@
 #include "jibe/tool/file/edit.hpp"
 #include "jibe/tool/file/read.hpp"
 #include "jibe/tool/file/write.hpp"
-#include "jibe/tool/mcp_tools_bridge.hpp"
 #include "jibe/tool/question_tool.hpp"
 #include "jibe/tool/shell/tool.hpp"
 #include "jibe/tool/web/tools.hpp"
-#include "jibe/tool/task.hpp"
 #include "jibe/tool/skills.hpp"
 #include "jibe/tool/web_search_policy.hpp"
-#include "jibe/tool/tool_loading.hpp"
-#include "jibe/tool/tool_plan.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -79,34 +75,12 @@ std::string to_string(EffectSet e) {
 
 namespace {
 
-// Assemble every tool. Order matters: the protocol treats the set as
-// unordered but the model has a strong recall bias toward earlier-listed
-// tools. Putting `edit` ahead of `write` is the cheapest single nudge to
-// stop the model from rewriting whole files when a targeted substitution
-// would do — and edit's tiny input_json_delta bodies sidestep the long
-// mid-stream pause Anthropic's edge applies to multi-KB tool_use content.
-// Assemble the local tool set. The implementations live in mcp-cpp's
-// batteries-included toolset (mcp::tools::make_provider): build_mcp_tool_defs()
-// re-wraps each advertised tool as a ToolDef whose execute() dispatches into
-// the provider and reads the typed effects + FileChange off each Result back
-// into ToolOutput. The host-coupled SHELLS (remember/forget/wipe/todo/skill/
-// task) are backed by jibe adapters injected via HostServices.
-// mcp-cpp is the SOLE source of truth for tools — there is no native path.
+// The tool set (blueprint D1), all served by jibe. Order matters: models
+// favour earlier-listed tools, and `edit` ahead of `write` nudges them away
+// from rewriting whole files.
 std::vector<ToolDef> build_native_registry() {
-    auto tools = build_mcp_tool_defs();
-    // The file tools first, where mcp-cpp's stood (edit ahead of write); shell after them, before the search ones.
-    tools.insert(tools.begin(), {file::read_def(), file::edit_def()});
-    const auto patch = std::ranges::find_if(tools, [](const ToolDef& t) { return t.name.value == "apply_patch"; });
-    tools.insert(patch == tools.end() ? tools.begin() + 2 : patch + 1, file::write_def());
-    const auto at = std::ranges::find_if(tools, [](const ToolDef& t) { return t.name.value == "grep"; });
-    tools.insert(at, shell::def());
-    tools.push_back(web::fetch_def());
-    tools.push_back(web::search_def());
-    tools.push_back(task_def());
-    tools.push_back(skills::tool_def());
-    // The one native tool mcp-cpp has no shell for: only the host has a user.
-    tools.push_back(question_tool::def());
-    return tools;
+    return {file::read_def(),   file::edit_def(),     file::write_def(), shell::def(),
+            web::fetch_def(),   web::search_def(),    skills::tool_def(), question_tool::def()};
 }
 
 } // namespace
@@ -127,12 +101,6 @@ struct Snapshot {
 const Snapshot& snapshot() {
     static const Snapshot s = [] {
         auto tools = native_registry();
-        // tool_search is always dispatchable (#98). Whether it rides the wire is
-        // the planner's call; whether it RUNS must not depend on what was sent,
-        // or a model that saw it last turn gets "unknown tool".
-        if (std::none_of(tools.begin(), tools.end(), [](const ToolDef& t) {
-                return t.name.value == plan::kSearchToolName; }))
-            tools.push_back(tool_loading::search_tool());
         std::unordered_map<std::string, std::size_t> idx;
         idx.reserve(tools.size());
         for (std::size_t i = 0; i < tools.size(); ++i) idx.emplace(tools[i].name.value, i);
@@ -148,7 +116,7 @@ const Snapshot& snapshot() {
 // reliably calls it by the old name on the FIRST turn, before it internalises
 // our schema. Without this the call 404s ("unknown tool: Bash"), the model
 // burns a wasted failed call, then retries as `shell`. Canonicalising here —
-// the ONE lookup every dispatch path (agent loop, subagent, permission check) funnels through — absorbs that misfire so the legacy name
+// the ONE lookup every dispatch path (agent loop, `jibe run`, permission check) funnels through — absorbs that misfire so the legacy name
 // just works.
 //
 // The match is CASE-INSENSITIVE and whitespace-trimmed: models emit "bash",
@@ -186,20 +154,14 @@ const Snapshot& snapshot() {
         {"edit_file", "edit"}, {"str_replace", "edit"}, {"str_replace_editor", "edit"},
         {"str_replace_based_edit_tool", "edit"}, {"replace_in_file", "edit"},
         {"multiedit", "edit"}, {"multi_edit", "edit"}, {"search_replace", "edit"},
-        {"patch", "apply_patch"}, {"applypatch", "apply_patch"}, {"apply_diff", "apply_patch"},
-        {"search", "grep"}, {"search_files", "grep"}, {"rg", "grep"}, {"ripgrep", "grep"},
-        {"find_files", "glob"}, {"file_search", "glob"},
-        {"ls", "list_dir"}, {"list", "list_dir"}, {"list_files", "list_dir"},
-        {"list_directory", "list_dir"}, {"listdir", "list_dir"},
         {"webfetch", "web_fetch"}, {"fetch", "web_fetch"},
-        {"websearch", "web_search"}, {"todowrite", "todo"}, {"todo_write", "todo"},
+        {"websearch", "web_search"},
     };
     for (const auto& a : kAliases)
         if (ieq(trimmed, a.from)) return a.to;
-    // Case alone: "Read", "Grep", "Glob", "Edit", "Write" (Claude Code).
+    // Case alone: "Read", "Edit", "Write" (Claude Code).
     static constexpr std::string_view kSelf[] = {
-        "read", "write", "edit", "grep", "glob", "shell", "list_dir", "apply_patch",
-        "web_fetch", "web_search", "todo", "task", "test",
+        "read", "write", "edit", "shell", "web_fetch", "web_search", "skill", "question",
     };
     for (auto s : kSelf)
         if (ieq(trimmed, s)) return s;

@@ -30,22 +30,10 @@ struct Composition {
     std::string_view custom_identity;
     // No tool is advertised: the formatting text that is on tells the model so.
     bool no_tools = false;
-    // What the request lets the model reach: its pool's natives, whether its
-    // plan sends tool_search, and whether it carries any tool. Nothing by
-    // default, so a builder that forgets its plan names no tool; a request
-    // passes tool_loading::reach_of, the gauge kReachEverything.
+    // The native tools the request carries. Nothing by default, so a builder
+    // that forgets names no tool; a request passes tools::wire::reach_of, the
+    // gauge kReachEverything.
     prefill::Reach reach;
-};
-
-// The sections a subagent gets: the parent's operational discipline without
-// memory-tools, AGENTS.md, memory, skills or smart-mode.
-inline constexpr prefill::SectionSet kLeanSections{
-    prefill::Section::FileEditing, prefill::Section::Shell,
-    prefill::Section::ToolBatching, prefill::Section::OutputFormatting,
-    prefill::Section::ContextEconomy, prefill::Section::BigCodebases,
-    prefill::Section::SearchStrategy, prefill::Section::InHouseLanguages,
-    prefill::Section::Environment, prefill::Section::SandboxStanza,
-    prefill::Section::ShellNotes,
 };
 
 // Every section: what the token gauge gathers, so each row can be priced.
@@ -94,33 +82,13 @@ struct Inputs {
 };
 
 // The single builder of the system prompt text. Blocks are emitted in a fixed
-// order, each only when its section is on. SmartMode is per-turn and added by
-// the turn builder, so compose ignores it.
+// order, each only when its section is on.
 [[nodiscard]] std::string compose(const Composition&, const Inputs&);
 
 // The AGENTS.md tiers wrapped as <agents-md-global>, <agents-md> and
 // <agents-md-package>, in that order (precedence low to high), each after its
 // intro line. `intro` heads the root block. "" when global and root are empty.
 [[nodiscard]] std::string agents_md_block(std::string_view intro, const AgentsMd&);
-
-// The <smart-mode> orchestration block, appended to the system prompt by the
-// turn builder. Byte-identical on every turn, so the cached prefix holds.
-[[nodiscard]] std::string smart_mode_block();
-
-// The per-turn sizing note (<turn-size>) for a classified turn, appended to
-// that turn's user message on the wire; empty for Standard, which the block's
-// default covers. Stored on the message (Message::turn_tier), so the note is
-// the same bytes on every later request and never disturbs the cache.
-[[nodiscard]] std::string smart_mode_turn_note(smart::Complexity);
-
-// Whether the block is sent: the row is on, Smart Mode orchestrates, and
-// `task`, the tool it tells the model to delegate with, is on the wire.
-[[nodiscard]] bool sends_smart_mode(const prefill::Config&, bool orchestrating) noexcept;
-
-// The turn's decision: as above, and the request's plan reaches `task` (the
-// capability gate can withhold every tool the config enables).
-[[nodiscard]] bool sends_smart_mode(const prefill::Config&, bool orchestrating,
-                                    const prefill::Reach& reach) noexcept;
 
 // Per-provider prompt OVERLAY — a small delta appended to the shared base so a
 // specific (usually "pedantic") model can get extra rules or tone tweaks

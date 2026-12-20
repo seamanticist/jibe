@@ -5,7 +5,7 @@
 #include <maya/widget/jibe/report.hpp>
 #include "jibe/util/user_root.hpp"
 #include "jibe/tool/skills.hpp"
-#include "jibe/tool/blocks/agents.hpp"
+#include "jibe/tool/blocks/skill.hpp"
 #include "jibe/tool/block_lookup.hpp"
 #include "jibe/tool/registry.hpp"
 #include "jibe/tool/native_def.hpp"

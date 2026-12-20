@@ -12,13 +12,11 @@ namespace jibe::run_cli {
 
 struct Options {
     std::string prompt;
-    std::string agent;                  // empty: general
     std::string output;                 // -o FILE; empty: stdout
-    int  max_turns = 0;                 // 0: the role's default
+    int  max_turns = 0;                 // 0: headless::kMaxTurns
     std::chrono::seconds timeout{0};    // 0: the default wall clock
     bool json = false;
     bool verbose = false;               // one stats line on stderr
-    bool read_only = false;             // --read-only
     bool no_network = false;            // --no-network
     std::string effort;                 // --effort
     std::string resume;                 // --resume ID|last

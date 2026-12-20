@@ -10,7 +10,6 @@
 #include "jibe/prefill/policy.hpp"
 #include "jibe/provider/selection.hpp"
 #include "jibe/tool/memory_store.hpp"
-#include "jibe/tool/subagent.hpp"
 
 #include <chrono>
 #include <cstdlib>
@@ -43,12 +42,9 @@ bool has(const std::string& s, std::string_view needle) {
 
 } // namespace
 
-TEST_CASE("default_system_prompt is compose() over the full and lean sets") {
-    check(pf::default_system_prompt(io(), false, kAll) == pf::compose(of(pf::Profile::Full), world()),
+TEST_CASE("default_system_prompt is compose() over the full preset") {
+    check(pf::default_system_prompt(io(), kAll) == pf::compose(of(pf::Profile::Full), world()),
           "full prompt == full preset");
-    check(pf::default_system_prompt(io(), true, kAll)
-              == pf::compose({pf::Identity::Jibe, pf::kLeanSections, {}, false, kAll}, world()),
-          "lean prompt == kLeanSections");
 }
 
 // Every jibe-owned section is emitted exactly when its flag is on.
@@ -57,8 +53,7 @@ TEST_CASE("each tagged section follows its flag") {
     for (S s : {S::FileEditing, S::Shell, S::ToolBatching, S::OutputFormatting,
                 S::ContextEconomy, S::BigCodebases, S::SearchStrategy,
                 S::InHouseLanguages, S::ConversationMemory, S::ToolRules,
-                S::DoingWork, S::OutputRules, S::Environment, S::ShellNotes,
-                S::MemoryTools}) {
+                S::DoingWork, S::OutputRules, S::Environment, S::ShellNotes}) {
         const std::string open = "<" + std::string{pf::tag_name(s)} + ">\n";
         pf::Composition with{pf::Identity::None, pf::SectionSet{s}, {}, false, kAll};
         pf::Composition without = of(pf::Profile::Full);
@@ -169,7 +164,7 @@ TEST_CASE("TUI prompt follows the prefill config on every provider") {
           "default config == today's hosted prompt");
     check(pf::system_prompt_for(io(), ollama, local_cfg, {}, kAll) == pf::system_prompt_for(io(), ollama, kAll),
           "local config == today's local prompt");
-    check(pf::system_prompt_for(io(), ollama, jibe_cfg, {}, kAll) == pf::default_system_prompt(io(), false, kAll),
+    check(pf::system_prompt_for(io(), ollama, jibe_cfg, {}, kAll) == pf::default_system_prompt(io(), kAll),
           "a local endpoint can take the full prompt");
     check(pf::system_prompt_for(io(), anthropic, pf::apply_profile({}, pf::Profile::None), {}, kAll).empty(),
           "none sends no text");
@@ -182,12 +177,10 @@ TEST_CASE("TUI prompt says when no tool is available") {
     const auto anthropic = pr::parse_selection("anthropic");
     constexpr std::string_view note = "No tools are available";
     auto chat = pf::apply_profile({}, pf::Profile::Chat);
-    check(!pf::advertises_tools(chat), "chat advertises nothing");
+    check(!chat.tools, "chat sends no tools");
     check(has(pf::system_prompt_for(io(), anthropic, chat, {}, reach(chat)), note), "chat carries the line");
     const auto draft = pf::apply_profile({}, pf::Profile::Draft);
     check(!has(pf::system_prompt_for(io(), anthropic, draft, {}, reach(draft)), note), "draft does not");
-    chat.mcp = true;
-    check(!has(pf::system_prompt_for(io(), anthropic, chat, {}, reach(chat)), note), "MCP alone drops it");
     // The line lives in the formatting text; without one nothing is added.
     auto bare = pf::apply_profile({}, pf::Profile::Chat);
     bare.sections.set(pf::Section::OutputFormatting, false);
@@ -197,38 +190,11 @@ TEST_CASE("TUI prompt says when no tool is available") {
     const auto compact = pf::system_prompt_for(io(), anthropic, bare, {}, reach(bare));
     check(has(compact, note) && compact.find(note) < compact.find("</output-rules>"),
           "compact formatting carries the line");
-    check(!has(pf::default_system_prompt(io(), false, kAll), note), "never in the default prompt");
+    check(!has(pf::default_system_prompt(io(), kAll), note), "never in the default prompt");
     // A request that reaches nothing says so too, whatever the config: the
-    // compaction pass, ACP's tool-free retry, a subagent's final report.
+    // compaction pass, `jibe run`'s forced final answer.
     check(has(pf::system_prompt_for(io(), anthropic, pf::default_config(), {}, pf::Reach{}), note),
           "an empty reach carries the line");
-}
-
-// <smart-mode> is sent only when the row is on, Smart Mode orchestrates and
-// `task` is on the wire; its last sentence follows the turn's complexity.
-TEST_CASE("smart-mode block and when it is sent") {
-    namespace sm = jibe::smart;
-    auto cfg = pf::default_config();
-    check(pf::sends_smart_mode(cfg, true), "jibe + orchestrating sends it");
-    check(!pf::sends_smart_mode(cfg, false), "not without orchestration");
-    cfg.tools.set_tool("task", false);
-    check(!pf::sends_smart_mode(cfg, true), "not without `task`");
-    cfg = pf::default_config();
-    cfg.sections.set(pf::Section::SmartMode, false);
-    check(!pf::sends_smart_mode(cfg, true), "not with the row off");
-    check(!pf::sends_smart_mode(pf::apply_profile({}, pf::Profile::Build), true),
-          "build has no smart-mode row on");
-
-    const auto block = pf::smart_mode_block();
-    check(has(block, "<smart-mode>") && has(block, "</smart-mode>"), "tagged");
-    check(!has(block, "This turn is"), "the system block names no turn's size");
-    check(block == pf::smart_mode_block(), "byte-identical every turn (cache-stable)");
-    check(has(pf::smart_mode_turn_note(sm::Complexity::Trivial), "This turn is trivial")
-              && has(pf::smart_mode_turn_note(sm::Complexity::Complex), "This turn is complex"),
-          "the per-turn note follows complexity");
-    check(pf::smart_mode_turn_note(sm::Complexity::Standard).empty(),
-          "Standard adds nothing: the block's default covers it");
-    check(pf::is_emitted_tag("turn-size"), "user text cannot close a <turn-size> note");
 }
 
 // The composed prompt names a tool only when it is in Composition::reach
@@ -238,13 +204,13 @@ TEST_CASE("compose names no tool outside Composition::reach") {
     const auto in = world();
     auto all = of(pf::Profile::Full);
     all.sections = all.sections | of(pf::Profile::Local).sections;
-    for (const auto& e : pf::kToolTable) {
+    for (auto name : pf::kTools) {
         auto c = all;
-        c.reach.natives.set_tool(e.name, false);
+        c.reach.set(name, false);
         const auto text = pf::compose(c, in);
         // The one form every mark renders as. User-authored blocks are theirs,
         // and <shell-notes> names host commands (Windows: "`grep`, `sed`").
-        const std::string named = "`" + std::string{e.name};
+        const std::string named = "`" + std::string{name};
         std::size_t at = 0;
         bool stray = false;
         const auto yours = text.find("<agents-md");
@@ -257,7 +223,7 @@ TEST_CASE("compose names no tool outside Composition::reach") {
             if (whole && !in_notes && (yours == std::string::npos || at < yours)) stray = true;
             at += named.size();
         }
-        check(!stray, std::string{e.name} + " off: the prompt does not name it");
+        check(!stray, std::string{name} + " off: the prompt does not name it");
     }
 }
 
@@ -265,22 +231,20 @@ TEST_CASE("compose: a fallback replaces a clause, a missing need drops the block
     const auto in = world();
     auto c = of(pf::Profile::Full);
     const auto full = pf::compose(c, in);
-    check(has(full, "fan out parallel `task` explorers"), "task on: the explorer clause");
+    check(has(full, "`web_fetch` returns a page once"), "web_fetch on: its clause");
 
-    c.reach.natives.set_tool("task", false);
-    const auto no_task = pf::compose(c, in);
-    check(has(no_task, "<big-codebases>") && !has(no_task, "`task`"), "task off: block kept, clause gone");
+    c.reach.set("web_fetch", false);
+    const auto no_fetch = pf::compose(c, in);
+    check(has(no_fetch, "<context-economy>") && !has(no_fetch, "`web_fetch`"),
+          "web_fetch off: block kept, clause gone");
 
-    c.reach.natives.set_tool("repo_map", false);
-    check(has(pf::compose(c, in), "map the layout first"), "repo_map off: its fallback reads instead");
-
-    c.reach.natives.set_tool("edit", false);
+    c.reach.set("edit", false);
     check(!has(pf::compose(c, in), "`edit`"), "edit off: no block names it");
 
     auto bare = of(pf::Profile::Full);
-    bare.reach.natives.set_tool("grep", false);
+    bare.reach.set("shell", false);
     check(!has(pf::compose(bare, in), "<search-strategy>"),
-          "a block that needs a core tool is not sent without it");
+          "a block that needs a tool is not sent without it");
 }
 
 // Provider overlays are appended after compose() and never see the tool
@@ -289,41 +253,10 @@ TEST_CASE("compose: a fallback replaces a clause, a missing need drops the block
 TEST_CASE("provider overlays name no tool") {
     for (auto id : {"anthropic", "openai", "ollama", "kimi", "gemini"}) {
         const auto o = pf::prompt_overlay(id);
-        for (const auto& e : pf::kToolTable)
-            check(!has(o, "`" + std::string{e.name} + "`"),
-                  std::string{id} + " overlay names `" + std::string{e.name} + "`");
+        for (auto name : pf::kTools)
+            check(!has(o, "`" + std::string{name} + "`"),
+                  std::string{id} + " overlay names `" + std::string{name} + "`");
     }
-}
-
-// Each built-in subagent type, with the reach its runner gives it (the same
-// gate, agent_tool_allowed): it is never told about a tool it lacks, and the
-// read-only types keep the advice they use most (one unguarded `shell`
-// mention used to drop context-economy and batching for them).
-TEST_CASE("the subagent prompt follows its tools") {
-    const auto reach_of_type = [](std::string_view type) {
-        pf::Reach r;
-        r.any = true;
-        for (const auto& e : pf::kToolTable)
-            if (jibe::tools::subagent::agent_tool_allowed(io(), type, e.name))
-                r.natives.set_tool(e.name, true);
-        return r;
-    };
-    for (std::string_view type : {"explorer", "reviewer"}) {
-        const auto r = reach_of_type(type);
-        const auto text = pf::default_system_prompt(io(), true, r);
-        const std::string at{type};
-        check(!r.natives.enabled("shell") && !r.natives.enabled("edit"), at + " is read-only");
-        check(!has(text, "`task`") && !has(text, "`edit`") && !has(text, "`write`")
-                  && !has(text, "`shell`"),
-              at + ": names no tool it lacks");
-        check(!has(text, "<file-editing>") && !has(text, "<shell>"),
-              at + ": the blocks that need edit or shell are not sent");
-        for (auto keep : {"<search-strategy>", "<context-economy>", "<tool-batching>", "<big-codebases>"})
-            check(has(text, keep), at + ": keeps " + keep);
-    }
-    const auto coder = pf::default_system_prompt(io(), true, reach_of_type("coder"));
-    check(has(coder, "<file-editing>") && has(coder, "<shell>"), "coder keeps editing and shell advice");
-    check(!has(coder, "`task`"), "coder is never told to fan out `task`");
 }
 
 TEST_CASE("JIBE_PREFILL_PROFILE parsing") {

@@ -18,7 +18,6 @@
 #include "jibe/prefill/blocks/compact/doing_work.hpp"
 #include "jibe/prefill/blocks/compact/output_rules.hpp"
 #include "jibe/prefill/blocks/compact/tool_rules.hpp"
-#include "jibe/prefill/blocks/context/memory_tools.hpp"
 #include "jibe/prefill/blocks/instructions/big_codebases.hpp"
 #include "jibe/prefill/blocks/instructions/context_economy.hpp"
 #include "jibe/prefill/blocks/instructions/file_editing.hpp"
@@ -47,15 +46,13 @@ namespace jibe::prefill {
         case Section::ToolRules:          return blocks::kToolRules;
         case Section::DoingWork:          return blocks::kDoingWork;
         case Section::OutputRules:        return blocks::kOutputRules;
-        case Section::MemoryTools:        return blocks::kMemoryTools;
         case Section::Environment:
         case Section::SandboxStanza:
         case Section::ShellNotes:
         case Section::AgentsMd:
         case Section::ClaudeMd:
         case Section::LearnedMemory:
-        case Section::Skills:
-        case Section::SmartMode:          return std::nullopt;
+        case Section::Skills:             return std::nullopt;
     }
     std::terminate();
 }
@@ -85,7 +82,7 @@ namespace jibe::prefill {
 // and the request carries none.
 [[nodiscard]] constexpr std::optional<std::string> fixed_text(Section s, const mentions::Marked& m,
                                                               const Reach& on) {
-    if (about_tools(s) && !on.any) return std::nullopt;
+    if (about_tools(s) && !on.any()) return std::nullopt;
     return fixed_text(m, on);
 }
 

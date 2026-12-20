@@ -31,7 +31,6 @@
 #include "jibe/util/logx.hpp"
 #include "jibe/runtime/app/deps.hpp"
 #include "jibe/runtime/view/helpers.hpp"
-#include "jibe/tool/subagent.hpp"
 
 namespace jibe::app::detail {
 

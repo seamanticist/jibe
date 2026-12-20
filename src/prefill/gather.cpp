@@ -175,16 +175,14 @@ Inputs gather_pinned(Io io, SectionSet on, std::string_view pin_key) {
     return in;
 }
 
-std::string default_system_prompt(Io io, bool lean, const Reach& reach) {
-    Composition c = lean ? Composition{Identity::Jibe, kLeanSections, {}}
-                         : Composition{default_config().identity, default_config().sections, {}};
+std::string default_system_prompt(Io io, const Reach& reach) {
+    Composition c{default_config().identity, default_config().sections, {}};
     c.reach = reach;
     return compose(c, gather(io, c.sections));
 }
 
-std::string system_prompt_with_overlay(Io io, std::string_view provider_id, bool lean,
-                                       const Reach& reach) {
-    return with_overlay(default_system_prompt(io, lean, reach), provider_id);
+std::string system_prompt_with_overlay(Io io, std::string_view provider_id, const Reach& reach) {
+    return with_overlay(default_system_prompt(io, reach), provider_id);
 }
 
 } // namespace jibe::prefill

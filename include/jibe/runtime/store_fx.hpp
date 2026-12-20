@@ -82,25 +82,6 @@ using remove_git_files = maya::pure_fx<RemoveGitFiles, "remove_git_files">;
 struct SaveSettings { store::Settings settings; };
 using save_settings = maya::pure_fx<SaveSettings, "save_settings">;
 
-/// Publish the subagent router's view of the Model to the registry the
-/// worker threads read (tool/subagent.cpp).
-///
-/// The registry is a mirror of four Model fields. Reducers used to write it
-/// directly with tools::subagent::set_*(), which made them impure and made
-/// keeping it in sync something every reducer had to remember. Now the
-/// dispatch seam returns this effect, and only when the view changed, so the
-/// host runs it once per change. Carried by value for the same reason as
-/// SaveThread: it runs after the reducer returns.
-struct PublishSubagent {
-    std::string             model;
-    std::string             provider;
-    smart::RoleConfig       smart;
-    std::vector<ModelInfo>  candidates;
-    Effort                  effort = Effort::None;
-    std::map<std::string, smart::SlotOverride> agent_models;
-};
-using publish_subagent = maya::pure_fx<PublishSubagent, "publish_subagent">;
-
 /// Publish the Model's active provider to the process-global copy that code
 /// off the loop reads (provider::active(): the stream worker, ACP, main).
 ///
@@ -123,12 +104,6 @@ using publish_selection = maya::pure_fx<PublishSelection, "publish_selection">;
 struct PublishWebSearchPolicy { web_search_cfg::Config policy; };
 using publish_web_search_policy =
     maya::pure_fx<PublishWebSearchPolicy, "publish_web_search_policy">;
-
-/// Install the tool-loading setting the turn workers read (#98). Same rule: only the dispatch seam
-/// returns it.
-struct PublishToolLoading { std::string mode; };
-using publish_tool_loading =
-    maya::pure_fx<PublishToolLoading, "publish_tool_loading">;
 
 /// Install the skill catalog cap the discovery pass reads (Settings → Skills).
 /// Same rule: only the dispatch seam returns it.

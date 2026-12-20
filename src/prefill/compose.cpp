@@ -43,12 +43,8 @@ constexpr std::string_view kAgentsMdIntro =
 
 // The <memory> block: CLAUDE.md tiers, then learned memory, each in its own
 // tag so the model can tell them apart. Empty tiers are elided; "" when all are.
-// The learned-memory intro is marked text, so it names remember/forget only
-// when they are sent.
 constexpr std::string_view kLearnedIntro =
-    "Facts you previously stored{?remember} via the `@remember` tool{/}. Each "
-    "line is prefixed with the record id{?forget} — pass that id to "
-    "`@forget` if the fact is no longer true{/}.\n";
+    "Facts stored in earlier sessions. Each line is prefixed with its record id.\n";
 JIBE_STATIC_ASSERT_MSG(mentions::fault(kLearnedIntro).empty(), mentions::fault(kLearnedIntro));
 static_assert(mentions::needs(mentions::parse(kLearnedIntro)).empty());
 
@@ -278,7 +274,7 @@ std::string compose(const Composition& c, const Inputs& in) {
         if (auto t = fixed(s); !t.empty()) oss << t << '\n';
     };
     // A request that reaches no tool says so, whatever its caller set.
-    const bool no_tools = c.no_tools || !c.reach.any;
+    const bool no_tools = c.no_tools || !c.reach.any();
     const auto emit_with_no_tools = [&](S s, std::string_view bullet) {
         if (auto t = fixed(s); !t.empty()) oss << with_no_tools_line(t, bullet, no_tools) << '\n';
     };
@@ -307,10 +303,6 @@ std::string compose(const Composition& c, const Inputs& in) {
         oss << "<shell-notes>\n"
             << shell_hint << "\n"
             << "</shell-notes>\n\n";
-    // Memory-tools, the user-authored blocks and the skills catalog are parent
-    // concerns: kLeanSections leaves them out for subagents, whose billed
-    // prefix they would only inflate.
-    oss << fixed(S::MemoryTools);
     // Append AGENTS.md (AAIF standard, project-scoped) BEFORE the CLAUDE.md
     // tiers. Standardized public project guidance lands first, personal
     // memory layers on top — same end-of-prompt position so the always-on
@@ -366,64 +358,6 @@ std::string with_overlay(std::string base, std::string_view provider_id) {
     return base + overlay;
 }
 
-// SOTA orchestrator-workers directive (Anthropic, "How we built our multi-agent
-// research system"). Encodes the rules for the documented failure modes:
-// over-delegation, blind synthesis, dependent work run in parallel, and losing
-// the economic rationale (a cheap worker's context absorbs mechanical breadth).
-//
-// Byte-identical on every turn: it rides the system prompt, which is the head
-// of the cached prefix, so anything per-turn here would miss the cache for the
-// whole conversation each time the classified tier moved. The per-turn part
-// is smart_mode_turn_note, carried on the turn's own user message.
-std::string smart_mode_block() {
-    return std::string{
-        "\n\n<smart-mode>\n"
-        "You are the STRATEGIC lead of a role-routed team. Your context "
-        "is the expensive resource: spend it on the high-value thinking "
-        "\u2014 architecture, decisions, decomposition, review, synthesis \u2014 and "
-        "push bounded, well-specified MECHANICAL work (broad reading, "
-        "repro runs, mechanical edits) to cheaper workers via the `task` "
-        "tool so their context, not yours, absorbs the bulk.\n"
-        "DELEGATE ONLY WHEN IT PAYS. A `task` costs a full worker "
-        "round-trip; if you could finish the step yourself in one or two "
-        "tool calls, just do it. Delegate breadth (many files, parallel "
-        "threads) and depth you'd rather not spend your own context on \u2014 "
-        "never a single quick lookup.\n"
-        "BRIEF EACH WORKER COMPLETELY: the objective, the exact output "
-        "format you need back, which tools/paths are in scope, and clear "
-        "boundaries (what NOT to touch). Pass a crisp brief \u2014 objective + "
-        "constraints + relevant file:line refs \u2014 NOT your reasoning "
-        "transcript. A vague brief makes workers duplicate effort or miss "
-        "the point; that wasted work is on you.\n"
-        "SEQUENCE vs PARALLEL: run genuinely INDEPENDENT work in parallel "
-        "(launch the tasks together). When one step needs another's "
-        "output (explore \u2192 then edit what you found), sequence them \u2014 "
-        "don't guess at inputs you haven't gathered.\n"
-        "OWN THE ANSWER: a worker's report is evidence, not truth. Verify "
-        "claims that matter (spot-check a cited file:line, re-run a test) "
-        "before you build on them. The final answer is YOURS \u2014 never "
-        "relay a worker report verbatim as your conclusion.\n"
-        "Routing: reading / searching / mapping \u2192 "
-        "task(agent_type:\"explorer\"); edits + build \u2192 "
-        "task(agent_type:\"coder\"); repro / diagnose \u2192 "
-        "task(agent_type:\"tester\"); critical review \u2192 "
-        "task(agent_type:\"reviewer\"). Start wide, then narrow.\n"
-        "By default, delegate the clearly-separable mechanical sub-tasks and "
-        "keep every decision and the synthesis yourself. A <turn-size> note "
-        "at the end of a user message sizes THAT turn and overrides this "
-        "default for it.\n</smart-mode>"};
-}
-
-std::string smart_mode_turn_note(smart::Complexity cx) {
-    const char* size =
-        cx == smart::Complexity::Trivial ? "This turn is trivial \u2014 answer directly. Do NOT spawn any subagent; the delegation overhead exceeds the work."
-      : cx == smart::Complexity::Simple  ? "This turn is simple \u2014 do it yourself, or use at most ONE explorer if you must read widely first. Spawning workers for a one-step task loses time and money."
-      : cx == smart::Complexity::Complex ? "This turn is complex \u2014 plan the decomposition first, then run SEVERAL workers in parallel for the INDEPENDENT sub-tasks (aim 3+), and synthesise their reports into one verified answer."
-      : nullptr;
-    if (!size) return {};
-    return std::string{"\n\n<turn-size>"} + size + "</turn-size>";
-}
-
 const mentions::Marked* parsed_block(Section s) {
     const auto& m = parsed().sections[std::to_underlying(s)];
     return m ? &*m : nullptr;
@@ -437,19 +371,9 @@ std::optional<std::string> fixed_text(Section s, const Reach& on) {
 
 std::string section_note(Section s, const Reach& on) {
     if (!sends_dynamic(s, on)) return "`skill` or `read` off: not sent";
-    if (about_tools(s) && !on.any) return "no tools: not sent";
+    if (about_tools(s) && !on.any()) return "no tools: not sent";
     const auto* m = parsed_block(s);
     return m ? fixed_note(*m, on) : std::string{};
-}
-
-bool sends_smart_mode(const prefill::Config& c, bool orchestrating) noexcept {
-    return orchestrating && c.sections.has(prefill::Section::SmartMode)
-        && c.tools.enabled("task");
-}
-
-bool sends_smart_mode(const prefill::Config& c, bool orchestrating,
-                      const prefill::Reach& reach) noexcept {
-    return sends_smart_mode(c, orchestrating) && reach.has("task");
 }
 
 } // namespace jibe::prefill

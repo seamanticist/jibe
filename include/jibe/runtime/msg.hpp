@@ -189,11 +189,6 @@ struct ComposerImagePasteFromClipboard {};
 using StreamSeq = std::uint64_t;
 
 struct StreamStarted { StreamSeq stream_seq = 0; };
-// The request's tool plan, sent by the stream worker before the request goes
-// out so it is reduced before any tool call from that stream. Kept on the
-// turn (phase::Active) and handed to each tool call (CallContext): it is
-// what tool_search may return. Absent when the request sends no tools.
-struct StreamToolScope { SearchScope scope; StreamSeq stream_seq = 0; };
 struct StreamTextDelta { std::string text; StreamSeq stream_seq = 0; };
 // Emitted when the wire closes a TEXT content block (Anthropic
 // content_block_stop for a non-tool block). Always precedes the
@@ -886,7 +881,7 @@ struct WebSearchKeyRemoved { std::string service; bool ok = true; };
 // What the TUI turn sends before the prompt. The token budget is measured on
 // a worker (it reads files) and arrives as
 // PrefillMeasured; `gen` drops a stale answer.
-struct OpenPrefill { std::string focus; bool tools = false; };   // tools: open on Wire tools
+struct OpenPrefill { std::string focus; };
 struct ClosePrefill {};
 struct PrefillKey { form::keys::Action action; };
 struct PrefillPaste { std::string text; };
@@ -1251,8 +1246,6 @@ struct CycleCompactAt {};
 struct ToggleKeepRetrying {};
 // Let the model ask clarifying questions (the `question` tool).
 struct ToggleQuestions {};
-// MCP tool loading: auto → load all → load on demand (#98).
-struct CycleToolLoading {};
 struct RestoreCheckpoint { CheckpointId id; };
 // Completion of the async git-restore kicked off by RestoreCheckpoint.
 // `ok=false` carries a human-readable reason in `error`. The transcript
@@ -1354,7 +1347,7 @@ using ComposerMsg = std::variant<
     ComposerQueuePeekPrev, ComposerQueuePeekNext, ComposerQueuePopLast>;
 
 using StreamMsg = std::variant<
-    StreamStarted, StreamToolScope, StreamTextDelta, StreamTextBlockClosed,
+    StreamStarted, StreamTextDelta, StreamTextBlockClosed,
     StreamToolUseStart, StreamToolUseDelta, StreamToolUseSnapshot,
     StreamToolUseEnd, StreamObservedToolResult,
     StreamThinkingDelta,
@@ -1499,7 +1492,7 @@ using SandboxMsg = std::variant<
     SandboxEditList, SandboxListKey, SandboxListPaste, SandboxListClose>;
 
 using MetaMsg = std::variant<
-    CompactContext, CycleProfile, ToggleChangesStrip, ToggleAutoTitle, CycleCompactAt, ToggleKeepRetrying, ToggleQuestions, CycleToolLoading,
+    CompactContext, CycleProfile, ToggleChangesStrip, ToggleAutoTitle, CycleCompactAt, ToggleKeepRetrying, ToggleQuestions,
     RestoreCheckpoint, CheckpointRestored,
     TerminalFocus,
     TerminalResized,

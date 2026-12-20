@@ -31,7 +31,6 @@
 #include "jibe/runtime/settings_registry.hpp"
 #include "jibe/runtime/panel/smart_form.hpp"
 #include "jibe/store/store.hpp"
-#include "jibe/tool/subagent.hpp"
 
 #include <atomic>
 #include <chrono>
@@ -339,16 +338,9 @@ TEST_CASE("smart tuning: a pinned slot survives a save/load round trip") {
     CHECK_FALSE(back.smart.utility.set);
 }
 
-TEST_CASE("smart tuning: a config change reaches all three holders") {
-    // The fan-out that made this feature hard. Smart Mode config lives in
-    // THREE places at once — settings.json, the Model the UI thread reads, and
-    // the subagent router's worker-thread copy — and every bug in the series
-    // was a call site that updated one or two of them.
-    //
-    // apply_smart is the only thing that knows all three. This asserts all
-    // three, so a future path that open-codes "save and install" and forgets
-    // the router fails here rather than in a user's `task` routing to a model
-    // they un-pinned ten minutes ago.
+TEST_CASE("smart tuning: a config change reaches both holders") {
+    // Smart Mode config lives in settings.json and in the Model the UI thread
+    // reads; apply_smart is the one thing that updates both.
     isolate_config_dir();
     clear_env();
 
@@ -371,15 +363,6 @@ TEST_CASE("smart tuning: a config change reaches all three holders") {
         .auth          = {},
     });
 
-    // A fresh, INSTALLED router copy. set_smart() no-ops while the router is
-    // uninstalled (correct in production: `task` is unavailable, so there is
-    // nothing to configure) — so without installing one here the third
-    // assertion would pass vacuously against a config nobody kept.
-    jibe::tools::subagent::install(jibe::tools::subagent::Config{
-        .model = "stub", .installed = true});
-    jibe::tools::subagent::set_smart(::jibe::IoAccess::grant(), jibe::smart::RoleConfig{});
-    REQUIRE_FALSE(jibe::tools::subagent::current().smart.enabled);
-
     jibe::Model m;
     jibe::smart::RoleConfig cfg;
     cfg.enabled = true;
@@ -389,8 +372,7 @@ TEST_CASE("smart tuning: a config change reaches all three holders") {
         .set = true, .provider = "openai"};
 
     {
-        // Through the seam, like a real fold: apply_smart only changes the
-        // Model, publish_derived is what tells the router.
+        // Through the seam, like a real fold.
         auto save = jibe::app::publish_derived(
             m, jibe::app::detail::apply_smart(m, cfg));
         agtest::fx::Store store;
@@ -408,12 +390,6 @@ TEST_CASE("smart tuning: a config change reaches all three holders") {
     CHECK(m.d.smart.enabled);
     CHECK(m.d.smart.complex_threshold == 6);
     CHECK(m.d.smart.strategic.model == "gpt-5");
-
-    // 3. Pushed to the subagent router — what `task` workers route on.
-    const auto router = jibe::tools::subagent::current().smart;
-    CHECK(router.enabled);
-    CHECK(router.complex_threshold == 6);
-    CHECK(router.strategic.model == "gpt-5");
 }
 
 TEST_CASE("smart tuning: registry::apply_env is the one resolution rule") {

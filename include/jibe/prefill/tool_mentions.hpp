@@ -15,15 +15,12 @@
 // named where it is not covered is one the block needs, and the block is not
 // sent while a need is off. A fallback never names a tool its own guard tests.
 //
-// The text depends on what the request can reach (prefill::Reach): the
-// natives in its pool, loaded or on demand, and whether its plan sends
-// tool_search. It never depends on which tools are loaded this turn, and it
-// changes only when the tool list itself changes, which both providers'
-// caches put before the system prompt: a reach change costs no extra miss.
+// The text depends on what the request carries (prefill::Reach). It changes
+// only when the tool list itself changes, which both providers' caches put
+// before the system prompt: a reach change costs no extra miss.
 //
-// A name a selection can turn on, written in backticks (`test`, `todo`), is
-// read as a tool and must be marked; prose about the concept says it without
-// backticks.
+// A tool name written in backticks (`read`, `task`) is read as a tool and must
+// be marked; prose about the concept says it without backticks.
 //
 // fault() is the build-time check (blocks.cpp): an unknown name, a broken
 // guard, or a tool named without its mark is a compile error. This header is
@@ -41,9 +38,9 @@
 
 namespace jibe::prefill::mentions {
 
-// A tool prose may name: a native in kToolTable, or tool_search.
+// A tool prose may name: one of kTools.
 [[nodiscard]] constexpr bool known(std::string_view name) noexcept {
-    return tool_index(name) < kToolTable.size() || name == kSearchTool;
+    return tool_index(name) < kTools.size();
 }
 
 // Whether prose may name `name` in a request that reaches `on`.

@@ -103,7 +103,7 @@ set(JIBE_MCP_SOURCES
     src/tool/shell/laws.cpp
     src/tool/shell/tool.cpp
     src/tool/mcp_tools_bridge.cpp
-    src/tool/task.cpp
+    src/tool/headless.cpp
 )
 
 set(JIBE_DIFF_SOURCES
@@ -112,8 +112,7 @@ set(JIBE_DIFF_SOURCES
 
 set(JIBE_TOOL_SOURCES
     src/tool/registry.cpp
-    src/tool/tool_plan.cpp
-    src/tool/tool_loading.cpp
+    src/tool/wire.cpp
     src/tool/schema.cpp
     src/tool/file/args.cpp
     src/tool/file/laws.cpp
@@ -157,7 +156,7 @@ set(JIBE_TOOL_SOURCES
     src/tool/util/arg_reader.cpp
     src/tool/util/partial_json.cpp
     src/tool/util/call_leak.cpp
-    src/tool/subagent.cpp
+    src/tool/headless_config.cpp
     src/tool/skills.cpp
     src/tool/skills_screen.cpp
     src/tool/skills_cli.cpp

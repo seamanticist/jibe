@@ -103,24 +103,11 @@ io/cred_crypt.cpp: const_cast
 # ── Tools ────────────────────────────────────────────────────────────────
 # A tool runs on a worker and may spawn a child process. Its progress sink,
 # cancel, reader and nesting travel in tools::CallContext, not on the thread.
-# The subagent stream's cancel bridge is stop_callbacks on real tokens, so
-# this file starts no thread of its own. Its caches are maya::guarded or
-# published; the atomics are two sequence counters.
-tool/task.cpp: atomic cap_mint
+# `jibe run`: the stream's cancel bridge is stop_callbacks on real tokens; the
+# atomic is the --events sequence; main's capability is carried into the loop.
+tool/headless.cpp: atomic cap_mint
 # skills: the atomic counts discovery-cache resolutions for a test.
 tool/skills.cpp: atomic
-# The subagent run registry. A subagent runs on a Cmd::task_isolated thread
-# and holds provider objects by reference off main's stack, so teardown has to
-# stop each live run and wait a bounded moment for it to leave the stream.
-#
-# This used to be hand-rolled here (a cancel flag + done latch per run, a
-# condition variable, a rescan on every wakeup) on the grounds that the wait
-# "cannot be expressed as a jaal task — the threads are ones jaal disowned".
-# True of a task, and exactly the gap maya::stop_group now fills:
-# cancel + wait for work on threads you don't own, with admission closing
-# at shutdown (which the old snapshot-then-wait missed). Nesting depth and the
-# inherited deadline travel in the tool call's CallContext. The installed
-# Config is maya::guarded, so nothing here needs a grant any more.
 # Windows: run_command_s tees child output while polling for exit. It used to
 # be a bare reader std::thread plus `std::mutex buf_mu` guarding four loose
 # `shared_*` variables, joined ~90 lines later with a caller-supplied

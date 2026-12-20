@@ -3,7 +3,6 @@
 #include "jibe/runtime/library.hpp"
 
 #include "jibe/tool/hooks.hpp"
-#include "jibe/tool/task.hpp"   // project_agent_names
 
 namespace jibe {
 
@@ -18,7 +17,6 @@ Library read_library(Io io) {
     l.hooks_pending   = !l.hooks_file.empty() && tools::hooks::pending_approval(io);
     l.hooks_files     = tools::hooks::files(io);
     l.hooks_pre_tool  = tools::hooks::pre_tool_matchers(io);
-    try { l.project_agents = tools::project_agent_names(); } catch (...) {}
     l.loaded          = true;
     return l;
 }

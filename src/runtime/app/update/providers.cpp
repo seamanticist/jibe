@@ -26,7 +26,6 @@
 #include "jibe/runtime/view/cache.hpp"
 #include "jibe/runtime/view/helpers.hpp"
 #include "jibe/tool/skills.hpp"
-#include "jibe/tool/subagent.hpp"
 
 namespace pn = jibe::ui::panel;
 

@@ -203,14 +203,13 @@ TEST_CASE("error: the provider's sentence, whatever the body shape (#93)") {
 // then refused "the entire codebase in a single response". Its prompt only
 // said when NOT to call tools. Both local prompts must now carry the rules
 // that make it act: use tools to write, never paste instead, many steps are
-// normal, and a [cached] read still has the bytes (#92). Every local endpoint
-// now gets the same `local` profile, so one check covers both.
+// normal. Every local endpoint now gets the same `local` profile, so one check
+// covers both.
 TEST_CASE("local prompts tell the model to act, not paste (#91)") {
     const auto p = jibe::prefill::local_system_prompt(::jibe::IoAccess::grant(), ::jibe::prefill::kReachEverything);
     CHECK(p.find("<doing-work>") != std::string::npos);
     CHECK(p.find("NEVER paste the code") != std::string::npos);
     CHECK(p.find("single response") != std::string::npos);
-    CHECK(p.find("[cached]") != std::string::npos);
 }
 
 // Every OpenAI-compat registry row: the body we'd send carries ONLY fields

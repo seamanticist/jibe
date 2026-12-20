@@ -7,7 +7,7 @@
 #include "jibe/prefill/compose.hpp"
 #include "jibe/prefill/gather.hpp"
 #include "jibe/tool/registry.hpp"
-#include "jibe/tool/tool_plan.hpp"
+#include "jibe/tool/wire.hpp"
 
 #include <string>
 #include <vector>
@@ -25,7 +25,7 @@ std::vector<pf::PricedTool> natives() {
     std::vector<pf::PricedTool> out;
     for (const auto& t : tools::native_registry())
         if (t.advertise && !tools::withheld_by_policy(t))
-            out.push_back({t.name.value, true, tools::plan::schema_tokens(t)});
+            out.push_back({t.name.value, true, tools::wire::schema_tokens(t)});
     return out;
 }
 }
@@ -38,7 +38,7 @@ TEST_CASE("prefill budget: text bytes equal compose() for every preset") {
         if (p == pf::Profile::Custom) continue;
         const auto c = pf::apply_profile({}, p);
         const auto t = pf::tally(b, c);
-        const auto sent = pf::compose({c.identity, c.sections, {}, !pf::advertises_tools(c), pf::assumed_reach(c)},
+        const auto sent = pf::compose({c.identity, c.sections, {}, !c.tools, pf::assumed_reach(c)},
                                       world()).size();
         check(t.text_bytes + t.yours_bytes == sent, std::string{pf::to_string(p)} + " text matches");
     }
@@ -53,10 +53,12 @@ TEST_CASE("prefill budget: text bytes equal compose() for every preset") {
     // Chat sends no tool, so its text carries the no-tools line.
     pf::Config chat = pf::apply_profile({}, pf::Profile::Chat);
     check(b.no_tools_bytes > 0, "the no-tools line is measured");
-    const auto with_note = pf::tally(b, chat).text_bytes;
-    chat.tools.set_tool("read", true);
-    check(pf::tally(b, chat).text_bytes + b.no_tools_bytes == with_note,
-          "one advertised tool drops the line");
+    chat.tools = true;
+    const auto sent = pf::tally(b, chat);
+    const auto text = pf::compose({chat.identity, chat.sections, {}, false, pf::assumed_reach(chat)}, world());
+    check(sent.text_bytes + sent.yours_bytes == text.size()
+              && text.find("No tools are available") == std::string::npos,
+          "sending the tools drops the line");
     // Compact formatting with no tools: the tally still equals what is sent.
     pf::Config small = pf::apply_profile({}, pf::Profile::Chat);
     small.sections.set(pf::Section::OutputFormatting, false);
@@ -67,34 +69,6 @@ TEST_CASE("prefill budget: text bytes equal compose() for every preset") {
               == pf::compose({small.identity, small.sections, {}, true, pf::assumed_reach(small)}, world()).size(),
           "compact formatting without tools matches");
 
-    // smart-mode costs nothing unless Smart Mode orchestrates; then it is the
-    // standard block, and switching `task` off removes it again.
-    const auto full = pf::default_config();
-    const auto idle = pf::tally(b, full).text_bytes;
-    const auto busy = pf::measure(world(), natives(), {}, true);
-    check(busy.smart_mode_bytes == pf::smart_mode_block().size(),
-          "the block is measured");
-    check(pf::tally(busy, full).text_bytes == idle + busy.smart_mode_bytes,
-          "orchestrating adds the block");
-    auto no_task = full;
-    no_task.tools.set_tool("task", false);
-    check(pf::tally(busy, no_task).text_bytes
-              == pf::compose({full.identity, full.sections, {}, false, pf::assumed_reach(no_task)}, world()).size()
-                     - pf::tally(busy, no_task).yours_bytes,
-          "no `task`, no block, and the blocks naming it are shorter");
-}
-
-// Any single tool off, from the full preset: the tally follows each block's
-// fallback text byte for byte (tool_mentions.hpp).
-TEST_CASE("prefill budget: each tool off prices the text that is sent") {
-    const auto b = pf::measure(world(), natives());
-    for (const auto& e : pf::kToolTable) {
-        auto c = pf::default_config();
-        c.tools.set_tool(e.name, false);
-        const auto t = pf::tally(b, c);
-        const auto sent = pf::compose({c.identity, c.sections, {}, false, pf::assumed_reach(c)}, world()).size();
-        check(t.text_bytes + t.yours_bytes == sent, std::string{e.name} + " off matches");
-    }
 }
 
 TEST_CASE("prefill budget: custom identity is the user's, and counted") {
@@ -123,25 +97,9 @@ TEST_CASE("prefill budget: tools follow the selection") {
     check(pf::tally(b, full).tool_tokens == all, "full prices every advertised native");
     check(pf::tally(b, pf::apply_profile({}, pf::Profile::Chat)).tool_tokens == 0, "chat has no tools");
 
-    auto less = full;
-    less.tools.set_tool("edit", false);
-    const auto edit = b.tool_tokens[pf::tool_index("edit")];
-    check(edit > 0, "edit has a cost");
-    check(pf::tally(b, less).tool_tokens == all - edit, "turning a tool off removes its cost");
-
-    // On demand: the schema leaves the wire, tool_search and the name join it.
-    auto priced = cat;
-    priced.push_back({std::string{pf::kSearchTool}, false, 177});
-    const auto bs = pf::measure(world(), priced);
-    check(bs.search_tokens == 177 && bs.mcp_tokens == 0, "tool_search is priced on its own");
-    auto no_mcp = full;
-    no_mcp.mcp = false;
-    check(pf::tally(bs, no_mcp).tool_tokens == all, "nothing on demand, no MCP: no tool_search");
-    check(pf::tally(bs, full).tool_tokens == all + 177, "MCP on: tool_search at most, like the MCP total");
-    auto demand = no_mcp;
-    demand.tools.set_state("edit", pf::ToolState::OnDemand);
-    const auto d = pf::tally(bs, demand).tool_tokens;
-    check(d > all - edit + 177 && d < all + 177, "edit on demand: tool_search and its name, not its schema");
+    auto off = full;
+    off.tools = false;
+    check(pf::tally(b, off).tool_tokens == 0, "tools off: no schema rides");
 
     // The ladder costs more at every rung.
     std::size_t prev = 0;

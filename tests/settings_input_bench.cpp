@@ -108,7 +108,6 @@ int main() {
     const auto L = [](settings::Category c) { return Msg{OpenSettingsList{c}}; };
     run(Model{}, L(settings::Category::General),  "Settings");
     run(Model{}, L(settings::Category::Commands), "Commands");
-    run(Model{}, L(settings::Category::Agents),   "Subagents");
     run(Model{}, L(settings::Category::Hooks),    "Hooks");
     run(Model{}, Msg{OpenAppearance{}}, "Appearance");
     run(Model{}, Msg{OpenSandbox{}},    "Sandbox");

@@ -250,8 +250,7 @@ TEST_CASE("settings nav: every list is reachable from Settings") {
     // the palette rows went. Each must have a door on the hub, and Esc from
     // the list must land back on that door.
     install_stub_deps();
-    for (auto want : {settings::Category::Commands,
-                      settings::Category::Agents, settings::Category::Hooks}) {
+    for (auto want : {settings::Category::Commands, settings::Category::Hooks}) {
         Model m;
         m = app::update(std::move(m),
                         Msg{OpenSettingsList{settings::Category::General}}).first;

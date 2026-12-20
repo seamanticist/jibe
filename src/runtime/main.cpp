@@ -74,7 +74,6 @@
 #include "jibe/provider/selection.hpp"
 #include "jibe/provider/credentials.hpp"
 #include "jibe/tool/web_search_policy.hpp"
-#include "jibe/tool/tool_loading.hpp"
 #include "jibe/tool/skills.hpp"
 #include "jibe/config/inventory.hpp"   // config::cmd_config
 #include "jibe/foreign/sessions.hpp"   // foreign::cli
@@ -87,16 +86,9 @@
 #include "jibe/workspace/symbols.hpp"
 #include "jibe/util/modelsdev.hpp"       // join_background_refresh
 #include "jibe/tool/util/sandbox.hpp"
-#include "jibe/tool/subagent.hpp"
+#include "jibe/tool/headless.hpp"
 #include "jibe/tool/mcp_tools_bridge.hpp"
 #include "jibe/runtime/run_cli.hpp"
-
-// Forward decl, so main.cpp does not include the task tool's header.
-namespace jibe::tools {
-// Validates `--agent` before any work happens (see the run subcommand).
-bool is_known_agent_type(std::string_view name);
-std::string known_agent_types();
-}
 
 namespace {
 
@@ -535,9 +527,8 @@ void print_usage() {
                                 "loop (tools, sandbox) and print only the answer to "
                                 "stdout. PROMPT `-` or absent reads stdin: "
                                 "`git diff | jibe run \"review this\"`. Flags: "
-                                "--agent TYPE (general, explorer, reviewer, tester, "
-                                "coder), --json, -o FILE, --max-turns N, --timeout "
-                                "5m, --effort LEVEL, --read-only, --no-network, "
+                                "--json, -o FILE, --max-turns N, --timeout "
+                                "5m, --effort LEVEL, --no-network, "
                                 "--save, --resume ID|last, --events jsonl (tools, "
                                 "reasoning, text on stderr), -v. Exit 0 ok, 1 failed "
                                 "or out of turns, 2 bad usage, 3 provider/auth, 4 "
@@ -637,9 +628,8 @@ struct Args {
     std::string cli_run_prompt;    // run: the one-shot prompt (positional)
     bool cli_run_prompt_claimed = false;  // ...and whether the scan took one
                                           // (an empty prompt is still a claim)
-    std::string cli_run_agent;     // run: --agent explorer|reviewer|…|general
     // Each subcommand's options in their own field. `update --check` and the
-    // hooks verb used to ride in cli_run_agent as "reused scratch", so a
+    // hooks verb used to ride in a run field as "reused scratch", so a
     // value's meaning depended on which subcommand happened to be parsed.
     std::string hooks_verb;                  // hooks: list | approve
     std::string cli_run_output;    // run: -o FILE
@@ -647,7 +637,6 @@ struct Args {
     std::string cli_run_timeout;   // run: --timeout 90s|5m|1h
     bool cli_run_json = false;     // run: --json
     bool cli_run_verbose = false;  // run: -v
-    bool cli_run_read_only = false;   // run: --read-only
     bool cli_run_no_network = false;  // run: --no-network
     bool cli_run_save = false;        // run: --save
     std::string cli_run_effort;       // run: --effort LEVEL
@@ -674,7 +663,7 @@ Args parse_args(int argc, char** argv) {
             if (i + 1 < argc && argv[i + 1][0] != '-')
                 out.hooks_verb = argv[++i];
         } else if (a == "run") {
-            // Headless one-shot: `jibe run "prompt" [--agent TYPE]`.
+            // Headless one-shot: `jibe run "prompt"`.
             // A missing / `-` prompt reads stdin (pipe usage:
             // `git diff | jibe run -` or `… | jibe run`).
             out.subcommand = std::move(a);
@@ -684,12 +673,7 @@ Args parse_args(int argc, char** argv) {
             // outer loop could see -m/-w/…, which meant a prompt positioned
             // after one of those was never claimed here — it fell through to
             // the outer loop and died as "unknown arg". So
-            //
-            //     jibe run --agent coder "prompt"        worked
-            //     jibe run -w dir "prompt"                did not
-            //
-            // and the rule ("a positional may not follow a global flag")
-            // was invisible: the error named the prompt, which was fine.
+            // `jibe run -w dir "prompt"` failed while `jibe run --json "prompt"` worked.
             //
             // Instead, walk every remaining argument and take only what this
             // subcommand owns, leaving the rest in place. Options we skip
@@ -698,10 +682,6 @@ Args parse_args(int argc, char** argv) {
             // either loop needing to know about the other.
             for (int j = i + 1; j < argc; ++j) {
                 const std::string opt = argv[j];
-                if (opt == "--agent" && j + 1 < argc) {
-                    out.cli_run_agent = argv[++j];
-                    continue;
-                }
                 if ((opt == "-o" || opt == "--output") && j + 1 < argc) {
                     out.cli_run_output = argv[++j];
                     continue;
@@ -716,7 +696,6 @@ Args parse_args(int argc, char** argv) {
                 }
                 if (opt == "--json")              { out.cli_run_json = true;    continue; }
                 if (opt == "-v" || opt == "--verbose") { out.cli_run_verbose = true; continue; }
-                if (opt == "--read-only")  { out.cli_run_read_only = true;  continue; }
                 if (opt == "--no-network") { out.cli_run_no_network = true; continue; }
                 if (opt == "--save")       { out.cli_run_save = true;       continue; }
                 if (opt == "--effort" && j + 1 < argc) {
@@ -821,19 +800,18 @@ Args parse_args(int argc, char** argv) {
             //
             // This is what lets every placement work:
             //
-            //     jibe run --agent coder "prompt"
+            //     jibe run --json "prompt"
             //     jibe run -w dir "prompt"
-            //     jibe run --agent coder -w dir "prompt"
             //
             // Previously the scan stopped at the first flag it didn't own,
             // so a prompt after -w/-m was never claimed and died here as
             // "unknown arg" — an invisible rule, since the error named the
             // prompt rather than the ordering.
             if (out.subcommand == "run") {
-                if (a == "--agent" || a == "-o" || a == "--output"
+                if (a == "-o" || a == "--output"
                     || a == "--max-turns" || a == "--timeout"
                     || a == "--effort" || a == "--resume") { ++i; continue; }
-                if (a == "--json" || a == "-v" || a == "--verbose" || a == "--read-only"
+                if (a == "--json" || a == "-v" || a == "--verbose"
                     || a == "--no-network" || a == "--save") continue;
                 if (out.cli_run_prompt_claimed && a == out.cli_run_prompt)
                     continue;
@@ -1393,7 +1371,7 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
 
     // What hosts taught us in past sessions (fields they 400'd, effort sets,
     // reasoning echo). The TUI's init() loads these too; `run` and
-    // subagents need them as well or every run pays the same 400 again.
+    // needs them as well or every run pays the same 400 again.
     {
         const auto learned = persistence::load_settings(IoAccess::grant());
         set_learned_effort_sets(learned.learned_effort_sets);
@@ -1420,54 +1398,20 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
     }
 
     // ── Wire the Provider + Store seams ─────────────────────────────────
-    // The long-lived providers are SHARED-OWNED, not stack objects captured
-    // by reference.
-    //
-    // They used to live on main's stack, on the reasoning that main outlives
-    // maya::run. That holds for every thread the runtime waits for — and
-    // subagents are precisely the threads it does not. A `task` runs on a
-    // Cmd::task_isolated thread, which jaal DETACHES (kernel/pool.hpp:
-    // isolated threads are "asked to stop but never waited for"), so one
-    // still inside cfg.stream() at quit kept calling into these objects
-    // while main unwound. Shutdown now asks it to stop and waits 1.5 s, but
-    // that wait is bounded on purpose — a thread wedged in a syscall is
-    // abandoned, and with a stack capture that abandonment was a
-    // use-after-free.
-    //
-    // shared_ptr closes it for good: the stream lambda holds its own strong
-    // reference, so an abandoned worker keeps the provider alive for exactly
-    // as long as it is still touching it, and the last one out destroys it.
-    // No ordering to get right, no grace period to tune, nothing to race.
-    // The cost is one allocation per provider at startup.
+    // The long-lived providers are shared-owned: a detached worker still
+    // inside a stream at quit keeps its provider alive until it leaves, so
+    // main can unwind without a use-after-free.
     auto anthropic_provider =
         std::make_shared<provider::anthropic::AnthropicProvider>();
     auto kimi_provider = std::make_shared<provider::kimi::KimiProvider>();
     io::FsStore                            store{::jibe::IoAccess::grant()};
     startup::mark("providers built");
 
-    // The seam: a single std::function the runtime calls. It dispatches on
-    // provider::active() AT CALL TIME (not on a frozen branch), so the
-    // provider picker can live-switch the backend mid-session
-    // (provider::select() + app::switch_provider()) and the very next
-    // request targets the new provider — no seam rebuild, no restart. For an
-    // OpenAI-family switch we rebuild the per-call endpoint from the active
-    // selection so a host/path/tls change takes effect immediately.
     // The seam: a single std::function the runtime calls. `dispatch_stream`
     // (provider/dispatch.cpp) is the ONE routing point — it reads
     // provider::active() AT CALL TIME so the picker can live-switch the
     // backend mid-session and the next request targets it, with no seam
-    // rebuild. The long-lived native providers are captured BY VALUE as
-    // shared_ptr (see above: a detached subagent may outlive main, and a
-    // reference capture made that a use-after-free); short-lived
-    // OpenAI-compat / Ollama transports are built per call inside dispatch
-    // from the active endpoint.
-    // The router, assembled per call from the long-lived providers.
-    //
-    // Factored out because there are now TWO seams over it: `stream_fn`
-    // routes to whatever provider is active, and `stream_to_fn` routes to a
-    // NAMED one (a Smart Mode role pinned on another endpoint). Both must
-    // offer the identical set of transports, so they build from one place
-    // rather than each spelling out the arms.
+    // rebuild. OpenAI-compat / Ollama transports are built per call inside dispatch.
     auto build_router =
         [anthropic_provider, kimi_provider] {
             provider::ProviderRouter router;
@@ -1484,42 +1428,13 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
             return router;
         };
 
-    // Both seams run on a turn worker (the TUI's turn task, a subagent, an
-    // headless run), which holds no lock and passes its `unlocked` in.
+    // Runs on a turn worker (the TUI's turn task, a headless run), which
+    // holds no lock and passes its `unlocked` in.
     std::function<provider::StreamResult(const maya::unlocked&, provider::Request,
                                          provider::EventSink)> stream_fn =
         [build_router](const maya::unlocked& c, provider::Request req, provider::EventSink sink) {
             return provider::dispatch_stream(c, build_router(), std::move(req),
                                              std::move(sink));
-        };
-
-    // Dispatch to a NAMED provider — a Smart Mode role whose slot was pinned
-    // on an endpoint other than the active one.
-    //
-    // The auth is resolved HERE, from the target provider, which is the whole
-    // point: a `req.auth` arriving from the caller is the PARENT provider's
-    // credential and would 401 against anyone else. credentials::resolve()
-    // already answers for an arbitrary provider id, and returns empty for the
-    // oauth_native and local rows whose transports own their own tokens — so
-    // an empty answer is left alone rather than treated as a failure.
-    std::function<provider::StreamResult(const maya::unlocked&, const std::string&,
-                                         provider::Request,
-                                         provider::EventSink)> stream_to_fn =
-        [build_router](const maya::unlocked& c, const std::string& provider_id,
-                       provider::Request req, provider::EventSink sink) {
-            const auto sel = provider::parse_selection(provider_id);
-            auto cred = provider::credentials::resolve(IoAccess::grant(), provider_id);   // stream entry: on a worker
-            const bool have = !auth::bearer_token(cred).empty()
-                || std::holds_alternative<auth::BearerHeader>(cred);
-            if (have)
-                req.auth = sel.kind == provider::Kind::Anthropic
-                             ? auth::fresh_auth_header(IoAccess::grant(), c, cred)
-                             : std::move(cred);
-            AGT_LOG(Smart, Debug, "route.cross_provider",
-                    "provider={} model={} auth={}", provider_id, req.model,
-                    have ? "resolved" : "transport-owned");
-            return provider::dispatch_stream(c, build_router(), sel,
-                                             std::move(req), std::move(sink));
         };
     // Settings through the write-behind cache, as app::install does: the
     // reducer never waits on disk. Lock order: Deps is an effect seam,
@@ -1564,93 +1479,28 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
     });
     startup::mark("deps installed");
 
-    // ── Wire the subagent (`task` tool) seam ────────────────────
-    // Process-global config the `task` tool reads to spin up an isolated
-    // sub-agent loop. Resolve the model the same way the TUI path
-    // do (-m override → saved setting → built-in default). The stream fn
-    // is the SAME provider dispatch Deps::stream uses (routes on
-    // provider::active() at call time), so subagents work on Anthropic,
-    // OpenAI-compat, and Ollama alike — not just the Anthropic transport.
-    {
+    // `jibe run`'s provider seam: the model resolves as in the TUI (-m, saved
+    // setting, default) and the stream is the same dispatch Deps::stream uses.
+    if (args.subcommand == "run") {
         auto sa_settings = persistence::load_settings(::jibe::IoAccess::grant());
         std::string sa_model =
             !args.cli_model.empty()       ? args.cli_model
           : !sa_settings.model_id.empty() ? sa_settings.model_id.value
           :                                 std::string{"claude-opus-4-5"};
-        // Smart Mode config, resolved the same way init() does. The TUI
-        // re-pushes this from init() once the Model exists (and again on any
-        // overlay edit / catalog load), but `jibe run`
-        // never builds a Model — without this it delegated with a
-        // default-constructed RoleConfig, i.e. Smart Mode silently off and
-        // every pinned role slot ignored. Headless runs are exactly where
-        // role routing matters most (they are all delegation).
-        //
-        // "The same way init() does" is now literally the same three lines,
-        // because the persisted config IS a RoleConfig. This used to be a
-        // second hand-written copy of the slot mapping, which is precisely how
-        // the two drifted.
-        smart::RoleConfig sa_smart = sa_settings.smart;
-        const auto sa_env = settings::registry::read_env(::jibe::IoAccess::grant());
-        if (sa_env.smart_enabled) sa_smart.enabled = *sa_env.smart_enabled;
-        settings::registry::apply_env(sa_smart, sa_env);
-        // An explicit --model is a contract, not a hint: every role runs on
-        // it. Without this, `--model X` bound the main turn while compaction
-        // and read-only subagents still routed to whatever the catalog said
-        // was cheaper -- a harness got billed for a model it never named
-        // (#70).
-        sa_smart.pinned_model = smart::tuning::model_pinned();
-        // The model CATALOG, for the same reason and with the same history.
-        //
-        // The TUI pushes this from init() and again on every catalog load
-        // (set_candidates in init.cpp / models.cpp), but `jibe run`
-        // never builds a Model — so it ran with an EMPTY
-        // candidate list, and everything that reads it silently degraded:
-        //
-        //   • context_window resolved to 0 on every headless turn, so the
-        //     Ollama transport could not size options.num_ctx and fell back
-        //     to the daemon's ~2k/4k default, truncating long runs.
-        //   • cheapest_capable_model() had nothing to choose from, so
-        //     read-only subagent roles never routed down to a cheap model.
-        //   • Smart Mode's role resolver had no candidates, so pinned slots
-        //     fell back to the parent model — the exact failure the comment
-        //     above describes for RoleConfig, one field over.
-        //
-        // ASK THE PROVIDER, don't guess. list_models_for dispatches on the
-        // same axes as the stream path (Wire dialect + oauth_native), so the
-        // catalog here cannot disagree with the transport that will serve the
-        // turn — and for a CUSTOM HOST it is the only way to learn anything
-        // at all, because no bundled catalog can know a private deployment's
-        // models or their windows. That is the whole point of the /v1/models
-        // ladder: a self-hosted gateway's window is knowable only from the
-        // gateway.
-        //
-        // HEADLESS ONLY. The TUI fetches this itself — init() seeds the
-        // bundled floor and ModelsLoaded pushes the live catalog the moment
-        // it lands, both through set_candidates — so fetching here too would
-        // put a synchronous network round trip in front of the first frame
-        // to produce a list that is about to be replaced. `jibe run`
-        // has no such refresh, which is exactly why they need
-        // it now.
+        // `jibe run` builds no Model, so it asks the provider for its catalog
+        // here: without windows, Ollama falls back to a ~2k/4k num_ctx and
+        // truncates long runs. A custom host's windows are knowable only from it.
         std::vector<ModelInfo> sa_candidates;
-        const bool headless = args.subcommand == "run";
-        if (headless) {
+        {
             // No Model to publish the web_search policy: load it from settings.
             tools::web_search_policy::seed(::jibe::IoAccess::grant());
-            // Same for tool loading (#98).
-            tools::tool_loading::seed(::jibe::IoAccess::grant());
-            // Same for the skill catalog cap (Settings → Skills): no Model to
-            // publish it, so read it from settings once. Already seeded above
-            // for every subcommand; this is the belt-and-braces call the
-            // plan names, and seed_cap's guard makes it a no-op.
+            // Same for the skill catalog cap (a no-op when already seeded).
             tools::skills::seed_cap(::jibe::IoAccess::grant());
-            // Falls back to the provider's static seed when auth is empty or
-            // the network is unreachable, so an offline run still gets a
-            // floor. Wrapped anyway: a catalog fetch must never be the thing
-            // that stops a headless run from starting.
+            // A catalog fetch must never stop a run from starting: the bundled floor follows.
             try {
                 sa_candidates = provider::list_models_for(::jibe::IoAccess::grant(), cap,
                                                           provider::active(), provider_auth);
-            } catch (...) { /* fall through to the bundled floor below */ }
+            } catch (...) {}   // totality-exception: falls through to the bundled floor
         }
         if (sa_candidates.empty())
             sa_candidates = catalog::bundled(
@@ -1685,43 +1535,23 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
         seed_windows(catalog::bundled(
             provider::parse_selection(provider_spec).provider_id()));
         seed_windows(sa_candidates);
-        tools::subagent::install(tools::subagent::Config{
+        tools::headless::install(tools::headless::Config{
             .auth = provider_auth,
             .model = std::move(sa_model),
             .installed = true,
-            .candidates = std::move(sa_candidates),
-            .stream = stream_fn,
-            .stream_to = stream_to_fn,
-            .smart = std::move(sa_smart)});
+            .stream = stream_fn});
     }
 
-    startup::mark("subagent + tools wired");
+    startup::mark("headless seam wired");
 
     // ── Headless one-shot: `jibe run "prompt"` ───────────────────
-    // No maya, no terminal UI. Runs the prompt through the SAME agent loop
-    // the `task` tool uses — full toolset, sandbox, doom-loop breaker,
-    // bounded turns — and prints the final report to stdout. Perfect for
-    // scripting/CI: `git diff | jibe run "review this change"`.
+    // No terminal UI: the prompt runs through the agent loop (src/tool/headless.cpp)
+    // and the answer goes to stdout, e.g. `git diff | jibe run "review this change"`.
     if (args.subcommand == "run") {
-        // Reject a typo'd role BEFORE reading stdin or talking to a
-        // provider. resolve_agent_type() falls back to `general` on
-        // purpose — a model naming a role that doesn't exist should still
-        // get work done — but at a CLI that silently ran
-        // `--agent reviwer` as `general` and reported success, so the
-        // user got the wrong agent with no signal at all.
-        if (!args.cli_run_agent.empty()
-            && !tools::is_known_agent_type(args.cli_run_agent)) {
-            std::fprintf(stderr, "jibe run: unknown --agent '%s'\n  known: %s\n",
-                         args.cli_run_agent.c_str(),
-                         tools::known_agent_types().c_str());
-            return 2;
-        }
         run_cli::Options ro;
-        ro.agent   = args.cli_run_agent;
         ro.output  = args.cli_run_output;
         ro.json    = args.cli_run_json;
         ro.verbose = args.cli_run_verbose;
-        ro.read_only  = args.cli_run_read_only;
         ro.no_network = args.cli_run_no_network;
         ro.save       = args.cli_run_save;
         if (const char* ev = std::getenv("JIBE_EVENTS"); ev && std::string_view{ev} == "jsonl")

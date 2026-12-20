@@ -132,10 +132,6 @@ struct Models     : pick::OpenAt, WithFrom {
     // rides in `from` like every other parent (the snapshot carries the
     // form, advanced flag and nested chain — nothing else to park).
     std::optional<smart::ModelRole> assign_slot;
-    // Settings → Subagents assign mode: Enter writes the model for this agent
-    // type ("*" = every subagent) instead of switching. Same shape and same
-    // reasons as assign_slot; the Subagents list rides in `from`.
-    std::optional<std::string> assign_agent;
 };
 // The provider picker. `show_all` reveals the providers you have NOT
 // configured, which browse collapses into a single "N more" signpost. A
@@ -222,7 +218,6 @@ struct Prefill : WithFrom {
     std::string identity_text;
     std::string identity_sha;   // hash of identity_text; approval checks it
     bool identity_view = false; // the IDENTITY.md review instead of the main rows
-    bool tools_view = false;   // the Wire tools rows instead of the main ones
 };
 struct Palette  : jibe::palette::Open, WithFrom {};
 struct Mention         : jibe::mention::Open, WithFrom {};

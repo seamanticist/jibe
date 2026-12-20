@@ -37,10 +37,8 @@
 #include "jibe/tool/registry.hpp"
 #include "jibe/tool/util/sandbox.hpp"   // permission prompt: runs sandboxed
 #include "jibe/tool/util/handoff_gate.hpp"   // in_git_dir: the git review's Undo
-#include "jibe/tool/tool_loading.hpp"
-#include "jibe/tool/tool_plan.hpp"
+#include "jibe/tool/wire.hpp"
 #include "jibe/tool/skills.hpp"   // active_in: derived "already active" set
-#include "jibe/tool/task.hpp"
 #include "jibe/runtime/panel/settings/items.hpp"   // create_starter
 #include "jibe/tool/hooks.hpp"
 #include "jibe/tool/spec.hpp"
@@ -80,12 +78,9 @@ namespace {
     return std::string_view{id.value}.starts_with("call_salvaged_");
 }
 
-// Whether the prefill config advertises this tool: natives by their group and
-// the per-tool exceptions, MCP and passthrough tools by the MCP switch. Which
-// MCP tools are enabled stays the Plugins pane's call.
+// Whether the prefill config puts this tool on the wire: the native tools all or none.
 [[nodiscard]] bool prefill_allows(const prefill::Config& c, const tools::ToolDef& t) {
-    if (t.origin == tools::ToolOrigin::Native) return c.tools.enabled(t.name.value);
-    return c.mcp;
+    return t.origin == tools::ToolOrigin::Native && c.tools;
 }
 
 } // namespace
@@ -840,7 +835,6 @@ Cmd launch_stream(Model& m) {
         if (a->cancel && a->cancel != cancel) a->cancel->cancel();
         a->cancel = cancel;
         a->stream_seq = stream_seq;
-        a->search_scope = {};   // this request's plan sends its own
 
         // Arm the prompt-cache verdict: exactly one per REQUEST, decided by
         // the first usage frame that request produces. Armed here because
@@ -1026,34 +1020,6 @@ Cmd launch_stream(Model& m) {
         }
     }
 
-    // Compaction runs on the CHEAPEST capable model this provider offers, not
-    // the flagship the user is chatting with. Summarising a transcript is a
-    // Haiku-class job; sending the whole prefix + the verbose summarisation
-    // prompt to Opus/Sonnet on every compaction was the single biggest hidden
-    // cost (each compaction billed a full flagship-priced input at ~context-max
-    // size, with tools omitted so no cache hit). This mirrors Zed, which routes
-    // compaction to a dedicated `compaction_model` (its default_fast_model).
-    // `cheapest_capable_model` never routes UP and keeps the parent when
-    // nothing cheaper exists, so an Opus-only / single-model user is unaffected.
-    // Only used when `compacting` (summarisation is text-only, so the cheaper
-    // model's weaker tool-use is irrelevant here). Smart Mode: if the user has
-    // pinned a Utility slot, use it; otherwise this is exactly the existing
-    // cheapest-capable default (turning Smart Mode off never regresses
-    // compaction back up to the flagship).
-    std::string compaction_model =
-        smart::utility_model(model_id, m.d.available_models, m.d.smart,
-                             detail::active_provider_id(m));
-    // The compaction model's own window, when the catalog knows it. On a
-    // local router the summariser can be a different model loaded with a
-    // BIGGER context than the main one, and the payload should use it.
-    int compaction_model_window = 0;
-    if (compaction_model != model_id)
-        for (const auto& mi : m.d.available_models)
-            if (mi.id.value == compaction_model) {
-                compaction_model_window = mi.context_window;
-                break;
-            }
-
     // Layer 3a (orchestration): when active, the MAIN turn runs on the
     // Strategic role's (model, effort) so the flagship orchestrates and
     // delegates grunt work to subagents.
@@ -1075,24 +1041,6 @@ Cmd launch_stream(Model& m) {
         orchestrate ? routing.cx.tier : smart::Complexity::Standard;
     // Stash for the cascade feedback at finalize_turn.
     if (orchestrate) m.s.smart_turn_complexity = turn_complexity;
-
-    // The turn's size rides its own user message (<turn-size>), stamped once
-    // when the turn first launches: an agent-loop continuation re-classifies
-    // the same text, and a stamp that moved would rewrite history on the wire.
-    // Stamped in both the live thread (persisted) and the snapshot the worker
-    // builds this request from.
-    if (!compacting && prefill::sends_smart_mode(
-            prefill::effective_prefill(m.d.persisted.prefill), orchestrate)) {
-        auto stamp = [&](std::vector<Message>& msgs) {
-            for (auto it = msgs.rbegin(); it != msgs.rend(); ++it)
-                if (it->typed_by_user()) {
-                    if (!it->turn_tier) it->turn_tier = turn_complexity;
-                    return;
-                }
-        };
-        stamp(m.d.current.messages);
-        stamp(thread_snapshot.messages);
-    }
 
     // Record what this turn will ACTUALLY be dispatched on, so the assistant
     // header can name its true author instead of the picker selection (which
@@ -1166,8 +1114,6 @@ Cmd launch_stream(Model& m) {
         std::string         session_key;
         std::string         prompt_pin;
         std::string         model_id;
-        std::string         compaction_model;
-        int                 compaction_model_window;
         std::string         effort;
         bool                no_reasoning = false;
         std::uint8_t        reasoning_off = 0;
@@ -1192,8 +1138,6 @@ Cmd launch_stream(Model& m) {
         // Captured from the model like the selection, so a settings change
         // mid-turn cannot reach a turn already launched.
         prefill::Config prefill;
-        // Tools the whole thread has loaded, compacted prefix included.
-        tools::plan::Loaded loaded_tools;
     };
 
     return cmd::io_task(
@@ -1209,8 +1153,6 @@ Cmd launch_stream(Model& m) {
         auto& session_key             = in.session_key;
         auto& prompt_pin              = in.prompt_pin;
         auto& model_id                = in.model_id;
-        auto& compaction_model        = in.compaction_model;
-        const auto compaction_model_window = in.compaction_model_window;
         auto& effort                  = in.effort;
         // The picker's model, before routing/compaction picks another.
         const std::string picked_model = in.model_id;
@@ -1223,20 +1165,11 @@ Cmd launch_stream(Model& m) {
         auto& cancel                  = in.cancel;
         // Build wire payload off the UI thread.
         provider::Request req;
-        req.model         = compacting ? std::move(compaction_model)
-                                       : (orchestrate ? turn_profile.model
-                                                      : std::move(model_id));
-        // Compaction NEVER needs the 1M/2M extended-context window: it
-        // summarises a transcript trimmed to ~65% of the BASE window into a
-        // short text reply (no tools). If the parent is on a 1M variant and no
-        // cheaper model exists, cheapest_capable_model returns that parent id
-        // verbatim — keeping the picker-only `[1m]` marker, which makes the
-        // transport send the entitlement-gated context-1m-2025-08-07 beta and
-        // 400s ("long context beta is not yet available for this
-        // subscription"), aborting the compaction. Strip the marker on the
-        // compaction path so it always runs on the plain 200K window (same fix
-        // the subagent path uses). The NORMAL turn keeps its marker — the user
-        // explicitly chose the 1M window there.
+        // Compaction runs on the selected model (C1): a weaker summariser loses
+        // what the next turns need. It skips the picker-only `[1m]` marker: the
+        // summary fits the base window, and the 1M beta 400s on accounts without it.
+        req.model         = (orchestrate && !compacting) ? turn_profile.model
+                                                         : std::move(model_id);
         if (compacting) req.model = wire_model_id(req.model);
         // Per-model output-token ceiling. The default (kSafeMaxTokens=16384)
         // is shared across reasoning + tool JSON for the whole turn; a large
@@ -1275,22 +1208,19 @@ Cmd launch_stream(Model& m) {
         // edit; the decision now has exactly one implementation.
         const bool tools_disabled_by_capability =
             !tools_allowed(model_supports_tools);
-        // The tools this turn may carry, decided once: the plan gets this
-        // pool, and the prompt, composed after the plan, names only what the
-        // plan lets the model reach (prefill/tool_mentions).
-        // `tool_catalog` owns what the pool points into until the plan runs.
+        // The tools this turn may carry, decided once; the prompt names only
+        // these (prefill/tool_mentions). `tool_catalog` owns what the pool points into.
         const tools::Catalog tool_catalog = tools::wire_tools();
-        std::vector<const tools::ToolDef*> tool_pool = tools::tool_loading::pool_of(
+        std::vector<const tools::ToolDef*> tool_pool = tools::wire::pool_of(
             *tool_catalog, [&](const tools::ToolDef& t) {
                 // `question` too: a weak model asks about everything, and a
                 // picker on "hi" is worse than no picker.
                 const auto& n = t.name.value;
-                const bool weak_hidden = n == "skill" || n == "remember" || n == "forget"
-                                      || n == "wipe_memory" || n == "question";
+                const bool weak_hidden = n == "skill" || n == "question";
                 return !tools_disabled_by_capability && !(weak_model && weak_hidden)
                     && prefill_allows(in.prefill, t);
             });
-        // No plan (compaction, a model without tools): nothing is reachable.
+        // No tools sent (compaction, a model without tools): nothing is reachable.
         prefill::Reach reach;
         const bool openai_provider = sel_now.kind == provider::Kind::OpenAI;
         // First-class weak-model support (agent-zero style): on the Ollama
@@ -1365,22 +1295,13 @@ Cmd launch_stream(Model& m) {
                 messages.end());
         };
 
-        tools::plan::Loaded loaded_tools;   // filled on the normal path
-        std::optional<SearchScope> search_scope;   // set when tools are planned
         if (compacting) {
-            // We stripped the `[1m]` marker from req.model above, so the wire
-            // window is the model's BASE (200K), not the 1M the parent picked.
-            // Trim the compaction payload to that base window — trimming to 65%
-            // of 1M (650K) would then overflow the 200K request and fail.
-            int compaction_ctx = compaction_model_window > 0
-                ? compaction_model_window : context_max;
+            // Without the `[1m]` marker the wire window is the BASE one: trim
+            // the payload to it, not to 65% of 1M.
+            int compaction_ctx = context_max;
             if (int base = ui::context_max_for_model(req.model);
-                base > 0 && compaction_model_window <= 0
-                && (compaction_ctx <= 0 || base < compaction_ctx))
+                base > 0 && (compaction_ctx <= 0 || base < compaction_ctx))
                 compaction_ctx = base;
-            // Tell the transport too (Ollama sizes num_ctx from it).
-            if (compaction_model_window > 0)
-                req.context_window = compaction_model_window;
             req.messages = wire_messages_for_compaction(thread, compaction_ctx, compaction_style, compaction_ceiling);
             strip_view_only(req.messages);
             // req.tools left empty — summarisation is text-only.
@@ -1388,11 +1309,6 @@ Cmd launch_stream(Model& m) {
             // Worker owns `thread` — move it into the builder so the common
             // no-compaction path relocates the messages vector instead of
             // deep-copying it a second time (see wire_messages_for_impl&&).
-            // What this thread already loaded (#98): read from the WHOLE
-            // thread on the UI thread (TurnInputs::loaded_tools), since the
-            // snapshot starts at the latest compaction and would forget every
-            // tool loaded before it, taking it off the wire mid-task.
-            loaded_tools = std::move(in.loaded_tools);
             req.messages = wire_messages_for_impl(std::move(thread));
             strip_view_only(req.messages);
             // Adaptive soft-trim: if the wire view is still over the
@@ -1485,35 +1401,17 @@ Cmd launch_stream(Model& m) {
             // /small talk — don't put those on the wire for weak models.
             // (Memory tools still run via /slash command; skills /skill-name.)
             if (!tools_disabled_by_capability) {
-                // Every enabled tool stays callable; the plan decides which
-                // schemas ride this request and which the model finds with
-                // tool_search (#98). The prompt is composed below, against
-                // what this plan lets the model reach.
-                tools::tool_loading::Request tr;
-                tr.pool = std::move(tool_pool);
-                tr.loaded = std::move(loaded_tools);
-                tr.limits = tools::tool_loading::limits_for(
-                    sel_now, static_cast<std::size_t>(context_max > 0 ? context_max : 0), req.model);
-                // The TUI's own states (Settings -> Wire Tools, or the env pin):
-                // the user picks, so no model-based default applies here.
-                tr.limits.natives = in.prefill.tools;
-                tr.mode   = tools::tool_loading::current();
-                auto plan = tools::tool_loading::plan_into(tr, req.tools);
-                AGT_LOG(Model, Debug, "tools.plan",
-                        "mode={} loaded={} on_demand={} wire={} schema_tokens={} window={} capped={}",
-                        tools::plan::to_string(tr.mode), plan.loaded, plan.on_demand,
-                        req.tools.size(), plan.schema_tokens, tr.limits.context_window,
-                        plan.capped_by_provider ? 1 : 0);
-                reach = tools::tool_loading::reach_of(tr.pool, plan);
-                search_scope = std::move(plan.scope);
+                // Every tool in the pool rides; the prompt below names only these.
+                req.tools = tools::wire::to_specs(tool_pool);
+                reach = tools::wire::reach_of(tool_pool);
             }
         }
-        // The prompt, composed after the plan so it names only what the plan
-        // lets the model reach. Both providers cache the tool list before the
-        // system prompt, so text that follows the plan changes only when the
+        // The prompt, composed after the tools so it names only what the
+        // request carries. Both providers cache the tool list before the
+        // system prompt, so text that follows the tools changes only when the
         // tool list does: no extra cache miss.
         {
-            // Compaction and a model without tools plan nothing, so the text
+            // Compaction and a model without tools send none, so the text
             // names no tool for them.
             // A custom identity that fails verification is replaced by the
             // jibe line for this turn, never sent empty; the pane says why.
@@ -1525,24 +1423,6 @@ Cmd launch_stream(Model& m) {
             }
             req.system_prompt = prefill::system_prompt_for(io, sel_now, text_cfg, identity, reach, prompt_pin);
         }
-        // Layer 3a (orchestration): teach the Strategic model to keep the
-        // thinking and DELEGATE mechanical work to subagents — the
-        // orchestrator-workers pattern. Only on the main turn (never on the
-        // text-only compaction pass).
-        // Skipped when `task` is not on the wire: the block delegates with it.
-        // The plan's reach decides too: the capability gate can withhold
-        // every tool the config enables.
-        if (!compacting && prefill::sends_smart_mode(in.prefill, orchestrate, reach)) {
-            req.system_prompt += prefill::smart_mode_block();
-            // Each orchestrated turn's size note, on the user message that
-            // opened it, and only next to the block that explains it. Stored
-            // per message, so these are the same bytes on every request and
-            // the cached prefix is never rewritten.
-            for (auto& wm : req.messages)
-                if (wm.turn_tier && wm.role == Role::User)
-                    wm.text += prefill::smart_mode_turn_note(*wm.turn_tier);
-        }
-
         // Stamp every stream event with this launch's identity; the reducer
         // (stream_update) drops any whose seq is not the live request's.
         // That check is the guarantee: it runs where the state lives.
@@ -1562,9 +1442,6 @@ Cmd launch_stream(Model& m) {
             }
             out.send(std::move(m));
         };
-        // Before the request: messages from one worker arrive in order, so
-        // the reducer has the scope before any tool call this stream makes.
-        if (search_scope) guarded(StreamToolScope{std::move(*search_scope)});
         try {
             // Pass `guarded` straight through as the EventSink instead of
             // wrapping it in a second lambda that just forwards to it — the
@@ -1591,8 +1468,6 @@ Cmd launch_stream(Model& m) {
             .session_key             = std::move(session_key),
             .prompt_pin              = std::move(prompt_pin),
             .model_id                = std::move(model_id),
-            .compaction_model        = std::move(compaction_model),
-            .compaction_model_window = compaction_model_window,
             .effort                  = std::move(effort),
             .no_reasoning            = no_reasoning,
             .reasoning_off           = reasoning_off,
@@ -1609,8 +1484,6 @@ Cmd launch_stream(Model& m) {
             .stream_seq              = stream_seq,
             .selection               = m.d.selection,
             .prefill                 = prefill::effective_prefill(m.d.persisted.prefill),
-            .loaded_tools            = compacting ? tools::plan::Loaded{}
-                                                  : tools::plan::loaded_in(m.d.current),
         });
 }
 
@@ -1619,18 +1492,11 @@ std::uint64_t next_tool_exec_seq() noexcept {
     return seq.fetch_add(1, std::memory_order_relaxed) + 1;   // never 0
 }
 
-std::optional<SearchScope> search_scope_for(const Model& m, const ToolName& tool) {
-    if (!tools::plan::reads_scope(tool.value)) return std::nullopt;
-    if (const auto* a = active_ctx(m.s.phase)) return a->search_scope;
-    return std::nullopt;
-}
-
 Cmd run_tool(ToolCallId id, ToolName tool_name, nlohmann::json args,
                   http::CancelTokenPtr cancel, std::uint64_t exec_seq,
                   std::uint64_t approved_def_hash,
                   std::vector<std::string> active_skills,
                   std::string conversation,
-                  std::optional<SearchScope> search_scope,
                   std::size_t context_window) {
     // task_isolated, NOT task: a tool that wedges (e.g. read on a hung NFS
     // mount, bash on a process that won't unblock) must not consume a slot
@@ -1647,15 +1513,13 @@ Cmd run_tool(ToolCallId id, ToolName tool_name, nlohmann::json args,
            http::CancelTokenPtr cancel, std::uint64_t exec_seq,
            std::uint64_t approved_def_hash,
            std::vector<std::string> active_skills,
-           std::string conversation,
-           std::optional<SearchScope> search_scope, std::size_t context_window) {
+           std::string conversation, std::size_t context_window) {
             // Everything this call carries besides its arguments, handed to
             // the tool explicitly. The skills the model can already see were
             // derived by the reducer from the visible transcript.
             jibe::tools::CallContext ctx;
             ctx.active_skills = std::move(active_skills);
             ctx.conversation  = std::move(conversation);
-            ctx.search_scope  = std::move(search_scope);
             ctx.context_window = context_window;
             // Every result this worker sends carries its exec_seq, so the
             // reducer can drop it if the call it was started for is gone.
@@ -1810,8 +1674,7 @@ Cmd run_tool(ToolCallId id, ToolName tool_name, nlohmann::json args,
         },
         std::move(id), std::move(tool_name), std::move(args),
         std::move(cancel), exec_seq, approved_def_hash,
-        std::move(active_skills), std::move(conversation),
-        std::move(search_scope), context_window);
+        std::move(active_skills), std::move(conversation), context_window);
 }
 
 Cmd run_pre_tool_hooks(ToolCallId id, ToolName tool_name, nlohmann::json args,
@@ -2456,7 +2319,6 @@ Cmd kick_pending_tools(Model& m) {
                                         tc.approved_def_hash,
                                         std::move(active_skills),
                                         m.d.current.id.value,
-                                        search_scope_for(m, tc.name),
                                         static_cast<std::size_t>(std::max(0, m.s.context_max))));
 
                 // Tool wall-clock watchdog removed at user request.

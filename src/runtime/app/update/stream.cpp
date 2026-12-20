@@ -26,7 +26,7 @@
 
 #include "jibe/auth/auth.hpp"
 #include "jibe/domain/catalog.hpp"
-#include "jibe/domain/smart_mode.hpp"   // utility_model: which model compacted
+#include "jibe/domain/smart_mode.hpp"
 #include "jibe/domain/smart_tuning.hpp"
 #include "jibe/provider/error_class.hpp"
 #include "jibe/provider/selection.hpp"
@@ -1296,10 +1296,6 @@ Cmd stream_update(Model& m, msg::StreamMsg sm) {
     };
 
     return std::visit(overload{
-        [&](StreamToolScope& e) -> Cmd {
-            if (auto* a = active_ctx(m.s.phase)) a->search_scope = std::move(e.scope);
-            return Cmd::none();
-        },
         [&](StreamStarted) -> Cmd {
             auto now = m.now;
             // Stamp the last-request clock for the idle cache-lapse
@@ -1759,7 +1755,6 @@ Cmd stream_update(Model& m, msg::StreamMsg sm) {
                                               /*approved_def_hash=*/0,
                                               std::move(active_skills),
                                               m.d.current.id.value,
-                                              cmd::search_scope_for(m, tc2.name),
                                               static_cast<std::size_t>(std::max(0, m.s.context_max)));
                     }
                 }
@@ -2054,15 +2049,8 @@ Cmd stream_update(Model& m, msg::StreamMsg sm) {
             // The cache was last touched when this response ENDED; the idle
             // gap the next request is judged by starts here.
             m.s.cache_last_at = m.now;
-            // Which model just ran: the compaction model for a compaction
-            // turn (finalize_turn clears the flag, so read it first).
+            // Which model just ran (compaction too runs on the selected model).
             std::string ran_model = m.d.model_id.value;
-            if (m.s.compacting) {
-                std::string cm = smart::utility_model(
-                    ran_model, m.d.available_models, m.d.smart,
-                    active_provider_id(m));
-                if (!cm.empty()) ran_model = std::move(cm);
-            }
             seal_thinking(m, m.now);
             auto cmd = finalize_turn(m, e.stop_reason);
             // A local router loads the model on the first request, so only

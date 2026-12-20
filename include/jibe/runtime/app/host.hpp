@@ -30,9 +30,7 @@
 #include "jibe/runtime/app/file_fx.hpp"          // WriteFile's target
 #include "jibe/runtime/app/program.hpp"
 #include "jibe/runtime/store_fx.hpp"
-#include "jibe/tool/subagent.hpp"            // PublishSubagent's target
 #include "jibe/tool/web_search_policy.hpp"       // PublishWebSearchPolicy's target
-#include "jibe/tool/tool_loading.hpp"            // PublishToolLoading's target
 #include "jibe/tool/skills.hpp"                  // PublishSkillsCap's target
 #include "jibe/tool/question_tool.hpp"           // PublishQuestions' target
 #include "jibe/tool/util/fs_helpers.hpp"
@@ -100,20 +98,6 @@ struct Host : maya::terminal_host<P> {
         });
     }
 
-    // Publish the subagent router's view (see store_fx.hpp PublishSubagent).
-    // A mutex-guarded copy into the registry — microseconds — so it runs here
-    // on the loop thread, before the next fold. That ordering is the point:
-    // a `task` tool dispatched by a LATER message always sees the view the
-    // Model had when it was dispatched, never a stale one.
-    void handle(PublishSubagent e) {
-        namespace sa = tools::subagent;
-        sa::set_model(io_, std::move(e.model));
-        sa::set_provider(io_, std::move(e.provider));
-        sa::set_smart(io_, std::move(e.smart));
-        sa::set_candidates(io_, std::move(e.candidates));
-        sa::set_choices(io_, e.effort, std::move(e.agent_models));
-    }
-
     // Publish the Model's active provider (see store_fx.hpp PublishSelection).
     // The one writer of the process-global selection after launch.
     void handle(PublishSelection e) { provider::select(io_, std::move(e.selection)); }
@@ -123,11 +107,6 @@ struct Host : maya::terminal_host<P> {
     // app is running; one atomic store.
     void handle(PublishWebSearchPolicy e) {
         tools::web_search_policy::install(std::move(e.policy));
-    }
-
-    // Tool loading (#98): one atomic swap the turn workers read.
-    void handle(PublishToolLoading e) {
-        tools::tool_loading::install(tools::plan::loading_from(e.mode));
     }
 
     // The question tool's switch: one atomic store the request builders read.

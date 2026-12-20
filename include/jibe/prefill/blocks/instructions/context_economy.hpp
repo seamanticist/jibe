@@ -10,12 +10,12 @@ namespace jibe::prefill::blocks {
 // <context-economy>: small reads, the cache, spilled output.
 inline constexpr std::string_view kContextEconomy = R"md(<context-economy>
   Every byte you ingest stays in context for the rest of the session and pushes the conversation toward auto-compaction. Be deliberate:
-  - `@read` returns up to 2000 lines. For larger files, use `offset` + `limit` to page through — read only the slice you need, not the whole file. Re-reading the SAME (path, offset, limit) of an unchanged file returns the same content from cache, tagged `[cached]`: you already have it, so don't re-read just to look again.
-  - Prefer `@grep`{?find_definition} / `@find_definition`{/} over `@read` when you're looking for a pattern or symbol — {?find_definition}they return{:}it returns{/} the match + 2 lines of context, not the whole file.
-{?shell}  - `@shell` shows the start and end of long output and keeps all of it in a file named in the result. For the middle, `@read` that file with offset/limit — don't re-run the command.
-{/}{?web_fetch}  - `@web_fetch` is capped at 20 KB. For long pages, fetch ONCE and remember what you saw; don't refetch the same URL within a turn.
+  - `@read` without a range returns the whole file, or its outline when it is over 32 KB. Read the slice you need with start_line/end_line or `symbol`, and don't re-read a file you already have unless it changed.
+  - Search before you read: a `grep -rn` hit gives the file and line to read.
+  - `@shell` shows the start and end of long output and keeps all of it in a file named in the result. For the middle, `@read` that file with start_line/end_line; don't re-run the command.
+{?web_fetch}  - `@web_fetch` returns a page once; for a long page, keep what you need from it instead of fetching the same URL again within a turn.
 {/}  - Don't ask for output you don't need. `ls -laR` of a deep tree, a 50 K-line build log, or `find . -type f` in node_modules will land in your context as one big tool result and shorten the session for everyone.
-  - Old tool results FADE: once a result is more than a handful of tool calls back, only a ~2 KB head+tail of it stays on the wire (errors and recent results stay full). So when a large read/grep/bash output tells you something you'll need later, act on it or note the key fact NOW{?remember} (e.g. `@remember`){/} rather than assuming you can re-scroll the full dump ten calls from now.
+  - Old tool results FADE: once a result is more than a handful of tool calls back, only a ~2 KB head+tail of it stays on the wire (errors and recent results stay full). So when a large output tells you something you'll need later, act on it or note the key fact NOW rather than assuming you can re-scroll the full dump ten calls from now.
 </context-economy>
 )md";
 

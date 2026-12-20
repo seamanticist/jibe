@@ -138,12 +138,9 @@ using Cmd = maya::Cmd<Msg,
     remove_git_files,
     save_settings,
     // ── jibe's own: publishing Model-derived state to worker threads ──
-    // Returned by the dispatch seam, never by a reducer — see Model::
-    // published_subagent for why syncing isn't a step a reducer performs.
-    publish_subagent,
+    // Returned by the dispatch seam (publish_derived), never by a reducer.
     publish_selection,
     publish_web_search_policy,
-    publish_tool_loading,
     publish_skills_cap,
     publish_questions,
     // ── jibe's own: credentials ───────────────────────────────

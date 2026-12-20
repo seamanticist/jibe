@@ -6,9 +6,8 @@
 #include "jibe/prefill/blocks/identity.hpp"
 #include "jibe/prefill/sections.hpp"
 #include "jibe/prefill/tool_mentions.hpp"
-#include "jibe/tool/blocks/tool_search.hpp"
 #include "jibe/tool/registry.hpp"
-#include "jibe/tool/tool_plan.hpp"
+#include "jibe/tool/wire.hpp"
 
 #include <cmath>
 #include <utility>
@@ -31,13 +30,6 @@ namespace {
     return compose({id, s, custom, no_tools, pf::kReachEverything}, in).size();
 }
 
-// The learned-memory bytes with `tool` off: what its clauses cost when on.
-[[nodiscard]] std::size_t learned_without(const Inputs& in, std::string_view tool) {
-    Composition c{pf::Identity::None, {S::LearnedMemory}, {}, false, pf::kReachEverything};
-    c.reach.natives.set_tool(tool, false);
-    return compose(c, in).size();
-}
-
 } // namespace
 
 std::size_t tokens_of_bytes(std::size_t bytes) noexcept {
@@ -56,16 +48,14 @@ std::vector<PricedTool> priced_catalog() {
         if (!t.advertise) continue;
         const bool native = t.origin == tools::ToolOrigin::Native;
         if (native && tools::withheld_by_policy(t)) continue;
-        out.push_back({t.name.value, native, tools::plan::schema_tokens(t)});
+        out.push_back({t.name.value, native, tools::wire::schema_tokens(t)});
     }
     return out;
 }
 
 PrefillBudget measure(const Inputs& in, const std::vector<PricedTool>& catalog,
-                      std::string_view custom_identity, bool orchestrating) {
+                      std::string_view custom_identity) {
     PrefillBudget b;
-    b.orchestrating = orchestrating;
-    b.smart_mode_bytes = smart_mode_block().size();
     for (pf::Identity id : pf::kIdentities)
         b.identity_bytes[std::to_underlying(id)] = bytes_of(in, id, {}, custom_identity);
     // A custom identity that is not verified falls back to the jibe line.
@@ -84,9 +74,6 @@ PrefillBudget measure(const Inputs& in, const std::vector<PricedTool>& catalog,
     const auto both = bytes_of(in, pf::Identity::None, {S::ClaudeMd, S::LearnedMemory});
     b.memory_overlap_bytes = b.section_bytes[std::to_underlying(S::ClaudeMd)]
                            + b.section_bytes[std::to_underlying(S::LearnedMemory)] - both;
-    const auto learned = b.section_bytes[std::to_underlying(S::LearnedMemory)];
-    b.learned_remember_bytes = learned - learned_without(in, "remember");
-    b.learned_forget_bytes = learned - learned_without(in, "forget");
 
     const pf::SectionSet fmt{S::OutputFormatting};
     b.no_tools_bytes = bytes_of(in, pf::Identity::None, fmt, {}, true)
@@ -95,13 +82,8 @@ PrefillBudget measure(const Inputs& in, const std::vector<PricedTool>& catalog,
     b.no_tools_compact_bytes = bytes_of(in, pf::Identity::None, rules, {}, true)
                              - bytes_of(in, pf::Identity::None, rules);
 
-    for (const auto& t : catalog) {
-        if (t.name == pf::kSearchTool) { b.search_tokens += t.tokens; continue; }
-        if (!t.native) { b.mcp_tokens += t.tokens; continue; }
-        const auto i = pf::tool_index(t.name);
-        if (i < b.tool_tokens.size()) b.tool_tokens[i] += t.tokens;
-        else b.other_tool_tokens += t.tokens;
-    }
+    for (const auto& t : catalog)
+        if (t.native) b.tool_tokens += t.tokens;
     return b;
 }
 
@@ -122,39 +104,19 @@ PrefillTally tally(const PrefillBudget& b, const pf::Config& c) {
         if (s == S::SandboxStanza && !c.sections.has(S::Environment)) continue;
         if (s == S::Skills && !pf::sends_dynamic(s, reach)) continue;
         if (pf::marked_block(s)) {
-            // compose() adds a newline after each fixed block except memory-tools.
             if (const auto text = pf::fixed_text(s, reach))
-                t.text_bytes += text->size() + (s == S::MemoryTools ? 0 : 1);
+                t.text_bytes += text->size() + 1;   // compose() adds a newline after each
             continue;
         }
         (is_yours(s) ? t.yours_bytes : t.text_bytes) += b.section_bytes[std::to_underlying(s)];
     }
     if (c.sections.has(S::ClaudeMd) && c.sections.has(S::LearnedMemory))
         t.yours_bytes -= b.memory_overlap_bytes;
-    if (c.sections.has(S::LearnedMemory)) {
-        if (!c.tools.enabled("remember")) t.yours_bytes -= b.learned_remember_bytes;
-        if (!c.tools.enabled("forget")) t.yours_bytes -= b.learned_forget_bytes;
-    }
-    if (!pf::advertises_tools(c)) {
+    if (!c.tools) {
         if (c.sections.has(S::OutputFormatting)) t.text_bytes += b.no_tools_bytes;
         if (c.sections.has(S::OutputRules)) t.text_bytes += b.no_tools_compact_bytes;
     }
-    if (sends_smart_mode(c, b.orchestrating)) t.text_bytes += b.smart_mode_bytes;
-
-    // A loaded tool costs its schema. An on-demand one costs its name in
-    // tool_search's list, and tool_search itself rides for it.
-    std::size_t names_bytes = 0;
-    for (std::size_t i = 0; i < b.tool_tokens.size(); ++i) {
-        if (c.tools.state[i] == pf::ToolState::Loaded) t.tool_tokens += b.tool_tokens[i];
-        if (c.tools.state[i] == pf::ToolState::OnDemand) names_bytes += pf::kToolTable[i].name.size() + 2;
-    }
-    if (c.tools.other == pf::ToolState::Loaded) t.tool_tokens += b.other_tool_tokens;
-    const bool on_demand = names_bytes > 0 || c.tools.other == pf::ToolState::OnDemand;
-    if (on_demand || c.mcp) t.tool_tokens += b.search_tokens;
-    // "\n\n" + the paragraph with its {} filled: the names joined by ", ".
-    if (names_bytes > 0)
-        t.tool_tokens += tokens_of_bytes(tools::blocks::tool_search::kNatives.size() + names_bytes - 2);
-    if (c.mcp) t.tool_tokens += b.mcp_tokens;
+    if (c.tools) t.tool_tokens += b.tool_tokens;
     return t;
 }
 

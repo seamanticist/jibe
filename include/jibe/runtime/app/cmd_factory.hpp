@@ -141,18 +141,10 @@ void soft_trim_to_ceiling(std::vector<Message>& v, int ceiling);
                                       // The thread the call serves, for
                                       // CallContext::conversation.
                                       std::string conversation = {},
-                                      // What tool_search may return: the
-                                      // turn's plan (search_scope_for).
-                                      // nullopt: search the whole catalog.
-                                      std::optional<SearchScope> search_scope = std::nullopt,
                                       // The model's context window in tokens
                                       // (CallContext::context_window); 0 unknown.
                                       std::size_t context_window = 0);
 
-
-// The scope a tool call started now gets: the in-flight request's plan, only
-// for tool_search (the one tool that reads it). nullopt when idle.
-[[nodiscard]] std::optional<SearchScope> search_scope_for(const Model& m, const ToolName& tool);
 
 // Inspect the latest assistant turn and either fire off pending tool calls,
 // request permission, or kick the follow-up stream once tool results are in.

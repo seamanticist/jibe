@@ -66,8 +66,7 @@ pf::PrefillBudget fixed_budget() {
     pf::PrefillBudget b;
     for (auto& x : b.section_bytes) x = 35;   // 10 tokens each
     for (auto& x : b.identity_bytes) x = 70;
-    for (auto& x : b.tool_tokens) x = 100;
-    b.mcp_tokens = 1000;
+    b.tool_tokens = 8000;
     return b;
 }
 
@@ -213,7 +212,7 @@ TEST_CASE("prefill pane: the gauge is the tally of the measured budget") {
     CHECK(sub.find(" \xc2\xb7 tools ") != std::string::npos);
 }
 
-TEST_CASE("prefill pane: Wire tools is the last row") {
+TEST_CASE("prefill pane: Tools is the last row") {
     const auto f = app::detail::prefill_form_for_search(Model{});
     const form::Field* last = nullptr;
     for (const auto& row : f.fields)
@@ -273,70 +272,16 @@ TEST_CASE("prefill pane: Esc closes it, and close_msg names it") {
     CHECK(m.ui.panel.get<pn::Prefill>() == nullptr);
 }
 
-TEST_CASE("prefill pane: Wire tools opens per-tool rows, Esc comes back") {
+TEST_CASE("prefill pane: Tools is one toggle, saved, and reports custom") {
     Model m = send(Model{}, Msg{OpenPrefill{}});
     focus_row(m, "prefill.tools");
-    m = send(std::move(m), key(form::keys::Intent::Activate));
-    REQUIRE(pane_of(m).tools_view);
-    for (const auto& e : pf::kToolTable)
-        CHECK(pane_of(m).form.find("prefill.tool." + std::string{e.name}) != nullptr);
-    CHECK(pane_of(m).form.find("prefill.profile") == nullptr);
-    // Groups are headings only, and the view opens on the wire tool profile.
-    for (pf::ToolGroup g : pf::kToolGroups)
-        CHECK(pane_of(m).form.find("prefill.group." + std::string{pf::to_string(g)}) == nullptr);
-    CHECK(pane_of(m).form.focused()->id == "prefill.wire_tool_profile");
-    CHECK(choice_id(m, "prefill.wire_tool_profile") == "full");
-    CHECK(choice_id(m, "prefill.tool.read") == "loaded");
-
-    // A tool cycles loaded -> on demand -> off -> loaded; each step is saved,
-    // and anything but the preset's state reports custom.
-    focus_row(m, "prefill.tool.git_rebase");
-    auto [m2, c] = app::update(std::move(m), key(form::keys::Intent::AdjustUp));
-    CHECK(m2.d.persisted.prefill.tools.state_of("git_rebase") == pf::ToolState::OnDemand);
+    auto [m2, c] = app::update(std::move(m), key(form::keys::Intent::Activate));
+    CHECK(!m2.d.persisted.prefill.tools);
     CHECK(pf::detect_profile(m2.d.persisted.prefill) == pf::Profile::Custom);
-    CHECK(choice_id(m2, "prefill.wire_tool_profile") == "custom");
     CHECK(fx::count<jibe::SaveSettings>(c) == 1);
-    m2 = send(std::move(m2), key(form::keys::Intent::AdjustUp));
-    CHECK(m2.d.persisted.prefill.tools.state_of("git_rebase") == pf::ToolState::Off);
-    auto m3 = send(std::move(m2), key(form::keys::Intent::AdjustUp));
-    CHECK(pf::detect_profile(m3.d.persisted.prefill) == pf::Profile::Full);
-
-    // The wire tool profile writes the tool rows only: core leaves every section as it was.
-    m3 = send(std::move(m3), key(form::keys::Intent::MoveFirst));
-    focus_row(m3, "prefill.wire_tool_profile");
-    m3 = send(std::move(m3), key(form::keys::Intent::AdjustDown));   // full -> core
-    CHECK(pf::detect_wire_tool_profile(m3.d.persisted.prefill.tools) == pf::WireToolProfile::Core);
-    CHECK(m3.d.persisted.prefill.sections == pf::default_config().sections);
-    CHECK(choice_id(m3, "prefill.tool.git_rebase") == "on_demand");
-    m3 = send(std::move(m3), key(form::keys::Intent::AdjustUp));     // back to full
-    CHECK(pf::detect_profile(m3.d.persisted.prefill) == pf::Profile::Full);
-
-    // Esc returns to the main rows, on the Wire tools row; a second Esc closes.
-    m3 = send(std::move(m3), key(form::keys::Intent::Close));
-    REQUIRE(m3.ui.panel.get<pn::Prefill>() != nullptr);
-    CHECK(!pane_of(m3).tools_view);
-    CHECK(pane_of(m3).form.focused()->id == "prefill.tools");
-    m3 = send(std::move(m3), key(form::keys::Intent::Close));
-    CHECK(m3.ui.panel.get<pn::Prefill>() == nullptr);
-}
-
-TEST_CASE("prefill pane: Settings -> Wire Tools opens the same rows") {
-    Model m;
-    const se::Item* door = nullptr;
-    const auto items = se::items_for(m, se::Category::General);
-    for (const auto& i : items)
-        if (i.action == se::Action::OpenWireTools) door = &i;
-    REQUIRE(door != nullptr);
-    CHECK(door->primary == "Wire Tools");
-    CHECK(door->secondary.starts_with("full \xc2\xb7 41 loaded"));
-    CHECK(se::opens_pane(door->action));
-
-    m = send(std::move(m), Msg{OpenPrefill{{}, true}});
-    REQUIRE(pane_of(m).tools_view);
-    CHECK(pane_of(m).form.focused()->id == "prefill.wire_tool_profile");
-    m = send(std::move(m), key(form::keys::Intent::Close));
-    REQUIRE(m.ui.panel.get<pn::Prefill>() != nullptr);
-    CHECK(!pane_of(m).tools_view);
+    m2 = send(std::move(m2), key(form::keys::Intent::Activate));
+    CHECK(m2.d.persisted.prefill.tools);
+    CHECK(pf::detect_profile(m2.d.persisted.prefill) == pf::Profile::Full);
 }
 
 TEST_CASE("prefill: the local notice is shown once per model, never per turn") {

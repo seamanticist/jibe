@@ -50,10 +50,6 @@ constexpr std::string_view kIdentityFile = "prefill.identity_file";
 constexpr std::string_view kSectionPre   = "prefill.section.";
 constexpr std::string_view kFormatRow    = "prefill.formatting";
 constexpr std::string_view kToolsRow     = "prefill.tools";
-constexpr std::string_view kMcpRow       = "prefill.mcp";
-constexpr std::string_view kToolPre      = "prefill.tool.";
-constexpr std::string_view kOtherRow     = "prefill.tool_other";
-constexpr std::string_view kWireProfileRow = "prefill.wire_tool_profile";
 constexpr std::string_view kApproveRow   = "prefill.identity_approve";
 constexpr std::string_view kLinePre      = "prefill.identity_line.";
 // Review lines are wrapped here, in code points: the panel would otherwise
@@ -78,12 +74,10 @@ constexpr std::size_t kReviewWidth = 64;
         case pf::Section::Environment:        return "environment";
         case pf::Section::SandboxStanza:      return "sandbox";
         case pf::Section::ShellNotes:         return "shell-notes";
-        case pf::Section::MemoryTools:        return "memory-tools";
         case pf::Section::AgentsMd:           return "AGENTS.md";
         case pf::Section::ClaudeMd:           return "CLAUDE.md";
         case pf::Section::LearnedMemory:      return "learned memory";
         case pf::Section::Skills:             return "skills";
-        case pf::Section::SmartMode:          return "smart-mode delegation rules for agents";
     }
     std::terminate();
 }
@@ -91,12 +85,12 @@ constexpr std::size_t kReviewWidth = 64;
 [[nodiscard]] std::string_view section_blurb(pf::Section s) noexcept {
     switch (s) {
         case pf::Section::FileEditing:        return "edit over write; never shell file IO";
-        case pf::Section::Shell:              return "write for the host shell; native tools";
+        case pf::Section::Shell:              return "write for the host shell; read over cat";
         case pf::Section::OutputFormatting:   return "GFM tables, LaTeX math";
         case pf::Section::ToolBatching:       return "independent calls in one message";
-        case pf::Section::SearchStrategy:     return "grep, then structural";
+        case pf::Section::SearchStrategy:     return "search, then a targeted read";
         case pf::Section::ContextEconomy:     return "bounded reads, spill files";
-        case pf::Section::BigCodebases:       return "repo_map first, then go direct";
+        case pf::Section::BigCodebases:       return "map the layout, then go direct";
         case pf::Section::InHouseLanguages:   return "find its docs, imitate real files";
         case pf::Section::ConversationMemory: return "use earlier messages";
         case pf::Section::ToolRules:          return "when and how to call tools";
@@ -105,12 +99,10 @@ constexpr std::size_t kReviewWidth = 64;
         case pf::Section::Environment:        return "OS, shell, working folder";
         case pf::Section::SandboxStanza:      return "the walls, inside environment";
         case pf::Section::ShellNotes:         return "per-OS tool hint";
-        case pf::Section::MemoryTools:        return "the remember/forget protocol";
         case pf::Section::AgentsMd:           return "global, root and package files";
         case pf::Section::ClaudeMd:           return "user, project and local files";
-        case pf::Section::LearnedMemory:      return "facts saved with `remember`";
+        case pf::Section::LearnedMemory:      return "facts saved in earlier sessions";
         case pf::Section::Skills:             return "catalog of skill names";
-        case pf::Section::SmartMode:          return "when to hand work to subagents; Smart Mode routing works without it";
     }
     std::terminate();
 }
@@ -143,8 +135,7 @@ constexpr std::array kEnvironmentRows{
     pf::Section::Environment, pf::Section::SandboxStanza, pf::Section::ShellNotes};
 constexpr std::array kContextRows{
     pf::Section::AgentsMd, pf::Section::ClaudeMd, pf::Section::LearnedMemory,
-    pf::Section::Skills, pf::Section::MemoryTools};
-constexpr std::array kRoutingRows{pf::Section::SmartMode};
+    pf::Section::Skills};
 
 // OutputFormatting and OutputRules are one row, the formatting choice, drawn
 // first under jibe's instructions.
@@ -153,7 +144,6 @@ constexpr std::array kGroups{
     Groups{"Compact for local models", kCompactRows},
     Groups{"Environment", kEnvironmentRows},
     Groups{"Your context", kContextRows},
-    Groups{"Routing", kRoutingRows},
 };
 
 [[nodiscard]] std::string section_id(pf::Section s) {
@@ -181,7 +171,7 @@ void format_row(form::Builder& f, const pf::Config& cfg, const pf::PrefillBudget
     };
     std::string help = std::string{section_blurb(pf::Section::OutputFormatting)} + " \xc2\xb7 compact: "
                      + std::string{section_blurb(pf::Section::OutputRules)};
-    if (!pf::advertises_tools(cfg) && format_id(cfg) != "off")
+    if (!cfg.tools && format_id(cfg) != "off")
         help += " \xc2\xb7 says no tools are available";
     f.choice(std::string{kFormatRow}, "output-formatting", {"full", "compact", "off"},
              {"full", "compact", "off"}, format_id(cfg), std::move(help),
@@ -227,8 +217,8 @@ form::Form prefill_form(const pf::Config& cfg, const pn::Prefill* pane, int wind
     // "custom" is listed only while the config is custom: as a choice it
     // does nothing, so offering it on a preset made one arrow key dead.
     constexpr std::array<std::string_view, pf::kProfiles.size()> kHints{
-        "no text, no tools", "talk only, no tools", "hands: read, write, edit, run",
-        "+ code intelligence, refactor, verify", "+ git, processes, project docs",
+        "no text, no tools", "talk only, no tools", "tools, file and shell rules",
+        "+ batching, search, context economy", "+ big codebases, in-house languages",
         "compact prompt for small models", "everything",
         "your own mix: pick a preset to overwrite every row below"};
     const auto current = pf::detect_profile(cfg);
@@ -273,11 +263,7 @@ form::Form prefill_form(const pf::Config& cfg, const pn::Prefill* pane, int wind
         }
         for (pf::Section s : g.rows) {
             std::string help;
-            if (s == pf::Section::SmartMode) {
-                if (b) help = tok(pf::tokens_of_bytes(b->smart_mode_bytes));
-            } else if (b) {
-                help = tok(pf::section_tokens(*b, s));
-            }
+            if (b) help = tok(pf::section_tokens(*b, s));
             if (!help.empty()) help += " \xc2\xb7 ";
             help += section_blurb(s);
             // Off tools shorten a block or keep it from being sent (tool_mentions.hpp).
@@ -286,97 +272,15 @@ form::Form prefill_form(const pf::Config& cfg, const pn::Prefill* pane, int wind
                     help += " \xc2\xb7 " + note;
             f.toggle(section_id(s), std::string{section_label(s)}, cfg.sections.has(s), std::move(help));
             locked();
-            // The block needs orchestration and `task`; without them the row changes nothing.
-            if (s == pf::Section::SmartMode && b && lock.empty() && !b->orchestrating)
-                f.lock("Smart Mode is not orchestrating: nothing is sent");
-            else if (s == pf::Section::SmartMode && lock.empty() && !cfg.tools.enabled("task"))
-                f.lock("`task` is off in Wire tools: nothing is sent");
         }
     }
 
     f.header("Tools");
-    f.toggle(std::string{kMcpRow}, "MCP tools", cfg.mcp,
-             (b ? tok(b->mcp_tokens) + " at most \xc2\xb7 " : std::string{})
-                 + "tools from outside jibe's own set");
-    locked();
-    std::string tools_help = pf::wire_tools_summary(cfg.tools);
-    if (b) tools_help += " \xc2\xb7 " + tok(pf::tally(*b, cfg).tool_tokens - (cfg.mcp ? b->mcp_tokens : 0));
-    f.action(std::string{kToolsRow}, "Wire tools", std::move(tools_help), "Enter: choose");
+    f.toggle(std::string{kToolsRow}, "Tools", cfg.tools,
+             (b ? tok(b->tool_tokens) + " \xc2\xb7 " : std::string{})
+                 + "every built-in tool on the wire, or none");
     locked();
 
-    return f.build();
-}
-
-// The Wire tools view: the wire tool profile, then a heading per group and a
-// loaded / on demand / off choice per tool under it.
-form::Form prefill_tools_form(const pf::Config& cfg, const pn::Prefill* pane,
-                              const pf::PrefillPin& pin) {
-    const auto* b = pane && pane->budget ? &*pane->budget : nullptr;
-    form::Builder f{" Prefill \xc2\xb7 Wire tools "};
-    const auto tool_cost = [&](const pf::Config& c) {
-        return pf::tally(*b, c).tool_tokens - (c.mcp ? b->mcp_tokens : 0);
-    };
-    std::string sub = pf::wire_tools_summary(cfg.tools);
-    if (b) sub += " \xc2\xb7 " + tok(tool_cost(cfg));
-    sub += " \xc2\xb7 loaded: sent every turn \xc2\xb7 on demand: tool_search finds it"
-           " \xc2\xb7 off: unreachable \xc2\xb7 Esc: back";
-    f.subtitle(std::move(sub));
-    const auto& wire_pin = pf::wire_pin();
-    if (!wire_pin.invalid.empty())
-        f.error("JIBE_WIRE_TOOL_PROFILE=" + wire_pin.invalid
-                + " names no profile (none, draft, refine, build, core, full); ignored");
-    const std::string lock =
-        wire_pin.pinned ? "pinned by JIBE_WIRE_TOOL_PROFILE=" + std::string{pf::to_string(*wire_pin.pinned)}
-      : pin.pinned      ? "pinned by JIBE_PREFILL_PROFILE=" + std::string{pf::to_string(*pin.pinned)}
-                        : std::string{};
-    const auto locked = [&] { if (!lock.empty()) f.lock(lock); };
-
-    // The profile: every preset, with its tool cost when measured. "custom"
-    // is listed only while the states are custom, as in the Prefill profile.
-    constexpr std::array<std::string_view, pf::kWireToolProfiles.size()> kHints{
-        "no built-in tool", "core and file ops loaded, the rest on demand",
-        "+ code intelligence, refactor, verify, plan", "+ git, processes, project docs",
-        "the core tools loaded, the rest on demand", "every built-in tool loaded",
-        "your own mix: pick a profile to overwrite every row below"};
-    const auto current = pf::detect_wire_tool_profile(cfg.tools);
-    std::vector<std::string> labels, ids, hints;
-    for (pf::WireToolProfile w : pf::kWireToolProfiles) {
-        if (w == pf::WireToolProfile::Custom && current != pf::WireToolProfile::Custom) continue;
-        ids.emplace_back(pf::to_string(w));
-        std::string l{pf::to_string(w)};
-        if (b && w != pf::WireToolProfile::Custom) l += "  " + ktok(tool_cost(pf::apply_wire_tool_profile(cfg, w)));
-        labels.push_back(std::move(l));
-        hints.emplace_back(kHints[std::to_underlying(w)]);
-    }
-    f.choice(std::string{kWireProfileRow}, "Wire tools profile", std::move(labels), std::move(ids),
-             pf::to_string(current), "sets every row below \xc2\xb7 \"custom\" once you edit one",
-             std::move(hints));
-    locked();
-    f.spacer();
-
-    using Tone = form::field::Choice::Tone;
-    const auto state_row = [&](std::string id, std::string label, pf::ToolState s, std::string help) {
-        f.choice(std::move(id), std::move(label), {"loaded", "on demand", "off"},
-                 {"loaded", "on_demand", "off"}, pf::to_string(s), std::move(help));
-        f.tones({Tone::Good, Tone::Busy, Tone::Off});
-        locked();
-    };
-    for (pf::ToolGroup g : pf::kToolGroups) {
-        f.header(g == pf::ToolGroup::Core ? std::string{"Core tools"}
-                                          : std::string{pf::to_string(g)});
-        if (g == pf::ToolGroup::Other) {
-            state_row(std::string{kOtherRow}, "unlisted tools", cfg.tools.other,
-                      (b ? tok(b->other_tool_tokens) + " \xc2\xb7 " : std::string{})
-                          + "built-in tools added after this table; none today");
-            continue;
-        }
-        for (std::size_t i = 0; i < pf::kToolTable.size(); ++i) {
-            const auto& e = pf::kToolTable[i];
-            if (e.group != g) continue;
-            state_row(std::string{kToolPre} + std::string{e.name}, std::string{e.name},
-                      cfg.tools.state[i], b ? tok(b->tool_tokens[i]) + " when loaded" : std::string{});
-        }
-    }
     return f.build();
 }
 
@@ -444,16 +348,15 @@ namespace {
 void rebuild(const Model& m, pn::Prefill& o, std::string_view prefer = {}) {
     const auto cfg = pf::effective_prefill(m.d.persisted.prefill);
     form::rebuild(o.form, o.identity_view ? prefill_identity_form(o)
-                        : o.tools_view    ? prefill_tools_form(cfg, &o, pf::prefill_pin())
                                           : prefill_form(cfg, &o, window_of(m), pf::prefill_pin()),
                   prefer);
 }
 
-// Measure off the UI thread: file reads, and wire_tools() may connect MCP.
-[[nodiscard]] Cmd measure(const Model& m, pn::Prefill& o) {
+// Measure off the UI thread: file reads and the tool catalog.
+[[nodiscard]] Cmd measure(pn::Prefill& o) {
     return cmd::io_task_isolated(
         [](Io io, const maya::unlocked&, maya::Sink<Msg> out, std::stop_token,
-           std::uint64_t gen, bool orchestrating) {
+           std::uint64_t gen) {
             PrefillMeasured r;
             r.gen = gen;
             const auto id = pf::load_identity(io);
@@ -470,11 +373,11 @@ void rebuild(const Model& m, pn::Prefill& o, std::string_view prefer = {}) {
                     }
                 }
             }
-            r.budget = pf::measure(pf::gather(io, pf::kAllSections), pf::priced_catalog(), id ? std::string_view{*id} : std::string_view{},
-                                   orchestrating);
+            r.budget = pf::measure(pf::gather(io, pf::kAllSections), pf::priced_catalog(),
+                                   id ? std::string_view{*id} : std::string_view{});
             out.send(Msg{std::move(r)});
         },
-        ++o.gen, m.d.smart.orchestration());
+        ++o.gen);
 }
 
 // Apply one settled row to the stored config. Returns false for a row that
@@ -495,26 +398,9 @@ void rebuild(const Model& m, pn::Prefill& o, std::string_view prefer = {}) {
             return set_format(cfg, c->id());
         return false;
     }
-    if (f.id == kMcpRow) {
-        if (const auto* t = std::get_if<form::field::Toggle>(&f.value)) { cfg.mcp = t->on; return true; }
+    if (f.id == kToolsRow) {
+        if (const auto* t = std::get_if<form::field::Toggle>(&f.value)) { cfg.tools = t->on; return true; }
         return false;
-    }
-    if (f.id == kWireProfileRow) {
-        if (const auto* c = std::get_if<form::field::Choice>(&f.value))
-            if (auto w = pf::parse_wire_tool_profile(c->id())) {
-                cfg = pf::apply_wire_tool_profile(cfg, *w);
-                return true;
-            }
-        return false;   // custom: a no-op by construction
-    }
-    if (const auto* c = std::get_if<form::field::Choice>(&f.value)) {
-        const std::string_view id{f.id};
-        const auto s = pf::parse_tool_state(c->id());
-        if (s && id == kOtherRow) { cfg.tools.other = *s; return true; }
-        if (s && id.starts_with(kToolPre)) {
-            const auto name = id.substr(kToolPre.size());
-            if (pf::tool_index(name) < pf::kToolTable.size()) { cfg.tools.set_state(name, *s); return true; }
-        }
     }
     if (std::string_view{f.id}.starts_with(kSectionPre)) {
         const auto s = pf::parse_section(std::string_view{f.id}.substr(kSectionPre.size()));
@@ -530,12 +416,9 @@ Cmd prefill_update(Model& m, msg::PrefillMsg pm) {
     return std::visit(overload{
         [&](OpenPrefill& e) -> Cmd {
             pn::Prefill o;
-            // Settings -> Wire Tools opens straight on the tool rows; Esc
-            // still goes back to the Prefill rows, as from inside.
-            o.tools_view = e.tools;
             rebuild(m, o);
             if (!e.focus.empty()) (void)form::focus_row(o.form, e.focus);
-            Cmd c = measure(m, o);
+            Cmd c = measure(o);
             m.ui.panel.descend(std::move(o));
             return c;
         },
@@ -565,7 +448,7 @@ Cmd prefill_update(Model& m, msg::PrefillMsg pm) {
             o->scroll.y = 0;   // a new list: the old offset would hide its top
             o->identity_status = std::move(e.status);
             rebuild(m, *o, kIdentityFile);
-            return measure(m, *o);   // the identity now counts as yours
+            return measure(*o);   // the identity now counts as yours
         },
         [&](PrefillKey& e) -> Cmd {
             auto* o = m.ui.panel.get<pn::Prefill>();
@@ -573,12 +456,11 @@ Cmd prefill_update(Model& m, msg::PrefillMsg pm) {
 
             const auto applied = form::keys::apply(o->form, e.action);
             if (applied.close) {
-                // Esc in a sub-view goes back to the main rows.
-                if (o->tools_view || o->identity_view) {
-                    const auto back = o->tools_view ? kToolsRow : kIdentityFile;
-                    o->tools_view = o->identity_view = false;
+                // Esc in the review goes back to the main rows.
+                if (o->identity_view) {
+                    o->identity_view = false;
                     o->scroll.y = 0;   // a new list: the old offset would hide its top
-                    rebuild(m, *o, back);
+                    rebuild(m, *o, kIdentityFile);
                     return Cmd::none();
                 }
                 return prefill_update(m, msg::PrefillMsg{ClosePrefill{}});
@@ -586,13 +468,6 @@ Cmd prefill_update(Model& m, msg::PrefillMsg pm) {
 
             if (applied.fired) {
                 const auto* f = o->form.focused();
-                if (f && f->id == kToolsRow) {
-                    o->tools_view = true;
-                    o->scroll.y = 0;   // a new list: the old offset would hide its top
-                    rebuild(m, *o);
-                    form::move_edge(o->form, false);   // the main pane's cursor index means nothing here
-                    return Cmd::none();
-                }
                 // Step one: open the review of the whole file.
                 if (f && f->id == kIdentityFile) {
                     if (o->identity_status != "not approved" || o->identity_sha.empty())
@@ -631,7 +506,7 @@ Cmd prefill_update(Model& m, msg::PrefillMsg pm) {
             rebuild(m, *o, row.id);
             o->form.dirty = false;   // just saved: don't say "unsaved"
             if (identity_changed && m.d.persisted.prefill.identity == pf::Identity::Custom)
-                return Cmd::batch(std::move(out), measure(m, *o));
+                return Cmd::batch(std::move(out), measure(*o));
             return out;
         },
     }, pm);

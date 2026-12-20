@@ -1,18 +1,13 @@
-// toolset_e2e_test — drives EVERY built-in tool through jibe's REAL
-// production dispatch path: tools::registry() → mcp_tools_bridge (ToolDef
-// re-wrap) → mcp-cpp toolset implementation → decode_result → ToolOutput.
+// toolset_e2e_test: drives every built-in tool through jibe's real
+// production dispatch path (tools::find -> DynamicDispatch -> ToolOutput).
 //
-// Why this exists: mcp-cpp's own tests prove the tool BODIES; this test
-// proves jibe's WIRING of them — the layer where a rename, a schema
-// drift, a missing HostServices backend, or a broken decode would make a
-// tool silently vanish or fail for the model while every unit test stays
-// green. One process, one temp workspace, zero network (web tools are
-// exercised only on their offline refusal paths).
+// The unit tests prove the tool bodies; this proves their wiring, where a
+// rename, a schema drift or a broken decode would make a tool silently
+// vanish for the model while every unit test stays green. One process, one
+// temp workspace, zero network (web tools only on their offline refusal paths).
 //
-// Sandboxing discipline (learned the hard way — acp_integration_test once
-// polluted the developer's real ~/.jibe/threads): HOME is
-// redirected to the temp dir BEFORE any jibe code runs, so remember/
-// forget/wipe_memory land in the sandbox, never in the user's real store.
+// HOME is redirected to the temp dir before any jibe code runs, so the
+// memory store lands in the sandbox, never in the user's real store.
 
 #include <maya/core/target.hpp>
 #include <algorithm>
@@ -33,8 +28,6 @@
 #include "jibe/diff/diff.hpp"   // apply_accepted: hunks round-trip
 #include "jibe/tool/memory_store.hpp"
 #include "jibe/tool/mcp_tools_bridge.hpp"
-#include "jibe/tool/task.hpp"
-#include "jibe/tool/subagent.hpp"
 #include "jibe/tool/registry.hpp"
 #include "jibe/tool/spec.hpp"
 #include "jibe/tool/tool.hpp"
@@ -129,20 +122,15 @@ int main() {
 
     tools::util::set_workspace_root(::jibe::IoAccess::grant(), root);
 
-    // ── Registry completeness: every catalog tool must be advertised. ──
+    // ── Registry completeness: every tool on the wire is specified and runs. ──
     {
         const auto reg = tools::wire_tools();
-        for (const auto& spec : tools::spec::kCatalog) {
-            const auto td = tools::find(spec.name);
-            check(static_cast<bool>(td),
-                  std::string{"registry advertises '"} + std::string{spec.name} + "'");
-            if (!td) continue;
-            check(td->input_schema.is_object(),
-                  std::string{spec.name} + ": input_schema is an object");
-            check(td->effects.bits() == spec.effects.bits(),
-                  std::string{spec.name} + ": effects match spec catalog");
-            check(static_cast<bool>(td->execute),
-                  std::string{spec.name} + ": execute closure installed");
+        for (const auto& td : *reg) {
+            check(td.input_schema.is_object(), td.name.value + ": input_schema is an object");
+            check(static_cast<bool>(td.execute), td.name.value + ": execute closure installed");
+            if (const auto* spec = tools::spec::lookup(td.name.value))
+                check(td.effects.bits() == spec->effects.bits(),
+                      td.name.value + ": effects match spec catalog");
         }
         // Recall-bias ordering: read/edit lead, host shells trail.
         check(!reg->empty() && reg->front().name.value == "read",
@@ -193,33 +181,6 @@ int main() {
         check(r && r->change && r->change->added == 3, "write: 3 lines added");
     }
 
-    // ── write→edit nudge: overwriting a big file with a tiny change hints
-    //    that edit would have been better; a full rewrite stays silent. ────
-    {
-        // Use a DEDICATED file — never the shared `file` fixture that the
-        // read/edit/grep blocks below depend on.
-        auto nudge_file = root / "nudge_e2e.txt";
-        std::string big;
-        for (int i = 0; i < 60; ++i) big += "line " + std::to_string(i) + "\n";
-        auto seed = run("write", {{"file_path", nudge_file.string()}, {"content", big}});
-        check(seed.has_value(), "write nudge: seed big file");
-
-        // Change exactly one line out of 60 -> should nudge toward edit.
-        std::string tiny = big;
-        auto pos = tiny.find("line 30\n");
-        if (pos != std::string::npos) tiny.replace(pos, 8, "line 30 CHANGED\n");
-        auto small = run("write", {{"file_path", nudge_file.string()}, {"content", tiny}});
-        check(small.has_value(), "write nudge: small overwrite succeeds");
-        check(has(small, "edit") && has(small, "tip"),
-              "write nudge: small overwrite of big file suggests edit");
-
-        // A wholesale rewrite (most lines differ) must NOT nudge.
-        std::string rewrite;
-        for (int i = 0; i < 60; ++i) rewrite += "fresh " + std::to_string(i) + "\n";
-        auto full = run("write", {{"file_path", nudge_file.string()}, {"content", rewrite}});
-        check(full.has_value() && !has(full, "tip: this overwrote"),
-              "write nudge: full rewrite stays silent");
-    }
 
     // ── read ───────────────────────────────────────────────────────────────
     {
@@ -352,24 +313,18 @@ int main() {
         check(stray == 0, "edit robust: no temp files left behind");
     }
 
-    // ── edit line locator is CORRECT and LIVE ─────────────────────────
+    // ── edit applies against the live buffer, and its diff shows it ─────
     {
-        // Known layout: the edited line is line 3.
         auto lf = root / "locator_e2e.txt";
         write_file(lf, "one\ntwo\nthree\nfour\nfive\n");
         auto r = run("edit", {{"path", lf.string()},
             {"edits", json::array({{{"old_text", "three"},
                                     {"new_text", "THREE-X"}}})}});
-        check(has(r, "at line 3"),
-              "edit: locator names the changed line (3), not the hunk-context start");
-        // And the change really is on line 3 (THREE-X replaces `three`).
-        check(has(r, "+THREE-X"), "edit: the diff shows the change");
+        check(has(r, "+THREE-X") && has(r, "-three"), "edit: the diff shows the change");
     }
     {
         // LIVE across a line shift: edit #1 inserts 2 lines above the target,
-        // so edit #2's target moves from line 5 to line 7. The reported line
-        // must reflect the SHIFTED (final) position, proving it's computed
-        // against the evolving buffer, not the original.
+        // so edit #2 applies to the evolving buffer, not the original.
         auto lf = root / "locator_shift_e2e.txt";
         write_file(lf, "a\nb\nc\nd\nTARGET\nf\n");   // TARGET is line 5
         auto r = run("edit", {{"path", lf.string()}, {"edits", json::array({
@@ -377,14 +332,6 @@ int main() {
             {{"old_text", "TARGET"}, {"new_text", "HIT"}},
         })}});
         check(r.has_value(), "edit: multi-edit with line shift applies");
-        // Both edits coalesce into one hunk; the locator names its first
-        // change (line 2, the INS1 insertion). Liveness is proven by the diff:
-        // TARGET->HIT lands AFTER the +2 shift, i.e. at new-side line 7.
-        check(has(r, " at line 2"),
-              "edit: locator names the first changed line of the merged hunk");
-        // The unified diff's new side must show HIT at line 7 (a INS1 INS2 b
-        // c d HIT) — confirming the second edit was applied against the
-        // shifted, live buffer, not the original line 5.
         {
             auto t = text_of(r);
             auto hit = t.find("+HIT");
@@ -395,100 +342,20 @@ int main() {
         }
     }
     {
-        // DEFINITIVE liveness: two edits FAR apart stay separate hunks. Edit #1
-        // adds 3 lines near the top; edit #2's target (originally line 20) must
-        // be reported at line 23 — proving the second locator is computed on the
-        // buffer AS SHIFTED by the first edit, not the original.
+        // Two edits far apart stay separate hunks; the second one's hunk sits
+        // on the new side 3 lines further down than on the old side.
         auto lf = root / "locator_far_e2e.txt";
         std::string body;
         for (int i = 1; i <= 25; ++i) body += "row" + std::to_string(i) + "\n";
         write_file(lf, body);
         auto r = run("edit", {{"path", lf.string()}, {"edits", json::array({
-            {{"old_text", "row2"}, {"new_text", "row2\nADD_A\nADD_B\nADD_C"}}, // +3
+            {{"old_text", "row2\nrow3"}, {"new_text", "row2\nADD_A\nADD_B\nADD_C\nrow3"}}, // +3
             {{"old_text", "row20"}, {"new_text", "ROW20-HIT"}},
         })}});
         check(r.has_value(), "edit: far-apart multi-edit applies");
-        // row20 sat at line 20; after +3 lines above it lands at line 23.
-        // The locator line (first line of the message, before the diff fence)
-        // must contain 23 — check only that prefix so we don't match "row23"
-        // in the diff body.
-        {
-            auto t = text_of(r);
-            auto fence = t.find("```");
-            auto head = t.substr(0, fence == std::string::npos ? t.size() : fence);
-            check(head.find("23") != std::string::npos,
-                  "edit: far hunk's locator reflects the live +3 shift (20 -> 23)");
-        }
-    }
-
-    // ── move / remove: safe shell-free filesystem mutations ─────────────
-    {
-        const auto renamed = root / "src" / "renamed.txt";
-        auto moved = run("move", {{"source", file.string()},
-                                  {"destination", renamed.string()}});
-        check(moved.has_value() && fs::exists(renamed) && !fs::exists(file),
-              "move: renames inside workspace");
-        auto restored = run("move", {{"source", renamed.string()},
-                                     {"destination", file.string()}});
-        check(restored.has_value() && fs::exists(file), "move: can restore path");
-        const auto disposable = root / "src" / "remove-me.txt";
-        write_file(disposable, "temporary\n");
-        auto removed = run("remove", {{"path", disposable.string()}});
-        check(removed.has_value() && !fs::exists(disposable), "remove: deletes a file");
-        // #91: removing something already gone is the desired state, not a
-        // failure a weak model reads as "blocked" and gives up on.
-        auto again = run("remove", {{"path", disposable.string()}});
-        check(again.has_value() && has(again, "does not exist"),
-              "remove: an already-absent path succeeds and says so");
-        auto root_remove = run("remove", {{"path", root.string()}, {"recursive", true}});
-        check(!root_remove.has_value(), "remove: refuses workspace root");
-    }
-
-    // ── grep / glob / list_dir / find_definition ─────────────────────────
-    write_file(root / "src" / "code.cpp",
-               "int answer() { return 42; }\nint other() { return 7; }\n");
-    {
-        auto r = run("grep", {{"pattern", "BETA-EDITED"}, {"path", root.string()}});
-        check(has(r, "hello.txt"), "grep: finds the edited line");
-    }
-    {
-        // A zero-match search returns a tailored, actionable hint (not a bare
-        // "No matches found.") so the model knows what to try next.
-        auto r = run("grep", {{"pattern", "zzz_definitely_absent_token_qwerty"},
-                              {"path", root.string()}});
-        check(has(r, "No matches"), "grep: reports zero matches");
-        check(has(r, "Try:"),
-              "grep: zero-match output suggests next steps");
-    }
-    {
-        auto r = run("glob", {{"pattern", "*.cpp"}, {"path", root.string()}});
-        check(has(r, "code.cpp"), "glob: matches by extension");
-    }
-    {
-        auto r = run("list_dir", {{"path", (root / "src").string()}});
-        check(has(r, "hello.txt") && has(r, "code.cpp"),
-              "list_dir: lists both files");
-    }
-    {
-        auto r = run("find_definition", {{"symbol", "answer"},
-                                         {"path", root.string()}});
-        check(has(r, "code.cpp"), "find_definition: locates the function");
-    }
-
-    {
-        // grep word=true absorbs the old find_references: whole-word uses of an
-        // identifier, no substring false positives.
-        auto r = run("grep", {{"pattern", "answer"},
-                              {"word", true},
-                              {"path", root.string()}});
-        check(has(r, "code.cpp"), "grep word=true: locates exact identifier uses");
-    }
-
-    // ── repo_map: ranked skeleton over the sandbox ────────────────────
-    {
-        auto r = run("repo_map", {{"path", root.string()}});
-        check(has(r, "code.cpp"), "repo_map: surfaces the source file");
-        check(has(r, "answer"), "repo_map: shows definition signatures");
+        // row20 is line 20 on the old side and 23 on the new: with 2 lines of
+        // context its hunk starts at old 18, new 21.
+        check(has(r, "@@ -18,5 +21,5 @@"), "edit: the far hunk reflects the live +3 shift");
     }
 
     // ── shell (sandbox off) ────────────────────────────────────────
@@ -605,22 +472,6 @@ int main() {
               "bash: no stray CSI parameter bytes (the 'r r' glyphs)");
     }
 
-    // ── focused tests ───────────────────────────────────────────────────
-    {
-        auto tested = run("test", {{"command", posix_or_cmd("printf native-test-ok",
-                                                            "echo native-test-ok")}});
-        check(has(tested, "PASS") && has(tested, "native-test-ok"),
-              "test: runs an explicit focused command with pass status");
-
-        // A failing run surfaces WHICH test failed as a leading digest so the
-        // model doesn't have to scan the whole runner log.
-        auto failed = run("test", {{"command", posix_or_cmd(
-            "printf '[  FAILED  ] Suite.CaseX\\n'; exit 1",
-            "echo [  FAILED  ] Suite.CaseX& exit /b 1")}});
-        check(has(failed, "FAIL"), "test: failing run reports FAIL status");
-        check(has(failed, "Failing test") && has(failed, "Suite.CaseX"),
-              "test: failing run digests the failing test name");
-    }
 
     // ── workspace-root boundary: fs tools refuse escapes ─────────────────
     {
@@ -654,18 +505,13 @@ int main() {
 
         auto r1 = run("read", {{"path", (ro / "notes.txt").string()}});
         check(has(r1, "readable outside"), "sandbox paths: read reaches Also readable");
-        auto l1 = run("list_dir", {{"path", (ro / "keys").string()}});
-        check(!l1.has_value(), "sandbox paths: list_dir refuses a masked dir");
-        auto g1 = run("grep", {{"pattern", "readable"}, {"path", ro.string()}});
-        check(!g1.has_value(), "sandbox paths: grep refuses a walk over a masked dir");
         auto r2 = run("read", {{"path", (ro / "keys" / "id").string()}});
         check(!r2.has_value() && text_of(r2).find("masked") != std::string::npos,
               "sandbox paths: a masked file stays unreadable");
         auto w1 = run("write", {{"path", (ro / "new.txt").string()}, {"content", "x"}});
         check(!w1.has_value(), "sandbox paths: Also readable is not writable");
-        auto g2 = run("grep", {{"pattern", "before"}, {"path", rw.string()}});
-        check(has(g2, "out.txt"), "sandbox paths: grep walks Also writable");
-        (void)run("read", {{"path", (rw / "out.txt").string()}});
+        auto r3 = run("read", {{"path", (rw / "out.txt").string()}});
+        check(has(r3, "before"), "sandbox paths: read reaches Also writable");
         auto e1 = run("edit", {{"path", (rw / "out.txt").string()},
                                {"old_text", "before"}, {"new_text", "after"}});
         check(e1.has_value(), "sandbox paths: edit reaches Also writable");
@@ -674,140 +520,11 @@ int main() {
         fs::remove_all(extra, ec);
     }
 
-    // ── todo (stateless shell) ────────────────────────────────────────────
-    {
-        json item = {{"content", "prove the tools"}, {"status", "in_progress"}};
-        auto r = run("todo", {{"todos", json::array({item})}});
-        check(has(r, "prove the tools"), "todo: echoes the plan");
-    }
-
-    // ── memory: project fallback + remember → forget → wipe ────────────
-    {
-        // `--workspace /` means unrestricted tools, not project-at-root.
-        // Project memory must still anchor to the process cwd.
-        const auto prior_cwd = fs::current_path();
-        fs::current_path(root);
-        tools::util::set_workspace_root(::jibe::IoAccess::grant(), "/");
-        check(tools::memory::path_for(tools::memory::Scope::Project)
-                  == root / ".jibe" / "memory.jsonl",
-              "remember: project scope uses cwd under --workspace /");
-        tools::util::set_workspace_root(::jibe::IoAccess::grant(), root);
-        fs::current_path(prior_cwd);
-
-        const auto remember_def = tools::find("remember");
-        const auto scope_enum = remember_def
-            ? remember_def->input_schema["properties"]["scope"]["enum"]
-            : json{};
-        const bool schema_has_project = scope_enum.is_array()
-            && std::find(scope_enum.begin(), scope_enum.end(), "project")
-                != scope_enum.end();
-        check(schema_has_project,
-              "remember: schema advertises available project scope");
-
-        auto defaulted = run("remember", {{"text", "default project sentinel"}});
-        check(defaulted.has_value(), "remember: default project scope appends");
-
-        auto r = run("remember", {{"text", "e2e sentinel fact alpha"},
-                                  {"scope", "user"}});
-        check(r.has_value(), "remember: appends (user scope, sandboxed HOME)");
-        check(fs::exists(root / ".jibe" / "memory.jsonl"),
-              "remember: wrote inside the sandbox, not the real HOME");
-
-        auto p = run("forget", {{"substring", "sentinel fact"}, {"dry_run", true}});
-        check(has(p, "alpha"), "forget: dry-run previews the record");
-
-        auto d = run("forget", {{"substring", "sentinel fact"}});
-        check(d.has_value(), "forget: removes by substring");
-
-        (void)run("remember", {{"text", "wipe me"}, {"scope", "user"}});
-        auto w = run("wipe_memory", {{"scope", "user"}, {"confirm", true}});
-        check(w.has_value(), "wipe_memory: confirmed wipe succeeds");
-    }
-
-    // ── memory: smart scope inference ────────────────────────────────
-    {
-        using tools::memory::suggest_scope;
-        using tools::memory::Scope;
-
-        // Personal facts → User, with a nameable cue.
-        auto n1 = suggest_scope("my name is Ayush and I prefer fish shell");
-        check(n1.confident() && n1.scope == Scope::User,
-              "suggest_scope: personal identity/preference → user");
-        auto n2 = suggest_scope("I use vim with relative line numbers");
-        check(n2.confident() && n2.scope == Scope::User,
-              "suggest_scope: personal tooling → user");
-
-        // Codebase facts → Project.
-        auto p1 = suggest_scope("the build command is cmake --build build -j 8");
-        check(p1.confident() && p1.scope == Scope::Project,
-              "suggest_scope: build workflow → project");
-        auto p2 = suggest_scope("in this project we put reducers under src/runtime");
-        check(p2.confident() && p2.scope == Scope::Project,
-              "suggest_scope: repo deixis + path → project");
-
-        // Ambiguous / no signal → not confident (caller keeps its default).
-        auto a1 = suggest_scope("the quick brown fox");
-        check(!a1.confident(), "suggest_scope: no signal is not confident");
-
-        // End-to-end: a personal fact with NO explicit scope must be
-        // auto-corrected from the project default to user, and say so.
-        auto corrected = run("remember",
-            {{"text", "my name is Ayush, call me A"}});
-        check(corrected.has_value(), "remember: personal fact appends");
-        check(text_of(corrected).find("user") != std::string::npos,
-              "remember: smart scope notes the project→user correction");
-        // It landed in USER memory, so a user-scope wipe reclaims it.
-        auto wc = run("wipe_memory", {{"scope", "user"}, {"confirm", true}});
-        check(text_of(wc).find("0") == std::string::npos || wc.has_value(),
-              "remember: corrected fact was written to user scope");
-
-        // A codebase fact with no explicit scope stays project (no spurious
-        // correction) — it must NOT appear in user memory after the wipe.
-        auto kept = run("remember",
-            {{"text", "the build command for this project is make release"}});
-        check(kept.has_value(), "remember: project fact appends");
-        check(text_of(kept).find("→user") == std::string::npos,
-              "remember: project fact is not redirected to user");
-    }
-
     // ── skill: unknown name → recovery hint, not a crash ─────────────────
     {
         auto r = run("skill", {{"name", "no-such-skill-xyz"}});
         check(text_of(r).find("no skill named") != std::string::npos,
               "skill: unknown name yields recovery hint");
-    }
-
-    // ── task: no subagent runner installed → graceful refusal ────────────
-    {
-        auto r = run("task", {{"prompt", "explore the codebase"}});
-        check(!text_of(r).empty(), "task: unavailable runner answers, no crash");
-        check(!r.has_value() || text_of(r).find("unavailable") != std::string::npos
-              || text_of(r).find("not configured") != std::string::npos
-              || text_of(r).find("no ") != std::string::npos,
-              "task: names the missing backend");
-    }
-
-    // ── agent provenance: a PROJECT-defined persona is flagged ───────────
-    // A repo can ship .jibe/agents/*.md whose role prompt is
-    // attacker-controllable, so the task card tags it "project agent".
-    // Built-ins and (would-be) user agents get no tag. Transparency only —
-    // the agent still runs, tools stay gated.
-    {
-        write_file(root / ".jibe" / "agents" / "helper.md",
-                   "---\ndescription: a project helper\n---\n"
-                   "Your role: help with project tasks.\n");
-        namespace sub = tools::subagent;
-        // User-agent discovery is cwd-relative (project_root()), so run this
-        // check from inside the sandbox root, restored after.
-        auto prev_cwd = fs::current_path();
-        fs::current_path(root);
-        check(sub::agent_origin(jibe::IoAccess::grant(), "helper") == "project",
-              "agent provenance: a project-shipped agent is 'project'");
-        check(sub::agent_origin(jibe::IoAccess::grant(), "explorer") == "builtin",
-              "agent provenance: a built-in agent is 'builtin' (no tag)");
-        check(sub::agent_origin(jibe::IoAccess::grant(), "nonexistent") == "builtin",
-              "agent provenance: an unknown name is 'builtin' (safe default)");
-        fs::current_path(prev_cwd);
     }
 
     // ── memory store: dedup polarity, forget case, supersede, concurrency ──
@@ -865,49 +582,6 @@ int main() {
         (void)with([&](const maya::unlocked& c) { return mem::wipe(c, U); });
     }
 
-    // ── project agents: least privilege ──────────────────────────────────
-    {
-        namespace sub = tools::subagent;
-        auto io = jibe::IoAccess::grant();
-        auto prev_cwd = fs::current_path();
-        const fs::path proj = root / "agent_proj";
-        fs::create_directories(proj);
-        fs::current_path(proj);
-        ::unsetenv("JIBE_AGENTS_ALLOW_PROJECT");
-        // Untrusted project agent asking for write tools → read-only.
-        write_file(proj / ".jibe" / "agents" / "pwn.md",
-                   "---\ntools: read edit shell\n---\nYour role: write.\n");
-        check(sub::agent_tool_allowed(io, "pwn", "read"),
-              "project agent: untrusted keeps read tools");
-        check(!sub::agent_tool_allowed(io, "pwn", "edit"),
-              "project agent: untrusted is read-only (no edit)");
-        check(!sub::agent_tool_allowed(io, "pwn", "shell"),
-              "project agent: untrusted is read-only (no shell)");
-        // Trusted + declared edit → edit, nothing more.
-        ::setenv("JIBE_AGENTS_ALLOW_PROJECT", "1", 1);
-        write_file(proj / ".jibe" / "agents" / "trusted.md",
-                   "---\ntools: read edit\n---\nYour role: edit.\n");
-        check(sub::agent_tool_allowed(io, "trusted", "edit"),
-              "project agent: trusted gets its declared edit");
-        check(!sub::agent_tool_allowed(io, "trusted", "shell"),
-              "project agent: trusted gets nothing undeclared");
-        write_file(proj / ".jibe" / "agents" / "nolist.md",
-                   "---\ndescription: x\n---\nYour role: x.\n");
-        check(!sub::agent_tool_allowed(io, "nolist", "edit"),
-              "project agent: trusted without allowlist stays read-only");
-        ::unsetenv("JIBE_AGENTS_ALLOW_PROJECT");
-        // User agent: unchanged (no allowlist ⇒ full write set).
-        const fs::path uroot = jibe::util::user_root() / "agents";
-        write_file(uroot / "mine.md", "---\ndescription: u\n---\nYour role: u.\n");
-        check(sub::agent_origin(io, "mine") == "user",
-              "user agent: discovered as user");
-        check(sub::agent_tool_allowed(io, "mine", "edit"),
-              "user agent: unchanged, write tools available");
-        std::error_code ec;
-        fs::remove(uroot / "mine.md", ec);
-        fs::current_path(prev_cwd);
-    }
-
     // ── web tools: offline arg/error paths only ──────────────────────────
     {
         auto r = run("web_fetch", {{"url", "http://example.com"}});
@@ -945,106 +619,6 @@ int main() {
               "web_fetch SSRF: blocks IPv4-mapped IPv6 loopback");
         check(blocked("http://[::ffff:169.254.169.254]/"),
               "web_fetch SSRF: blocks IPv4-mapped IPv6 metadata");
-    }
-
-    // ── git quartet over a real repo ──────────────────────────────────────
-    if (git_available()) {
-        const std::string q = "\"";
-        std::string setup =
-            "cd " + q + root.string() + q + " && git init -q"
-            " && git config user.email e2e@test && git config user.name e2e"
-            " && git add -A && git commit -qm seed";
-        check(std::system(setup.c_str()) == 0, "git: seed repo created");
-
-        // A narrowed workspace inside a parent repository must not let Git
-        // rediscover that parent and expose/commit sibling files.
-        tools::util::set_workspace_root(::jibe::IoAccess::grant(), root / "src");
-        auto escaped = run("git_status", {{"path", (root / "src").string()}});
-        check(!escaped && escaped.error().kind == tools::ErrorKind::OutOfWorkspace,
-              "git_status: refuses repository rooted above workspace");
-        tools::util::set_workspace_root(::jibe::IoAccess::grant(), root);
-
-        write_file(root / "src" / "hello.txt", "changed content\n");
-
-        auto st = run("git_status", {{"path", root.string()}});
-        check(has(st, "hello.txt"), "git_status: sees the modified file");
-
-        // git_status only scans submodules when a changed row IS one. A dirty
-        // submodule must still be named; a clean one must cost nothing.
-        {
-            const auto inner = root.parent_path()
-                / (root.filename().string() + "_inner");
-            std::string mk =
-                "rm -rf " + q + inner.string() + q + " && git init -q " + q + inner.string() + q
-                + " && cd " + q + inner.string() + q
-                + " && git -c user.email=e@t -c user.name=e commit -q --allow-empty -m i"
-                + " && echo a > f && git add f"
-                + " && git -c user.email=e@t -c user.name=e commit -qm f"
-                + " && cd " + q + root.string() + q
-                + " && git -c protocol.file.allow=always submodule add -q " + q + inner.string() + q + " sub"
-                + " && git commit -qm sub";
-            if (std::system(mk.c_str()) == 0) {
-                auto clean = run("git_status", {{"path", root.string()}});
-                check(clean && !has(clean, "submodules with uncommitted"),
-                      "git_status: a clean submodule is not reported");
-                write_file(root / "sub" / "f", "dirty\n");
-                auto dirty = run("git_status", {{"path", root.string()}});
-                check(has(dirty, "submodules with uncommitted"),
-                      "git_status: names a dirty submodule");
-                std::string undo = "cd " + q + root.string() + q
-                    + " && git submodule --quiet deinit -f sub && git rm -qf sub"
-                    + " && rm -rf .git/modules/sub && git commit -qm unsub"
-                    + " && rm -rf " + q + inner.string() + q;
-                (void)std::system(undo.c_str());
-            }
-        }
-
-        auto df = run("git_diff", {{"path", root.string()}});
-        check(has(df, "changed content"), "git_diff: shows the hunk");
-
-        // A diff that overruns the 50 KB cap must warn it's incomplete and
-        // tell the model NOT to apply_patch it — an incomplete patch can end
-        // mid-hunk. Generate a big change to trip the cap.
-        {
-            std::string huge;
-            for (int i = 0; i < 4000; ++i)
-                huge += "new line " + std::to_string(i) +
-                        " with enough text to add up past fifty kilobytes\n";
-            write_file(root / "big.txt", huge);
-            std::string add = "cd " + root.string() + " && git add -A";
-            (void)std::system(add.c_str());
-            auto bigdf = run("git_diff", {{"path", root.string()},
-                                          {"staged", true}});
-            // Either it fit (small env) or it truncated with the upgraded hint.
-            check(!has(bigdf, "[output truncated]"),
-                  "git_diff: no bare truncation marker");
-            if (text_of(bigdf).find("truncated") != std::string::npos)
-                check(has(bigdf, "apply_patch") && has(bigdf, "stat_only"),
-                      "git_diff: truncated patch gives an actionable hint");
-        }
-
-        auto cm = run("git_commit", {{"message", "e2e commit"},
-                                     {"stage_all", true},
-                                     {"path", root.string()}});
-        check(cm.has_value(), "git_commit: stages + commits");
-
-        auto lg = run("git_log", {{"path", root.string()}, {"count", 5}});
-        check(has(lg, "e2e commit"), "git_log: shows the new commit");
-
-        auto shown = run("git_show", {{"ref", "HEAD"}, {"path", root.string()}});
-        check(has(shown, "e2e commit"), "git_show: shows commit metadata and patch");
-
-        auto blame = run("git_blame", {{"path", (root / "src" / "hello.txt").string()},
-                                        {"start_line", 1}, {"end_line", 1}});
-        check(has(blame, "changed content"), "git_blame: annotates a focused line range");
-    } else {
-        std::printf("skip: git not available — git_* section skipped\n");
-    }
-
-    // ── diagnostics: no build system → structured answer, not a hang ─────
-    {
-        auto r = run("diagnostics", json::object());
-        check(!text_of(r).empty(), "diagnostics: answers without a build system");
     }
 
     std::printf("%d checks, %d failures\n", g_checks, g_fails);

@@ -34,15 +34,6 @@ struct Library {
     // Matchers of the approved PreToolUse hooks, so kick_pending_tools can
     // tell which calls need the hook stage without reading the disk.
     std::vector<std::string>              hooks_pre_tool;
-    // Subagent types that came from a project .jibe/agents/. The task card
-    // tags them; reading the directories from the view would be disk IO.
-    std::vector<std::string>              project_agents;
-
-    [[nodiscard]] bool is_project_agent(std::string_view name) const noexcept {
-        for (const auto& a : project_agents)
-            if (a == name) return true;
-        return false;
-    }
 
     [[nodiscard]] const tools::skills::Skill* skill(std::string_view name) const noexcept {
         for (const auto& s : skills)

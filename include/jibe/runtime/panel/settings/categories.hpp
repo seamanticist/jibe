@@ -14,7 +14,6 @@ namespace jibe::settings {
 enum class Category : std::uint8_t {
     General,   // the Settings hub
     Commands,  // slash commands: discovered list (read-only)
-    Agents,    // user subagents: discovered list (read-only)
     Hooks,     // lifecycle hooks: file + approval state + approve action
 };
 
@@ -22,10 +21,6 @@ enum class Category : std::uint8_t {
     switch (c) {
         case Category::General:  return "Settings";
         case Category::Commands: return "Commands";
-        // "Subagents", not "Agents", to disambiguate from the AGENTS.md project-
-        // guidance standard (agents.md). These are the task tool's delegate
-        // PERSONAS (.jibe/agents/*.md); AGENTS.md is a project doc.
-        case Category::Agents:   return "Subagents";
         case Category::Hooks:    return "Hooks";
     }
     return "?";
@@ -36,7 +31,6 @@ enum class Category : std::uint8_t {
     switch (c) {
         case Category::General:  return "behaviour, look, safety and extensions";
         case Category::Commands: return "slash commands \xc2\xb7 .jibe/commands/*.md";
-        case Category::Agents:   return "subagents \xc2\xb7 .jibe/agents/*.md";
         case Category::Hooks:    return "lifecycle hooks \xc2\xb7 .jibe/hooks.json";
     }
     return "";

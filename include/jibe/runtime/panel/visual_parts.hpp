@@ -189,8 +189,7 @@ static_assert(visual::parts_cover_all<WithFrom>);
 inline auto visual_parts(const Models& p) {
     return std::make_tuple(visual::ref(static_cast<const pick::OpenAt&>(p)),
                            visual::ref(static_cast<const WithFrom&>(p)),
-                           visual::ref(p.assign_slot),
-                           visual::ref(p.assign_agent));
+                           visual::ref(p.assign_slot));
 }
 static_assert(visual::parts_cover_all<Models>);
 
@@ -238,8 +237,7 @@ inline auto visual_parts(const Prefill& p) {
                            visual::exempt,   // identity_status: in the rows
                            visual::exempt,   // identity_text: in the review rows
                            visual::exempt,   // identity_sha: bookkeeping, never drawn
-                           visual::exempt,   // identity_view: decides which rows are built
-                           visual::exempt);  // tools_view: decides which rows are built
+                           visual::exempt);  // identity_view: decides which rows are built
 }
 static_assert(visual::parts_cover_all<Prefill>);
 

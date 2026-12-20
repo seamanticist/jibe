@@ -43,9 +43,7 @@
 #include "jibe/runtime/cmd.hpp"
 #include "jibe/runtime/store_fx.hpp"
 #include "jibe/store/store.hpp"
-#include "jibe/tool/subagent.hpp"
 #include "jibe/tool/web_search_policy.hpp"
-#include "jibe/tool/tool_loading.hpp"
 #include "jibe/tool/question_tool.hpp"
 #include "jibe/tool/skills.hpp"
 
@@ -131,8 +129,6 @@ inline void run(const jibe::Cmd& c, Store& s) {
             jibe::provider::select(::jibe::IoAccess::grant(), e.selection);
         else if constexpr (std::same_as<U, jibe::PublishWebSearchPolicy>)
             jibe::tools::web_search_policy::install(e.policy);
-        else if constexpr (std::same_as<U, jibe::PublishToolLoading>)
-            jibe::tools::tool_loading::install(jibe::tools::plan::loading_from(e.mode));
         else if constexpr (std::same_as<U, jibe::PublishQuestions>)
             jibe::tools::question_tool::install(e.on);
         else if constexpr (std::same_as<U, jibe::PublishSkillsCap>)
@@ -141,13 +137,6 @@ inline void run(const jibe::Cmd& c, Store& s) {
             // Only the clear is played here: resolving would read the
             // developer's real credential files.
             if (e.clear) jibe::app::update_auth(::jibe::IoAccess::grant(), jibe::auth::AuthHeader{});
-        }
-        else if constexpr (std::same_as<U, jibe::PublishSubagent>) {
-            namespace sa = jibe::tools::subagent;
-            sa::set_model(::jibe::IoAccess::grant(), e.model);
-            sa::set_provider(::jibe::IoAccess::grant(), e.provider);
-            sa::set_smart(::jibe::IoAccess::grant(), e.smart);
-            sa::set_candidates(::jibe::IoAccess::grant(), e.candidates);
         }
     });
 }

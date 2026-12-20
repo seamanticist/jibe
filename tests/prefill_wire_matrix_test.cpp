@@ -1,22 +1,15 @@
 // prefill_wire_matrix_test - what the prompt names vs what the request carries.
 //
-// The prompt (prefill::compose) and the tool list (tools::plan) are built by
-// two code paths from one pool (tool_loading::pool_of / reach_of). Codex
-// #14046 is what happens when two predicates decide them: the text and the
-// tool drift apart and the model gets neither. This walks the real native
-// registry through every prefill preset, provider shape, loading mode and
-// tool profile, plans the request the way the turn does, composes the prompt
-// against the same pool, and checks:
+// The prompt (prefill::compose) and the tool list (tools::wire::to_specs) are
+// built from one pool (tools::wire::pool_of / reach_of). Codex #14046 is what
+// happens when two predicates decide them: the text and the tool drift apart
+// and the model gets neither. This walks the real native registry through
+// every prefill preset and every single tool left out of the pool, composes
+// the prompt against the same pool, and checks:
 //
-//   1. every tool the prompt names is on the wire, or on demand while
-//      tool_search rides the wire (tool_search reaches it)
-//   2. loaded and on-demand are disjoint, and together are the enabled pool
-//   3. a tool the config turns off is not on the wire, not searchable and not
-//      named
-//   4. tool_search, scoped by the plan, loads every on-demand tool by
-//      select: and never a tool the config turns off
-//   5. every tool on the wire resolves through the real dispatch lookup
-//   6. a config that advertises no tool names none and carries none
+//   1. every tool the prompt names is on the wire
+//   2. every tool on the wire resolves through the real dispatch lookup
+//   3. a config that sends no tool names none and carries none
 //
 // One gather(), pure composes; no network, no model.
 
@@ -35,12 +28,10 @@
 #include "jibe/prefill/tool_mentions.hpp"
 #include "jibe/provider/provider.hpp"
 #include "jibe/tool/registry.hpp"
-#include "jibe/tool/tool_loading.hpp"
-#include "jibe/tool/tool_plan.hpp"
+#include "jibe/tool/wire.hpp"
 
 namespace pf = jibe::prefill;
-namespace tl = jibe::tools::tool_loading;
-namespace tp = jibe::tools::plan;
+namespace wire = jibe::tools::wire;
 using jibe::tools::ToolDef;
 using jibe::tools::ToolOrigin;
 
@@ -72,55 +63,21 @@ std::set<std::string> named_in(std::string text) {
     return out;
 }
 
-struct Shape {
-    const char* name;
-    tp::Limits limits;
-};
-
-// The provider shapes the planner distinguishes (tool_plan.hpp Limits).
-std::vector<Shape> shapes() {
-    tp::Limits anthropic;
-    anthropic.context_window = 200000;
-    anthropic.discovery = tp::Discovery::DeferredReferences;
-    tp::Limits openai;
-    openai.context_window = 400000;
-    openai.max_tools = 128;
-    tp::Limits small;
-    small.context_window = 8192;
-    small.max_tools = 128;
-    small.search_capable = false;
-    tp::Limits core = openai;
-    core.natives = *pf::wire_tools(pf::WireToolProfile::Core);
-    return {{"anthropic", anthropic}, {"openai-128", openai}, {"local-8k", small}, {"core", core}};
-}
-
 struct Built {
     std::string prompt;
-    tp::Plan plan;
-    std::vector<std::string> pool;
-    std::vector<jibe::provider::ToolSpec> specs;
+    std::vector<std::string> wire_names;
 };
 
 // What the turn does (cmd_factory launch_stream), minus IO already gathered:
-// plan the pool, then compose against what the plan lets the model reach.
-Built build(const pf::Config& cfg, const Shape& shape, tp::Loading mode, const pf::Inputs& in,
-            const tp::Loaded& loaded = {}) {
-    Built b;
+// the pool the config allows, its specs, and the prompt composed against it.
+Built build(const pf::Config& cfg, const pf::Inputs& in, std::string_view drop = {}) {
     const auto& reg = jibe::tools::native_registry();
-    // cmd_factory's prefill_allows: natives by their switch, the rest by MCP.
-    auto pool = tl::pool_of(reg, [&](const ToolDef& t) {
-        return t.origin == ToolOrigin::Native ? cfg.tools.enabled(t.name.value) : cfg.mcp;
+    const auto pool = wire::pool_of(reg, [&](const ToolDef& t) {
+        return t.origin == ToolOrigin::Native && cfg.tools && t.name.value != drop;
     });
-    for (const auto* t : pool) b.pool.push_back(t->name.value);
-    tl::Request r;
-    r.pool = std::move(pool);
-    r.loaded = loaded;
-    r.limits = shape.limits;
-    r.mode = mode;
-    b.plan = tl::plan_into(r, b.specs);
-    const pf::Composition c{cfg.identity, cfg.sections, {}, !pf::advertises_tools(cfg),
-                            tl::reach_of(r.pool, b.plan)};
-    b.prompt = pf::compose(c, in);
+    Built b;
+    for (const auto& s : wire::to_specs(pool)) b.wire_names.push_back(s.name);
+    b.prompt = pf::compose({cfg.identity, cfg.sections, {}, !cfg.tools, wire::reach_of(pool)}, in);
     return b;
 }
 
@@ -128,136 +85,43 @@ bool contains(const std::vector<std::string>& v, std::string_view s) {
     return std::find(v.begin(), v.end(), s) != v.end();
 }
 
+void check_build(const Built& b, const std::string& at) {
+    for (const auto& n : named_in(b.prompt))
+        check(contains(b.wire_names, n), at + ": the prompt names `" + n + "`, which is not on the wire");
+    for (const auto& n : b.wire_names)
+        check(static_cast<bool>(jibe::tools::find(n)), at + ": `" + n + "` is on the wire but does not dispatch");
+}
+
 } // namespace
 
-TEST_CASE("wire matrix: the prompt names only tools the request can reach") {
+TEST_CASE("wire matrix: the prompt names only tools the request carries") {
     const auto in = pf::gather(io(), pf::kAllSections);
-    std::size_t combos = 0;
     for (pf::Profile p : pf::kProfiles) {
         if (p == pf::Profile::Custom) continue;
         const auto cfg = pf::apply_profile({}, p);
-        for (const auto& shape : shapes())
-            for (tp::Loading mode : {tp::Loading::Auto, tp::Loading::All, tp::Loading::OnDemand}) {
-                ++combos;
-                const auto b = build(cfg, shape, mode, in);
-                const std::string at = std::string{pf::to_string(p)} + "/" + shape.name + "/"
-                                     + std::string{tp::to_string(mode)};
-
-                // On the wire and callable now; Anthropic's deferred entries
-                // are on demand (defer_loading) and count as such. Read from
-                // the encoded specs: plan_into nulls Plan::wire's pointers.
-                std::vector<std::string> wire, deferred;
-                for (const auto& s : b.specs)
-                    (s.defer_loading ? deferred : wire).push_back(s.name);
-                const bool search = contains(wire, tp::kSearchToolName);
-                const auto& od = b.plan.scope.on_demand;
-                for (const auto& n : deferred)
-                    check(contains(od, n), at + ": deferred " + n + " is not on demand");
-
-                // 1. named -> on the wire, or on demand behind tool_search
-                for (const auto& n : named_in(b.prompt)) {
-                    const bool reachable = contains(wire, n) || (search && contains(od, n));
-                    check(reachable, at + ": prompt names `" + n + "`, which the request cannot reach");
-                }
-                // 2. loaded and on demand partition the pool
-                for (const auto& n : od)
-                    check(!contains(b.plan.scope.loaded, n), at + ": " + n + " is both loaded and on demand");
-                for (const auto& n : b.pool)
-                    check(contains(b.plan.scope.loaded, n) || contains(od, n),
-                          at + ": pool tool " + n + " is neither loaded nor on demand");
-                // 3. off -> absent everywhere
-                for (const auto& e : pf::kToolTable) {
-                    if (cfg.tools.enabled(e.name)) continue;
-                    const std::string n{e.name};
-                    check(!contains(wire, n) && !contains(deferred, n) && !contains(od, n),
-                          at + ": off tool " + n + " is reachable");
-                }
-                // 4. tool_search, run with this plan's scope, loads every
-                //    on-demand tool by select: and loads no off tool
-                if (search && mode == tp::Loading::Auto) {
-                    const auto& reg = jibe::tools::native_registry();
-                    for (const auto& n : od) {
-                        const auto r = tl::run_search(reg, b.plan.scope, {{"query", "select:" + n}});
-                        check(r && r->text.find(std::string{tp::kLoadedMarker} + n) != std::string::npos,
-                              at + ": select:" + n + " does not load an on-demand tool");
-                    }
-                    for (const auto& e : pf::kToolTable) {
-                        if (cfg.tools.enabled(e.name)) continue;
-                        const std::string n{e.name};
-                        const auto r = tl::run_search(reg, b.plan.scope, {{"query", "select:" + n}});
-                        check(!r || r->text.find(std::string{tp::kLoadedMarker} + n) == std::string::npos,
-                              at + ": select:" + n + " loads a tool the config turned off");
-                    }
-                }
-                // 5. every wire tool dispatches
-                for (const auto& n : wire)
-                    check(n == tp::kSearchToolName || static_cast<bool>(jibe::tools::find(n)),
-                          at + ": wire tool " + n + " does not resolve");
-                // 6. no tools -> no names, no wire
-                if (!pf::advertises_tools(cfg)) {
-                    check(named_in(b.prompt).empty(), at + ": a tool-less prompt names a tool");
-                    check(wire.empty() && deferred.empty(), at + ": a tool-less config put tools on the wire");
-                }
-            }
-    }
-    check(combos == (pf::kProfiles.size() - 1) * 4 * 3, "every combination ran");
-}
-
-// Each tool off on its own, from the full preset: the generic case a custom
-// profile reaches. Rules 1 and 3 must hold for every single-tool toggle.
-TEST_CASE("wire matrix: any one tool off keeps the prompt and the wire in step") {
-    const auto in = pf::gather(io(), pf::kAllSections);
-    const auto shape = shapes()[0];
-    for (const auto& e : pf::kToolTable) {
-        auto cfg = pf::default_config();
-        cfg.tools.set_tool(e.name, false);
-        const auto b = build(cfg, shape, tp::Loading::Auto, in);
-        const auto named = named_in(b.prompt);
-        check(!named.contains(std::string{e.name}), std::string{e.name} + " off: still named");
-        for (const auto& n : named)
-            check(n == tp::kSearchToolName || contains(b.pool, n),
-                  std::string{e.name} + " off: prompt names `" + n + "` outside the pool");
-    }
-}
-
-// The prompt follows the plan, so it may change only when the tool list
-// does in a way that matters to it: when tool_search appears or goes. Both
-// providers cache the tools before the system prompt, so that costs no extra
-// miss; any other load must leave the prompt byte-identical.
-TEST_CASE("wire matrix: a mid-thread load changes the prompt only with tool_search") {
-    const auto in = pf::gather(io(), pf::kAllSections);
-    for (pf::Profile p : {pf::Profile::Full, pf::Profile::Local}) {
-        const auto cfg = pf::apply_profile({}, p);
-        for (const auto& shape : shapes()) {
-            const auto before = build(cfg, shape, tp::Loading::Auto, in);
-            const std::string at = std::string{pf::to_string(p)} + "/" + shape.name;
-            if (before.plan.scope.on_demand.empty()) continue;
-            tp::Loaded loaded;
-            loaded.touch(before.plan.scope.on_demand.front());
-            const auto after = build(cfg, shape, tp::Loading::Auto, in, loaded);
-            check(contains(after.plan.scope.loaded, before.plan.scope.on_demand.front()),
-                  at + ": the load took effect");
-            if (after.plan.search == before.plan.search)
-                check(after.prompt == before.prompt, at + ": prompt unchanged by a load");
-        }
-        // Loading every on-demand tool leaves nothing to search: tool_search
-        // leaves the wire, and the prompt stops naming it with it.
-        const auto lean = shapes()[3];
-        const auto before = build(cfg, lean, tp::Loading::Auto, in);
-        tp::Loaded all;
-        for (const auto& n : before.plan.scope.on_demand) all.touch(n);
-        const auto after = build(cfg, lean, tp::Loading::Auto, in, all);
+        const auto b = build(cfg, in);
         const std::string at{pf::to_string(p)};
-        check(before.plan.search && !after.plan.search, at + ": all loaded, tool_search leaves the wire");
-        check(!named_in(after.prompt).contains(std::string{tp::kSearchToolName}),
-              at + ": all loaded, the prompt no longer names tool_search");
+        check_build(b, at);
+        check(cfg.tools == !b.wire_names.empty(), at + ": tools on iff the wire carries some");
     }
 }
 
-// Requests that carry no tool (compaction, ACP's tool-free retry, a model
-// without tools, a subagent's final report) compose against an empty reach:
-// every preset's text then names no tool and, where it has a formatting
-// block, tells the model it has none.
+// Policy can withhold one tool (web_search off, question off): the prompt must
+// follow the pool, so every single tool left out is checked against the full preset.
+TEST_CASE("wire matrix: any one tool left out keeps the prompt and the wire in step") {
+    const auto in = pf::gather(io(), pf::kAllSections);
+    auto all = pf::apply_profile({}, pf::Profile::Full);
+    for (pf::Section s : pf::kSections) all.sections.set(s, true);
+    for (auto name : pf::kTools) {
+        const auto b = build(all, in, name);
+        check(!contains(b.wire_names, name), std::string{name} + ": left out of the pool");
+        check_build(b, std::string{name} + " left out");
+    }
+}
+
+// Requests that carry no tool (compaction, a model without tools, `jibe run`'s
+// forced final answer) compose against an empty reach: every preset's text
+// then names no tool and, where it has a formatting block, says it has none.
 TEST_CASE("wire matrix: a tool-less request names no tool and says so") {
     const auto in = pf::gather(io(), pf::kAllSections);
     for (pf::Profile p : pf::kProfiles) {
@@ -273,13 +137,5 @@ TEST_CASE("wire matrix: a tool-less request names no tool and says so") {
         check(text.find("<tool-batching>") == std::string::npos
                   && text.find("<tool-rules>") == std::string::npos,
               at + ": a tool-less request gets advice about calling tools");
-        // The turn appends smart-mode after compose; it must follow the
-        // reach too, or it names `task` to a model with no tools.
-        check(!pf::sends_smart_mode(cfg, true, pf::Reach{}),
-              at + ": smart-mode is sent to a request with no tools");
     }
-    // With the plan reaching `task`, an orchestrating jibe turn sends it.
-    const auto jibe = pf::default_config();
-    check(pf::sends_smart_mode(jibe, true, pf::assumed_reach(jibe)),
-          "smart-mode is sent when the plan reaches `task`");
 }

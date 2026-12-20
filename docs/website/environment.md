@@ -100,9 +100,7 @@ it only for a private gateway serving a model id no catalog lists.
 | Variable | Effect |
 |----------|--------|
 | `JIBE_MCP_TOOL_BUDGET` | Most tools (built-in plus plugin) one request loads. Past it, plugin tools load on demand through `tool_search`; none are hidden. Default is the provider's limit: 128 on OpenAI-style providers, none on Anthropic. `0` removes the cap; bad values keep the default. |
-| `JIBE_WIRE_TOOL_PROFILE` | `none`, `draft`, `refine`, `build`, `core` or `full`: how the built-in tools ride every request (TUI, `jibe run`, subagents), for this session. Never saved; the Wire tools rows are locked while it is set. `auto` or unset pins nothing. `JIBE_TOOL_PROFILE` is the old name and still works, and `lean` reads as `core`. See [Wire tools](tools.md#wire-tools-loaded-on-demand-or-off). |
 | `JIBE_PREFILL_PROFILE` | `none`, `chat`, `draft`, `refine`, `build`, `local` or `full` (`jibe`, the old name, still works): what each TUI turn sends before your prompt, for this run only. Never saved; Settings → Prefill is locked while it is set. Any other value pins nothing: the saved profile applies, and the Prefill pane names the bad value. |
-| `JIBE_SUBAGENT_MAX_SECONDS` | Time limit in seconds for one `task` subagent run. Default 900 (15 min); values outside 1–86399 keep the default. It catches a backend that keeps a stream open without finishing. When time runs out, the subagent reports what it has, marked incomplete. For `jibe run`, `--timeout` overrides it. |
 | `JIBE_NO_HOOKS` | Disable all lifecycle hooks for this run. |
 | `JIBE_HOOK_EVENT` · `JIBE_HOOK_TOOL` · `JIBE_HOOK_PAYLOAD_FILE` · `JIBE_PROJECT_DIR` · `CLAUDE_PROJECT_DIR` | **Set by jibe for your hook**, not by you: the event name, the tool name, a file holding the JSON payload (also sent on stdin), and the project folder. See **[Hooks](hooks.md)**. |
 
@@ -170,7 +168,6 @@ Symlinking the subdirectories works too, and predates these variables:
 | `JIBE_NO_REVEAL_GLIDE` | `=1` disables the bounded **end-of-turn glide** (the visible catch-up when a turn finishes) and restores the immediate finish. Not the reveal animation itself — that's `JIBE_REVEAL`. The glide needs synchronized-output support; it runs over SSH too. |
 | `JIBE_REPLAY_ROWS` | Rows of history redrawn into scrollback on open and resize, overriding Appearance → **Scrollback**. `0` turns the redraw off. |
 | `JIBE_FROZEN_COLLAPSE` | `=1` opts **in** to collapsing frozen turns. Off by default. |
-| `JIBE_NO_TRANSFORMS` | Disable output transforms. |
 
 ## Development & testing
 

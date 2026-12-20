@@ -99,5 +99,4 @@ Type `/` to see them all. Settings → **Slash commands** also lists every comma
 ## Related
 
 - [Skills](skills.md) — model-invoked capability packs (same lenient Markdown + frontmatter format, different purpose: the *model* pulls a skill in; *you* fire a slash command).
-- [Subagents](subagents.md) — delegate a whole task to an isolated agent.
 - [Keybindings](keybindings.md) — the command palette for app actions.

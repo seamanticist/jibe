@@ -28,21 +28,20 @@ set(_JIBE_CONSOLIDATED
     effort_auto_test settings_multiproc_test
     wire_shared_test complexity_test kimi_token_test
     settings_default_test
-    turn_provenance_test subagent_pin_test
+    turn_provenance_test
     program_hooks_test login_cancel_test subs_key_test reducer_effects_test
     sim_turn_test view_purity_test
     mcp_result_type_test
     workspace_index_test modelsdev_parse_test form_fuzz_test context_gauge_wire_test partial_json_fuzz_test tool_card_truth_test
     teardown_test
     snapshot_picker_test
-    dup_tool_call_id_test salvage_dedup_test compaction_wire_test shell_detour_streak_test wire_tool_order_test
+    dup_tool_call_id_test salvage_dedup_test compaction_wire_test shell_detour_streak_test
     web_search_policy_test web_search_pane_test web_search_services_test web_tools_test
     speculative_dispatch_args_test
     pre_tool_hooks_reducer_test
     question_tool_test
     prefill_config_test
     prefill_wire_matrix_test
-    toolchain_quality_test
     thinking_styles_test
     prefill_compose_test
     prefill_identity_test
@@ -73,7 +72,7 @@ set(_JIBE_CONSOLIDATED
     smart_settings_roundtrip_test sandbox_parity_test context_ladder_test
     netproxy_allowlist_test sandbox_preset_roundtrip_test
     capability_conformance_test
-    ollama_transport_test openai_transport_test session_affinity_test local_stream_cap_test tool_plan_test tool_search_eval_test tool_loading_wire_test schema_safety_test code_block_extract_test
+    ollama_transport_test openai_transport_test session_affinity_test local_stream_cap_test schema_safety_test code_block_extract_test
     openai_dialect_test host_probe_taxonomy_test openai_conformance_policy_test
     openai_request_body_test context_window_robustness_test
     command_palette_test compaction_threshold_test fsm_test model_caps_test
@@ -524,7 +523,7 @@ jibe_fold_test(theme_wire_cost_probe TIMEOUT 120 ARGS)
 # header of tests/test_ghost_caret_runtime.cpp (credit: davidwed).
 jibe_fold_test(test_ghost_caret_runtime TIMEOUT 60 SKIP_CODE 77 UNIX_LIBS util)
 jibe_fold_test(toolset_e2e_test         TIMEOUT 120)
-jibe_fold_test(subagent_report_test     TIMEOUT 60)
+jibe_fold_test(headless_run_test       TIMEOUT 60)
 jibe_fold_test(frozen_invariant_fuzz)
 jibe_fold_test(scrollback_wire_fuzz     TIMEOUT 120)
 # Both drive the runtime through openpty — POSIX only (see the .def).
@@ -1011,23 +1010,21 @@ jibe_finalize_tests()
 
 # ── toolchain: every test of the wire tools, one label ──────────────────────
 # `ctest -L toolchain` runs what decides, advertises, describes and dispatches
-# the tools: the prompt-vs-wire matrix, the planner, tool_search, the
-# encoders, schemas, and every built-in tool end to end. Doctest suites in
+# the tools: the prompt-vs-wire matrix, the schemas, and every built-in tool end to end. Doctest suites in
 # jibe_tests run by source file, one ctest each; folded tests are labelled
 # in place. The per-file entries repeat cases the full suite already runs
 # one by one, so they also carry `rerun`: a full run passes `-LE rerun` and
 # reports each failure once.
 set(_TOOLCHAIN_SUITES
-    prefill_wire_matrix_test toolchain_quality_test prefill_compose_test prefill_budget_test
-    prefill_config_test
-    tool_plan_test tool_loading_wire_test tool_search_eval_test tool_advertisement_test
-    tool_definition_pin_test wire_tool_order_test schema_safety_test tool_card_truth_test
+    prefill_wire_matrix_test prefill_compose_test prefill_budget_test
+    prefill_config_test tool_advertisement_test
+    tool_definition_pin_test schema_safety_test tool_card_truth_test
     tool_call_identity_test empty_tool_args_test)
 foreach(_s ${_TOOLCHAIN_SUITES})
     jibe_add_ctest(toolchain.${_s} TIMEOUT 120 LABELS "toolchain;rerun"
         COMMAND jibe_tests --source-file=*${_s}.cpp)
 endforeach()
-foreach(_f toolset_e2e_test subagent_report_test)
+foreach(_f toolset_e2e_test headless_run_test)
     set_property(TEST ${_f} APPEND PROPERTY LABELS toolchain)
 endforeach()
 

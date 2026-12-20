@@ -21,7 +21,6 @@
 #include "jibe/util/modelsdev.hpp"
 #include "jibe/util/dbglog.hpp"
 #include "jibe/util/logx.hpp"
-#include "jibe/tool/subagent.hpp"   // set_smart: push pins to the task router
 
 #include <cstdlib>
 #include <vector>
@@ -256,9 +255,7 @@ std::pair<Model, Cmd> init(const LaunchFlags& flags) {
     set_reasoning_echoes(settings.reasoning_echo);
 
     // Smart Mode: the persisted config IS the runtime config — one type, no
-    // mapping. Everything the old rehydration did by hand (three slots × three
-    // fields, then the numeric policy, then a push to the subagent router) is
-    // either already in the struct or done by apply_smart's fan-out.
+    // mapping.
     m.d.smart = settings.smart;
     // Session pin: JIBE_SMART_MODE overrides the persisted master switch
     // for THIS process (scripted runs, benchmarks, bisecting).
@@ -273,37 +270,6 @@ std::pair<Model, Cmd> init(const LaunchFlags& flags) {
     // classifier reads a plain int rather than calling getenv() per turn.
     settings::registry::apply_env(m.d.smart, m.env.settings);
 
-    // Push the rehydrated config down to the subagent router NOW.
-    //
-    // `task` runs on a worker thread with no access to this Model, so the
-    // router keeps its own process-global snapshot (tools::subagent::Config::
-    // smart). main() installs that config before settings are read, with a
-    // DEFAULT-CONSTRUCTED RoleConfig — enabled=false, no slots. Until
-    // something pushes the real one down, every delegation resolves as if
-    // Smart Mode were off, silently ignoring the user's pins.
-    //
-    // Unconditional here: the paths that used to do it were both conditional,
-    // so a user with pins from a previous session whose catalog fetch failed
-    // delegated on the auto-router's pick instead.
-    tools::subagent::set_smart(io, m.d.smart);
-    // The provider those pins are scoped to. Without it a pin rehydrated from
-    // settings would be honoured under whatever provider happens to be active
-    // at launch, which is exactly the cross-provider dispatch the scoping is
-    // there to prevent.
-    tools::subagent::set_provider(io, detail::active_provider_id(m));
-    // Same reasoning for the candidate pool the auto-router ranks over: it is
-    // otherwise only ever set from the ModelsLoaded arm, so a failed fetch
-    // left workers ranking over an EMPTY list. Seed it with what we have now
-    // (the bundled/seeded catalog); ModelsLoaded refreshes it on success.
-    tools::subagent::set_candidates(io, m.d.available_models);
-    // …and the PARENT model, for the same reason. main() installs whatever
-    // settings.json held, but the cross-provider guard above can REJECT that
-    // id (a leftover "qwen2.5-coder:7b" relaunched on Anthropic) and fall back
-    // to the seed default. Without this the snapshot keeps the rejected id, so
-    // a write-role worker — which inherits the parent model — dispatches the
-    // exact id the UI just refused to use. init() is the single source of
-    // truth for the resolved model; make the router agree with it.
-    tools::subagent::set_model(io, m.d.model_id.value);
     // Review UI: whether the persistent changes strip renders after edits.
     m.d.show_changes_strip = settings.show_changes_strip;
     m.d.show_reasoning     = settings.show_reasoning;

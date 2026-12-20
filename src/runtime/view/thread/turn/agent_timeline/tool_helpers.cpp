@@ -882,16 +882,8 @@ static std::string tool_timeline_detail_base(const ToolUse& tc) {
         if (type.empty() && tc.is_pending())
             return "starting\xe2\x80\xa6";
         if (type.empty()) type = "general";
-        // Provenance: a PROJECT-scoped persona rode in on the workspace (a
-        // clone could author its role prompt), so tag it so an injected agent
-        // is never invisible. Built-in and the user's own agents get no tag —
-        // the clean common case. Transparency, not a gate: the agent still
-        // runs, its tools still pass the normal permission/sandbox checks.
+        // Old threads only: subagents were removed in Phase 5c.
         std::string type_tag = type;
-        bool project = false;
-        for (const auto& a : jibe::ui_prefs::path_roots().project_agents)
-            if (a == type) { project = true; break; }
-        if (project) type_tag += " (project agent)";
         std::string what = safe("description");
         if (what.empty()) {
             what = safe("prompt");

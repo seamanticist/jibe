@@ -27,21 +27,6 @@ static A::Model apply(A::Model m, A::msg::StreamMsg event) {
     return std::move(next);
 }
 
-TEST_CASE("tool scope: the turn keeps the request's plan, and only tool_search gets it") {
-    A::Model m;
-    m.s.phase = A::phase::Streaming{};
-    const A::SearchScope scope{{"git_log"}, {"read"}};
-    m = apply(std::move(m), A::StreamToolScope{scope});
-    const auto got = jibe::app::cmd::search_scope_for(m, A::ToolName{"tool_search"});
-    REQUIRE(got.has_value());
-    CHECK(*got == scope);
-    // Other tools don't read it, so they don't carry a copy.
-    CHECK(!jibe::app::cmd::search_scope_for(m, A::ToolName{"read"}).has_value());
-    // Idle: no plan behind a call, so tool_search falls back to the catalog.
-    m.s.phase = A::phase::Idle{};
-    CHECK(!jibe::app::cmd::search_scope_for(m, A::ToolName{"tool_search"}).has_value());
-}
-
 TEST_CASE("thinking clock: starts at the block, stops when the turn ends") {
     using namespace std::chrono_literals;
     auto at = [](A::Model m, A::msg::StreamMsg ev, std::chrono::milliseconds t) {

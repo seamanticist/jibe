@@ -5,23 +5,21 @@
 // entry point (TUI, ACP server, tests) calls this function so a provider switch
 // cannot silently change tool/RAG behavior through a duplicated if/else tree.
 
-#include <chrono>
 #include <optional>
 #include <string>
 #include <string_view>
 
 #include "jibe/domain/prefill_config.hpp"
-#include "jibe/tool/tool_loading.hpp"   // WireToolPin
 #include "jibe/util/io.hpp"
 
 namespace jibe::provider { struct Selection; }
 
 namespace jibe::prefill {
 
-// The system prompt for every entry point except the TUI turn (ACP, run,
-// subagents): hosted models get the full prompt, self-hosted endpoints the
+// The system prompt for every entry point except the TUI turn (`jibe run`):
+// hosted models get the full prompt, self-hosted endpoints the
 // `local` profile. External ACP agents own their own prompt. `reach` is what
-// the request's plan lets the model reach (tool_loading::reach_of). Required:
+// the request carries (tools::wire::reach_of). Required:
 // a prompt that names tools the request lacks is the bug this guards.
 // `pin_key` as in the TUI overload below (the ACP server passes its session).
 [[nodiscard]] std::string system_prompt_for(Io, const provider::Selection& selection,
@@ -50,18 +48,13 @@ struct PrefillPin {
 [[nodiscard]] const PrefillPin& prefill_pin() noexcept;
 [[nodiscard]] PrefillPin parse_prefill_pin(const char* env_value);
 
-// JIBE_WIRE_TOOL_PROFILE (tools::tool_loading::wire_tool_pin), read once per
-// process like prefill_pin: the TUI's reducers see one value for the session.
-[[nodiscard]] const tools::tool_loading::WireToolPin& wire_pin() noexcept;
-
 // The config a TUI turn uses: the pinned preset when JIBE_PREFILL_PROFILE
-// names one, otherwise the stored config; then the tools of the profile
-// JIBE_WIRE_TOOL_PROFILE pins, when it names one.
+// names one, otherwise the stored config.
 [[nodiscard]] prefill::Config effective_prefill(const prefill::Config& stored);
 
 // True when `selection` gets the compact local-model prompt: an OpenAI-compat
 // server you run (loopback / LAN, plain HTTP). Shared so the main turn and
-// subagents / `jibe run` can't disagree about which prompt a model gets.
+// `jibe run` can't disagree about which prompt a model gets.
 [[nodiscard]] bool uses_local_prompt(const provider::Selection& selection);
 
 // A model served by a server you run: uses_local_prompt, minus Ollama cloud
@@ -79,14 +72,5 @@ struct PrefillPin {
 // The compact prompt for a selection uses_local_prompt() accepts: the `local`
 // prefill profile, the same text on every endpoint. `reach` as above.
 [[nodiscard]] std::string local_system_prompt(Io, const prefill::Reach& reach);
-
-// A subagent's system prompt: the prompt the main turn would get on this
-// selection (local or lean), then a <subagent> section with the agent type's
-// `role`, the rules (blocks/subagent.hpp), its budget and, for a read-only
-// type, that it can't change anything. Tools are named only within `reach`.
-[[nodiscard]] std::string subagent_prompt(Io, const provider::Selection& selection,
-                                          std::string_view role, bool read_only,
-                                          int max_turns, std::chrono::seconds wall,
-                                          const prefill::Reach& reach);
 
 } // namespace jibe::prefill

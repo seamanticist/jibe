@@ -20,9 +20,11 @@ src/runtime/run_cli.cpp
 # where it writes and reads back the scratch file.
 src/runtime/app/cmd_composer_editor.cpp
 
-# Tool bodies and subagents, on tool workers.
-src/tool/task.cpp
+# Tool bodies on tool workers, and the `jibe run` loop.
+src/tool/headless.cpp
 src/tool/shell/tool.cpp
+src/tool/skills.cpp
+src/tool/web/http.cpp
 # The sandbox posture, built on the tool worker that spawns a command: under
 # Minimal it writes the git identity file the guest reads.
 src/tool/util/sandbox.cpp
@@ -50,5 +52,4 @@ src/provider/openai/transport.cpp
 src/provider/ollama/transport.cpp
 src/provider/kimi/provider.cpp
 src/provider/kimi/kimi_oauth.cpp
-src/tool/mcp_tools_bridge.cpp
 src/util/modelsdev.cpp

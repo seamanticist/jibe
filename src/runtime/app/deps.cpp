@@ -1,5 +1,4 @@
 #include "jibe/runtime/app/deps.hpp"
-#include "jibe/tool/subagent.hpp"
 #include "jibe/provider/credentials.hpp"
 #include "jibe/provider/selection.hpp"
 #include "jibe/provider/registry.hpp"
@@ -13,7 +12,7 @@ namespace jibe::app {
 namespace {
 Deps* g_deps = nullptr;
 // The live auth header. Written by the host's InstallAuth effect on the loop
-// thread, read by workers (subagents, the catalog fetch, every stream). A
+// thread, read by workers (the catalog fetch, every stream). A
 // snapshot, not a lock: it is read far more than written and from inside
 // other locks' bodies (provider caches), so a lock here would need a rank
 // above all of them. Lock-free, it ranks nowhere and can't deadlock.
@@ -68,8 +67,8 @@ auth::AuthHeader auth_snapshot(Io io) {
 }
 
 void update_auth(Io io, auth::AuthHeader auth) {
-    g_auth().store(auth);
-    tools::subagent::set_auth(io, std::move(auth));
+    (void)io;
+    g_auth().store(std::move(auth));
 }
 
 } // namespace jibe::app

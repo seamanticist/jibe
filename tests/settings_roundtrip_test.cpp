@@ -60,23 +60,11 @@ jibe::store::Settings save_and_reload(const jibe::store::Settings& s) {
 
 }  // namespace
 
-TEST_CASE("settings round-trip: subagent models and the compaction point survive a reload") {
-    TmpHome home{"subagents"};
+TEST_CASE("settings round-trip: the compaction point survives a reload") {
+    TmpHome home{"compact_at"};
     jibe::store::Settings s;
-    jibe::smart::SlotOverride ex;
-    ex.model = "claude-haiku-4-5"; ex.set = true; ex.effort = jibe::Effort::Low;
-    jibe::smart::SlotOverride all;
-    all.model = "claude-sonnet-4-5"; all.set = true; all.provider = "anthropic";
-    all.effort = jibe::Effort::Auto;   // what the picker stores
-    jibe::smart::SlotOverride off;
-    off.model = "claude-opus-4-5"; off.set = true; off.effort = jibe::Effort::None;
-    s.subagent_models = {{"explorer", ex}, {"*", all}, {"reviewer", off}};
     s.compact_at = jibe::CompactAt::Pct65;
     const auto back = save_and_reload(s);
-    CHECK(back.subagent_models == s.subagent_models);
-    // Unset effort reads back as Auto (= the parent turn's), explicit off as off.
-    CHECK(back.subagent_models.at("*").effort == jibe::Effort::Auto);
-    CHECK(back.subagent_models.at("reviewer").effort == jibe::Effort::None);
     CHECK(back.compact_at == jibe::CompactAt::Pct65);
     jibe::store::Settings never; never.compact_at = jibe::CompactAt::Off;
     CHECK(save_and_reload(never).compact_at == jibe::CompactAt::Off);
@@ -562,77 +550,41 @@ TEST_CASE("settings round-trip: prefill presets, custom configs and the default"
         CHECK(pf::detect_profile(back.prefill) == p);
     }
 
-    // A custom mix: a section, a tool and MCP off, a custom identity.
+    // A custom mix: a section and the tools off, a custom identity.
     s.prefill = pf::apply_profile({}, pf::Profile::Build);
     s.prefill.identity = pf::Identity::Custom;
     s.prefill.sections.set(pf::Section::InHouseLanguages, false);
-    s.prefill.tools.set_tool("git_rebase", false);
-    s.prefill.mcp = false;
+    s.prefill.tools = false;
     const auto back = save_and_reload(s);
     CHECK(back.prefill == s.prefill);
     CHECK(pf::detect_profile(back.prefill) == pf::Profile::Custom);
     const auto text = settings_json();
-    CHECK(text.find("\"git_rebase\"") != std::string::npos);
     CHECK(text.find("\"custom\"") != std::string::npos);
-    CHECK(text.find("\"web_fetch\"") != std::string::npos);   // build keeps the rest on demand
-
-    // A custom mix with nothing on demand writes no on-demand keys.
-    s.prefill = pf::apply_profile({}, pf::Profile::Full);
-    s.prefill.tools.set_state("git_rebase", pf::ToolState::Off);
-    CHECK(save_and_reload(s).prefill == s.prefill);
-    CHECK(settings_json().find("tools_on_demand") == std::string::npos);
-    CHECK(settings_json().find("other_on_demand") == std::string::npos);
-
-    // Each tool state survives, the unlisted-tools one included.
-    s.prefill = pf::apply_profile({}, pf::Profile::Full);
-    s.prefill.tools.set_state("web_fetch", pf::ToolState::OnDemand);
-    s.prefill.tools.set_state("git_rebase", pf::ToolState::Off);
-    s.prefill.tools.other = pf::ToolState::OnDemand;
-    const auto states = save_and_reload(s);
-    CHECK(states.prefill == s.prefill);
-    CHECK(states.prefill.tools.state_of("web_fetch") == pf::ToolState::OnDemand);
-    CHECK(states.prefill.tools.state_of("git_rebase") == pf::ToolState::Off);
-    CHECK(states.prefill.tools.state_of("read") == pf::ToolState::Loaded);
+    CHECK(text.find("\"tools\"") != std::string::npos);
 }
 
-TEST_CASE("settings load: a custom prefill block saved before tool states reads as loaded") {
+// Before 5c a custom config stored per-tool states; every tool is now one set,
+// so such a block reads as tools on and the next save drops the old keys.
+TEST_CASE("settings load: a custom prefill block with per-tool states reads as tools on") {
     namespace pf = jibe::prefill;
     TmpHome home{"prefill-states-old"};
-    std::ofstream(home.dir / "settings.json", std::ios::trunc)
-        << R"({"prefill": {"identity": "jibe", "sections_off": [],
-                           "tools_off": ["edit"], "other_tools": true, "mcp": true}})";
-    const auto c = persistence::load_settings(::jibe::IoAccess::grant()).prefill;
-    CHECK(c.tools.state_of("edit") == pf::ToolState::Off);
-    CHECK(c.tools.state_of("read") == pf::ToolState::Loaded);
-    CHECK(c.tools.other == pf::ToolState::Loaded);
-}
-
-TEST_CASE("settings load: tool_profile lean becomes core's states, then is dropped") {
-    namespace pf = jibe::prefill;
-    TmpHome home{"tool-profile-lean"};
-    const auto io = ::jibe::IoAccess::grant();
     const auto settings_json = [&] {
         std::ifstream f(home.dir / "settings.json");
         return std::string{std::istreambuf_iterator<char>{f}, {}};
     };
-    // Auto and full keep the states they had.
-    for (const char* kept : {"auto", "full"}) {
-        std::ofstream(home.dir / "settings.json", std::ios::trunc)
-            << R"({"tool_profile": ")" << kept << R"("})";
-        CHECK(persistence::load_settings(io).prefill == pf::default_config());
-    }
-    // Lean over full: the core stays loaded, the rest goes on demand; an off tool stays off.
     std::ofstream(home.dir / "settings.json", std::ios::trunc)
-        << R"({"tool_profile": "lean", "prefill": {"identity": "jibe", "sections_off": [],
-                                                   "tools_off": ["web_search"], "mcp": true}})";
-    const auto s = persistence::load_settings(io);
-    CHECK(s.prefill.tools.state_of("read") == pf::ToolState::Loaded);
-    CHECK(s.prefill.tools.state_of("git_diff") == pf::ToolState::OnDemand);
-    CHECK(s.prefill.tools.state_of("web_search") == pf::ToolState::Off);
-    // The next save carries the states and drops the old key.
-    const auto back = save_and_reload(s);
-    CHECK(back.prefill == s.prefill);
-    CHECK(settings_json().find("tool_profile") == std::string::npos);
+        << R"({"tool_profile": "lean", "prefill": {"identity": "jibe", "sections_off": ["skills"],
+                           "tools_off": ["edit"], "tools_on_demand": ["git_diff"],
+                           "other_tools": true, "mcp": false}})";
+    const auto c = persistence::load_settings(::jibe::IoAccess::grant()).prefill;
+    CHECK(c.tools);
+    CHECK(!c.sections.has(pf::Section::Skills));
+    jibe::store::Settings s;
+    s.prefill = c;
+    CHECK(save_and_reload(s).prefill == c);
+    const auto text = settings_json();
+    CHECK(text.find("tools_off") == std::string::npos);
+    CHECK(text.find("mcp") == std::string::npos);
 }
 
 TEST_CASE("settings load: a broken prefill block falls back to the default") {
@@ -648,14 +600,12 @@ TEST_CASE("settings load: a broken prefill block falls back to the default") {
     // Unknown names in a custom block are ignored, known ones still apply.
     std::ofstream(home.dir / "settings.json", std::ios::trunc)
         << R"({"prefill": {"identity": "none", "sections_off": ["bogus", "skills"],
-                           "tools_off": ["no_such_tool", "edit"], "mcp": false}})";
+                           "tools": "yes"}})";
     const auto c = persistence::load_settings(::jibe::IoAccess::grant()).prefill;
     CHECK(c.identity == pf::Identity::None);
     CHECK(!c.sections.has(pf::Section::Skills));
     CHECK(c.sections.has(pf::Section::Shell));
-    CHECK(!c.tools.enabled("edit"));
-    CHECK(c.tools.enabled("read"));
-    CHECK(!c.mcp);
+    CHECK(c.tools);   // not a bool: the default, on
 }
 
 TEST_CASE("settings round-trip: the skill catalog cap survives a reload") {

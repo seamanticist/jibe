@@ -1,5 +1,5 @@
 #pragma once
-// jibe run: one prompt through the subagent loop, no UI.
+// jibe run: one prompt through the agent loop, no UI (src/tool/headless.cpp).
 // Kept free of mcp headers so main.cpp can include it.
 
 #include <chrono>
@@ -13,11 +13,9 @@ namespace jibe::tools {
 
 struct OneShotOptions {
     std::string prompt;
-    std::string agent_type;              // empty: general
-    int max_turns = 0;                   // 0: the role's default
-    std::chrono::seconds timeout{0};     // 0: the default wall clock
+    int max_turns = 0;                   // 0: headless::kMaxTurns
+    std::chrono::seconds timeout{0};     // 0: headless::kDefaultWall
     std::stop_token cancel;              // stops the run (Ctrl-C, SIGTERM)
-    bool read_only = false;              // no write/exec/net tools
     bool no_network = false;             // no net tools (shell net is the sandbox's job)
     std::string effort;                  // "": off; else low|medium|high|xhigh|max|auto
     bool events = false;                 // reasoning/text/turn lines on stderr
@@ -31,7 +29,6 @@ struct OneShotResult {
     Status      status = Status::Ok;
     std::string text;       // the model's last answer; may be partial on failure
     std::string error;      // why it didn't succeed; empty when Ok
-    std::string agent;
     std::string model;
     int         turns = 0;
     int         tool_calls = 0;

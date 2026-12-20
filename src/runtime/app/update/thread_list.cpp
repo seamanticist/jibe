@@ -28,7 +28,6 @@
 #include "jibe/runtime/view/cache.hpp"
 #include "jibe/runtime/view/helpers.hpp"
 #include "jibe/tool/skills.hpp"
-#include "jibe/tool/subagent.hpp"
 #include "jibe/tool/util/utf8.hpp"   // safe_utf8_cut: the rename draft cap
 
 namespace pn = jibe::ui::panel;

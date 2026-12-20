@@ -79,7 +79,7 @@ fs::path repo_root() {
 // If a new agent loop appears, add it here — the list is the point.
 const char* kToolUseConstructionSites[] = {
     "src/runtime/app/update/stream.cpp",   // main reducer
-    "src/tool/task.cpp",                   // subagent loop
+    "src/tool/headless.cpp",               // `jibe run` loop
 };
 
 }  // namespace

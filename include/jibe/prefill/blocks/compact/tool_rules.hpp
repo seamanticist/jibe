@@ -16,8 +16,7 @@ inline constexpr std::string_view kToolRules = R"md(<tool-rules>
 - To edit an existing file use `@edit` (targeted change). Use `@write` only to create a new file.
 - Emit tool calls through the tool-call channel, NOT as JSON or a ```code block``` in your reply.
 - Make ONE tool call at a time and wait for its result before the next. Never invent a tool result.
-{?remember,forget,wipe_memory}- Never call @remember/@forget/@wipe_memory unless the user asks you to remember or forget something.
-{/}</tool-rules>
+</tool-rules>
 )md";
 
 } // namespace jibe::prefill::blocks

@@ -42,7 +42,6 @@ enum class Action : std::uint8_t {
     OpenWebSearch, // General: open Web Search (web_search policy and services)
     OpenSkillsSettings, // General: open Skills (how many skills the model is shown)
     OpenPrefill,   // General: open Prefill (what the turn sends before the prompt)
-    OpenWireTools, // General: open Prefill on its Wire tools rows
     OpenList,      // General: open another settings list (Item::target)
 
     ToggleChangesStrip, // General: show/hide the persistent "N changes" banner
@@ -50,9 +49,7 @@ enum class Action : std::uint8_t {
     CycleCompactAt,     // General: where auto-compaction fires, or off
     ToggleKeepRetrying,        // General: retry temporary errors until Esc (#131)
     ToggleQuestions,           // General: let the agent ask clarifying questions
-    CycleToolLoading,   // General: tool loading auto / all / on demand (#98)
     ApproveHooks,  // Hooks: approve the active hooks file
-    PickSubagentModel, // Subagents: pick the model for agent type `arg` ("*" = all)
 
     // ── Appearance ──────────────────────────────────────────────────
     //

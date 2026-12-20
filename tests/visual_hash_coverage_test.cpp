@@ -335,7 +335,7 @@ const std::vector<Axis>& visual_axes() {
         }},
         {"settings_list cursor move", [](Model& m) {
             jibe::settings::ListOpen o;
-            o.concern = jibe::settings::Category::Agents;
+            o.concern = jibe::settings::Category::General;
             o.index = 3;
             m.ui.panel.descend(jibe::ui::panel::SettingsList{o});
         }},

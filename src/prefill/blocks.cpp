@@ -81,24 +81,17 @@ JIBE_BLOCK_PARSES(Section::ConversationMemory);
 JIBE_BLOCK_PARSES(Section::ToolRules);
 JIBE_BLOCK_PARSES(Section::DoingWork);
 JIBE_BLOCK_PARSES(Section::OutputRules);
-JIBE_BLOCK_PARSES(Section::MemoryTools);
 #undef JIBE_BLOCK_PARSES
 JIBE_STATIC_ASSERT_MSG(mn::fault(blocks::kJibeIdentity).empty(), mn::fault(blocks::kJibeIdentity));
 JIBE_STATIC_ASSERT_MSG(mn::fault(blocks::kCompactIdentity).empty(), mn::fault(blocks::kCompactIdentity));
 
 // ── 2. Per-section laws ──
 
-// Turns `name` off in `on`; tool_search is the plan's bit, not a native.
-constexpr void turn_off(Reach& on, std::string_view name) {
-    if (name == kSearchTool) on.search = false;
-    else on.natives.set_tool(name, false);
-}
-
 // Everything reachable except the `mask` bits clear among `tools`.
 constexpr Reach all_but(const std::vector<std::string_view>& tools, std::size_t mask) {
     Reach on = kReachEverything;
     for (std::size_t j = 0; j < tools.size(); ++j)
-        if (!((mask >> j) & 1u)) turn_off(on, tools[j]);
+        if (!((mask >> j) & 1u)) on.set(tools[j], false);
     return on;
 }
 
@@ -112,8 +105,7 @@ constexpr bool names_only_sent(const mn::Marked& m, const Reach& on) {
 }
 
 // The tools a block may need: the ones it is about. A block that needs a
-// tool is dropped without it, so advice a read-only subagent also uses
-// (batching, context economy, search) needs only read and grep.
+// tool is dropped without it.
 constexpr bool need_allowed(Section s, std::string_view name) {
     const auto any_of = [&](std::initializer_list<std::string_view> ns) {
         for (auto n : ns) if (n == name) return true;
@@ -123,12 +115,11 @@ constexpr bool need_allowed(Section s, std::string_view name) {
         case Section::FileEditing:
         case Section::DoingWork:        return any_of({"read", "write", "edit"});
         case Section::ToolRules:        return any_of({"write", "edit"});
-        case Section::Shell:            return any_of({"shell", "read", "grep", "glob", "list_dir"});
-        case Section::MemoryTools:      return any_of({"remember"});
-        case Section::InHouseLanguages: return any_of({"grep", "glob"});
+        case Section::Shell:
         case Section::SearchStrategy:
-        case Section::ContextEconomy:
-        case Section::BigCodebases:     return any_of({"read", "grep"});
+        case Section::ContextEconomy:   return any_of({"shell", "read"});
+        case Section::InHouseLanguages: return any_of({"shell"});
+        case Section::BigCodebases:     return any_of({"read"});
         case Section::OutputFormatting:
         case Section::ToolBatching:
         case Section::ConversationMemory:
@@ -139,8 +130,7 @@ constexpr bool need_allowed(Section s, std::string_view name) {
         case Section::AgentsMd:
         case Section::ClaudeMd:
         case Section::LearnedMemory:
-        case Section::Skills:
-        case Section::SmartMode:        return false;
+        case Section::Skills:           return false;
     }
     return false;
 }
@@ -155,8 +145,7 @@ constexpr std::vector<std::string_view> guarded(const mn::Marked& m) {
 }
 
 // proof: exhaustive - it needs only the tools it is about, and with them on,
-// over every on/off combination of the tools its guards test (tool_search
-// included), the block renders framed and names only reached tools. With a
+// over every on/off combination of the tools its guards test, the block renders framed and names only reached tools. With a
 // need off it is not sent, so no other combination reaches the model. The
 // combinations are checked in slices of 4, one static_assert each, to stay
 // inside clang's and MSVC's per-assert step budget.
@@ -194,7 +183,6 @@ static_assert(source_law(Section::ConversationMemory));
 static_assert(source_law(Section::ToolRules));
 static_assert(source_law(Section::DoingWork));
 static_assert(source_law(Section::OutputRules));
-static_assert(source_law(Section::MemoryTools));
 // How many slices a section's combinations take: the macro asserts 16, and
 // a section that would need more fails slices(S) <= 16.
 constexpr std::size_t slices(Section s) {
@@ -222,7 +210,6 @@ JIBE_SECTION_LAW(Section::ConversationMemory);
 JIBE_SECTION_LAW(Section::ToolRules);
 JIBE_SECTION_LAW(Section::DoingWork);
 JIBE_SECTION_LAW(Section::OutputRules);
-JIBE_SECTION_LAW(Section::MemoryTools);
 #undef JIBE_SECTION_LAW
 
 // proof: exhaustive - the per-section lists in this file cover exactly the
@@ -231,7 +218,7 @@ constexpr std::array kFixedSections{
     Section::FileEditing, Section::Shell, Section::OutputFormatting, Section::ToolBatching,
     Section::SearchStrategy, Section::ContextEconomy, Section::BigCodebases,
     Section::InHouseLanguages, Section::ConversationMemory, Section::ToolRules,
-    Section::DoingWork, Section::OutputRules, Section::MemoryTools,
+    Section::DoingWork, Section::OutputRules,
 };
 constexpr bool every_marked_section_is_listed() {
     for (Section s : kSections) {
@@ -274,41 +261,34 @@ constexpr bool unchanged(std::string_view marked, std::uint64_t hash) {
     return fnv1a(mn::render(mn::parse_checked(marked), kReachEverything)) == hash;
 }
 // proof: exhaustive - one assert per fixed section and identity line.
-static_assert(unchanged(blocks::kFileEditing, 0xae314898e4ff0a55ull));
-static_assert(unchanged(blocks::kShell, 0xa88ea73a3ae739e4ull));
+static_assert(unchanged(blocks::kFileEditing, 0x58834949da181a4cull));
+static_assert(unchanged(blocks::kShell, 0xc4839f0e880a648dull));
 static_assert(unchanged(blocks::kOutputFormatting, 0x8c3c9ccd9711e965ull));
-static_assert(unchanged(blocks::kToolBatching, 0x5b8a1850f672cf33ull));
-static_assert(unchanged(blocks::kSearchStrategy, 0xae9575dd9806a74full));
-static_assert(unchanged(blocks::kContextEconomy, 0xb3d4024966c65219ull));
-static_assert(unchanged(blocks::kBigCodebases, 0x34df8a0ede5aecb8ull));
-static_assert(unchanged(blocks::kInHouseLanguages, 0x7e0befccfdf8189dull));
+static_assert(unchanged(blocks::kToolBatching, 0x5d21096911efca6dull));
+static_assert(unchanged(blocks::kSearchStrategy, 0x03560e9c1553a2edull));
+static_assert(unchanged(blocks::kContextEconomy, 0x83436d4d9ba53c96ull));
+static_assert(unchanged(blocks::kBigCodebases, 0xafd2f7ab7c1f4651ull));
+static_assert(unchanged(blocks::kInHouseLanguages, 0xfcad7e875fddd35full));
 static_assert(unchanged(blocks::kConversationMemory, 0xd3596b4f345720fbull));
-static_assert(unchanged(blocks::kToolRules, 0x873ca515863635bdull));
-static_assert(unchanged(blocks::kDoingWork, 0x3f5f30f20af1ae34ull));
+static_assert(unchanged(blocks::kToolRules, 0x6020007c89f8921aull));
+static_assert(unchanged(blocks::kDoingWork, 0x05a3717bc7788135ull));
 static_assert(unchanged(blocks::kOutputRules, 0x76fb7f5570131cd3ull));
-static_assert(unchanged(blocks::kMemoryTools, 0xd34fe825ff5cac1full));
 static_assert(unchanged(blocks::kJibeIdentity, 0x7db13da72a575d23ull));
 static_assert(unchanged(blocks::kCompactIdentity, 0x6af83cc02ed65818ull));
 
-// ── 4. M1b: what each preset reads ──
-
-// Presets keep their tool groups; each section they turn on reads correctly
-// through its fallbacks. Every preset with tools reaches every native (the rest
-// on demand), so none falls back: each section a preset sends is sent whole. A
-// preset that turns a tool off fails here, a deliberate choice of its text.
+// ── 4. What each preset reads ──
 
 // proof: exhaustive - for one section, over every preset that turns it on:
-// it is sent with tool_search on the wire or off (the plan's call), and no
-// clause falls back.
+// it is sent with the preset's tools, and no clause falls back (a preset with
+// tools sends all of them).
 constexpr bool presets_hold(Section s) {
     const auto m = mn::parse_checked(*marked_block(s));
     for (Profile p : kProfiles) {
         if (p == Profile::Custom) continue;
         const Config c = apply_profile({}, p);
         if (!c.sections.has(s)) continue;
-        if (!mn::sendable(m, Reach{c.tools, true, true}) || !mn::sendable(m, Reach{c.tools, false, true}))
+        if (!mn::sendable(m, assumed_reach(c)) || !mn::fell_back(m, assumed_reach(c)).empty())
             return false;
-        if (!mn::fell_back(m, Reach{c.tools, true, true}).empty()) return false;
     }
     return true;
 }
@@ -324,70 +304,59 @@ static_assert(presets_hold(Section::ConversationMemory));
 static_assert(presets_hold(Section::ToolRules));
 static_assert(presets_hold(Section::DoingWork));
 static_assert(presets_hold(Section::OutputRules));
-static_assert(presets_hold(Section::MemoryTools));
 
 // ── 5. The engine: evidence: witnesses ──
 
 // Each fault class of the markup is rejected.
-static_assert(mn::fault("use `@grep` and `@read`\n").empty());
-static_assert(!mn::fault("use `@grpe`\n").empty());                     // unknown tool
-static_assert(!mn::fault("use `grep` here\n").empty());                 // unmarked code span
-static_assert(!mn::fault("call find_definition now\n").empty());        // unmarked _ name
-static_assert(!mn::fault("{?task}fan out\n").empty());                  // unclosed guard
+static_assert(mn::fault("use `@shell` and `@read`\n").empty());
+static_assert(!mn::fault("use `@raed`\n").empty());                     // unknown tool
+static_assert(!mn::fault("use `read` here\n").empty());                 // unmarked code span
+static_assert(!mn::fault("call web_fetch now\n").empty());              // unmarked _ name
+static_assert(!mn::fault("{?skill}fan out\n").empty());                 // unclosed guard
 static_assert(!mn::fault("text{/}\n").empty());                         // stray close
 static_assert(!mn::fault("a{:}b\n").empty());                           // stray else
-static_assert(!mn::fault("{?task}a{:}b{:}c{/}\n").empty());             // second else
-static_assert(!mn::fault("{?task}a{:}`@task`{/}\n").empty());           // fallback names its tool
+static_assert(!mn::fault("{?skill}a{:}b{:}c{/}\n").empty());            // second else
+static_assert(!mn::fault("{?skill}a{:}`@skill`{/}\n").empty());         // fallback names its tool
 static_assert(!mn::fault("{?toolsearch}x{/}\n").empty());               // guard on no tool
 static_assert(!mn::fault("{?}x{/}\n").empty());                         // empty guard
-static_assert(mn::fault("{?tool_search}`@tool_search`{/}\n").empty());  // tool_search guards like any tool
+static_assert(mn::fault("{?web_fetch}`@web_fetch`{/}\n").empty());      // a _ name guards like any tool
 static_assert(mn::fault("mail me@@example.org\n").empty());
 static_assert(mn::render("mail me@@example.org", Reach{}) == "mail me@example.org");
 
 // Guards pick a branch, nest, and needs() is what no guard covers.
 constexpr Reach with(std::initializer_list<std::string_view> names) {
     Reach on;
-    on.any = true;
-    for (auto n : names) {
-        if (n == kSearchTool) on.search = true;
-        else on.natives.set_tool(n, true);
-    }
+    for (auto n : names) on.set(n, true);
     return on;
 }
-constexpr std::string_view kNested = "`@grep`{?task}, `@task`{?skill} and `@skill`{/}{:}, alone{/}.";
-static_assert(mn::render(kNested, with({"grep", "task", "skill"})) == "`grep`, `task` and `skill`.");
-static_assert(mn::render(kNested, with({"grep", "task"})) == "`grep`, `task`.");
-static_assert(mn::render(kNested, with({"grep", "skill"})) == "`grep`, alone.");
-static_assert(mn::needs(mn::parse(kNested)) == std::vector<std::string_view>{"grep"});
-static_assert(mn::fell_back(mn::parse(kNested), with({"grep"}))
-              == std::vector<std::string_view>{"task"});
-static_assert(mn::fell_back(mn::parse(kNested), with({"grep", "task"}))
+constexpr std::string_view kNested = "`@read`{?shell}, `@shell`{?skill} and `@skill`{/}{:}, alone{/}.";
+static_assert(mn::render(kNested, with({"read", "shell", "skill"})) == "`read`, `shell` and `skill`.");
+static_assert(mn::render(kNested, with({"read", "shell"})) == "`read`, `shell`.");
+static_assert(mn::render(kNested, with({"read", "skill"})) == "`read`, alone.");
+static_assert(mn::needs(mn::parse(kNested)) == std::vector<std::string_view>{"read"});
+static_assert(mn::fell_back(mn::parse(kNested), with({"read"}))
+              == std::vector<std::string_view>{"shell"});
+static_assert(mn::fell_back(mn::parse(kNested), with({"read", "shell"}))
               == std::vector<std::string_view>{"skill"});
-// tool_search is reachable only when the plan sends it: a mention needs it.
-static_assert(mn::render("a{?tool_search} b `@tool_search`{/}.", with({"read"})) == "a.");
-static_assert(mn::render("a{?tool_search} b `@tool_search`{/}.", with({"tool_search"}))
-              == "a b `tool_search`.");
-static_assert(!mn::sendable(mn::parse("use `@tool_search`"), with({"read"})));
-// "@@" is a literal '@', so "@@@task" is '@' then the tool task, rendered bare.
-static_assert(mn::fault("@@@task\n").empty());
-static_assert(mn::render("@@@task", with({"task"})) == "@task");
-static_assert(mn::needs(mn::parse("@@@task")) == std::vector<std::string_view>{"task"});
+static_assert(!mn::sendable(mn::parse("use `@web_fetch`"), with({"read"})));
+// "@@" is a literal '@', so "@@@skill" is '@' then the tool skill, rendered bare.
+static_assert(mn::fault("@@@skill\n").empty());
+static_assert(mn::render("@@@skill", with({"skill"})) == "@skill");
+static_assert(mn::needs(mn::parse("@@@skill")) == std::vector<std::string_view>{"skill"});
 
-// The pane notes, per preset. A tool on demand is reachable, so only one the
-// user turns off shortens a block.
+// The pane notes: a block is shorter only when a tool it guards is not sent.
 constexpr std::string note(Section s, const Reach& on) {
     return fixed_note(mn::parse_checked(*marked_block(s)), on);
 }
-constexpr Config without(Profile p, std::string_view tool) {
-    Config c = apply_profile({}, p);
-    c.tools.set_state(tool, ToolState::Off);
-    return c;
+constexpr Reach everything_but(std::string_view tool) {
+    Reach r = kReachEverything;
+    r.set(tool, false);
+    return r;
 }
-static_assert(note(Section::BigCodebases, assumed_reach(apply_profile({}, Profile::Build))).empty());
-static_assert(note(Section::BigCodebases, assumed_reach(without(Profile::Build, "task")))
-              == "`task` off: shorter");
-static_assert(note(Section::BigCodebases, assumed_reach(apply_profile({}, Profile::Full))).empty());
-static_assert(!sends_dynamic(Section::Skills, assumed_reach(without(Profile::Build, "skill"))));
+static_assert(note(Section::ContextEconomy, assumed_reach(apply_profile({}, Profile::Build))).empty());
+static_assert(note(Section::ContextEconomy, everything_but("web_fetch")) == "`web_fetch` off: shorter");
+static_assert(note(Section::ContextEconomy, assumed_reach(apply_profile({}, Profile::Full))).empty());
+static_assert(!sends_dynamic(Section::Skills, everything_but("skill")));
 
 } // namespace
 } // namespace jibe::prefill

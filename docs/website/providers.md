@@ -258,6 +258,6 @@ A model on a server you run (loopback or your LAN, over plain HTTP) gets a short
 - only say a file changed when a tool reported it
 - verify a change once, and when it passes, stop and summarise
 
-The main turn, [subagents](subagents.md) and [`jibe run`](cli.md#jibe-run) all get the same prompt. Even so, a small model (around 20B parameters or less) can still give up on a very large request, such as a long spec it must implement in full. Split the request into smaller steps, or use a bigger model.
+The main turn and [`jibe run`](cli.md#jibe-run) get the same prompt. Even so, a small model (around 20B parameters or less) can still give up on a very large request, such as a long spec it must implement in full. Split the request into smaller steps, or use a bigger model.
 
 For local models, the `local` Prefill profile carries the [core wire tools](tools.md#wire-tools-loaded-on-demand-or-off): the eight core tools loaded and the rest on demand. `jibe run`, ACP and subagents pick it on their own.

@@ -115,17 +115,3 @@ TEST_CASE("speculative dispatch: empty args stay Pending") {
     CHECK_FALSE(tc->is_running());
 }
 
-TEST_CASE("speculative dispatch: a tool with no required args is unaffected") {
-    // git_status takes nothing, so `{}` is complete for it and the fast path
-    // must not be withheld.
-    auto m = streaming_model();
-    const A::ToolCallId id{"tc_spec_1"};
-    m = apply(std::move(m), A::StreamToolUseStart{id, A::ToolName{"git_status"}});
-    m = apply(std::move(m), A::StreamToolUseDelta{id, "{}"});
-    m = apply(std::move(m), A::StreamToolUseEnd{id});
-
-    const auto* tc = only_call(m);
-    REQUIRE(tc != nullptr);
-    CHECK_MESSAGE(tc->is_running(),
-                  "an argumentless read-only tool keeps the fast path");
-}

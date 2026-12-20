@@ -75,15 +75,13 @@ std::optional<Badge> nav_badge(se::Action a) {
 
 // Whether this concern supports the inline `a`dd flow.
 bool can_add(se::Category c) {
-    return c == se::Category::Commands
-        || c == se::Category::Agents;
+    return c == se::Category::Commands;
 }
 
 // The prompt shown while typing a new entry, per concern.
 const char* add_prompt(se::Category c) {
     switch (c) {
         case se::Category::Commands: return "new command name (creates .jibe/commands/<name>.md)";
-        case se::Category::Agents:   return "new subagent name (creates .jibe/agents/<name>.md)";
         default:                     return "";
     }
 }

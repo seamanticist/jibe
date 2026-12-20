@@ -81,9 +81,9 @@ jibe --help
 ```bash
 jibe run "add a --dry-run flag to the cli"
 git diff | jibe run "review this"          # piped input is added to the prompt
-jibe run --agent reviewer -o review.md "review src/"
+jibe run -o review.md "review src/"
 jibe run --json --timeout 10m --max-turns 40 "fix the failing test"
-jibe run --read-only --no-network "review this repo for secrets"   # safe on untrusted code
+jibe run --no-network "review this repo for secrets"
 jibe run --save "plan the migration" && jibe run --resume last "now do step 1"
 ```
 
@@ -91,13 +91,11 @@ With no prompt, or with `-`, the prompt is read from stdin.
 
 | Flag | Effect |
 |---|---|
-| `--agent <type>` | Role: `general` (default), `explorer`, `reviewer`, `tester`, `coder`, or one of your own [subagents](subagents.md). |
 | `--json` | Print one JSON object: `status`, `result`, `error`, `model`, `turns`, `tool_calls`, `tool_errors`, `usage` (tokens, plus `last_input_tokens` and `context_window`), `duration_ms`. |
 | `-o`, `--output <file>` | Write the answer (or the JSON) to a file instead of stdout. |
-| `--max-turns <n>` | Stop after `n` model turns. Default 80, or 32 for read-only roles. |
+| `--max-turns <n>` | Stop after `n` model turns. Default 80. |
 | `--timeout <d>` | Stop after `90`, `90s`, `5m` or `1h`. Default 15m. A running tool is killed when time is up. |
 | `--effort <level>` | Let the model think: `low`, `medium`, `high`, `xhigh`, `max` or `auto`. Clamped to what the model supports. Off by default. |
-| `--read-only` | Only tools that read. Writes, commands and network tools are hidden from the model and refused if it asks anyway. |
 | `--no-network` | Commands run with no network (an empty network namespace), and network tools are refused. Needs the mudbin sandbox; without it the run won't start. |
 | `--save` | Save the conversation as a thread. The id is in `--json` output and in `-v`. |
 | `--resume <id\|last>` | Continue a saved thread with a new prompt. `last` is the newest. The result is saved back to the same thread. |

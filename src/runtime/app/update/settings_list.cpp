@@ -227,9 +227,6 @@ Cmd settings_list_update(Model& m, msg::SettingsListMsg sm) {
                 case se::Action::OpenPrefill: {
                     return reenter(m, Msg{OpenPrefill{}});
                 }
-                case se::Action::OpenWireTools: {
-                    return reenter(m, Msg{OpenPrefill{{}, true}});
-                }
                 case se::Action::OpenSkillsSettings: {
                     return reenter(m, Msg{OpenSkillsSettings{}});
                 }
@@ -251,9 +248,6 @@ Cmd settings_list_update(Model& m, msg::SettingsListMsg sm) {
                 case se::Action::ToggleQuestions: {
                     return reenter(m, Msg{ToggleQuestions{}});
                 }
-                case se::Action::CycleToolLoading: {
-                    return reenter(m, Msg{CycleToolLoading{}});
-                }
                 case se::Action::ApproveHooks:
                     // Consent MUST be a deliberate terminal action — the
                     // picker can't safely own the y/N prompt while it holds
@@ -261,35 +255,13 @@ Cmd settings_list_update(Model& m, msg::SettingsListMsg sm) {
                     return set_status_toast(m,
                         "run `jibe hooks approve` in a shell to review "
                         "+ approve (consent is deliberate by design)");
-                case se::Action::PickSubagentModel: {
-                    if (row.arg.empty()) return Cmd::none();
-                    // Same hand-off as a Smart Mode slot: the Subagents list
-                    // rides in the picker's `from`, Esc or a pick returns.
-                    pn::Models picker{{0, ""}, {}, std::nullopt, row.arg};
-                    m.ui.panel.descend(std::move(picker));
-                    return models_update(m, msg::ModelsMsg{OpenModels{}});
-                }
                 case se::Action::None:
                 default:
                     return Cmd::none();
             }
         },
         [&](SettingsListRemove) -> Cmd {
-            // On a Subagents row, `d` puts that type back on the automatic
-            // routing (nothing destructive, so no two-step confirm).
-            if (auto* so = m.ui.panel.get<pn::SettingsList>();
-                so && so->concern == se::Category::Agents && !so->input_active) {
-                const auto rows = se::items_for(m, so->concern);
-                if (so->index < 0 || so->index >= static_cast<int>(rows.size())) return Cmd::none();
-                const se::Item& row = rows[static_cast<std::size_t>(so->index)];
-                if (row.action != se::Action::PickSubagentModel
-                    || !m.d.persisted.subagent_models.erase(row.arg))
-                    return Cmd::none();
-                auto save = save_record(m);
-                auto toast = set_status_toast(m,
-                    (row.arg == "*" ? std::string{"subagents"} : row.arg) + ": automatic model");
-                return Cmd::batch(std::move(save), std::move(toast));
-            }
+            // No list has a removable row now.
             return Cmd::none();
         },
         [&](SettingsListEditOpen& e) -> Cmd {
@@ -305,8 +277,7 @@ Cmd settings_list_update(Model& m, msg::SettingsListMsg sm) {
             auto* o = m.ui.panel.get<pn::SettingsList>();
             if (!o) return Cmd::none();
             // Add is only meaningful for the file/config-backed concerns.
-            if (o->concern != se::Category::Commands
-                && o->concern != se::Category::Agents)
+            if (o->concern != se::Category::Commands)
                 return Cmd::none();
             o->input_active = true;
             o->input.clear();
@@ -421,8 +392,7 @@ Cmd settings_list_update(Model& m, msg::SettingsListMsg sm) {
         [&](SettingsAddDone& d) -> Cmd {
             std::string message = std::move(d.message);
             // Make it usable now: a new command file reaches the Model through
-            // a library reload. Agents are scanned per task-tool call, so
-            // they are already live.
+            // a library reload.
             Cmd reload = Cmd::none();
             if (d.ok && d.concern == se::Category::Commands) {
                 reload = cmdf::load_library();

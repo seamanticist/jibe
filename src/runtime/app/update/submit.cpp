@@ -29,9 +29,7 @@
 #include "jibe/provider/auth_state.hpp"   // auth_source, AuthSource
 #include "jibe/store/store.hpp"
 #include "jibe/util/logx.hpp"
-#include "jibe/tool/task.hpp"
 #include "jibe/tool/skills.hpp"
-#include "jibe/tool/subagent.hpp"
 #include "jibe/workspace/checkpoint.hpp"
 
 namespace pn = jibe::ui::panel;
@@ -692,11 +690,7 @@ void reset_composer_draft(ComposerState& c) {
     const bool was_enabled  = s.smart.enabled;
     s.smart = m.d.smart;
     if (keep_enabled) s.smart.enabled = was_enabled;
-    auto save = save_record(m);
-    // The subagent role-router (Layer 3b) and the provider its pins are scoped
-    // to follow from the Model; the dispatch seam publishes them after this
-    // fold (update.cpp, publish_derived).
-    return save;
+    return save_record(m);
 }
 
 Cmd

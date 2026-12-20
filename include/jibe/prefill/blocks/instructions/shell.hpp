@@ -10,16 +10,12 @@ namespace jibe::prefill::blocks {
 // <shell>: commands for the host shell; native tools over pipes.
 inline constexpr std::string_view kShell = R"md(<shell>
   - Use `@shell` to run commands. Each call runs `/bin/sh -c` in a new process at the project root, so write POSIX sh and do not rely on a `cd` or a variable from an earlier call. Explain destructive commands before running them.
-  - For listing/searching files, prefer the dedicated tools (`@list_dir`, `@glob`, `@grep`{?find_definition}, `@find_definition`{/}) over shelling out — they give the UI structured cards.
-  - The shell idioms you reach for have native equivalents — a pipe is usually a PARAMETER you haven't found yet:
-      `cmd | head -20`   → `limit: 20` on `@grep`/`@read` (@list_dir and @glob are already bounded)
-      `tail -n 50 f`     → `@read` with `offset: -50` — the last 50 lines, no need to know the length
-      `sed -n '10,40p'`  → `@read` with start_line/end_line, or `symbol: "name"` for one function's body
-      `cmd 2>/dev/null`  → nothing: native tools report "no matches" instead of shouting
-      `cd X && grep …`   → `@grep` with `path: "X"` — native tools take the directory as a parameter
-      `a; echo ===; b`   → two native calls in one turn; they run in parallel and each gets its own card
-      `grep -A 8 --include=*.cpp` → `context: "8"`, `glob: "*.cpp"`; and the pattern is ripgrep syntax: `a|b`, not `a\|b`
-      `grep … | grep -v x` → `@grep` with `exclude: "x"`
+  - Search and list with the shell (`grep -rn`, `find`, `ls`), and bound the output yourself (a directory, a file pattern, `| head -50`) so one call never floods the context.
+  - To look inside a file, use `@read` rather than shell idioms:
+      `cat f`             -> `@read` with the path (a file over 32 KB returns its outline)
+      `sed -n '10,40p' f` -> `@read` with start_line: 10, end_line: 40
+      `grep -A 30 'fn foo' f` -> `@read` with `symbol: "foo"` for one function's body
+  - Independent commands go in separate calls in one turn: they run in parallel and each gets its own card.
 </shell>
 )md";
 

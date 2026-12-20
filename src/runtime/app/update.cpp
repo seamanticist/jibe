@@ -107,14 +107,13 @@ std::pair<Model, Cmd> update(Model m, Msg msg,
 
 // ── Model-derived state the world reads ────────────────────────────────────────────────
 //
-// The subagent router runs on worker threads and reads a registry, so the
-// registry has to track four Model fields. This is the ONE place that keeps
-// it in step: derive the view the Model implies, and publish only when it
-// differs from what was last published.
+// Code off the loop reads published copies of a few Model fields. This is
+// the ONE place that keeps them in step: derive the view the Model implies,
+// and publish only when it differs from what was last published.
 //
 // Pure in the Elm sense: it reads the Model, records what it published there
 // (so the comparison is against Model state, not a hidden static), and
-// RETURNS the effect. The host performs it (host.hpp handle(PublishSubagent)).
+// RETURNS the effect. The host performs it (host.hpp).
 //
 // Equality, not a hash, decides "changed": a collision would silently keep a
 // stale router running, and equality can't be wrong in that direction — the
@@ -127,15 +126,15 @@ Cmd publish_derived(Model& m, Cmd c) {
     if (m.ui.peek_full && !m.ui.panel.is<ui::panel::ThreadList>())
         m.ui.peek_full.reset();
     // A model picked while a turn ran: apply it on the fold that ended the
-    // turn. First, so the selection and subagent view published below
-    // already describe the new model.
+    // turn. First, so the selection published below already describes the
+    // new model.
     if (Cmd sw = detail::apply_pending_switch(m); !sw.is_none())
         c = Cmd::batch(std::move(c), std::move(sw));
 
     // The active provider. The Model owns it; code off the loop (the stream
-    // worker, ACP, main) reads a published copy in a process global. Same
-    // shape as the subagent view below: compare with what was last
-    // published, and when it moved, RETURN an effect the host performs.
+    // worker, main) reads a published copy in a process global: compare
+    // with what was last published, and when it moved, RETURN an effect the
+    // host performs.
     // No write from here — this function only describes.
     //
     // Ordering is safe: jaal interprets a fold's Cmd on this thread right
@@ -148,31 +147,6 @@ Cmd publish_derived(Model& m, Cmd c) {
         sel_effect = Cmd(PublishSelection{m.d.selection});
     }
 
-    // Compare IN PLACE against the Model, field by field. This runs after
-    // every fold, keystrokes included, and the candidate list can be hundreds
-    // of models: building a view first would copy that vector on every
-    // keystroke just to find out nothing changed. Copies happen only on the
-    // rare fold that actually moved one of these fields.
-    auto& pub = m.published_subagent;
-    const std::string provider = detail::active_provider_id(m);
-    Cmd sub_effect = Cmd::none();
-    if (!(pub.model == m.d.model_id.value && pub.provider == provider
-          && pub.smart == m.d.smart && pub.candidates == m.d.available_models
-          && pub.effort == m.d.effort
-          && pub.agent_models == m.d.persisted.subagent_models)) {
-        pub.model      = m.d.model_id.value;
-        pub.provider   = provider;
-        pub.smart      = m.d.smart;
-        pub.candidates = m.d.available_models;
-        pub.effort     = m.d.effort;
-        pub.agent_models = m.d.persisted.subagent_models;
-        sub_effect = Cmd(PublishSubagent{
-            .model = pub.model, .provider = pub.provider,
-            .smart = pub.smart, .candidates = pub.candidates,
-            .effort = pub.effort, .agent_models = pub.agent_models,
-        });
-    }
-
     // The web_search policy. A pane commit writes m.d.persisted.web_search; this
     // is the one place that tells the tool layer, so every path that changes
     // the policy (the pane, a future CLI, a settings reload) reaches it the
@@ -181,13 +155,6 @@ Cmd publish_derived(Model& m, Cmd c) {
     if (!m.published_web_search || !(*m.published_web_search == m.d.persisted.web_search)) {
         m.published_web_search = m.d.persisted.web_search;
         web_search_effect = Cmd(PublishWebSearchPolicy{m.d.persisted.web_search});
-    }
-
-    // Tool loading (#98), the same way: the turn worker reads the slot.
-    Cmd loading_effect = Cmd::none();
-    if (!m.published_tool_loading || *m.published_tool_loading != m.d.persisted.tool_loading) {
-        m.published_tool_loading = m.d.persisted.tool_loading;
-        loading_effect = Cmd(PublishToolLoading{m.d.persisted.tool_loading});
     }
 
     // The question tool's switch, the same way.
@@ -211,7 +178,7 @@ Cmd publish_derived(Model& m, Cmd c) {
     constexpr std::chrono::seconds kLocalNoticeTtl{8};
     Cmd notice_effect = Cmd::none();
     if (!m.d.model_id.value.empty()) {
-        std::pair<std::string, std::string> now{provider, m.d.model_id.value};
+        std::pair<std::string, std::string> now{detail::active_provider_id(m), m.d.model_id.value};
         if (m.prefill_notice_for != now) {
             m.prefill_notice_for = std::move(now);
             const auto text = ::jibe::prefill::local_prefill_notice(
@@ -224,15 +191,15 @@ Cmd publish_derived(Model& m, Cmd c) {
     }
 
     // Nothing moved — the common case, every keystroke — costs no batch.
-    if (sel_effect.is_none() && sub_effect.is_none() && web_search_effect.is_none()
-        && loading_effect.is_none() && questions_effect.is_none()
+    if (sel_effect.is_none() && web_search_effect.is_none()
+        && questions_effect.is_none()
         && cap_effect.is_none() && notice_effect.is_none())
         return c;
     // The selection is published before the subagent view, so a worker that
     // reads both sees them describe the same provider.
-    return Cmd::batch(std::move(c), std::move(sel_effect), std::move(sub_effect),
+    return Cmd::batch(std::move(c), std::move(sel_effect),
                       std::move(web_search_effect),
-                      std::move(loading_effect), std::move(questions_effect),
+                      std::move(questions_effect),
                       std::move(cap_effect), std::move(notice_effect));
 }
 

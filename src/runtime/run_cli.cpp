@@ -52,7 +52,6 @@ nlohmann::json to_json(const tools::OneShotResult& r, int code) {
         {"status",      tools::status_name(r.status)},
         {"exit_code",   code},
         {"result",      r.text},
-        {"agent",       r.agent},
         {"model",       r.model},
         {"turns",       r.turns},
         {"tool_calls",  r.tool_calls},
@@ -71,11 +70,9 @@ nlohmann::json to_json(const tools::OneShotResult& r, int code) {
 tools::OneShotOptions to_one_shot(const Options& o, std::stop_token cancel) {
     tools::OneShotOptions t;
     t.prompt     = o.prompt;
-    t.agent_type = o.agent;
     t.max_turns  = o.max_turns;
     t.timeout    = o.timeout;
     t.cancel     = std::move(cancel);
-    t.read_only  = o.read_only;
     t.no_network = o.no_network;
     t.effort     = o.effort;
     t.events     = o.events;
@@ -267,9 +264,9 @@ int run(const maya::unlocked& cap, const Options& o) {
                      std::string(tools::status_name(r.status)).c_str(), r.error.c_str());
     if (o.verbose) {
         std::fprintf(stderr,
-                     "jibe run: %s, %s, %d turns, %d tool calls (%d failed), "
+                     "jibe run: %s, %d turns, %d tool calls (%d failed), "
                      "%lld in / %lld out tokens, %.1fs\n",
-                     r.agent.c_str(), r.model.empty() ? "?" : r.model.c_str(), r.turns,
+                     r.model.empty() ? "?" : r.model.c_str(), r.turns,
                      r.tool_calls, r.tool_errors, r.input_tokens, r.output_tokens,
                      static_cast<double>(r.duration_ms) / 1000.0);
         if (r.context_window > 0 && r.last_input_tokens > 0)
