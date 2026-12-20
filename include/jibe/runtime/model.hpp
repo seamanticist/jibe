@@ -30,7 +30,6 @@
 #include "jibe/domain/ui_theme.hpp"   // ui_prefs::Detected
 #include "jibe/runtime/settings_registry.hpp"   // registry::EnvSnapshot
 #include "jibe/domain/session.hpp"
-#include "jibe/domain/todo.hpp"
 #include "jibe/domain/question.hpp"     // Domain::pending_question
 #include "jibe/runtime/panel/slot.hpp"   // ui::panel::State (the exclusive slot)
 #include "jibe/runtime/composer_attachment.hpp"
@@ -271,13 +270,6 @@ struct ComposerState {
     std::int64_t last_edit_ms = 0;
 };
 
-// Todo picker carries its own item list — separate concern from the
-// open/closed state, which now lives in `open` as a typed variant.
-struct TodoState {
-    ui::pick::Modal       open;     // Closed | OpenModal
-    std::vector<TodoItem> items;
-};
-
 // ============================================================================
 // Model — the composed application state, split into three concerns:
 //   d   — Domain: what the conversation is (persisted, sent to provider).
@@ -478,8 +470,8 @@ struct Model {
         // unrepresentable, and the ~17 rival-closing writes the old 16
         // separate fields required are gone. See overlay_state.hpp for
         // the alternatives and the deliberate non-members (login,
-        // permission, todo — they coexist with the slot by design;
-        // panel::top() composes all four into the priority answer).
+        // permission — they coexist with the slot by design;
+        // panel::top() composes them into the priority answer).
         ui::panel::State  panel;
         // (Smart-Mode slot-assign state used to be parked HERE as three
         // fields — slot, advanced, from — because the hand-off destroyed the
@@ -506,7 +498,6 @@ struct Model {
         // scrolling up disengages it, End / scrolling back to the bottom
         // re-engages. Only consulted while viewing a live entry.
         bool                tool_viewer_tail = true;
-        TodoState           todo;
         ui::login::State    login;            // Closed | Picking | OAuthCode | OAuthExchanging | ApiKeyInput | Failed
         // Terminal window focus (?1004). Starts true — the terminal
         // that launched jibe has focus. Gates the hardware caret:
@@ -805,7 +796,6 @@ struct Model {
         mutable maya::ScrollState appearance_scroll       = routed_scroll();
         mutable maya::ScrollState sandbox_scroll          = routed_scroll();
         mutable maya::ScrollState fork_scroll              = routed_scroll();
-        mutable maya::ScrollState todo_scroll             = routed_scroll();
         mutable maya::ScrollState tool_viewer_scroll      = routed_scroll();
         mutable maya::ScrollState account_list_scroll     = routed_scroll();
         // The Ctrl+K settings list (Commands/Agents/Hooks). Scrolls like

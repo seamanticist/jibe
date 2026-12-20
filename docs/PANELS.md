@@ -25,7 +25,7 @@ state-machine namespace).
 | File | Owns |
 |---|---|
 | `include/jibe/runtime/panel/slot.hpp` | **The slot.** `ui::panel::State` wraps a variant of every exclusive panel. Opening is assignment; "two panels open" is unrepresentable. Also: `From`, `descend`/`adopt`/`ascend` (§ Navigation). |
-| `include/jibe/runtime/panel/top.hpp` | **`panel::top(m)`** — the single priority decision: login → permission → the slot → todo. |
+| `include/jibe/runtime/panel/top.hpp` | **`panel::top(m)`** — the single priority decision: login → permission → the slot. |
 | `include/jibe/runtime/panel/nav.hpp` | **`NavSpec`** — the declarative key grammar (Esc/Enter/arrows/j-k/PgUp/filter/toggle-close), translated once. |
 | `src/runtime/view/view.cpp` | **What renders**: `pick_panel()` switches on `top(m)`. |
 | `src/runtime/app/subscribe.cpp` | **Who gets keys**: the same `top(m)`, a parallel exhaustive switch. |
@@ -45,10 +45,7 @@ classic over-unification mistake:
 - **permission** — `m.d.pending_permission` is **domain** state raised
   mid-turn by the stream reducer. If it lived in the UI slot, opening any
   panel would structurally destroy a pending security question.
-- **todo** — ambient: renders *under* the slot and its unclaimed keys fall
-  through. The opposite of modal.
-
-`top()` exists precisely to compose these four sources into one answer.
+`top()` exists precisely to compose these sources into one answer.
 
 ---
 
@@ -181,7 +178,7 @@ src/runtime/view/panels/<name>.cpp          its view (Model → Panel::Config)
 
 models · providers · thread_list · palette · mention · symbol · smart_mode ·
 code_blocks · tool_output · checkpoints · fork · settings_list ·
-skills_settings · todo —
+skills_settings —
 all follow it. (Small deviations: smart_mode state lives in
 smart_form.hpp with its form builder; settings_list's state is
 panel/settings/. code_blocks' result card lives with code_blocks — same
@@ -382,7 +379,7 @@ measured, ≌0.002% of a 30fps frame.
 Hand-mixed remnants, on purpose: only NON-PANEL domains now (thread/
 stream render keys, composer — whose undo/redo stacks and clocks make a
 blind walk wasteful; its hand-mix is a considered projection). Inside the
-panel domain everything walks: the slot, login, todo, catalogs
+panel domain everything walks: the slot, login, catalogs
 (open-gated), and the body-scroll ScrollStates — whose parts list is the
 one TRUSTED (unprovable) case: ScrollState is a non-aggregate (custom
 destructor), so parts_cover_all cannot bind its member count; the x/y

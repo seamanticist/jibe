@@ -16,10 +16,9 @@
 // select) means a new variant arm + a new `pick::opened` overload; the
 // compiler tells you everywhere that needs to change.
 //
-// Three shapes cover today's pickers:
+// Two shapes cover today's pickers:
 //   OneAxis  — model list, thread list (single index cursor)
 //   TwoAxis  — diff review (file × hunk cursor)
-//   Modal    — todo overlay (no cursor; just gates rendering)
 
 #include <concepts>
 #include <string>
@@ -62,11 +61,6 @@ struct OpenAtCell {
     bool confirm_reject_all = false;
 };
 using TwoAxis = std::variant<Closed, OpenAtCell>;
-
-// Modal-style picker that toggles open/close without a cursor (e.g.
-// the todo overlay — items live alongside on the owning struct).
-struct OpenModal {};
-using Modal = std::variant<Closed, OpenModal>;
 
 // ── Helpers ───────────────────────────────────────────────────────────
 // A picker state is any variant that carries the `Closed` alternative (all

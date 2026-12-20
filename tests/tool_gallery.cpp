@@ -749,7 +749,6 @@ static void render_all_panels(int cols) {
         {"stats",          Msg{OpenStats{}}},
         {"skills",         Msg{OpenSkills{}}},
         {"skills settings", Msg{OpenSkillsSettings{}}},
-        {"todo",           Msg{OpenTodoModal{}}},
         {"code blocks",    Msg{OpenCodeBlocks{}}},
         {"checkpoints",    Msg{OpenCheckpoints{}}},
         {"tool output",    Msg{OpenToolOutput{}}},

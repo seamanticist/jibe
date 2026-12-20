@@ -128,8 +128,7 @@ void install_stub_deps() {
 
 TEST_CASE("escape guarantee: close_msg names a real close for every overlay") {
     // The backstop must actually close each overlay — a NoOp here would be a
-    // silent trap. Todo is ambient (it never swallows) and None is not an
-    // overlay, so both legitimately map to NoOp.
+    // silent trap. None is not an overlay, so it legitimately maps to NoOp.
     for (const auto& c : cases()) {
         const auto msg = pn::close_msg(c.kind);
         CHECK(!std::holds_alternative<msg::MetaMsg>(msg)

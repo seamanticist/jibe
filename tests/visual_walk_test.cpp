@@ -13,7 +13,7 @@
 #include "agtest.hpp"
 
 #include "jibe/runtime/panel/visual_parts.hpp"
-#include "jibe/runtime/model.hpp"   // TodoState
+#include "jibe/runtime/model.hpp"
 
 #include <string>
 
@@ -106,19 +106,6 @@ TEST_CASE("visual walk: exempt facets are exempt (From does not churn)") {
 }
 
 TEST_CASE("visual walk: panel-adjacent state is covered too") {
-    // Todo items: the agent rewrites them mid-stream while the modal is
-    // open — previously only open/closed was hashed (a live bug this
-    // migration surfaced: a status flip didn't repaint).
-    TodoState t;
-    t.items.push_back({"write tests", TodoStatus::Pending});
-    const auto t0 = walk(t);
-    { auto u = t; u.items[0].status = TodoStatus::Completed;
-      CHECK(walk(u) != t0); }
-    { auto u = t; u.items[0].content = "write MORE tests";
-      CHECK(walk(u) != t0); }
-    { auto u = t; u.items.push_back({"another", TodoStatus::Pending});
-      CHECK(walk(u) != t0); }
-
     // Catalogs: models/state/account move the hash; the derived caches
     // and the TTL clock deliberately do NOT.
     ProviderCatalog c;

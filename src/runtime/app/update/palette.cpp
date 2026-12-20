@@ -1,6 +1,5 @@
-// palette_update + todo_update — reducers for the command palette and
-// the todo modal. Both are simple list-modals; the palette is the
-// dispatcher for action commands (NewThread, ReviewChanges, etc.), so it
+// palette_update — reducer for the command palette, a simple list-modal
+// and the dispatcher for action commands (NewThread, ReviewChanges, etc.), so it
 // re-enters the top-level update() to fan a Command::* into the matching
 // domain Msg.
 
@@ -102,7 +101,6 @@ template <class T, class V>
         add(Command::RejectAll,        emit_val<RejectAllChanges>(/*confirmed=*/true));
         // ── Go ──
         add(Command::OpenThreads,      emit<OpenThreadList>());
-        add(Command::OpenPlan,         emit<OpenTodoModal>());
         add(Command::InspectToolOutputs, emit<OpenToolOutput>());
         add(Command::ReadThinking,     emit<OpenThinking>());
         add(Command::RunCodeBlock,     emit<OpenCodeBlocks>());
@@ -239,22 +237,6 @@ Cmd palette_update(Model& m, msg::PaletteMsg pm) {
             return cmd;
         },
     }, pm);
-}
-
-Cmd todo_update(Model& m, msg::TodoMsg tm) {
-    return std::visit(overload{
-        [&](OpenTodoModal) -> Cmd {
-            m.ui.todo.open = pick::OpenModal{};
-            return Cmd::none();
-        },
-        [&](CloseTodoModal) -> Cmd {
-            m.ui.todo.open = pick::Closed{};
-            return Cmd::none();
-        },
-        // (No UpdateTodos arm: the agent's todo writes land via
-        // stream_preview's direct sync — see sync_todos there. A message
-        // nobody sent.)
-    }, tm);
 }
 
 } // namespace jibe::app::detail

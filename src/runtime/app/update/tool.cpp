@@ -727,24 +727,6 @@ Cmd tool_update(Model& m, msg::ToolMsg tm) {
                         "id={} seq={} dropped", e.id.value, e.exec_seq);
                 return Cmd::none();
             }
-            // todo's side effect on the UI's plan state — runs only
-            // when the call actually succeeded; failures don't synthesise
-            // a plan. The final exact state lands here even if the live
-            // streaming sync (stream.cpp) raced a partial array.
-            if (e.result) {
-                // Newest-first and stop at the match: the call is in the
-                // current turn, so this is O(1) in practice instead of a
-                // walk over every tool call in the thread per result.
-                bool found = false;
-                for (auto mit = m.d.current.messages.rbegin();
-                     !found && mit != m.d.current.messages.rend(); ++mit)
-                    for (const auto& tc : mit->tool_calls)
-                        if (tc.id == e.id) {
-                            if (tc.name == "todo") sync_todo_state_from_args(m, tc.args);
-                            found = true;
-                            break;
-                        }
-            }
             std::vector<std::string> undoable = std::move(e.git_undoable);
             std::string ran;
             if (!undoable.empty())

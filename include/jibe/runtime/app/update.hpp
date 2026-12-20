@@ -46,7 +46,6 @@ Cmd update(Model& m, msg::CheckpointMsg   cm);
 Cmd update(Model& m, msg::StatsMsg        sm);
 Cmd update(Model& m, msg::SettingsListMsg sm);
 Cmd update(Model& m, msg::ForkMsg         fm);
-Cmd update(Model& m, msg::TodoMsg         tm);
 Cmd update(Model& m, msg::LoginMsg        lm);
 Cmd update(Model& m, msg::DiffReviewMsg   dm);
 Cmd update(Model& m, msg::SmartModeMsg    sm);

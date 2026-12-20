@@ -848,15 +848,6 @@ std::optional<Msg> on_diff_review(const KeyEvent& ev) {
     return std::nullopt;
 }
 
-// Todo modal is AMBIENT: it only claims Esc + its ^T toggle; every other
-// key falls through to on_global via the dispatcher's todo arm.
-std::optional<Msg> on_todo_modal(const KeyEvent& ev) {
-    nav::NavSpec s;
-    s.close = [] { return Msg{CloseTodoModal{}}; };
-    s.toggle_close_chord = U't';
-    return nav::translate(s, ev);
-}
-
 // Ctrl+O tool-output viewer. Two stages share one handler: the LIST
 // (↑↓/j/k move the cursor, Enter opens the body, y copies, Esc/q close)
 // and the BODY (↑↓/j/k/PgUp/PgDn/Home/End scroll, y copies, Esc back to
@@ -1116,7 +1107,6 @@ std::optional<Msg> on_global(const KeyEvent& ev) {
                 case U'y': case U'Y': return RedrawScreen{};
                 case U'r': case U'R': return OpenDiffReview{};
                 case U'n': case U'N': return NewThread{};
-                case U't': case U'T': return OpenTodoModal{};
                 case U'e': case U'E': return ComposerOpenEditor{};
                 // ^B — LOOP: send this message, then keep re-sending it after
                 // every completed turn until toggled off. Global (not
@@ -1416,8 +1406,8 @@ std::optional<Msg> on_key(const Model& m, const KeyEvent& ev) {
             // there is no snapshot to go stale and nothing shared to race on).
             // Whenever the strip is on screen and not covered, the keys it
             // advertises do what it says -- in every key encoding
-            // (strip_chord), with a draft in the composer, mid-turn, under the
-            // ambient Todo panel, and under the two prompts that sit ABOVE a
+            // (strip_chord), with a draft in the composer, mid-turn, and
+            // under the two prompts that sit ABOVE a
             // visible strip during a turn: a permission request and a
             // question. Those answer to plain letters, digits and arrows,
             // never to Ctrl chords, so nothing of theirs is taken. A
@@ -1427,7 +1417,6 @@ std::optional<Msg> on_key(const Model& m, const KeyEvent& ev) {
             // pane the first ^X arms, the second reverts.
             if (chords_armed
                 && (active_panel == ui::panel::Kind::None
-                    || active_panel == ui::panel::Kind::Todo
                     || active_panel == ui::panel::Kind::Permission
                     || active_panel == ui::panel::Kind::Question)) {
                 if (const auto c = strip_chord(ev)) {
@@ -1441,9 +1430,7 @@ std::optional<Msg> on_key(const Model& m, const KeyEvent& ev) {
             // (or Escs out, which is allowed but leaves jibe unauth'd).
             // Route to the active overlay's handler. Exhaustive on Kind
             // (-Wswitch): adding an overlay without a routing arm is a
-            // compile warning, not a silent dead key. Kind::Todo is the one
-            // AMBIENT overlay — unclaimed keys fall THROUGH to the global
-            // handling below rather than being swallowed.
+            // compile warning, not a silent dead key.
             using OK = ui::panel::Kind;
 
             // ── The escape guarantee ──────────────────────────────────
@@ -1460,9 +1447,6 @@ std::optional<Msg> on_key(const Model& m, const KeyEvent& ev) {
             // own handler; if that handler declines an Escape, the overlay's
             // generic close fires instead. A modal can therefore be buggy,
             // half-built, or brand new and STILL never trap the user.
-            //
-            // Ambient overlays (Todo) are exempt by construction — they fall
-            // through to global handling and never swallow anything.
             const auto dispatch = [&]() -> std::optional<Msg> {
                 switch (active_panel) {
                     case OK::Login:          return on_login(m.ui.login, ev);
@@ -1510,7 +1494,6 @@ std::optional<Msg> on_key(const Model& m, const KeyEvent& ev) {
                                            return Msg{SandboxListKey{a}};
                                        });
                     case OK::DiffReview:     return on_diff_review(ev);
-                    case OK::Todo:           return on_todo_modal(ev);
                     case OK::None:           break;
                 }
                 return std::nullopt;
@@ -1518,10 +1501,7 @@ std::optional<Msg> on_key(const Model& m, const KeyEvent& ev) {
 
             if (auto r = dispatch()) return r;
 
-            // Todo is ambient: unclaimed keys fall THROUGH to global handling
-            // below rather than being swallowed, so the guarantee (and the
-            // swallow) do not apply to it.
-            if (active_panel != OK::None && active_panel != OK::Todo) {
+            if (active_panel != OK::None) {
                 if (std::holds_alternative<SpecialKey>(ev.key)
                     && std::get<SpecialKey>(ev.key) == SpecialKey::Escape)
                     return ui::panel::close_msg(active_panel);

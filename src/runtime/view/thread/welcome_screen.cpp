@@ -57,12 +57,11 @@ maya::WelcomeScreen::Config welcome_screen_config(const Model& m) {
     // ShortcutRow, which has been retired — the status row now serves
     // as a high-visibility toast slot instead). Per-key colors signal
     // what each binding does at a glance: pickers (palette/threads/
-    // todo/models) share their action-surface hue, profile/new/quit
+    // models) share their action-surface hue, profile/new/quit
     // get distinct semantic colors.
     cfg.hints          = {{"^K",    " palette", code_path},      // cyan — actions
                           {"^J",    " threads", role_info},      // blue — navigation
                           {std::string{"^"} + ui::mark::leftright, " cycle", role_info},   // blue — navigation (^←→)
-                          {"^T",    " todo",    warn},           // yellow — planning
                           {"S-Tab", " profile", role_brand},     // magenta — identity
                           {"^/",    " models",  role_brand_alt}, // bright magenta
                           {"^P",    " provider",code_path},      // cyan — actions

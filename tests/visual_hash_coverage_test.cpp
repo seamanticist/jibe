@@ -298,9 +298,6 @@ const std::vector<Axis>& visual_axes() {
             o.picker.jump_to(2);
             m.ui.panel.descend(pn::Symbol{std::move(o)});
         }},
-        {"todo modal opens", [](Model& m) {
-            m.ui.todo.open = jibe::ui::pick::OpenModal{};
-        }},
         {"tool viewer opens", [](Model& m) {
             m.ui.panel.descend(pn::ToolOutput{{{}, 0, false}});
         }},

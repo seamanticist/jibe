@@ -274,7 +274,6 @@ set(JIBE_RUNTIME_NOMAIN_SOURCES
     src/runtime/view/panels/code_blocks.cpp
     src/runtime/view/panels/tool_output.cpp
     src/runtime/view/panels/checkpoints.cpp
-    src/runtime/view/panels/todo.cpp
     src/runtime/view/panels/stats.cpp
     src/runtime/view/panels/skills.cpp
     src/runtime/view/panels/settings_list.cpp

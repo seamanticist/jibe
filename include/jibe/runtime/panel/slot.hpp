@@ -34,12 +34,8 @@
 //                  reducer raises it mid-turn, potentially while an
 //                  overlay is open. Both must coexist; the router just
 //                  hands permission the keyboard.
-//   • todo       — an AMBIENT pane, not a modal: it stays open UNDER a
-//                  picker and unclaimed keys fall through to global. Its
-//                  open flag stays on TodoState.
-// panel::top() (overlay.hpp) composes these four sources — login,
-// permission, this slot, todo — into the one priority answer, which is
-// now four checks instead of twenty.
+// panel::top() (overlay.hpp) composes these sources — login, permission,
+// this slot — into the one priority answer.
 //
 // Each alternative INHERITS its overlay's existing Open payload
 // (pick::OpenAt, palette::Open, …): same fields, same invariants, same
@@ -510,7 +506,6 @@ enum class Kind {
     WebSearch,
     Prefill,
     DiffReview,
-    Todo,
     Stats,
     Skills,
     SkillsSettings,

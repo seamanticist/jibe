@@ -22,11 +22,11 @@
 // Design notes:
 //   • Msg factories are std::function<Msg()> etc., bound per overlay in
 //     subscribe.cpp. Null factory = "this overlay doesn't do that verb"
-//     (e.g. the todo modal has no cursor).
+//     (e.g. an overlay with no cursor).
 //   • `vim_nav` — j/k (and optionally h/l) as Move/Step synonyms. ON for
 //     read-only lists; OFF where printables type into a filter query
 //     (j/k must remain typeable text there).
-//   • `toggle_close_chord` — the overlay's own open chord (^K, ^J, ^T…)
+//   • `toggle_close_chord` — the overlay's own open chord (^K, ^J…)
 //     closes it again. Open/close symmetry as data, not a re-derived
 //     special case in every handler.
 //   • `extra` runs FIRST so an overlay can override any part of the
@@ -247,8 +247,6 @@ namespace jibe::ui::panel {
         case Kind::WebSearch:       return Msg{CloseWebSearch{}};
         case Kind::Prefill:         return Msg{ClosePrefill{}};
         case Kind::DiffReview:      return Msg{CloseDiffReview{}};
-        // Ambient: never swallows, so it never needs rescuing.
-        case Kind::Todo:            return Msg{NoOp{}};
         case Kind::None:            return Msg{NoOp{}};
     }
     return Msg{NoOp{}};

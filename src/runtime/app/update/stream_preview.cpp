@@ -2,10 +2,8 @@
 //
 // update_stream_preview runs on every input_json_delta tick (throttled by the
 // caller) and incrementally decodes the growing tool-args wire buffer into
-// tc.args so the tool card can render path / content / edits / todos as they
-// stream. sync_todo_state_from_args mirrors a completed todo call's items into
-// the UI plan state. Both are declared in internal.hpp (cross-TU); the shared
-// pure leaf helpers they lean on live in stream_args.hpp.
+// tc.args so the tool card can render path / content / edits as they stream.
+// Declared in internal.hpp; the pure leaf helpers live in stream_args.hpp.
 //
 // This file carries the O(N)-per-tick decode hot path (write's cached-offset
 // content decode, edit's edits[] mirror). Keeping it out of stream.cpp shrinks
@@ -74,13 +72,13 @@ void update_stream_preview(ToolUse& tc) {
     };
     // Lazy: try_parse_partial is O(|args_streaming|) per call — on a
     // multi-KB write body, running it every 120 ms is quadratic over
-    // the turn. Only the `edit`/`todo` branches actually need the
-    // structured view (to walk `edits[]` / `todos[]`). Every other
+    // the turn. Only the `edit` branch actually needs the
+    // structured view (to walk `edits[]`). Every other
     // branch works with sniffer scalars + the cached-offset content
     // decode, and skips this cost entirely. The optional is populated
     // on first access.
     //
-    // Growth-window amortization: even for edit/todo we don't re-parse
+    // Growth-window amortization: even for edit we don't re-parse
     // on every tick. But the window is ADAPTIVE, not a flat 512 bytes
     // — a flat window made edits reveal in coarse ~512-byte BLOCKS that
     // felt slow and janky ("block-wise, not streaming"). Instead we scale
@@ -280,150 +278,6 @@ void update_stream_preview(ToolUse& tc) {
     else if (n == "shell") { try_set("command", kCommandAliases); pull_desc(); }
     else if (n == "web_fetch")       { try_set("url");    pull_desc(); }
     else if (n == "web_search")      { try_set("query");  pull_desc(); }
-    else if (n == "todo") {
-        pull_desc();
-        // Mirror the partial todos[] array into tc.args["todos"] as it
-        // streams so the inline plan card fills in row-by-row (and the
-        // persistent plan state below tracks the in-progress item) the
-        // moment each item lands -- not only once the full array arrives
-        // at StreamToolUseEnd. Mirrors Zed's live update_plan element.
-        const auto& parsed = get_parsed();
-        if (parsed) {
-            if (auto it = parsed->find("todos");
-                it != parsed->end() && it->is_array() && !it->empty())
-            {
-                json arr = json::array();
-                for (const auto& td : *it) {
-                    if (!td.is_object()) continue;
-                    auto c = td.find("content");
-                    if (c == td.end() || !c->is_string()) continue;
-                    json item = json::object();
-                    item["content"] = c->get<std::string>();
-                    if (auto s = td.find("status");
-                        s != td.end() && s->is_string())
-                        item["status"] = s->get<std::string>();
-                    else
-                        item["status"] = "pending";
-                    arr.push_back(std::move(item));
-                }
-                if (!arr.empty()) {
-                    if (!tc.args.is_object()) tc.args = json::object();
-                    auto& cur = tc.args["todos"];
-                    bool changed = !cur.is_array() || cur.size() != arr.size();
-                    if (!changed) {
-                        for (std::size_t i = 0; i < arr.size(); ++i) {
-                            if (arr[i].value("content", std::string{})
-                                    != cur[i].value("content", std::string{})
-                             || arr[i].value("status", std::string{})
-                                    != cur[i].value("status", std::string{})) {
-                                changed = true; break;
-                            }
-                        }
-                    }
-                    if (changed) { cur = std::move(arr); tc.mark_args_dirty(); }
-                }
-            }
-        }
-    }
-}
-
-namespace {
-
-// The items a todo call's args describe. `closed` = the array is complete;
-// while it streams, its LAST element may be half-written (content cut
-// mid-string, status not arrived yet -- it would read as "pending"), so it
-// is left out.
-std::vector<TodoItem> todo_items_of(const nlohmann::json& args, bool closed) {
-    std::vector<TodoItem> items;
-    if (!args.is_object()) return items;
-    auto it = args.find("todos");
-    if (it == args.end() || !it->is_array()) return items;
-    std::size_t n = it->size();
-    if (!closed && n > 0) --n;
-    items.reserve(it->size());
-    for (std::size_t i = 0; i < n; ++i) {
-        const auto& td = (*it)[i];
-        if (!td.is_object()) continue;
-        auto c = td.find("content");
-        if (c == td.end() || !c->is_string()) continue;
-        TodoItem item;
-        item.content = c->get<std::string>();
-        auto st = td.value("status", std::string{"pending"});
-        item.status = st == "completed"   ? TodoStatus::Completed
-                    : st == "in_progress" ? TodoStatus::InProgress
-                                           : TodoStatus::Pending;
-        items.push_back(std::move(item));
-    }
-    return items;
-}
-
-// Assign only when something moved: the live path runs every preview tick
-// of a streaming todo call, and an unchanged plan must not churn the
-// vector (or the visual hash that reads it).
-void set_plan(Model& m, std::vector<TodoItem> items) {
-    if (items.size() == m.ui.todo.items.size()) {
-        bool same = true;
-        for (std::size_t i = 0; i < items.size(); ++i) {
-            if (items[i].status != m.ui.todo.items[i].status
-                || items[i].content != m.ui.todo.items[i].content) {
-                same = false;
-                break;
-            }
-        }
-        if (same) return;
-    }
-    m.ui.todo.items = std::move(items);
-}
-
-}  // namespace
-
-// The plan as a FINISHED todo call left it: exactly its list. Includes the
-// empty list -- `todos: []` clears the plan (the tool says "0 items"); this
-// used to return early on empty, so a cleared plan stayed on screen.
-void sync_todo_state_from_args(Model& m, const nlohmann::json& args) {
-    if (!args.is_object() || !args.contains("todos")) return;
-    set_plan(m, todo_items_of(args, /*closed=*/true));
-}
-
-// The plan while a todo call is still STREAMING. The model rewrites the
-// whole list on every call, so the partial array is a prefix of the new
-// plan, not the plan: assigning it made a 3/7 plan drop to 0/1 and climb
-// back 1/2, 2/3... with each preview tick, and an item whose status hadn't
-// arrived yet read as pending (a done step blinking back to undone).
-//
-// So: the complete items streamed so far, then every item of the current
-// plan the stream hasn't restated yet, in their old order and with their
-// old status. The total holds steady and a status flips the moment its
-// item is written. The exact new list replaces this at StreamToolUseEnd.
-void sync_todo_state_live(Model& m, const nlohmann::json& args) {
-    auto streamed = todo_items_of(args, /*closed=*/false);
-    if (streamed.empty()) return;
-    auto restated = [&](const TodoItem& old) {
-        return std::ranges::any_of(streamed, [&](const TodoItem& s) {
-            return s.content == old.content;
-        });
-    };
-    // A brand-new plan (nothing in common with the current one) is shown as
-    // it streams: carrying the old plan's leftovers would invent a total.
-    if (!std::ranges::any_of(m.ui.todo.items, restated)) {
-        set_plan(m, std::move(streamed));
-        return;
-    }
-    std::vector<TodoItem> merged = streamed;
-    for (const auto& old : m.ui.todo.items)
-        if (!restated(old)) merged.push_back(old);
-    set_plan(m, std::move(merged));
-}
-
-void restore_todo_from_thread(Model& m) {
-    m.ui.todo.items.clear();
-    const auto& msgs = m.d.current.messages;
-    for (auto mit = msgs.rbegin(); mit != msgs.rend(); ++mit)
-        for (auto tit = mit->tool_calls.rbegin(); tit != mit->tool_calls.rend(); ++tit)
-            if (tit->name == "todo") {
-                sync_todo_state_from_args(m, tit->args);
-                return;
-            }
 }
 
 } // namespace jibe::app::detail

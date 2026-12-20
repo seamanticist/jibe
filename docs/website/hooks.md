@@ -107,9 +107,7 @@ A matcher can use either Claude Code's tool names or jibe's:
 |-------------|---------|
 | `Bash` | `shell` |
 | `Read`, `Write`, `Edit` | `read`, `write`, `edit` |
-| `Grep`, `Glob`, `LS` | `grep`, `glob`, `list_dir` |
 | `WebFetch`, `WebSearch` | `web_fetch`, `web_search` |
-| `TodoWrite`, `Task` | `todo`, `task` |
 
 Other tools keep their jibe names.
 

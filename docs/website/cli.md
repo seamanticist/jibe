@@ -153,6 +153,6 @@ Type `/` at the start of the composer to get a menu of everything you can run by
 | Rewind to checkpoint | Go back to an earlier turn's worktree snapshot through a diff-preview picker. Needs a git repo and an idle session. See [Checkpoints](threads.md#checkpoints-rewind). |
 | Cycle profile | Write → Ask → Minimal (also `S-Tab`). |
 | Open model picker / Switch provider | Change the model (`^/`) or the backend (`^P`). |
-| Open threads / Open plan | Browse saved conversations (`^J`) or view the todo plan (`^T`). |
+| Open threads | Browse saved conversations (`^J`). |
 | Run code block | Run a fenced block from the last reply (`^G`). |
 | Login / Quit | Sign in, or exit jibe. |

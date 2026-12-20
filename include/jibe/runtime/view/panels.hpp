@@ -29,6 +29,5 @@ namespace jibe::ui {
 [[nodiscard]] maya::Element skills_panel(const Model& m);
 [[nodiscard]] maya::Element skills_settings_panel(const Model& m);
 [[nodiscard]] maya::Element settings_list_panel(const Model& m);
-[[nodiscard]] maya::Element todo_panel(const Model& m);
 
 } // namespace jibe::ui

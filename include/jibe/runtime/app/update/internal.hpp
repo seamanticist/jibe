@@ -89,23 +89,6 @@ Cmd maybe_auto_title(Model& m);
 // longer holds this thread.
 [[nodiscard]] Cmd save_current_whole(Model& m);
 
-// Sync the persistent plan state (m.ui.todo.items) from a `todo` tool
-// call's args["todos"] array. Called live during arg streaming AND at
-// tool-exec output so the modal + any global indicator track the
-// in-progress item the instant the model writes it. No-op when args
-// carries no todos array (partial early stream).
-void sync_todo_state_from_args(Model& m, const nlohmann::json& args);
-// While a todo call STREAMS: its complete items so far, merged over the
-// current plan's not-yet-restated items, so the count holds steady instead of
-// restarting from 0/1 on every preview tick (update/stream_preview.cpp).
-void sync_todo_state_live(Model& m, const nlohmann::json& args);
-
-// The plan belongs to a THREAD, but ui.todo is one mirror. Call after
-// m.d.current is replaced (new / loaded / forked thread): rebuilds the mirror
-// from the thread's last todo call, or clears it, so the footer's plan slot
-// never shows another thread's progress. One backward scan per switch.
-void restore_todo_from_thread(Model& m);
-
 // ── Saving settings ───────────────────────────────────────────────────────
 //
 // THE rule: `m.d.persisted` is the record. Saving is handing it over.
@@ -625,7 +608,6 @@ Cmd  checkpoint_update    (Model& m, msg::CheckpointMsg     cm);
 Cmd  stats_update         (Model& m, msg::StatsMsg  sm);
 Cmd  settings_list_update (Model& m, msg::SettingsListMsg   sm);
 Cmd  fork_update          (Model& m, msg::ForkMsg           fm);
-Cmd  todo_update          (Model& m, msg::TodoMsg           tm);
 Cmd  login_update         (Model& m, msg::LoginMsg          lm);
 Cmd  diff_review_update   (Model& m, msg::DiffReviewMsg     dm);
 Cmd  smart_mode_update    (Model& m, msg::SmartModeMsg      sm);

@@ -87,7 +87,6 @@ std::pair<Model, Cmd> update(Model m, Msg msg,
         [&](msg::StatsMsg sm)        { return detail::stats_update        (m, std::move(sm)); },
         [&](msg::SettingsListMsg sm) { return detail::settings_list_update(m, std::move(sm)); },
         [&](msg::ForkMsg fm)         { return detail::fork_update         (m, std::move(fm)); },
-        [&](msg::TodoMsg tm)         { return detail::todo_update         (m, std::move(tm)); },
         [&](msg::LoginMsg lm)        { return detail::login_update        (m, std::move(lm)); },
         [&](msg::DiffReviewMsg dm)   { return detail::diff_review_update  (m, std::move(dm)); },
         [&](msg::SmartModeMsg sm)    { return detail::smart_mode_update   (m, std::move(sm)); },
@@ -260,7 +259,6 @@ JIBE_DOMAIN_UPDATE(CheckpointMsg,   checkpoint_update)
 JIBE_DOMAIN_UPDATE(StatsMsg,        stats_update)
 JIBE_DOMAIN_UPDATE(SettingsListMsg, settings_list_update)
 JIBE_DOMAIN_UPDATE(ForkMsg,         fork_update)
-JIBE_DOMAIN_UPDATE(TodoMsg,         todo_update)
 JIBE_DOMAIN_UPDATE(LoginMsg,        login_update)
 JIBE_DOMAIN_UPDATE(DiffReviewMsg,   diff_review_update)
 JIBE_DOMAIN_UPDATE(SmartModeMsg,    smart_mode_update)

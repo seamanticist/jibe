@@ -821,10 +821,6 @@ struct ToolOutputFind {
     char32_t ch = 0;   // for Type
 };
 
-// ── Todo modal ───────────────────────────────────────────────────────────
-struct OpenTodoModal {};
-struct CloseTodoModal {};
-
 // ── Smart Mode overlay ───────────────────────────────────────────────────
 // A dedicated config overlay for role-based routing (docs/design/smart-mode.md).
 // A picker-style modal: row 0 is the master Enabled toggle, rows 1-3 are the
@@ -1441,9 +1437,6 @@ using SettingsListMsg = std::variant<
 using ForkMsg = std::variant<
     ForkThread, ForkTranscriptWritten>;
 
-using TodoMsg = std::variant<
-    OpenTodoModal, CloseTodoModal>;
-
 using LoginMsg = std::variant<
     OpenLogin, CloseLogin, LoginBack, SignOut,
     OpenAccounts, AccountMove, AccountSelect, AccountRemove,
@@ -1532,7 +1525,6 @@ using MsgBase = std::variant<
     msg::StatsMsg,
     msg::SettingsListMsg,
     msg::ForkMsg,
-    msg::TodoMsg,
     msg::LoginMsg,
     msg::DiffReviewMsg,
     msg::SmartModeMsg,
@@ -1586,7 +1578,6 @@ consteval int leaf_domain_count() {
          + int{in_variant_v<L, msg::CheckpointMsg>}
          + int{in_variant_v<L, msg::StatsMsg>}
          + int{in_variant_v<L, msg::ForkMsg>}
-         + int{in_variant_v<L, msg::TodoMsg>}
          + int{in_variant_v<L, msg::LoginMsg>}
          + int{in_variant_v<L, msg::DiffReviewMsg>}
          + int{in_variant_v<L, msg::SmartModeMsg>}
@@ -1640,8 +1631,6 @@ static_assert(leaf_domain_count<StatsScroll>()       == 1,
               "StatsScroll must belong to exactly one Msg domain");
 static_assert(leaf_domain_count<ForkThread>()                == 1,
               "ForkThread must belong to exactly one Msg domain");
-static_assert(leaf_domain_count<OpenTodoModal>()             == 1,
-              "OpenTodoModal must belong to exactly one Msg domain");
 static_assert(leaf_domain_count<LoginSubmit>()               == 1,
               "LoginSubmit must belong to exactly one Msg domain");
 static_assert(leaf_domain_count<AcceptAllChanges>()          == 1,
@@ -1658,7 +1647,7 @@ static_assert(leaf_domain_count<OpenSkillsSettings>()        == 1,
 // `std::visit(overload{...})` in update() that calls one detail::*_update per
 // domain, plus the matching JibeApp overload). Mismatch → the new domain
 // has no arm and dispatch loses it silently.
-static_assert(std::variant_size_v<MsgBase> == 25,
+static_assert(std::variant_size_v<MsgBase> == 24,
               "Msg domain count changed — update the dispatcher in "
               "src/runtime/app/update.cpp and this proof to match");
 

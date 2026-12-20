@@ -131,7 +131,6 @@ struct JibeApp {
     JIBE_FWD_UPDATE(StatsMsg)
     JIBE_FWD_UPDATE(SettingsListMsg)
     JIBE_FWD_UPDATE(ForkMsg)
-    JIBE_FWD_UPDATE(TodoMsg)
     JIBE_FWD_UPDATE(LoginMsg)
     JIBE_FWD_UPDATE(DiffReviewMsg)
     JIBE_FWD_UPDATE(SmartModeMsg)
@@ -426,11 +425,6 @@ struct JibeApp {
             }
             mix_str(m.ui.peek_loading);
         }
-        //   • the todo modal: open/closed AND the items — the agent
-        //     rewrites items mid-stream while the modal is open, which was
-        //     hash-invisible (the exact forgotten-facet class, found by
-        //     this migration).
-        visual::mix_any(mix, m.ui.todo);
         //   • body-scroll ScrollStates: walked via their parts list (x/y
         //     visible, render plumbing exempt). Gated to the panel that
         //     reads each, like the catalogs above.

@@ -39,7 +39,6 @@ These work from the main screen.
 | [[Ctrl+Tab]] | Swap back to the previous model you used (works across providers) |
 | [[Ctrl+P]] | Provider picker (add or switch backends, hosts, accounts) |
 | [[Ctrl+S]] | Smart Mode overlay (routing + learning) |
-| [[Ctrl+T]] | Todo / plan view |
 | [[Ctrl+G]] | Run a code block from the newest reply on your real terminal |
 | [[Ctrl+R]] | [Review pending diffs](clip:diff-review) |
 | [[Ctrl+O]] | Tool output viewer: browse the full output of past tool calls |

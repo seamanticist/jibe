@@ -199,9 +199,8 @@ bool live_tail_reveal_settled(const Model& m) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────
-// The streaming-args preview decoder (update_stream_preview) and the todo
-// sync (sync_todo_state_from_args) moved to stream_preview.cpp. The shared
-// leaf helpers they and the salvage path below use (sniff_any,
+// The streaming-args preview decoder (update_stream_preview) moved to
+// stream_preview.cpp. The shared leaf helpers it and the salvage path below use (sniff_any,
 // try_parse_partial, get_string_any, missing_required_field + the alias
 // constants) live in update/stream_args.hpp.
 
@@ -1524,13 +1523,6 @@ Cmd stream_update(Model& m, msg::StreamMsg sm) {
                     || now2 - tc.last_preview_at >= kPreviewInterval) {
                     update_stream_preview(tc);
                     tc.last_preview_at = now2;
-                    // Live plan sync: a `todo` call mirrors its partial
-                    // todos[] into tc.args during the preview above; push
-                    // that into the persistent plan state so the modal /
-                    // global indicator track the in-progress item the
-                    // instant the model writes it, not only at exec output.
-                    if (tc.name == "todo")
-                        sync_todo_state_live(m, tc.args);
                 }
             }
             resync_live_tool_viewer(m);
@@ -1562,7 +1554,6 @@ Cmd stream_update(Model& m, msg::StreamMsg sm) {
                 tc->stream_parse_through = 0;
                 update_stream_preview(*tc);
                 tc->last_preview_at = now;
-                if (tc->name == "todo") sync_todo_state_live(m, tc->args);
             }
             resync_live_tool_viewer(m);
             return Cmd::none();
@@ -1629,14 +1620,6 @@ Cmd stream_update(Model& m, msg::StreamMsg sm) {
                 }
                 // Required-field check is deferred to finalize_turn so the
                 // turn-level retry logic owns the single decision point.
-                //
-                // A todo call's args just closed: the plan is exactly its
-                // list NOW. The live merge above ran at most every 120 ms
-                // (the last items can land after its final tick), and the
-                // exec result may be seconds away behind the rest of the
-                // stream or a permission prompt.
-                if (tc.name == "todo" && tc.args.is_object())
-                    sync_todo_state_from_args(m, tc.args);
             }
             resync_live_tool_viewer(m);
             // ── Speculative read-only dispatch (mid-stream) ─────────────

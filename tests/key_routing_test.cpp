@@ -223,11 +223,6 @@ TEST_CASE("routing: advertised strip chords are never eaten") {
         CHECK(after.d.pending_changes.size() == 1);
         m = std::move(after);
     }
-
-    m.s.phase = phase::Idle{};
-    m = app::update(std::move(m), Msg{OpenTodoModal{}}).first;
-    REQUIRE(ui::panel::top(m) == ui::panel::Kind::Todo);
-    check_all("with the ambient Todo panel open");
 }
 
 // A permission prompt sits above the strip mid-turn. Its letters are plain
