@@ -214,8 +214,9 @@ TEST_CASE("read tool: a BOM is not shown; bytes that are not UTF-8 are said to b
     Reader r;
     put(r.dir.path() / "bom.txt", "\xEF\xBB\xBFx = 1\n");
     CHECK((r.text({{"path", "bom.txt"}}) == "     1\tx = 1\n"));
-    // What read showed, edit matches.
-    (void)r.edit({{"path", "bom.txt"}, {"old_text", "x = 1"}, {"new_text", "x = 2"}});
+    // What read showed, edit matches, and its diff leaves the BOM out too.
+    const auto edited = r.edit({{"path", "bom.txt"}, {"old_text", "x = 1"}, {"new_text", "x = 2"}});
+    CHECK(edited.find("\n-x = 1\n+x = 2\n") != std::string::npos);
     CHECK((got(r.dir.path() / "bom.txt") == "\xEF\xBB\xBFx = 2\n"));
 
     put(r.dir.path() / "latin1.txt", "caf\xE9\nok\n");

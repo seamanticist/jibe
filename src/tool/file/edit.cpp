@@ -108,10 +108,14 @@ ExecResult run(const maya::unlocked& cap, const EditArgs& a, const CallContext& 
     mark_seen(cap, ctx, p, after);
 
     FileChange change = diff::compute(p.string(), original, after, kDiffContext);
+    // The model's copy leaves out the BOM, as read does, so no later old_text copies it from the diff.
+    const std::string shown_hunks =
+        bom ? shown_diff(diff::compute(p.string(), std::string{without_bom(original)}, applied->text, kDiffContext))
+            : shown_diff(change);
     text = "Edited " + std::string{shown} + " (" + std::to_string(change.added) + "+ " + std::to_string(change.removed)
            + "-): " + plural(a.edits.size(), "edit") + " applied.";
     if (stale) text += " Note: the file had changed since you last saw it; the edits matched its current content.";
-    text += "\n\n```diff\n" + shown_diff(change) + "```" + match_report(*applied);
+    text += "\n\n```diff\n" + shown_hunks + "```" + match_report(*applied);
     ToolOutput out = text_output(text);
     out.change = std::move(change);
     return out;
