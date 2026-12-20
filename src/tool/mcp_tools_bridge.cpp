@@ -9,6 +9,7 @@
 #include "jibe/tool/mcp_tools_bridge.hpp"
 #include "jibe/tool/mcp_exec.hpp"
 #include "jibe/tool/shell/tool.hpp"   // stop_jobs_of   // the host's one way to run a program, as mcp-cpp asks
+#include "jibe/tool/file/seen.hpp"
 #include "jibe/tool/mcp_tools_backends.hpp"
 
 #include "jibe/diff/diff.hpp"
@@ -587,10 +588,8 @@ struct ProviderKeepAlive {
 };
 ProviderKeepAlive& keep_alive() { static ProviderKeepAlive k; return k; }
 
-} // namespace
-
 // mcp-cpp's own bounds(call) (src/tools/call_state.hpp), over the same state.
-std::expected<ReadTarget, ToolError> readable_path(std::string_view raw, const CallContext& ctx) {
+std::expected<mt::util::Bounds, ToolError> bounds_of(const CallContext& ctx) {
     auto& ka = keep_alive();
     if (!ka.state || !ka.files) return std::unexpected(ToolError::io("the file tools are not set up yet"));
     mt::util::Bounds b;
@@ -612,12 +611,27 @@ std::expected<ReadTarget, ToolError> readable_path(std::string_view raw, const C
     for (const auto& r : ctx.extra_roots)
         if (!r.empty()) out.extra_roots.push_back(mt::util::canonical_root(*ka.files, r));
     if (!ctx.project.empty()) out.project = mt::util::canonical_root(*ka.files, ctx.project);
+    return out;
+}
 
-    auto tidy = mt::util::tidy_model_path(*ka.files, out, std::string{raw});
-    auto wp = mt::util::make_readable_path_checked(tidy.path, "read", out);
+}  // namespace
+
+std::expected<ToolPath, ToolError> tool_path(std::string_view raw, const CallContext& ctx, PathUse use,
+                                             std::string_view tool) {
+    auto b = bounds_of(ctx);
+    if (!b) return std::unexpected(std::move(b.error()));
+    auto tidy = mt::util::tidy_model_path(*keep_alive().files, *b, std::string{raw});
+    auto wp = use == PathUse::Read ? mt::util::make_readable_path_checked(tidy.path, tool, *b)
+                                   : mt::util::make_workspace_path_checked(tidy.path, tool, *b);
     if (!wp) return std::unexpected(decode_tool_error(wp.error().render()));
-    return ReadTarget{wp->path(), static_cast<std::size_t>(std::max(0, tidy.line_from)),
-                      static_cast<std::size_t>(std::max(0, tidy.line_to))};
+    return ToolPath{wp->path(), static_cast<std::size_t>(std::max(0, tidy.line_from)),
+                    static_cast<std::size_t>(std::max(0, tidy.line_to))};
+}
+
+std::string write_file_gated(const std::filesystem::path& p, std::string_view bytes) {
+    auto& files = keep_alive().files;
+    if (!files) return "the file tools are not set up yet";
+    return files->write_atomic(p, bytes);
 }
 
 std::vector<ToolDef> build_mcp_tool_defs() {
@@ -664,8 +678,10 @@ std::vector<ToolDef> build_mcp_tool_defs() {
 
     std::vector<ToolDef> defs;
     for (const auto& spec : provider->list()) {
-        // jibe's own shell (tool/shell) and read (tool/file) replace these.
-        if (spec.name == "shell" || spec.name.starts_with("process_") || spec.name == "read") continue;
+        // jibe's own shell (tool/shell) and file tools (tool/file) replace these.
+        if (spec.name == "shell" || spec.name.starts_with("process_") || spec.name == "read"
+            || spec.name == "edit" || spec.name == "write")
+            continue;
         ToolDef def;
         def.name        = ToolName{spec.name};
         def.description  = spec.description.has_value() ? *spec.description : std::string{};
@@ -716,7 +732,7 @@ std::vector<ToolDef> build_mcp_tool_defs() {
         }
 
         std::string tool_name = spec.name;
-        def.execute = [provider, tool_name, renames_description](const maya::unlocked&,
+        def.execute = [provider, tool_name, renames_description](const maya::unlocked& cap,
                                             const nlohmann::json& args_in,
                                             const CallContext& ctx) -> ExecResult {
             // Canonify alias keys HERE, at the dispatch boundary.
@@ -908,7 +924,14 @@ std::vector<ToolDef> build_mcp_tool_defs() {
             }
 
             auto out = decode_result(tool_name, std::move(r));
-            if (out) out->git_undoable = std::move(git_undoable);
+            if (out) {
+                out->git_undoable = std::move(git_undoable);
+                // What an mcp-cpp writer left is content the agent has seen: a write after apply_patch is not refused (D5, until 5c).
+                if (out->change && !out->change->path.empty())
+                    file::mark_seen(cap, ctx, out->change->path, out->change->new_contents);
+                for (const auto& c : out->changes)
+                    if (!c.path.empty()) file::mark_seen(cap, ctx, c.path, c.new_contents);
+            }
             return out;
         };
         defs.push_back(std::move(def));
@@ -950,13 +973,15 @@ std::vector<ToolDef> build_mcp_tool_defs() {
 void stop_tool_sessions_of_run(const maya::unlocked& cap, std::string conversation,
                                std::string reader) {
     shell::stop_jobs_of(cap, conversation, reader);
+    file::forget_seen_of_run(cap, conversation, reader);
     if (!keep_alive().state) return;
     mt::stop_sessions(*keep_alive().state, [&](const mt::state::Owner& o) {
         return o.conversation == conversation && o.reader == reader;
     });
 }
 
-void stop_tool_sessions_of_conversation(const maya::unlocked&, std::string conversation) {
+void stop_tool_sessions_of_conversation(const maya::unlocked& cap, std::string conversation) {
+    file::forget_seen_of_conversation(cap, conversation);
     if (!keep_alive().state) return;
     mt::stop_sessions(*keep_alive().state, [&](const mt::state::Owner& o) {
         return o.conversation == conversation;

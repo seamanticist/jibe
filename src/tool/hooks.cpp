@@ -15,6 +15,7 @@
 //     {path: hash} store is migrated transparently on first read.
 
 #include "jibe/tool/hooks.hpp"
+#include "jibe/tool/file/args.hpp"         // the file tools' arguments, as the tool reads them
 #include <maya/widget/jibe/report.hpp>
 #include "jibe/util/user_root.hpp"
 #include "jibe/config/inventory.hpp"   // kHooksApprovals — the one name
@@ -510,17 +511,26 @@ json to_cc_input(std::string_view tool, const json& args) {
         // Timeout is ms there, seconds here.
         if (auto it = in.find("timeout"); it != in.end() && it->is_number())
             in["timeout"] = static_cast<std::int64_t>(it->get<double>() * 1000);
-    } else if (name == "Read" || name == "Write") {
-        rekey("path", "file_path");
+    } else if (name == "Read") {
+        // The call as the tool reads it, so a hook sees what will run, whatever spelling arrived.
+        if (auto r = file::parse_read(args)) in["file_path"] = r->args.path;
+        else rekey("path", "file_path");
+    } else if (name == "Write") {
+        if (auto r = file::parse_write(args)) {
+            in["file_path"] = r->args.path;
+            in["content"] = r->args.content;
+        } else rekey("path", "file_path");
     } else if (name == "Edit") {
-        rekey("path", "file_path");
-        // One edit is Claude Code's shape; jibe batches them.
-        if (auto it = in.find("edits"); it != in.end() && it->is_array() && it->size() == 1) {
-            const auto& e = (*it)[0];
-            in["old_string"]  = e.value("old_text", e.value("old_string", std::string{}));
-            in["new_string"]  = e.value("new_text", e.value("new_string", std::string{}));
-            in["replace_all"] = e.value("replace_all", false);
-        }
+        // Claude Code's Edit takes one replacement and MultiEdit a list: send both shapes, flat when there is one.
+        if (auto r = file::parse_edit(args)) {
+            in["file_path"] = r->args.path;
+            json edits = json::array();
+            for (const auto& e : r->args.edits)
+                edits.push_back({{"old_string", e.old_text}, {"new_string", e.new_text}, {"replace_all", e.replace_all}});
+            if (edits.size() == 1)
+                for (const char* k : {"old_string", "new_string", "replace_all"}) in[k] = edits[0][k];
+            in["edits"] = std::move(edits);
+        } else rekey("path", "file_path");
     }
     return in;
 }
@@ -544,15 +554,21 @@ json from_cc_input(std::string_view tool, const json& in, const json& original) 
         rekey("file_path", "path");
     } else if (name == "Edit") {
         rekey("file_path", "path");
-        if (out.contains("old_string") && out.contains("edits") && out["edits"].is_array()
-            && out["edits"].size() == 1) {
-            auto& e = out["edits"][0];
-            e["old_text"]    = out["old_string"];
-            e["new_text"]    = out.value("new_string", std::string{});
-            e["replace_all"] = out.value("replace_all", false);
-            e.erase("old_string");
-            e.erase("new_string");
-        }
+        // A flat replacement wins when the list has at most one item (a hook may rewrite either shape).
+        const bool listed = out.contains("edits") && out["edits"].is_array() && out["edits"].size() > 1;
+        if (out.contains("old_string") && !listed)
+            out["edits"] = json::array({{{"old_text", out["old_string"]},
+                                         {"new_text", out.value("new_string", json(""))},
+                                         {"replace_all", out.value("replace_all", json(false))}}});
+        if (auto it = out.find("edits"); it != out.end() && it->is_array())
+            for (auto& e : *it) {
+                if (!e.is_object()) continue;
+                for (auto [from, to] : {std::pair{"old_string", "old_text"}, std::pair{"new_string", "new_text"}})
+                    if (auto f = e.find(from); f != e.end()) {
+                        e[to] = *f;
+                        e.erase(from);
+                    }
+            }
         out.erase("old_string");
         out.erase("new_string");
         out.erase("replace_all");

@@ -266,8 +266,8 @@ TEST_CASE("edit top-level old_text/new_text guard acceptance") {
         json empty_edits = {{"path", "a.lua"},
                             {"edits", json::array()}};
         auto missing = missing_required_field("edit", empty_edits);
-        expect("empty edits[] falls through to top-level check",
-               missing == "old_string",
+        expect("empty edits[] with nothing flat is a missing edits",
+               missing == "edits",
                "returned `" + std::string{missing} + "`");
     }
 
@@ -281,20 +281,31 @@ TEST_CASE("edit top-level old_text/new_text guard acceptance") {
                      {"old", "x"},
                      {"new", "y"}};
         expect("bare old/new NOT accepted (unevidenced)",
-               missing_required_field("edit", args) == "old_string");
+               missing_required_field("edit", args) == "edits");
     }
 
     // ── Case 6: genuinely missing still fails, unchanged ─────────────────
     {
         json args = {{"path", "a.lua"}, {"new_text", "y"}};
         auto missing = missing_required_field("edit", args);
-        expect("missing old_string still reported",
-               missing == "old_string",
+        expect("missing old_text still reported",
+               missing == "old_text",
                "returned `" + std::string{missing} + "`");
         json args2 = {{"path", "a.lua"}, {"old_text", "x"}};
         auto missing2 = missing_required_field("edit", args2);
-        expect("missing new_string still reported",
-               missing2 == "new_string",
+        expect("missing new_text still reported",
+               missing2 == "new_text",
                "returned `" + std::string{missing2} + "`");
+    }
+
+    // ── Case 7: the guard passes every call the tool accepts (edit review R1) ──
+    {
+        expect("stringified edits pass",
+               missing_required_field("edit", {{"path", "a"}, {"edits", R"([{"old_text":"x","new_text":"y"}])"}}).empty());
+        expect("a flat deletion passes",
+               missing_required_field("edit", {{"path", "a"}, {"old_string", "x"}, {"new_string", ""}}).empty());
+        expect("an empty-file write passes", missing_required_field("write", {{"path", "a"}, {"content", ""}}).empty());
+        expect("an item without old_text is left to the tool",
+               missing_required_field("edit", {{"path", "a"}, {"edits", {{{"new_text", "y"}}}}}).empty());
     }
 }

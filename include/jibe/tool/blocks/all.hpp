@@ -17,6 +17,8 @@ inline constexpr ToolBlock kTools[] = {
     {"tool_search", tool_search::kDescription, tool_search::kArgs},
     {"shell", shell::kDescription, shell::kArgs},
     {"read", read::kDescription, read::kArgs},
+    {"edit", edit::kDescription, edit::kArgs},
+    {"write", write::kDescription, write::kArgs},
 };
 
 } // namespace jibe::tools::blocks

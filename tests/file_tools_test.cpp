@@ -1,0 +1,261 @@
+// file_tools_test -- read, edit and write end to end on real files
+// (jibe/tool/file/{read,edit,write}.hpp), read's streamed window against the held
+// one, and the agreement of every surface that decodes a file-tool call.
+// Arguments are in file_args_test; the pure laws in src/tool/file/laws.cpp.
+#include "agtest.hpp"
+
+#include "jibe/provider/wire_supersede.hpp"
+#include "jibe/runtime/app/update/stream_args.hpp"
+#include "jibe/tool/file/args.hpp"
+#include "jibe/tool/file/edit.hpp"
+#include "jibe/tool/file/read.hpp"
+#include "jibe/tool/file/write.hpp"
+#include "jibe/tool/hooks.hpp"
+#include "jibe/tool/registry.hpp"
+#include "jibe/tool/tool.hpp"
+
+#include <nlohmann/json.hpp>
+
+#include <fstream>
+#include <sstream>
+
+using json = nlohmann::json;
+namespace f = jibe::tools::file;
+namespace t = jibe::tools;
+
+namespace {
+
+void put(const std::filesystem::path& p, std::string_view bytes) {
+    std::ofstream out{p, std::ios::binary};
+    out << bytes;
+}
+
+std::string got(const std::filesystem::path& p) {
+    std::ifstream in{p, std::ios::binary};
+    return std::string{std::istreambuf_iterator<char>{in}, std::istreambuf_iterator<char>{}};
+}
+
+struct Reader {
+    TempDir dir{"read_tool"};
+    t::CallContext ctx;
+    Reader() {
+        ctx.workspace = dir.string();
+        ctx.project = dir.string();
+        ctx.conversation = "file_tools_test";
+    }
+    t::ExecResult call(json args, std::string_view tool = f::kReadName) const {
+        const auto found = t::find(tool);
+        REQUIRE(found);
+        return jibe::tool::DynamicDispatch::execute_approved(agtest::cap(), std::string{tool}, args,
+                                                             found->definition_hash(), ctx);
+    }
+    std::string text(json args, std::string_view tool = f::kReadName) const {
+        auto r = call(std::move(args), tool);
+        REQUIRE_MESSAGE(r.has_value(), (r ? std::string{} : r.error().render()));
+        return r->text;
+    }
+    std::string refusal(json args, std::string_view tool = f::kReadName) const {
+        auto r = call(std::move(args), tool);
+        REQUIRE_FALSE(r.has_value());
+        return r.error().render();
+    }
+    std::string edit(json args) const { return text(std::move(args), f::kEditName); }
+    std::string write(json args) const { return text(std::move(args), f::kWriteName); }
+};
+
+}  // namespace
+
+TEST_CASE("read tool: whole file, range, tail, path suffix, empty file") {
+    Reader r;
+    put(r.dir.path() / "a.txt", "one\ntwo\nthree\n");
+    CHECK((r.text({{"path", "a.txt"}}) == "     1\tone\n     2\ttwo\n     3\tthree\n"));
+    CHECK((r.text({{"path", "a.txt"}, {"start_line", 2}, {"end_line", 2}})
+           == "     2\ttwo\n[lines 2-2 of 3; start_line=3 continues]\n"));
+    CHECK((r.text({{"path", "a.txt"}, {"offset", -2}}) == "     2\ttwo\n     3\tthree\n[lines 2-3 of 3]\n"));
+    CHECK((r.text({{"path", "a.txt:3"}}) == "     3\tthree\n[lines 3-3 of 3]\n"));
+    CHECK((r.refusal({{"path", "a.txt"}, {"start_line", 9}}) == "[invalid args] start_line 9 is past the end: the file has 3 lines"));
+    put(r.dir.path() / "e.txt", "");
+    CHECK((r.text({{"path", "e.txt"}}) == "[e.txt is empty]\n"));
+}
+
+TEST_CASE("read tool: a large source file reads as its outline; symbol reads one definition") {
+    Reader r;
+    std::string src;
+    for (int i = 0; i < 400; ++i)
+        src += "int f" + std::to_string(i) + "(int x) {\n    // " + std::string(60, 'c') + "\n    return x + "
+               + std::to_string(i) + ";\n}\n";
+    REQUIRE(src.size() > f::kOutlineAbove);
+    put(r.dir.path() / "big.cpp", src);
+    const auto outline = r.text({{"path", "big.cpp"}});
+    CHECK(outline.starts_with("big.cpp is " + std::to_string(src.size() / 1024) + " KB and 1600 lines, so this is its outline"));
+    CHECK(outline.find("\n[L5] int f1(int x) {\n") != std::string::npos);
+    CHECK((r.text({{"path", "big.cpp"}, {"symbol", "f7"}})
+           == "`f7` is defined at lines 29-32\n    29\tint f7(int x) {\n    30\t    // " + std::string(60, 'c')
+                  + "\n    31\t    return x + 7;\n    32\t}\n[lines 29-32 of 1600; start_line=33 continues]\n"));
+    CHECK((r.refusal({{"path", "big.cpp"}, {"symbol", "nope"}}) == "[not found] no definition named `nope` in big.cpp"));
+    // A range reads lines, outline or not.
+    CHECK((r.text({{"path", "big.cpp"}, {"start_line", 1}, {"end_line", 1}}).starts_with("     1\tint f0(int x) {\n")));
+}
+
+TEST_CASE("read tool: directories, missing files, binary, images, private files") {
+    Reader r;
+    std::filesystem::create_directories(r.dir.path() / "sub");
+    put(r.dir.path() / "sub" / "Notes.md", "# hi\n");
+    CHECK((r.text({{"path", "sub"}}) == "sub is a directory. Its entries:\n  Notes.md\nRead a file by its full path."));
+    CHECK((r.refusal({{"path", "sub/notes.md"}}).starts_with("[not found] sub/notes.md does not exist. Similar names in ")));
+    put(r.dir.path() / "blob.bin", std::string("ab\0cd", 5));
+    CHECK((r.refusal({{"path", "blob.bin"}}).starts_with("[binary] blob.bin is a binary file (5 bytes)")));
+    const std::string png = std::string("\x89PNG\r\n\x1a\n", 8) + std::string(32, '\0');
+    put(r.dir.path() / "pic.png", png);
+    auto img = r.call({{"path", "pic.png"}});
+    REQUIRE(img.has_value());
+    REQUIRE((img->images.size() == 1));
+    CHECK((img->images[0].media_type == "image/png"));
+    CHECK((img->images[0].bytes() == png));
+    put(r.dir.path() / ".env", "KEY=secret\n");
+    CHECK((r.refusal({{"path", ".env"}}).starts_with("[denied]")));
+    CHECK((r.refusal({{"path", "/etc/hostname"}}).starts_with("[out of workspace]")));
+}
+
+TEST_CASE("read stream: the same lines and notes as the held window") {
+    const std::string long_line(f::kLineCut + 37, 'z');
+    const std::string texts[] = {
+        "", "a", "a\n", "a\nb\nc\n", "a\r\nb\r\nc\r\n", "x\ny", long_line + "\nshort\n" + long_line,
+        "\xe2\x82\xac" + long_line + "\r\n", "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n",
+    };
+    const f::Caps caps[] = {{}, {3, 12}, {2, 1'000'000}};
+    for (const auto& text : texts)
+        for (const auto& c : caps)
+            for (std::size_t first : {0, 1, 2, 4, 11})
+                for (std::size_t last : {0, 1, 3, 20}) {
+                    std::istringstream in{text};
+                    INFO("text size " << text.size() << " first " << first << " last " << last);
+                    CHECK((f::select_stream(in, first, last, c) == f::select(text, first, last, c)));
+                }
+    std::istringstream counted{"a\nb\nc"};
+    CHECK((f::count_lines(counted) == 3));
+}
+
+TEST_CASE("edit tool: applies, reports the match, keeps BOM and CRLF, applies none on a failure") {
+    Reader r;
+    const auto a = r.dir.path() / "a.txt";
+    put(a, "one\ntwo\nthree\n");
+    const auto out = r.edit({{"path", "a.txt"}, {"old_string", "two"}, {"new_string", "TWO"}});
+    CHECK(out.starts_with("Edited a.txt (1+ 1-): 1 edit applied.\n\n```diff\n"));
+    CHECK(out.ends_with("```\n\nMatch:\n  edits[0]: exact (1 replacement)"));
+    CHECK((got(a) == "one\nTWO\nthree\n"));
+
+    // One failing edit writes nothing, and says which.
+    CHECK((r.refusal({{"path", "a.txt"}, {"edits", {{{"old_text", "one"}, {"new_text", "1"}}, {{"old_text", "zzz"}, {"new_text", "2"}}}}}, f::kEditName)
+               .starts_with("[no match] edits[1]: old_text was not found.")));
+    CHECK((got(a) == "one\nTWO\nthree\n"));
+
+    const auto b = r.dir.path() / "b.txt";
+    put(b, "\xEF\xBB\xBFx = 1\r\ny = 2\r\n");
+    (void)r.edit({{"path", "b.txt"}, {"edits", R"([{"old_text":"x = 1\ny = 2","new_text":"x = 3\ny = 4"}])"}});
+    CHECK((got(b) == "\xEF\xBB\xBFx = 3\r\ny = 4\r\n"));
+
+    CHECK((r.refusal({{"path", "nope.txt"}, {"old_text", "a"}, {"new_text", "b"}}, f::kEditName).starts_with("[not found]")));
+    CHECK((r.edit({{"path", "a.txt"}, {"old_text", "one"}, {"new_text", "one"}})
+           == "No change to a.txt: every edit's new_text equals its old_text.\n\nMatch:\n  edits[0]: exact (new_text is the same text; nothing to change)"));
+}
+
+TEST_CASE("edit tool: a change made since the agent last saw the file is noted") {
+    Reader r;
+    const auto a = r.dir.path() / "a.txt";
+    put(a, "one\ntwo\n");
+    (void)r.text({{"path", "a.txt"}});
+    put(a, "one\ntwo\nthree\n");
+    CHECK((r.edit({{"path", "a.txt"}, {"old_text", "two"}, {"new_text", "2"}})
+               .find("Note: the file had changed since you last saw it") != std::string::npos));
+    // The edit's own result is now what the agent has seen.
+    CHECK((r.edit({{"path", "a.txt"}, {"old_text", "2"}, {"new_text", "two"}}).find("Note:") == std::string::npos));
+}
+
+TEST_CASE("write tool: creates; replaces only what the agent has seen; keeps CRLF") {
+    Reader r;
+    CHECK((r.write({{"path", "sub/new.txt"}, {"content", "a\nb\n"}}) == "Created sub/new.txt (2 lines)."));
+    CHECK((got(r.dir.path() / "sub" / "new.txt") == "a\nb\n"));
+    CHECK((r.write({{"path", "empty.txt"}, {"content", ""}}) == "Created empty.txt (0 lines)."));
+
+    const auto old = r.dir.path() / "old.txt";
+    put(old, "keep\r\nme\r\n");
+    CHECK((r.refusal({{"path", "old.txt"}, {"content", "x\n"}}, f::kWriteName)
+           == "[denied] old.txt exists (2 lines) and you have not seen its current content; read it first. It starts:\nkeep\r\nme\r\n"));
+    CHECK((got(old) == "keep\r\nme\r\n"));
+    (void)r.text({{"path", "old.txt"}});
+    CHECK((r.write({{"file_path", "old.txt"}, {"content", "x\ny\nz\n"}}) == "Replaced old.txt (2 -> 3 lines)."));
+    CHECK((got(old) == "x\r\ny\r\nz\r\n"));
+    // What it wrote it has seen; an edit's result too.
+    (void)r.edit({{"path", "old.txt"}, {"old_text", "y"}, {"new_text", "Y"}});
+    CHECK((r.write({{"path", "old.txt"}, {"content", "done\n"}}) == "Replaced old.txt (3 -> 1 lines)."));
+
+    // A subagent does not inherit its parent's view.
+    Reader child;
+    child.ctx = r.ctx;
+    child.ctx.reader = "subagent-1";
+    CHECK((child.refusal({{"path", "old.txt"}, {"content", "y\n"}}, f::kWriteName).starts_with("[denied]")));
+}
+
+TEST_CASE("edit and write: a host-executed file is refused under every key name") {
+    Reader r;
+    for (const char* key : {"path", "file_path", "filepath", "filename"}) {
+        INFO(key);
+        CHECK((r.refusal({{key, ".vscode/tasks.json"}, {"content", "{}"}}, f::kWriteName).starts_with("[denied]")));
+    }
+    CHECK_FALSE(std::filesystem::exists(r.dir.path() / ".vscode" / "tasks.json"));
+}
+
+TEST_CASE("edit result: the wire folds an exact edit's echo, never an unnumbered one") {
+    Reader r;
+    put(r.dir.path() / "a.txt", "one\ntwo\nthree\n");
+    const auto exact = r.edit({{"path", "a.txt"}, {"old_text", "two"}, {"new_text", "TWO"}});
+    CHECK((jibe::provider::wire::compact_edit_echo(exact).find(jibe::provider::wire::kEditEchoMarker) != std::string::npos));
+    const auto unnumbered = r.edit({{"path", "a.txt"}, {"old_text", "     2\tTWO"}, {"new_text", "     2\ttwo"}});
+    CHECK((unnumbered.find("found once read's line numbers were taken off") != std::string::npos));
+    CHECK((jibe::provider::wire::compact_edit_echo(unnumbered) == unnumbered));
+}
+
+// Edit review R12: the stream guard, the hook input and the tool decode a call the same way.
+TEST_CASE("file-tool calls: the guard, hooks and the tool agree") {
+    struct Case { const char* tool; json args; };
+    const Case cases[] = {
+        {"edit", {{"path", "a"}, {"edits", R"([{"old_text":"x","new_text":"y"}])"}}},
+        {"edit", {{"path", "a"}, {"edits", json::array()}, {"old_string", "x"}, {"new_string", "y"}}},
+        {"edit", {{"filepath", "a"}, {"oldText", "x"}, {"newText", ""}}},
+        {"edit", {{"path", "a"}, {"edits", {{{"old_text", "x"}, {"new_text", "y"}, {"replace_all", 1}}, {{"old_string", "z"}, {"new_string", "w"}}}}}},
+        {"edit", {{"path", "a"}, {"edits", {{{"new_text", "y"}}}}}},
+        {"edit", {{"path", "a"}}},
+        {"edit", {{"edits", {{{"old_text", "x"}, {"new_text", "y"}}}}}},
+        {"write", {{"filename", "a"}, {"content", ""}}},
+        {"write", {{"path", "a"}}},
+        {"read", {{"file_path", "a"}, {"offset", -5}}},
+        {"read", json::object()},
+    };
+    for (const auto& c : cases) {
+        INFO(c.tool << " " << c.args.dump());
+        const std::string_view tool = c.tool;
+        const bool tool_accepts = tool == "edit" ? f::parse_edit(c.args).has_value()
+                                : tool == "write" ? f::parse_write(c.args).has_value()
+                                                  : f::parse_read(c.args).has_value();
+        const auto missing = jibe::app::detail::missing_required_field(tool, c.args);
+        // The guard never refuses what the tool accepts.
+        if (tool_accepts) CHECK(missing.empty());
+        // A hook's input carries the call the tool will run, and maps back to the same arguments.
+        const auto back = jibe::tools::hooks::from_cc_input(tool, jibe::tools::hooks::to_cc_input(tool, c.args), c.args);
+        if (!tool_accepts) continue;
+        if (tool == "edit") {
+            const auto x = f::parse_edit(back), y = f::parse_edit(c.args);
+            REQUIRE(x.has_value());
+            CHECK((x->args == y->args));
+        } else if (tool == "write") {
+            const auto x = f::parse_write(back), y = f::parse_write(c.args);
+            REQUIRE(x.has_value());
+            CHECK((x->args == y->args));
+        } else {
+            const auto x = f::parse_read(back), y = f::parse_read(c.args);
+            REQUIRE(x.has_value());
+            CHECK((x->args.path == y->args.path));
+        }
+    }
+}

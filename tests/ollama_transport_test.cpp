@@ -23,6 +23,7 @@
 
 #include "jibe/prefill/policy.hpp"
 #include "jibe/provider/ollama/transport.hpp"
+#include "jibe/tool/file/args.hpp"
 
 using namespace jibe;
 namespace oll = jibe::provider::ollama;
@@ -854,9 +855,10 @@ TEST_CASE("jp salvage arg key repair") {
     for (const auto& m : msgs)
         if (const auto* d = get_leaf<StreamToolUseDelta>(m)) args += d->partial_json;
     auto j = nlohmann::json::parse(args);
-    CHECK(j.contains("path"));           // file → path
-    CHECK(j["path"] == "x.c");
-    CHECK(!j.contains("file"));
+    // read decodes its own key names (tool/file/args.hpp): `file` reaches it as sent and names the path.
+    auto r = jibe::tools::file::parse_read(j);
+    REQUIRE(r.has_value());
+    CHECK((r->args.path == "x.c"));
 }
 
 // ── Never-blank-turn safety net (Aider's `if not received_content`) ──────────

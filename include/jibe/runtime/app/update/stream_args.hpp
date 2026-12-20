@@ -17,6 +17,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "jibe/tool/file/args.hpp"
 #include "jibe/tool/spec.hpp"
 #include "jibe/tool/util/call_leak.hpp"
 #include "jibe/tool/util/partial_json.hpp"
@@ -39,23 +40,12 @@ namespace jibe::app::detail {
 // first, and every dispatcher reads both spellings anyway, so the rewrite is a
 // no-op in effect. Add an alias whose canonical twin is read literally
 // somewhere and that stops being true.
-inline constexpr std::string_view kPathAliases[]    = {"path", "file_path", "filepath", "filename"};
-// old_text/new_text are transcript-evidenced (Laguna S 2.1, jibe session
-// of 2026-10-03, do_edit.md trace): the edit tool's edits[] entries are keyed
-// old_text/new_text (see edit_schema), and the model leaks that spelling into
-// the TOP-LEVEL old_string/new_string slots. parse_edit_args accepts both
-// spellings at both levels (top level probes `old_string` then `old_text`;
-// edits[] probes the reverse), so dispatch was never the failure — the guard
-// was. `old`/`search`/`find`/`from` are deliberately NOT listed: no transcript
-// shows a model emitting them, and unlike the _text forms they are not the
-// schema's own vocabulary for this tool.
-inline constexpr std::string_view kOldStrAliases[]  = {"old_string", "old_text",
-                                                       "old_str", "oldStr"};
-inline constexpr std::string_view kNewStrAliases[]  = {"new_string", "new_text",
-                                                       "new_str", "newStr"};
-inline constexpr std::string_view kContentAliases[] = {"content", "file_text", "text",
-                                                        "file_content", "contents",
-                                                        "body", "data"};
+// The file tools' key names are theirs (tool/file/args.hpp): one list, so the
+// preview, salvage and guard read a call the way the tool does.
+inline constexpr const auto& kPathAliases    = tools::file::kPathKeys;
+inline constexpr const auto& kOldStrAliases  = tools::file::kOldKeys;
+inline constexpr const auto& kNewStrAliases  = tools::file::kNewKeys;
+inline constexpr const auto& kContentAliases = tools::file::kContentKeys;
 // Keys models emit for the shell tool's `command` parameter. Laguna S 2.1
 // (and models cross-trained on OpenAI-style specs) reliably send `cmd`.
 //
@@ -211,17 +201,19 @@ missing_required_field(std::string_view tool_name, const nlohmann::json& args) {
 
     using K = tools::spec::Kind;
     switch (*kind) {
-        case K::Write:
-            if (!is_nonempty_string_any(kPathAliases))    return "path";
-            if (!is_nonempty_string_any(kContentAliases)) return "content";
-            return {};
+        // The file tools' own parser decides: a call it accepts passes, and only an argument it
+        // names as absent fails here. Its other refusals (a wrong type, an empty item) come from the tool.
+        case K::Write: {
+            auto r = tools::file::parse_write(args);
+            return r ? std::string_view{} : r.error().missing;
+        }
         case K::Edit: {
-            if (!is_nonempty_string_any(kPathAliases))    return "path";
-            auto it = args.find("edits");
-            if (it != args.end() && it->is_array() && !it->empty()) return {};
-            if (!is_nonempty_string_any(kOldStrAliases))  return "old_string";
-            if (!is_nonempty_string_any(kNewStrAliases))  return "new_string";
-            return {};
+            auto r = tools::file::parse_edit(args);
+            return r ? std::string_view{} : r.error().missing;
+        }
+        case K::Read: {
+            auto r = tools::file::parse_read(args);
+            return r ? std::string_view{} : r.error().missing;
         }
         case K::Bash:
         case K::Diagnostics: {
@@ -280,26 +272,6 @@ missing_required_field(std::string_view tool_name, const nlohmann::json& args) {
             // skill requires the `name` of the skill to load.
             if (!is_nonempty_string("name")) return "name";
             return {};
-        case K::Read:
-            // `read` without a path can only ever fail, so treating it as a
-            // truncation is strictly better than letting it dispatch.
-            //
-            // This case used to sit in the no-required group below, arguing
-            // that the tool's own "[invalid args] path required" preserves the
-            // typed ToolError chain. Mining 40 recent threads refuted it: 44
-            // of 3323 reads died exactly that way, 33 with args `{}`. The
-            // typed error is real but useless here -- it skips the
-            // transparent retry, burns the turn, and tells the model it forgot
-            // an argument when the truth is the wire cut mid-arguments.
-            if (is_nonempty_string_any(kPathAliases)) return {};
-            // read also takes these (mcp-cpp ArgReader's path aliases) and a
-            // paths:[...] array.
-            for (const char* k : {"file", "filePath", "dir", "directory", "target", "pathname"})
-                if (is_nonempty_string(k)) return {};
-            for (const char* k : {"paths", "files", "file_paths"})
-                if (auto it = args.find(k); it != args.end() && it->is_array() && !it->empty())
-                    return {};
-            return "path";
         case K::Glob:
             // Same reasoning: the pattern IS the query, and glob without one
             // has nothing to match. (`path` genuinely defaults to cwd.)

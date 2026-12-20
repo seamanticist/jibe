@@ -1,6 +1,8 @@
 #include "jibe/tool/registry.hpp"
 
+#include "jibe/tool/file/edit.hpp"
 #include "jibe/tool/file/read.hpp"
+#include "jibe/tool/file/write.hpp"
 #include "jibe/tool/mcp_tools_bridge.hpp"
 #include "jibe/tool/question_tool.hpp"
 #include "jibe/tool/shell/tool.hpp"
@@ -89,8 +91,10 @@ namespace {
 // mcp-cpp is the SOLE source of truth for tools — there is no native path.
 std::vector<ToolDef> build_native_registry() {
     auto tools = build_mcp_tool_defs();
-    // read first, where mcp-cpp's stood; shell after the file tools, before the search ones.
-    tools.insert(tools.begin(), file::read_def());
+    // The file tools first, where mcp-cpp's stood (edit ahead of write); shell after them, before the search ones.
+    tools.insert(tools.begin(), {file::read_def(), file::edit_def()});
+    const auto patch = std::ranges::find_if(tools, [](const ToolDef& t) { return t.name.value == "apply_patch"; });
+    tools.insert(patch == tools.end() ? tools.begin() + 2 : patch + 1, file::write_def());
     const auto at = std::ranges::find_if(tools, [](const ToolDef& t) { return t.name.value == "grep"; });
     tools.insert(at, shell::def());
     // The one native tool mcp-cpp has no shell for: only the host has a user.

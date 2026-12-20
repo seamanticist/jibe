@@ -87,9 +87,10 @@ TEST_CASE("edit guard: a mistyped old_text does not pass as already-applied") {
     fs::remove(p);
 }
 
-TEST_CASE("edit guard: a genuine retry still reports already-applied") {
-    // The case the shortcut exists for: the edit landed, the model retries
-    // the same call. new_text is distinctive and present exactly once.
+TEST_CASE("edit guard: a retry of a landed edit is refused and shows the landed line") {
+    // jibe's edit has no already-applied shortcut (exact matching only, see
+    // tool/file/match.hpp): the refusal's closest lines show the new text in
+    // place, which is what the shortcut guessed at.
     const auto p = scratch("retry");
     put(p,
         "int a() {\n"
@@ -100,10 +101,8 @@ TEST_CASE("edit guard: a genuine retry still reports already-applied") {
     auto r = do_edit(p, "    return compute(41);\n",
                         "    return compute_the_answer(42);\n");
 
-    CHECK_MESSAGE(r.has_value(),
-                  "old_text gone, new_text present exactly once -- a retry of "
-                  "an edit that already landed");
-    if (r) CHECK(r->text.find("No write needed") != std::string::npos);
+    REQUIRE_FALSE(r.has_value());
+    CHECK(r.error().detail.find("     2\t    return compute_the_answer(42);") != std::string::npos);
     CHECK(get(p) == before);
     fs::remove(p);
 }
@@ -117,22 +116,6 @@ TEST_CASE("edit guard: a normal edit still applies") {
     REQUIRE(r.has_value());
     CHECK(get(p).find("return 2;") != std::string::npos);
     CHECK(get(p).find("return 1;") == std::string::npos);
-    fs::remove(p);
-}
-
-TEST_CASE("edit guard: the no-op message does not tell the model to move on") {
-    // It is a heuristic, so it must report what was OBSERVED and say how to
-    // check. The old wording asserted "the desired state is already in place;
-    // move on", which is exactly what a mistyped old_text should not be told.
-    const auto p = scratch("message");
-    put(p, "int a() {\n    return compute_the_answer(42);\n}\n");
-
-    auto r = do_edit(p, "    return compute(41);\n",
-                        "    return compute_the_answer(42);\n");
-    REQUIRE(r.has_value());
-    CHECK(r->text.find("read the file back") != std::string::npos);
-    CHECK_MESSAGE(r->text.find("move on") == std::string::npos,
-                  "never instruct the model to proceed on a guess");
     fs::remove(p);
 }
 
@@ -184,20 +167,10 @@ TEST_CASE("edit through a symlink writes the target and keeps the link") {
 
 // ── the `line:` hint ────────────────────────────────────────────────────
 //
-// `line:` is documented as a DISAMBIGUATOR, and as a hard filter it would do
-// harm: line numbers go stale constantly (an earlier edit grew the file), and
-// refusing a correct edit over a stale number is worse than ignoring it.
-//
-// But it used to be discarded entirely whenever the DP produced exactly one
-// candidate -- precisely the case with no other evidence. A lone fuzzy match
-// 900 lines from where the caller said to look was applied silently.
-//
-// The rule: the hint binds only where we are ALREADY guessing.
-//
-//   exact match, any distance     -> apply (returns before the hint is read)
-//   fuzzy, near the hint          -> apply
-//   fuzzy, no hint given          -> apply (nothing was claimed)
-//   fuzzy, far from a given hint  -> refuse, and name the line it found
+// mcp-cpp's edit took `line:` as a hint for its fuzzy search. jibe's edit
+// matches exactly and ignores the key: a stale number never refuses an exact
+// match, and an approximate old_text is never applied, wherever the hint
+// points. A refusal names the line it came closest to.
 
 namespace {
 
@@ -236,10 +209,9 @@ TEST_CASE("line hint: an EXACT match is applied however stale the hint") {
     fs::remove(p);
 }
 
-TEST_CASE("line hint: a FUZZY match far from the hint is refused, with the line") {
-    // Only an approximate candidate, and it sits ~600 lines from where the
-    // caller said. Weak on both axes at once -- the shape of a silently
-    // wrong edit.
+TEST_CASE("line hint: an approximate old_text is refused, with the closest line") {
+    // Only an approximate candidate, ~600 lines from where the caller said.
+    // Applying it would be the shape of a silently wrong edit.
     const auto p = scratch("hint_far");
     put(p, spread_file("    const int target = 7;   // trailing note", 600));
     const auto before = get(p);
@@ -258,27 +230,14 @@ TEST_CASE("line hint: a FUZZY match far from the hint is refused, with the line"
     fs::remove(p);
 }
 
-TEST_CASE("line hint: a FUZZY match near the hint still applies") {
+TEST_CASE("line hint: an approximate old_text is refused near the hint too") {
     const auto p = scratch("hint_near");
     put(p, spread_file("    const int target = 7;   // trailing note", 600));
+    const auto before = get(p);
 
     auto r = edit_at(p, "    const int target = 7;   // trailing note!",
                         "    const int target = 8;", /*line=*/595);
-    REQUIRE_MESSAGE(r.has_value(),
-                    "within tolerance the hint corroborates rather than blocks");
-    CHECK(get(p).find("target = 8;") != std::string::npos);
-    fs::remove(p);
-}
-
-TEST_CASE("line hint: with NO hint a lone fuzzy match still applies") {
-    // Nothing was claimed, so there is nothing to contradict. Unchanged
-    // behaviour -- the fix must not make hint-less edits stricter.
-    const auto p = scratch("hint_none");
-    put(p, spread_file("    const int target = 7;   // trailing note", 600));
-
-    auto r = edit_at(p, "    const int target = 7;   // trailing note!",
-                        "    const int target = 8;", /*line=*/0);
-    REQUIRE(r.has_value());
-    CHECK(get(p).find("target = 8;") != std::string::npos);
+    REQUIRE_FALSE(r.has_value());
+    CHECK(get(p) == before);
     fs::remove(p);
 }

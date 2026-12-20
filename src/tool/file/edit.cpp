@@ -1,0 +1,141 @@
+// SPDX-License-Identifier: MIT
+// The edit tool: see the header.
+
+#include "jibe/tool/file/edit.hpp"
+
+#include "jibe/diff/diff.hpp"
+#include "jibe/tool/block_lookup.hpp"
+#include "jibe/tool/blocks/file.hpp"
+#include "jibe/tool/file/args.hpp"
+#include "jibe/tool/file/match.hpp"
+#include "jibe/tool/file/output.hpp"
+#include "jibe/tool/file/read.hpp"   // kHoldAtMost
+#include "jibe/tool/file/seen.hpp"
+#include "jibe/tool/mcp_tools_bridge.hpp"   // tool_path, write_file_gated
+#include "jibe/tool/util/handoff_gate.hpp"
+
+#include <nlohmann/json.hpp>
+
+#include <filesystem>
+#include <fstream>
+#include <string>
+
+namespace jibe::tools::file {
+namespace {
+
+namespace fs = std::filesystem;
+namespace blk = blocks::edit;
+using json = nlohmann::json;
+
+inline constexpr std::string_view kBom = "\xEF\xBB\xBF";
+
+consteval std::string_view arg_text(std::string_view key) {
+    return blocks::text_of(blk::kArgs, key).text;
+}
+
+std::string plural(std::size_t n, std::string_view one) {
+    return decimal(n) + " " + std::string{one} + (n == 1 ? "" : "s");
+}
+
+// Per edit, how it matched. `exact` first is what lets the wire fold the diff's changed lines (wire_supersede.hpp).
+std::string match_report(const Applied& a) {
+    std::string out = "\n\nMatch:";
+    for (std::size_t k = 0; k < a.how.size(); ++k) {
+        out += "\n  edits[" + decimal(k) + "]: ";
+        switch (a.how[k]) {
+            case How::Exact:      out += "exact (" + plural(a.count[k], "replacement") + ")"; break;
+            case How::Unchanged:  out += "exact (new_text is the same text; nothing to change)"; break;
+            case How::Unnumbered: out += "found once read's line numbers were taken off (" + plural(a.count[k], "replacement") + ")"; break;
+        }
+    }
+    return out;
+}
+
+ExecResult run(const maya::unlocked& cap, const EditArgs& a, const CallContext& ctx) {
+    auto target = tool_path(a.path, ctx, PathUse::Write, kEditName);
+    if (!target) return std::unexpected(std::move(target.error()));
+    const fs::path& p = target->path;
+    const std::string_view shown = a.path;
+    if (auto v = util::handoff::check(p.string(), kEditName); !v.allowed)
+        return std::unexpected(ToolError::denied(std::move(v.reason)));
+
+    std::error_code ec;
+    const auto st = fs::status(p, ec);
+    if (!fs::exists(st))
+        return std::unexpected(missing_file(p, shown));
+    if (!fs::is_regular_file(st)) return std::unexpected(ToolError::not_a_file(std::string{shown} + " is not a regular file"));
+    const std::uintmax_t size = fs::file_size(p, ec);
+    if (ec) return std::unexpected(ToolError::io("cannot read " + std::string{shown}));
+    if (size > kHoldAtMost)
+        return std::unexpected(ToolError::too_large(std::string{shown} + " is " + kib(size) + ", too large to edit here."));
+    std::ifstream in{p, std::ios::binary};
+    std::string original{std::istreambuf_iterator<char>{in}, std::istreambuf_iterator<char>{}};
+    if (!in.good() && !in.eof()) return std::unexpected(ToolError::io("cannot read " + std::string{shown}));
+    if (original.find('\0') != std::string::npos)
+        return std::unexpected(ToolError::binary(std::string{shown} + " is a binary file, not text."));
+
+    // A leading BOM is no part of any old_text: matched without it, kept on write.
+    const bool bom = std::string_view{original}.starts_with(kBom);
+    auto applied = apply_edits(std::string_view{original}.substr(bom ? kBom.size() : 0), a.edits);
+    if (!applied) return std::unexpected(tool_error(std::move(applied.error())));
+    const std::string after = (bom ? std::string{kBom} : std::string{}) + applied->text;
+
+    const auto seen = seen_hash(cap, ctx, p);
+    const bool stale = seen && *seen != content_hash(original);
+    std::string text;
+    if (after == original) {
+        text = "No change to " + std::string{shown} + ": every edit's new_text equals its old_text." + match_report(*applied);
+        mark_seen(cap, ctx, p, original);
+        return text_output(text);
+    }
+    if (auto err = write_file_gated(p, after); !err.empty())
+        return std::unexpected(ToolError::io("cannot write " + std::string{shown} + ": " + err));
+    mark_seen(cap, ctx, p, after);
+
+    FileChange change = diff::compute(p.string(), original, after);
+    std::string unified = diff::render_unified(change);
+    if (!unified.empty() && unified.back() != '\n') unified += '\n';
+    text = "Edited " + std::string{shown} + " (" + std::to_string(change.added) + "+ " + std::to_string(change.removed)
+           + "-): " + plural(a.edits.size(), "edit") + " applied.";
+    if (stale) text += " Note: the file had changed since you last saw it; the edits matched its current content.";
+    text += "\n\n```diff\n" + unified + "```" + match_report(*applied);
+    ToolOutput out = text_output(text);
+    out.change = std::move(change);
+    return out;
+}
+
+}  // namespace
+
+const ToolDef& edit_def() {
+    static const ToolDef d = native_def(
+        kEditName, blk::kDescription,
+        {
+            {"type", "object"},
+            {"properties", {
+                {"path", {{"type", "string"}, {"description", arg_text("path")}}},
+                {"edits", {
+                    {"type", "array"},
+                    {"description", arg_text("edits")},
+                    {"items", {
+                        {"type", "object"},
+                        {"properties", {
+                            {"old_text", {{"type", "string"}, {"description", arg_text("old_text")}}},
+                            {"new_text", {{"type", "string"}, {"description", arg_text("new_text")}}},
+                            {"replace_all", {{"type", "boolean"}, {"description", arg_text("replace_all")}}},
+                        }},
+                        {"required", {"old_text", "new_text"}},
+                    }},
+                }},
+                {"description", {{"type", "string"}, {"description", arg_text("description")}}},
+            }},
+            {"required", {"path", "edits"}},
+        },
+        [](const maya::unlocked& cap, const json& args, const CallContext& ctx) -> ExecResult {
+            auto a = parse_edit(args);
+            if (!a) return std::unexpected(tool_error(std::move(a.error())));
+            return run(cap, a->args, ctx);
+        });
+    return d;
+}
+
+}  // namespace jibe::tools::file

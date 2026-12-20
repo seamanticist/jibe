@@ -344,6 +344,17 @@ void claude_code_protocol(const fs::path& sandbox, const fs::path& home) {
     const auto out = hooks::from_cc_input("edit", back, nlohmann::json::object());
     check(out.value("path", "") == "x.cpp" && out["edits"][0].value("new_text", "") == "c",
           "a hook's edit maps back to jibe's shape");
+    // A hook sees the call the tool will run: every edit, whatever spelling or shape arrived.
+    const auto multi = hooks::to_cc_input("edit", nlohmann::json{{"filepath", "x.cpp"},
+        {"edits", R"([{"old_string":"a","new_string":"b"},{"old_text":"c","new_text":"d"}])"}});
+    check(multi.value("file_path", "") == "x.cpp" && multi["edits"].size() == 2
+              && multi["edits"][1].value("old_string", "") == "c" && !multi.contains("old_string"),
+          "a stringified multi-edit reaches the hook as a list");
+    const auto rewritten = hooks::from_cc_input("edit", multi, nlohmann::json::object());
+    check(rewritten["edits"].size() == 2 && rewritten["edits"][1].value("new_text", "") == "d",
+          "a multi-edit maps back");
+    const auto junk = hooks::to_cc_input("edit", nlohmann::json{{"path", "x"}, {"edits", {1, "two"}}});
+    check(junk.value("file_path", "") == "x", "an edit the tool refuses is passed on, not thrown on");
 
     // Matchers, Claude Code's rules.
     check(hooks::pre_tool_matches({"Edit|Write"}, "write"), "exact list");

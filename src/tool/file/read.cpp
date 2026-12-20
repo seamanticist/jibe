@@ -7,10 +7,11 @@
 #include "jibe/tool/blocks/file.hpp"
 #include "jibe/tool/file/args.hpp"
 #include "jibe/tool/file/outline.hpp"
-#include "jibe/tool/mcp_tools_bridge.hpp"   // readable_path
+#include "jibe/tool/file/output.hpp"
+#include "jibe/tool/file/seen.hpp"
+#include "jibe/tool/mcp_tools_bridge.hpp"   // tool_path
 #include "jibe/tool/spec.hpp"
 #include "jibe/tool/util/fs_helpers.hpp"     // is_binary_file
-#include "jibe/tool/util/utf8.hpp"
 #include "jibe/util/image_dims.hpp"
 
 #include <nlohmann/json.hpp>
@@ -33,28 +34,14 @@ consteval std::string_view arg_text(std::string_view key) {
     return blocks::text_of(blk::kArgs, key).text;
 }
 
-ToolError tool_error(Failure f) {
-    switch (f.kind) {
-        case Failure::Kind::InvalidArgs: return ToolError::invalid_args(std::move(f.text));
-        case Failure::Kind::NoMatch:     return ToolError::no_match(std::move(f.text));
-        case Failure::Kind::Ambiguous:   return ToolError::ambiguous(std::move(f.text));
-    }
-    std::terminate();
-}
-
 std::string lower(std::string s) {
     for (auto& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     return s;
 }
 
-ToolOutput text_output(const std::string& text) {
-    ToolOutput out;
-    out.text = util::sanitize_utf8(text);
-    return out;
-}
+}  // namespace
 
-// A missing file, with up to five names in its directory that look like the one asked for.
-ToolError missing(const fs::path& p, std::string_view shown) {
+ToolError missing_file(const fs::path& p, std::string_view shown) {
     std::string near;
     std::error_code ec;
     const std::string want = lower(p.filename().string()), stem = lower(p.stem().string());
@@ -70,6 +57,8 @@ ToolError missing(const fs::path& p, std::string_view shown) {
     if (!near.empty()) text += ". Similar names in " + p.parent_path().string() + ": " + near;
     return ToolError::not_found(text + ".");
 }
+
+namespace {
 
 ToolOutput listing(const fs::path& p, std::string_view shown) {
     std::vector<std::pair<bool, std::string>> entries;   // (not a directory, name): directories first
@@ -92,7 +81,6 @@ std::string read_all(std::istream& in) {
     return std::string{std::istreambuf_iterator<char>{in}, std::istreambuf_iterator<char>{}};
 }
 
-std::string kib(std::uintmax_t bytes) { return std::to_string(bytes / 1024) + " KB"; }
 
 std::string outline_text(std::string_view shown, std::string_view text, std::span<const Definition> defs) {
     return std::string{shown} + " is " + kib(text.size()) + " and " + decimal(line_count(text))
@@ -101,8 +89,8 @@ std::string outline_text(std::string_view shown, std::string_view text, std::spa
            + render(defs);
 }
 
-ExecResult run(const ReadArgs& a, const CallContext& ctx) {
-    auto target = readable_path(a.path, ctx);
+ExecResult run(const maya::unlocked& cap, const ReadArgs& a, const CallContext& ctx) {
+    auto target = tool_path(a.path, ctx, PathUse::Read, kReadName);
     if (!target) return std::unexpected(std::move(target.error()));
     const fs::path& p = target->path;
     const std::string_view shown = a.path;
@@ -117,7 +105,7 @@ ExecResult run(const ReadArgs& a, const CallContext& ctx) {
 
     std::error_code ec;
     const auto st = fs::status(p, ec);
-    if (!fs::exists(st)) return std::unexpected(missing(p, shown));
+    if (!fs::exists(st)) return std::unexpected(missing_file(p, shown));
     if (fs::is_directory(st)) return listing(p, shown);
     if (!fs::is_regular_file(st)) return std::unexpected(ToolError::not_a_file(std::string{shown} + " is not a regular file"));
     const std::uintmax_t size = fs::file_size(p, ec);
@@ -187,6 +175,8 @@ ExecResult run(const ReadArgs& a, const CallContext& ctx) {
                 return text_output(outline_text(shown, text, *defs));
         }
         lines = select(text, first, last);
+        // Any successful read shows current content: write's guard counts it as seen.
+        if (lines) mark_seen(cap, ctx, p, text);
     }
     if (!lines) return std::unexpected(tool_error(std::move(lines.error())));
     if (lines->total == 0) return text_output("[" + std::string{shown} + " is empty]\n");
@@ -249,11 +239,9 @@ std::expected<Shown, Failure> select_stream(std::istream& in, std::size_t first,
 }
 
 const ToolDef& read_def() {
-    static const ToolDef d = [] {
-        ToolDef t;
-        t.name.value = std::string{kReadName};
-        t.description = std::string{blk::kDescription};
-        t.input_schema = {
+    static const ToolDef d = native_def(
+        kReadName, blk::kDescription,
+        {
             {"type", "object"},
             {"properties", {
                 {"path", {{"type", "string"}, {"description", arg_text("path")}}},
@@ -263,23 +251,12 @@ const ToolDef& read_def() {
                 {"description", {{"type", "string"}, {"description", arg_text("description")}}},
             }},
             {"required", {"path"}},
-        };
-        t.origin = ToolOrigin::Native;
-        if (const auto* sp = spec::lookup(kReadName)) {
-            t.effects               = sp->effects;
-            t.scheduling_effects    = spec::sched_effects(*sp);
-            t.eager_input_streaming = sp->eager_input_streaming;
-            t.max_output_chars      = sp->max_output_chars;
-            t.timeout               = std::chrono::duration_cast<std::chrono::milliseconds>(sp->max_seconds);
-        }
-        t.output_truncation = OutputTruncation::Head;
-        t.execute = [](const maya::unlocked&, const json& args, const CallContext& ctx) -> ExecResult {
+        },
+        [](const maya::unlocked& cap, const json& args, const CallContext& ctx) -> ExecResult {
             auto a = parse_read(args);
             if (!a) return std::unexpected(tool_error(std::move(a.error())));
-            return run(a->args, ctx);
-        };
-        return t;
-    }();
+            return run(cap, a->args, ctx);
+        });
     return d;
 }
 

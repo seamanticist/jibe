@@ -17,6 +17,10 @@ namespace {
 using json = nlohmann::json;
 
 Failure invalid(std::string text) { return Failure{Failure::Kind::InvalidArgs, std::move(text)}; }
+// A required argument that did not arrive: the stream guard reports these as a cut-off call.
+Failure absent(std::string_view field, std::string text) {
+    return Failure{Failure::Kind::InvalidArgs, std::move(text), field};
+}
 
 // The first of `keys` present (and not null); a non-canonical key is recorded as a repair.
 const json* pick(const json& obj, std::span<const std::string_view> keys, std::vector<std::string>& repairs) {
@@ -47,8 +51,8 @@ std::expected<json, Failure> object_of(const json& args, std::vector<std::string
 std::expected<std::string, Failure> path_of(const json& args, std::vector<std::string>& repairs) {
     const json* p = pick(args, kPathKeys, repairs);
     if (!p || !p->is_string() || p->get_ref<const std::string&>().empty())
-        return std::unexpected(invalid("`path` is required: the file's path, absolute or relative to the "
-                                       "workspace"));
+        return std::unexpected(absent("path", "`path` is required: the file's path, absolute or relative to the "
+                                              "workspace"));
     return p->get<std::string>();
 }
 
@@ -171,9 +175,9 @@ std::expected<Repaired<EditArgs>, Failure> parse_edit(const json& raw) {
         items = json::array({*args});
         out.repairs.push_back("edits:flat");
     } else if (!listed)
-        return std::unexpected(invalid("`edits` is required: a list of {old_text, new_text} items"));
+        return std::unexpected(absent("edits", "`edits` is required: a list of {old_text, new_text} items"));
     else if (items.empty())
-        return std::unexpected(invalid("`edits` is empty: pass at least one {old_text, new_text} item."));
+        return std::unexpected(absent("edits", "`edits` is empty: pass at least one {old_text, new_text} item."));
 
     for (std::size_t i = 0; i < items.size(); ++i) {
         const std::string at = "edits[" + std::to_string(i) + "]";
@@ -183,12 +187,17 @@ std::expected<Repaired<EditArgs>, Failure> parse_edit(const json& raw) {
         Edit e;
         const json* o = pick(*item, kOldKeys, out.repairs);
         const json* n = pick(*item, kNewKeys, out.repairs);
-        if (!o)
-            return std::unexpected(invalid((flat ? "`old_text` is required. " : at + " has no old_text. ")
-                                           + std::string{kInsertHint}));
-        if (!n)
-            return std::unexpected(invalid((flat ? "`new_text` is required" : at + " has no new_text")
-                                           + std::string{"; \"\" deletes old_text."}));
+        // Only a flat call's field counts as absent: an item without one is a model's mistake, not a cut stream.
+        if (!o) {
+            Failure f = invalid((flat ? "`old_text` is required. " : at + " has no old_text. ") + std::string{kInsertHint});
+            if (flat) f.missing = "old_text";
+            return std::unexpected(std::move(f));
+        }
+        if (!n) {
+            Failure f = invalid((flat ? "`new_text` is required" : at + " has no new_text") + std::string{"; \"\" deletes old_text."});
+            if (flat) f.missing = "new_text";
+            return std::unexpected(std::move(f));
+        }
         if (!o->is_string() || !n->is_string())
             return std::unexpected(invalid(lead + "old_text and new_text must be strings"));
         e.old_text = o->get<std::string>();
@@ -221,8 +230,8 @@ std::expected<Repaired<WriteArgs>, Failure> parse_write(const json& raw) {
     if (!path) return std::unexpected(path.error());
     out.args.path = *std::move(path);
     const json* c = pick(*args, kContentKeys, out.repairs);
-    if (!c) return std::unexpected(invalid("`content` is required: the whole new file (an empty string for an "
-                                           "empty file)"));
+    if (!c) return std::unexpected(absent("content", "`content` is required: the whole new file (an empty string for an "
+                                                     "empty file)"));
     if (!c->is_string()) return std::unexpected(invalid("`content` must be a string"));
     out.args.content = c->get<std::string>();
     return out;

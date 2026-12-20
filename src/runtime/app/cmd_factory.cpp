@@ -1834,9 +1834,11 @@ Cmd run_pre_tool_hooks(ToolCallId id, ToolName tool_name, nlohmann::json args,
                         name.value, static_cast<int>(out.permission),
                         out.updated_args.has_value(), out.stop);
             } catch (const std::exception& e) {
-                // A crash in the hook path must not strand the call; it
-                // runs as if no hook had spoken.
+                // Fail closed: a hook that could not run cannot have approved the call.
                 AGT_LOG(Tool, Warn, "tool.pre_hooks_error", "name={} what={}", name.value, e.what());
+                out = PreToolHooksDone{.id = id};
+                out.permission = static_cast<std::uint8_t>(tools::hooks::PreToolDecision::Permission::Deny);
+                out.reason = std::string{"the PreToolUse hooks could not run ("} + e.what() + "), so the call was not made";
             }
             sink.send(Msg{std::move(out)});
         },

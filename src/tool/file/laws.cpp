@@ -165,6 +165,8 @@ static_assert(refusal("a", {{"", "b"}}).kind == K::InvalidArgs);
 // Unchanged: found, nothing to do.
 // evidence: witnesses
 static_assert(apply_edits("a\n", std::array{Edit{"a", "a"}})->how == std::vector{How::Unchanged});
+// Each edit reports how many places it replaced.
+static_assert(apply_edits("x\ny\nx\n", std::array{Edit{"x", "z", true}, Edit{"y", "w"}})->count == std::vector<std::size_t>{2, 1});
 static_assert(apply_edits("a\n", std::array{Edit{"a", "a"}})->text == "a\n");
 
 // Read's line numbers in old_text are taken off only when the text as sent is not found.

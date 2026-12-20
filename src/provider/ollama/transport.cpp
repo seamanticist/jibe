@@ -193,16 +193,10 @@ void repair_arg_keys(const std::string& tool, json& args) {
     // its args still get canonicalised (and dispatch resolves it downstream).
     if (tool == "shell" || tool == "bash" || tool == "diagnostics") {
         remap({{"command", {"cmd", "shell", "script", "run", "cmdline"}}});
-    } else if (tool == "read" || tool == "list_dir" || tool == "find_definition") {
+    } else if (tool == "list_dir" || tool == "find_definition") {
+        // read, write and edit decode their own key names (tool/file/args.hpp).
         remap({{"path", {"file", "filepath", "file_path", "filename", "dir",
                           "directory", "target"}}});
-    } else if (tool == "write") {
-        remap({{"file_path", {"path", "file", "filepath", "filename", "target"}},
-               {"content",   {"text", "body", "data", "contents", "code"}}});
-    } else if (tool == "edit") {
-        remap({{"path",     {"file", "filepath", "file_path", "filename", "target"}},
-               {"old_text", {"old", "old_string", "search", "find", "from"}},
-               {"new_text", {"new", "new_string", "replace", "replacement", "to"}}});
     } else if (tool == "grep") {
         remap({{"pattern", {"query", "q", "regex", "search", "text", "term"}},
                {"path",    {"dir", "directory", "root", "file"}}});

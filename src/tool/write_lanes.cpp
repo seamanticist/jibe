@@ -2,6 +2,7 @@
 #include "jibe/tool/write_lanes.hpp"
 
 #include "jibe/tool/registry.hpp"
+#include "jibe/tool/file/args.hpp"         // kPathKeys
 #include "jibe/tool/util/fs_helpers.hpp"   // util::workspace_root
 
 #include <algorithm>
@@ -23,12 +24,11 @@ maya::guarded<Table>& table() {
     return t;
 }
 
-// Argument keys that name the file (or tree) a writing tool acts on. Every
-// built-in writer spells its target with one of these; `root`/`dir` cover
-// the multi-file writers (replace, rewrite_structural) whose blast radius is
-// the tree under them. A writer that names none takes the whole workspace.
-constexpr std::string_view kTargetKeys[] = {
-    "path", "file_path", "filepath", "filename",
+// Argument keys that name the file (or tree) a writing tool acts on: the file
+// tools' path keys (file/args.hpp), and these. `root`/`dir` cover the
+// multi-file writers (replace, rewrite_structural) whose blast radius is the
+// tree under them. A writer that names none takes the whole workspace.
+constexpr std::string_view kOtherTargetKeys[] = {
     "source", "destination",          // move
     "root", "dir", "directory",       // replace / rewrite_structural
 };
@@ -57,19 +57,21 @@ std::vector<std::string> lanes_for(std::string_view, const nlohmann::json& args,
     bool unsure = !args.is_object();
     if (!unsure) {
         const fs::path base = base_of(ctx);
-        for (auto key : kTargetKeys) {
+        auto take = [&](std::string_view key) {
             auto it = args.find(std::string{key});
-            if (it == args.end()) continue;
+            if (it == args.end()) return;
             if (!it->is_string() || it->get_ref<const std::string&>().empty()) {
                 unsure = true;
-                continue;
+                return;
             }
             try {
                 out.push_back(canonical_lane(base, it->get_ref<const std::string&>()));
             } catch (...) {
                 unsure = true;
             }
-        }
+        };
+        for (auto key : file::kPathKeys) take(key);
+        for (auto key : kOtherTargetKeys) take(key);
     }
     // Writes, but we can't tell where: it may write anywhere, so it gets the
     // whole workspace. Safe, never fast-and-wrong.

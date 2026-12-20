@@ -15,6 +15,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace jibe::tools::file {
@@ -40,6 +41,7 @@ enum class How : std::uint8_t {
 struct Applied {
     std::string text;
     std::vector<How> how;   ///< one per edit
+    std::vector<std::size_t> count;   ///< occurrences each edit replaced (or found, when Unchanged)
     friend constexpr bool operator==(const Applied&, const Applied&) = default;
 };
 
@@ -228,8 +230,8 @@ namespace detail {
     return where;
 }
 
-// One edit on `text`; hints quote `orig`, the file before any edit of the call. `at` labels the edit, or is "".
-[[nodiscard]] constexpr std::expected<How, Failure> apply_one(std::string& text, std::string_view orig, const Edit& e,
+// One edit on `text`: how it matched and how many times. Hints quote `orig`, the file before any edit of the call; `at` labels the edit, or is "".
+[[nodiscard]] constexpr std::expected<std::pair<How, std::size_t>, Failure> apply_one(std::string& text, std::string_view orig, const Edit& e,
                                                               std::string_view at, bool cr) {
     const std::string label{at};
     if (e.old_text.empty())
@@ -261,7 +263,7 @@ namespace detail {
         return std::unexpected(Failure{Failure::Kind::Ambiguous,
                                        occurs + hit_lines(orig, old_t, hits.size())
                                            + "; add surrounding lines to make it unique, or set replace_all."});
-    if (old_t == new_t) return How::Unchanged;
+    if (old_t == new_t) return std::pair{How::Unchanged, hits.size()};
     std::string out;
     out.reserve(text.size() + hits.size() * new_t.size());
     std::size_t from = 0;
@@ -272,7 +274,7 @@ namespace detail {
     }
     out.append(text, from, std::string::npos);
     text = std::move(out);
-    return how;
+    return std::pair{how, hits.size()};
 }
 
 }  // namespace detail
@@ -283,7 +285,7 @@ namespace detail {
         return std::unexpected(Failure{Failure::Kind::InvalidArgs,
                                        "`edits` is empty: pass at least one {old_text, new_text} item."});
     const bool cr = crlf(text);
-    Applied out{std::string{text}, {}};
+    Applied out{std::string{text}, {}, {}};
     for (std::size_t k = 0; k < edits.size(); ++k) {
         const std::string at = edits.size() > 1 ? "edits[" + decimal(k) + "]: " : "";
         auto how = detail::apply_one(out.text, text, edits[k], at, cr);
@@ -292,7 +294,8 @@ namespace detail {
             if (edits.size() > 1) f.text += "\nNone of the " + decimal(edits.size()) + " edits were applied.";
             return std::unexpected(std::move(f));
         }
-        out.how.push_back(*how);
+        out.how.push_back(how->first);
+        out.count.push_back(how->second);
     }
     return out;
 }

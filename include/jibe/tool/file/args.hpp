@@ -18,7 +18,8 @@
 namespace jibe::tools::file {
 
 // Key names seen in transcripts and in the bench, canonical name first.
-inline constexpr std::string_view kPathKeys[] = {"path", "file_path", "filepath", "filename", "filePath"};
+inline constexpr std::string_view kPathKeys[] = {"path", "file_path", "filepath", "filename", "filePath", "file",
+                                                 "target_file"};
 inline constexpr std::string_view kOldKeys[] = {"old_text", "old_string", "oldText", "oldString", "old_str", "oldStr"};
 inline constexpr std::string_view kNewKeys[] = {"new_text", "new_string", "newText", "newString", "new_str", "newStr"};
 inline constexpr std::string_view kReplaceAllKeys[] = {"replace_all", "replaceAll"};
