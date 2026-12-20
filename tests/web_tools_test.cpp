@@ -6,6 +6,7 @@
 #include "agtest.hpp"
 
 #include "jibe/tool/web/http.hpp"
+#include "jibe/tool/tool.hpp"
 #include "jibe/tool/web/tools.hpp"
 
 #include <nlohmann/json.hpp>
@@ -145,6 +146,23 @@ TEST_CASE("web_fetch: paging, the cache and legacy charsets") {
     CHECK(http.seen_urls.size() == 1);
     CHECK(r2.second.find("bbbb") != std::string::npos);
     CHECK(r2.second.find("aaaa") == std::string::npos);
+
+    // A page longer than the default keeps its paging footer after the dispatcher's cut, and an
+    // oversized max_chars is clamped to what that cut lets through.
+    HttpResponse huge;
+    huge.status = 200;
+    huge.headers.push_back({"content-type", "text/plain"});
+    huge.body = std::string(150'000, 'h');
+    http.rules.push_back({"huge.test", huge});
+    const auto& def = web::fetch_def();
+    for (const json& extra : {json::object(), json{{"max_chars", 200'000}}}) {
+        json args = {{"url", "https://huge.test/doc"}};
+        args.update(extra);
+        const auto r = fetch(http, args);
+        const auto cut = jibe::tool::detail::apply_output_budget(r.second, def.max_output_chars,
+                                                                  def.output_truncation);
+        CHECK(cut.find("pass start_char=64000 for more]") != std::string::npos);
+    }
 
     const auto r3 = fetch(http, {{"url", "https://latin.test/"}});
     CHECK(r3.second.find("caf\xC3\xA9") != std::string::npos);

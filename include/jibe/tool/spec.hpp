@@ -47,7 +47,8 @@ inline constexpr std::array kCatalog = {
     ToolSpec{"edit",        Kind::Edit,       {Effect::ReadFs, Effect::WriteFs},    true,  detail::sec{20},  40000, ToolSpec::TruncStrategy::Head},
     ToolSpec{"write",       Kind::Write,      {Effect::WriteFs},                    true,  detail::sec{20},  40000, ToolSpec::TruncStrategy::Head},
     ToolSpec{"shell",       Kind::Shell,      {Effect::Exec},                       true,  detail::sec{0},   30000, ToolSpec::TruncStrategy::Tail},
-    ToolSpec{"web_fetch",   Kind::WebFetch,   {Effect::Net},                        false, detail::sec{30},  30000, ToolSpec::TruncStrategy::Head},
+    // web_fetch: a 64,000-char page (web/tools.cpp kMaxChars) plus its header and footers.
+    ToolSpec{"web_fetch",   Kind::WebFetch,   {Effect::Net},                        false, detail::sec{30},  68000, ToolSpec::TruncStrategy::Head},
     ToolSpec{"web_search",  Kind::WebSearch,  {Effect::Net},                        false, detail::sec{20},  25000, ToolSpec::TruncStrategy::HeadTail},
     // Skill bodies are capped at 64 KiB by the skills module.
     ToolSpec{"skill",       Kind::Skill,      {Effect::ReadFs},                     false, detail::sec{10},  64000, ToolSpec::TruncStrategy::Head},

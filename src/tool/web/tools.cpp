@@ -8,6 +8,7 @@
 #include "jibe/tool/block_lookup.hpp"
 #include "jibe/domain/web_search_config.hpp"
 #include "jibe/tool/native_def.hpp"
+#include "jibe/tool/spec.hpp"
 #include "jibe/tool/util/arg_reader.hpp"
 #include "jibe/tool/util/utf8.hpp"
 #include "jibe/tool/web/http.hpp"
@@ -95,13 +96,19 @@ HttpReply http_send(Send send, const std::string& method,
 //  web_fetch
 // =======================================================================
 
+// Extracted text per page. The dispatcher cut (spec.hpp) sits above it plus the header and
+// footers, so a long page always keeps its "pass start_char=N for more" footer.
+constexpr int kMaxChars = 64'000;
+// proof: exhaustive (one value each)
+static_assert(spec::lookup("web_fetch")->max_output_chars >= kMaxChars + 4'000);
+
 struct WebFetchArgs {
     std::string url;
     std::string method = "GET";   // "GET" | "HEAD" | "POST"
     std::vector<std::pair<std::string, std::string>> headers;
     bool allow_jina = false;      // `render: "jina"`
     std::string render;           // "" | "none" | "jina"
-    int max_chars  = 64'000;      // extracted text per call
+    int max_chars  = kMaxChars;   // extracted text per call
     int start_char = 0;           // page through long documents
     json raw_headers;
 };
@@ -125,7 +132,7 @@ std::expected<WebFetchArgs, ToolError> parse_web_fetch(const json& args) {
     a.url = std::move(*url);
     a.method = r.str("method", a.method);
     a.render = r.str("render", a.render);
-    a.max_chars = std::clamp(r.integer("max_chars", a.max_chars), 500, 200'000);
+    a.max_chars = std::clamp(r.integer("max_chars", a.max_chars), 500, kMaxChars);
     a.start_char = std::clamp(r.integer("start_char", a.start_char), 0, 50'000'000);
     a.raw_headers = object_arg(r.raw("headers"));
     if (!a.url.starts_with("https://"))
@@ -1616,7 +1623,7 @@ const ToolDef& fetch_def() {
                 {"headers", {{"type", "object"}, {"description", fetch_text("headers")}}},
                 {"render", {{"type", "string"}, {"description", fetch_text("render")}}},
                 {"max_chars", {{"type", "integer"}, {"description", fetch_text("max_chars")},
-                               {"minimum", 500}, {"maximum", 200'000}, {"default", 64'000}}},
+                               {"minimum", 500}, {"maximum", kMaxChars}, {"default", kMaxChars}}},
                 {"start_char", {{"type", "integer"}, {"description", fetch_text("start_char")},
                                 {"minimum", 0}, {"maximum", 50'000'000}, {"default", 0}}},
             }},

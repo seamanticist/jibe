@@ -17,7 +17,7 @@ inline constexpr ArgText kArgs[] = {
     {"method", R"md(HTTP method (default: GET))md"},
     {"headers", R"md(Additional headers as key-value pairs)md"},
     {"render", R"md("none" (default) or "jina": render a JavaScript-only page through r.jina.ai. Sends the URL to that third party, so it is never automatic and is refused for URLs carrying credentials/tokens.)md"},
-    {"max_chars", R"md(Max characters of extracted text to return (default 64000).)md"},
+    {"max_chars", R"md(Max characters of extracted text to return (default and maximum 64000).)md"},
     {"start_char", R"md(Start offset into the extracted text, to page through a long document (the footer says where the next page starts).)md"},
 };
 
