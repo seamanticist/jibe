@@ -47,7 +47,12 @@ FileChange compute(const std::string& path,
     // of context): splitting both whole files was the largest cost of the
     // hunks for a one-line edit. `off` maps window lines to file lines.
     const int ctx = std::max(0, context);
-    const auto win = myers::window(before, after, ctx);
+    auto win = myers::window(before, after, ctx);
+    // A window reaching EOF of two newline-terminated files ends in an empty view on both sides: not a line.
+    if (!win.a.empty() && !win.b.empty() && win.a.back().empty() && win.b.back().empty()) {
+        win.a.pop_back();
+        win.b.pop_back();
+    }
     const auto& a = win.a;
     const auto& b = win.b;
     const int off = win.off;

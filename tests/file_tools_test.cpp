@@ -273,6 +273,14 @@ TEST_CASE("edit result: the diff has arm H's shape and size") {
     CHECK(out.find("--- a/") == std::string::npos);
     CHECK(out.find("```diff\n@@ -3,5 +3,5 @@\n line 3\n line 4\n-line 5\n+LINE 5\n line 6\n line 7\n```") != std::string::npos);
 
+    // At EOF the final newline is not a line of its own; adding one is still a change.
+    put(r.dir.path() / "e.txt", "a = 1\nb = 2\n");
+    const auto eof = r.edit({{"path", "e.txt"}, {"old_text", "b = 2"}, {"new_text", "b = 3"}});
+    CHECK(eof.find("```diff\n@@ -1,2 +1,2 @@\n a = 1\n-b = 2\n+b = 3\n```") != std::string::npos);
+    put(r.dir.path() / "n.txt", "a = 1\nb = 2");
+    const auto nl = r.edit({{"path", "n.txt"}, {"old_text", "b = 2"}, {"new_text", "b = 2\n"}});
+    CHECK(nl.find("```diff\n@@ ") != std::string::npos);
+
     std::string wide;
     for (int i = 0; i < 400; ++i) wide += "row " + std::to_string(i) + "\n";
     put(r.dir.path() / "w.txt", wide);
