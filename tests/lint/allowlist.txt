@@ -90,6 +90,10 @@ tool/util/sandbox_netproxy.cpp: atomic
 # maya::guarded. thread_local is the retry-jitter RNG; const_cast is the
 # OpenSSL C API.
 io/http.cpp: thread_local const_cast atomic
+# file outline: tree-sitter's allocator hooks are C callbacks with a fixed
+# signature; a per-thread byte count is how one parse's budget sees its own
+# allocations (src/tool/file/outline.cpp).
+tool/file/outline.cpp: thread_local
 
 # ── Persistence and credentials ──────────────────────────────────────────
 # Not reducer code: these run on a worker a task already put them on, or on

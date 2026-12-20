@@ -90,6 +90,7 @@ include(JibeStandalone)
 # Dependency acquisition: submodule auto-pull, FetchContent, add_subdirectory
 # for mcp, nghttp2 discovery. See cmake/JibeSubmodules.cmake.
 include(JibeSubmodules)
+include(JibeTreeSitter)
 
 # Per-domain source group lists (JIBE_*_SOURCES). See cmake/JibeSources.cmake.
 include(JibeSources)
@@ -388,6 +389,8 @@ jibe_objlib(jibe_prefill_obj   ${JIBE_PREFILL_SOURCES})
 jibe_objlib(jibe_provider_obj  ${JIBE_PROVIDER_SOURCES})
 jibe_objlib(jibe_diff_obj      ${JIBE_DIFF_SOURCES})
 jibe_objlib(jibe_tool_obj      ${JIBE_TOOL_SOURCES})
+# read's outline parses with the tree-sitter runtime mcp-cpp builds (cmake/JibeTreeSitter.cmake).
+target_link_libraries(jibe_tool_obj PRIVATE mcp_tree_sitter)
 jibe_objlib(jibe_runtime_obj   ${JIBE_RUNTIME_NOMAIN_SOURCES})
 # MCP glue — only built when JIBE_MCP is on. Confines the heavy mcp-cpp
 # template instantiation to these two TUs; everything else just sees the
@@ -411,6 +414,7 @@ set(JIBE_SHARED_OBJECTS
     $<TARGET_OBJECTS:jibe_diff_obj>
     $<TARGET_OBJECTS:jibe_tool_obj>
     $<TARGET_OBJECTS:jibe_runtime_obj>
+    $<TARGET_OBJECTS:jibe_ts_grammars>
 )
 if(JIBE_MCP)
     # registry.cpp (in jibe_tool_obj) references mcp::mcp_tools, so the MCP

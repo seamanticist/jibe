@@ -54,6 +54,7 @@ set(_JIBE_CONSOLIDATED
     theme_contract_test
     shell_tool_test
     file_args_test
+    file_outline_test
     edit_idempotent_guard_test
     edit_lane_race_test
     exec_policy_test

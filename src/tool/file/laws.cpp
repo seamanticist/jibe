@@ -3,6 +3,7 @@
 
 #include "jibe/tool/file/lines.hpp"
 #include "jibe/tool/file/match.hpp"
+#include "jibe/tool/file/outline.hpp"
 #include "jibe/tool/block_laws.hpp"
 
 #include <array>
@@ -151,6 +152,43 @@ static_assert(edited("1\tb\n", {{"1\tb", "2"}}) == "2\n");
 static_assert(edited("a\r\nb\r\n", {{"a\nb", "c\nd"}}) == "c\r\nd\r\n");
 static_assert(edited("a\r\nb\r\n", {{"a\r\nb", "c\r\nd"}}) == "c\r\nd\r\n");
 static_assert(!crlf("a\nb\r\nc\n") && crlf("a\r\nb\r\nc\n") && !crlf("no newline"));
+
+// -- outline --
+
+// Extensions name a language; anything else has no outline.
+// evidence: witnesses (one per language, a path with dots in a directory, no extension, a dotfile)
+static_assert(lang_of("a/b.cpp") == Lang::Cpp && lang_of("x.h") == Lang::Cpp && lang_of("m.c") == Lang::C);
+static_assert(lang_of("s.py") == Lang::Python && lang_of("l.rs") == Lang::Rust && lang_of("g.go") == Lang::Go);
+static_assert(lang_of("t.ts") == Lang::TypeScript && lang_of("v.tsx") == Lang::Tsx && lang_of("j.mjs") == Lang::JavaScript);
+static_assert(lang_of("i.lua") == Lang::Lua && lang_of("b.sh") == Lang::Bash && lang_of("README.md") == Lang::Markdown);
+static_assert(!lang_of("v1.2/Makefile") && !lang_of(".bashrc") && !lang_of("data.json"));
+
+// Headings: level from the hashes, none inside a fence, `#tag` is not one.
+// evidence: witnesses
+constexpr std::string_view kDoc = "# Top\ntext\n## Sub \n```sh\n# not a heading\n```\n#tag\n### Deep\n";
+static_assert(headings(kDoc).size() == 3);
+static_assert(headings(kDoc)[0] == Definition{1, 1, 0, "Top", "# Top"});
+static_assert(headings(kDoc)[1] == Definition{3, 3, 1, "Sub", "## Sub"});
+static_assert(headings(kDoc)[2] == Definition{8, 8, 2, "Deep", "### Deep"});
+
+// The outline: one `[L<n>] head` per definition, two spaces per depth, then how many more.
+// evidence: witnesses
+constexpr std::array<Definition, 3> defs() {
+    return {{{1, 9, 0, "Widget", "class Widget {"},
+             {3, 5, 1, "Widget::draw", "void draw() const {"},
+             {12, 14, 0, "main", "int main() {"}}};
+}
+static_assert(render(defs()) == "[L1] class Widget {\n  [L3] void draw() const {\n[L12] int main() {\n");
+static_assert(render(defs(), 1) == "[L1] class Widget {\n... 2 more definitions\n");
+static_assert(render(std::span<const Definition>{}) == "");
+
+// A symbol by its exact name, else by the last part of a qualified name.
+// evidence: witnesses
+static_assert(find(defs(), "main").size() == 1 && find(defs(), "main")[0].first == 12);
+static_assert(find(defs(), "draw").size() == 1 && find(defs(), "draw")[0].first == 3);
+static_assert(find(defs(), "Widget.draw").size() == 1);
+static_assert(find(defs(), "Widget::draw")[0].name == "Widget::draw");
+static_assert(find(defs(), "nope").empty() && find(defs(), "").empty());
 
 }  // namespace
 }  // namespace jibe::tools::file
