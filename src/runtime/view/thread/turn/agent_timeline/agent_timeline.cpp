@@ -278,7 +278,6 @@ maya::AgentTimeline::Config agent_timeline_config(std::span<const ToolUse> tool_
     int total = static_cast<int>(tool_calls.size());
     int done  = 0;
     float total_elapsed = 0.0f;
-    int running_idx = -1;
 
     std::vector<std::pair<std::string, int>> cat_counts;
     auto bump_cat = [&](const std::string& cat) {
@@ -286,49 +285,12 @@ maya::AgentTimeline::Config agent_timeline_config(std::span<const ToolUse> tool_
         cat_counts.emplace_back(cat, 1);
     };
 
-    for (std::size_t i = 0; i < tool_calls.size(); ++i) {
-        const auto& tc = tool_calls[i];
+    for (const auto& tc : tool_calls) {
         if (tc.is_terminal()) {
             ++done;
             total_elapsed += tool_elapsed(tc);
         }
-        if (running_idx < 0 && (tc.is_running() || tc.is_approved()))
-            running_idx = static_cast<int>(i);
         bump_cat(std::string{tool_category_label(tc.name.value)});
-    }
-
-    // Cross-tool semantics: scan completed Greps once up-front and build
-    // a `path → {line numbers}` index. Subsequent Read/find_definition
-    // tools that open any of those paths inherit the grep hits as
-    // `highlight_lines`, anchoring the user's eye on lines the assistant
-    // flagged earlier in the same turn instead of forcing a re-scan.
-    // Mirrors agent_session.cpp's grep_hits → FileRead wiring in maya.
-    const GrepHits grep_hits = collect_grep_hits(tool_calls);
-
-    // Signature of the grep-hits index, folded into every terminal tool's
-    // body-cache key. grep_hits feed a Read/find_definition body's
-    // `highlight_lines`, which change the rendered HEIGHT without changing
-    // output().size() — so a Read that settled before a same-path Grep
-    // landed must NOT serve a stale (no-highlight) cached body once the
-    // Grep indexes its path. Keying on the whole index is conservative
-    // (any grep change re-mints all entries) but grep hits are stable
-    // once the Greps settle, so the steady state stays a permanent hit.
-    // Cheap to build: just the line numbers, no body bytes.
-    std::string grep_sig;
-    {
-        // Deterministic order: unordered_map iteration order is unstable,
-        // but we only need the signature to CHANGE when the contents do,
-        // and to be identical across frames with identical contents —
-        // which holds because the map is rebuilt identically each frame.
-        for (const auto& [path, lines] : grep_hits) {
-            grep_sig += path;
-            grep_sig.push_back(':');
-            for (int ln : lines) {
-                grep_sig += std::to_string(ln);
-                grep_sig.push_back(',');
-            }
-            grep_sig.push_back(';');
-        }
     }
 
     maya::AgentTimeline::Config cfg;
@@ -339,8 +301,6 @@ maya::AgentTimeline::Config agent_timeline_config(std::span<const ToolUse> tool_
     for (const auto& [cat, n] : cat_counts) {
         maya::Color cc = (cat == "mutate")  ? accent
                        : (cat == "execute") ? success
-                       : (cat == "plan")    ? warn
-                       : (cat == "vcs")     ? highlight
                                             : info;
         cfg.stats.push_back({cat, n, cc});
     }
@@ -382,21 +342,10 @@ maya::AgentTimeline::Config agent_timeline_config(std::span<const ToolUse> tool_
         // by every settled card in the run. Over ssh that turns into
         // visible lag as the turn grows.
         //
-        // Body config FIRST — its grep-derived `highlight_lines` change
-        // the rendered HEIGHT (FileRead prepends a `▸ matches: …` summary
-        // row when non-empty) WITHOUT changing output().size(). A Read that
-        // settled before a same-path Grep landed is cached with no
-        // highlight; once the Grep's hits index the path, the body grows
-        // one row but the id+status+size key is unchanged — maya would
-        // blit the stale (shorter) cells into the taller reserved slot,
-        // shifting every row below and bleeding stale cells (the
-        // screenshot corruption). Fold the highlight signature into the
-        // key so the height change mints a fresh entry.
         // Body build cache (terminal tools only). A terminal tool's body
         // bytes are immutable, so we memoize the O(body) Config build
         // under a content-address that captures every input the build
-        // depends on: id + status + output size + the grep-hits signature
-        // (which feeds Read/find_definition highlight_lines). On hit we
+        // depends on: id + status + output size + output pref. On hit we
         // copy the cached Config instead of re-parsing JSON + re-scanning
         // the diff — turning O(Σ body sizes)/frame on a long in-flight run
         // into a cheap copy per settled card. Emitted bytes are identical
@@ -437,7 +386,7 @@ maya::AgentTimeline::Config agent_timeline_config(std::span<const ToolUse> tool_
                 return c;
             };
         if (cacheable) {
-            body_key.reserve(tc.id.value.size() + grep_sig.size() + 48);
+            body_key.reserve(tc.id.value.size() + 48);
             body_key += "t:";
             body_key += tc.id.value;
             body_key.push_back('|');
@@ -446,19 +395,17 @@ maya::AgentTimeline::Config agent_timeline_config(std::span<const ToolUse> tool_
             body_key += std::to_string(tc.output().size());
             body_key.push_back('|');
             body_key += std::to_string(static_cast<int>(tool_out));
-            body_key.push_back('|');
-            body_key += grep_sig;
             if (auto hit = g_body_cache.with(
                     [&](BodyConfigCache& c) { return c.get(body_key); })) {
                 body_sp = hit;  // SHARE the cached (immutable) build
             } else {
                 body_sp = std::make_shared<const maya::ToolBodyPreview::Config>(
-                    apply_tool_output(tool_body_preview_config(tc, &grep_hits)));
+                    apply_tool_output(tool_body_preview_config(tc)));
                 g_body_cache.with(
                     [&](BodyConfigCache& c) { c.put(body_key, body_sp); });
             }
         } else {
-            body = apply_tool_output(tool_body_preview_config(tc, &grep_hits));
+            body = apply_tool_output(tool_body_preview_config(tc));
         }
 
         // Event-hash / height inputs read from whichever body we have.
@@ -480,48 +427,7 @@ maya::AgentTimeline::Config agent_timeline_config(std::span<const ToolUse> tool_
               .add(static_cast<std::uint64_t>(body_ref.highlight_lines.size()));
             for (int hl : body_ref.highlight_lines)
                 kb.add(static_cast<std::uint64_t>(hl));
-            // Nested subagent cards are part of the cached cells.
-            kb.add(static_cast<std::uint64_t>(tc.children.size()));
-            for (const auto& c : tc.children)
-                kb.add(static_cast<std::uint64_t>(c.state))
-                  .add(static_cast<std::uint64_t>(c.output.size()));
             event_hash_id = kb.build();
-        }
-
-        // A subagent's own calls, one row each (icon, tool, detail). Each
-        // child becomes a throwaway ToolUse so it goes through EXACTLY the
-        // same name/detail builders as a top-level tool. No bodies: a nested
-        // body made every call ~5-15 rows tall, so the live card grew and
-        // shrank as calls landed and the window slid -- the composer bounced.
-        // One row per call, and the SAME cap live and settled, means the card
-        // only ever grows by a row and never shrinks. Older calls collapse to
-        // "⋯ N earlier"; the full outputs are in the transcript / Ctrl+O.
-        std::shared_ptr<const std::vector<maya::AgentTimelineEvent>> kids_sp;
-        int kids_hidden = 0;
-        if (tc.name.value == "task" && !tc.children.empty()) {
-            constexpr std::size_t cap = 5;
-            const std::size_t n = tc.children.size();
-            const std::size_t from = n > cap ? n - cap : 0;
-            kids_hidden = static_cast<int>(from);
-            auto kids = std::make_shared<std::vector<maya::AgentTimelineEvent>>();
-            kids->reserve(n - from);
-            const auto t0 = tc.started_at();
-            for (std::size_t k = from; k < n; ++k) {
-                const ToolUse kt = child_as_tool_use(tc.children[k], t0);
-                std::string kd = tool_timeline_detail(kt);   // carries a failure's reason
-                // A cancelled call: the ⊘ icon says it; no "· cancelled" tail.
-                if (kt.cancelled_by_user())
-                    if (auto p = kd.rfind("  \xc2\xb7  cancelled"); p != std::string::npos
-                        && p + 13 == kd.size())
-                        kd.resize(p);
-                kids->push_back({
-                    .name = tool_display_name(kt.name.value),
-                    .detail = std::move(kd),
-                    .category_color = tool_category_color(kt.name.value),
-                    .status = tool_event_status(kt),
-                });
-            }
-            kids_sp = std::move(kids);
         }
 
         cfg.events.push_back({
@@ -550,12 +456,6 @@ maya::AgentTimeline::Config agent_timeline_config(std::span<const ToolUse> tool_
             .body            = std::move(body),
             .body_shared     = std::move(body_sp),
             .hash_id         = event_hash_id,
-            .children        = std::move(kids_sp),
-            .children_hidden = kids_hidden,
-            // What a running subagent is writing, under its calls: the
-            // outcome types out live instead of landing in one go.
-            .trailer         = tc.name.value == "task" ? task_trailer(tc)
-                                                       : std::vector<std::string>{},
         });
     }
 
@@ -575,7 +475,6 @@ maya::AgentTimeline::Config agent_timeline_config(std::span<const ToolUse> tool_
             if (tc.is_rejected()) ++rejected;
         }
         const bool all_done = (done == total);
-        std::string agent_turn;   // "turn 7/80" while one subagent runs
         maya::AgentTimelineFooter f;
         if (all_done) {
             f.glyph = ui::mark::ok;   // ✓
@@ -628,25 +527,9 @@ maya::AgentTimeline::Config agent_timeline_config(std::span<const ToolUse> tool_
             for (const auto& tc : tool_calls)
                 if (!tc.is_terminal()) live = std::max(live, tool_elapsed(tc));
             total_elapsed = std::max(total_elapsed, live);
-            // A single subagent running: its turn in the summary, e.g.
-            // "0/1 action · turn 7/80   1m 12s". (The label is letter-spaced
-            // RUNNING; extra words there read as "A G E N T".)
-            int running_tasks = 0;
-            for (const auto& tc : tool_calls)
-                if (!tc.is_terminal() && tc.name.value == "task") ++running_tasks;
-            if (running_tasks == 1 && running_idx >= 0
-                && tool_calls[std::size_t(running_idx)].name.value == "task") {
-                const std::string_view pt = tool_calls[std::size_t(running_idx)].progress_text();
-                const std::string_view first = pt.substr(0, pt.find('\n'));
-                if (auto at = first.find("turn "); at != std::string_view::npos) {
-                    const auto end = first.find(std::string{" "} + ui::mark::dot, at);
-                    agent_turn = std::string{first.substr(at, end == std::string_view::npos ? std::string_view::npos : end - at)};
-                }
-            }
         }
         f.summary = std::to_string(done) + "/" + std::to_string(total)
                   + (total == 1 ? " action" : " actions")
-                  + (agent_turn.empty() ? std::string{} : ui::mark::sep + agent_turn)
                   + "   " + format_duration_compact(total_elapsed);
         cfg.footer = std::move(f);
     }

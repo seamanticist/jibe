@@ -78,10 +78,9 @@ RAW_LOOK = re.compile(r"\bThemeSlot::|\bColor::(?:slot|rgb|hex|named|indexed|def
                       r"|\bStyle\s*\{\s*\}|\.with_(?:fg|bg|bold|dim|italic|underline|inverse|strikethrough|conceal|blink|caret_anchor|caret_shape)\s*\(")
 # Icon glyphs: anything outside ASCII that is not prose typography.
 TYPOGRAPHY = set("\u00b7\u00d7\u2013\u2014\u2018\u2019\u201c\u201d\u2026\u2212\u00a0\u203a\u2039")
-# Files that read a wire PROTOCOL whose markers happen to be glyphs (a
-# subagent feed's diamond, a diff tag): parsing, not drawing.
-GLYPH_PROTOCOL = {"src/runtime/view/thread/turn/agent_timeline/task_body.cpp",
-                  "src/runtime/view/thread/turn/agent_timeline/tool_body_common.cpp"}
+# Files that read a wire PROTOCOL whose markers happen to be glyphs (a diff
+# tag): parsing, not drawing.
+GLYPH_PROTOCOL = {"src/runtime/view/thread/turn/agent_timeline/tool_body_common.cpp"}
 VIEW = ("src/runtime/view/", "include/jibe/runtime/view/")
 # Building a row by hand: the row kinds live in maya::rows.
 HAND_ROW = re.compile(r"\b(?:maya::)?Line\s*(?:\{|::(?:row|rule|blank|clipped|hanging|stack)\s*\()"

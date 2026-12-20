@@ -23,18 +23,16 @@ cases='
 cards-typical|--kind typical
 cards-large|--kind large
 cards-failed|--kind failed
-running|--running --kind typical bash edit grep
-ask|--ask --kind typical bash edit web_fetch git_commit
+running|--running --kind typical bash edit read
+ask|--ask --kind typical bash edit web_fetch write
 chrome|--chrome
 prose|--prose
 welcome|--welcome
 panels|--panels
 all-panels|--all-panels
-agents|--agents
-viewer-agent|--viewer-agent
-native|--kind typical edit grep
+native|--kind typical edit read
 shape-fill|--chrome
-shape-fill-cards|--kind typical bash edit grep
+shape-fill-cards|--kind typical bash edit read
 shape-fill-run|--run
 shape-fill-reasoning|--reasoning
 run|--run

@@ -51,9 +51,7 @@ std::pair<int, std::string> strip_line_numbers(std::string_view body) {
 }
 } // namespace
 
-bool read_body(const ToolUse& tc,
-               const GrepHits* grep_hits,
-               maya::ToolBodyPreview::Config& out) {
+bool read_body(const ToolUse& tc, maya::ToolBodyPreview::Config& out) {
     using Kind = maya::ToolBodyPreview::Kind;
     if (!tc.is_done()) return false;   // failed → shared Failure fallback
 
@@ -143,29 +141,9 @@ bool read_body(const ToolUse& tc,
                 if (v >= 1) { out.start_line = v; break; }
             }
         }
-        if (grep_hits) {
-            if (auto path = read_path_arg(tc.args); !path.empty()) {
-                if (auto it = grep_hits->find(path); it != grep_hits->end())
-                    out.highlight_lines = it->second;
-            }
-        }
         // A file reads from its top (includes, the declaration); its last
-        // lines are usually closing braces. Show the head and say how much
-        // follows. With grep hits, start at the first one instead.
+        // lines are usually closing braces. Show the head and say how much follows.
         out.tail_only = false;
-        if (!out.highlight_lines.empty()) {
-            const int first_hit = *out.highlight_lines.begin();
-            const int skip = std::max(0, first_hit - out.start_line - 1);
-            std::size_t p = 0;
-            for (int k = 0; k < skip && p != std::string::npos; ++k) {
-                p = out.text.find('\n', p);
-                if (p != std::string::npos) ++p;
-            }
-            if (p != std::string::npos && p > 0 && p < out.text.size()) {
-                out.text.erase(0, p);
-                out.start_line += skip;
-            }
-        }
     }
     return true;
 }

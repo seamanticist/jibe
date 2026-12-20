@@ -54,13 +54,10 @@ static bool visible(const maya::ToolBodyPreview::Config& body) {
 }
 
 TEST_CASE("tool timeline adapter") {
-    static constexpr std::array<const char*, 29> native_tools = {
-        "read", "edit", "write", "move", "remove", "shell",
-        "grep", "glob", "list_dir", "repo_map", "todo",
-        "web_fetch", "web_search", "find_definition", "search_structural",
-        "diagnostics", "test", "git_status", "git_diff", "git_log",
-        "git_show", "git_blame", "git_commit", "remember", "forget",
-        "wipe_memory", "task", "skill", "tool_search"
+    // The served tools, then removed ones an old thread still carries.
+    static constexpr std::array<const char*, 11> native_tools = {
+        "read", "edit", "write", "shell", "web_fetch", "web_search", "skill",
+        "grep", "git_diff", "task", "todo",
     };
 
     for (const char* name : native_tools) {
@@ -113,11 +110,6 @@ TEST_CASE("tool timeline adapter") {
     check(!visible(external_body)
               && U::tool_timeline_detail(external) == "Long MCP operation",
           "unknown silent MCP tool uses its stable event header");
-    check(U::tool_display_name("tool_search") == "Tool Search"
-              && U::tool_timeline_detail(make_tool("tool_search",
-                  A::ToolUse::Running{}, {{"query", "browser automation"}}))
-                  == "browser automation",
-          "tool search has a useful label and query");
     check(U::tool_timeline_detail(make_tool("mcp__github__search_issues",
               A::ToolUse::Running{}, {{"q", "crash on start"}}))
               == "q crash on start",
@@ -179,119 +171,9 @@ TEST_CASE("tool timeline adapter") {
               "read header names the symbol read");
     }
 
-    // grep markdown is re-synthesized into path:line:text for the
-    // structured GrepMatches table, with line numbers derived from the
-    // `### L<s>-<e>` block tags.
-    {
-        auto tc = make_tool("grep",
-            A::ToolUse::Done{{}, {},
-                "Found 2 matches across 1 file.\n\n"
-                "## Matches in src/a.cpp\n\n"
-                "### fn foo \xe2\x80\xba L41-43\n```\n"
-                "int x = 1;\nint y = 2;\nint z = 3;\n```\n\n"
-                "Showing all 2 matches."},
-            {{"pattern", "int"}});
-        const auto body = U::tool_body_preview_config(tc);
-        check(body.kind == Kind::GrepMatches,
-              "grep renders the structured match table");
-        check(body.text.find("src/a.cpp:41:int x = 1;") != std::string::npos
-                  && body.text.find("src/a.cpp:43:int z = 3;") != std::string::npos,
-              "grep rows carry true derived line numbers");
-        check(body.text.find("Showing all") == std::string::npos
-                  && body.text.find("Found 2") == std::string::npos,
-              "grep headline/pagination chatter dropped from body");
-    }
-    // Unparsable grep output (no fences) stays readable as a CodeBlock.
-    {
-        auto tc = make_tool("grep",
-            A::ToolUse::Done{{}, {}, "No matches for 'zzz'. Try: loosen"},
-            {{"pattern", "zzz"}});
-        check(U::tool_body_preview_config(tc).kind == Kind::CodeBlock,
-              "fenceless grep output falls back to code block");
-    }
-
-    // replace dry-run preview reshapes into a colored GitDiff card.
-    {
-        auto tc = make_tool("replace",
-            A::ToolUse::Done{{}, {},
-                "DRY RUN \xe2\x80\x94 would replace 1 occurrence of `foo` \xe2\x86\x92 `bar` "
-                "across 1 file.\n\n"
-                "src/a.cpp:12  (1 hit)\n"
-                "  - int foo = 1;\n"
-                "  + int bar = 1;\n\n"
-                "Re-run with apply:true to write these changes."},
-            {{"find", "foo"}, {"replacement", "bar"}});
-        const auto body = U::tool_body_preview_config(tc);
-        check(body.kind == Kind::GitDiff, "replace preview renders as a diff");
-        check(body.text.find("-int foo = 1;") != std::string::npos
-                  && body.text.find("+int bar = 1;") != std::string::npos,
-              "replace preview keeps the -/+ lines line-leading for GitDiff");
-        check(body.text.find("DRY RUN") == std::string::npos,
-              "replace summary line dropped from the diff body");
-    }
-    // rewrite_structural preview: per-line L<n>: anchors become @@ L<n> @@.
-    {
-        auto tc = make_tool("rewrite_structural",
-            A::ToolUse::Done{{}, {},
-                "DRY RUN \xe2\x80\x94 would rewrite 1 occurrence across 1 file.\n"
-                "src/b.cpp:\n"
-                "  L42: - assertEquals(a, b)\n"
-                "  L42: + assertEqual(b, a)\n"},
-            {{"pattern", "assertEquals($A, $B)"}});
-        const auto body = U::tool_body_preview_config(tc);
-        check(body.kind == Kind::GitDiff,
-              "rewrite_structural preview renders as a diff");
-        check(body.text.find("@@ L42 @@") != std::string::npos,
-              "rewrite_structural line number becomes a hunk anchor");
-        check(body.text.find("-assertEquals(a, b)") != std::string::npos
-                  && body.text.find("+assertEqual(b, a)") != std::string::npos,
-              "rewrite_structural -/+ lines are line-leading");
-    }
-    // A 'no matches' replace message has no -/+ preview → stays a code block.
-    {
-        auto tc = make_tool("replace",
-            A::ToolUse::Done{{}, {},
-                "no structural matches \xe2\x80\x94 nothing to rewrite."},
-            {{"find", "zzz"}, {"replacement", "q"}});
-        check(U::tool_body_preview_config(tc).kind == Kind::CodeBlock,
-              "replace with no preview falls back to code block");
-    }
-
-    auto todo = make_tool("todo", A::ToolUse::Running{},
-        {{"todos", {{{"content", "Audit cards"}, {"status", "in_progress"}}}}});
-    check(U::tool_body_preview_config(todo).kind == Kind::TodoList,
-          "todo keeps structured checklist");
-
-    auto failed_todo = make_tool("todo", A::ToolUse::Failed{{}, {}, "todo failed"},
-        {{"todos", {{{"content", "Audit cards"}, {"status", "in_progress"}}}}});
-    check(U::tool_body_preview_config(failed_todo).kind == Kind::Failure,
-          "failed todo shows error instead of stale checklist");
-
-    // Representative detail mappings prove formerly anonymous tools explain
-    // their operation in the event header while the fallback body explains
-    // lifecycle state.
-    check(U::tool_timeline_detail(make_tool("move", A::ToolUse::Running{},
-              {{"source", "a"}, {"destination", "b"}})).find("a") != std::string::npos,
-          "move detail includes source");
-    check(U::tool_timeline_detail(make_tool("search_structural", A::ToolUse::Running{},
-              {{"pattern", "Widget($$$)"}, {"path", "src"}})).find("Widget") != std::string::npos,
-          "structural detail includes pattern");
-    check(U::tool_timeline_detail(make_tool("tool_search", A::ToolUse::Running{},
-              {{"query", "retry handling"}})) == "retry handling",
-          "tool search detail includes query");
-    check(!U::tool_timeline_detail(make_tool("remove", A::ToolUse::Pending{},
-              {{"path", "tmp"}, {"recursive", "not-a-boolean"}})).empty(),
-          "malformed remove boolean cannot break rendering");
-    check(U::tool_timeline_detail(make_tool("wipe_memory", A::ToolUse::Pending{},
-              {{"scope", "project"}, {"confirm", nullptr}})).find("preview")
-              != std::string::npos,
-          "malformed wipe confirmation cannot break rendering");
-    check(!U::tool_timeline_detail(make_tool("tool_search", A::ToolUse::Pending{},
-              {{"query", nlohmann::json::array({"wrong type"})}})).empty(),
-          "malformed string argument cannot break rendering");
-    check(!U::tool_timeline_detail(make_tool("git_blame", A::ToolUse::Pending{},
-              {{"path", "file.cpp"}, {"start_line", "wrong type"}})).empty(),
-          "malformed integer argument cannot break rendering");
+    check(U::tool_timeline_detail(make_tool("git_blame", A::ToolUse::Pending{},
+              {{"path", "file.cpp"}, {"start_line", "wrong type"}})).find("file.cpp") != std::string::npos,
+          "an old thread's removed tool shows its args");
 
     // Failure summary: a Failed tool surfaces a concise reason in its header
     // detail so it doesn't look identical to a success. Structured
@@ -362,17 +244,6 @@ TEST_CASE("tool timeline adapter") {
         check(d.find("3 lines") != std::string::npos,
               "small whole-file read falls back to a content line count");
     }
-    {
-        // list_dir: description prepend + a truncation notice must NOT be
-        // counted as entries. 3 real rows here.
-        std::string out = "listing\nfile a.txt\ndir  sub/\nfile b.txt\n"
-                          "[>1000 entries, truncated]";
-        const auto d = U::tool_timeline_detail(make_tool("list_dir",
-            A::ToolUse::Done{{}, {}, out}, {{"path", "."},
-            {"description", "listing"}}));
-        check(d.find("3 entries") != std::string::npos,
-              "list_dir counts real entries, excluding desc + notice lines");
-    }
 
     // Edited-file visibility: the filename must show DURING streaming, before
     // the throttled args reparse catches up. A Pending edit whose parsed args
@@ -403,15 +274,6 @@ TEST_CASE("tool timeline adapter") {
         check(U::tool_timeline_detail(tc).find("real.cpp") != std::string::npos,
               "parsed path is authoritative over the streaming buffer");
     }
-    {
-        // move: source/destination visible from the stream too.
-        auto tc = make_tool("move", A::ToolUse::Pending{});
-        tc.args_streaming = R"({"source":"a.txt","destination":"b.txt"})";
-        const auto d = U::tool_timeline_detail(tc);
-        check(d.find("a.txt") != std::string::npos
-                  && d.find("b.txt") != std::string::npos,
-              "move shows streaming source and destination");
-    }
     // pick_streaming_string escape + key-vs-value handling.
     check(U::pick_streaming_string(R"({"path":"a\/b\nc"})", "path") == "a/b\nc",
           "pick_streaming_string decodes escapes");
@@ -430,18 +292,6 @@ TEST_CASE("tool timeline adapter") {
         check(U::tool_timeline_detail(tc).find("npm run build") != std::string::npos,
               "bash command shows while streaming");
     }
-    {
-        auto tc = make_tool("grep", A::ToolUse::Pending{});
-        tc.args_streaming = R"({"pattern":"TODO","path":"src)";
-        check(U::tool_timeline_detail(tc).find("TODO") != std::string::npos,
-              "grep pattern shows while streaming");
-    }
-    {
-        auto tc = make_tool("tool_search", A::ToolUse::Pending{});
-        tc.args_streaming = R"({"query":"retry backoff)";
-        check(U::tool_timeline_detail(tc).find("retry backoff") != std::string::npos,
-              "search query shows while streaming");
-    }
 
     const nlohmann::json malformed_edit_args = {{"edits", {
         {{"old_text", nlohmann::json::array()}, {"new_text", nullptr}}
@@ -455,13 +305,6 @@ TEST_CASE("tool timeline adapter") {
               "malformed nested edit fields remain renderable");
     }
 
-    const nlohmann::json malformed_todo_args = {{"todos", {
-        {{"content", nlohmann::json::array()}, {"status", nullptr}}
-    }}};
-    auto malformed_todo = make_tool("todo", A::ToolUse::Running{}, malformed_todo_args);
-    check((visible(U::tool_body_preview_config(malformed_todo))
-               || !U::tool_timeline_detail(malformed_todo).empty()),
-          "malformed nested todo fields remain renderable");
 
     auto huge_read = make_tool("read", A::ToolUse::Done{{}, {}, "line"},
         {{"path", "file.cpp"},

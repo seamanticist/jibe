@@ -12,7 +12,6 @@
 #include "jibe/runtime/app/update/internal.hpp"
 #include "jibe/runtime/model.hpp"
 #include "jibe/runtime/msg.hpp"
-#include "jibe/runtime/view/thread/turn/agent_timeline/tool_body_preview.hpp"   // task_status_row
 #include "jibe/runtime/view/thread/turn/agent_timeline/tool_helpers.hpp"        // tool_event_status
 
 namespace A = jibe;
@@ -79,13 +78,6 @@ TEST_CASE("subagent: Esc settles its in-flight calls, and reads as cancelled, no
     f.settle_failed(jibe::app::kTestEpoch, "[subagent failed: HTTP 529]");
     CHECK(!f.cancelled_by_user());
     CHECK(A::ui::tool_event_status(f) == maya::AgentEventStatus::Failed);
-}
-
-TEST_CASE("subagent status row: the clock leads, so a narrow card keeps it") {
-    CHECK(A::ui::task_status_row("\xe2\x97\x86 coder \xc2\xb7 turn 7/80 \xc2\xb7 5 tools \xc2\xb7 1m 12s")
-          == "\xe2\x96\xb0\xe2\x96\xb1\xe2\x96\xb1\xe2\x96\xb1\xe2\x96\xb1\xe2\x96\xb1\xe2\x96\xb1"
-             "\xe2\x96\xb1\xe2\x96\xb1\xe2\x96\xb1  1m 12s \xc2\xb7 turn 7/80 \xc2\xb7 5 tools");
-    CHECK(A::ui::task_status_row("not a status line").empty());
 }
 
 TEST_CASE("tool stream snapshot") {

@@ -19,7 +19,6 @@
 #include <maya/widget/jibe/tool_body_preview.hpp>
 
 #include "jibe/domain/conversation.hpp"
-#include "jibe/runtime/view/thread/turn/agent_timeline/tool_body_preview.hpp"  // GrepHits
 #include "jibe/runtime/view/thread/turn/agent_timeline/tool_args.hpp"  // card_output
 
 namespace jibe::ui::detail {
@@ -64,25 +63,8 @@ inline constexpr std::size_t kStreamTailLines = 64;
 [[nodiscard]] std::string tail_window(std::string_view s,
                                       std::size_t keep_lines);
 
-// Keep the FIRST keep_lines lines; if more follow, append a dim
-// "⋯ N more lines" marker so the body has a hard row ceiling. Used by the
-// subagent card — the head is the outcome line + key details, and the
-// full report is always in the wire/transcript.
-[[nodiscard]] std::string head_window(std::string_view s,
-                                      std::size_t keep_lines);
-
-// Best-effort path lookup: tools spell the field differently (write uses
-// `file_path`, edit/read use `path`). Returns empty when nothing
-// resembles a path.
-[[nodiscard]] std::string read_path_arg(const nlohmann::json& args);
-
-// Parse `## Matches in <path>` + `### L<start>-<end>` markers out of
-// jibe's grep output and accumulate (path → {start lines}) into out.
-void accumulate_grep_hits(std::string_view output, GrepHits& out);
-
-// The literal text a tool is pointing AT, for in-body highlighting:
-// `replace`/`rewrite_structural`'s `find`, `read_filter`/`grep`'s
-// `pattern`, `extract`'s needle. Returns empty when the arg is missing,
+// The literal text a tool was pointing AT (a `find`, `pattern` or needle arg in
+// old threads' removed tools), for in-body highlighting. Returns empty when the arg is missing,
 // is a regex (regex:true, or contains regex metacharacters), or is too
 // short/long to highlight usefully.
 [[nodiscard]] std::string args_match_needle(const nlohmann::json& args);
@@ -106,10 +88,7 @@ void accumulate_grep_hits(std::string_view output, GrepHits& out);
 // (the shared Failure fallback, or Kind::None). `out.chrome_color` is
 // pre-set by the dispatcher to the tool's category color before the call.
 //
-// grep_hits is only consulted by read_body (FileRead highlight_lines);
-// the others ignore it. A uniform signature keeps the dispatch table flat.
-//
-// The always-own renderers (edit/bash/write/task) return true
+// The always-own renderers (edit/bash/write) return true
 // unconditionally — they are NOT [[nodiscard]] since the dispatcher
 // intentionally ignores the result. The fall-through renderers return
 // false to defer to the shared Failure fallback, so THEIR result must be
@@ -121,22 +100,11 @@ bool bash_body(const ToolUse& tc,
                maya::ToolBodyPreview::Config& out);
 bool write_body(const ToolUse& tc,
                 maya::ToolBodyPreview::Config& out);
-[[nodiscard]] bool git_diff_body(const ToolUse& tc,
-                                 maya::ToolBodyPreview::Config& out);
 [[nodiscard]] bool read_body(const ToolUse& tc,
-                             const GrepHits* grep_hits,
                              maya::ToolBodyPreview::Config& out);
 [[nodiscard]] bool web_fetch_body(const ToolUse& tc,
                                   maya::ToolBodyPreview::Config& out);
-[[nodiscard]] bool grep_body(const ToolUse& tc,
-                             maya::ToolBodyPreview::Config& out);
-[[nodiscard]] bool diff_preview_body(const ToolUse& tc,
-                                    maya::ToolBodyPreview::Config& out);
 [[nodiscard]] bool generic_list_body(const ToolUse& tc,
                                      maya::ToolBodyPreview::Config& out);
-bool task_body(const ToolUse& tc,
-               maya::ToolBodyPreview::Config& out);
-[[nodiscard]] bool todo_body(const ToolUse& tc,
-                             maya::ToolBodyPreview::Config& out);
 
 } // namespace jibe::ui::detail

@@ -489,16 +489,6 @@ Element tool_output_panel(const Model& m) {
         if (task_view) {
             using S = ToolUse::Child::State;
             const auto& kids = e.call.children;
-            // While it runs: the same progress row the card shows (turn
-            // budget bar, time, tool count), so ^O isn't the less-informed
-            // view of a live agent.
-            if (e.is_live) {
-                std::string_view feed = e.call.progress_text();
-                if (feed.starts_with(std::string{ui::mark::diamond} + " ")) {   // ◆ status line
-                    if (auto row = task_status_row(feed.substr(0, feed.find('\n'))); !row.empty())
-                        cache.rows.push_back(ui::pane::Plain{.text = row, .hue = tool_hue});
-                }
-            }
             if (!kids.empty()) {
                 int bad = 0;
                 for (const auto& c : kids)

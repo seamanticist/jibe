@@ -86,13 +86,14 @@ std::string pick_streaming_string(std::string_view raw, std::string_view key) {
 
 std::string tool_path_arg(const ToolUse& tc) {
     // Parsed args first — authoritative once the throttled reparse catches up.
+    // The keys are tool/file/args.hpp kPathKeys.
     if (auto p = pick_arg(tc.args,
-            {"path", "file_path", "filepath", "filename"}); !p.empty())
+            {"path", "file_path", "filepath", "filename", "filePath", "file", "target_file"}); !p.empty())
         return p;
     // Streaming fallback: scrape the raw partial JSON so the filename shows
     // the instant its bytes arrive, not one throttle tick later.
     const std::string_view raw{tc.args_streaming};
-    for (std::string_view key : {"path", "file_path", "filepath", "filename"})
+    for (std::string_view key : {"path", "file_path", "filepath", "filename", "filePath", "file", "target_file"})
         if (auto p = pick_streaming_string(raw, key); !p.empty())
             return p;
     return {};

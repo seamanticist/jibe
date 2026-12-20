@@ -633,14 +633,12 @@ TEST_CASE("output elided tool row estimate matches render") {
 //      what makes the keep-loop drop an entry that is still on screen.
 //
 //      Looping over the tools makes the coverage gap structural rather than
-//      a matter of remembering to add a case per tool.
+//      a matter of remembering to add a case per tool. Old threads keep
+//      removed tools, which render as the generic CodeBlock.
 TEST_CASE("output elided row estimate matches render for every such tool") {
     const char* kTools[] = {
-        "shell", "diagnostics", "read", "find_definition",
-        "grep", "glob", "list_dir", "web_search",
-        "git_status", "git_diff", "git_log", "git_show", "git_blame",
-        "git_commit", "git_branch", "git_stash", "git_rebase",
-        "git_cherry_pick",
+        "shell", "read", "web_search", "web_fetch", "skill",
+        "diagnostics", "grep", "git_diff", "repo_map", "some_mcp_tool",
     };
 
     for (const char* tool_cstr : kTools) {

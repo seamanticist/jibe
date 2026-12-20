@@ -10,7 +10,6 @@
 
 #include "jibe/runtime/view/palette.hpp"
 #include "jibe/runtime/view/thread/turn/agent_timeline/tool_args.hpp"
-#include "jibe/tool/util/utf8.hpp"
 #include "jibe/domain/ui_live.hpp"   // path_roots, project agents
 #include "jibe/runtime/view/look.hpp"
 
@@ -24,46 +23,12 @@ std::string tool_display_name(const std::string& n) {
     if (n == "read")            return "Read";
     if (n == "write")           return "Write";
     if (n == "edit")            return "Edit";
-    if (n == "move")            return "Move";
-    if (n == "remove")          return "Remove";
     if (n == "shell")           return "Shell";
-    if (n == "grep")            return "Grep";
-    if (n == "glob")            return "Glob";
-    if (n == "list_dir")        return "List";
-    if (n == "repo_map")        return "Repo Map";
-    if (n == "todo")            return "Todo";
     if (n == "question")        return "Ask";
     if (n == "web_fetch")       return "Fetch";
     if (n == "web_search")      return "Search";
-    if (n == "find_definition") return "Definition";
-    if (n == "search_structural") return "Structural";
-    if (n == "extract")         return "Extract";
-    if (n == "aggregate")       return "Aggregate";
-    if (n == "read_filter")     return "Read Filter";
-    if (n == "json_query")      return "JSON Query";
-    if (n == "outline")         return "Outline";
-    if (n == "apply_patch")     return "Patch";
-    if (n == "replace")         return "Replace";
-    if (n == "rewrite_structural") return "Rewrite";
-    if (n == "diagnostics")     return "Diagnostics";
-    if (n == "test")            return "Test";
-    if (n == "git_status")      return "Git Status";
-    if (n == "git_diff")        return "Git Diff";
-    if (n == "git_log")         return "Git Log";
-    if (n == "git_show")        return "Git Show";
-    if (n == "git_blame")       return "Git Blame";
-    if (n == "git_commit")      return "Git Commit";
-    if (n == "git_branch")      return "Git Branch";
-    if (n == "git_stash")       return "Git Stash";
-    if (n == "git_rebase")      return "Git Rebase";
-    if (n == "git_cherry_pick") return "Git Cherry-Pick";
-    if (n == "remember")        return "Remember";
-    if (n == "forget")          return "Forget";
-    if (n == "wipe_memory")     return "Wipe Memory";
-    if (n == "task")            return "Agent";
     if (n == "skill")           return "Skill";
-    if (n == "tool_search")         return "Tool Search";
-    // Fallback for any UNMAPPED tool name (a raw name the model emitted, future built-ins not yet in the table above): Title-Case
+    // Fallback for any other name (old threads, a raw name the model emitted): Title-Case
     // it so the timeline is visually consistent — no tool ever renders as a
     // bare lowercase token. Splits on '_'/'-'/space, upcases each word's first
     // letter, and turns the separators into spaces (e.g. "foo_bar" -> "Foo Bar").
@@ -99,25 +64,17 @@ std::string tool_display_name(const std::string& n) {
 // (line gutter, pipe, elision marker) reads in the same hue — the
 // tool's color identity carries top-to-bottom.
 //
-//   inspect (read/grep/glob/list/find/diag/web)  → code_path (bright cyan, "code refs")
-//   execute (bash)                                → code_text (cyan, "active")
+//   inspect (read/web/skill and any other name)   → code_path (bright cyan, "code refs")
+//   execute (shell)                               → code_text (cyan, "active")
 //   mutate  (edit/write)                          → role_brand (magenta)
-//   vcs     (git_*)                               → role_info (blue, "context-shift")
-//   plan    (todo)                                → status_warn (yellow, planning)
+//   ask     (question)
 // The hue for each category is maya::look::ink::tool's decision; this only
 // says which category a tool is in.
 maya::look::ink::ToolCat tool_category(const std::string& n) {
     using C = maya::look::ink::ToolCat;
-    if (n == "edit" || n == "write" || n == "move" || n == "remove"
-        || n == "apply_patch" || n == "replace" || n == "rewrite_structural")
-        return C::Mutate;
-    if (n == "bash" || n == "shell" || n == "diagnostics" || n == "test"
-        || n.rfind("process_", 0) == 0)
-        return C::Execute;
-    if (n == "todo")                  return C::Plan;
+    if (n == "edit" || n == "write")  return C::Mutate;
+    if (n == "shell" || n == "bash")  return C::Execute;
     if (n == "question")              return C::Ask;
-    if (n == "task")                  return C::Agent;
-    if (n.rfind("git_", 0) == 0)      return C::Vcs;
     return C::Inspect;
 }
 
@@ -126,16 +83,16 @@ maya::Color tool_category_color(const std::string& n) {
 }
 
 std::string_view tool_category_label(const std::string& n) {
-    if (n == "edit" || n == "write" || n == "move" || n == "remove"
-        || n == "apply_patch" || n == "replace" || n == "rewrite_structural")
-        return "mutate";
-    if (n == "bash" || n == "shell" || n == "diagnostics" || n == "test"
-        || n.rfind("process_", 0) == 0)
-        return "execute";
-    if (n == "todo")                  return "plan";
-    if (n == "question")              return "ask";
-    if (n == "task")                  return "agent";
-    if (n.rfind("git_", 0) == 0)      return "vcs";
+    using C = maya::look::ink::ToolCat;
+    switch (tool_category(n)) {
+        case C::Mutate:  return "mutate";
+        case C::Execute: return "execute";
+        case C::Ask:     return "ask";
+        case C::Inspect: return "inspect";
+        case C::Plan:    return "plan";
+        case C::Agent:   return "agent";
+        case C::Vcs:     return "vcs";
+    }
     return "inspect";
 }
 
@@ -156,13 +113,6 @@ maya::AgentEventStatus tool_event_status(const ToolUse& tc) {
 
 namespace {
 
-[[nodiscard]] bool safe_bool_arg(const nlohmann::json& args,
-                                 const char* key, bool fallback = false) {
-    if (!args.is_object()) return fallback;
-    auto it = args.find(key);
-    return it != args.end() && it->is_boolean() ? it->get<bool>() : fallback;
-}
-
 // Relative to the launch cwd, else "~/" under home. The roots come from
 // Model::env via the per-frame publish (ui_live.hpp), never from the OS.
 std::string pretty_path(std::string p) {
@@ -177,25 +127,6 @@ std::string pretty_path(std::string p) {
         && p[h.size()] == '/')
         return std::string{"~/"} + p.substr(h.size() + 1);
     return p;
-}
-
-// Parse the leading count out of a tool output that begins "Found N …"
-// (grep: "Found N matches across M files", glob: "Found N file(s):").
-// Returns -1 when the output doesn't match, so callers can fall back.
-// Counting rendered LINES (the old behaviour) inflated the number —
-// grep output includes ### context headers, 2 context lines per hit and
-// blank separators, so "· 45 matches" showed for 3 real hits.
-[[nodiscard]] int parse_found_count(std::string_view out) {
-    constexpr std::string_view kTag = "Found ";
-    if (out.rfind(kTag, 0) != 0) return -1;
-    int n = 0;
-    bool got = false;
-    for (std::size_t i = kTag.size(); i < out.size(); ++i) {
-        const char c = out[i];
-        if (c >= '0' && c <= '9') { n = ::jibe::util::push_digit(n, c); got = true; }
-        else break;
-    }
-    return got ? n : -1;
 }
 
 // True line count for a `read`. count_lines(card_output(tc)) is WRONG here: a read
@@ -302,22 +233,6 @@ struct ShownRange { int first = 0, second = 0, total = 0; };
 static std::string tool_failure_reason(const ToolUse& tc) {
     const std::string_view out = card_output(tc);
     if (out.empty()) return {};
-
-    // A subagent report names WHY in its banner: say that, not "failed".
-    if (tc.name.value == "task") {
-        if (out.find("wall-clock") != std::string_view::npos)
-            return "out of time \xc2\xb7 partial";
-        if (out.find("turn budget") != std::string_view::npos)
-            return "out of turns \xc2\xb7 partial";
-        if (auto p = out.find("[subagent failed: "); p != std::string_view::npos) {
-            std::string why{out.substr(p + 18, out.find(']', p) - p - 18)};
-            if (why.size() > 40) why = why.substr(0, 39) + ui::mark::ellipsis;
-            return why;
-        }
-        if (out.find("[subagent stopped") != std::string_view::npos) return "stopped";
-        if (out.find("cancelled") != std::string_view::npos) return "cancelled";
-        return "reported it could not finish";
-    }
 
     // "[kind] detail" — the structured ToolError shape. Several tags can
     // stack ("[unknown] [not found] …"); skip the vague `unknown` one.
@@ -453,20 +368,7 @@ static std::string tool_timeline_detail_base(const ToolUse& tc) {
         if (tc.is_pending()) return asked + "  \xc2\xb7  waiting for you";
         return asked;
     }
-    if (n == "move") {
-        // safe() is streaming-aware, so source/destination show live too.
-        auto src = pretty_path(safe("source"));
-        auto dst = pretty_path(safe("destination"));
-        if (src.empty() && dst.empty()) return ui::mark::ellipsis;
-        return src + std::string{"  "} + ui::mark::arrow + "  " + dst;
-    }
-    if (n == "remove") {
-        auto detail = path_pp.empty() ? std::string{ui::mark::ellipsis} : path_pp;
-        if (safe_bool_arg(tc.args, "recursive"))
-            detail += "  \xc2\xb7  recursive";
-        return detail;
-    }
-    if (n == "bash" || n == "shell" || n == "diagnostics") {
+    if (n == "bash" || n == "shell") {
         auto cmd = safe("command");
         if (cmd.empty() && n == "shell" && tc.args.is_object() && tc.args.contains("stop"))
             return "stop job " + tc.args["stop"].dump();
@@ -483,188 +385,6 @@ static std::string tool_timeline_detail_base(const ToolUse& tc) {
             if (rc != 0) cmd += "  \xc2\xb7  exit " + std::to_string(rc);
         }
         return cmd;
-    }
-    if (n == "test") {
-        auto detail = safe("command");
-        if (detail.empty()) detail = safe("filter");
-        if (detail.empty()) detail = safe("target");
-        if (detail.empty()) detail = "auto-detect";
-        if (auto nl = detail.find('\n'); nl != std::string::npos)
-            detail = detail.substr(0, nl) + std::string{" "} + ui::mark::ellipsis;
-        return detail;
-    }
-    if (n == "grep") {
-        auto pat = safe("pattern");
-        if (pat.empty()) return ui::mark::ellipsis;
-        std::string detail = path_pp.empty() ? pat : pat + "  in  " + path_pp;
-        if (tc.is_done()) {
-            int matches = parse_found_count(card_output(tc));
-            if (matches == 0)     detail += "  \xc2\xb7  no matches";
-            else if (matches > 0) detail += ui::mark::gap_sep + std::to_string(matches)
-                                          + (matches == 1 ? " match" : " matches");
-        }
-        return detail;
-    }
-    if (n == "glob") {
-        auto pat = safe("pattern");
-        if (pat.empty()) return ui::mark::ellipsis;
-        std::string detail = pat;
-        if (tc.is_done()) {
-            const auto out = card_output(tc);
-            int hits = parse_found_count(out);
-            if (out.starts_with("Found more than "))
-                detail += "  \xc2\xb7  500+ hits";
-            else if (hits == 0) detail += "  \xc2\xb7  no hits";
-            else if (hits > 0)  detail += ui::mark::gap_sep + std::to_string(hits)
-                                        + (hits == 1 ? " hit" : " hits");
-        }
-        return detail;
-    }
-    if (n == "extract" || n == "aggregate") {
-        // Pattern-projection tools: the regex is the story; add the path
-        // scope when present. (These previously fell to description
-        // — BLANK whenever the model omitted it.)
-        auto pat = safe("pattern");
-        if (pat.empty()) return ui::mark::ellipsis;
-        if (pat.size() > 48) {
-            pat.resize(tools::util::safe_utf8_cut(pat, 47));
-            pat += ui::mark::ellipsis;
-        }
-        std::string detail = path_pp.empty() ? pat : pat + "  in  " + path_pp;
-        // "Extracted N values." / "Aggregated N matches by ..."
-        if (tc.is_done()) {
-            const std::string_view out = card_output(tc);
-            const std::string_view lead = n == "extract" ? "Extracted " : "Aggregated ";
-            if (out.starts_with(lead)) {
-                int v = 0; std::size_t i = lead.size(); bool got = false;
-                while (i < out.size() && out[i] >= '0' && out[i] <= '9' && v < 100000000) {
-                    v = v * 10 + (out[i++] - '0'); got = true;
-                }
-                if (got) {
-                    const char* one  = n == "extract" ? " value" : " match";
-                    const char* many = n == "extract" ? " values" : " matches";
-                    detail += ui::mark::gap_sep + (v == 0 ? std::string{"none"}
-                                                    : std::to_string(v) + (v == 1 ? one : many));
-                }
-            }
-        }
-        return detail;
-    }
-    if (n == "read_filter") {
-        auto pat = safe("pattern");
-        std::string detail = path_pp.empty() ? std::string{ui::mark::ellipsis} : path_pp;
-        if (!pat.empty()) detail += ui::mark::gap_sep + pat;
-        if (tc.is_done()) {
-            // The tool's header has the true count: "path — N matching lines
-            // of M". Counting body rows would include the context lines.
-            const std::string_view out = card_output(tc);
-            int kept = -1;
-            constexpr std::string_view kTag = " matching line";
-            if (auto at = out.substr(0, out.find('\n')).find(kTag); at != std::string_view::npos) {
-                std::size_t b = at;
-                while (b > 0 && out[b - 1] >= '0' && out[b - 1] <= '9') --b;
-                if (b < at) {
-                    kept = 0;
-                    for (std::size_t i = b; i < at && kept < 100000000; ++i)
-                        kept = kept * 10 + (out[i] - '0');
-                }
-            }
-            if (kept == 0)
-                detail += "  \xc2\xb7  no matches";
-            else if (kept > 0)
-                detail += ui::mark::gap_sep + std::to_string(kept)
-                        + (kept == 1 ? " match" : " matches");
-        }
-        return detail;
-    }
-    if (n == "json_query") {
-        auto q = safe("query");
-        if (q.empty()) q = ui::mark::ellipsis;
-        return path_pp.empty() ? q : path_pp + ui::mark::gap_sep + q;
-    }
-    if (n == "outline")
-        return path_pp.empty() ? std::string{ui::mark::ellipsis} : path_pp;
-    if (n == "apply_patch") {
-        // Mirror edit: the path is the identity; hunk count from the patch.
-        std::string detail = path_pp.empty() ? std::string{ui::mark::ellipsis} : path_pp;
-        auto patch = safe("patch");
-        if (!patch.empty()) {
-            int hunks = 0;
-            for (std::size_t p = 0;
-                 (p = patch.find("@@", p)) != std::string::npos; p += 2)
-                ++hunks;
-            hunks /= 2;   // each hunk header carries a pair of @@
-            if (hunks > 0)
-                detail += ui::mark::gap_sep + std::to_string(hunks)
-                        + (hunks == 1 ? " hunk" : " hunks");
-        }
-        return detail;
-    }
-    if (n == "replace") {
-        // find → replacement across a glob; the dry-run/apply mode matters.
-        auto find_s = safe("find");
-        if (find_s.empty()) return ui::mark::ellipsis;
-        if (find_s.size() > 32) {
-            find_s.resize(tools::util::safe_utf8_cut(find_s, 31));
-            find_s += ui::mark::ellipsis;
-        }
-        std::string detail = find_s;
-        if (auto g = safe("glob"); !g.empty()) detail += "  in  " + g;
-        if (!safe_bool_arg(tc.args, "apply"))
-            detail += "  \xc2\xb7  dry-run";
-        return detail;
-    }
-    if (n == "list_dir") {
-        std::string detail = path_pp.empty() ? std::string{"."} : path_pp;
-        if (tc.is_done()) {
-            // Count real entry rows only. list_dir output can carry a leading
-            // `description` line and trailing `[>1000 entries, …]` /
-            // `[… truncated …]` notices; counting those (as raw count_lines
-            // did) over-reports the entry total. Skip the description prepend
-            // and any bracketed notice line.
-            const std::string desc = safe_arg(tc.args, "description");
-            int entries = 0;
-            const std::string_view out = card_output(tc);
-            std::size_t start = 0;
-            bool first = true;
-            while (start <= out.size()) {
-                std::size_t nl = out.find('\n', start);
-                std::string_view line{out.data() + start,
-                    (nl == std::string::npos ? out.size() : nl) - start};
-                const bool is_desc = first && !desc.empty() && line == desc;
-                const bool is_notice = !line.empty() && line.front() == '[';
-                if (!line.empty() && !is_desc && !is_notice) ++entries;
-                first = false;
-                if (nl == std::string::npos) break;
-                start = nl + 1;
-            }
-            if (entries > 0) detail += ui::mark::gap_sep + std::to_string(entries) + " entries";
-        }
-        return detail;
-    }
-    if (n == "find_definition") {
-        std::string detail = safe("symbol");
-        if (tc.is_done()) {
-            int hits = 0;
-            const std::string_view out = card_output(tc);
-            for (std::size_t p = 0; (p = out.find("## Matches in ", p)) != std::string::npos; p += 14)
-                ++hits;
-            if (hits > 0) detail += ui::mark::gap_sep + std::to_string(hits)
-                                 + (hits == 1 ? " file" : " files");
-        }
-        return detail;
-    }
-    if (n == "search_structural") {
-        auto pattern = safe("pattern");
-        if (pattern.empty()) pattern = ui::mark::ellipsis;
-        if (auto nl = pattern.find('\n'); nl != std::string::npos)
-            pattern = pattern.substr(0, nl) + std::string{" "} + ui::mark::ellipsis;
-        return path_pp.empty() ? pattern : pattern + "  in  " + path_pp;
-    }
-    if (n == "repo_map") {
-        auto focus = safe("focus");
-        auto root = path_pp.empty() ? std::string{"."} : path_pp;
-        return focus.empty() ? root : focus + "  in  " + root;
     }
     if (n == "web_fetch") {
         std::string detail = safe("url");
@@ -695,263 +415,12 @@ static std::string tool_timeline_detail_base(const ToolUse& tc) {
         }
         return detail;
     }
-    if (n == "git_show") {
-        auto ref = safe("ref");
-        if (ref.empty()) ref = "HEAD";
-        return path_pp.empty() ? ref : ref + ui::mark::gap_sep + path_pp;
-    }
-    if (n == "git_blame") {
-        std::string detail = path_pp.empty() ? std::string{ui::mark::ellipsis} : path_pp;
-        auto start = safe_int_arg(tc.args, "start_line", 0);
-        auto end = safe_int_arg(tc.args, "end_line", 0);
-        if (start > 0) {
-            detail += "  @" + std::to_string(start);
-            if (end > start) detail += "-" + std::to_string(end);
-        }
-        return detail;
-    }
-    if (n == "git_commit") {
-        auto m = safe("message");
-        if (auto nl = m.find('\n'); nl != std::string::npos) m = m.substr(0, nl);
-        if (tc.is_done()) {
-            const std::string_view out = card_output(tc);
-            auto open = out.find('[');
-            if (open != std::string::npos) {
-                auto close = out.find(']', open);
-                auto sp = out.find(' ', open + 1);
-                if (sp != std::string::npos && sp < close) {
-                    std::string hash{out.substr(sp + 1, close - sp - 1)};
-                    if (!hash.empty() && hash.size() <= 12)
-                        m += ui::mark::gap_sep + hash;
-                }
-            }
-        }
-        return m;
-    }
-    if (n == "git_status" && tc.is_done()) {
-        const std::string_view out = card_output(tc);
-        std::string branch;
-        int modified = 0, staged = 0, untracked = 0, conflicts = 0;
-        bool seen_branch = false;
-        std::size_t lo = 0;
-        while (lo < out.size()) {
-            auto eol = out.find('\n', lo);
-            std::string_view line{out.data() + lo,
-                (eol == std::string::npos ? out.size() : eol) - lo};
-            // porcelain v1: optional prepended description line(s),
-            // then a "## branch...upstream [ahead/behind]" header, then one
-            // "XY path" row per change ("?? " = untracked). Anchor on the
-            // `## ` line so a description can't be miscounted as a change.
-            if (!seen_branch) {
-                if (line.starts_with("## ")) {
-                    seen_branch = true;
-                    std::string_view b = line.substr(3);
-                    for (std::string_view pre : {"No commits yet on ", "Initial commit on "})
-                        if (b.starts_with(pre)) b.remove_prefix(pre.size());
-                    std::size_t cut = b.size();
-                    if (auto d = b.find("..."); d != std::string_view::npos)
-                        cut = std::min(cut, d);
-                    if (auto s = b.find(' '); s != std::string_view::npos)
-                        cut = std::min(cut, s);
-                    if (!b.starts_with("HEAD (no branch)"))
-                        branch = std::string{b.substr(0, cut)};
-                }
-            } else if (line.size() >= 3 && line[2] == ' ') {
-                const char x = line[0], y = line[1];
-                if (x == '?' && y == '?')                ++untracked;
-                else if (x == 'U' || y == 'U' || (x == 'A' && y == 'A')
-                         || (x == 'D' && y == 'D'))      ++conflicts;
-                else {
-                    if (x != ' ' && x != '?') ++staged;    // index side
-                    if (y != ' ' && y != '?') ++modified;  // worktree side
-                }
-            }
-            if (eol == std::string::npos) break;
-            lo = eol + 1;
-        }
-        std::string detail = branch.empty() ? std::string{"(detached)"} : branch;
-        if (modified || staged || untracked || conflicts) {
-            detail += ui::mark::gap_sep;
-            bool first = true;
-            auto add = [&](int n_, const char* suffix) {
-                if (n_ <= 0) return;
-                if (!first) detail += " ";
-                detail += std::to_string(n_) + suffix;
-                first = false;
-            };
-            add(modified, "M"); add(staged, "S"); add(untracked, "?");
-            add(conflicts, "U");
-        } else {
-            detail += "  \xc2\xb7  clean";
-        }
-        return detail;
-    }
-    if (n == "git_diff" || n == "git_log" || n == "git_status")
-        return path_pp.empty() ? std::string{"."} : path_pp;
-    if (n == "remember") {
-        auto text = safe("text");
-        if (text.empty()) return ui::mark::ellipsis;
-        if (auto nl = text.find('\n'); nl != std::string::npos)
-            text = text.substr(0, nl) + std::string{" "} + ui::mark::ellipsis;
-        auto scope = safe("scope");
-        if (scope.empty()) scope = "project";
-        std::string detail = "[" + scope + "] " + text;
-        if (tc.is_done()) {
-            const std::string_view out = card_output(tc);
-            if (auto p = out.find("id="); p != std::string::npos) {
-                auto end = out.find_first_of(")\n ", p + 3);
-                if (end != std::string::npos && end - (p + 3) <= 16)
-                    detail += ui::mark::gap_sep + std::string{out.substr(p + 3, end - p - 3)};
-            }
-        }
-        return detail;
-    }
-    if (n == "forget") {
-        auto id = safe("id");
-        auto sub = safe("substring");
-        std::string detail = !id.empty() ? ("id=" + id)
-                            : !sub.empty() ? (ui::mark::lquote + sub + ui::mark::rquote)
-                            : std::string{ui::mark::ellipsis};
-        if (auto nl = detail.find('\n'); nl != std::string::npos)
-            detail = detail.substr(0, nl) + std::string{" "} + ui::mark::ellipsis;
-        if (tc.is_done()) {
-            const std::string_view out = card_output(tc);
-            if (out.starts_with("Forgot ")) {
-                auto sp = out.find(' ', 7);
-                if (sp != std::string::npos) {
-                    std::string count{out.substr(7, sp - 7)};
-                    detail += ui::mark::gap_sep + count + " removed";
-                }
-            } else if (out.starts_with("No memory matched")) {
-                detail += "  \xc2\xb7  no match";
-            }
-        }
-        return detail;
-    }
-    if (n == "wipe_memory") {
-        auto scope = safe("scope");
-        if (scope.empty()) scope = "project";
-        const bool confirm = safe_bool_arg(tc.args, "confirm");
-        return "[" + scope + "] " + (confirm ? "confirmed wipe" : "preview");
-    }
     if (n == "skill") {
         auto name = safe("name");
         return name.empty() ? std::string{ui::mark::ellipsis} : name;
     }
-    if (n == "tool_search") {
-        auto query = safe("query");
-        if (query.empty()) return ui::mark::ellipsis;
-        if (auto nl = query.find('\n'); nl != std::string::npos)
-            query = query.substr(0, nl) + std::string{" "} + ui::mark::ellipsis;
-        return query;
-    }
-    if (n == "todo") {
-        if (tc.args.is_object()) {
-            auto it = tc.args.find("todos");
-            if (it != tc.args.end() && it->is_array() && !it->empty()) {
-                int total = 0, done = 0, in_progress = 0;
-                for (const auto& td : *it) {
-                    if (!td.is_object()) continue;
-                    ++total;
-                    auto status_it = td.find("status");
-                    auto st = status_it != td.end() && status_it->is_string()
-                        ? status_it->get<std::string>() : std::string{"pending"};
-                    if (st == "completed")        ++done;
-                    else if (st == "in_progress") ++in_progress;
-                }
-                std::string detail = std::to_string(done) + "/" + std::to_string(total);
-                if (in_progress > 0)
-                    detail += ui::mark::gap_sep + std::to_string(in_progress) + " in progress";
-                return detail;
-            }
-        }
-        return ui::mark::ellipsis;
-    }
-    if (n == "task") {
-        // Header detail: "type · what it's doing". The agent type leads —
-        // in a parallel fan-out of subagents it's the discriminator the
-        // user scans for. Falls back to the prompt's first line when the
-        // model omitted description. Once settled, append the turn
-        // count parsed from the report header ("Subagent report (type, N
-        // turns):") so the card doubles as a compact result log.
-        std::string type = safe("agent_type");
-        // Still streaming its arguments: say so rather than name a type the
-        // model hasn't picked (it was "general" for a second, then flipped
-        // to "explorer"). Pending/args-streaming only; once the call runs
-        // a missing type really is the default.
-        if (type.empty() && tc.is_pending())
-            return "starting\xe2\x80\xa6";
-        if (type.empty()) type = "general";
-        // Old threads only: subagents were removed in Phase 5c.
-        std::string type_tag = type;
-        std::string what = safe("description");
-        if (what.empty()) {
-            what = safe("prompt");
-            if (auto nl = what.find('\n'); nl != std::string::npos)
-                what.resize(nl);
-            if (what.size() > 60) {
-                what.resize(tools::util::safe_utf8_cut(what, 57));
-                what += ui::mark::ellipsis;
-            }
-        }
-        std::string detail = type_tag;
-        if (!what.empty()) detail += ui::mark::gap_sep + what;
-        // No live counters here: a running card's HEADER row must stay
-        // byte-stable once it crosses into native scrollback (see
-        // agent_timeline.cpp elapsed_seconds). The turn/tools/time status is
-        // the first row of the live BODY instead (task_body.cpp).
-        if (tc.is_terminal()) {
-            const std::string_view out = card_output(tc);
-            if (auto p = out.find("report ("); p != std::string::npos) {
-                if (auto end = out.find(')', p); end != std::string::npos) {
-                    // "(type, N turns)" — keep only the "N turns" half; the
-                    // type is already leading the detail.
-                    std::string inner{out.substr(p + 8, end - (p + 8))};
-                    if (auto comma = inner.find(", "); comma != std::string::npos)
-                        inner = inner.substr(comma + 2);
-                    detail += ui::mark::gap_sep + inner;
-                }
-            }
-        }
-        return detail;
-    }
-    if (n == "git_branch" || n == "git_stash" || n == "git_rebase") {
-        // action + its target, e.g. "switch master", "onto origin/master".
-        std::string action = safe("action");
-        if (action.empty()) action = "list";
-        std::string target = safe("name");
-        if (target.empty()) target = safe("upstream");
-        if (target.empty()) target = safe("ref");
-        if (target.empty()) target = safe("message");
-        return target.empty() ? action : action + "  " + target;
-    }
-    if (n == "git_cherry_pick") {
-        std::string action = safe("action");
-        std::string commits;
-        if (tc.args.is_object()) {
-            auto it = tc.args.find("commits");
-            if (it != tc.args.end() && it->is_array()) {
-                for (const auto& c : *it)
-                    if (c.is_string()) {
-                        if (!commits.empty()) commits += " ";
-                        commits += c.get<std::string>();
-                    }
-            } else if (it != tc.args.end() && it->is_string()) {
-                commits = it->get<std::string>();
-            }
-        }
-        if (action.empty() || action == "pick")
-            return commits.empty() ? std::string{"pick"} : "pick  " + commits;
-        return action;
-    }
-    if (n == "find_references") {
-        auto sym = safe("symbol");
-        if (sym.empty()) return ui::mark::ellipsis;
-        return path_pp.empty() || path_pp == "." ? sym
-                                                 : sym + "  in  " + path_pp;
-    }
     if (auto d = safe_arg(tc.args, "description"); !d.empty()) return d;
-    // A tool with no description (most MCP tools): show its first few
+    // A tool with no description (old threads' removed tools): show its first few
     // short string args as `key value`, so the header still says what ran.
     std::string detail;
     if (tc.args.is_object()) {
@@ -976,7 +445,7 @@ static std::string tool_timeline_detail_base(const ToolUse& tc) {
 // code path owns the failure summary; individual tool branches stay
 // success-only. Rejected/aborted tools are intentionally left plain — they
 // weren't errors, and their glyph already says "skipped".
-// "(3+ 5-)" from edit / write / apply_patch output, as "+3 −5". The
+// "(3+ 5-)" from edit / write output, as "+3 −5". The
 // minus is U+2212 so the header colouring can't confuse it with a flag.
 static std::string change_stat(std::string_view out) {
     for (std::size_t p = out.find(" ("); p != std::string_view::npos;
@@ -1014,7 +483,7 @@ ToolUse child_as_tool_use(const ToolUse::Child& c,
 std::string tool_timeline_detail(const ToolUse& tc) {
     std::string detail = tool_timeline_detail_base(tc);
     const auto& n = tc.name.value;
-    if (tc.is_done() && (n == "edit" || n == "write" || n == "apply_patch")) {
+    if (tc.is_done() && (n == "edit" || n == "write")) {
         if (auto st = change_stat(card_output(tc)); !st.empty())
             detail += ui::mark::gap_sep + st;
     }

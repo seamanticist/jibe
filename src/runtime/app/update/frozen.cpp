@@ -304,39 +304,16 @@ std::size_t estimate_json_string_rows(const nlohmann::json& j, int cols) {
     }
 }
 
-// Max rendered BODY rows for a tool whose maya renderer ELIDES output to
-// a fixed head/tail budget regardless of show_all. tool_body_preview.hpp:
-//   bash/diagnostics → bash_output_tail, bash_tail = 4
-//   grep/glob/list_dir/web_search/git_* → code_block head+tail = 4+3 = 7
-//   read/find_definition → file_read, read_head = 5
-//   web_fetch → Json, head+tail ~ 7
-// These render the SAME elided height live AND frozen (their render
-// methods call elide() with fixed budgets and never honor show_all), so
-// counting full wrapped_rows(output) OVER-counts by the elided amount —
-// exactly what makes the mid-run keep-loop drop an on-screen entry and
-// strand a committed-scrollback ghost. Returns 0 when the tool renders
-// its full body (write/edit args path) so the caller counts it whole.
+// Max rendered BODY rows for a tool whose maya renderer elides output to a
+// fixed head/tail budget: shell -> bash_tail 4, read -> read_head 5, and every
+// CodeBlock body (web tools, skill, old threads' removed tools) -> head+tail 7.
+// Counting full wrapped_rows(output) over-counts by the elided amount, which
+// makes the keep-loop drop an on-screen entry. 0: edit/write/question render whole.
 std::size_t tool_output_render_cap(std::string_view name) {
-    if (name == "shell" || name == "diagnostics")          return 4;
-    if (name == "read" || name == "find_definition")      return 5;
-    // EVERY git_* tool elides to code_head+code_tail. Three of them used to
-    // be listed by name here, which silently left the other seven
-    // (git_diff/show/blame/branch/stash/rebase/cherry_pick) counted at FULL
-    // output height while rendering 7 rows — a 500-line `git diff` was
-    // counted as ~500 and drawn as 7. That is the over-count this function
-    // exists to prevent, and it is what tore scrollback on git-heavy turns.
-    // Prefix-match so a git tool added later is covered by construction
-    // rather than by remembering to edit this list.
-    //
-    // git_diff renders Kind::GitDiff and the rest fall through to
-    // Kind::CodeBlock, but both elide via the same code_head/code_tail
-    // budget, so one cap is correct for all of them. (An older comment here
-    // claimed "git_diff show_all" renders full — it does not; git_diff_body
-    // never sets show_all.)
-    if (name.starts_with("git_"))                         return 7;
-    if (name == "grep" || name == "glob" || name == "list_dir"
-     || name == "web_search" || name == "web_fetch")      return 7;
-    return 0;   // 0 ⇒ no cap (render full output)
+    if (name == "shell" || name == "bash")                    return 4;
+    if (name == "read")                                       return 5;
+    if (name == "edit" || name == "write" || name == "question") return 0;
+    return 7;
 }
 
 // Wrapped-row count for PROSE rendered as markdown, accounting for the

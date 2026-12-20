@@ -67,74 +67,6 @@ std::string tail_window(std::string_view s, std::size_t keep_lines) {
     return std::string{s.substr(start)};
 }
 
-std::string head_window(std::string_view s, std::size_t keep_lines) {
-    if (s.empty()) return {};
-    std::size_t nl_seen = 0;
-    std::size_t end = s.size();
-    std::size_t total_lines = 1;
-    for (std::size_t i = 0; i < s.size(); ++i) {
-        if (s[i] == '\n') {
-            ++total_lines;
-            if (nl_seen + 1 == keep_lines && end == s.size()) end = i;
-            ++nl_seen;
-        }
-    }
-    if (total_lines <= keep_lines) return std::string{s};
-    std::string out{s.substr(0, end)};
-    std::size_t more = total_lines - keep_lines;
-    out += std::string{"\n"} + ui::mark::more + " " + std::to_string(more)
-         + (more == 1 ? " more line" : " more lines");  // ⋯
-    return out;
-}
-
-std::string read_path_arg(const nlohmann::json& args) {
-    if (!args.is_object()) return {};
-    for (auto k : {"path", "file_path", "filepath", "filename"}) {
-        if (auto it = args.find(k); it != args.end() && it->is_string())
-            return it->get<std::string>();
-    }
-    return {};
-}
-
-// Parse `## Matches in <path>` and `### L<start>-<end>` markers out of
-// jibe's grep tool output and accumulate (path → {start lines}) into
-// `out`. We use the BLOCK START line as a representative match anchor
-// — jibe's output groups matches with surrounding context, so the
-// individual match offsets aren't recoverable from the rendered body.
-// Block-start is good enough for the highlight_lines anchor; the user's
-// eye lands on the right region of the file.
-void accumulate_grep_hits(std::string_view output, GrepHits& out) {
-    constexpr std::string_view kPathTag  = "## Matches in ";
-    constexpr std::string_view kBlockTag = "### L";
-
-    std::string current_path;
-    std::size_t pos = 0;
-    while (pos < output.size()) {
-        const auto nl = output.find('\n', pos);
-        const auto end = (nl == std::string::npos) ? output.size() : nl;
-        const std::string_view line(output.data() + pos, end - pos);
-
-        if (line.starts_with(kPathTag)) {
-            current_path = std::string{line.substr(kPathTag.size())};
-        } else if (!current_path.empty() && line.starts_with(kBlockTag)) {
-            // Parse `### L<start>-<end>` — read digits up to '-' or end.
-            std::size_t i = kBlockTag.size();
-            int start = 0;
-            bool got = false;
-            while (i < line.size() && line[i] >= '0' && line[i] <= '9') {
-                start = start * 10 + (line[i] - '0');
-                ++i;
-                got = true;
-            }
-            if (got && start > 0)
-                out[current_path].insert(start);
-        }
-
-        if (nl == std::string::npos) break;
-        pos = nl + 1;
-    }
-}
-
 std::string args_match_needle(const nlohmann::json& args) {
     if (!args.is_object()) return {};
     // An explicit regex:true means the arg is a pattern, not a literal.
@@ -228,15 +160,7 @@ std::string lang_for_path(std::string_view path) {
 }
 
 std::string lang_for_tool(const ToolUse& tc) {
-    for (const char* k : {"path", "file_path"}) {
-        auto p = safe_arg(tc.args, k);
-        if (auto l = lang_for_path(p); !l.empty()) return l;
-    }
-    // replace / rewrite_structural: `glob` like "*.cpp" or "src/**/*.ts".
-    if (auto g = safe_arg(tc.args, "glob"); !g.empty()) {
-        if (auto l = lang_for_path(g); !l.empty() && l.find_first_of("{}*,") == std::string::npos)
-            return l;
-    }
+    if (auto l = lang_for_path(tool_path_arg(tc)); !l.empty()) return l;
     // A diff body names its files: `+++ b/path` or `▏ path`.
     const std::string_view out = card_output(tc);
     for (std::string_view tag : {"+++ b/", "+++ ", "\xe2\x96\x8f "}) {

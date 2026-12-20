@@ -135,9 +135,7 @@ ToolUse make_tool(const Case& c) {
     t.args = c.args;
     const auto started  = now_tp();
     const auto finished = started + std::chrono::milliseconds{
-        // Plausible durations: a read is fast, a task is not. Only affects
-        // the footer's timing chip, but a 2 ms `task` would read as fake.
-        c.tool == "task" ? 42000 : c.tool == "test" ? 9100 :
+        // Plausible durations: a read is fast, a command is not. Only affects the footer's timing chip.
         c.tool == "bash" ? 1400  : 180};
     if (g_running) {
         ToolUse::Running r;
@@ -412,7 +410,7 @@ void render_run(int cols) {
         m.d.current.messages.push_back(std::move(a));
     };
     say("Let me find where the status bar is laid out.",
-        {call("r1", "grep", json{{"pattern", "StatusBar\\{"}, {"path", "src"}},
+        {call("r1", "shell", json{{"command", "rg -n 'StatusBar\\{' src"}},
               "src/runtime/view/status_bar.cpp:41:    return maya::StatusBar{cfg};\n"
               "src/runtime/view/frame.cpp:88:    auto bar = maya::StatusBar{status_bar_config(m)};\n")});
     say("",
@@ -437,157 +435,6 @@ void render_run(int cols) {
     emit_element("run \xc2\xb7 several sub-turns", maya::Conversation{ui::conversation_config(m)}.build(), cols);
 }
 
-// --agents: the subagent (`task`) card in the states a user actually sees,
-// with progress text in the exact shape the runner emits. The corpus has
-// only settled task calls, and feeding a settled report in as "progress"
-// shows nothing like a real in-flight run.
-void render_agents(int cols) {
-    const auto now = now_tp();
-    using std::chrono::seconds;
-    auto task = [&](std::string id, std::string type, std::string desc) {
-        ToolUse t;
-        t.id = ToolCallId{std::move(id)};
-        t.name = ToolName{"task"};
-        t.args = json{{"agent_type", type}, {"description", desc},
-                      {"prompt", desc + " (full prompt elided)"}};
-        return t;
-    };
-    auto running = [&](ToolUse t, int ago_s, std::string progress) {
-        ToolUse::Running r;
-        r.started_at = now - seconds{ago_s};
-        r.progress_text = std::move(progress);
-        r.last_progress_at = now;
-        t.status = std::move(r);
-        return t;
-    };
-    auto scene = [&](const std::string& tag, const std::string& user,
-                     std::vector<ToolUse> calls) {
-        Model m;
-        Message u; u.role = Role::User; u.text = user;
-        m.d.current.messages.push_back(std::move(u));
-        Message a; a.role = Role::Assistant;
-        for (auto& c : calls) a.tool_calls.push_back(std::move(c));
-        m.d.current.messages.push_back(std::move(a));
-        emit_element(tag, maya::Conversation{ui::conversation_config(m)}.build(), cols);
-    };
-
-    const std::string coder_feed =
-        "\xe2\x97\x86 coder \xc2\xb7 turn 7/80 \xc2\xb7 9 tools \xc2\xb7 1m 12s\n"
-        "  \xe2\x9c\x93 grep  minimal_splice\n"
-        "  \xe2\x9c\x93 read  third_party/mcp-cpp/src/tools/fs_edit.cpp\n"
-        "  \xe2\x9c\x93 edit  third_party/mcp-cpp/src/tools/fs_edit.cpp\n"
-        "  \xe2\x9c\x97 shell  cmake --build /tmp/mcp-build  \xe2\x80\x94 exit 1: fs_edit.cpp:88 'repl' undeclared\n"
-        "  \xe2\x9c\x93 edit  third_party/mcp-cpp/src/tools/fs_edit.cpp\n"
-        "  \xe2\x9c\x93 shell  cmake --build /tmp/mcp-build  14.2s\n"
-        "  \xe2\x97\x8b shell  ctest --test-dir /tmp/mcp-build -R edit\n"
-        "  \xe2\x96\xb8 Build is green; running the edit tests next.";
-    scene("agent \xc2\xb7 running (coder, mid-run)", "make edit splice in place",
-          {running(task("t1", "coder", "Make edit splice in place"), 72, coder_feed)});
-
-    scene("agent \xc2\xb7 running (explorer, first seconds)", "map the sandbox",
-          {running(task("t2", "explorer", "Map the sandbox spawn path"), 3,
-                   "\xe2\x97\x86 explorer \xc2\xb7 turn 1/32 \xc2\xb7 0 tools \xc2\xb7 3s\n")});
-
-    scene("agent \xc2\xb7 running (retrying)", "review the PR",
-          {running(task("t3", "reviewer", "Review PR #132 gate changes"), 95,
-                   "\xe2\x97\x86 reviewer \xc2\xb7 turn 4/32 \xc2\xb7 6 tools \xc2\xb7 1m 35s\n"
-                   "  \xe2\x9c\x93 git_diff  master...pr-132\n"
-                   "  \xe2\x9c\x93 read  src/tool/util/handoff_gate.cpp\n"
-                   "  \xe2\x86\xbb retry 1/3 in 2000ms (HTTP 529: overloaded)")});
-
-    // Parallel fan-out: three agents in one turn, at different stages.
-    {
-        ToolUse done = task("f1", "explorer", "Map the gate");
-        done.status = ToolUse::Done{now - seconds{80}, now - seconds{17},
-            "Subagent report (explorer, 14 turns):\n\n**Outcome:** the gate checks shapes first, then resolved paths.\n- `handoff_gate.cpp:127` resolves symlinks\n- `handoff_gate.cpp:741` git-config targets"};
-        scene("agent \xc2\xb7 fan-out (3 parallel)", "review PR #132",
-              {std::move(done),
-               running(task("f2", "reviewer", "Review env scope + spawn"), 80,
-                       "\xe2\x97\x86 reviewer \xc2\xb7 turn 9/32 \xc2\xb7 14 tools \xc2\xb7 1m 20s\n"
-                       "  \xe2\x9c\x93 read  src/domain/sandbox_provenance.cpp\n"
-                       "  \xe2\x97\x8b grep  env_allowed"),
-               running(task("f3", "reviewer", "Review pane + docs"), 80,
-                       "\xe2\x97\x86 reviewer \xc2\xb7 turn 12/32 \xc2\xb7 19 tools \xc2\xb7 1m 20s\n"
-                       "  \xe2\x96\xb8 Writing the findings now.")});
-    }
-
-    // Settled: clean success, budget-exhausted partial, provider failure.
-    // ── Nested: the subagent's own calls as real tool cards ────────────
-    {
-        using C = ToolUse::Child;
-        auto kid = [](std::string id, std::string name, json args, C::State st,
-                      std::string out, std::int64_t ms) {
-            return C{std::move(id), std::move(name), std::move(args), st, std::move(out), ms};
-        };
-        const std::string grep_out =
-            "src/tools/fs_edit.cpp:48:void minimal_splice(std::string& buf,\n"
-            "src/tools/fs_edit.cpp:661:            minimal_splice(buf, fm.pos, fm.len, repl);\n";
-        const std::string edit_out =
-            "Edited src/tools/fs_edit.cpp (3+ 2- at line 88):\n\n```diff\n--- a/src/tools/fs_edit.cpp\n+++ b/src/tools/fs_edit.cpp\n"
-            "@@ -86,4 +86,5 @@\n     std::string_view matched{buf.data() + region_pos, region_len};\n"
-            "-    std::size_t pre = 0;\n+    std::size_t pre = 0;   // common prefix\n+    const auto cap = repl.size();\n     const std::size_t maxpre = std::min(matched.size(), repl.size());\n```";
-        ToolUse t = running(task("n1", "coder", "Make edit splice in place"), 72,
-            "\xe2\x97\x86 coder \xc2\xb7 turn 7/80 \xc2\xb7 5 tools \xc2\xb7 1m 12s\n"
-            "  \xe2\x9c\x93 grep  minimal_splice\n  \xe2\x96\xb8 Build is green; running the edit tests next.");
-        t.children = {
-            kid("c1", "grep", json{{"pattern", "minimal_splice"}}, C::State::Done, grep_out, 140),
-            kid("c2", "read", json{{"path", "src/tools/fs_edit.cpp"}, {"offset", 40}, {"limit", 30}}, C::State::Done,
-                "    48\tvoid minimal_splice(std::string& buf,\n    49\t                    std::size_t region_pos,\n    50\t                    std::size_t region_len,\n", 2),
-            kid("c3", "edit", json{{"path", "src/tools/fs_edit.cpp"},
-                                   {"edits", json::array({{{"old_text", "std::size_t pre = 0;"},
-                                                           {"new_text", "std::size_t pre = 0;   // common prefix\n    const auto cap = repl.size();"}}})}},
-                C::State::Done, edit_out, 4),
-            kid("c4", "shell", json{{"command", "cmake --build /tmp/mcp-build"}}, C::State::Failed,
-                "[subprocess failed] fs_edit.cpp:88:16: error: 'repl' was not declared in this scope\n[exit code 1]", 9100),
-            kid("c5", "shell", json{{"command", "ctest --test-dir /tmp/mcp-build -R edit"}}, C::State::Running, "", 0),
-        };
-        scene("agent \xc2\xb7 nested (running)", "make edit splice in place", {std::move(t)});
-
-        ToolUse d = task("n2", "explorer", "Map the gate");
-        d.status = ToolUse::Done{now - seconds{40}, now,
-            "Subagent report (explorer, 4 turns):\n\n**Outcome:** the gate checks shapes first, then resolved paths.\n"
-            "- `handoff_gate.cpp:127` resolves symlinks\n- `handoff_gate.cpp:741` git-config targets"};
-        d.children = {
-            kid("d1", "grep", json{{"pattern", "is_git_config_target"}}, C::State::Done,
-                "src/tool/util/handoff_gate.cpp:741:bool is_git_config_target(const fs::path& path) {\n", 90),
-            kid("d2", "read", json{{"path", "src/tool/util/handoff_gate.cpp"}, {"symbol", "check_with"}}, C::State::Done,
-                "   101\tVerdict check_with(std::string_view path, std::string_view tool,\n   102\t                   sandbox_cfg::HandoffPolicy policy) {\n", 3),
-        };
-        scene("agent \xc2\xb7 nested (done)", "map the gate", {std::move(d)});
-
-        // Esc mid-run: the in-flight call settles with the agent, neutral.
-        ToolUse x = running(task("n3", "explorer", "List runtime headers"), 6,
-            "\xe2\x97\x86 explorer \xc2\xb7 turn 2/32 \xc2\xb7 2 tools \xc2\xb7 6s\n");
-        x.children = {
-            kid("x1", "glob", json{{"pattern", "include/jibe/runtime/**/*.hpp"}}, C::State::Done, "a\nb\n", 40),
-            kid("x2", "read", json{{"path", "include/jibe/runtime/cmd.hpp"}}, C::State::Running, "", 0),
-        };
-        x.settle_cancelled(now);
-        scene("agent \xc2\xb7 cancelled", "list the runtime headers", {std::move(x)});
-    }
-
-    {
-        ToolUse ok = task("s1", "coder", "Add a glob test");
-        ok.status = ToolUse::Done{now - seconds{8}, now,
-            "Subagent report (coder, 3 turns):\n\nI added `check(m(\"docs/**\", \"docs/a/b.md\"))` at "
-            "`tests/glob_path_test.cpp:35`.\n- Built `mcp_glob_path_test`: passed.\n- No other files changed."};
-        scene("agent \xc2\xb7 done", "add a glob test", {std::move(ok)});
-
-        ToolUse partial = task("s2", "explorer", "Map src/tool/util");
-        partial.status = ToolUse::Failed{now - seconds{6}, now,
-            "Subagent report (explorer, 2 turns):\n\n[subagent hit its turn budget without producing a final report \xe2\x80\x94 the summary below is incomplete]\n\n"
-            "OUTCOME: partial. I listed 12 files but read none, so purposes are inferred from names.\n"
-            "| File | Purpose |\n|---|---|\n| exec.cpp | command execution |\n| sandbox.cpp | sandbox setup |"};
-        scene("agent \xc2\xb7 partial (out of turns)", "map the util dir", {std::move(partial)});
-
-        ToolUse bad = task("s3", "reviewer", "Review the neowall diff");
-        bad.status = ToolUse::Failed{now - seconds{187}, now,
-            "Subagent report (reviewer, 9 turns):\n\n[subagent failed: HTTP 529: overloaded]\n\n"
-            "Last steps:\n  \xe2\x9c\x93 git_diff  v0.9.0..HEAD\n  \xe2\x9c\x93 read  src/render.c\n"
-            "  \xe2\x9a\xa0 stream failed 4\xc3\x97 \xe2\x80\x94 giving up: HTTP 529: overloaded"};
-        scene("agent \xc2\xb7 failed (provider)", "review neowall", {std::move(bad)});
-    }
-}
 // the states a user actually sees.
 // A real reasoning block (taken from a recorded thread), settled and live,
 // with the answer that followed it.
@@ -917,7 +764,7 @@ static void render_all_panels(int cols) {
                                                                      : "tests/fixtures/tool_corpus.json");
             auto& last = m.d.current.messages.back();
             for (const auto& c : cases)
-                if (c.kind == "typical" && (c.tool == "bash" || c.tool == "edit" || c.tool == "grep"))
+                if (c.kind == "typical" && (c.tool == "bash" || c.tool == "edit" || c.tool == "read"))
                     last.tool_calls.push_back(make_tool(c));
         }
         m = step(std::move(m), o.msg);
@@ -1005,55 +852,6 @@ static void render_viewer(int cols, const std::vector<std::string>& want,
     }
 }
 
-// ^O on a subagent: the calls it made, then its report as prose.
-static void render_viewer_agent(int cols) {
-    namespace pn = jibe::ui::panel;
-    using namespace std::chrono;
-    using C = ToolUse::Child;
-    const auto now = steady_clock::now();
-    ToolUse t;
-    t.id   = ToolCallId{"va1"};
-    t.name = ToolName{"task"};
-    t.args = json{{"agent_type", "explorer"},
-                  {"description", "Demo: how the agent card stays a fixed height"},
-                  {"prompt", "x"}};
-    t.status = ToolUse::Done{now - seconds{17}, now,
-        "Subagent report (explorer, 4 turns):\n\n"
-        "**Outcome:** a subagent's Agent card shows at most the last 5 nested calls, one row each.\n\n"
-        "## Details\n"
-        "- **Calls shown:** the cap is 5 (`agent_timeline.cpp:501`). A dim `⋯ N earlier` row sits above them, and this "
-        "line is long enough that it has to wrap onto a second row in the reader.\n"
-        "- **Persistence:** `children` is saved and restored in `persistence.cpp:398-415`.\n"
-        "  - nested bullet keeps its indent\n"
-        "1. First numbered step\n2. Second numbered step\n\n"
-        "| File | Purpose |\n|---|---|\n| exec.cpp | command execution |\n\n"
-        "```\nconstexpr std::size_t cap = 5;\n```\n"};
-    t.children = {
-        C{"k1", "grep", json{{"pattern", "children_hidden"}}, C::State::Done, "a.hpp:1: x\n", 80},
-        C{"k2", "glob", json{{"pattern", "*agent_timeline*"}}, C::State::Done, "a\nb\n", 12},
-        C{"k3", "read", json{{"path", "src/io/persistence.cpp"}, {"start_line", 390}, {"end_line", 420}},
-          C::State::Done, "x", 3},
-        C{"k4", "shell", json{{"command", "git log --oneline -3"}}, C::State::Failed,
-          "tool 'shell' is not available in this run", 0},
-    };
-    Model m;
-    Message a; a.role = Role::Assistant;
-    a.tool_calls.push_back(std::move(t));
-    m.d.current.messages.push_back(std::move(a));
-    setenv("LINES", "40", 1);
-    setenv("COLUMNS", std::to_string(cols).c_str(), 1);
-    auto entries = app::detail::collect_viewer_entries(m);
-    if (entries.empty()) { std::puts("no entries"); return; }
-    m.ui.panel.descend(pn::ToolOutput{{std::move(entries), 0, false}});
-    auto* o = m.ui.panel.get<pn::ToolOutput>();
-    o->viewing = true;
-    m.ui.tool_viewer_scroll.y = 0;
-    emit_element("tool output \xc2\xb7 agent", ui::tool_output_panel(m), cols);
-    // Tab to the failed call, Enter: its output opens in place.
-    o->child_cursor = 3;
-    o->child_open = {"k4"};
-    emit_element("tool output \xc2\xb7 agent \xc2\xb7 call opened", ui::tool_output_panel(m), cols);
-}
 
 // --bench-thinking: open ^U on a big reasoning block and time what one
 // scroll frame costs (panel build + render), at several offsets.
@@ -1258,9 +1056,7 @@ int main(int argc, char** argv) {
         else if (a == "--question") { render_question(cols); return 0; }
         else if (a == "--panels") { render_panels(cols); return 0; }
         else if (a == "--all-panels") { render_all_panels(cols); return 0; }
-        else if (a == "--agents") { render_agents(cols); return 0; }
         else if (a == "--run") { render_run(cols); return 0; }
-        else if (a == "--viewer-agent") { render_viewer_agent(cols); return 0; }
         else if (a == "--bench-thinking") { bench_thinking(cols); return 0; }
         else if (a == "--activity") {
             // Every thinking-row style, each at three moments of a frozen

@@ -11,20 +11,12 @@ namespace {
 // What the user is being asked to let happen. The chip already names the
 // tool, so this says what it will do, as a question.
 std::string verb_for(const std::string& n) {
-    if (n == "bash" || n == "shell" || n == "diagnostics" || n == "test")
-        return "run this command?";
-    if (n == "read" || n == "list_dir" || n == "glob" || n == "grep")
-        return "read this?";
-    if (n == "edit" || n == "apply_patch" || n == "replace"
-        || n == "rewrite_structural")
-        return "change this file? (diff above)";
-    if (n == "write")  return "write this file?";
-    if (n == "remove") return "delete this?";
-    if (n == "move")   return "move this?";
-    if (n == "web_fetch")  return "open this page?";
-    if (n == "web_search") return "search the web for this?";
-    if (n == "git_commit") return "make this commit?";
-    if (n.rfind("git_", 0) == 0) return "change the repo?";
+    if (n == "bash" || n == "shell") return "run this command?";
+    if (n == "read")                 return "read this?";
+    if (n == "edit")                 return "change this file? (diff above)";
+    if (n == "write")                return "write this file?";
+    if (n == "web_fetch")            return "open this page?";
+    if (n == "web_search")           return "search the web for this?";
     return "allow this?";
 }
 
@@ -59,7 +51,7 @@ maya::Permission::Config inline_permission_config(const PendingPermission& pp,
     std::string desc;
     if (!tc.args.is_object()) {
         desc = pp.reason;
-    } else if (n == "bash" || n == "shell" || n == "diagnostics" || n == "test") {
+    } else if (n == "bash" || n == "shell") {
         cfg.lang = "sh";
         desc = tc.args.value("command", "");
         // `command` is not the whole of what runs. `cd` moves it, and `env`
@@ -80,22 +72,13 @@ maya::Permission::Config inline_permission_config(const PendingPermission& pp,
             }
         }
         if (!extra.empty()) desc += "\n# " + extra;
-    } else if (n == "read" || n == "edit" || n == "write" || n == "list_dir"
-               || n == "apply_patch" || n == "remove") {
-        // Alias-aware: write's canonical key is `file_path`, and models
-        // routinely pick filepath/filename for the others.
-        desc = pick_arg(tc.args, {"path", "file_path", "filepath", "filename"});
-    } else if (n == "move") {
-        desc = pick_arg(tc.args, {"source"}) + std::string{"  "} + ui::mark::arrow + "  "
-             + pick_arg(tc.args, {"destination"});
+    } else if (n == "read" || n == "edit" || n == "write") {
+        // Every path key the file tools accept (tool/file/args.hpp kPathKeys).
+        desc = pick_arg(tc.args, {"path", "file_path", "filepath", "filename", "filePath", "file", "target_file"});
     } else if (n == "web_fetch") {
         desc = tc.args.value("url", "");
     } else if (n == "web_search") {
         desc = tc.args.value("query", "");
-    } else if (n == "git_commit") {
-        desc = tc.args.value("message", "");
-    } else if (n == "find_definition") {
-        desc = tc.args.value("symbol", "");
     } else {
         desc = args_lines(tc.args);
     }

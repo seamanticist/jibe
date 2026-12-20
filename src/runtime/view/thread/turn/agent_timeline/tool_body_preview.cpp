@@ -1,12 +1,7 @@
 // tool_body_preview_config — the ToolUse → ToolBodyPreview::Config
-// adapter. Structured tool names dispatch to purpose-built renderers; one
+// adapter. Served tool names dispatch to purpose-built renderers; one
 // lifecycle fallback then guarantees a useful body for every state, including
-// native tools without a custom renderer and dynamically discovered MCP tools.
-// Shared parsing/windowing helpers live in tool_body_common.{hpp,cpp}.
-//
-// Dispatch order remains load-bearing: failed todo calls bypass the checkbox
-// renderer so their error is shown, while edit/write/bash/task retain their
-// specialized output whenever it is meaningful.
+// old threads' removed tools. Shared helpers live in tool_body_common.{hpp,cpp}.
 
 #include "jibe/runtime/view/thread/turn/agent_timeline/tool_body_preview.hpp"
 
@@ -124,15 +119,10 @@ void generic_lifecycle_body(const ToolUse& tc,
     if (generic_text && tc.is_done() && text_is_visible(card_output(tc))) {
         out.kind = Kind::CodeBlock;
         out.text = clean_output(card_output(tc));
-        // Settled output for the tools that land here (repo_map, outline,
-        // read_filter, search_*, extract, json_query, MCP tools…) is
-        // HEAD-heavy: the answer is at the top, the tail is pagination /
-        // truncation chatter. tail_only stays true only for LIVE progress
-        // above (newest lines pinned bottom, terminal-like).
+        // Settled output that lands here is head-heavy: the answer is at the
+        // top, the tail is pagination chatter. Live progress above stays tail-only.
         out.tail_only = false;
-        // read_filter / search_* / extract all carry the thing they searched
-        // for; light it up in the output so the answer is findable at a
-        // glance instead of needing a second read-through.
+        // A search carries the thing it searched for; light it up in the output.
         out.match_needle = detail::args_match_needle(tc.args);
     }
     // Empty success/failure/rejection is already explicit in the event header.
@@ -147,19 +137,7 @@ FrozenBuildScope::FrozenBuildScope() noexcept
 FrozenBuildScope::~FrozenBuildScope() { frozen_build_set(prev_); }
 bool building_frozen() noexcept { return frozen_build_get(); }
 
-GrepHits collect_grep_hits(std::span<const ToolUse> tool_calls) {
-    GrepHits out;
-    for (const auto& tc : tool_calls) {
-        if (tc.name.value != "grep") continue;
-        const std::string_view body = card_output(tc);
-        if (body.empty()) continue;
-        detail::accumulate_grep_hits(body, out);
-    }
-    return out;
-}
-
-maya::ToolBodyPreview::Config tool_body_preview_config(
-    const ToolUse& tc, const GrepHits* grep_hits)
+maya::ToolBodyPreview::Config tool_body_preview_config(const ToolUse& tc)
 {
     const auto& n = tc.name.value;
     maya::ToolBodyPreview::Config out;
@@ -167,9 +145,7 @@ maya::ToolBodyPreview::Config tool_body_preview_config(
     // flags coloured (named colours only, so native reads well too).
     out.colorize = true;
     // Language for syntax colouring in read / write / edit / diff bodies.
-    if (n == "read" || n == "write" || n == "edit" || n == "apply_patch"
-        || n == "replace" || n == "rewrite_structural" || n == "git_diff"
-        || n == "find_definition")
+    if (n == "read" || n == "write" || n == "edit")
         out.lang = detail::lang_for_tool_or_content(tc);
 
     // Chrome (line-number gutter, pipe separator, elision marker) reads
@@ -183,15 +159,12 @@ maya::ToolBodyPreview::Config tool_body_preview_config(
     // ── Structured renderers get first refusal. Every return passes through
     //    the generic lifecycle fallback so even silent/empty tools explain
     //    what they are waiting for or how they settled. ───────────────────
-    if (n == "edit" || n == "apply_patch") {
-        // apply_patch emits the SAME diff-fenced output shape as edit (both
-        // route through diff::render_unified); the fence-parse path gives it
-        // the colored −/+ diff card instead of a dim generic code block.
+    if (n == "edit") {
         detail::edit_body(tc, out);
         generic_lifecycle_body(tc, out);
         return out;
     }
-    if (n == "bash" || n == "shell" || n == "diagnostics" || n == "test") {
+    if (n == "bash" || n == "shell") {
         // Terminal output: tail-heavy, ANSI-laden; the reading question is
         // "what did it print / did it fail?", hence the tail window.
         detail::bash_body(tc, out);
@@ -204,14 +177,8 @@ maya::ToolBodyPreview::Config tool_body_preview_config(
         return out;
     }
 
-    if (n == "git_diff") {
-        if (detail::git_diff_body(tc, out)) {
-            generic_lifecycle_body(tc, out);
-            return out;
-        }
-    }
-    if (n == "read" || n == "find_definition") {
-        if (detail::read_body(tc, grep_hits, out)) {
+    if (n == "read") {
+        if (detail::read_body(tc, out)) {
             generic_lifecycle_body(tc, out);
             return out;
         }
@@ -222,41 +189,14 @@ maya::ToolBodyPreview::Config tool_body_preview_config(
             return out;
         }
     }
-    if (n == "grep" || n == "find_references") {
-        if (detail::grep_body(tc, out)) {
-            generic_lifecycle_body(tc, out);
-            return out;
-        }
-    }
-    if (n == "replace" || n == "rewrite_structural") {
-        if (detail::diff_preview_body(tc, out)) {
-            generic_lifecycle_body(tc, out);
-            return out;
-        }
-    }
-    if (n == "glob" || n == "list_dir"
-        || n == "web_search"
-        || n == "git_status" || n == "git_log" || n == "git_commit") {
+    if (n == "web_search") {
         if (detail::generic_list_body(tc, out)) {
             generic_lifecycle_body(tc, out);
             return out;
         }
     }
 
-    if (n == "task") {
-        detail::task_body(tc, out);
-        generic_lifecycle_body(tc, out);
-        return out;
-    }
-
-    // Preserve the deliberate ordering: a failed todo displays the error,
-    // not its stale checkbox list. All other todo states keep the structured
-    // list when one is available.
     if (tc.is_failed()) {
-        generic_lifecycle_body(tc, out);
-        return out;
-    }
-    if (n == "todo" && detail::todo_body(tc, out)) {
         generic_lifecycle_body(tc, out);
         return out;
     }
