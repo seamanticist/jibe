@@ -333,7 +333,7 @@ const ToolDef& def() {
         t.origin = ToolOrigin::Native;
         if (const auto* sp = spec::lookup(kName)) {
             t.effects               = sp->effects;
-            t.scheduling_effects    = spec::sched_effects(*sp);
+            t.scheduling_effects    = sp->effects;
             t.eager_input_streaming = sp->eager_input_streaming;
         }
         // Above the largest inline cut plus its notes, so the dispatcher never cuts again.

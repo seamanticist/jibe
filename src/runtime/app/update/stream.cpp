@@ -283,19 +283,14 @@ json salvage_args(const ToolUse& tc) {
             out[std::string{canon}] = *v;
     };
     const auto& n = tc.name.value;
-    if      (n == "read" || n == "list_dir") { pick("path", kPathAliases); }
+    if      (n == "read")  { pick("path", kPathAliases); }
     else if (n == "write") { pick("path", kPathAliases); pick("content", kContentAliases); }
     else if (n == "edit")  { pick("path", kPathAliases);
                              pick("old_string", kOldStrAliases);
                              pick("new_string", kNewStrAliases); }
     else if (n == "shell") { pick("command", kCommandAliases); }
-    else if (n == "grep")  { pick("pattern"); pick("path", kPathAliases); }
-    else if (n == "glob")  { pick("pattern"); }
-    else if (n == "find_definition") { pick("symbol"); }
     else if (n == "web_fetch")       { pick("url"); }
     else if (n == "web_search")      { pick("query"); }
-    else if (n == "diagnostics")     { pick("command", kCommandAliases); }
-    else if (n == "git_commit")      { pick("message"); }
     pick("description", std::span{&kDescriptionKey, 1});
     return out;
 }
@@ -945,42 +940,24 @@ Cmd finalize_turn(Model& m, StopReason stop_reason) {
         m.s.smart_turn_role.reset();
     }
     if (!tools_pending && m.d.smart.orchestration() && !m.d.current.messages.empty()) {
-        int delegations = 0;
         bool tool_failure = false;
         for (auto it = m.d.current.messages.rbegin();
              it != m.d.current.messages.rend(); ++it) {
             if (it->role != Role::Assistant) break;   // this turn's run only
             for (const auto& tc : it->tool_calls) {
-                if (tc.name == "task") ++delegations;
-                // A failed build / test / diagnostics call in this turn is a
-                // ground-truth "the cheap route may have been wrong" signal.
+                // A failed shell or edit call is ground truth that the cheap route may have been wrong.
                 if (std::holds_alternative<ToolUse::Failed>(tc.status)
-                    && (tc.name == "shell" || tc.name == "diagnostics"
-                        || tc.name == "test" || tc.name == "edit"))
+                    && (tc.name == "shell" || tc.name == "edit"))
                     tool_failure = true;
             }
             if (!it->text.empty() || !it->tool_calls.empty()) break; // newest real msg
         }
-        const auto cx = m.s.smart_turn_complexity;
         // Decay toward neutral first.
         if (m.s.smart_effort_bias > 0) --m.s.smart_effort_bias;
         else if (m.s.smart_effort_bias < 0) ++m.s.smart_effort_bias;
-        // Under-rated: cheap-classified turn that spawned real parallel work.
-        int regret = 0;
-        if (delegations >= 2
-            && (cx == smart::Complexity::Simple || cx == smart::Complexity::Standard))
-            regret = +1;
-        // Over-rated: Complex-classified turn that delegated nothing and was
-        // effectively a direct reply.
-        else if (delegations == 0 && cx == smart::Complexity::Complex)
-            regret = -1;
-        // A failed build/test this turn is real evidence the turn was harder
-        // than routed; bias up regardless of delegation count (ground truth
-        // beats the delegation-count proxy). This is the SESSION cascade —
-        // in-memory, decays every turn, clamped, gone on exit. The persisted
-        // per-workspace variant of this signal was deleted; see RoleConfig.
-        if (tool_failure && regret <= 0) regret = +1;
-        m.s.smart_effort_bias += regret;
+        // A failed build/test this turn is evidence the turn was harder than routed. This is the
+        // session cascade: in-memory, decays every turn, clamped, gone on exit.
+        if (tool_failure) m.s.smart_effort_bias += 1;
         // Symmetric clamp on the session cascade bias — a persisted setting
         // ("smart.bias_clamp", or JIBE_SMART_BIAS_CLAMP), resolved into
         // RoleConfig at startup. Caps how far this session's self-correction

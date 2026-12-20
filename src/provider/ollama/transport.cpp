@@ -191,18 +191,9 @@ void repair_arg_keys(const std::string& tool, json& args) {
     // `shell`, but the name `bash` is so overwhelmingly common in model
     // training data that a weak local model will emit it — accept it here so
     // its args still get canonicalised (and dispatch resolves it downstream).
-    if (tool == "shell" || tool == "bash" || tool == "diagnostics") {
+    // read, write and edit decode their own key names (tool/file/args.hpp).
+    if (tool == "shell" || tool == "bash") {
         remap({{"command", {"cmd", "shell", "script", "run", "cmdline"}}});
-    } else if (tool == "list_dir" || tool == "find_definition") {
-        // read, write and edit decode their own key names (tool/file/args.hpp).
-        remap({{"path", {"file", "filepath", "file_path", "filename", "dir",
-                          "directory", "target"}}});
-    } else if (tool == "grep") {
-        remap({{"pattern", {"query", "q", "regex", "search", "text", "term"}},
-               {"path",    {"dir", "directory", "root", "file"}}});
-    } else if (tool == "glob") {
-        remap({{"pattern", {"query", "q", "glob", "pat", "match"}},
-               {"path",    {"dir", "directory", "root"}}});
     } else if (tool == "web_fetch") {
         remap({{"url", {"uri", "link", "address", "href"}}});
     } else if (tool == "web_search") {

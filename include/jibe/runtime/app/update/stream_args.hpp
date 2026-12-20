@@ -130,7 +130,7 @@ sniff_any(const std::string& raw,
 [[nodiscard]] inline bool canonify_tool_args(std::string_view tool_name,
                                              nlohmann::json& args) {
     const bool unwrapped = jibe::tools::util::unwrap_call_wrapper(tool_name, args);
-    if (tool_name == "shell" || tool_name == "diagnostics" || tool_name == "test")
+    if (tool_name == "shell")
         return canonify_alias_keys(args, "command", kCommandAliases) || unwrapped;
     return unwrapped;
 }
@@ -215,85 +215,21 @@ missing_required_field(std::string_view tool_name, const nlohmann::json& args) {
             auto r = tools::file::parse_read(args);
             return r ? std::string_view{} : r.error().missing;
         }
-        case K::Bash:
-        case K::Diagnostics: {
+        case K::Shell: {
             if (is_nonempty_string_any(kCommandAliases)) return {};
-            // shell's `stop` ends a job and needs no command.
-            if (*kind == K::Bash && args.contains("stop")) return {};
-            // shell also runs a command sent as an argv list.
+            // `stop` ends a job and needs no command; an argv list is a command too.
+            if (args.contains("stop")) return {};
             auto it = args.find("command");
             if (it != args.end() && it->is_array() && !it->empty()) return {};
             return "command";
         }
-        case K::Move:
-            if (!is_nonempty_string("source")) return "source";
-            if (!is_nonempty_string("destination")) return "destination";
-            return {};
-        case K::Remove:
-            if (!is_nonempty_string_any(kPathAliases)) return "path";
-            return {};
-        case K::Grep:
-            // Same spellings the tool reads (mcp-cpp ArgReader's pattern aliases).
-            for (const char* k : {"pattern", "query", "q", "regex", "search", "term", "match", "pat"})
-                if (is_nonempty_string(k)) return {};
-            return "pattern";
-        case K::FindDefinition:
-            if (!is_nonempty_string("symbol")) return "symbol";
-            return {};
         case K::WebFetch:
             if (!is_nonempty_string("url")) return "url";
             return {};
-        case K::GitCommit:
-            if (!is_nonempty_string("message")) return "message";
-            return {};
-        case K::GitBlame:
-            if (!is_nonempty_string_any(kPathAliases)) return "path";
-            return {};
-        case K::Remember:
-            // remember requires the `text` body. `scope` is optional.
-            if (!is_nonempty_string("text")) return "text";
-            return {};
-        case K::Forget:
-            // forget accepts either `id` or `substring` — the tool's own
-            // parser surfaces the "need one of" error with a richer message
-            // than this guard could, so don't gate here.
-            return {};
-        case K::Wipe:
-            // wipe_memory requires `scope`, but the tool's own parser
-            // produces a richer error message than this guard could. Defer
-            // the gate to the tool layer; the `confirm` two-step protects
-            // against accidental wipes regardless.
-            return {};
-        case K::Task:
-            // task requires a `prompt`/`description` for the subagent.
-            if (!is_nonempty_string("prompt")) return "prompt";
-            return {};
         case K::Skill:
-            // skill requires the `name` of the skill to load.
             if (!is_nonempty_string("name")) return "name";
             return {};
-        case K::Glob:
-            // Same reasoning: the pattern IS the query, and glob without one
-            // has nothing to match. (`path` genuinely defaults to cwd.)
-            if (!is_nonempty_string("pattern")) return "pattern";
-            return {};
-        // `path` is nice-to-have but not strictly required for these:
-        // list_dir defaults to cwd, and the git tools validate per-action
-        // with richer messages than this guard could produce.
-        case K::ListDir:
-        case K::GitDiff:
-        case K::GitLog:
-        case K::GitStatus:
-        case K::GitShow:
-        case K::GitBranch:   // `name` requirement is action-dependent; the
-                             // tool's own parser gives the richer error.
-        case K::GitStash:    // action-gated; parser validates per-action.
-        case K::GitRebase:   // upstream required only for action=onto.
-        case K::GitCherryPick: // commits required only for action=pick.
-        case K::Test:
         case K::WebSearch:
-        case K::RepoMap:
-        case K::Todo:
             return {};
     }
     // No default: — switch is exhaustive over Kind, so a new tool Kind

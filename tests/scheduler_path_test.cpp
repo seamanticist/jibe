@@ -95,6 +95,19 @@ TEST_CASE("scheduler path") {
               promoted_str(d.promote));
     }
 
+    // (b2) Every path key the file tools accept names the target: `target_file` and `file`
+    //      collide on one file, and a disjoint `filePath` writer still runs alongside.
+    {
+        std::vector<ToolUse> b = {
+            pending("edit",  {{"target_file", "k.cpp"}}),
+            pending("write", {{"file", "k.cpp"}, {"content", "x"}}),
+            pending("write", {{"filePath", "m.cpp"}, {"content", "y"}}),
+        };
+        auto d = schedule_parallel_batch(b);
+        expect("alias path keys bound writers", d.promote.size() == 2 && has(d.promote, 0) && has(d.promote, 2),
+              promoted_str(d.promote));
+    }
+
     // (c) Read of a.cpp + write of b.cpp → BOTH run (disjoint, even though
     //     one writes — the coarse effect rule would have serialised them).
     {

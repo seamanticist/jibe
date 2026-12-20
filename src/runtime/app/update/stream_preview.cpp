@@ -142,7 +142,7 @@ void update_stream_preview(ToolUse& tc) {
         (void)try_set("description", std::span{&kDescriptionKey, 1});
     };
     const auto& n = tc.name.value;
-    if      (n == "read" || n == "list_dir") {
+    if      (n == "read") {
         // path is a short scalar — sniffer is faster than a full parse.
         try_set("path", kPathAliases);
         pull_desc();
@@ -278,17 +278,8 @@ void update_stream_preview(ToolUse& tc) {
         }
     }
     else if (n == "shell") { try_set("command", kCommandAliases); pull_desc(); }
-    else if (n == "grep")  { try_set("pattern"); try_set("path", kPathAliases); pull_desc(); }
-    else if (n == "glob")  { try_set("pattern"); pull_desc(); }
-    else if (n == "find_definition") { try_set("symbol"); pull_desc(); }
     else if (n == "web_fetch")       { try_set("url");    pull_desc(); }
     else if (n == "web_search")      { try_set("query");  pull_desc(); }
-    else if (n == "diagnostics")     { try_set("command", kCommandAliases); pull_desc(); }
-    else if (n == "git_status" || n == "git_diff"
-          || n == "git_log"    || n == "git_commit") {
-        if (n == "git_commit") try_set("message");
-        pull_desc();
-    }
     else if (n == "todo") {
         pull_desc();
         // Mirror the partial todos[] array into tc.args["todos"] as it

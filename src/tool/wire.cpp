@@ -11,7 +11,7 @@ std::vector<provider::ToolSpec> to_specs(const std::vector<const ToolDef*>& pool
     std::vector<provider::ToolSpec> out;
     out.reserve(pool.size());
     for (const ToolDef* t : pool)
-        if (t) out.push_back({t->name.value, t->description, t->input_schema, t->eager_input_streaming, false});
+        if (t) out.push_back({t->name.value, t->description, t->input_schema, t->eager_input_streaming});
     return out;
 }
 

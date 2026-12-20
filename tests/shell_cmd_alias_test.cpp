@@ -126,23 +126,7 @@ TEST_CASE("shell cmd alias canonification") {
                !canonify_tool_args("shell", empty));
     }
 
-    // ── Case 7: diagnostics / test share the fix ────────
-    {
-        for (std::string_view tn : {"diagnostics", "test"}) {
-            json args = {{"cmd", "echo shared"}};
-            (void)canonify_tool_args(tn, args);
-            auto missing = missing_required_field(tn, args);
-            std::string tn_s{tn};
-            expect(tn_s + " cmd-shaped call passes the guard",
-                   missing.empty(),
-                   "missing_required_field returned `" + std::string{missing}
-                       + "`");
-            expect(tn_s + " canonified",
-                   args["command"].get<std::string>() == "echo shared");
-        }
-    }
-
-    // ── Case 8: the alias list stays SHORT, and deliberately so ────────
+    // ── Case 7: the alias list stays SHORT, and deliberately so ────────
     //
     // Every entry is a key whose value gets handed to a shell, so a wrong
     // guess does not cost a failed call -- it executes the wrong string.
@@ -173,7 +157,7 @@ TEST_CASE("shell cmd alias canonification") {
                "a key we do not understand must fail loudly, not execute");
     }
 
-    // ── Case 9: canonify is IDEMPOTENT ───────────────────────────────
+    // ── Case 8: canonify is IDEMPOTENT ───────────────────────────────
     //
     // It now runs at the stream-parse sites AND again at the dispatch
     // boundary (mcp_tools_bridge's def.execute), so args are canonified

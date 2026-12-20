@@ -69,18 +69,13 @@ constexpr int kHostOsc = 5379;
 
 // Build the host follow-along OSC payload for a finished FILE tool, or nullopt
 // for non-file tools / inactive integration. Only tools that name a concrete
-// path qualify (read/edit/write/move/list_dir); the path comes from the same
+// path qualify (read/edit/write); the path comes from the same
 // streaming-aware reader the timeline header uses, and read's 1-based offset
 // becomes the follow-along line.
 [[nodiscard]] std::optional<std::string> file_event_osc_for(const ToolUse& tc) {
     const std::string& n = tc.name.value;
-    const bool is_file_tool =
-        n == "read" || n == "edit" || n == "write" || n == "move"
-        || n == "list_dir";
-    if (!is_file_tool) return std::nullopt;
-    std::string path = ui::tool_path_arg(tc);
-    if (n == "move" && path.empty())
-        path = ui::safe_arg(tc.args, "destination");
+    if (n != "read" && n != "edit" && n != "write") return std::nullopt;
+    const std::string path = ui::tool_path_arg(tc);
     if (path.empty()) return std::nullopt;
     std::optional<int> line;
     if (n == "read") {

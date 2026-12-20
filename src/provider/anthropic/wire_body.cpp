@@ -23,7 +23,6 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <unordered_set>
 #include <vector>
 
 #include <nlohmann/json.hpp>
@@ -247,25 +246,9 @@ void write_tool_use_block(std::string& out, const ToolUse& tc, CachePin pin) {
 // result in the thread and grows toward the oldest.
 enum class ReadFate { Live, Collapsed, Stale };
 
-// The names in this request's `tools`, or nullopt to skip the check.
-using WireTools = std::optional<std::unordered_set<std::string_view>>;
-
-// A tool_search result's references, if every one names a tool this request
-// defines (deferred or loaded); empty otherwise, so the result goes as text.
-// A reference to an undefined tool fails the whole request, and the result
-// stays in history, so every later request would fail too.
-std::vector<std::string> references_on_wire(const ToolUse& tc, const WireTools& wire) {
-    auto refs = wire::tool_search_references(tc);
-    if (!wire) return refs;
-    for (const auto& r : refs)
-        if (!wire->contains(r)) return {};
-    return refs;
-}
-
 void write_tool_result_block(std::string& out, const ToolUse& tc,
                              CachePin pin, int recency_rank,
-                             ReadFate superseded, unsigned max_side,
-                             const WireTools& wire_tools) {
+                             ReadFate superseded, unsigned max_side) {
     out.push_back('{');
     bool first = true;
     json_write_field(out, "type", "tool_result", first);
@@ -303,26 +286,6 @@ void write_tool_result_block(std::string& out, const ToolUse& tc,
         std::string body{wire::kStaleReadBanner};
         body += wire::cap_tool_result_aged(raw_output, recency_rank, false);
         json_write_field(out, "content", wire::scrub_utf8(body), first);
-    } else if (const auto refs = references_on_wire(tc, wire_tools); !refs.empty()) {
-        // tool_search on the Anthropic wire: answer with tool_reference
-        // blocks, which the API expands into the deferred tools' schemas
-        // itself. ONLY references: the API 400s a tool_result that mixes
-        // them with a text block ("Tool definitions ... cannot be mixed with
-        // other content"), measured on the live endpoint.
-        if (!first) out.push_back(',');
-        first = false;
-        out.append("\"content\":[");
-        bool block_first = true;
-        for (const auto& name : refs) {
-            if (!block_first) out.push_back(',');
-            block_first = false;
-            out.push_back('{');
-            bool rf = true;
-            json_write_field(out, "type", "tool_reference", rf);
-            json_write_field(out, "tool_name", name, rf);
-            out.push_back('}');
-        }
-        out.push_back(']');
     } else if (!wire::wire_tool_result_images(tc).empty()) {
         // Vision tool_result: Anthropic accepts an ARRAY of content blocks for a
         // tool_result, so emit the text (aged-budgeted) followed by one image
@@ -371,17 +334,12 @@ void write_tool_result_block(std::string& out, const ToolUse& tc,
 } // namespace
 
 [[nodiscard]] std::string messages_json_string(
-    const Thread& t, bool include_thinking,
-    const std::optional<std::vector<std::string>>& wire_tools) {
+    const Thread& t, bool include_thinking) {
     // What may be rewritten, and how (see wire::plan_results): only results
     // behind the settle line fade or collapse, decided over that prefix, so a
     // sent message stays byte-identical between settles and the cache holds.
     const auto plan = wire::plan_results(t.messages);
     const auto& superseded = plan.superseded;
-
-    // Views into `wire_tools`, which outlives this call.
-    WireTools defined;
-    if (wire_tools) defined.emplace(wire_tools->begin(), wire_tools->end());
 
     // The many-image ceiling is a property of the REQUEST, not of any single
     // picture, so it is computed once here over the whole thread and passed
@@ -654,7 +612,7 @@ void write_tool_result_block(std::string& out, const ToolUse& tc,
                     : superseded.is_stale(tc.id.value) ? ReadFate::Stale
                                                        : ReadFate::Live;
                 write_tool_result_block(out, tc, pin_if_last(do_pin, last_block),
-                                        recency_rank, fate, max_side, defined);
+                                        recency_rank, fate, max_side);
             }
             out.append("]}");
         }

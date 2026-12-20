@@ -24,7 +24,7 @@ namespace jibe::tools {
     t.origin = ToolOrigin::Native;
     if (const auto* sp = spec::lookup(name)) {
         t.effects               = sp->effects;
-        t.scheduling_effects    = spec::sched_effects(*sp);
+        t.scheduling_effects    = sp->effects;
         t.eager_input_streaming = sp->eager_input_streaming;
         t.max_output_chars      = sp->max_output_chars;
         t.timeout               = std::chrono::duration_cast<std::chrono::milliseconds>(sp->max_seconds);

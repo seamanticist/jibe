@@ -488,9 +488,7 @@ void append_context(std::string& dst, std::string add) {
 std::string cc_tool_name(std::string_view tool) {
     static constexpr std::pair<std::string_view, std::string_view> kNames[] = {
         {"shell", "Bash"}, {"bash", "Bash"}, {"read", "Read"}, {"write", "Write"},
-        {"edit", "Edit"}, {"grep", "Grep"}, {"glob", "Glob"}, {"web_fetch", "WebFetch"},
-        {"web_search", "WebSearch"}, {"todo", "TodoWrite"}, {"task", "Task"},
-        {"list_dir", "LS"},
+        {"edit", "Edit"}, {"web_fetch", "WebFetch"}, {"web_search", "WebSearch"},
     };
     for (const auto& [a, c] : kNames)
         if (a == tool) return std::string{c};

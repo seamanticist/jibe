@@ -87,11 +87,8 @@ inline constexpr EffectSet pure_effects{};
 //       subprocess does, so we must assume the worst and serialise.
 //
 //   Pure / ReadFs / Net compose freely. Read-read never races; Net
-//   touches neither FS nor process state; in-memory Pure tools (todo)
-//   operate on data the model cannot observe concurrently.
-//
-// Reflected in the tool spec as a compile-time invariant (see
-// jibe::tools::spec::proofs::parallel_rule_is_well_founded).
+//   touches neither FS nor process state; Pure tools operate on data
+//   the model cannot observe concurrently.
 [[nodiscard]] constexpr bool is_parallel_safe(EffectSet active, EffectSet want) noexcept {
     constexpr auto exclusive = [](EffectSet e) noexcept {
         return e.has(Effect::WriteFs) || e.has(Effect::Exec);

@@ -16,6 +16,7 @@
 
 #include "jibe/auth/auth.hpp"
 #include "jibe/domain/question.hpp"
+#include "jibe/tool/file/args.hpp"
 #include "jibe/tool/question_tool.hpp"
 #include "jibe/domain/catalog.hpp"
 #include "jibe/runtime/app/deps.hpp"
@@ -1724,9 +1725,8 @@ namespace {
 // whose target path can't be extracted, or any Exec (bash — unbounded blast
 // radius), keeps the conservative exclusive behaviour.
 
-// Pull the fs target(s) out of a tool call's args, mirroring the built-in
-// tool vocabulary (read/write/edit/find_definition use path|file_path;
-// grep/glob/list_dir scope under an optional dir). Paths are resolved against
+// Pull the fs target(s) out of a tool call's args under the path keys the file
+// tools accept (tool/file/args.hpp). Paths are resolved against
 // the workspace and weakly canonicalised so lexical aliases (./, .., and
 // absolute-vs-workspace-relative spellings) compare identically. nullopt means
 // a path was present but could not be normalised; callers must fail closed.
@@ -1734,7 +1734,7 @@ namespace {
     std::vector<std::string> out;
     if (!tc.args.is_object()) return out;
     bool uncertain = false;
-    auto take = [&](const char* k) {
+    auto take = [&](std::string_view k) {
         if (auto it = tc.args.find(k); it != tc.args.end()) {
             if (!it->is_string()) { uncertain = true; return; }
             auto raw = it->get<std::string>();
@@ -1760,12 +1760,7 @@ namespace {
             }
         }
     };
-    take("path"); take("file_path"); take("filepath"); take("filename");
-    if (tc.name.value == "move") { take("source"); take("destination"); }
-    const auto& n = tc.name.value;
-    if (n == "grep" || n == "glob" || n == "list_dir") {
-        take("dir"); take("directory"); take("root");
-    }
+    for (const auto k : tools::file::kPathKeys) take(k);
     if (uncertain) return std::nullopt;
     return out;
 }
@@ -2217,9 +2212,7 @@ Cmd kick_pending_tools(Model& m) {
                     : "Tool " + tc.name.value + " needs permission under "
                           + std::string{ui::profile_label(m.d.profile)} + " profile",
                 shown ? shown->definition_hash() : 0,
-                // task is Exec too, but a subagent isn't one command.
                 shown && shown->effects.has(tools::Effect::Exec)
-                    && tc.name.value != "task"
                     && tools::util::sandbox::is_active()};
             if (auto ctx = take_active_ctx(std::move(m.s.phase)); ctx)
                 m.s.phase = phase::AwaitingPermission{std::move(*ctx)};

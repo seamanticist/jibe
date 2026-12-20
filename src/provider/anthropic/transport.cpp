@@ -127,7 +127,6 @@ json tool_spec_to_json(const ToolSpec& s) {
     // `fine-grained-tool-streaming-2025-05-14` beta header on older models
     // (we send that beta unconditionally so the field is always honored).
     if (s.eager_input_streaming) j["eager_input_streaming"] = true;
-    if (s.defer_loading) j["defer_loading"] = true;
     return j;
 }
 
@@ -387,12 +386,9 @@ provider::StreamResult run_stream_sync(Request req, EventSink sink, http::Cancel
     // Replay stored thinking blocks only when this request itself enables
     // thinking (effort on). With thinking off, omit them — they're only
     // required by, and valid for, thinking-enabled requests.
-    std::vector<std::string> wire_tool_names;
-    wire_tool_names.reserve(req.tools.size());
-    for (const auto& t : req.tools) wire_tool_names.push_back(t.name);
     std::string messages_str = messages_json_string(
         Thread{ThreadId{""}, "", req.messages, {}, {}},
-        /*include_thinking=*/!req.effort.empty(), wire_tool_names);
+        /*include_thinking=*/!req.effort.empty());
     if (!req.tools.empty()) {
         json tools_j = json::array();
         for (const auto& t : req.tools) tools_j.push_back(tool_spec_to_json(t));
@@ -403,15 +399,7 @@ provider::StreamResult run_stream_sync(Request req, EventSink sink, http::Cancel
         // Tools are session-stable (same catalog every turn), so they get the
         // 1-hour TTL alongside the system prompt — together they form the
         // long-lived prefix that survives idle gaps.
-        //
-        // A deferred tool can't carry cache_control (400), so the pin goes on
-        // the last tool that isn't deferred. tool_search is last whenever
-        // anything is deferred, so that is normally the very last tool.
-        for (auto it = tools_j.rbegin(); it != tools_j.rend(); ++it)
-            if (!it->value("defer_loading", false)) {
-                (*it)["cache_control"] = kCacheCtl1h;
-                break;
-            }
+        tools_j.back()["cache_control"] = kCacheCtl1h;
         body["tools"] = std::move(tools_j);
     }
     body["metadata"] = json{{"user_id", make_user_id()}};
