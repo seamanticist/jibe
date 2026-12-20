@@ -115,6 +115,8 @@ set(JIBE_TOOL_SOURCES
     src/tool/tool_plan.cpp
     src/tool/tool_loading.cpp
     src/tool/schema.cpp
+    src/tool/file/args.cpp
+    src/tool/file/laws.cpp
     src/tool/write_lanes.cpp
     src/tool/web_search_policy.cpp
     src/tool/question_tool.cpp
