@@ -33,7 +33,7 @@
 #include "jibe/diff/diff.hpp"   // apply_accepted: hunks round-trip
 #include "jibe/tool/memory_store.hpp"
 #include "jibe/tool/mcp_tools_bridge.hpp"
-#include "jibe/tool/mcp_tools_backends.hpp"
+#include "jibe/tool/task.hpp"
 #include "jibe/tool/subagent.hpp"
 #include "jibe/tool/registry.hpp"
 #include "jibe/tool/spec.hpp"

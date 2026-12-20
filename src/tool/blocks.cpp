@@ -19,9 +19,10 @@ using laws::args_well_formed;
 using laws::names_no_other_tool;
 using laws::sendable;
 
-// mcp-cpp built-ins jibe no longer serves: its own shell, file and web tools replace them.
+// mcp-cpp built-ins jibe no longer serves: its own shell, file, web, task and skill tools replace them.
 constexpr std::string_view kReplaced[] = {"shell", "process_start", "process_poll", "process_stop",
-                                          "read", "edit", "write", "web_fetch", "web_search"};
+                                          "read", "edit", "write", "web_fetch", "web_search",
+                                          "task", "skill"};
 constexpr bool replaced(std::string_view name) {
     for (auto r : kReplaced) if (r == name) return true;
     return false;

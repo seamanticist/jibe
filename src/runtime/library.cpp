@@ -3,7 +3,7 @@
 #include "jibe/runtime/library.hpp"
 
 #include "jibe/tool/hooks.hpp"
-#include "jibe/tool/mcp_tools_backends.hpp"   // project_agent_names
+#include "jibe/tool/task.hpp"   // project_agent_names
 
 namespace jibe {
 

@@ -4,8 +4,8 @@
 // ToolError, and text made safe to send.
 
 #include "jibe/tool/file/failure.hpp"
+#include "jibe/tool/native_def.hpp"
 #include "jibe/tool/registry.hpp"
-#include "jibe/tool/spec.hpp"
 #include "jibe/tool/util/utf8.hpp"
 
 #include <nlohmann/json.hpp>
@@ -52,24 +52,6 @@ namespace jibe::tools::file {
 inline constexpr std::string_view kNotUtf8Note =
     "[some bytes in this file are not UTF-8 and are shown as U+FFFD; an old_text that includes them cannot match]\n";
 
-/// A jibe-owned tool's definition: its text and schema, with effects, timeout and output cap from the spec catalog.
-[[nodiscard]] inline ToolDef native_def(std::string_view name, std::string_view description, nlohmann::json schema,
-                                        ToolBody body) {
-    ToolDef t;
-    t.name.value = std::string{name};
-    t.description = std::string{description};
-    t.input_schema = std::move(schema);
-    t.origin = ToolOrigin::Native;
-    if (const auto* sp = spec::lookup(name)) {
-        t.effects               = sp->effects;
-        t.scheduling_effects    = spec::sched_effects(*sp);
-        t.eager_input_streaming = sp->eager_input_streaming;
-        t.max_output_chars      = sp->max_output_chars;
-        t.timeout               = std::chrono::duration_cast<std::chrono::milliseconds>(sp->max_seconds);
-    }
-    t.output_truncation = OutputTruncation::Head;
-    t.execute = std::move(body);
-    return t;
-}
+using tools::native_def;
 
 }  // namespace jibe::tools::file

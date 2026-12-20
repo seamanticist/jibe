@@ -3,6 +3,7 @@
 // src/tool/blocks.cpp.
 
 #include "jibe/tool/blocks/block.hpp"
+#include "jibe/tool/blocks/agents.hpp"
 #include "jibe/tool/blocks/file.hpp"
 #include "jibe/tool/blocks/question.hpp"
 #include "jibe/tool/blocks/shell.hpp"
@@ -22,6 +23,8 @@ inline constexpr ToolBlock kTools[] = {
     {"write", write::kDescription, write::kArgs},
     {"web_fetch", web_fetch::kDescription, web_fetch::kArgs},
     {"web_search", web_search::kDescription, web_search::kArgs},
+    {"task", task::kDescription, task::kArgs},
+    {"skill", skill::kDescription, skill::kArgs},
 };
 
 } // namespace jibe::tools::blocks

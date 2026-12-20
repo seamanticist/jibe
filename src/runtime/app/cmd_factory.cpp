@@ -40,7 +40,7 @@
 #include "jibe/tool/tool_loading.hpp"
 #include "jibe/tool/tool_plan.hpp"
 #include "jibe/tool/skills.hpp"   // active_in: derived "already active" set
-#include "jibe/tool/mcp_tools_backends.hpp"
+#include "jibe/tool/task.hpp"
 #include "jibe/runtime/panel/settings/items.hpp"   // create_starter
 #include "jibe/tool/hooks.hpp"
 #include "jibe/tool/spec.hpp"

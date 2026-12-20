@@ -78,6 +78,8 @@
 
 #include <maya/runtime.hpp>
 
+namespace jibe::tools { struct ToolDef; }
+
 namespace jibe::tools::skills {
 
 struct Skill {
@@ -240,6 +242,10 @@ struct CatalogProblem {
 [[nodiscard]] std::string activation_payload(Io, const Skill& s);
 // The same against an approvals store the caller already has: pure.
 [[nodiscard]] std::string activation_payload(const Skill& s, const scope::Approvals& approvals);
+
+// The `skill` tool: activation_payload for a named skill, a short note when the transcript already
+// carries its body, and the installed names when there is no such skill.
+[[nodiscard]] const ToolDef& tool_def();
 
 // ── Activation: derived from the transcript, not stored ──────────────
 // Once a skill body is in the conversation, re-injecting it doubles the

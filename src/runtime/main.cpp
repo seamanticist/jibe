@@ -91,8 +91,7 @@
 #include "jibe/tool/mcp_tools_bridge.hpp"
 #include "jibe/runtime/run_cli.hpp"
 
-// Forward decl (mcp_tools_backends.hpp pulls in <mcp/tools/host.hpp>, whose
-// ::mcp namespace collides with jibe::mcp inside main.cpp's usings).
+// Forward decl, so main.cpp does not include the task tool's header.
 namespace jibe::tools {
 // Validates `--agent` before any work happens (see the run subcommand).
 bool is_known_agent_type(std::string_view name);

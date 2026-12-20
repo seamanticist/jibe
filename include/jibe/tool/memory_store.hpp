@@ -153,14 +153,8 @@ struct AppendOptions {
     bool no_dedup = false;
 };
 
-// MIRROR of mcp::tools::MemoryAppendResult (third_party/mcp-cpp/include/mcp/tools/host.hpp):
-// the two carry identical fields and are bridged field-by-field in
-// JibeMemoryStore::append (src/tool/mcp_tools_backends.cpp), which holds a
-// static_assert that trips if their sizes drift. Every field needs an in-class
-// default: the no-rollover path returns without ever touching `rolled`, so an
-// uninitialised `rolled` was read as garbage and printed as e.g.
-// "(140696944861232 old record(s) rolled.)". Add/remove a field here and you
-// update the mirror + the bridge mapping.
+// Every field needs an in-class default: the no-rollover path returns without ever touching `rolled`, so an
+// uninitialised `rolled` was read as garbage and printed as e.g. "(140696944861232 old record(s) rolled.)".
 struct AppendResult {
     std::string id;          // 8 hex chars on success (may be an existing id on dedup)
     std::string error;       // empty on success

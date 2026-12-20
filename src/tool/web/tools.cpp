@@ -7,7 +7,7 @@
 #include "jibe/tool/blocks/web.hpp"
 #include "jibe/tool/block_lookup.hpp"
 #include "jibe/domain/web_search_config.hpp"
-#include "jibe/tool/spec.hpp"
+#include "jibe/tool/native_def.hpp"
 #include "jibe/tool/util/arg_reader.hpp"
 #include "jibe/tool/util/utf8.hpp"
 #include "jibe/tool/web/http.hpp"
@@ -1596,28 +1596,6 @@ consteval std::string_view search_text(std::string_view key) {
     return blocks::text_of(blocks::web_search::kArgs, key).text;
 }
 
-// Effects, timeout, output cap and how the dispatcher cuts long output: all from the spec catalog.
-ToolDef web_def(std::string_view name, std::string_view description, json schema, ToolBody body) {
-    ToolDef t;
-    t.name.value = std::string{name};
-    t.description = std::string{description};
-    t.input_schema = std::move(schema);
-    t.origin = ToolOrigin::Native;
-    if (const auto* sp = spec::lookup(name)) {
-        t.effects               = sp->effects;
-        t.scheduling_effects    = spec::sched_effects(*sp);
-        t.eager_input_streaming = sp->eager_input_streaming;
-        t.max_output_chars      = sp->max_output_chars;
-        t.timeout               = std::chrono::duration_cast<std::chrono::milliseconds>(sp->max_seconds);
-        using Trunc = spec::ToolSpec::TruncStrategy;
-        t.output_truncation = sp->trunc_strategy == Trunc::Head   ? OutputTruncation::Head
-                            : sp->trunc_strategy == Trunc::Tail   ? OutputTruncation::Tail
-                                                                  : OutputTruncation::HeadTail;
-    }
-    t.execute = std::move(body);
-    return t;
-}
-
 // JIBE_NO_JINA=1 stops web_fetch re-rendering JavaScript-only pages via r.jina.ai.
 bool jina_allowed() {
     const char* v = std::getenv("JIBE_NO_JINA");
@@ -1627,7 +1605,7 @@ bool jina_allowed() {
 }  // namespace
 
 const ToolDef& fetch_def() {
-    static const ToolDef d = web_def(
+    static const ToolDef d = native_def(
         "web_fetch", blocks::web_fetch::kDescription,
         {
             {"type", "object"},
@@ -1652,7 +1630,7 @@ const ToolDef& fetch_def() {
 }
 
 const ToolDef& search_def() {
-    static const ToolDef d = web_def(
+    static const ToolDef d = native_def(
         "web_search", blocks::web_search::kDescription,
         {
             {"type", "object"},

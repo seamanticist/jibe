@@ -1,20 +1,13 @@
-// mcp_tools_backends.cpp — the jibe-side HostServices backends the
-// mcp-cpp toolset's host-coupled SHELLS dispatch into.
-//
-//   mcp-cpp owns the protocol surface for remember/forget/wipe, todo,
-//   skill, and task — names, schemas, arg parsing, scope
-//   validation, dedup/dry-run messaging, formatting. But the DATA and the
-//   WORK for those tools live in jibe: the JSONL memory store, the
-//   Agent-Skills engine, the subagent loop. This file is
-//   the inversion-of-control seam: each backend is a small class deriving
-//   an `mcp::tools::*` interface and delegating to jibe's existing
-//   subsystem, with the EXACT arg→backend mapping, scope vocabulary, and
-//   output formatting the native tool bodies had.
-//
-//   Built + installed by build_mcp_tool_defs() (mcp_tools_bridge.cpp).
+// task.cpp: the task tool and the subagent loop behind it (also `jibe run`), the agent roles
+// (built-in and .jibe/agents/*.md), and the --events jsonl stream for headless runs.
 
 #include "jibe/util/user_root.hpp"
-#include "jibe/tool/mcp_tools_backends.hpp"
+#include "jibe/tool/task.hpp"
+#include "jibe/tool/blocks/agents.hpp"
+#include "jibe/tool/block_lookup.hpp"
+#include "jibe/tool/native_def.hpp"
+#include "jibe/tool/spec.hpp"
+#include "jibe/tool/util/arg_reader.hpp"
 #include "jibe/runtime/app/wire_audit.hpp"
 #include "jibe/util/home_dir.hpp"
 
@@ -27,7 +20,6 @@
 #include "jibe/tool/registry.hpp"   // CallContext
 #include "jibe/tool/tool_loading.hpp"
 #include "jibe/tool/tool_plan.hpp"
-#include "jibe/tool/host_call.hpp"
 #include "jibe/tool/mcp_tools_bridge.hpp"   // stop_tool_sessions_of_run
 #include "jibe/tool/tool.hpp"       // tool::DynamicDispatch, ToolUse, Message …
 #include "jibe/tool/util/partial_json.hpp"   // args salvage for truncated tool JSON
@@ -57,7 +49,6 @@
 #include "jibe/util/logx.hpp"
 #include "jibe/util/parse_num.hpp"
 
-#include <mcp/tools/host.hpp>
 
 #include <algorithm>
 #include <cctype>
@@ -68,6 +59,7 @@
 #include <cstdlib>
 #include <deque>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <future>
 #include <memory>
@@ -85,7 +77,6 @@ namespace jibe::tools {
 
 namespace {
 
-namespace mt  = ::mcp::tools;
 namespace fs  = std::filesystem;
 using json    = nlohmann::json;
 
@@ -204,199 +195,6 @@ private:
     int turn_;
     Kind kind_ = Kind::Text;
     std::string buf_;
-};
-
-// ── MemoryStore ────────────────────────────────────────────────────────
-//   Backs remember / forget / wipe. The shell owns the schema + dedup/pin/
-//   tag/supersede surface; this maps its requests onto jibe::tools::
-//   memory free functions. Scope vocabulary is ["project","user"] so the
-//   shell defaults to project (the safer default, matching the native
-//   remember tool) and accepts "user" for cross-project facts.
-// Drift guard for the parallel result structs bridged in append() below.
-// jibe::tools::memory::AppendResult and mcp::tools::MemoryAppendResult carry
-// identical fields in identical order; the bridge copies them one by one. If a
-// field is added/removed on either side their sizes diverge and this trips at
-// compile time — a reminder to update BOTH structs and the mapping. (The
-// designated-init mapping below separately guards renames/removals.)
-static_assert(sizeof(memory::AppendResult) == sizeof(mt::MemoryAppendResult),
-              "AppendResult / MemoryAppendResult drifted — update both structs "
-              "and the field mapping in JibeMemoryStore::append()");
-
-// Lock order: mcp-cpp's MemoryStore interface hands these methods no Call, so
-// the tool worker's capability can't ride the context to them. Each method
-// re-states it at this one boundary (`mem_root`, tests/lint/allowlist.txt):
-// they are called only by mcp-cpp's memory tool from a tool body on a tool
-// worker, which holds no jibe lock, and they take only the memory store
-// lane (ranked below every leaf) and its file IO.
-template <class F>
-auto mem_root(F&& f) -> decltype(maya::thread_root(std::forward<F>(f))) {
-    return maya::thread_root(std::forward<F>(f));
-}
-
-class JibeMemoryStore final : public mt::MemoryStore {
-public:
-    // scopes()[0] is the DEFAULT scope the shell uses when the model omits
-    // `scope`. We only advertise "project" (and only make it the default)
-    // when project storage is actually WRITABLE here. In a workspace whose
-    // root is "/" or otherwise unwritable, path_for(Project) is empty and a
-    // project append would fail — so offering "project" as the default made
-    // the model's very first remember() call fail every time, forcing a
-    // retry with scope="user". Dropping the unavailable scope from the
-    // vocabulary makes the default "user", which always succeeds, WITHOUT
-    // silently promoting an explicit project fact to user scope (append()
-    // still refuses an explicit unavailable-project write — no cross-
-    // workspace memory bleed).
-    std::vector<std::string> scopes() const override {
-        if (!memory::path_for(memory::Scope::Project).empty())
-            return {"project", "user"};   // project writable → normal order
-        return {"user"};                   // project unavailable → user is default
-    }
-
-    mt::MemoryAppendResult append(const mt::MemoryAppendRequest& req) override {
-        auto scope = memory::parse_scope(req.scope);
-        if (!scope)
-            return mt::MemoryAppendResult{.error = "unknown scope '" + req.scope + "'"};
-
-        // Smart scope: the shell defaults an omitted `scope` to scopes()[0]
-        // ("project" when writable), so a fact that's plainly about the HUMAN
-        // — "my name is…", "I use fish" — lands in project by default and then
-        // bleeds into every repo. suggest_scope() reads the fact text; on a
-        // CONFIDENT user signal against a project write we correct it and say
-        // so in the note. We only ever redirect project→user this way (never
-        // the reverse, and never when project was genuinely intended for a
-        // codebase fact): the risk is one-directional — a personal fact
-        // escaping into shared project memory is the harm; a project fact in
-        // user memory is merely narrow. An UNAVAILABLE user scope is left
-        // alone (append's own guard handles reachability).
-        std::string smart_note;
-        if (*scope == memory::Scope::Project) {
-            const auto hint = memory::suggest_scope(req.text);
-            if (hint.confident() && hint.scope == memory::Scope::User
-                && !memory::path_for(memory::Scope::User).empty()) {
-                *scope = memory::Scope::User;
-                smart_note = "scope→user (" + hint.reason + ")";
-            }
-        }
-
-        memory::AppendOptions opts;
-        opts.pinned        = req.pinned;
-        opts.tags          = req.tags;
-        opts.supersedes_id = req.supersedes_id;
-        const auto r = mem_root([&](const maya::unlocked& cap) {
-            return memory::append(cap, *scope, req.text, opts);
-        });
-
-        // Bridge the jibe result onto the mcp result. Named designated
-        // initialisers so a renamed/removed field is a compile error rather
-        // than a silent miscopy; the static_assert above catches size drift.
-        std::string note = r.note;
-        if (!smart_note.empty())
-            note = note.empty() ? smart_note : (smart_note + "; " + note);
-        return mt::MemoryAppendResult{
-            .id      = r.id,
-            .error   = r.error,
-            .note    = note,
-            .rolled  = r.rolled,
-            .deduped = r.deduped,
-        };
-    }
-
-    std::size_t forget_by_id(const std::string& id) override {
-        return mem_root([&](const maya::unlocked& cap) { return memory::forget_by_id(cap, id); });
-    }
-    std::size_t forget_by_substring(const std::string& needle) override {
-        return forget_by_substring_in(needle, {}).value_or(0);
-    }
-    std::vector<mt::MemoryRecord> preview_forget(const std::string& needle) override {
-        return preview_forget_in(needle, {}).value_or(std::vector<mt::MemoryRecord>{});
-    }
-    // Case-insensitive; `scope` empty = both. An unknown scope is nullopt.
-    std::optional<std::size_t>
-    forget_by_substring_in(const std::string& needle, const std::string& scope) override {
-        std::optional<memory::Scope> only;
-        if (!scope.empty()) { only = memory::parse_scope(scope); if (!only) return std::nullopt; }
-        return mem_root([&](const maya::unlocked& cap) { return memory::forget_by_substring(cap, needle, only); });
-    }
-    std::optional<std::vector<mt::MemoryRecord>>
-    preview_forget_in(const std::string& needle, const std::string& scope) override {
-        std::optional<memory::Scope> only;
-        if (!scope.empty()) { only = memory::parse_scope(scope); if (!only) return std::nullopt; }
-        std::vector<mt::MemoryRecord> out;
-        for (const auto& r : mem_root([&](const maya::unlocked& cap) { return memory::preview_forget_by_substring(cap, needle, only); })) {
-            mt::MemoryRecord m;
-            m.id     = r.id;
-            m.text   = r.text;
-            m.scope  = std::string{memory::to_string(r.scope)};
-            m.pinned = r.pinned;
-            m.tags   = r.tags;
-            m.ts     = r.ts;
-            m.hits   = r.hits;
-            out.push_back(std::move(m));
-        }
-        return out;
-    }
-
-    std::optional<std::size_t> preview_wipe(const std::string& scope) override {
-        auto s = memory::parse_scope(scope);
-        if (!s || memory::path_for(*s).empty()) return std::nullopt;
-        return mem_root([&](const maya::unlocked& cap) { return memory::load_all(cap, *s).size(); });
-    }
-
-    std::optional<std::size_t> wipe(const std::string& scope) override {
-        auto s = memory::parse_scope(scope);
-        if (!s) return std::nullopt;
-        return mem_root([&](const maya::unlocked& cap) { return memory::wipe(cap, *s); });
-    }
-};
-
-// The jibe CallContext behind a call (see HostCall). A call that did not
-// come through DynamicDispatch (an MCP client over mcp-serve) has none: an
-// empty one.
-const CallContext& context_of(const mt::Call& call) {
-    static const CallContext kNone{};
-    const auto& h = host_call(call.host);
-    return h.ctx ? *h.ctx : kNone;
-}
-
-// ── SkillResolver ──────────────────────────────────────────────────────
-//   Backs the skill tool. The shell returns whatever string load() yields
-//   verbatim, so load() returns the FULL activation payload (body wrapped
-//   in <skill_content>, the absolute skill dir, the <skill_resources>
-//   listing) — identical to the native tool — and applies the same
-//   re-activation dedup (spec §5: don't re-inject a body already in
-//   context). On an unknown name it leaves the body empty and fills `err`
-//   with the available-skills recovery hint.
-class JibeSkillResolver final : public mt::SkillResolver {
-public:
-    std::optional<std::string> load(const mt::Call& call, const std::string& name,
-                                    std::string& err) override {
-        const Io io = IoAccess::grant();   // a tool body, on a tool worker
-        const auto s = skills::find(io, name);
-        if (!s) {
-            std::ostringstream avail;
-            bool first = true;
-            for (const auto& sk : skills::all(io)) {
-                avail << (first ? "" : ", ") << sk.name;
-                first = false;
-            }
-            err = "no skill named '" + name + "'";
-            if (!first) err += " — available: " + avail.str();
-            else        err += " — no skills are installed in this workspace";
-            return std::nullopt;
-        }
-        // "Already active" comes from the set the dispatch derived from the
-        // visible transcript (skills::active::Scope, installed by run_tool)
-        // — this runs on a worker and has no Thread of its own. Derived, not
-        // remembered: a body /compact summarised away is not active, so the
-        // model gets it again instead of being pointed at a tool_result that
-        // is no longer there.
-        if (context_of(call).skill_active(s->name)) {
-            return "Skill '" + s->name + "' is already active in this "
-                   "session — its instructions are in an earlier tool_result. "
-                   "Refer to that instead of re-loading.";
-        }
-        return skills::activation_payload(io, *s);
-    }
 };
 
 // ── SubagentRunner ─────────────────────────────────────────────────────
@@ -1751,16 +1549,15 @@ provider::StreamResult run_one_completion(Thread& thread,
     return result;
 }
 
-class JibeSubagentRunner final : public mt::SubagentRunner {
+class JibeSubagentRunner final {
 public:
-    std::vector<std::string> extra_agent_types() const override {
+    std::vector<std::string> extra_agent_types() const {
         // User-authored .jibe/agents/*.md — discoverable in the task
         // tool's agent_type enum. Names only; bodies load at resolve time.
         return user_agent_names();
     }
 
-    std::string unavailable_reason(const mt::Call& call) const override {
-        const auto& ctx = context_of(call);
+    std::string unavailable_reason(const CallContext& ctx) const {
         auto cfg = subagent::current();
         if (!cfg.installed)
             return "subagent runtime was not installed; restart jibe with the current executable";
@@ -1780,13 +1577,12 @@ public:
         return {};
     }
 
-    std::string run(const mt::Call& call, const mt::SubagentRequest& sreq,
-                    bool& is_error) override {
+    std::string run(const CallContext& ctx, const SubagentRequest& sreq, bool& is_error) {
         // Every task run carries a RunStats: it is how the model choice goes
         // in and the finished conversation comes out (for resuming). Its
         // defaults change nothing else about the run.
         RunStats st;
-        mt::SubagentRequest req = sreq;
+        SubagentRequest req = sreq;
         const auto cfg = subagent::current();
 
         std::shared_ptr<const SubagentSession> resumed;
@@ -1825,7 +1621,7 @@ public:
             st.session_id        = new_session_id();
         }
 
-        std::string report = run_with_stats(call, req, is_error, &st);
+        std::string report = run_with_stats(ctx, req, is_error, &st);
 
         // Keep the conversation so a follow-up continues it (Zed's
         // spawn_agent session_id): a partial run is resumed with "what
@@ -1842,12 +1638,9 @@ public:
         return report;
     }
 
-    std::string run_with_stats(const mt::Call& call, const mt::SubagentRequest& sreq,
+    std::string run_with_stats(const CallContext& ctx, const SubagentRequest& sreq,
                                bool& is_error, RunStats* stats) {
         is_error = false;
-        // The enclosing call's context: its progress card, cancel and the
-        // depth/deadline of the subagents around it.
-        const CallContext& ctx = context_of(call);
         auto cfg = subagent::current();
         if (!cfg.installed || cfg.model.empty()
             || (!cfg.stream && auth::is_empty(cfg.auth))) {
@@ -2812,13 +2605,64 @@ public:
 
 } // namespace
 
-void install_host_backends(::mcp::tools::HostServices& svc) {
-    svc.memory    = std::make_shared<JibeMemoryStore>();
-    svc.skills    = std::make_shared<JibeSkillResolver>();
-    svc.subagent  = std::make_shared<JibeSubagentRunner>();
-    // svc.todo intentionally left null: the mcp todo shell renders identical
-    // text to the native tool with no host state needed, and jibe's TUI
-    // parses the rendered text — there is no structured sink to feed.
+namespace {
+
+consteval std::string_view task_text(std::string_view key) {
+    return blocks::text_of(blocks::task::kArgs, key).text;
+}
+
+// agent_type's text and suggestions: the five built-in roles, then the user's .jibe/agents/*.md.
+json agent_type_property() {
+    json types = json::array({"explorer", "reviewer", "tester", "coder", "general"});
+    std::string text{task_text("agent_type")};
+    if (const auto extra = JibeSubagentRunner{}.extra_agent_types(); !extra.empty()) {
+        std::string names;
+        for (const auto& t : extra) {
+            types.push_back(t);
+            names += " " + t;
+        }
+        text += std::vformat(blocks::task::kAgentTypeUserDefined, std::make_format_args(names));
+    }
+    // Suggested, not enforced: an unknown role runs as general.
+    return {{"type", "string"}, {"description", std::move(text)}, {"enum", std::move(types)}, {"default", "general"}};
+}
+
+}  // namespace
+
+const ToolDef& task_def() {
+    static const ToolDef d = native_def(
+        "task", blocks::task::kDescription,
+        {
+            {"type", "object"},
+            {"properties", {
+                {"prompt", {{"type", "string"}, {"description", task_text("prompt")}}},
+                {"agent_type", agent_type_property()},
+                {"session_id", {{"type", "string"}, {"description", task_text("session_id")}}},
+                {"model", {{"type", "string"}, {"description", task_text("model")}}},
+                {"description", {{"type", "string"}, {"description", task_text("description")}}},
+            }},
+            {"required", {"prompt"}},
+        },
+        [](const maya::unlocked&, const json& args, const CallContext& ctx) -> ExecResult {
+            const util::ArgReader r{args};
+            auto prompt = r.require_str("prompt");
+            if (!prompt) return std::unexpected(ToolError::invalid_args("task: `prompt` is required."));
+            JibeSubagentRunner runner;
+            if (auto why = runner.unavailable_reason(ctx); !why.empty())
+                return std::unexpected(ToolError::unknown("task: " + std::move(why)));
+            SubagentRequest req;
+            req.prompt     = std::move(*prompt);
+            req.agent_type = r.str("agent_type", "general");
+            req.session_id = r.str("session_id", "");
+            req.model      = r.str("model", "");
+            bool is_error = false;
+            std::string report = runner.run(ctx, req, is_error);
+            if (is_error) return std::unexpected(ToolError::unknown(std::move(report)));
+            ToolOutput out;
+            out.text = std::move(report);
+            return out;
+        });
+    return d;
 }
 
 bool is_known_agent_type(std::string_view name) {
@@ -2884,12 +2728,8 @@ OneShotResult run_one_shot(const maya::unlocked& cap, const OneShotOptions& opts
     // frame, on main's thread, inside the call that proved `cap`.
     ctx.cap.set(std::addressof(cap));
     if (opts.cancel.stop_possible()) ctx.cancel.push_back(opts.cancel);
-    mt::Call top{};
-    const HostCall host{&ctx, nullptr};
-    top.host = &host;
-
     JibeSubagentRunner runner;
-    if (auto why = runner.unavailable_reason(top); !why.empty()) {
+    if (auto why = runner.unavailable_reason(ctx); !why.empty()) {
         out.status = S::Unavailable;
         out.error  = std::move(why);
         return out;
@@ -2938,11 +2778,11 @@ OneShotResult run_one_shot(const maya::unlocked& cap, const OneShotOptions& opts
     if (fresh) prior.id = persistence::new_id();
     ctx.conversation = prior.id.value;
 
-    mt::SubagentRequest sreq;
+    SubagentRequest sreq;
     sreq.prompt     = opts.prompt;
     sreq.agent_type = out.agent;
     bool is_error = false;
-    std::string report = runner.run_with_stats(top, sreq, is_error, &st);
+    std::string report = runner.run_with_stats(ctx, sreq, is_error, &st);
 
     // Save what happened so it can be resumed, or opened in the TUI. A run
     // that never reached the model has nothing new to keep.

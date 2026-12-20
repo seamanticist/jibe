@@ -29,7 +29,7 @@
 #include "jibe/provider/auth_state.hpp"   // auth_source, AuthSource
 #include "jibe/store/store.hpp"
 #include "jibe/util/logx.hpp"
-#include "jibe/tool/mcp_tools_backends.hpp"
+#include "jibe/tool/task.hpp"
 #include "jibe/tool/skills.hpp"
 #include "jibe/tool/subagent.hpp"
 #include "jibe/workspace/checkpoint.hpp"

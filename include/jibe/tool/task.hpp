@@ -1,17 +1,9 @@
 #pragma once
-// mcp_tools_backends — the jibe-side HostServices backends for the
-// host-coupled tool SHELLS that mcp-cpp's toolset owns (remember/forget/
-// wipe, todo, skill, task).
-//
-//   mcp-cpp owns each tool's protocol surface; jibe supplies the work via
-//   injected backends. install_host_backends() constructs the adapters
-//   (MemoryStore over the JSONL store, SkillResolver over the Agent-Skills
-//   engine, SubagentRunner over the subagent loop) and installs them into the HostServices the bridge passes
-//   to make_provider(). A tool whose backend is null isn't advertised.
-
-#include <mcp/tools/host.hpp>
+// The task tool: a subagent with its own context window, run by the loop in src/tool/task.cpp.
+// Also the agent roles (built-in and .jibe/agents/*.md) that `jibe run --agent` validates against.
 
 #include "jibe/tool/one_shot.hpp"
+#include "jibe/tool/registry.hpp"
 #include "jibe/util/io.hpp"
 
 #include <string>
@@ -19,10 +11,17 @@
 
 namespace jibe::tools {
 
-// Populate svc.memory / svc.skills / svc.subagent with the
-// jibe backends. Leaves svc.todo null (the mcp todo shell needs no host
-// state) and svc.http untouched (the bridge installs the HttpClient).
-void install_host_backends(::mcp::tools::HostServices& svc);
+// One task call's request, parsed from its arguments.
+struct SubagentRequest {
+    std::string prompt;
+    std::string agent_type;   // "explorer" | "reviewer" | ... | "general" | a user-defined role
+    // Continue an earlier subagent (its report named this id); empty = new run.
+    std::string session_id;
+    // Model for a NEW run (exact id from the catalogue); empty = configured choice for the role.
+    std::string model;
+};
+
+[[nodiscard]] const ToolDef& task_def();
 
 // Headless one-shot (`jibe run`): see jibe/tool/one_shot.hpp.
 

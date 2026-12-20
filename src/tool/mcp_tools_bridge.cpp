@@ -10,7 +10,8 @@
 #include "jibe/tool/mcp_exec.hpp"
 #include "jibe/tool/shell/tool.hpp"   // stop_jobs_of   // the host's one way to run a program, as mcp-cpp asks
 #include "jibe/tool/file/seen.hpp"
-#include "jibe/tool/mcp_tools_backends.hpp"
+#include "jibe/tool/memory_store.hpp"
+#include "jibe/tool/task.hpp"
 
 #include "jibe/diff/diff.hpp"
 #include "jibe/domain/sandbox_config.hpp"   // kAlwaysMaskedNames: files the read tools refuse
@@ -576,6 +577,150 @@ class GuardedToolState final : public mt::StateAccess {
     maya::guarded<mt::ToolState> st_;
 };
 
+// -- MemoryStore (until 5c.1 drops remember/forget/wipe_memory) --
+//   Backs remember / forget / wipe. The shell owns the schema + dedup/pin/
+//   tag/supersede surface; this maps its requests onto jibe::tools::
+//   memory free functions. Scope vocabulary is ["project","user"] so the
+//   shell defaults to project (the safer default, matching the native
+//   remember tool) and accepts "user" for cross-project facts.
+// Drift guard for the parallel result structs bridged in append() below.
+// jibe::tools::memory::AppendResult and mcp::tools::MemoryAppendResult carry
+// identical fields in identical order; the bridge copies them one by one. If a
+// field is added/removed on either side their sizes diverge and this trips at
+// compile time — a reminder to update BOTH structs and the mapping. (The
+// designated-init mapping below separately guards renames/removals.)
+static_assert(sizeof(memory::AppendResult) == sizeof(mt::MemoryAppendResult),
+              "AppendResult / MemoryAppendResult drifted — update both structs "
+              "and the field mapping in JibeMemoryStore::append()");
+
+// Lock order: mcp-cpp's MemoryStore interface hands these methods no Call, so
+// the tool worker's capability can't ride the context to them. Each method
+// re-states it at this one boundary (`mem_root`, tests/lint/allowlist.txt):
+// they are called only by mcp-cpp's memory tool from a tool body on a tool
+// worker, which holds no jibe lock, and they take only the memory store
+// lane (ranked below every leaf) and its file IO.
+template <class F>
+auto mem_root(F&& f) -> decltype(maya::thread_root(std::forward<F>(f))) {
+    return maya::thread_root(std::forward<F>(f));
+}
+
+class JibeMemoryStore final : public mt::MemoryStore {
+public:
+    // scopes()[0] is the DEFAULT scope the shell uses when the model omits
+    // `scope`. We only advertise "project" (and only make it the default)
+    // when project storage is actually WRITABLE here. In a workspace whose
+    // root is "/" or otherwise unwritable, path_for(Project) is empty and a
+    // project append would fail — so offering "project" as the default made
+    // the model's very first remember() call fail every time, forcing a
+    // retry with scope="user". Dropping the unavailable scope from the
+    // vocabulary makes the default "user", which always succeeds, WITHOUT
+    // silently promoting an explicit project fact to user scope (append()
+    // still refuses an explicit unavailable-project write — no cross-
+    // workspace memory bleed).
+    std::vector<std::string> scopes() const override {
+        if (!memory::path_for(memory::Scope::Project).empty())
+            return {"project", "user"};   // project writable → normal order
+        return {"user"};                   // project unavailable → user is default
+    }
+
+    mt::MemoryAppendResult append(const mt::MemoryAppendRequest& req) override {
+        auto scope = memory::parse_scope(req.scope);
+        if (!scope)
+            return mt::MemoryAppendResult{.error = "unknown scope '" + req.scope + "'"};
+
+        // Smart scope: the shell defaults an omitted `scope` to scopes()[0]
+        // ("project" when writable), so a fact that's plainly about the HUMAN
+        // — "my name is…", "I use fish" — lands in project by default and then
+        // bleeds into every repo. suggest_scope() reads the fact text; on a
+        // CONFIDENT user signal against a project write we correct it and say
+        // so in the note. We only ever redirect project→user this way (never
+        // the reverse, and never when project was genuinely intended for a
+        // codebase fact): the risk is one-directional — a personal fact
+        // escaping into shared project memory is the harm; a project fact in
+        // user memory is merely narrow. An UNAVAILABLE user scope is left
+        // alone (append's own guard handles reachability).
+        std::string smart_note;
+        if (*scope == memory::Scope::Project) {
+            const auto hint = memory::suggest_scope(req.text);
+            if (hint.confident() && hint.scope == memory::Scope::User
+                && !memory::path_for(memory::Scope::User).empty()) {
+                *scope = memory::Scope::User;
+                smart_note = "scope→user (" + hint.reason + ")";
+            }
+        }
+
+        memory::AppendOptions opts;
+        opts.pinned        = req.pinned;
+        opts.tags          = req.tags;
+        opts.supersedes_id = req.supersedes_id;
+        const auto r = mem_root([&](const maya::unlocked& cap) {
+            return memory::append(cap, *scope, req.text, opts);
+        });
+
+        // Bridge the jibe result onto the mcp result. Named designated
+        // initialisers so a renamed/removed field is a compile error rather
+        // than a silent miscopy; the static_assert above catches size drift.
+        std::string note = r.note;
+        if (!smart_note.empty())
+            note = note.empty() ? smart_note : (smart_note + "; " + note);
+        return mt::MemoryAppendResult{
+            .id      = r.id,
+            .error   = r.error,
+            .note    = note,
+            .rolled  = r.rolled,
+            .deduped = r.deduped,
+        };
+    }
+
+    std::size_t forget_by_id(const std::string& id) override {
+        return mem_root([&](const maya::unlocked& cap) { return memory::forget_by_id(cap, id); });
+    }
+    std::size_t forget_by_substring(const std::string& needle) override {
+        return forget_by_substring_in(needle, {}).value_or(0);
+    }
+    std::vector<mt::MemoryRecord> preview_forget(const std::string& needle) override {
+        return preview_forget_in(needle, {}).value_or(std::vector<mt::MemoryRecord>{});
+    }
+    // Case-insensitive; `scope` empty = both. An unknown scope is nullopt.
+    std::optional<std::size_t>
+    forget_by_substring_in(const std::string& needle, const std::string& scope) override {
+        std::optional<memory::Scope> only;
+        if (!scope.empty()) { only = memory::parse_scope(scope); if (!only) return std::nullopt; }
+        return mem_root([&](const maya::unlocked& cap) { return memory::forget_by_substring(cap, needle, only); });
+    }
+    std::optional<std::vector<mt::MemoryRecord>>
+    preview_forget_in(const std::string& needle, const std::string& scope) override {
+        std::optional<memory::Scope> only;
+        if (!scope.empty()) { only = memory::parse_scope(scope); if (!only) return std::nullopt; }
+        std::vector<mt::MemoryRecord> out;
+        for (const auto& r : mem_root([&](const maya::unlocked& cap) { return memory::preview_forget_by_substring(cap, needle, only); })) {
+            mt::MemoryRecord m;
+            m.id     = r.id;
+            m.text   = r.text;
+            m.scope  = std::string{memory::to_string(r.scope)};
+            m.pinned = r.pinned;
+            m.tags   = r.tags;
+            m.ts     = r.ts;
+            m.hits   = r.hits;
+            out.push_back(std::move(m));
+        }
+        return out;
+    }
+
+    std::optional<std::size_t> preview_wipe(const std::string& scope) override {
+        auto s = memory::parse_scope(scope);
+        if (!s || memory::path_for(*s).empty()) return std::nullopt;
+        return mem_root([&](const maya::unlocked& cap) { return memory::load_all(cap, *s).size(); });
+    }
+
+    std::optional<std::size_t> wipe(const std::string& scope) override {
+        auto s = memory::parse_scope(scope);
+        if (!s) return std::nullopt;
+        return mem_root([&](const maya::unlocked& cap) { return memory::wipe(cap, *s); });
+    }
+};
+
+
 // Process-lifetime keep-alive for the provider: the ToolDef::execute
 // closures capture a shared_ptr to it, but we also park it here so its
 // HostServices adapters (incl. the HttpClient) outlive every closure.
@@ -654,9 +799,7 @@ std::vector<ToolDef> build_mcp_tool_defs() {
     // search / repo map fan out on maya::scope.
     svc.split = make_mcp_splitter();
     svc.state    = ka.state;
-    // Inject the host-coupled backends (memory/skill/subagent).
-    // todo stays null — its shell renders identical text with no host state.
-    install_host_backends(svc);
+    svc.memory   = std::make_shared<JibeMemoryStore>();
 
     mt::ToolsetConfig cfg;   // all Tier-1 families on by default
     // JIBE_NO_TRANSFORMS=1 sheds the transform/aggregate/structured-data
@@ -674,10 +817,10 @@ std::vector<ToolDef> build_mcp_tool_defs() {
 
     std::vector<ToolDef> defs;
     for (const auto& spec : provider->list()) {
-        // jibe's own shell (tool/shell), file tools (tool/file) and web tools (tool/web) replace these.
+        // jibe's own shell, file, web, task and skill tools replace these.
         if (spec.name == "shell" || spec.name.starts_with("process_") || spec.name == "read"
             || spec.name == "edit" || spec.name == "write" || spec.name == "web_fetch"
-            || spec.name == "web_search")
+            || spec.name == "web_search" || spec.name == "task" || spec.name == "skill")
             continue;
         ToolDef def;
         def.name        = ToolName{spec.name};

@@ -9,7 +9,7 @@
 #     domain/prefill_config.hpp types: Reach, SectionSet, kSearchTool);
 #   * prompt TEXT lives in prefill/ (blocks/), and tool/ asks for it.
 #
-# The one exception is the host composition in src/tool/mcp_tools_backends.cpp:
+# The one exception is the host composition in src/tool/task.cpp:
 # it wires the subagent runner to the app, and that needs a finished prompt
 # (prefill::subagent_prompt). It is the composition root of the tool
 # layer, not part of its core. Anything else that needs prefill/ belongs there
@@ -19,7 +19,7 @@
 if(NOT DEFINED ROOT)
     message(FATAL_ERROR "prefill_layering: -DROOT=<repo root> required")
 endif()
-set(_allowed "src/tool/mcp_tools_backends.cpp")
+set(_allowed "src/tool/task.cpp")
 file(GLOB_RECURSE _files
      "${ROOT}/src/tool/*.cpp" "${ROOT}/src/tool/*.hpp"
      "${ROOT}/include/jibe/tool/*.hpp")
@@ -41,7 +41,7 @@ if(_offenders)
         "tool/ reached into prefill/:\n\n${_report}\n\n"
         "The dependency runs ONE WAY: prefill/ reads the world through tool/,\n"
         "never the reverse. Move a shared fact below both (provider/, domain/),\n"
-        "or ask for prompt text from src/tool/mcp_tools_backends.cpp. See the\n"
+        "or ask for prompt text from src/tool/task.cpp. See the\n"
         "notes at the top of tests/lint/prefill_layering.cmake.")
 endif()
 message(STATUS "prefill_layering ok: tool/ does not include prefill/")

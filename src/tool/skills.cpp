@@ -5,6 +5,12 @@
 #include <maya/widget/jibe/report.hpp>
 #include "jibe/util/user_root.hpp"
 #include "jibe/tool/skills.hpp"
+#include "jibe/tool/blocks/agents.hpp"
+#include "jibe/tool/block_lookup.hpp"
+#include "jibe/tool/registry.hpp"
+#include "jibe/tool/native_def.hpp"
+#include "jibe/tool/spec.hpp"
+#include "jibe/tool/util/arg_reader.hpp"
 #include "jibe/util/sendable.hpp"
 #include "jibe/util/home_dir.hpp"
 
@@ -1325,6 +1331,53 @@ int cmd_skills(Io io) {
         std::printf("  %s \xc2\xb7 %s\n", p.what.c_str(), p.fix.c_str());
     std::printf("%zu skill(s), %d warning(s)\n", sk.size(), dirty);
     return dirty ? 1 : 0;
+}
+
+namespace {
+
+consteval std::string_view skill_text(std::string_view key) {
+    return blocks::text_of(blocks::skill::kArgs, key).text;
+}
+
+ExecResult run_skill(const nlohmann::json& args, const CallContext& ctx) {
+    const util::ArgReader r{args};
+    auto name = r.require_str("name");
+    if (!name) return std::unexpected(ToolError::unknown("skill: `name` is required."));
+    const Io io = IoAccess::grant();   // a tool body, on a tool worker
+    const auto s = find(io, *name);
+    if (!s) {
+        std::string avail;
+        for (const auto& sk : all(io)) avail += (avail.empty() ? "" : ", ") + sk.name;
+        std::string err = "no skill named '" + *name + "'";
+        err += avail.empty() ? " - no skills are installed in this workspace" : " - available: " + avail;
+        return std::unexpected(ToolError::unknown(std::move(err)));
+    }
+    ToolOutput out;
+    // Derived from the visible transcript, not remembered: a body /compact summarised away is loaded again.
+    out.text = ctx.skill_active(s->name)
+        ? "Skill '" + s->name + "' is already active in this session: its instructions are in an earlier "
+          "tool_result. Refer to that instead of re-loading."
+        : activation_payload(io, *s);
+    return out;
+}
+
+}  // namespace
+
+const ToolDef& tool_def() {
+    static const ToolDef d = native_def(
+        "skill", blocks::skill::kDescription,
+        {
+            {"type", "object"},
+            {"properties", {
+                {"name", {{"type", "string"}, {"description", skill_text("name")}}},
+                {"description", {{"type", "string"}, {"description", skill_text("description")}}},
+            }},
+            {"required", {"name"}},
+        },
+        [](const maya::unlocked&, const nlohmann::json& args, const CallContext& ctx) -> ExecResult {
+            return run_skill(args, ctx);
+        });
+    return d;
 }
 
 } // namespace jibe::tools::skills

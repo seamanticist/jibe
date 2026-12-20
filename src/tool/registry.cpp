@@ -7,6 +7,8 @@
 #include "jibe/tool/question_tool.hpp"
 #include "jibe/tool/shell/tool.hpp"
 #include "jibe/tool/web/tools.hpp"
+#include "jibe/tool/task.hpp"
+#include "jibe/tool/skills.hpp"
 #include "jibe/tool/web_search_policy.hpp"
 #include "jibe/tool/tool_loading.hpp"
 #include "jibe/tool/tool_plan.hpp"
@@ -100,6 +102,8 @@ std::vector<ToolDef> build_native_registry() {
     tools.insert(at, shell::def());
     tools.push_back(web::fetch_def());
     tools.push_back(web::search_def());
+    tools.push_back(task_def());
+    tools.push_back(skills::tool_def());
     // The one native tool mcp-cpp has no shell for: only the host has a user.
     tools.push_back(question_tool::def());
     return tools;

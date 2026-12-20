@@ -106,7 +106,7 @@ io/cred_crypt.cpp: const_cast
 # The subagent stream's cancel bridge is stop_callbacks on real tokens, so
 # this file starts no thread of its own. Its caches are maya::guarded or
 # published; the atomics are two sequence counters.
-tool/mcp_tools_backends.cpp: atomic cap_mint
+tool/task.cpp: atomic cap_mint
 # skills: the atomic counts discovery-cache resolutions for a test.
 tool/skills.cpp: atomic
 # The subagent run registry. A subagent runs on a Cmd::task_isolated thread

@@ -103,7 +103,7 @@ set(JIBE_MCP_SOURCES
     src/tool/shell/laws.cpp
     src/tool/shell/tool.cpp
     src/tool/mcp_tools_bridge.cpp
-    src/tool/mcp_tools_backends.cpp
+    src/tool/task.cpp
 )
 
 set(JIBE_DIFF_SOURCES
