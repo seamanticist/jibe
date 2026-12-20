@@ -14,17 +14,14 @@
 #include <string_view>
 
 #include "jibe/util/home_dir.hpp"
-
-namespace jibe::app::detail {
-const char* detect_image_media_type(std::string_view bytes) noexcept;
-}
+#include "jibe/util/image_dims.hpp"
 
 namespace jibe::app::cmd {
 
 namespace {
 
 namespace fs = std::filesystem;
-using detail::detect_image_media_type;
+using ::jibe::util::image_media_type;
 
 // Returns (path, media_type) if the paste looks like a single-line
 // path to a recognised image file. Empty path on no match.
@@ -110,7 +107,7 @@ ImagePasteResult sniff_image_paste(std::string_view text) {
     char buf[16]{};
     in.read(buf, sizeof(buf));
     auto got = static_cast<std::size_t>(in.gcount());
-    auto* mt = detect_image_media_type(std::string_view{buf, got});
+    auto* mt = image_media_type(std::string_view{buf, got});
     if (!mt) return r;
     // Slurp full bytes. 8 MiB cap — Anthropic's per-image limit is
     // 5 MB and base64 expansion adds ~33 %, so anything bigger than

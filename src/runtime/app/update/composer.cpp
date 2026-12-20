@@ -37,34 +37,6 @@ namespace pn = jibe::ui::panel;
 
 namespace jibe::app::detail {
 
-// Image-paste detection. Terminal bracketed-paste delivers UTF-8 text
-// only — to attach an image the user drops the file's *path* (drag-
-// onto-terminal, "copy as path", whatever). We accept it iff the
-// payload is a single trimmed line, names a regular file under the
-// workspace's filesystem, and starts with one of the recognised
-// image magic-byte prefixes.
-const char* detect_image_media_type(std::string_view bytes) noexcept {
-    auto u = [&](std::size_t i){ return static_cast<unsigned char>(bytes[i]); };
-    // PNG: 89 50 4E 47 0D 0A 1A 0A
-    if (bytes.size() >= 8 && u(0) == 0x89 && u(1) == 0x50 && u(2) == 0x4E
-        && u(3) == 0x47 && u(4) == 0x0D && u(5) == 0x0A && u(6) == 0x1A
-        && u(7) == 0x0A) return "image/png";
-    // JPEG: FF D8 FF
-    if (bytes.size() >= 3 && u(0) == 0xFF && u(1) == 0xD8 && u(2) == 0xFF)
-        return "image/jpeg";
-    // GIF87a / GIF89a
-    if (bytes.size() >= 6
-        && bytes[0] == 'G' && bytes[1] == 'I' && bytes[2] == 'F'
-        && bytes[3] == '8' && (bytes[4] == '7' || bytes[4] == '9')
-        && bytes[5] == 'a') return "image/gif";
-    // WEBP: "RIFF" .... "WEBP"
-    if (bytes.size() >= 12
-        && bytes[0] == 'R' && bytes[1] == 'I' && bytes[2] == 'F' && bytes[3] == 'F'
-        && bytes[8] == 'W' && bytes[9] == 'E' && bytes[10] == 'B' && bytes[11] == 'P')
-        return "image/webp";
-    return nullptr;
-}
-
 
 namespace {
 
@@ -791,8 +763,8 @@ Cmd composer_update(Model& m, msg::ComposerMsg cm) {
             AGT_LOG(Ui, Info, "paste.recv",
                     "bytes={} magic={} first16={:.16}",
                     e.text.size(),
-                    detect_image_media_type(e.text)
-                        ? detect_image_media_type(e.text) : "-",
+                    ::jibe::util::image_media_type(e.text)
+                        ? ::jibe::util::image_media_type(e.text) : "-",
                     e.text);
 
             // Bracketed-paste of raw image bytes — vanishingly rare
@@ -802,7 +774,7 @@ Cmd composer_update(Model& m, msg::ComposerMsg cm) {
             // and ingest as Image. Tested before path-detection so a
             // PNG that happens to start with bytes that could parse
             // as a path takes the right branch.
-            if (auto* mt = detect_image_media_type(e.text); mt != nullptr) {
+            if (auto* mt = ::jibe::util::image_media_type(e.text); mt != nullptr) {
                 AGT_LOG(Ui, Info, "paste.image_bytes",
                         "media_type={} bytes={}", mt, e.text.size());
                 begin_edit(m.ui.composer);

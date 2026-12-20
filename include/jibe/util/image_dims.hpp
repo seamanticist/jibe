@@ -129,4 +129,14 @@ inline constexpr std::size_t kManyImageThreshold = 20;
     return d.longest() <= max_side;
 }
 
+// The media type of an image by its leading bytes (PNG, JPEG, GIF, WebP); nullptr when none.
+[[nodiscard]] constexpr const char* image_media_type(std::string_view bytes) noexcept {
+    auto u = [&](std::size_t i) { return static_cast<unsigned char>(bytes[i]); };
+    if (bytes.size() >= 8 && u(0) == 0x89 && bytes.substr(1, 7) == "PNG\r\n\x1a\n") return "image/png";
+    if (bytes.size() >= 3 && u(0) == 0xFF && u(1) == 0xD8 && u(2) == 0xFF) return "image/jpeg";
+    if (bytes.starts_with("GIF87a") || bytes.starts_with("GIF89a")) return "image/gif";
+    if (bytes.size() >= 12 && bytes.starts_with("RIFF") && bytes.substr(8, 4) == "WEBP") return "image/webp";
+    return nullptr;
+}
+
 } // namespace jibe::util

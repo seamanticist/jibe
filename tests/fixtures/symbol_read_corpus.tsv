@@ -6,4 +6,4 @@ src/tool/registry.cpp	canonical_tool_name
 src/tool/registry.cpp	unknown_tool_error
 src/io/thread_log.cpp	load_thread
 src/io/persistence.cpp	load_settings
-cmake/JibeTestRegistry.cmake	jibe_fold_test
+# cmake/JibeTestRegistry.cmake jibe_fold_test left out: read has no CMake grammar (outline.hpp Lang).

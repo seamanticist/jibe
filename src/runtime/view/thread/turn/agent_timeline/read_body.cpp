@@ -91,6 +91,9 @@ bool read_body(const ToolUse& tc,
             true_start = parse_int_at(body, fp + kFooterTag.size());
             body = body.substr(0, fp);
         }
+        // jibe's read: "[lines A-B of N...]" after the last line.
+        constexpr std::string_view kSpanTag = "\n[lines ";
+        if (auto fp = body.rfind(kSpanTag); fp != std::string_view::npos) body = body.substr(0, fp + 1);
         // Symbol header: "SUCCESS: `x` defined at f:N (lines A–B).\n\n".
         constexpr std::string_view kSymTag = "SUCCESS: `";
         if (body.starts_with(kSymTag)) {

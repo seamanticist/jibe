@@ -30,6 +30,7 @@ struct ReadArgs {
     std::size_t start_line = 0;   ///< 0: from the top
     std::size_t end_line = 0;     ///< 0: to the end
     std::string symbol;           ///< empty: none
+    std::size_t tail = 0;         ///< the last this many lines (a negative start); 0: none
     friend bool operator==(const ReadArgs&, const ReadArgs&) = default;
 };
 

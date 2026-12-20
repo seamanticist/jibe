@@ -5,6 +5,7 @@
 #include "jibe/tool/file/match.hpp"
 #include "jibe/tool/file/outline.hpp"
 #include "jibe/tool/block_laws.hpp"
+#include "jibe/util/image_dims.hpp"
 
 #include <array>
 #include <string>
@@ -186,6 +187,18 @@ static_assert(numbered("     2\ta\n\n     4\tb"));
 static_assert(edited("a\r\nb\r\n", {{"a\nb", "c\nd"}}) == "c\r\nd\r\n");
 static_assert(edited("a\r\nb\r\n", {{"a\r\nb", "c\r\nd"}}) == "c\r\nd\r\n");
 static_assert(!crlf("a\nb\r\nc\n") && crlf("a\r\nb\r\nc\n") && !crlf("no newline"));
+
+// -- images --
+
+// An image is known by its first bytes, whatever the file is called.
+// evidence: witnesses (each format, each too short by one byte, text)
+static_assert(std::string_view{::jibe::util::image_media_type("\x89PNG\r\n\x1a\n")} == "image/png");
+static_assert(std::string_view{::jibe::util::image_media_type("\xff\xd8\xff")} == "image/jpeg");
+static_assert(std::string_view{::jibe::util::image_media_type("GIF89a")} == "image/gif");
+static_assert(std::string_view{::jibe::util::image_media_type("RIFF\0\0\0\0WEBP"sv)} == "image/webp");
+static_assert(!::jibe::util::image_media_type("\x89PNG\r\n\x1a") && !::jibe::util::image_media_type("\xff\xd8")
+              && !::jibe::util::image_media_type("GIF89") && !::jibe::util::image_media_type("RIFF\0\0\0\0WEB"sv)
+              && !::jibe::util::image_media_type("hello"));
 
 // -- outline --
 

@@ -583,10 +583,42 @@ struct ProviderKeepAlive {
     std::shared_ptr<mt::HttpClient>                 http;
     std::shared_ptr<mt::Exec>                       exec;
     std::shared_ptr<mt::StateAccess>                state;
+    std::shared_ptr<mt::FileSystem>                 files;
 };
 ProviderKeepAlive& keep_alive() { static ProviderKeepAlive k; return k; }
 
 } // namespace
+
+// mcp-cpp's own bounds(call) (src/tools/call_state.hpp), over the same state.
+std::expected<ReadTarget, ToolError> readable_path(std::string_view raw, const CallContext& ctx) {
+    auto& ka = keep_alive();
+    if (!ka.state || !ka.files) return std::unexpected(ToolError::io("the file tools are not set up yet"));
+    mt::util::Bounds b;
+    ka.state->with([&](mt::ToolState& s) {
+        b.workspace = s.workspace_root;
+        b.read_roots = s.read_roots;
+        b.home = s.home;
+        b.widen_hint = s.widen_hint;
+        b.private_names = s.private_names;
+        b.extra_roots = s.write_roots;
+        b.deny_roots = s.deny_roots;
+    });
+    if (!ctx.workspace.empty()) b.workspace = ctx.workspace;
+    auto out = mt::util::bounds_from(*ka.files, b.workspace, std::move(b.read_roots), std::move(b.home));
+    out.widen_hint = std::move(b.widen_hint);
+    out.private_names = std::move(b.private_names);
+    out.extra_roots = std::move(b.extra_roots);
+    out.deny_roots = std::move(b.deny_roots);
+    for (const auto& r : ctx.extra_roots)
+        if (!r.empty()) out.extra_roots.push_back(mt::util::canonical_root(*ka.files, r));
+    if (!ctx.project.empty()) out.project = mt::util::canonical_root(*ka.files, ctx.project);
+
+    auto tidy = mt::util::tidy_model_path(*ka.files, out, std::string{raw});
+    auto wp = mt::util::make_readable_path_checked(tidy.path, "read", out);
+    if (!wp) return std::unexpected(decode_tool_error(wp.error().render()));
+    return ReadTarget{wp->path(), static_cast<std::size_t>(std::max(0, tidy.line_from)),
+                      static_cast<std::size_t>(std::max(0, tidy.line_to))};
+}
 
 std::vector<ToolDef> build_mcp_tool_defs() {
     auto& ka = keep_alive();
@@ -608,6 +640,7 @@ std::vector<ToolDef> build_mcp_tool_defs() {
     svc.exec = ka.exec;
     // Every file the tools touch: mcp-cpp does no IO itself, the host does.
     svc.files = std::make_shared<util::GatedFiles>();
+    ka.files = svc.files;
     // search / repo map fan out on maya::scope.
     svc.split = make_mcp_splitter();
     svc.state    = ka.state;
@@ -631,8 +664,8 @@ std::vector<ToolDef> build_mcp_tool_defs() {
 
     std::vector<ToolDef> defs;
     for (const auto& spec : provider->list()) {
-        // jibe's own shell (tool/shell) replaces these.
-        if (spec.name == "shell" || spec.name.starts_with("process_")) continue;
+        // jibe's own shell (tool/shell) and read (tool/file) replace these.
+        if (spec.name == "shell" || spec.name.starts_with("process_") || spec.name == "read") continue;
         ToolDef def;
         def.name        = ToolName{spec.name};
         def.description  = spec.description.has_value() ? *spec.description : std::string{};

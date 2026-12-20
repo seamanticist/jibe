@@ -52,8 +52,8 @@ std::expected<std::string, Failure> path_of(const json& args, std::vector<std::s
     return p->get<std::string>();
 }
 
-// A whole number from a number or a numeric string; below 1 is 0 (no bound).
-std::optional<std::size_t> whole_number(const json& v) {
+// A finite number from a number or a numeric string.
+std::optional<double> numeric(const json& v) {
     double d = 0;
     if (v.is_number()) d = v.get<double>();
     else if (v.is_string()) {
@@ -61,10 +61,17 @@ std::optional<std::size_t> whole_number(const json& v) {
         const auto [p, ec] = std::from_chars(s.data(), s.data() + s.size(), d);
         if (ec != std::errc{} || p != s.data() + s.size()) return std::nullopt;
     } else return std::nullopt;
-    if (!std::isfinite(d) || d != std::floor(d)) return std::nullopt;
-    if (d < 1) return std::size_t{0};
-    if (d > 1e12) return std::size_t{1'000'000'000'000};
-    return static_cast<std::size_t>(d);
+    if (!std::isfinite(d)) return std::nullopt;
+    return d;
+}
+
+// A whole number from a number or a numeric string; below 1 is 0 (no bound).
+std::optional<std::size_t> whole_number(const json& v) {
+    const auto d = numeric(v);
+    if (!d || *d != std::floor(*d)) return std::nullopt;
+    if (*d < 1) return std::size_t{0};
+    if (*d > 1e12) return std::size_t{1'000'000'000'000};
+    return static_cast<std::size_t>(*d);
 }
 
 std::optional<bool> flag(const json& v) {
@@ -123,6 +130,16 @@ std::expected<Repaired<ReadArgs>, Failure> parse_read(const json& raw) {
     }
     out.args.start_line = start->value_or(0);
     out.args.end_line = end->value_or(0);
+    // A negative start counts from the end: the last that many lines.
+    for (const char* key : {"start_line", "offset"})
+        if (auto it = args->find(key); it != args->end() && !it->is_null()) {
+            if (auto d = numeric(*it); d && *d < 0 && *d == std::floor(*d)) {
+                out.args.tail = static_cast<std::size_t>(std::min(-*d, 1e12));
+                out.args.end_line = 0;
+                out.repairs.push_back(std::string{key} + ":tail");
+            }
+            break;
+        }
     if (auto s = args->find("symbol"); s != args->end() && s->is_string())
         out.args.symbol = s->get<std::string>();
     return out;

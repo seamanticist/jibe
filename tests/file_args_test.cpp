@@ -50,6 +50,12 @@ TEST_CASE("read args: offset/limit and numeric strings") {
     // A limit without an offset counts from the top; below 1 is no bound.
     CHECK((ok(f::parse_read({{"path", "a"}, {"limit", 3}})).args == f::ReadArgs{"a", 0, 3, ""}));
     CHECK((ok(f::parse_read({{"path", "a"}, {"start_line", -4}})).args.start_line == 0));
+    // A negative start is the end of the file; a limit beside it adds nothing.
+    auto tail = ok(f::parse_read({{"path", "a"}, {"offset", -50}, {"limit", 10}}));
+    CHECK((tail.args == f::ReadArgs{"a", 0, 0, "", 50}));
+    CHECK(has(tail.repairs, "offset:tail"));
+    CHECK((ok(f::parse_read({{"path", "a"}, {"start_line", "-3"}})).args.tail == 3));
+    CHECK((refused(f::parse_read({{"path", "a"}, {"start_line", -2.5}})) == "`start_line` must be a line number"));
 }
 
 TEST_CASE("read args: refusals name the argument") {

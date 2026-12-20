@@ -236,6 +236,7 @@ std::string clean_output(std::string_view s) {
         auto t = ln;
         while (!t.empty() && t.front() == ' ') t.remove_prefix(1);
         const bool note = t.starts_with("[output capped") || t.starts_with("[showing lines")
+            || (t.starts_with("[lines ") && t.find(" of ") != std::string_view::npos)
             || t.starts_with("[extracted text from") || t.starts_with("[truncated")
             || (t.starts_with("[... ") && t.find(" elided") != std::string_view::npos)
             || t.starts_with("[cached —") || t.starts_with("[cached -");

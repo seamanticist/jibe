@@ -14,6 +14,8 @@
 //   are SHELLS owned by mcp-cpp; jibe injects their backends via
 //   HostServices adapters built here.
 
+#include <expected>
+#include <filesystem>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -31,6 +33,14 @@ namespace jibe::tools {
 // returned ToolDef::execute closures), and returns one ToolDef per advertised
 // tool. Tool order follows the provider's list() order.
 [[nodiscard]] std::vector<ToolDef> build_mcp_tool_defs();
+
+// The file a read of `raw` opens, under the call's bounds (mcp-cpp's private-file, mask and root rules until 5c); a `file:A-B` suffix comes back as lines.
+struct ReadTarget {
+    std::filesystem::path path;
+    std::size_t line_from = 0;
+    std::size_t line_to = 0;
+};
+[[nodiscard]] std::expected<ReadTarget, ToolError> readable_path(std::string_view raw, const CallContext& ctx);
 
 // Stop the process sessions an owner left running, once nothing can poll
 // them: a subagent run's when it returns, an ACP session's when it closes.

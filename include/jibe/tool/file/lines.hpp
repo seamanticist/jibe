@@ -49,13 +49,18 @@ inline constexpr std::size_t kLineCut = 2'000;
     return s.substr(0, k);
 }
 
+/// One line as shown, from its first bytes `head` and its `length`, both without the line ending.
+[[nodiscard]] constexpr std::string shown_line(std::string_view head, std::size_t length) {
+    if (length <= kLineCut) return std::string{head.substr(0, length)};
+    const auto cut = utf8_prefix(head, kLineCut);
+    return std::string{cut} + " [line cut: " + decimal(length - cut.size()) + " more bytes]";
+}
+
 /// One line as shown: without its line ending, cut past kLineCut.
 [[nodiscard]] constexpr std::string shown_line(std::string_view line) {
     if (line.ends_with('\n')) line.remove_suffix(1);
     if (line.ends_with('\r')) line.remove_suffix(1);
-    if (line.size() <= kLineCut) return std::string{line};
-    const auto head = utf8_prefix(line, kLineCut);
-    return std::string{head} + " [line cut: " + decimal(line.size() - head.size()) + " more bytes]";
+    return shown_line(line, line.size());
 }
 
 /// How much one read shows; the defaults are read's.
@@ -72,41 +77,66 @@ struct Shown {
     friend constexpr bool operator==(const Shown&, const Shown&) = default;
 };
 
+/// The lines one read shows, fed in order from `first`; the same rules whether the file is held or streamed.
+class Window {
+public:
+    constexpr Window(std::size_t first, Caps caps) : caps_{caps}, out_{first, first - 1, 0, {}} {}
+
+    /// Line `n` (`head`, `length`: without its ending; `size`: with it); false once the caps are reached.
+    constexpr bool take(std::size_t n, std::string_view head, std::size_t length, std::size_t size) {
+        const bool room = n - out_.first < caps_.lines && bytes_ + size <= caps_.bytes;
+        if (!room && n > out_.first) return false;
+        out_.body += line_prefix(n) + shown_line(head, length) + '\n';
+        bytes_ += size;
+        out_.last = n;
+        return true;
+    }
+
+    /// The lines taken, then a note: where to continue, or which part of the file this is.
+    [[nodiscard]] constexpr Shown finish(std::size_t total) && {
+        out_.total = total;
+        const std::string span = "[lines " + decimal(out_.first) + "-" + decimal(out_.last) + " of " + decimal(total);
+        if (out_.last < total) out_.body += span + "; start_line=" + decimal(out_.last + 1) + " continues]\n";
+        else if (out_.first > 1) out_.body += span + "]\n";
+        return std::move(out_);
+    }
+
+private:
+    Caps caps_;
+    Shown out_;
+    std::size_t bytes_ = 0;
+};
+
+/// The refusal for a start past the end of a file of `total` lines.
+[[nodiscard]] constexpr Failure past_end(std::size_t first, std::size_t total) {
+    return Failure{Failure::Kind::InvalidArgs,
+                   "start_line " + decimal(first) + " is past the end: the file has " + decimal(total) + " lines"};
+}
+
 /// Lines `first`..`last` (1-based, inclusive) of `text`; `first` 0 is 1 and `last` 0 is the end.
 [[nodiscard]] constexpr std::expected<Shown, Failure> select(std::string_view text, std::size_t first,
                                                              std::size_t last, Caps caps = {}) {
     const std::size_t total = line_count(text);
     if (first == 0) first = 1;
     if (total == 0) return Shown{1, 0, 0, {}};
-    if (first > total)
-        return std::unexpected(Failure{Failure::Kind::InvalidArgs,
-                                       "start_line " + decimal(first) + " is past the end: the file has "
-                                           + decimal(total) + " lines"});
+    if (first > total) return std::unexpected(past_end(first, total));
     if (last == 0 || last > total) last = total;
     if (last < first) last = first;
 
     std::size_t at = 0;
     for (std::size_t n = 1; n < first; ++n) at = text.find('\n', at) + 1;
-    Shown out{first, first - 1, total, {}};
-    out.body.reserve(std::min(text.size() - at, caps.bytes + kLineCut) + std::min(last - first + 1, caps.lines) * 8 + 64);
-    std::size_t bytes = 0;
+    Window w{first, caps};
     for (std::size_t n = first; n <= last; ++n) {
         const std::size_t nl = text.find('\n', at);
         const std::size_t end = nl == std::string_view::npos ? text.size() : nl + 1;
-        const std::string_view line = text.substr(at, end - at);
-        const bool room = n - first < caps.lines && bytes + line.size() <= caps.bytes;
-        if (!room && n > first) break;
-        out.body += line_prefix(n) + shown_line(line) + '\n';
-        bytes += line.size();
-        out.last = n;
+        std::string_view line = text.substr(at, end - at);
+        const std::size_t size = line.size();
+        if (line.ends_with('\n')) line.remove_suffix(1);
+        if (line.ends_with('\r')) line.remove_suffix(1);
+        if (!w.take(n, line, line.size(), size)) break;
         at = end;
     }
-    if (out.last < total)
-        out.body += "[lines " + decimal(first) + "-" + decimal(out.last) + " of " + decimal(total)
-                    + "; start_line=" + decimal(out.last + 1) + " continues]\n";
-    else if (first > 1)
-        out.body += "[lines " + decimal(first) + "-" + decimal(out.last) + " of " + decimal(total) + "]\n";
-    return out;
+    return std::move(w).finish(total);
 }
 
 }  // namespace jibe::tools::file
