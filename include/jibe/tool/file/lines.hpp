@@ -19,6 +19,14 @@ inline constexpr std::size_t kMaxBytes = 60'000;
 /// A line longer than this is shown cut (minified code, data dumps).
 inline constexpr std::size_t kLineCut = 2'000;
 
+/// A UTF-8 byte-order mark: no part of any line, so read never shows it and edit never matches it.
+inline constexpr std::string_view kBom = "\xEF\xBB\xBF";
+
+[[nodiscard]] constexpr std::string_view without_bom(std::string_view t) noexcept {
+    if (t.starts_with(kBom)) t.remove_prefix(kBom.size());
+    return t;
+}
+
 /// Lines in `t`: a last line without '\n' counts, "" has none.
 [[nodiscard]] constexpr std::size_t line_count(std::string_view t) noexcept {
     std::size_t n = 0;
@@ -113,9 +121,10 @@ private:
                    "start_line " + decimal(first) + " is past the end: the file has " + decimal(total) + " lines"};
 }
 
-/// Lines `first`..`last` (1-based, inclusive) of `text`; `first` 0 is 1 and `last` 0 is the end.
+/// Lines `first`..`last` (1-based, inclusive) of `text`; `first` 0 is 1 and `last` 0 is the end. A leading BOM is not shown.
 [[nodiscard]] constexpr std::expected<Shown, Failure> select(std::string_view text, std::size_t first,
                                                              std::size_t last, Caps caps = {}) {
+    text = without_bom(text);
     const std::size_t total = line_count(text);
     if (first == 0) first = 1;
     if (total == 0) return Shown{1, 0, 0, {}};

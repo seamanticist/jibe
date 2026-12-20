@@ -19,6 +19,9 @@
 #include <fstream>
 #include <sstream>
 
+#include <sys/stat.h>   // chmod
+#include <unistd.h>     // geteuid
+
 using json = nlohmann::json;
 namespace f = jibe::tools::file;
 namespace t = jibe::tools;
@@ -122,6 +125,7 @@ TEST_CASE("read stream: the same lines and notes as the held window") {
     const std::string texts[] = {
         "", "a", "a\n", "a\nb\nc\n", "a\r\nb\r\nc\r\n", "x\ny", long_line + "\nshort\n" + long_line,
         "\xe2\x82\xac" + long_line + "\r\n", "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n",
+        "\xEF\xBB\xBF" "a\nb\n", "\xEF\xBB\xBF", "\xEF\xBB",
     };
     const f::Caps caps[] = {{}, {3, 12}, {2, 1'000'000}};
     for (const auto& text : texts)
@@ -204,6 +208,76 @@ TEST_CASE("edit and write: a host-executed file is refused under every key name"
         CHECK((r.refusal({{key, ".vscode/tasks.json"}, {"content", "{}"}}, f::kWriteName).starts_with("[denied]")));
     }
     CHECK_FALSE(std::filesystem::exists(r.dir.path() / ".vscode" / "tasks.json"));
+}
+
+TEST_CASE("read tool: a BOM is not shown; bytes that are not UTF-8 are said to be unmatchable") {
+    Reader r;
+    put(r.dir.path() / "bom.txt", "\xEF\xBB\xBFx = 1\n");
+    CHECK((r.text({{"path", "bom.txt"}}) == "     1\tx = 1\n"));
+    // What read showed, edit matches.
+    (void)r.edit({{"path", "bom.txt"}, {"old_text", "x = 1"}, {"new_text", "x = 2"}});
+    CHECK((got(r.dir.path() / "bom.txt") == "\xEF\xBB\xBFx = 2\n"));
+
+    put(r.dir.path() / "latin1.txt", "caf\xE9\nok\n");
+    const auto shown = r.text({{"path", "latin1.txt"}});
+    CHECK(shown.starts_with("[some bytes in this file are not UTF-8"));
+    CHECK(shown.ends_with("     1\tcaf\xEF\xBF\xBD\n     2\tok\n"));
+    CHECK((r.refusal({{"path", "latin1.txt"}, {"old_text", "caf\xEF\xBF\xBD"}, {"new_text", "x"}}, f::kEditName)
+               .find("[some bytes in this file are not UTF-8") != std::string::npos));
+    // Lines without them still edit.
+    (void)r.edit({{"path", "latin1.txt"}, {"old_text", "ok"}, {"new_text", "fine"}});
+    CHECK((got(r.dir.path() / "latin1.txt") == "caf\xE9\nfine\n"));
+}
+
+TEST_CASE("read tool: a NUL anywhere is binary, as for edit; an unreadable path is not called missing") {
+    Reader r;
+    put(r.dir.path() / "late.txt", std::string(600, 'a') + std::string("\0b", 2));
+    CHECK((r.refusal({{"path", "late.txt"}}).starts_with("[binary]")));
+    if (::geteuid() == 0) return;   // root reads through permissions
+    const auto locked = r.dir.path() / "locked";
+    std::filesystem::create_directories(locked);
+    put(locked / "f.txt", "x\n");
+    ::chmod(locked.c_str(), 0);
+    const auto why = r.refusal({{"path", "locked/f.txt"}});
+    ::chmod(locked.c_str(), 0755);
+    CHECK((why.starts_with("[io] cannot access locked/f.txt")));
+}
+
+TEST_CASE("read tool: a file over 16 MiB is streamed; ranges and tails read, symbol is refused") {
+    Reader r;
+    const auto big = r.dir.path() / "big.log";
+    {
+        std::ofstream out{big, std::ios::binary};
+        out << "\xEF\xBB\xBF";
+        const std::string line(99, 'x');
+        for (std::size_t n = 0; n * 100 <= f::kHoldAtMost; ++n) out << line << '\n';
+        out << "last line\n";
+    }
+    const std::size_t total = f::kHoldAtMost / 100 + 2;
+    CHECK((r.text({{"path", "big.log"}, {"start_line", 1}, {"end_line", 1}})
+           == "     1\t" + std::string(99, 'x') + "\n[lines 1-1 of " + std::to_string(total) + "; start_line=2 continues]\n"));
+    CHECK(r.text({{"path", "big.log"}, {"offset", -1}}).ends_with("\tlast line\n[lines " + std::to_string(total) + "-"
+                                                                    + std::to_string(total) + " of " + std::to_string(total) + "]\n"));
+    CHECK((r.refusal({{"path", "big.log"}, {"symbol", "x"}}).starts_with("[too large]")));
+    // Too large to compare with what the agent saw: replaced unchecked, and said so.
+    CHECK((r.write({{"path", "big.log"}, {"content", "small\n"}}) == "Replaced big.log (now 1 lines)."));
+}
+
+TEST_CASE("edit result: the diff has arm H's shape and size") {
+    Reader r;
+    std::string text;
+    for (int i = 1; i <= 9; ++i) text += "line " + std::to_string(i) + "\n";
+    put(r.dir.path() / "a.txt", text);
+    const auto out = r.edit({{"path", "a.txt"}, {"old_text", "line 5"}, {"new_text", "LINE 5"}});
+    CHECK(out.find("--- a/") == std::string::npos);
+    CHECK(out.find("```diff\n@@ -3,5 +3,5 @@\n line 3\n line 4\n-line 5\n+LINE 5\n line 6\n line 7\n```") != std::string::npos);
+
+    std::string wide;
+    for (int i = 0; i < 400; ++i) wide += "row " + std::to_string(i) + "\n";
+    put(r.dir.path() / "w.txt", wide);
+    const auto cut = r.edit({{"path", "w.txt"}, {"old_text", "row"}, {"new_text", "ROW"}, {"replace_all", true}});
+    CHECK(cut.find("; the edits were applied in full]\n```") != std::string::npos);
+    CHECK(cut.size() < 5000);
 }
 
 TEST_CASE("edit result: the wire folds an exact edit's echo, never an unnumbered one") {

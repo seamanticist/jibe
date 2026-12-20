@@ -17,7 +17,6 @@
 #include <nlohmann/json.hpp>
 
 #include <filesystem>
-#include <fstream>
 #include <string>
 
 namespace jibe::tools::file {
@@ -27,7 +26,6 @@ namespace fs = std::filesystem;
 namespace blk = blocks::write;
 using json = nlohmann::json;
 
-inline constexpr std::string_view kBom = "\xEF\xBB\xBF";
 /// Lines of the current file a refused replace shows.
 inline constexpr std::size_t kRefusalHead = 10;
 
@@ -64,39 +62,42 @@ ExecResult run(const maya::unlocked& cap, const WriteArgs& a, const CallContext&
         return std::unexpected(ToolError::too_large("the content is " + kib(a.content.size()) + "; write at most "
                                                     + kib(kHoldAtMost) + " at once."));
 
-    std::error_code ec;
-    const auto st = fs::status(p, ec);
-    const bool exists = fs::exists(st);
-    if (exists && !fs::is_regular_file(st))
+    const auto st = status_of(p, shown);
+    if (!st) return std::unexpected(st.error());
+    const bool exists = fs::exists(*st);
+    if (exists && !fs::is_regular_file(*st))
         return std::unexpected(ToolError::not_a_file(std::string{shown} + " exists and is not a regular file"));
+    std::error_code ec;
     if (const auto parent = p.parent_path(); fs::exists(parent, ec) && !fs::is_directory(parent, ec))
         return std::unexpected(ToolError::not_a_directory(parent.string() + " exists and is not a directory"));
 
     std::string original;
     std::string content = a.content;
-    if (exists) {
-        const std::uintmax_t size = fs::file_size(p, ec);
-        if (!ec && size <= kHoldAtMost) {
-            std::ifstream in{p, std::ios::binary};
-            original.assign(std::istreambuf_iterator<char>{in}, std::istreambuf_iterator<char>{});
-            const auto seen = seen_hash(cap, ctx, p);
-            if (!seen || *seen != content_hash(original))
-                return std::unexpected(ToolError::denied(
-                    std::string{shown} + " exists (" + decimal(line_count(original)) + " lines) and you have not seen "
-                    "its current content; read it first. It starts:\n" + head_of(original)));
-            content = in_conventions_of(original, content);
-            if (content == original) {
-                return text_output("No change: " + std::string{shown} + " already has this content.");
-            }
-        }
+    // Over kHoldAtMost the file cannot be compared with what the agent saw (no read held it): replaced unchecked.
+    ec.clear();
+    const std::uintmax_t size = exists ? fs::file_size(p, ec) : 0;
+    if (ec) return std::unexpected(ToolError::io("cannot read " + std::string{shown} + ": " + ec.message()));
+    const bool compared = exists && size <= kHoldAtMost;
+    if (compared) {
+        auto bytes = read_bounded(p, shown, kHoldAtMost);
+        if (!bytes) return std::unexpected(std::move(bytes.error()));
+        original = *std::move(bytes);
+        const auto seen = seen_hash(cap, ctx, p);
+        if (!seen || *seen != content_hash(original))
+            return std::unexpected(ToolError::denied(
+                std::string{shown} + " exists (" + decimal(line_count(original)) + " lines) and you have not seen "
+                "its current content; read it first. It starts:\n" + head_of(original)));
+        content = in_conventions_of(original, content);
+        if (content == original) return text_output("No change: " + std::string{shown} + " already has this content.");
     }
     if (auto err = write_file_gated(p, content); !err.empty())
         return std::unexpected(ToolError::io("cannot write " + std::string{shown} + ": " + err));
     mark_seen(cap, ctx, p, content);
 
-    ToolOutput out = text_output(exists ? "Replaced " + std::string{shown} + " (" + decimal(line_count(original)) + " -> "
-                                              + decimal(line_count(content)) + " lines)."
-                                        : "Created " + std::string{shown} + " (" + decimal(line_count(content)) + " lines).");
+    const std::string lines = decimal(line_count(content)) + " lines)";
+    ToolOutput out = text_output(!exists   ? "Created " + std::string{shown} + " (" + lines + "."
+                                 : compared ? "Replaced " + std::string{shown} + " (" + decimal(line_count(original)) + " -> " + lines + "."
+                                            : "Replaced " + std::string{shown} + " (now " + lines + ".");
     out.change = diff::compute(p.string(), original, content);
     return out;
 }

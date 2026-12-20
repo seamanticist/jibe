@@ -71,6 +71,11 @@ static_assert(body_of("a\nb\nc\n", 2, 2) == "     2\tb\n[lines 2-2 of 3; start_l
 static_assert(body_of("a\nb\nc\n", 2, 0) == "     2\tb\n     3\tc\n[lines 2-3 of 3]\n");
 static_assert(body_of("a\nb\nc\n", 3, 1) == "     3\tc\n[lines 3-3 of 3]\n");
 static_assert(body_of("a\nb\nc\n", 1, 99) == "     1\ta\n     2\tb\n     3\tc\n");
+// A leading BOM is not shown and is no line of its own; one inside the text is content.
+// evidence: witnesses (BOM then text, BOM alone, BOM on line 2)
+static_assert(body_of("\xEF\xBB\xBF" "a\n") == "     1\ta\n");
+static_assert(select("\xEF\xBB\xBF", 0, 0)->total == 0);
+static_assert(body_of("a\n\xEF\xBB\xBF" "b\n") == "     1\ta\n     2\t\xEF\xBB\xBF" "b\n");
 static_assert(body_of("a\n", 2, 0) == "error: start_line 2 is past the end: the file has 1 lines");
 
 // Over the caps: whole lines only, at least one, then where to continue. Read's own caps

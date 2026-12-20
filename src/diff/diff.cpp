@@ -36,22 +36,23 @@ std::vector<Edit> compute_edits(const std::vector<std::string_view>& a,
 
 FileChange compute(const std::string& path,
                    const std::string& before,
-                   const std::string& after) {
+                   const std::string& after,
+                   int context) {
     FileChange c;
     c.path = path;
     c.original_contents = before;
     c.new_contents = after;
 
-    // Views into `before`/`after`, and only the changed window (plus 3 lines
+    // Views into `before`/`after`, and only the changed window (plus context lines
     // of context): splitting both whole files was the largest cost of the
     // hunks for a one-line edit. `off` maps window lines to file lines.
-    const auto win = myers::window(before, after, 3);
+    const int ctx = std::max(0, context);
+    const auto win = myers::window(before, after, ctx);
     const auto& a = win.a;
     const auto& b = win.b;
     const int off = win.off;
     auto edits = compute_edits(a, b);
 
-    const int ctx = 3;
     int added = 0, removed = 0;
     std::vector<bool> is_change(edits.size(), false);
     for (size_t k = 0; k < edits.size(); ++k)
@@ -134,6 +135,12 @@ std::string render_unified(const FileChange& c) {
     std::ostringstream oss;
     oss << "--- a/" << c.path << "\n";
     oss << "+++ b/" << c.path << "\n";
+    oss << render_hunks(c);
+    return oss.str();
+}
+
+std::string render_hunks(const FileChange& c) {
+    std::ostringstream oss;
     for (const auto& h : c.hunks) {
         oss << "@@ -" << h.old_start << "," << h.old_len
             << " +" << h.new_start << "," << h.new_len << " @@\n";

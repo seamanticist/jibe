@@ -10,8 +10,8 @@
 #include "jibe/tool/file/output.hpp"
 #include "jibe/tool/file/seen.hpp"
 #include "jibe/tool/mcp_tools_bridge.hpp"   // tool_path
-#include "jibe/tool/spec.hpp"
 #include "jibe/tool/util/fs_helpers.hpp"     // is_binary_file
+#include "jibe/tool/util/utf8.hpp"           // is_valid_utf8
 #include "jibe/util/image_dims.hpp"
 
 #include <nlohmann/json.hpp>
@@ -58,6 +58,30 @@ ToolError missing_file(const fs::path& p, std::string_view shown) {
     return ToolError::not_found(text + ".");
 }
 
+std::expected<fs::file_status, ToolError> status_of(const fs::path& p, std::string_view shown) {
+    std::error_code ec;
+    const auto st = fs::status(p, ec);
+    // Only "no such file" means absent; any other failure (a directory we may not search) is not an answer.
+    if (ec && ec != std::errc::no_such_file_or_directory && ec != std::errc::not_a_directory)
+        return std::unexpected(ToolError::io("cannot access " + std::string{shown} + ": " + ec.message()));
+    return st;
+}
+
+std::expected<std::string, ToolError> read_bounded(const fs::path& p, std::string_view shown, std::size_t limit) {
+    std::ifstream in{p, std::ios::binary};
+    if (!in) return std::unexpected(ToolError::io("cannot open " + std::string{shown}));
+    std::string out;
+    std::string buf(std::size_t{1} << 16, '\0');
+    while (in.read(buf.data(), static_cast<std::streamsize>(buf.size())) || in.gcount() > 0) {
+        out.append(buf.data(), static_cast<std::size_t>(in.gcount()));
+        // Checked while reading: the file may have grown since its size was taken.
+        if (out.size() > limit)
+            return std::unexpected(ToolError::too_large(std::string{shown} + " is over " + kib(limit) + "."));
+    }
+    if (in.bad()) return std::unexpected(ToolError::io("cannot read " + std::string{shown}));
+    return out;
+}
+
 namespace {
 
 ToolOutput listing(const fs::path& p, std::string_view shown) {
@@ -75,12 +99,14 @@ ToolOutput listing(const fs::path& p, std::string_view shown) {
     return text_output(out + "Read a file by its full path.");
 }
 
-std::string read_all(std::istream& in) {
-    in.clear();
-    in.seekg(0);
-    return std::string{std::istreambuf_iterator<char>{in}, std::istreambuf_iterator<char>{}};
+// `path:10-20` and `path#L10-L20` name the file before the suffix, when the path resolved to it with lines.
+std::string_view without_line_suffix(std::string_view raw, const ToolPath& t) {
+    if (t.line_from == 0) return raw;
+    const auto colon = raw.rfind(':'), hash = raw.rfind("#L");
+    constexpr auto npos = std::string_view::npos;
+    const auto at = colon == npos ? hash : hash == npos ? colon : std::max(colon, hash);
+    return at == npos ? raw : raw.substr(0, at);
 }
-
 
 std::string outline_text(std::string_view shown, std::string_view text, std::span<const Definition> defs) {
     return std::string{shown} + " is " + kib(text.size()) + " and " + decimal(line_count(text))
@@ -89,11 +115,44 @@ std::string outline_text(std::string_view shown, std::string_view text, std::spa
            + render(defs);
 }
 
+// The first line a tail of `tail` lines starts at, in a file of `total` lines.
+std::size_t tail_start(std::size_t total, std::size_t tail) { return total > tail ? total - tail + 1 : 1; }
+
+// The shown lines with what goes before them, or why there are none.
+ExecResult finish(std::string_view shown, std::string head, std::expected<Shown, Failure> lines) {
+    if (!lines) return std::unexpected(tool_error(std::move(lines.error())));
+    if (lines->total == 0) return text_output("[" + std::string{shown} + " is empty]\n");
+    // The note goes first: the footer stays the last line, where the wire and the card look for it.
+    if (!util::is_valid_utf8(lines->body)) head = std::string{kNotUtf8Note} + head;
+    return text_output(std::move(head) + lines->body);
+}
+
+// A file too large to hold: read by streaming, ranges only.
+ExecResult streamed(const fs::path& p, std::string_view shown, std::uintmax_t size, const ReadArgs& a,
+                    std::size_t first, std::size_t last, bool ranged) {
+    if (!a.symbol.empty() && !ranged)
+        return std::unexpected(ToolError::too_large(std::string{shown} + " is " + kib(size)
+                                                    + ", too large to look up a definition in; pass start_line and "
+                                                      "end_line."));
+    if (util::is_binary_file(p))
+        return std::unexpected(ToolError::binary(std::string{shown} + " is a binary file (" + std::to_string(size)
+                                                 + " bytes), not text."));
+    std::ifstream in{p, std::ios::binary};
+    if (!in) return std::unexpected(ToolError::io("cannot open " + std::string{shown}));
+    if (a.tail) {
+        first = tail_start(count_lines(in), a.tail);
+        last = 0;
+        in.clear();
+        in.seekg(0);
+    }
+    return finish(shown, {}, select_stream(in, first, last));
+}
+
 ExecResult run(const maya::unlocked& cap, const ReadArgs& a, const CallContext& ctx) {
     auto target = tool_path(a.path, ctx, PathUse::Read, kReadName);
     if (!target) return std::unexpected(std::move(target.error()));
     const fs::path& p = target->path;
-    const std::string_view shown = a.path;
+    const std::string_view shown = without_line_suffix(a.path, *target);
 
     std::size_t first = a.start_line, last = a.end_line;
     bool ranged = first || last || a.tail;
@@ -103,84 +162,76 @@ ExecResult run(const maya::unlocked& cap, const ReadArgs& a, const CallContext& 
         ranged = true;
     }
 
+    const auto st = status_of(p, shown);
+    if (!st) return std::unexpected(st.error());
+    if (!fs::exists(*st)) return std::unexpected(missing_file(p, shown));
+    if (fs::is_directory(*st)) return listing(p, shown);
+    if (!fs::is_regular_file(*st)) return std::unexpected(ToolError::not_a_file(std::string{shown} + " is not a regular file"));
     std::error_code ec;
-    const auto st = fs::status(p, ec);
-    if (!fs::exists(st)) return std::unexpected(missing_file(p, shown));
-    if (fs::is_directory(st)) return listing(p, shown);
-    if (!fs::is_regular_file(st)) return std::unexpected(ToolError::not_a_file(std::string{shown} + " is not a regular file"));
     const std::uintmax_t size = fs::file_size(p, ec);
-    std::ifstream in{p, std::ios::binary};
-    if (ec || !in) return std::unexpected(ToolError::io("cannot open " + std::string{shown}));
+    if (ec) return std::unexpected(ToolError::io("cannot read " + std::string{shown} + ": " + ec.message()));
 
-    char magic[16]{};
-    in.read(magic, sizeof magic);
-    if (const char* mime = ::jibe::util::image_media_type({magic, static_cast<std::size_t>(in.gcount())})) {
+    std::string magic(16, '\0');
+    {
+        std::ifstream in{p, std::ios::binary};
+        if (!in) return std::unexpected(ToolError::io("cannot open " + std::string{shown}));
+        in.read(magic.data(), static_cast<std::streamsize>(magic.size()));
+        magic.resize(static_cast<std::size_t>(in.gcount()));
+    }
+    if (const char* mime = ::jibe::util::image_media_type(magic)) {
         if (size > kMaxImageBytes)
             return std::unexpected(ToolError::too_large(std::string{shown} + " is an image of " + kib(size)
-                                                        + "; images over 8 MB are not sent."));
+                                                        + "; images over " + kib(kMaxImageBytes) + " are not sent."));
+        auto bytes = read_bounded(p, shown, kMaxImageBytes);
+        if (!bytes) return std::unexpected(std::move(bytes.error()));
         ToolOutput out;
-        out.text = "[image " + std::string{shown} + ", " + mime + ", " + kib(size)
+        out.text = "[image " + std::string{shown} + ", " + mime + ", " + kib(bytes->size())
                    + "] attached to this result; if you can see images it is shown above.";
-        out.images.emplace_back(mime, read_all(in));
+        out.images.emplace_back(mime, *std::move(bytes));
         return out;
     }
-    if (util::is_binary_file(p))
-        return std::unexpected(ToolError::binary(std::string{shown} + " is a binary file (" + std::to_string(size)
-                                                 + " bytes), not text."));
+    if (size > kHoldAtMost) return streamed(p, shown, size, a, first, last, ranged);
 
-    std::string head;   // the symbol's line range, said before its lines
-    std::expected<Shown, Failure> lines = std::unexpected(Failure{});
-    if (size > kHoldAtMost) {
-        if (!a.symbol.empty() && !ranged)
-            return std::unexpected(ToolError::too_large(std::string{shown} + " is " + kib(size)
-                                                        + ", too large to look up a definition in; pass start_line "
-                                                          "and end_line."));
-        if (a.tail) {
-            in.clear();
-            in.seekg(0);
-            const std::size_t total = count_lines(in);
-            first = total > a.tail ? total - a.tail + 1 : 1;
-            last = 0;
-        }
-        in.clear();
-        in.seekg(0);
-        lines = select_stream(in, first, last);
-    } else {
-        const std::string text = read_all(in);
-        if (a.tail) {
-            const std::size_t total = line_count(text);
-            first = total > a.tail ? total - a.tail + 1 : 1;
-            last = 0;
-        }
-        const auto lang = lang_of(p.string());
-        if (!a.symbol.empty() && !ranged) {
-            if (!lang)
-                return std::unexpected(ToolError::not_found("`symbol` needs a source file read can parse; " + std::string{shown}
-                                                            + " is not one. Pass start_line and end_line."));
-            const auto defs = definitions(text, *lang);
-            if (!defs)
-                return std::unexpected(ToolError::too_large(std::string{shown} + " could not be parsed within read's "
-                                                            "budget; pass start_line and end_line."));
-            const auto hits = find(*defs, a.symbol);
-            if (hits.empty())
-                return std::unexpected(ToolError::not_found("no definition named `" + a.symbol + "` in " + std::string{shown}));
-            first = hits[0].first;
-            last = hits[0].last;
-            head = "`" + a.symbol + "` is defined at lines " + decimal(first) + "-" + decimal(last);
-            for (std::size_t i = 1; i < hits.size() && i < 6; ++i)
-                head += (i == 1 ? "; also at line " : ", line ") + decimal(hits[i].first);
-            head += "\n";
-        } else if (!ranged && a.symbol.empty() && text.size() > kOutlineAbove && lang) {
-            if (const auto defs = definitions(text, *lang); defs && !defs->empty())
-                return text_output(outline_text(shown, text, *defs));
-        }
-        lines = select(text, first, last);
-        // Any successful read shows current content: write's guard counts it as seen.
-        if (lines) mark_seen(cap, ctx, p, text);
+    auto bytes = read_bounded(p, shown, kHoldAtMost);
+    if (!bytes) return std::unexpected(std::move(bytes.error()));
+    const std::string& text = *bytes;
+    // Any NUL, like edit: a file read shows must be one edit can change.
+    if (text.find('\0') != std::string::npos)
+        return std::unexpected(ToolError::binary(std::string{shown} + " is a binary file (" + std::to_string(text.size())
+                                                 + " bytes), not text."));
+    if (a.tail) {
+        first = tail_start(line_count(without_bom(text)), a.tail);
+        last = 0;
     }
-    if (!lines) return std::unexpected(tool_error(std::move(lines.error())));
-    if (lines->total == 0) return text_output("[" + std::string{shown} + " is empty]\n");
-    return text_output(head + lines->body);
+    std::string head;   // said before the lines: the symbol's range, or why it was not looked up
+    const auto lang = lang_of(p.string());
+    if (!a.symbol.empty() && ranged) {
+        head = "`symbol` is ignored when a range is given.\n";
+    } else if (!a.symbol.empty()) {
+        if (!lang)
+            return std::unexpected(ToolError::not_found("`symbol` needs a source file read can parse; " + std::string{shown}
+                                                        + " is not one. Pass start_line and end_line."));
+        const auto defs = definitions(text, *lang);
+        if (!defs)
+            return std::unexpected(ToolError::too_large(std::string{shown} + " could not be parsed within read's "
+                                                        "budget; pass start_line and end_line."));
+        const auto hits = find(*defs, a.symbol);
+        if (hits.empty())
+            return std::unexpected(ToolError::not_found("no definition named `" + a.symbol + "` in " + std::string{shown}));
+        first = hits[0].first;
+        last = hits[0].last;
+        head = "`" + a.symbol + "` is defined at lines " + decimal(first) + "-" + decimal(last);
+        for (std::size_t i = 1; i < hits.size() && i < 6; ++i)
+            head += (i == 1 ? "; also at line " : ", line ") + decimal(hits[i].first);
+        head += "\n";
+    } else if (!ranged && text.size() > kOutlineAbove && lang) {
+        if (const auto defs = definitions(text, *lang); defs && !defs->empty())
+            return text_output(outline_text(shown, text, *defs));
+    }
+    auto lines = select(text, first, last);
+    // Any successful read shows current content: write's guard counts it as seen.
+    if (lines) mark_seen(cap, ctx, p, text);
+    return finish(shown, std::move(head), std::move(lines));
 }
 
 }  // namespace
@@ -218,8 +269,12 @@ std::expected<Shown, Failure> select_stream(std::istream& in, std::size_t first,
         head.clear();
     };
     std::string buf(std::size_t{1} << 16, '\0');
+    bool start = true;
     while (in.read(buf.data(), static_cast<std::streamsize>(buf.size())) || in.gcount() > 0) {
         std::string_view chunk{buf.data(), static_cast<std::size_t>(in.gcount())};
+        // Like select: a leading BOM is not shown (the first chunk holds all three bytes when the file does).
+        if (start) chunk = without_bom(chunk);
+        start = false;
         while (!chunk.empty()) {
             const std::size_t nl = chunk.find('\n');
             const std::string_view part = chunk.substr(0, nl == std::string_view::npos ? chunk.size() : nl);

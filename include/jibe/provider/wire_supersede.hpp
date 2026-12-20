@@ -34,6 +34,7 @@
 
 #include "jibe/domain/conversation.hpp"
 #include "jibe/provider/wire.hpp"   // cap_tool_result_aged
+#include "jibe/tool/file/args.hpp"  // kPathKeys: the file tools' path key names
 
 namespace jibe::provider::wire {
 
@@ -68,10 +69,20 @@ inline constexpr std::string_view kStaleReadBanner =
 // if they were current.
 [[nodiscard]] inline std::string tool_target_path(const ToolUse& tc) {
     if (!tc.args.is_object()) return {};
-    for (const char* key : {"path", "file_path", "filepath", "filename"}) {
-        auto it = tc.args.find(key);
+    for (std::string_view key : tools::file::kPathKeys) {
+        auto it = tc.args.find(std::string{key});
         if (it == tc.args.end() || !it->is_string()) continue;
         std::string p = it->template get<std::string>();
+        // read takes `file:10-20` and `file#L10-L20`: the file is the part before. A wrong strip only marks a read stale.
+        for (const std::string_view sep : {":", "#L"}) {
+            const auto at = p.rfind(sep);
+            if (at == std::string::npos || at == 0) continue;
+            const std::string_view tail = std::string_view{p}.substr(at + sep.size());
+            const bool range = !tail.empty() && std::ranges::all_of(tail, [](char c) {
+                return (c >= '0' && c <= '9') || c == '-' || c == 'L';
+            }) && tail.front() >= '0' && tail.front() <= '9';
+            if (range) p.resize(at);
+        }
         if (p.empty()) continue;
         std::filesystem::path fp{p};
         if (fp.is_relative()) {
@@ -116,9 +127,10 @@ struct ReadSpan {
         && outer.lo <= inner.lo && outer.hi >= inner.hi;
 }
 
-// Ground truth, read off the body. `read` prints a `[showing lines A-B of N]`
-// footer whenever it withheld anything, so its ABSENCE means the whole file
-// is in this result.
+// Ground truth, read off the body. jibe's read ends with a `[lines A-B of N...]`
+// line whenever it withheld anything (mcp-cpp's read, in saved threads, wrote
+// `[showing lines A-B of N]` anywhere in the body), so its ABSENCE means the
+// whole file is in this result.
 //
 // nullopt  = the body says nothing either way, ask the args.
 // unknown  = the body says it carries no line range at all (an outline, or a
@@ -126,18 +138,32 @@ struct ReadSpan {
 [[nodiscard]] inline std::optional<ReadSpan>
 read_span_from_output(std::string_view out) {
     constexpr auto npos = std::string_view::npos;
+    const auto first_line = out.substr(0, out.find('\n'));
     // An outline is a symbol index, not file content: it cannot stand in for
     // any line range, not even the one it was asked for.
     if (out.find("# Outline of ") != npos) return ReadSpan{};
+    if (first_line.find(", so this is its outline: ") != npos) return ReadSpan{};
     if (out.find("is past the end of the file") != npos) return ReadSpan{};
 
-    constexpr std::string_view kTag = "[showing lines ";
-    const auto at = out.rfind(kTag);
+    // jibe's footer is the last line, so a file that quotes it is not misread.
+    std::string_view last_line = out;
+    while (last_line.ends_with('\n')) last_line.remove_suffix(1);
+    last_line = last_line.substr(last_line.rfind('\n') == npos ? 0 : last_line.rfind('\n') + 1);
+    constexpr std::string_view kLines = "[lines ";
+    // At a line start only: inside jibe's output every file line starts with its number.
+    constexpr std::string_view kShowing = "\n[showing lines ";
+    std::string_view tag = kLines;
+    std::size_t at = 0;
+    if (last_line.starts_with(kLines)) out = last_line;
+    else {
+        tag = kShowing;
+        at = out.rfind(kShowing);
+    }
     if (at == npos) {
         if (out.empty()) return ReadSpan{};
         return ReadSpan{true, 1, kWholeFile};
     }
-    const char* p = out.data() + at + kTag.size();
+    const char* p = out.data() + at + tag.size();
     const char* e = out.data() + out.size();
     int lo = 0;
     const auto r1 = std::from_chars(p, e, lo);

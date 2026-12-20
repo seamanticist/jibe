@@ -13,6 +13,7 @@
 #include <chrono>
 #include <cstdint>
 #include <exception>
+#include <expected>
 #include <filesystem>
 #include <string>
 #include <string_view>
@@ -38,6 +39,18 @@ namespace jibe::tools::file {
 
 /// `shown` does not exist; names up to five similar files in its directory (src/tool/file/read.cpp).
 [[nodiscard]] ToolError missing_file(const std::filesystem::path& p, std::string_view shown);
+
+/// `p`'s status; a failure other than "no such file" is an error, not absence.
+[[nodiscard]] std::expected<std::filesystem::file_status, ToolError> status_of(const std::filesystem::path& p,
+                                                                             std::string_view shown);
+
+/// The whole of `p`, refused once it passes `limit` bytes (checked while reading: a file can grow after its size is taken).
+[[nodiscard]] std::expected<std::string, ToolError> read_bounded(const std::filesystem::path& p, std::string_view shown,
+                                                                 std::size_t limit);
+
+/// Said with shown text that had bytes replaced: edit matches the file's bytes, not the replacement.
+inline constexpr std::string_view kNotUtf8Note =
+    "[some bytes in this file are not UTF-8 and are shown as U+FFFD; an old_text that includes them cannot match]\n";
 
 /// A jibe-owned tool's definition: its text and schema, with effects, timeout and output cap from the spec catalog.
 [[nodiscard]] inline ToolDef native_def(std::string_view name, std::string_view description, nlohmann::json schema,

@@ -113,6 +113,33 @@ TEST_CASE("card truth: a ranged read's body gutter starts at the first line read
     CHECK_FALSE(has(body, "offset=136"));
 }
 
+// jibe's read (tool/file/read.cpp): numbered lines, a last-line footer, header lines for a symbol.
+TEST_CASE("card truth: jibe's ranged read names the range in the header and keeps notes out of the body") {
+    std::string out = "`run_start` is defined at lines 131-132\n"
+                      "   131\tExecResult run_start(const Call& call) {\n"
+                      "   132\t}\n"
+                      "[lines 131-132 of 349; start_line=133 continues]\n";
+    auto tc = done("read", {{"path", "/w/process.cpp"}, {"symbol", "run_start"}}, out);
+    const auto header = U::tool_timeline_detail(tc);
+    INFO("header: " << header);
+    CHECK(has(header, "131"));
+    CHECK(has(header, "132"));
+    const auto body = body_text(tc);
+    INFO("body:\n" << body);
+    CHECK(has(body, "131"));
+    CHECK_FALSE(has(body, "is defined at"));
+    CHECK_FALSE(has(body, "continues"));
+}
+
+TEST_CASE("card truth: jibe's outline header counts the file's lines, not the outline's") {
+    auto tc = done("read", {{"path", "/w/big.cpp"}},
+                   "big.cpp is 40 KB and 1600 lines, so this is its outline: definitions with their first "
+                   "line number. Pass start_line and end_line, or symbol, to read code.\n[L5] int f1() {\n");
+    const auto header = U::tool_timeline_detail(tc);
+    INFO("header: " << header);
+    CHECK(has(header, "1600"));
+}
+
 TEST_CASE("card truth: a cached read is labelled cached in the body, not shown as file text") {
     std::string out = "[cached \xe2\x80\x94 unchanged since your last read of this file]\n"
                       "line one\nline two\n";

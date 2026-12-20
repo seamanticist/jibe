@@ -601,3 +601,61 @@ TEST_CASE("edit echo: a fuzzy or unknown match keeps the whole diff") {
     r.name = ToolName{"read"};
     CHECK(wire::wire_output(r) == r.output());
 }
+
+// ── jibe's own read (tool/file/read.cpp) ─────────────────────────────────
+//
+// Its footer is a last line "[lines A-B of N...]", its outline a first line
+// "... so this is its outline: ...". Read as a whole-file read, a later slice
+// or outline would collapse an earlier full read and strand its bytes.
+
+namespace {
+ToolUse jibe_read(const char* id, nlohmann::json args, std::string output) {
+    ToolUse tc;
+    tc.id   = ToolCallId{id};
+    tc.name = ToolName{"read"};
+    tc.args = std::move(args);
+    tc.status = ToolUse::Done{{}, {}, std::move(output)};
+    return tc;
+}
+}  // namespace
+
+TEST_CASE("jibe read: the footer, the outline and a quoted footer give the right span") {
+    const auto span = [](std::string_view out) { return wire::read_span_from_output(out); };
+    const auto s = span("    10\ta\n    11\tb\n[lines 10-11 of 300; start_line=12 continues]\n");
+    REQUIRE(s.has_value());
+    CHECK((s->known && s->lo == 10 && s->hi == 11));
+    const auto o = span("big.cpp is 40 KB and 1600 lines, so this is its outline: definitions with their first "
+                        "line number. Pass start_line and end_line, or symbol, to read code.\n[L5] int f() {\n");
+    REQUIRE(o.has_value());
+    CHECK_FALSE(o->known);
+    // A file line that quotes a footer is numbered, so it is never the last line nor at a line start.
+    const auto w = span("     1\t[lines 1-2 of 3]\n     2\t[showing lines 7-9 of 9]\n     3\tx\n");
+    REQUIRE(w.has_value());
+    CHECK((w->known && w->lo == 1 && w->hi == wire::kWholeFile));
+}
+
+TEST_CASE("jibe read: a later slice or outline does not collapse an earlier full read") {
+    auto msgs = thread_of({
+        jibe_read("c1", {{"path", "/w/f.cpp"}}, "     1\tthe entire file\n"),
+        jibe_read("c2", {{"path", "/w/f.cpp"}, {"start_line", 1}, {"end_line", 1}},
+                  "     1\tthe entire file\n[lines 1-1 of 400; start_line=2 continues]\n"),
+        jibe_read("c3", {{"path", "/w/f.cpp"}}, "f.cpp is 40 KB and 400 lines, so this is its outline: x\n[L1] f\n"),
+    });
+    CHECK_FALSE(wire::superseded_read_ids(msgs).contains("c1"));
+}
+
+TEST_CASE("jibe read: an edit by any path key or a path with lines marks the read stale") {
+    for (const char* key : {"filePath", "file", "target_file"}) {
+        INFO(key);
+        ToolUse e = edit_call("c2", "/w/f.cpp");
+        e.args = {{key, "/w/f.cpp"}};
+        auto msgs = thread_of({read_call("c1", "/w/f.cpp", "     1\tx\n"), e});
+        CHECK(wire::supersede_reads(msgs).is_stale("c1"));
+    }
+    for (const char* path : {"/w/f.cpp:3", "/w/f.cpp:3-9", "/w/f.cpp#L3-L9"}) {
+        INFO(path);
+        auto msgs = thread_of({jibe_read("c1", {{"path", path}}, "     3\tx\n[lines 3-3 of 9]\n"),
+                               edit_call("c2", "/w/f.cpp")});
+        CHECK(wire::supersede_reads(msgs).is_stale("c1"));
+    }
+}

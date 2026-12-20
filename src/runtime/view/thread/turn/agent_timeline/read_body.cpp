@@ -91,10 +91,14 @@ bool read_body(const ToolUse& tc,
             true_start = parse_int_at(body, fp + kFooterTag.size());
             body = body.substr(0, fp);
         }
-        // jibe's read: "[lines A-B of N...]" after the last line.
+        // jibe's read: "[lines A-B of N...]" as the last line (a file line that quotes it is not the footer).
         constexpr std::string_view kSpanTag = "\n[lines ";
-        if (auto fp = body.rfind(kSpanTag); fp != std::string_view::npos) body = body.substr(0, fp + 1);
-        // Symbol header: "SUCCESS: `x` defined at f:N (lines A–B).\n\n".
+        if (auto fp = body.rfind(kSpanTag); fp != std::string_view::npos) {
+            const auto eol = body.find('\n', fp + 1);
+            if (eol == std::string_view::npos || eol + 1 == body.size()) body = body.substr(0, fp + 1);
+        }
+        // mcp-cpp's symbol header: "SUCCESS: `x` defined at f:N (lines A–B).\n\n". jibe's header lines
+        // ("`x` is defined at lines A-B", notes) are dropped with the other lines above the numbered block.
         constexpr std::string_view kSymTag = "SUCCESS: `";
         if (body.starts_with(kSymTag)) {
             if (auto he = body.find("\n\n"); he != std::string_view::npos) {

@@ -26,13 +26,18 @@ struct FileChange {
 
 namespace diff {
 
-// Compute unified diff and structured hunks from before/after text.
+// Compute unified diff and structured hunks from before/after text, with
+// `context` unchanged lines around each change.
 [[nodiscard]] FileChange compute(const std::string& path,
                                  const std::string& before,
-                                 const std::string& after);
+                                 const std::string& after,
+                                 int context = 3);
 
 // Render a unified diff string (for display / for passing to DiffView widget).
 [[nodiscard]] std::string render_unified(const FileChange& c);
+
+// The hunks alone (`@@` lines and their bodies), without the `---`/`+++` file header.
+[[nodiscard]] std::string render_hunks(const FileChange& c);
 
 // Apply accepted hunks on top of `original_contents`, skipping rejected ones.
 [[nodiscard]] std::string apply_accepted(const FileChange& c);

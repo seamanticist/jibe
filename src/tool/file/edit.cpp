@@ -17,7 +17,6 @@
 #include <nlohmann/json.hpp>
 
 #include <filesystem>
-#include <fstream>
 #include <string>
 
 namespace jibe::tools::file {
@@ -27,7 +26,9 @@ namespace fs = std::filesystem;
 namespace blk = blocks::edit;
 using json = nlohmann::json;
 
-inline constexpr std::string_view kBom = "\xEF\xBB\xBF";
+/// The diff in a result: arm H's shape (.research/files/bench): 2 lines of context, no file header, at most this many bytes.
+inline constexpr int kDiffContext = 2;
+inline constexpr std::size_t kDiffBytes = 4000;
 
 consteval std::string_view arg_text(std::string_view key) {
     return blocks::text_of(blk::kArgs, key).text;
@@ -35,6 +36,20 @@ consteval std::string_view arg_text(std::string_view key) {
 
 std::string plural(std::size_t n, std::string_view one) {
     return decimal(n) + " " + std::string{one} + (n == 1 ? "" : "s");
+}
+
+// The hunks, cut at a line boundary past kDiffBytes; the file has the whole change.
+std::string shown_diff(const FileChange& c) {
+    std::string d = diff::render_hunks(c);
+    if (!d.empty() && d.back() != '\n') d += '\n';
+    if (d.size() <= kDiffBytes) return d;
+    std::size_t cut = d.rfind('\n', kDiffBytes);
+    cut = cut == std::string::npos ? 0 : cut + 1;
+    std::size_t rest = 0;
+    for (std::size_t i = cut; i < d.size(); ++i) rest += d[i] == '\n';
+    d.resize(cut);
+    d += "[diff cut: " + plural(rest, "more line") + "; the edits were applied in full]\n";
+    return d;
 }
 
 // Per edit, how it matched. `exact` first is what lets the wire fold the diff's changed lines (wire_supersede.hpp).
@@ -59,25 +74,25 @@ ExecResult run(const maya::unlocked& cap, const EditArgs& a, const CallContext& 
     if (auto v = util::handoff::check(p.string(), kEditName); !v.allowed)
         return std::unexpected(ToolError::denied(std::move(v.reason)));
 
-    std::error_code ec;
-    const auto st = fs::status(p, ec);
-    if (!fs::exists(st))
-        return std::unexpected(missing_file(p, shown));
-    if (!fs::is_regular_file(st)) return std::unexpected(ToolError::not_a_file(std::string{shown} + " is not a regular file"));
-    const std::uintmax_t size = fs::file_size(p, ec);
-    if (ec) return std::unexpected(ToolError::io("cannot read " + std::string{shown}));
-    if (size > kHoldAtMost)
-        return std::unexpected(ToolError::too_large(std::string{shown} + " is " + kib(size) + ", too large to edit here."));
-    std::ifstream in{p, std::ios::binary};
-    std::string original{std::istreambuf_iterator<char>{in}, std::istreambuf_iterator<char>{}};
-    if (!in.good() && !in.eof()) return std::unexpected(ToolError::io("cannot read " + std::string{shown}));
+    const auto st = status_of(p, shown);
+    if (!st) return std::unexpected(st.error());
+    if (!fs::exists(*st)) return std::unexpected(missing_file(p, shown));
+    if (!fs::is_regular_file(*st)) return std::unexpected(ToolError::not_a_file(std::string{shown} + " is not a regular file"));
+    auto bytes = read_bounded(p, shown, kHoldAtMost);
+    if (!bytes) return std::unexpected(std::move(bytes.error()));
+    const std::string& original = *bytes;
     if (original.find('\0') != std::string::npos)
         return std::unexpected(ToolError::binary(std::string{shown} + " is a binary file, not text."));
 
     // A leading BOM is no part of any old_text: matched without it, kept on write.
     const bool bom = std::string_view{original}.starts_with(kBom);
-    auto applied = apply_edits(std::string_view{original}.substr(bom ? kBom.size() : 0), a.edits);
-    if (!applied) return std::unexpected(tool_error(std::move(applied.error())));
+    auto applied = apply_edits(without_bom(original), a.edits);
+    if (!applied) {
+        Failure f = std::move(applied.error());
+        // read showed these bytes as U+FFFD, so an old_text copied from it cannot match them.
+        if (f.kind == Failure::Kind::NoMatch && !util::is_valid_utf8(original)) f.text += "\n" + std::string{kNotUtf8Note};
+        return std::unexpected(tool_error(std::move(f)));
+    }
     const std::string after = (bom ? std::string{kBom} : std::string{}) + applied->text;
 
     const auto seen = seen_hash(cap, ctx, p);
@@ -92,13 +107,11 @@ ExecResult run(const maya::unlocked& cap, const EditArgs& a, const CallContext& 
         return std::unexpected(ToolError::io("cannot write " + std::string{shown} + ": " + err));
     mark_seen(cap, ctx, p, after);
 
-    FileChange change = diff::compute(p.string(), original, after);
-    std::string unified = diff::render_unified(change);
-    if (!unified.empty() && unified.back() != '\n') unified += '\n';
+    FileChange change = diff::compute(p.string(), original, after, kDiffContext);
     text = "Edited " + std::string{shown} + " (" + std::to_string(change.added) + "+ " + std::to_string(change.removed)
            + "-): " + plural(a.edits.size(), "edit") + " applied.";
     if (stale) text += " Note: the file had changed since you last saw it; the edits matched its current content.";
-    text += "\n\n```diff\n" + unified + "```" + match_report(*applied);
+    text += "\n\n```diff\n" + shown_diff(change) + "```" + match_report(*applied);
     ToolOutput out = text_output(text);
     out.change = std::move(change);
     return out;

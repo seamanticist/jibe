@@ -242,18 +242,35 @@ std::string pretty_path(std::string p) {
         std::string_view rest{out.data() + e, out.size() - e};
         if (rest.rfind(" lines", 0) == 0) found = n;
     }
+    // jibe's outline: "path is K KB and N lines, so this is its outline: ...".
+    if (const auto at = out.find(" lines, so this is its outline: "); at != std::string::npos) {
+        std::size_t b = at;
+        while (b > 0 && out[b - 1] >= '0' && out[b - 1] <= '9') --b;
+        int n = 0;
+        if (b < at && num_after(b, n) == at) found = n;
+    }
     return found;
 }
 
 // The range a `read` actually returned, from its "[showing lines A-B of N"
-// footer. first == 0 when there is no such footer (a whole small file).
+// footer (mcp-cpp) or its last line "[lines A-B of N" (jibe). first == 0 when
+// there is no such footer (a whole small file).
 struct ShownRange { int first = 0, second = 0, total = 0; };
 [[nodiscard]] ShownRange parse_read_shown_range(std::string_view out) {
-    constexpr std::string_view kTag = "[showing lines ";
-    const auto p = out.rfind(kTag);
+    // At a line start only: inside jibe's output every file line starts with its number.
+    std::string_view tag = "\n[showing lines ";
+    auto p = out.rfind(tag);
+    if (p == std::string::npos) {
+        std::string_view last = out;
+        while (last.ends_with('\n')) last.remove_suffix(1);
+        const auto nl = last.rfind('\n');
+        tag = "[lines ";
+        p = nl == std::string_view::npos ? 0 : nl + 1;
+        if (!last.substr(p).starts_with(tag)) p = std::string::npos;
+    }
     if (p == std::string::npos) return {};
     ShownRange r;
-    std::size_t i = p + kTag.size();
+    std::size_t i = p + tag.size();
     auto num = [&](int& v) {
         bool got = false;
         while (i < out.size() && out[i] >= '0' && out[i] <= '9') {
