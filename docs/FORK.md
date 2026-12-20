@@ -151,8 +151,8 @@ wire. The fork carries a ~200-byte pointer, so:
 - **Fork cost is O(1)** in tokens regardless of parent size — that *is* the
   goal.
 - The transcript enters context only if the model **chooses** to `read` it, and
-  `read` is paginated (offset/limit) — it never slurps the whole file. It can
-  `grep` for the one fact it needs.
+  `read` stops at 2000 lines or 60 KB and takes line ranges, so it never slurps a
+  long transcript whole. It can search for the one fact it needs.
 
 A 500 KB transcript on disk that the model greps a 2 KB slice out of is exactly
 the win; force-feeding it into the fork's context would defeat forking.
