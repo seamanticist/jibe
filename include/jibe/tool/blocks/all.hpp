@@ -7,6 +7,7 @@
 #include "jibe/tool/blocks/question.hpp"
 #include "jibe/tool/blocks/shell.hpp"
 #include "jibe/tool/blocks/tool_search.hpp"
+#include "jibe/tool/blocks/web.hpp"
 
 namespace jibe::tools::blocks {
 
@@ -19,6 +20,8 @@ inline constexpr ToolBlock kTools[] = {
     {"read", read::kDescription, read::kArgs},
     {"edit", edit::kDescription, edit::kArgs},
     {"write", write::kDescription, write::kArgs},
+    {"web_fetch", web_fetch::kDescription, web_fetch::kArgs},
+    {"web_search", web_search::kDescription, web_search::kArgs},
 };
 
 } // namespace jibe::tools::blocks

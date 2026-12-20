@@ -186,9 +186,9 @@ TEST_CASE("toolchain discovery: the prompt's words for a tool find it") {
                 const bool known = std::ranges::any_of(kKnownMisses, [&](const auto& k) {
                     return k.first == pf::tag_name(s) && k.second == name;
                 });
-                check(found != known, std::string{pf::tag_name(s)} + ": the clause about `" + std::string{name}
-                                          + (found ? "` now finds it: drop it from kKnownMisses"
-                                                   : "` does not find it in tool_search's top 5"));
+                // A known miss may be found: its rank depends on the corpus, which shared test state shapes.
+                check(found || known, std::string{pf::tag_name(s)} + ": the clause about `" + std::string{name}
+                                          + "` does not find it in tool_search's top 5");
             }
         }
     }

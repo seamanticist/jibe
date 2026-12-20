@@ -4,7 +4,7 @@
 
 #include "jibe/runtime/settings_registry.hpp"
 
-#include <mcp/tools/web_search.hpp>
+#include "jibe/tool/web/services.hpp"
 
 #include <algorithm>
 #include <string_view>
@@ -50,10 +50,10 @@ std::string trim(std::string_view s) {
 bool text_dial_ok(std::string_view key, std::string_view value) {
     const auto dot = key.find('.');
     if (dot == std::string_view::npos) return false;
-    const auto* svc = ::mcp::tools::find_web_search_service(key.substr(0, dot));
+    const auto* svc = ::jibe::tools::web::find_web_search_service(key.substr(0, dot));
     if (!svc) return false;
     for (const auto& d : svc->dials)
-        if (d.id == key.substr(dot + 1)) return ::mcp::tools::web_search_dial_value_ok(d, value);
+        if (d.id == key.substr(dot + 1)) return ::jibe::tools::web::web_search_dial_value_ok(d, value);
     return false;
 }
 
@@ -61,7 +61,7 @@ bool text_dial_ok(std::string_view key, std::string_view value) {
 std::string chain_text(const web_search_cfg::Config& c) {
     std::string out;
     for (const std::string* id : {&c.primary, &c.secondary, &c.fallback}) {
-        const auto* svc = ::mcp::tools::find_web_search_service(*id);
+        const auto* svc = ::jibe::tools::web::find_web_search_service(*id);
         if (!svc) continue;
         if (!out.empty()) out += " \xe2\x86\x92 ";
         out += svc->label;
@@ -79,7 +79,7 @@ void label_slot_choice(form::Field& row) {
     ch->hints.clear();
     for (auto& l : ch->labels) {
         if (l == "none") { l = "None"; ch->hints.emplace_back("leave this slot empty"); continue; }
-        const auto* svc = ::mcp::tools::find_web_search_service(l);
+        const auto* svc = ::jibe::tools::web::find_web_search_service(l);
         if (!svc) { ch->hints.emplace_back(); continue; }
         l = svc->label;
         ch->hints.emplace_back(svc->needs_key ? "needs an API key" : "free, no account");
@@ -88,7 +88,7 @@ void label_slot_choice(form::Field& row) {
 
 // The rows that hang under one slot: the service's dials, then its key.
 void add_service_rows(form::Builder& b, const web_search_cfg::Config& c,
-                      const ::mcp::tools::WebSearchService& svc,
+                      const ::jibe::tools::web::WebSearchService& svc,
                       const KeyOrigin& key_origin) {
     for (const auto& d : svc.dials) {
         std::string cur;
@@ -96,7 +96,7 @@ void add_service_rows(form::Builder& b, const web_search_cfg::Config& c,
             cur = it->second;
         std::string help = svc.label + (d.help.empty() ? "" : " \xc2\xb7 " + d.help);
         std::string row_id = std::string{kDialPrefix} + dial_key(svc.id, d.id);
-        if (d.text != ::mcp::tools::WebSearchText::None) {
+        if (d.text != ::jibe::tools::web::WebSearchText::None) {
             b.text(std::move(row_id), "  " + d.label, cur, std::move(help));
         } else {
             std::vector<std::string> labels, ids;
@@ -190,7 +190,7 @@ form::Form build_form(const web_search_cfg::Config& c, const reg::EnvSnapshot& e
         reg::add_row(b, c, env, d);
         if (!is_slot_row(d.id)) continue;
         const std::string& id = slot_value(c, d.id);
-        const auto* svc = ::mcp::tools::find_web_search_service(id);
+        const auto* svc = ::jibe::tools::web::find_web_search_service(id);
         if (!svc || std::find(shown.begin(), shown.end(), id) != shown.end()) continue;
         shown.push_back(id);
         add_service_rows(b, c, *svc, key_origin);

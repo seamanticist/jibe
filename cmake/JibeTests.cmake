@@ -36,7 +36,7 @@ set(_JIBE_CONSOLIDATED
     teardown_test
     snapshot_picker_test
     dup_tool_call_id_test salvage_dedup_test compaction_wire_test shell_detour_streak_test wire_tool_order_test
-    web_search_policy_test web_search_pane_test web_search_services_test
+    web_search_policy_test web_search_pane_test web_search_services_test web_tools_test
     speculative_dispatch_args_test
     pre_tool_hooks_reducer_test
     question_tool_test

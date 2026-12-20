@@ -128,6 +128,9 @@ set(JIBE_TOOL_SOURCES
     src/tool/blocks.cpp
     src/tool/web_search_plan.cpp
     src/tool/web_search_secret.cpp
+    src/tool/web/http.cpp
+    src/tool/web/services.cpp
+    src/tool/web/tools.cpp
     src/scope/scope.cpp
     src/scope/trust.cpp
     # The app-level inventory: the ONE declaration of every Layout/Spec, read

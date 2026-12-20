@@ -647,10 +647,6 @@ std::vector<ToolDef> build_mcp_tool_defs() {
 
     mt::HostServices svc;
     svc.http = ka.http;
-    // Which services web_search tries is the user's choice (Settings → Wire
-    // Tools); the source is read on every call, so an edit reaches the next
-    // search with no restart and no re-registration.
-    svc.web_search_plan = tools::web_search_plan::make_plan_source();
     svc.exec = ka.exec;
     // Every file the tools touch: mcp-cpp does no IO itself, the host does.
     svc.files = std::make_shared<util::GatedFiles>();
@@ -678,9 +674,10 @@ std::vector<ToolDef> build_mcp_tool_defs() {
 
     std::vector<ToolDef> defs;
     for (const auto& spec : provider->list()) {
-        // jibe's own shell (tool/shell) and file tools (tool/file) replace these.
+        // jibe's own shell (tool/shell), file tools (tool/file) and web tools (tool/web) replace these.
         if (spec.name == "shell" || spec.name.starts_with("process_") || spec.name == "read"
-            || spec.name == "edit" || spec.name == "write")
+            || spec.name == "edit" || spec.name == "write" || spec.name == "web_fetch"
+            || spec.name == "web_search")
             continue;
         ToolDef def;
         def.name        = ToolName{spec.name};

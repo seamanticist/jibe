@@ -21,7 +21,7 @@
 #include "jibe/tool/web_search_policy.hpp"
 #include "jibe/tool/web_search_secret.hpp"
 
-#include <mcp/tools/web_search.hpp>
+#include "jibe/tool/web/services.hpp"
 
 #include <unistd.h>
 
@@ -114,7 +114,7 @@ const sp::KeyLookup no_keys = [](std::string_view) { return std::string{}; };
 
 TEST_CASE("web search services: the registry's ids are mcp-cpp's catalogue") {
     std::vector<std::string> cat;
-    for (const auto& s : ::mcp::tools::web_search_services()) cat.push_back(s.id);
+    for (const auto& s : ::jibe::tools::web::web_search_services()) cat.push_back(s.id);
 
     // Primary: exactly the catalogue, in menu order.
     CHECK(split_bar(sc::kServiceIds) == cat);
@@ -133,12 +133,12 @@ TEST_CASE("web search services: the shipped defaults are Brave, DuckDuckGo, Tavi
     CHECK(c.secondary == "ddg-free");
     CHECK(c.fallback == "tavily-free");
     for (const auto* id : {&c.primary, &c.secondary, &c.fallback}) {
-        const auto* svc = ::mcp::tools::find_web_search_service(*id);
+        const auto* svc = ::jibe::tools::web::find_web_search_service(*id);
         REQUIRE(svc != nullptr);
         CHECK(!svc->needs_key);
     }
     // And they equal mcp-cpp's own default plan, so the two never diverge.
-    const auto dflt = ::mcp::tools::default_web_search_plan();
+    const auto dflt = ::jibe::tools::web::default_web_search_plan();
     REQUIRE(dflt.slots.size() == 3);
     CHECK(dflt.slots[0].service == c.primary);
     CHECK(dflt.slots[1].service == c.secondary);
@@ -313,7 +313,7 @@ TEST_CASE("web search secret: implausible keys are refused before they are store
     CHECK(!ss::has("exa-api"));
 }
 
-TEST_CASE("web search secret: the live plan source reads policy and key per call") {
+TEST_CASE("web search secret: the live plan reads policy and key per call") {
     TmpHome home;
     // The policy slot is process-wide and other tests install into it, so
     // install a known one here and put back what was there afterwards.
@@ -323,23 +323,20 @@ TEST_CASE("web search secret: the live plan source reads policy and key per call
         ~Restore() { jibe::tools::web_search_policy::install(c); }
     } restore{saved};
 
-    auto source = sp::make_plan_source();
-    REQUIRE(source != nullptr);
-
     sc::Config c;
     c.primary = "serper-api"; c.secondary = "tavily-free"; c.fallback = "none";
     jibe::tools::web_search_policy::install(c);
     ::setenv("JIBE_WEB_SEARCH_KEY_SERPER_API", "env-serper-0123456789", 1);
-    auto p = source->plan();
+    auto p = sp::current_plan();
     REQUIRE(p.slots.size() == 2);
     CHECK(p.slots[0].service == "serper-api");
     CHECK(p.slots[0].api_key == "env-serper-0123456789");
 
-    // A change is seen by the NEXT call, with no new source.
+    // A change is seen by the NEXT call.
     ::unsetenv("JIBE_WEB_SEARCH_KEY_SERPER_API");
     c.primary = "firecrawl-free";
     jibe::tools::web_search_policy::install(c);
-    p = source->plan();
+    p = sp::current_plan();
     REQUIRE(p.slots.size() == 2);
     CHECK(p.slots[0].service == "firecrawl-free");
     CHECK(p.slots[0].api_key.empty());

@@ -38,7 +38,7 @@
 
 #include <maya/core/overload.hpp>
 
-#include <mcp/tools/web_search.hpp>
+#include "jibe/tool/web/services.hpp"
 
 #include "jibe/runtime/panel/web_search_form.hpp"
 #include "jibe/tool/web_search_secret.hpp"
@@ -83,7 +83,7 @@ void rebuild(const Model& m, pn::WebSearch& o, std::string_view prefer_id = {}) 
 [[nodiscard]] Cmd read_key_origins(pn::WebSearch& o) {
     ++o.keys_gen;
     std::vector<std::string> services;
-    for (const auto& svc : ::mcp::tools::web_search_services())
+    for (const auto& svc : ::jibe::tools::web::web_search_services())
         if (svc.needs_key) services.push_back(svc.id);
     return Cmd::task_isolated(
         [](maya::Sink<Msg> out, std::stop_token, std::uint64_t gen,
@@ -109,7 +109,7 @@ void rebuild(const Model& m, pn::WebSearch& o, std::string_view prefer_id = {}) 
 }
 
 [[nodiscard]] std::string label_of(std::string_view service) {
-    const auto* svc = ::mcp::tools::find_web_search_service(service);
+    const auto* svc = ::jibe::tools::web::find_web_search_service(service);
     return svc ? svc->label : std::string{service};
 }
 

@@ -1,0 +1,1683 @@
+// SPDX-License-Identifier: MIT
+// web_fetch and web_search: see the header. Ported from mcp-cpp's src/tools/web.cpp; behaviour and
+// model-facing text are unchanged, the transport, cache and argument plumbing are jibe's.
+
+#include "jibe/tool/web/tools.hpp"
+
+#include "jibe/tool/blocks/web.hpp"
+#include "jibe/tool/block_lookup.hpp"
+#include "jibe/domain/web_search_config.hpp"
+#include "jibe/tool/spec.hpp"
+#include "jibe/tool/util/arg_reader.hpp"
+#include "jibe/tool/util/utf8.hpp"
+#include "jibe/tool/web/http.hpp"
+#include "jibe/tool/web/service_requests.hpp"
+#include "jibe/tool/web/services.hpp"
+#include "jibe/tool/web_search_plan.hpp"
+#include "jibe/tool/web_search_policy.hpp"
+
+#include <maya/runtime.hpp>
+
+#include <algorithm>
+#include <cctype>
+#include <chrono>
+#include <cstdint>
+#include <cstdlib>
+#include <expected>
+#include <optional>
+#include <sstream>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include <nlohmann/json.hpp>
+
+namespace jibe::tools::web {
+
+using json = nlohmann::json;
+
+namespace detail {
+
+struct CachedFetch {
+    std::string key;
+    int status = 0;
+    std::string content_type;
+    std::string body;
+};
+
+}  // namespace detail
+}  // namespace jibe::tools::web
+MAYA_SENDABLE(jibe::tools::web::detail::CachedFetch);
+namespace jibe::tools::web {
+
+using detail::CachedFetch;
+
+namespace {
+
+// -- Transport: one request through `send` ------------------------------
+
+struct HttpReply {
+    bool ok = false;
+    int status = 0;
+    std::string content_type;
+    std::string body;
+    std::string err;
+};
+
+// Issue one request through `send`. `url` is a full
+// https:// URL; the client follows redirects + handles TLS. Header
+// names are lower-cased by callers already.
+HttpReply http_send(Send send, const std::string& method,
+                    const std::string& url,
+                    const std::vector<std::pair<std::string,std::string>>& headers,
+                    const std::string& body = {}) {
+    HttpRequest req;
+    req.method = method;
+    req.url = url;
+    req.headers = headers;
+    req.body = body;
+    HttpResponse r = send(req);
+    HttpReply out;
+    if (r.status == 0) { out.err = r.error.empty() ? "transport failure" : r.error; return out; }
+    out.ok = true;
+    out.status = r.status;
+    out.body = std::move(r.body);
+    for (const auto& h : r.headers) {
+        std::string name; name.reserve(h.first.size());
+        for (char c : h.first) name.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+        if (name == "content-type") { out.content_type = h.second; break; }
+    }
+    return out;
+}
+
+// =======================================================================
+//  web_fetch
+// =======================================================================
+
+struct WebFetchArgs {
+    std::string url;
+    std::string method = "GET";   // "GET" | "HEAD" | "POST"
+    std::vector<std::pair<std::string, std::string>> headers;
+    bool allow_jina = false;      // `render: "jina"`
+    std::string render;           // "" | "none" | "jina"
+    int max_chars  = 64'000;      // extracted text per call
+    int start_char = 0;           // page through long documents
+    json raw_headers;
+};
+
+// A JSON object, or a JSON string holding one (models stringify nested arguments).
+json object_arg(const json* v) {
+    if (!v || v->is_null()) return {};
+    if (v->is_string()) {
+        auto parsed = json::parse(v->get_ref<const std::string&>(), nullptr, /*allow_exceptions=*/false);
+        if (!parsed.is_discarded()) return parsed;
+    }
+    return *v;
+}
+
+// TLS only; headers lowercased, x-no-jina pulled out; unknown method -> GET; counts clamped.
+std::expected<WebFetchArgs, ToolError> parse_web_fetch(const json& args) {
+    const util::ArgReader r{args};
+    WebFetchArgs a;
+    auto url = r.require_str("url");
+    if (!url) return std::unexpected(ToolError::invalid_args("url is required"));
+    a.url = std::move(*url);
+    a.method = r.str("method", a.method);
+    a.render = r.str("render", a.render);
+    a.max_chars = std::clamp(r.integer("max_chars", a.max_chars), 500, 200'000);
+    a.start_char = std::clamp(r.integer("start_char", a.start_char), 0, 50'000'000);
+    a.raw_headers = object_arg(r.raw("headers"));
+    if (!a.url.starts_with("https://"))
+        return std::unexpected(ToolError::invalid_args(
+            "url must start with https:// (web_fetch is TLS-only)"));
+    if (!a.render.empty() && a.render != "none" && a.render != "jina")
+        return std::unexpected(ToolError::invalid_args("render must be \"none\" or \"jina\""));
+    a.allow_jina = a.render == "jina";
+    if (a.raw_headers.is_object()) {
+        for (auto& [k, v] : a.raw_headers.items()) {
+            std::string lower; lower.reserve(k.size());
+            for (char c : k) lower.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+            std::string val = v.is_string() ? v.get<std::string>() : v.dump();
+            if (lower == "x-no-jina") {
+                if (val == "1" || val == "true" || val == "yes") a.allow_jina = false;
+                continue;
+            }
+            a.headers.emplace_back(std::move(lower), std::move(val));
+        }
+    }
+    if (a.method == "HEAD" || a.method == "POST" || a.method == "GET") {} else a.method = "GET";
+    return a;
+}
+
+struct ParsedUrl {
+    std::string host;
+    uint16_t port = 443;
+    std::string path = "/";
+    std::string fragment;
+};
+
+std::expected<ParsedUrl, std::string> parse_url(std::string_view url) {
+    constexpr std::string_view k = "https://";
+    if (!url.starts_with(k)) return std::unexpected(std::string{"missing https:// scheme"});
+    url.remove_prefix(k.size());
+    auto slash = url.find('/');
+    auto authority = url.substr(0, slash);
+    ParsedUrl out;
+    std::string path_and_frag = (slash == std::string_view::npos) ? "/" : std::string{url.substr(slash)};
+    if (auto hash = path_and_frag.find('#'); hash != std::string::npos) {
+        out.fragment = path_and_frag.substr(hash + 1);
+        path_and_frag.resize(hash);
+        if (path_and_frag.empty()) path_and_frag = "/";
+    }
+    out.path = std::move(path_and_frag);
+    if (auto colon = authority.find(':'); colon != std::string_view::npos) {
+        out.host.assign(authority.substr(0, colon));
+        try {
+            out.port = static_cast<uint16_t>(std::stoi(std::string{authority.substr(colon + 1)}));
+        } catch (...) { return std::unexpected(std::string{"bad port"}); }
+    } else {
+        out.host.assign(authority);
+    }
+    if (out.host.empty()) return std::unexpected(std::string{"empty host"});
+    return out;
+}
+
+// -- HTML -> plain-text extraction (verbatim) ----------------------------
+
+void decode_entities(std::string& s) {
+    struct E { std::string_view from; char to; };
+    static constexpr E table[] = {
+        {"&amp;", '&'}, {"&lt;", '<'}, {"&gt;", '>'},
+        {"&quot;", '"'}, {"&#39;", '\''}, {"&#x27;", '\''},
+        {"&apos;", '\''}, {"&nbsp;", ' '},
+    };
+    for (const auto& e : table) {
+        size_t p = 0;
+        while ((p = s.find(e.from, p)) != std::string::npos) {
+            s.replace(p, e.from.size(), 1, e.to);
+            p += 1;
+        }
+    }
+    size_t p = 0;
+    while ((p = s.find("&#", p)) != std::string::npos) {
+        size_t semi = s.find(';', p);
+        if (semi == std::string::npos || semi - p > 8) { p += 2; continue; }
+        std::string_view body{s.data() + p + 2, semi - p - 2};
+        unsigned code = 0;
+        bool ok = false;
+        try {
+            if (!body.empty() && (body.front() == 'x' || body.front() == 'X'))
+                code = static_cast<unsigned>(std::stoul(std::string{body.substr(1)}, nullptr, 16));
+            else
+                code = static_cast<unsigned>(std::stoul(std::string{body}));
+            ok = true;
+        } catch (...) {}
+        if (ok && code >= 0x20 && code < 0x7f) {
+            s.replace(p, semi - p + 1, 1, static_cast<char>(code));
+            p += 1;
+        } else {
+            p = semi + 1;
+        }
+    }
+}
+
+void strip_region(std::string& s, std::string_view tag) {
+    auto find_ci = [&s](std::string_view needle, size_t from) {
+        if (needle.empty() || from >= s.size()) return std::string::npos;
+        for (size_t i = from; i + needle.size() <= s.size(); ++i) {
+            bool match = true;
+            for (size_t k = 0; k < needle.size(); ++k) {
+                char a = s[i + k], b = needle[k];
+                if (a >= 'A' && a <= 'Z') a = static_cast<char>(a + 32);
+                if (b >= 'A' && b <= 'Z') b = static_cast<char>(b + 32);
+                if (a != b) { match = false; break; }
+            }
+            if (match) return i;
+        }
+        return std::string::npos;
+    };
+    std::string open_tag  = "<"  + std::string{tag};
+    std::string close_tag = "</" + std::string{tag} + ">";
+    size_t p = 0;
+    while ((p = find_ci(open_tag, p)) != std::string::npos) {
+        char next = (p + open_tag.size() < s.size()) ? s[p + open_tag.size()] : '\0';
+        if (next != '>' && next != ' ' && next != '\t' && next != '\n'
+            && next != '\r' && next != '/') {
+            p += open_tag.size();
+            continue;
+        }
+        size_t end = find_ci(close_tag, p + open_tag.size());
+        if (end == std::string::npos) { s.resize(p); break; }
+        s.erase(p, (end + close_tag.size()) - p);
+    }
+}
+
+void flatten_anchors(std::string& s) {
+    size_t pos = 0;
+    while (pos < s.size()) {
+        size_t open = s.find("<a ", pos);
+        size_t open2 = s.find("<A ", pos);
+        size_t a_start = std::min(open, open2);
+        if (a_start == std::string::npos) break;
+        size_t tag_close = s.find('>', a_start);
+        if (tag_close == std::string::npos) break;
+        std::string_view open_tag{s.data() + a_start, tag_close - a_start};
+        std::string href;
+        for (size_t i = 0; i + 5 < open_tag.size(); ++i) {
+            char c0 = open_tag[i], c1 = open_tag[i+1], c2 = open_tag[i+2], c3 = open_tag[i+3];
+            if ((c0 == 'h' || c0 == 'H') && (c1 == 'r' || c1 == 'R')
+                && (c2 == 'e' || c2 == 'E') && (c3 == 'f' || c3 == 'F')) {
+                size_t eq = open_tag.find('=', i);
+                if (eq == std::string_view::npos) break;
+                size_t v = eq + 1;
+                while (v < open_tag.size() && (open_tag[v] == ' ' || open_tag[v] == '\t')) ++v;
+                if (v >= open_tag.size()) break;
+                char q = open_tag[v];
+                size_t vend;
+                if (q == '"' || q == '\'') {
+                    vend = open_tag.find(q, v + 1);
+                    if (vend == std::string_view::npos) break;
+                    href.assign(open_tag.data() + v + 1, vend - v - 1);
+                } else {
+                    vend = v;
+                    while (vend < open_tag.size() && open_tag[vend] != ' '
+                           && open_tag[vend] != '>' && open_tag[vend] != '\t')
+                        ++vend;
+                    href.assign(open_tag.data() + v, vend - v);
+                }
+                break;
+            }
+        }
+        size_t close = s.find("</a>", tag_close + 1);
+        size_t close2 = s.find("</A>", tag_close + 1);
+        size_t a_close = std::min(close, close2);
+        if (a_close == std::string::npos) { pos = tag_close + 1; continue; }
+        std::string inner = s.substr(tag_close + 1, a_close - tag_close - 1);
+        std::string text;
+        text.reserve(inner.size());
+        bool in_tag = false;
+        for (char c : inner) {
+            if (c == '<') in_tag = true;
+            else if (c == '>') in_tag = false;
+            else if (!in_tag) text += c;
+        }
+        std::string trimmed;
+        trimmed.reserve(text.size());
+        bool ws = false;
+        for (char c : text) {
+            if (c == ' ' || c == '\t' || c == '\n' || c == '\r') {
+                if (!trimmed.empty() && !ws) { trimmed += ' '; ws = true; }
+            } else {
+                trimmed += c; ws = false;
+            }
+        }
+        while (!trimmed.empty() && trimmed.back() == ' ') trimmed.pop_back();
+        std::string replacement;
+        if (!trimmed.empty() && !href.empty() && href[0] != '#'
+            && !href.starts_with("javascript:")) {
+            replacement = "[" + trimmed + "](" + href + ")";
+        } else if (!trimmed.empty()) {
+            replacement = trimmed;
+        }
+        s.replace(a_start, (a_close + 4) - a_start, replacement);
+        pos = a_start + replacement.size();
+    }
+}
+
+void promote_headings(std::string& s) {
+    for (int level = 1; level <= 6; ++level) {
+        std::string open  = "<h" + std::to_string(level);
+        std::string close = "</h" + std::to_string(level) + ">";
+        size_t p = 0;
+        while ((p = s.find(open, p)) != std::string::npos) {
+            size_t tag_close = s.find('>', p);
+            if (tag_close == std::string::npos) break;
+            size_t end = s.find(close, tag_close);
+            if (end == std::string::npos) break;
+            std::string text = s.substr(tag_close + 1, end - tag_close - 1);
+            std::string clean;
+            bool in_tag = false;
+            for (char c : text) {
+                if (c == '<') in_tag = true;
+                else if (c == '>') in_tag = false;
+                else if (!in_tag) clean += c;
+            }
+            std::string hashes(static_cast<size_t>(level), '#');
+            std::string replacement = "\n\n" + hashes + " " + clean + "\n\n";
+            s.replace(p, (end + close.size()) - p, replacement);
+            p += replacement.size();
+        }
+    }
+}
+
+void mark_block_boundaries(std::string& s) {
+    static constexpr std::string_view blocks[] = {
+        "</p>", "</div>", "</li>", "</tr>", "</article>", "</section>",
+        "</header>", "</footer>", "</blockquote>", "</pre>",
+        "<br>", "<br/>", "<br />", "<hr>", "<hr/>", "<hr />",
+        "<li>", "<p>", "<tr>",
+    };
+    for (auto tag : blocks) {
+        size_t p = 0;
+        while ((p = s.find(tag, p)) != std::string::npos) {
+            s.insert(p, "\n");
+            p += tag.size() + 1;
+        }
+    }
+}
+
+void strip_tags(std::string& s) {
+    std::string out;
+    out.reserve(s.size());
+    bool in_tag = false;
+    for (size_t i = 0; i < s.size(); ++i) {
+        char c = s[i];
+        if (!in_tag) {
+            if (c == '<') {
+                if (i + 3 < s.size() && s[i+1] == '!' && s[i+2] == '-' && s[i+3] == '-') {
+                    size_t end = s.find("-->", i + 4);
+                    i = (end == std::string::npos) ? s.size() : end + 2;
+                    continue;
+                }
+                in_tag = true;
+            } else {
+                out += c;
+            }
+        } else if (c == '>') {
+            in_tag = false;
+        }
+    }
+    s = std::move(out);
+}
+
+void collapse_whitespace(std::string& s) {
+    std::string out;
+    out.reserve(s.size());
+    int consec_nl = 0;
+    bool last_space = false;
+    for (char c : s) {
+        if (c == '\r') continue;
+        if (c == '\n') {
+            consec_nl++;
+            last_space = false;
+            if (consec_nl <= 2) out += '\n';
+        } else if (c == ' ' || c == '\t') {
+            if (consec_nl > 0) continue;
+            if (last_space) continue;
+            out += ' ';
+            last_space = true;
+        } else {
+            consec_nl = 0;
+            last_space = false;
+            out += c;
+        }
+    }
+    size_t start = out.find_first_not_of(" \n\t");
+    if (start != std::string::npos) out.erase(0, start);
+    size_t end = out.find_last_not_of(" \n\t");
+    if (end != std::string::npos) out.resize(end + 1);
+    s = std::move(out);
+}
+
+std::string extract_main_content(std::string body) {
+    struct Candidate { std::string_view tag; std::string_view attr_match; };
+    static constexpr Candidate cands[] = {
+        {"main",    ""},
+        {"article", ""},
+        {"div",     "role=\"main\""},
+        {"div",     "id=\"content\""},
+        {"div",     "id=\"main\""},
+        {"div",     "id=\"main-content\""},
+        {"div",     "id=\"mw-content-text\""},
+        {"div",     "id=\"primary\""},
+        {"div",     "class=\"content\""},
+        {"section", "id=\"content\""},
+    };
+    auto find_ci = [&body](std::string_view needle, size_t from) -> size_t {
+        if (needle.empty() || from >= body.size()) return std::string::npos;
+        for (size_t i = from; i + needle.size() <= body.size(); ++i) {
+            bool ok = true;
+            for (size_t k = 0; k < needle.size(); ++k) {
+                char a = body[i + k], b = needle[k];
+                if (a >= 'A' && a <= 'Z') a = static_cast<char>(a + 32);
+                if (b >= 'A' && b <= 'Z') b = static_cast<char>(b + 32);
+                if (a != b) { ok = false; break; }
+            }
+            if (ok) return i;
+        }
+        return std::string::npos;
+    };
+    for (const auto& c : cands) {
+        std::string open  = "<" + std::string{c.tag};
+        std::string close = "</" + std::string{c.tag} + ">";
+        size_t search_from = 0;
+        size_t pick_start  = std::string::npos;
+        while (search_from < body.size()) {
+            size_t p = find_ci(open, search_from);
+            if (p == std::string::npos) break;
+            char nx = (p + open.size() < body.size()) ? body[p + open.size()] : '\0';
+            if (nx != '>' && nx != ' ' && nx != '\t' && nx != '\n' && nx != '/') {
+                search_from = p + open.size();
+                continue;
+            }
+            size_t gt = body.find('>', p);
+            if (gt == std::string::npos) break;
+            if (c.attr_match.empty()
+                || body.find(c.attr_match, p) < gt) {
+                pick_start = p;
+                break;
+            }
+            search_from = gt + 1;
+        }
+        if (pick_start == std::string::npos) continue;
+        size_t end = std::string::npos;
+        if (c.tag != "div" && c.tag != "section") {
+            end = find_ci(close, pick_start + open.size());
+        } else {
+            int depth = 1;
+            size_t cur = body.find('>', pick_start);
+            if (cur == std::string::npos) continue;
+            ++cur;
+            while (cur < body.size() && depth > 0) {
+                size_t no = find_ci(open,  cur);
+                size_t nc = find_ci(close, cur);
+                if (nc == std::string::npos) break;
+                if (no != std::string::npos && no < nc) {
+                    char nx = (no + open.size() < body.size()) ? body[no + open.size()] : '\0';
+                    if (nx == '>' || nx == ' ' || nx == '\t' || nx == '\n' || nx == '/') {
+                        ++depth;
+                        cur = no + open.size();
+                        continue;
+                    }
+                    cur = no + open.size();
+                    continue;
+                }
+                --depth;
+                if (depth == 0) { end = nc; break; }
+                cur = nc + close.size();
+            }
+        }
+        if (end == std::string::npos) continue;
+        size_t subtree_len = end - pick_start;
+        if (subtree_len < 200) continue;
+        if (subtree_len < body.size() / 20) continue;
+        return body.substr(pick_start, end - pick_start + close.size());
+    }
+    return body;
+}
+
+void strip_boilerplate_classes(std::string& s) {
+    static constexpr std::string_view tokens[] = {
+        "cookie", "banner", "consent", "gdpr",
+        "ad-", "-ad ", " ad ", "advert", "sponsor",
+        "share", "social", "newsletter", "subscribe", "signup",
+        "related", "recommend", "trending", "popular",
+        "comments", "disqus",
+        "sidebar", "side-bar", "sider", "rail",
+        "navbar", "navigation", "nav-", " nav ", "menu",
+        "footer", "site-footer", "page-footer",
+        "header", "site-header", "page-header", "masthead",
+        "breadcrumb", "crumbs",
+        "toolbar", "toolkit", "promo", "popup", "modal",
+        "pagination", "pager",
+        "toc-", "table-of-contents",
+        "skip-link", "skip-to",
+    };
+    auto matches_token = [](std::string_view attr_val) {
+        std::string lo;
+        lo.reserve(attr_val.size() + 2);
+        lo += ' ';
+        for (char c : attr_val) lo += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        lo += ' ';
+        for (auto tok : tokens) {
+            if (lo.find(tok) != std::string::npos) return true;
+        }
+        return false;
+    };
+    size_t i = 0;
+    while (i + 1 < s.size()) {
+        if (s[i] != '<' || s[i+1] == '/' || s[i+1] == '!') { ++i; continue; }
+        size_t gt = s.find('>', i);
+        if (gt == std::string::npos) break;
+        size_t name_end = i + 1;
+        while (name_end < gt && s[name_end] != ' ' && s[name_end] != '\t'
+               && s[name_end] != '\n' && s[name_end] != '/' && s[name_end] != '>')
+            ++name_end;
+        std::string tag;
+        tag.reserve(name_end - i - 1);
+        for (size_t k = i + 1; k < name_end; ++k)
+            tag += static_cast<char>(std::tolower(static_cast<unsigned char>(s[k])));
+        static constexpr std::string_view void_tags[] = {
+            "br", "hr", "img", "input", "meta", "link", "source", "area", "col",
+            "embed", "param", "track", "wbr"
+        };
+        bool is_void = false;
+        for (auto v : void_tags) if (tag == v) { is_void = true; break; }
+        if (is_void) { i = gt + 1; continue; }
+        if (tag.empty()) { i = gt + 1; continue; }
+        std::string_view tag_body{s.data() + i, gt - i};
+        auto pull_attr = [&](std::string_view name) -> std::string_view {
+            for (size_t p = 0; p + name.size() + 2 < tag_body.size(); ++p) {
+                if ((p == 0 || tag_body[p-1] == ' ' || tag_body[p-1] == '\t')
+                    && tag_body.compare(p, name.size(), name) == 0
+                    && tag_body[p + name.size()] == '=') {
+                    size_t v = p + name.size() + 1;
+                    if (v >= tag_body.size()) return {};
+                    char q = tag_body[v];
+                    if (q == '"' || q == '\'') {
+                        size_t ve = tag_body.find(q, v + 1);
+                        if (ve == std::string_view::npos) return {};
+                        return tag_body.substr(v + 1, ve - v - 1);
+                    }
+                    size_t ve = v;
+                    while (ve < tag_body.size() && tag_body[ve] != ' '
+                           && tag_body[ve] != '>' && tag_body[ve] != '\t')
+                        ++ve;
+                    return tag_body.substr(v, ve - v);
+                }
+            }
+            return {};
+        };
+        auto cls = pull_attr("class");
+        auto idv = pull_attr("id");
+        bool drop = (!cls.empty() && matches_token(cls))
+                 || (!idv.empty() && matches_token(idv));
+        if (!drop) { i = gt + 1; continue; }
+        std::string open  = "<"  + tag;
+        std::string close = "</" + tag + ">";
+        int depth = 1;
+        size_t cur = gt + 1;
+        size_t kill_end = std::string::npos;
+        while (cur < s.size() && depth > 0) {
+            size_t no = s.find(open,  cur);
+            size_t nc = s.find(close, cur);
+            if (nc == std::string::npos) break;
+            if (no != std::string::npos && no < nc) {
+                char nx = (no + open.size() < s.size()) ? s[no + open.size()] : '\0';
+                if (nx == '>' || nx == ' ' || nx == '\t' || nx == '\n' || nx == '/') {
+                    ++depth;
+                    cur = no + open.size();
+                    continue;
+                }
+                cur = no + open.size();
+                continue;
+            }
+            --depth;
+            if (depth == 0) { kill_end = nc + close.size(); break; }
+            cur = nc + close.size();
+        }
+        if (kill_end == std::string::npos) { i = gt + 1; continue; }
+        s.erase(i, kill_end - i);
+    }
+}
+
+std::string drop_nav_lines(std::string body) {
+    std::string out;
+    out.reserve(body.size());
+    size_t i = 0;
+    while (i < body.size()) {
+        size_t e = body.find('\n', i);
+        if (e == std::string::npos) e = body.size();
+        std::string_view line{body.data() + i, e - i};
+        while (!line.empty() && (line.back() == ' ' || line.back() == '\t'))
+            line.remove_suffix(1);
+        bool keep = true;
+        if (line.empty()) {
+        } else if (line.front() == '#') {
+        } else if (line.size() <= 60) {
+            int words_outside = 0;
+            bool in_link_text = false;
+            bool in_link_url  = false;
+            bool in_word = false;
+            for (size_t k = 0; k < line.size(); ++k) {
+                char c = line[k];
+                if (c == '[') { in_link_text = true; in_word = false; continue; }
+                if (c == ']' && in_link_text) {
+                    in_link_text = false;
+                    if (k + 1 < line.size() && line[k+1] == '(') { in_link_url = true; ++k; }
+                    continue;
+                }
+                if (c == ')' && in_link_url) { in_link_url = false; continue; }
+                if (in_link_text || in_link_url) continue;
+                bool ws = (c == ' ' || c == '\t' || c == '|'
+                           || c == ':' || c == '-' || c == ',');
+                if (!ws && !in_word) { ++words_outside; in_word = true; }
+                else if (ws) in_word = false;
+            }
+            bool has_link = line.find("](") != std::string_view::npos;
+            if (has_link && words_outside < 3) keep = false;
+            else if (!has_link && line.size() < 4) keep = false;
+            else if (line.size() <= 2) keep = false;
+        }
+        if (keep) {
+            out.append(line.data(), line.size());
+            out += '\n';
+        }
+        i = e + 1;
+    }
+    std::string final2;
+    final2.reserve(out.size());
+    int nl = 0;
+    for (char c : out) {
+        if (c == '\n') {
+            if (++nl <= 2) final2 += c;
+        } else { nl = 0; final2 += c; }
+    }
+    while (!final2.empty() && (final2.back() == '\n' || final2.back() == ' '))
+        final2.pop_back();
+    return final2;
+}
+
+[[nodiscard]] bool looks_like_html(std::string_view content_type, std::string_view body) {
+    if (content_type.find("html") != std::string_view::npos) return true;
+    if (content_type.find("xml")  != std::string_view::npos) return true;
+    if (!content_type.empty()) return false;
+    size_t i = 0;
+    while (i < body.size() && (body[i] == ' ' || body[i] == '\n' || body[i] == '\r'
+                               || body[i] == '\t' || body[i] == '\xef'))
+        ++i;
+    std::string_view head = body.substr(i, std::min<size_t>(body.size() - i, 32));
+    std::string lower;
+    for (char c : head) lower.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+    return lower.starts_with("<!doctype") || lower.starts_with("<html")
+        || lower.starts_with("<?xml");
+}
+
+std::string html_to_text(std::string body) {
+    body = extract_main_content(std::move(body));
+    strip_region(body, "script");
+    strip_region(body, "style");
+    strip_region(body, "noscript");
+    strip_region(body, "svg");
+    strip_region(body, "head");
+    strip_region(body, "template");
+    strip_region(body, "iframe");
+    strip_region(body, "form");
+    strip_region(body, "nav");
+    strip_region(body, "aside");
+    strip_region(body, "footer");
+    strip_region(body, "header");
+    strip_region(body, "button");
+    strip_region(body, "figure");
+    strip_region(body, "picture");
+    strip_boilerplate_classes(body);
+    promote_headings(body);
+    flatten_anchors(body);
+    mark_block_boundaries(body);
+    strip_tags(body);
+    decode_entities(body);
+    collapse_whitespace(body);
+    body = drop_nav_lines(std::move(body));
+    return body;
+}
+
+std::string drop_link_rail_runs(std::string body) {
+    std::vector<std::string_view> lines;
+    lines.reserve(body.size() / 40 + 16);
+    size_t i = 0;
+    while (i <= body.size()) {
+        size_t e = body.find('\n', i);
+        if (e == std::string::npos) e = body.size();
+        lines.emplace_back(body.data() + i, e - i);
+        if (e == body.size()) break;
+        i = e + 1;
+    }
+    auto is_link_rail = [](std::string_view line) {
+        while (!line.empty() && (line.front() == ' ' || line.front() == '\t'))
+            line.remove_prefix(1);
+        while (!line.empty() && (line.back() == ' ' || line.back() == '\t'))
+            line.remove_suffix(1);
+        if (line.empty() || line.front() == '#') return false;
+        size_t link_open = line.find('[');
+        if (link_open == std::string_view::npos) return false;
+        size_t link_close = line.find("](", link_open);
+        if (link_close == std::string_view::npos) return false;
+        size_t url_close = line.find(')', link_close + 2);
+        if (url_close == std::string_view::npos) return false;
+        std::string outside;
+        size_t k = 0;
+        bool in_text = false, in_url = false;
+        while (k < line.size()) {
+            char c = line[k];
+            if (!in_text && !in_url && c == '[') { in_text = true; ++k; continue; }
+            if (in_text && c == ']' && k + 1 < line.size() && line[k+1] == '(') {
+                in_text = false; in_url = true; k += 2; continue;
+            }
+            if (in_url && c == ')') { in_url = false; ++k; continue; }
+            if (!in_text && !in_url) outside.push_back(c);
+            ++k;
+        }
+        int prose_chars = 0;
+        for (char c : outside) {
+            if (c == ' ' || c == '\t' || c == '|' || c == '\xe2'
+                || c == '\xa0' || c == '*' || c == '-' || c == '\xc2')
+                continue;
+            ++prose_chars;
+        }
+        return prose_chars <= 8;
+    };
+    std::vector<bool> rail(lines.size(), false);
+    for (size_t k = 0; k < lines.size(); ++k) rail[k] = is_link_rail(lines[k]);
+    std::string out;
+    out.reserve(body.size());
+    for (size_t k = 0; k < lines.size(); ) {
+        if (!rail[k]) {
+            out.append(lines[k].data(), lines[k].size());
+            out.push_back('\n');
+            ++k;
+            continue;
+        }
+        size_t run_end = k;
+        while (run_end < lines.size()) {
+            bool empty = true;
+            for (char c : lines[run_end])
+                if (c != ' ' && c != '\t') { empty = false; break; }
+            if (!rail[run_end] && !empty) break;
+            ++run_end;
+        }
+        size_t rail_count = 0;
+        for (size_t j = k; j < run_end; ++j) if (rail[j]) ++rail_count;
+        if (rail_count >= 3) {
+            out.append("\n[\xe2\x80\xa6 ");
+            out.append(std::to_string(rail_count));
+            out.append(" link-rail lines elided]\n\n");
+            k = run_end;
+        } else {
+            for (size_t j = k; j < run_end; ++j) {
+                out.append(lines[j].data(), lines[j].size());
+                out.push_back('\n');
+            }
+            k = run_end;
+        }
+    }
+    while (!out.empty() && (out.back() == '\n' || out.back() == ' '))
+        out.pop_back();
+    return out;
+}
+
+std::string slugify(std::string_view s) {
+    std::string out;
+    out.reserve(s.size());
+    bool last_dash = false;
+    for (char c : s) {
+        unsigned char uc = static_cast<unsigned char>(c);
+        if (uc >= 'A' && uc <= 'Z') uc = uc + 32;
+        bool alnum = (uc >= 'a' && uc <= 'z') || (uc >= '0' && uc <= '9');
+        if (alnum) { out.push_back(static_cast<char>(uc)); last_dash = false; }
+        else if (!last_dash && !out.empty()) { out.push_back('-'); last_dash = true; }
+    }
+    while (!out.empty() && out.back() == '-') out.pop_back();
+    return out;
+}
+
+std::string clip_to_fragment(std::string body, std::string_view fragment) {
+    if (fragment.empty()) return body;
+    std::string want = slugify(fragment);
+    if (want.empty()) return body;
+    size_t pos = 0;
+    size_t found = std::string::npos;
+    int found_level = 0;
+    while (pos < body.size()) {
+        size_t eol = body.find('\n', pos);
+        if (eol == std::string::npos) eol = body.size();
+        std::string_view line{body.data() + pos, eol - pos};
+        if (!line.empty() && line.front() == '#') {
+            int level = 0;
+            size_t k = 0;
+            while (k < line.size() && line[k] == '#' && level < 6) { ++level; ++k; }
+            while (k < line.size() && (line[k] == ' ' || line[k] == '\t')) ++k;
+            std::string_view text = line.substr(k);
+            std::string slug = slugify(text);
+            if (slug == want || (slug.find(want) != std::string::npos
+                                 && want.size() >= 4)) {
+                found = pos;
+                found_level = level;
+                break;
+            }
+        }
+        if (eol == body.size()) break;
+        pos = eol + 1;
+    }
+    if (found == std::string::npos) return body;
+    size_t scan = body.find('\n', found);
+    if (scan == std::string::npos) return body.substr(found);
+    ++scan;
+    size_t end = body.size();
+    while (scan < body.size()) {
+        size_t eol = body.find('\n', scan);
+        if (eol == std::string::npos) eol = body.size();
+        std::string_view line{body.data() + scan, eol - scan};
+        if (!line.empty() && line.front() == '#') {
+            int level = 0;
+            size_t k = 0;
+            while (k < line.size() && line[k] == '#' && level < 6) { ++level; ++k; }
+            if (level > 0 && level <= found_level) {
+                end = scan;
+                break;
+            }
+        }
+        if (eol == body.size()) break;
+        scan = eol + 1;
+    }
+    return body.substr(found, end - found);
+}
+
+[[nodiscard]] bool looks_like_spa_shell(std::string_view cleaned,
+                                         std::string_view raw) {
+    auto count_occurrences = [](std::string_view hay, std::string_view needle) {
+        size_t n = 0, p = 0;
+        while ((p = hay.find(needle, p)) != std::string_view::npos) {
+            ++n; p += needle.size();
+        }
+        return n;
+    };
+    if (cleaned.size() < 600 && raw.size() > 50'000) return true;
+    if (count_occurrences(cleaned, "Loading\xe2\x80\xa6") >= 3) return true;
+    if (count_occurrences(cleaned, "Loading...") >= 3) return true;
+    if (cleaned.size() < 2000 && count_occurrences(raw, "<script") >= 8)
+        return true;
+    return false;
+}
+
+// -- response cache -------------------------------------------------------------
+// Models re-fetch the same doc page several times in one task (read the top,
+// then a #section, then page 2). The process keeps the last 32 successful
+// GETs, aged by count rather than by a clock. Keyed by method + fragment-less
+// URL + render mode; requests carrying credentials never touch it.
+constexpr std::size_t kFetchCacheEntries = 32;
+constexpr std::size_t kFetchCacheMaxBody = 4u * 1024u * 1024u;
+
+maya::guarded<std::vector<CachedFetch>>& fetch_cache() {
+    static maya::guarded<std::vector<CachedFetch>> c;
+    return c;
+}
+
+std::optional<CachedFetch> cache_get(const maya::unlocked& cap, const std::string& key) {
+    return fetch_cache().with(cap, [](std::vector<CachedFetch>& c, std::string k) -> std::optional<CachedFetch> {
+        for (auto it = c.begin(); it != c.end(); ++it) {
+            if (it->key != k) continue;
+            auto hit = *it;
+            std::rotate(c.begin(), it, it + 1);   // most recent first
+            return hit;
+        }
+        return std::nullopt;
+    }, key);
+}
+
+void cache_put(const maya::unlocked& cap, CachedFetch v) {
+    if (v.body.size() > kFetchCacheMaxBody) return;
+    fetch_cache().with(cap, [](std::vector<CachedFetch>& c, CachedFetch e) {
+        std::erase_if(c, [&](const auto& x) { return x.key == e.key; });
+        c.insert(c.begin(), std::move(e));
+        if (c.size() > kFetchCacheEntries) c.resize(kFetchCacheEntries);
+    }, std::move(v));
+}
+
+bool has_credential_header(const std::vector<std::pair<std::string, std::string>>& h) {
+    for (const auto& [k, v] : h)
+        if (k == "authorization" || k == "cookie" || k == "proxy-authorization"
+            || k == "x-api-key" || k == "api-key" || k.find("token") != std::string::npos)
+            return true;
+    return false;
+}
+
+// A URL Jina must never see: it carries userinfo, or a query parameter whose
+// NAME looks like a secret (signed S3 URLs, OAuth callbacks, magic links).
+bool url_has_secret(std::string_view url) {
+    auto after_scheme = url.substr(url.find("://") == std::string_view::npos ? 0 : url.find("://") + 3);
+    const auto auth_end = after_scheme.find_first_of("/?#");
+    if (after_scheme.substr(0, auth_end).find('@') != std::string_view::npos) return true;
+    const auto q = url.find('?');
+    if (q == std::string_view::npos) return false;
+    std::string query{url.substr(q + 1, url.find('#', q) - q - 1)};
+    for (char& c : query) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    std::size_t p = 0;
+    while (p <= query.size()) {
+        auto amp = query.find('&', p);
+        const std::string name = query.substr(p, query.find('=', p) < amp ? query.find('=', p) - p : amp - p);
+        for (const char* bad : {"token", "key", "secret", "sig", "auth", "session", "password",
+                                "passwd", "credential", "code", "x-amz-", "jwt", "otp"})
+            if (name.find(bad) != std::string::npos) return true;
+        if (amp == std::string::npos) break;
+        p = amp + 1;
+    }
+    return false;
+}
+
+bool host_is_internal_name(std::string_view host) {
+    std::string h{host};
+    for (char& c : h) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return h.find('.') == std::string::npos            // intranet single-label name
+        || h.ends_with(".local") || h.ends_with(".internal") || h.ends_with(".lan")
+        || h.ends_with(".corp") || h.ends_with(".home.arpa") || h.ends_with(".intranet");
+}
+
+// -- charset --------------------------------------------------------------------
+// The charset a page declares: Content-Type first, then <meta charset> /
+// <meta http-equiv content="...; charset=..."> in the first 4 KiB.
+std::string declared_charset(std::string_view content_type, std::string_view body) {
+    auto pick = [](std::string_view s) -> std::string {
+        std::string l{s};
+        for (char& c : l) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        auto p = l.find("charset=");
+        if (p == std::string::npos) return {};
+        p += 8;
+        while (p < l.size() && (l[p] == '"' || l[p] == '\'' || l[p] == ' ')) ++p;
+        auto e = l.find_first_of("\"'; >/\t\r\n", p);
+        return l.substr(p, e == std::string::npos ? std::string::npos : e - p);
+    };
+    if (auto c = pick(content_type); !c.empty()) return c;
+    return pick(body.substr(0, 4096));
+}
+
+// Windows-1252's 0x80-0x9F block (the rest of the byte range is Latin-1).
+constexpr char16_t kCp1252Hi[32] = {
+    0x20AC, 0xFFFD, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0xFFFD, 0x017D, 0xFFFD,
+    0xFFFD, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014, 0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0xFFFD, 0x017E, 0x0178};
+
+void put_utf8(std::string& o, std::uint32_t cp) {
+    if (cp < 0x80) o += static_cast<char>(cp);
+    else if (cp < 0x800) { o += static_cast<char>(0xC0 | (cp >> 6)); o += static_cast<char>(0x80 | (cp & 0x3F)); }
+    else { o += static_cast<char>(0xE0 | (cp >> 12)); o += static_cast<char>(0x80 | ((cp >> 6) & 0x3F)); o += static_cast<char>(0x80 | (cp & 0x3F)); }
+}
+
+// Decode a legacy single-byte page to UTF-8. Anything we don't know is left
+// to to_valid_utf8 (invalid bytes become U+FFFD), never emitted raw.
+std::string decode_charset(std::string body, const std::string& cs) {
+    const bool latin1 = cs == "iso-8859-1" || cs == "latin1" || cs == "latin-1" || cs == "l1"
+                     || cs == "iso8859-1" || cs == "us-ascii" || cs == "ascii";
+    const bool cp1252 = cs == "windows-1252" || cs == "cp1252" || cs == "x-cp1252";
+    if (!latin1 && !cp1252) return body;
+    // A page declared Latin-1 that is valid UTF-8 is (in practice) UTF-8.
+    if (util::is_valid_utf8(body)) return body;
+    std::string out;
+    out.reserve(body.size() + body.size() / 8);
+    for (unsigned char c : body) {
+        if (c < 0x80) out += static_cast<char>(c);
+        else if (c < 0xA0) put_utf8(out, kCp1252Hi[c - 0x80]);   // browsers read latin1 as cp1252 (WHATWG)
+        else put_utf8(out, c);
+    }
+    return out;
+}
+
+ExecResult run_web_fetch(const maya::unlocked& cap, Send send, const WebFetchArgs& a, bool jina) {
+    auto pu = parse_url(a.url);
+    if (!pu) return std::unexpected(
+        ToolError::invalid_args("could not parse url: " + a.url + " (" + pu.error() + ")"));
+    if (host_blocked(pu->host))
+        return std::unexpected(ToolError::invalid_args(
+            "web_fetch refused: '" + pu->host + "' is a loopback, private, "
+            "or link-local/metadata address. Fetching internal endpoints is "
+            "blocked (SSRF protection)."));
+    std::string fragment = pu->fragment;
+
+    // The transport follows redirects + handles TLS. Send the URL
+    // with the #fragment stripped (servers ignore it; we clip locally).
+    std::string wire_url = "https://" + pu->host;
+    if (pu->port != 443) wire_url += ":" + std::to_string(pu->port);
+    wire_url += pu->path;
+
+    std::vector<std::pair<std::string,std::string>> headers;
+    headers.push_back({"user-agent",
+        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+        "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"});
+    headers.push_back({"accept",
+        "text/html,application/xhtml+xml,application/xml;q=0.9,"
+        "text/plain;q=0.8,*/*;q=0.7"});
+    headers.push_back({"accept-language", "en-US,en;q=0.9"});
+    for (const auto& [k, v] : a.headers) headers.push_back({k, v});
+
+    const bool cacheable = a.method == "GET" && !has_credential_header(a.headers);
+    const std::string cache_key = a.method + " " + wire_url + (a.allow_jina ? " +jina" : "");
+    std::optional<CachedFetch> hit = cacheable ? cache_get(cap, cache_key) : std::nullopt;
+
+    int status = 0;
+    std::string content_type, raw_body;
+    if (hit) {
+        status = hit->status; content_type = hit->content_type; raw_body = hit->body;
+    } else {
+        auto resp = http_send(send, a.method, wire_url, headers);
+        if (!resp.ok)
+            return std::unexpected(ToolError::network("fetch failed: " + resp.err));
+        status = resp.status;
+        content_type = std::move(resp.content_type);
+        raw_body = std::move(resp.body);
+        if (cacheable && status >= 200 && status < 300)
+            cache_put(cap, {cache_key, status, content_type, raw_body});
+    }
+
+    raw_body = decode_charset(std::move(raw_body), declared_charset(content_type, raw_body));
+    bool html_in = looks_like_html(content_type, raw_body);
+    size_t raw_size = raw_body.size();
+
+    std::string body;
+    if (html_in) {
+        body = html_to_text(raw_body);
+        body = drop_link_rail_runs(std::move(body));
+    } else {
+        body = raw_body;
+    }
+
+    bool used_jina = false;
+    std::string spa_note;
+    const bool spa = html_in && a.method == "GET" && looks_like_spa_shell(body, raw_body);
+    if (spa && (!a.allow_jina || !jina)) {
+        spa_note = "\n[this page appears to need JavaScript - the text above is only its "
+                   "static shell. Re-run with render: \"jina\" to render it via r.jina.ai "
+                   "(sends the URL to that third party)]";
+    } else if (spa) {
+        if (url_has_secret(a.url) || host_is_internal_name(pu->host) || has_credential_header(a.headers)) {
+            spa_note = "\n[render: \"jina\" refused: the URL carries credentials or a token, or "
+                       "names an internal host, and would be sent to a third party]";
+        } else {
+            std::vector<std::pair<std::string,std::string>> jh;
+            jh.push_back({"user-agent",
+                "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+                "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"});
+            jh.push_back({"accept", "text/plain, text/markdown, */*"});
+            jh.push_back({"x-return-format", "markdown"});
+            auto jr = http_send(send, "GET", "https://r.jina.ai/" + wire_url, jh);
+            if (jr.ok && jr.status >= 200 && jr.status < 300 && !jr.body.empty()) {
+                std::string jbody = drop_link_rail_runs(std::move(jr.body));
+                if (jbody.size() > body.size() + 200) {
+                    body = std::move(jbody);
+                    used_jina = true;
+                }
+            }
+        }
+    }
+
+    if (!fragment.empty()) {
+        std::string clipped = clip_to_fragment(body, fragment);
+        if (clipped.size() >= 200 && clipped.size() < body.size() * 9 / 10)
+            body = std::move(clipped);
+    }
+
+    // Paging: return [start_char, start_char + max_chars) of the extracted
+    // text, cut on UTF-8 boundaries, and say where the next page starts.
+    body = util::to_valid_utf8(std::move(body));
+    const std::size_t total = body.size();
+    const std::size_t start = std::min<std::size_t>(static_cast<std::size_t>(a.start_char), total);
+    std::size_t begin = start;
+    while (begin < total && (static_cast<unsigned char>(body[begin]) & 0xC0) == 0x80) ++begin;
+    std::string page = body.substr(begin);
+    bool more = false;
+    if (page.size() > static_cast<std::size_t>(a.max_chars)) {
+        page.resize(util::safe_utf8_cut(page, static_cast<std::size_t>(a.max_chars)));
+        more = true;
+    }
+    const std::size_t end = begin + page.size();
+
+    std::ostringstream out;
+    out << "HTTP " << status;
+    if (!content_type.empty()) out << " (" << content_type << ")";
+    if (hit) out << " (cached: fetched earlier in this session)";
+    if (used_jina) out << " [via r.jina.ai: rendered]";
+    if (!fragment.empty()) out << " [#" << fragment << "]";
+    out << "\n\n" << page;
+    if (html_in && !used_jina) out << "\n[extracted text from " << raw_size << " bytes of HTML]";
+    if (more || begin > 0)
+        out << "\n[showing chars " << begin << "-" << end << " of " << total
+            << (more ? "; pass start_char=" + std::to_string(end) + " for more]" : "]");
+    out << spa_note;
+    return ToolOutput{out.str(), std::nullopt};
+}
+
+// =======================================================================
+//  web_search
+// =======================================================================
+
+struct WebSearchArgs {
+    std::string query;
+    int count = 10;
+    std::vector<std::string> allowed_domains;
+    std::vector<std::string> blocked_domains;
+};
+
+// Non-empty strings from a list, a stringified list, or one string where a list was expected.
+std::vector<std::string> string_list(const json* v) {
+    std::vector<std::string> out;
+    const json list = object_arg(v);
+    if (list.is_array()) {
+        for (const auto& e : list)
+            if (e.is_string() && !e.get_ref<const std::string&>().empty()) out.push_back(e.get<std::string>());
+    } else if (list.is_string() && !list.get_ref<const std::string&>().empty()) {
+        out.push_back(list.get<std::string>());
+    }
+    return out;
+}
+
+std::expected<WebSearchArgs, ToolError> parse_web_search(const json& args) {
+    const util::ArgReader r{args};
+    WebSearchArgs a;
+    auto q = r.require_str("query");
+    if (!q) return std::unexpected(ToolError::invalid_args("query is required"));
+    a.query = std::move(*q);
+    a.count = r.integer("count", a.count);
+    a.allowed_domains = string_list(r.raw("allowed_domains"));
+    a.blocked_domains = string_list(r.raw("blocked_domains"));
+    return a;
+}
+
+// "https://Sub.Example.com:8443/x" -> "sub.example.com"
+std::string url_host(std::string_view url) {
+    if (auto p = url.find("://"); p != std::string_view::npos) url.remove_prefix(p + 3);
+    url = url.substr(0, url.find_first_of("/?#"));
+    if (auto at = url.rfind('@'); at != std::string_view::npos) url.remove_prefix(at + 1);
+    if (!url.starts_with('[')) url = url.substr(0, url.find(':'));
+    std::string h{url};
+    for (char& c : h) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return h;
+}
+
+// "example.com" matches example.com and *.example.com, never badexample.com.
+bool host_in(std::string_view host, const std::vector<std::string>& domains) {
+    for (std::string d : domains) {
+        for (char& c : d) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        if (d.starts_with("*.")) d.erase(0, 2);
+        d = url_host(d.find("://") == std::string::npos ? "x://" + d : d);
+        if (d.empty()) continue;
+        if (host == d || (host.size() > d.size() && host.ends_with(d) && host[host.size() - d.size() - 1] == '.'))
+            return true;
+    }
+    return false;
+}
+
+std::string url_unescape(std::string_view s) {
+    std::string out;
+    out.reserve(s.size());
+    for (size_t i = 0; i < s.size(); ++i) {
+        char c = s[i];
+        if (c == '%' && i + 2 < s.size()) {
+            auto hex = [](char ch) -> int {
+                if (ch >= '0' && ch <= '9') return ch - '0';
+                if (ch >= 'a' && ch <= 'f') return ch - 'a' + 10;
+                if (ch >= 'A' && ch <= 'F') return ch - 'A' + 10;
+                return -1;
+            };
+            int hi = hex(s[i+1]), lo = hex(s[i+2]);
+            if (hi >= 0 && lo >= 0) {
+                out.push_back(static_cast<char>((hi << 4) | lo));
+                i += 2;
+                continue;
+            }
+        } else if (c == '+') {
+            out.push_back(' ');
+            continue;
+        }
+        out.push_back(c);
+    }
+    return out;
+}
+
+void clean_text(std::string& s) {
+    struct E { std::string_view from; char to; };
+    static constexpr E table[] = {
+        {"&amp;", '&'}, {"&lt;", '<'}, {"&gt;", '>'},
+        {"&quot;", '"'}, {"&#39;", '\''}, {"&#x27;", '\''},
+        {"&apos;", '\''}, {"&nbsp;", ' '},
+    };
+    for (auto e : table) {
+        size_t p = 0;
+        while ((p = s.find(e.from, p)) != std::string::npos) {
+            s.replace(p, e.from.size(), 1, e.to);
+            p += 1;
+        }
+    }
+    std::string no_tags;
+    no_tags.reserve(s.size());
+    bool in_tag = false;
+    for (char c : s) {
+        if (c == '<') in_tag = true;
+        else if (c == '>') in_tag = false;
+        else if (!in_tag) no_tags += c;
+    }
+    std::string out;
+    out.reserve(no_tags.size());
+    bool ws = false;
+    for (char c : no_tags) {
+        if (c == ' ' || c == '\t' || c == '\n' || c == '\r') {
+            if (!out.empty() && !ws) { out += ' '; ws = true; }
+        } else {
+            out += c; ws = false;
+        }
+    }
+    while (!out.empty() && out.back() == ' ') out.pop_back();
+    while (!out.empty() && out.front() == ' ') out.erase(0, 1);
+    s = std::move(out);
+}
+
+std::string_view get_attr(std::string_view tag, std::string_view name) {
+    for (size_t p = 0; p + name.size() + 2 < tag.size(); ++p) {
+        if (p > 0 && tag[p-1] != ' ' && tag[p-1] != '\t' && tag[p-1] != '\n') continue;
+        if (tag.compare(p, name.size(), name) != 0) continue;
+        size_t after = p + name.size();
+        if (after >= tag.size() || tag[after] != '=') continue;
+        size_t v = after + 1;
+        if (v >= tag.size()) return {};
+        char q = tag[v];
+        if (q == '"' || q == '\'') {
+            size_t ve = tag.find(q, v + 1);
+            if (ve == std::string_view::npos) return {};
+            return tag.substr(v + 1, ve - v - 1);
+        }
+        size_t ve = v;
+        while (ve < tag.size() && tag[ve] != ' ' && tag[ve] != '>'
+               && tag[ve] != '\t')
+            ++ve;
+        return tag.substr(v, ve - v);
+    }
+    return {};
+}
+
+[[nodiscard]] std::string unwrap_ddg_link(std::string_view href) {
+    if (href.find("/y.js") != std::string_view::npos
+        || href.find("y.js?") != std::string_view::npos) {
+        return {};
+    }
+    auto p = href.find("uddg=");
+    if (p == std::string_view::npos) return std::string{href};
+    std::string_view enc = href.substr(p + 5);
+    auto amp = enc.find('&');
+    if (amp != std::string_view::npos) enc = enc.substr(0, amp);
+    return url_unescape(enc);
+}
+
+std::vector<SearchHit> parse_ddg(const std::string& body, int count) {
+    std::vector<SearchHit> hits;
+    size_t pos = 0;
+    while (pos < body.size() && static_cast<int>(hits.size()) < count) {
+        auto title_start = body.find("class=\"result__a\"", pos);
+        if (title_start == std::string::npos) break;
+        std::string link;
+        size_t a_open = body.rfind("<a ", title_start);
+        if (a_open != std::string::npos && title_start - a_open < 512) {
+            size_t te = body.find('>', a_open);
+            if (te != std::string::npos && te >= title_start) {
+                std::string_view tag_body{body.data() + a_open, te - a_open};
+                auto v = get_attr(tag_body, "href");
+                if (!v.empty()) link = unwrap_ddg_link(v);
+            }
+        }
+        auto tag_end = body.find('>', title_start);
+        if (tag_end == std::string::npos) break;
+        auto text_end = body.find('<', tag_end + 1);
+        std::string title;
+        if (text_end != std::string::npos)
+            title = body.substr(tag_end + 1, text_end - tag_end - 1);
+        auto snippet_start = body.find("class=\"result__snippet\"", text_end);
+        std::string snippet;
+        if (snippet_start != std::string::npos) {
+            auto stag = body.find('>', snippet_start);
+            if (stag != std::string::npos) {
+                auto send = body.find("</a>", stag);
+                if (send != std::string::npos)
+                    snippet = body.substr(stag + 1, send - stag - 1);
+            }
+            pos = snippet_start + 10;
+        } else {
+            pos = text_end ? text_end + 1 : body.size();
+        }
+        clean_text(title);
+        clean_text(snippet);
+        if (!title.empty() && !link.empty()) {
+            hits.push_back({std::move(title), std::move(link), std::move(snippet)});
+        }
+    }
+    return hits;
+}
+
+std::vector<SearchHit> parse_brave(const std::string& body, int count) {
+    std::vector<SearchHit> hits;
+    size_t pos = 0;
+    while (pos < body.size() && static_cast<int>(hits.size()) < count) {
+        size_t blk = body.find("class=\"snippet ", pos);
+        if (blk == std::string::npos) break;
+        size_t div_open = body.rfind("<div ", blk);
+        if (div_open == std::string::npos) break;
+        size_t blk_end = body.find("class=\"snippet ", blk + 16);
+        if (blk_end == std::string::npos) blk_end = body.size();
+        if (blk_end < body.size()) {
+            size_t next_div = body.rfind("<div ", blk_end);
+            if (next_div > div_open) blk_end = next_div;
+        }
+        std::string_view block{body.data() + div_open, blk_end - div_open};
+        SearchHit h;
+        size_t a = block.find("<a href=\"http");
+        if (a == std::string_view::npos) a = block.find("<a href='http");
+        if (a != std::string_view::npos) {
+            size_t s = a + 9;
+            char q = block[s - 1];
+            size_t e = block.find(q, s);
+            if (e != std::string_view::npos) h.url.assign(block.substr(s, e - s));
+        }
+        size_t ti = block.find("class=\"title");
+        if (ti != std::string_view::npos) {
+            size_t tg = block.find('>', ti);
+            if (tg != std::string_view::npos) {
+                size_t te = block.find('<', tg + 1);
+                if (te != std::string_view::npos)
+                    h.title.assign(block.substr(tg + 1, te - tg - 1));
+            }
+        }
+        size_t ds = block.find("class=\"generic-snippet");
+        if (ds != std::string_view::npos) {
+            size_t dg = block.find('>', ds);
+            if (dg != std::string_view::npos) {
+                size_t de = block.find("</div", dg + 1);
+                if (de != std::string_view::npos)
+                    h.snippet.assign(block.substr(dg + 1, de - dg - 1));
+            }
+        }
+        if (h.snippet.empty()) {
+            size_t ds2 = block.find("snippet-description");
+            if (ds2 != std::string_view::npos) {
+                size_t dg = block.find('>', ds2);
+                if (dg != std::string_view::npos) {
+                    size_t de = block.find("</", dg + 1);
+                    if (de != std::string_view::npos)
+                        h.snippet.assign(block.substr(dg + 1, de - dg - 1));
+                }
+            }
+        }
+        clean_text(h.title);
+        clean_text(h.snippet);
+        if (!h.title.empty() && !h.url.empty()
+            && h.url.find("brave.com") == std::string::npos) {
+            hits.push_back(std::move(h));
+        }
+        pos = blk_end;
+    }
+    return hits;
+}
+
+ExecResult run_web_search(Send send, const WebSearchPlan& plan,
+                          const WebSearchArgs& a) {
+    std::vector<std::pair<std::string, std::string>> diagnostics;
+    std::vector<SearchHit> hits;
+    std::string used_engine;
+
+    // A plan names at most three services; extra slots are ignored so a
+    // hand-edited settings file cannot turn one search into a dozen requests.
+    constexpr std::size_t kMaxSlots = 3;
+    std::size_t tried = 0;
+    for (const auto& slot : plan.slots) {
+        if (slot.service.empty()) continue;
+        if (++tried > kMaxSlots) break;
+
+        const WebSearchService* svc = find_web_search_service(slot.service);
+        if (!svc) {
+            diagnostics.emplace_back(slot.service, "not a known search service");
+            continue;
+        }
+        std::string key;
+        if (svc->needs_key) {
+            key = clean_api_key(slot.api_key);
+            if (key.empty()) {
+                diagnostics.emplace_back(svc->label,
+                    "no API key set (add one in Settings, or choose a Free service)");
+                continue;
+            }
+        }
+
+        WebSearchQuery q;
+        q.text = a.query;
+        // Steer the engine toward the allowed domains when there are few
+        // enough to express as `site:` operators; the result filter below is
+        // what actually enforces them.
+        if (!a.allowed_domains.empty() && a.allowed_domains.size() <= 3
+            && a.query.find("site:") == std::string::npos) {
+            std::string sites;
+            for (std::size_t i = 0; i < a.allowed_domains.size(); ++i)
+                sites += (i ? " OR site:" : "site:") + a.allowed_domains[i];
+            q.text += a.allowed_domains.size() == 1 ? " " + sites : " (" + sites + ")";
+        }
+        for (const auto& d : a.blocked_domains) q.text += " -site:" + d;
+        if (has_native_exclude(svc->id)) {
+            auto split = split_site_exclusions(q.text);
+            q.text = std::move(split.query);
+            q.exclude = std::move(split.exclude);
+        }
+        q.count = std::clamp(a.count, 1, svc->max_count);
+        if (svc->language && plan.language.size() == 2) q.language = plan.language;
+        q.dials = validate_dials(*svc, slot);
+        q.now = plan.now;
+
+        HttpRequest req = build_web_search_request(*svc, key, q);
+        auto resp = http_send(send, req.method, req.url, req.headers, req.body);
+        if (!resp.ok) {
+            diagnostics.emplace_back(svc->label, "transport: " + resp.err);
+            continue;
+        }
+        // 2xx with a real result page is the only path forward. A challenge
+        // page is often served as 200 or 202, so judge the body too.
+        if (resp.status < 200 || resp.status >= 300 || resp.status == 202) {
+            diagnostics.emplace_back(svc->label,
+                describe_failure(classify_http(*svc, resp.status, resp.body),
+                                 resp.status));
+            continue;
+        }
+        std::vector<SearchHit> parsed;
+        if (is_html_service(svc->id)) {
+            parsed = svc->id == "brave-free" ? parse_brave(resp.body, q.count)
+                                             : parse_ddg(resp.body, q.count);
+            if (parsed.empty()) {
+                const auto why = classify_http(*svc, resp.status, resp.body);
+                diagnostics.emplace_back(svc->label,
+                    why == WebSearchFailure::Blocked
+                        ? describe_failure(why, resp.status)
+                        : "parser found 0 results (" + std::to_string(resp.body.size())
+                          + " bytes; layout may have changed)");
+                continue;
+            }
+        } else {
+            auto jr = parse_json_hits(svc->id, resp.body, q.count);
+            if (!jr.ok) {
+                diagnostics.emplace_back(svc->label,
+                    describe_failure(WebSearchFailure::Unreadable, resp.status));
+                continue;
+            }
+            if (jr.hits.empty()) {
+                diagnostics.emplace_back(svc->label,
+                    describe_failure(WebSearchFailure::Empty, 0));
+                continue;
+            }
+            parsed = std::move(jr.hits);
+        }
+        hits = std::move(parsed);
+        used_engine = svc->label;
+        break;
+    }
+
+    auto canon_key = [](std::string_view url) -> std::string {
+        for (auto prefix : {"https://", "http://"}) {
+            std::string_view p{prefix};
+            if (url.size() >= p.size()
+                && std::equal(p.begin(), p.end(), url.begin(),
+                              [](char x, char y){
+                                  return std::tolower(static_cast<unsigned char>(x))
+                                       == std::tolower(static_cast<unsigned char>(y));
+                              }))
+            { url.remove_prefix(p.size()); break; }
+        }
+        if (auto q = url.find('?'); q != std::string_view::npos) url = url.substr(0, q);
+        if (auto h = url.find('#'); h != std::string_view::npos) url = url.substr(0, h);
+        std::string out;
+        out.reserve(url.size());
+        auto slash = url.find('/');
+        std::string_view host = url.substr(0, slash);
+        for (auto pfx : {"www.", "m.", "amp."}) {
+            std::string_view p{pfx};
+            if (host.size() > p.size()
+                && std::equal(p.begin(), p.end(), host.begin(),
+                              [](char x, char y){
+                                  return std::tolower(static_cast<unsigned char>(x))
+                                       == std::tolower(static_cast<unsigned char>(y));
+                              }))
+            { host.remove_prefix(p.size()); break; }
+        }
+        for (char c : host)
+            out.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+        if (slash != std::string_view::npos) out.append(url.substr(slash));
+        while (!out.empty() && out.back() == '/') out.pop_back();
+        return out;
+    };
+    {
+        std::vector<SearchHit> uniq;
+        uniq.reserve(hits.size());
+        std::vector<std::string> seen;
+        seen.reserve(hits.size());
+        for (auto& h : hits) {
+            std::string k = canon_key(h.url);
+            if (std::find(seen.begin(), seen.end(), k) != seen.end()) continue;
+            seen.push_back(std::move(k));
+            uniq.push_back(std::move(h));
+        }
+        hits = std::move(uniq);
+    }
+    std::size_t filtered = 0;
+    if (!a.allowed_domains.empty() || !a.blocked_domains.empty()) {
+        const auto before = hits.size();
+        std::erase_if(hits, [&](const SearchHit& h) {
+            const std::string host = url_host(h.url);
+            if (!a.allowed_domains.empty() && !host_in(host, a.allowed_domains)) return true;
+            return host_in(host, a.blocked_domains);
+        });
+        filtered = before - hits.size();
+    }
+
+    if (hits.empty()) {
+        std::ostringstream err;
+        err << "search returned no results for: " << a.query << "\n";
+        if (filtered)
+            err << "(" << filtered << " result(s) were dropped by allowed_domains/blocked_domains)\n";
+        err << "tried " << diagnostics.size() << " engines:";
+        for (const auto& [name, why] : diagnostics)
+            err << "\n  - " << name << ": " << why;
+        return ToolOutput{err.str(), std::nullopt};
+    }
+
+    std::ostringstream out;
+    out << "[via " << used_engine << "]";
+    if (filtered) out << " (" << filtered << " result(s) outside the domain filter dropped)";
+    out << "\n\n";
+    int i = 1;
+    for (const auto& h : hits) {
+        out << i++ << ". " << h.title << "\n";
+        out << "   " << h.url << "\n";
+        if (!h.snippet.empty()) out << "   " << h.snippet << "\n";
+        out << "\n";
+    }
+    std::string s = out.str();
+    return ToolOutput{std::move(s), std::nullopt};
+}
+
+} // namespace
+
+ExecResult fetch(const maya::unlocked& cap, Send send, const json& args, bool jina) {
+    auto a = parse_web_fetch(args);
+    if (!a) return std::unexpected(std::move(a.error()));
+    return run_web_fetch(cap, send, *a, jina);
+}
+
+ExecResult search(Send send, const WebSearchPlan& plan, const json& args) {
+    auto a = parse_web_search(args);
+    if (!a) return std::unexpected(std::move(a.error()));
+    return run_web_search(send, plan, *a);
+}
+
+namespace {
+
+consteval std::string_view fetch_text(std::string_view key) {
+    return blocks::text_of(blocks::web_fetch::kArgs, key).text;
+}
+consteval std::string_view search_text(std::string_view key) {
+    return blocks::text_of(blocks::web_search::kArgs, key).text;
+}
+
+// Effects, timeout, output cap and how the dispatcher cuts long output: all from the spec catalog.
+ToolDef web_def(std::string_view name, std::string_view description, json schema, ToolBody body) {
+    ToolDef t;
+    t.name.value = std::string{name};
+    t.description = std::string{description};
+    t.input_schema = std::move(schema);
+    t.origin = ToolOrigin::Native;
+    if (const auto* sp = spec::lookup(name)) {
+        t.effects               = sp->effects;
+        t.scheduling_effects    = spec::sched_effects(*sp);
+        t.eager_input_streaming = sp->eager_input_streaming;
+        t.max_output_chars      = sp->max_output_chars;
+        t.timeout               = std::chrono::duration_cast<std::chrono::milliseconds>(sp->max_seconds);
+        using Trunc = spec::ToolSpec::TruncStrategy;
+        t.output_truncation = sp->trunc_strategy == Trunc::Head   ? OutputTruncation::Head
+                            : sp->trunc_strategy == Trunc::Tail   ? OutputTruncation::Tail
+                                                                  : OutputTruncation::HeadTail;
+    }
+    t.execute = std::move(body);
+    return t;
+}
+
+// JIBE_NO_JINA=1 stops web_fetch re-rendering JavaScript-only pages via r.jina.ai.
+bool jina_allowed() {
+    const char* v = std::getenv("JIBE_NO_JINA");
+    return !(v && v[0] && v[0] != '0');
+}
+
+}  // namespace
+
+const ToolDef& fetch_def() {
+    static const ToolDef d = web_def(
+        "web_fetch", blocks::web_fetch::kDescription,
+        {
+            {"type", "object"},
+            {"properties", {
+                {"description", {{"type", "string"}, {"description", fetch_text("description")}}},
+                {"url", {{"type", "string"}, {"description", fetch_text("url")}}},
+                {"method", {{"type", "string"}, {"description", fetch_text("method")}, {"default", "GET"}}},
+                {"headers", {{"type", "object"}, {"description", fetch_text("headers")}}},
+                {"render", {{"type", "string"}, {"description", fetch_text("render")}}},
+                {"max_chars", {{"type", "integer"}, {"description", fetch_text("max_chars")},
+                               {"minimum", 500}, {"maximum", 200'000}, {"default", 64'000}}},
+                {"start_char", {{"type", "integer"}, {"description", fetch_text("start_char")},
+                                {"minimum", 0}, {"maximum", 50'000'000}, {"default", 0}}},
+            }},
+            {"required", {"url"}},
+        },
+        [](const maya::unlocked& cap, const json& args, const CallContext&) -> ExecResult {
+            static const bool jina = jina_allowed();
+            return fetch(cap, send, args, jina);
+        });
+    return d;
+}
+
+const ToolDef& search_def() {
+    static const ToolDef d = web_def(
+        "web_search", blocks::web_search::kDescription,
+        {
+            {"type", "object"},
+            {"properties", {
+                {"description", {{"type", "string"}, {"description", search_text("description")}}},
+                {"query", {{"type", "string"}, {"description", search_text("query")}}},
+                {"count", {{"type", "integer"}, {"description", search_text("count")}, {"default", 10}}},
+                {"allowed_domains", {{"type", "array"}, {"items", {{"type", "string"}}},
+                                     {"description", search_text("allowed_domains")}}},
+                {"blocked_domains", {{"type", "array"}, {"items", {{"type", "string"}}},
+                                     {"description", search_text("blocked_domains")}}},
+            }},
+            {"required", {"query"}},
+        },
+        [](const maya::unlocked&, const json& args, const CallContext&) -> ExecResult {
+            // Settings -> Web Search, read per call: the backstop for calls that did not come from
+            // a request carrying the tool (a replayed thread, an ACP client, a remembered tool).
+            const auto policy = web_search_policy::current();
+            if (web_search_cfg::mode(policy) == web_search_cfg::Mode::Off)
+                return std::unexpected(ToolError::denied(
+                    "web_search is turned off (Settings -> Web Search). Answer from what you "
+                    "already know, or ask the user to turn it back on."));
+            return search(send, web_search_plan::current_plan(), web_search_cfg::rewrite_args(policy, args));
+        });
+    return d;
+}
+
+}  // namespace jibe::tools::web

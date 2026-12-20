@@ -8,7 +8,7 @@
 #include "jibe/runtime/model.hpp"
 #include "jibe/domain/profile.hpp"
 #include "jibe/domain/web_search_config.hpp"   // Web Search row summary
-#include <mcp/tools/web_search.hpp>                // service labels for that summary
+#include "jibe/tool/web/services.hpp"                // service labels for that summary
 #include "jibe/domain/ui_theme.hpp"
 #include "jibe/tool/registry.hpp"
 #include "jibe/tool/commands.hpp"
@@ -216,7 +216,7 @@ std::vector<Item> general(const Model& m) {
                 : "on \xc2\xb7 " + std::to_string(s.count) + " results";
             // The service asked first, by its menu name. An id this build
             // does not know is not named (the plan skips it too).
-            if (const auto* svc = ::mcp::tools::find_web_search_service(s.primary))
+            if (const auto* svc = ::jibe::tools::web::find_web_search_service(s.primary))
                 i.secondary += " \xc2\xb7 " + svc->label;
             const auto n = web_search_cfg::exclude_list(s.exclude_sites).size();
             if (n == 1)      i.secondary += " \xc2\xb7 1 site excluded";

@@ -6,6 +6,7 @@
 #include "jibe/tool/mcp_tools_bridge.hpp"
 #include "jibe/tool/question_tool.hpp"
 #include "jibe/tool/shell/tool.hpp"
+#include "jibe/tool/web/tools.hpp"
 #include "jibe/tool/web_search_policy.hpp"
 #include "jibe/tool/tool_loading.hpp"
 #include "jibe/tool/tool_plan.hpp"
@@ -97,6 +98,8 @@ std::vector<ToolDef> build_native_registry() {
     tools.insert(patch == tools.end() ? tools.begin() + 2 : patch + 1, file::write_def());
     const auto at = std::ranges::find_if(tools, [](const ToolDef& t) { return t.name.value == "grep"; });
     tools.insert(at, shell::def());
+    tools.push_back(web::fetch_def());
+    tools.push_back(web::search_def());
     // The one native tool mcp-cpp has no shell for: only the host has a user.
     tools.push_back(question_tool::def());
     return tools;

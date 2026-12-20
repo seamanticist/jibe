@@ -1,19 +1,17 @@
 #pragma once
 // jibe::tools::web_search_plan — turns the user's search settings into the plan
-// mcp-cpp's web_search follows.
+// web_search follows.
 //
 // Two pieces, split so the interesting one needs no IO:
 //   build_plan()      pure: settings + a key lookup -> WebSearchPlan
-//   make_plan_source() the WebSearchPlanSource the bridge hands mcp-cpp. It reads
-//                     the live policy and the key store on EVERY search, so a
-//                     change in Settings reaches the next call, no restart.
+//   current_plan()    reads the live policy and the key store on EVERY search,
+//                     so a change in Settings reaches the next call, no restart.
 
 #include "jibe/domain/web_search_config.hpp"
 
-#include <mcp/tools/web_search.hpp>
+#include "jibe/tool/web/services.hpp"
 
 #include <functional>
-#include <memory>
 #include <string>
 #include <string_view>
 
@@ -30,10 +28,10 @@ using KeyLookup = std::function<std::string(std::string_view service)>;
 // the service wants one. A keyed service with no key is kept in the plan on
 // purpose, so the search report can say "no API key set" instead of silently
 // skipping a slot the user chose.
-[[nodiscard]] ::mcp::tools::WebSearchPlan build_plan(const web_search_cfg::Config& c,
+[[nodiscard]] web::WebSearchPlan build_plan(const web_search_cfg::Config& c,
                                                 const KeyLookup& key_of);
 
-// Live source: web_search_policy::current() + web_search_secret::load().
-[[nodiscard]] std::shared_ptr<::mcp::tools::WebSearchPlanSource> make_plan_source();
+// web_search_policy::current() + web_search_secret::load(), stamped with the current time.
+[[nodiscard]] web::WebSearchPlan current_plan();
 
 } // namespace jibe::tools::web_search_plan
