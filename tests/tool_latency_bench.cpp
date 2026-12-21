@@ -45,7 +45,6 @@ int main(int argc, char** argv) {
     const int runs = argc > 2 ? std::atoi(argv[2]) : 30;
     fs::current_path(root);   // the agent runs with cwd = workspace
     ::setenv("JIBE_OLLAMA_HOST", "127.0.0.1:1", 1);
-    ::unsetenv("JIBE_MCP_CONFIG");
     tools::util::set_workspace_root(::jibe::IoAccess::grant(), root);
     // JIBE_BENCH_SANDBOX=1: measure under the default sandbox, as a user
     // runs it (every program the tools start goes through mudbin).

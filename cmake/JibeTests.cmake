@@ -6,8 +6,8 @@
 # `tests_gating`, `sanitizer_tests`) are DERIVED at finalize — no hand-listing.
 #
 # Requires (set by the root before include): JIBE_SHARED_OBJECTS,
-# JIBE_HAS_MIMALLOC, JIBE_MCP, and the imported
-# targets (maya::maya, mcp::*, doctest::doctest, OpenSSL, …).
+# JIBE_HAS_MIMALLOC and the imported
+# targets (maya::maya, doctest::doctest, OpenSSL, …).
 
 include(JibeTestRegistry)
 
@@ -31,7 +31,6 @@ set(_JIBE_CONSOLIDATED
     turn_provenance_test
     program_hooks_test login_cancel_test subs_key_test reducer_effects_test
     sim_turn_test view_purity_test
-    mcp_result_type_test
     workspace_index_test modelsdev_parse_test form_fuzz_test context_gauge_wire_test partial_json_fuzz_test tool_card_truth_test
     teardown_test
     snapshot_picker_test
@@ -208,7 +207,7 @@ set_property(DIRECTORY APPEND PROPERTY JIBE_T_SANITIZER
 # "the child experiences X" -- which is exactly where the mremap bug lived:
 # every table-level test passed while realloc() failed in the guest.
 # Compiles the two backend sources straight in rather than linking
-# jibe_tool_obj: that objlib drags the whole tool layer (mcp config,
+# jibe_tool_obj: that objlib drags the whole tool layer (config,
 # auth, teardown) behind it, and this check only needs the spawn paths.
 # sandbox.cpp comes along for build_bwrap_argv -- the bwrap masking case
 # drives the REAL argv rather than a hand-built one, so it cannot drift from
@@ -242,8 +241,7 @@ if(TARGET maya::app)
     target_include_directories(sandbox_live_check SYSTEM PRIVATE
         $<TARGET_PROPERTY:maya::app,INTERFACE_INCLUDE_DIRECTORIES>)
 endif()
-target_compile_definitions(sandbox_live_check PRIVATE
-    JIBE_MCP=0)
+target_compile_definitions(sandbox_live_check PRIVATE)
 
 # tool_gallery: every tool card, rendered through the REAL view, on demand.
 #
@@ -317,8 +315,7 @@ if(TARGET maya::app)
     target_include_directories(ws_bind_probe SYSTEM PRIVATE
         $<TARGET_PROPERTY:maya::app,INTERFACE_INCLUDE_DIRECTORIES>)
 endif()
-target_compile_definitions(ws_bind_probe PRIVATE
-    JIBE_MCP=0)
+target_compile_definitions(ws_bind_probe PRIVATE)
 
 # exec_exit_probe: does a (sandboxed) command come back when it exits, or only
 # at its timeout? Same sources and rationale as ws_bind_probe; run by hand:
@@ -350,8 +347,7 @@ if(TARGET maya::app)
     target_include_directories(exec_exit_probe SYSTEM PRIVATE
         $<TARGET_PROPERTY:maya::app,INTERFACE_INCLUDE_DIRECTORIES>)
 endif()
-target_compile_definitions(exec_exit_probe PRIVATE
-    JIBE_MCP=0)
+target_compile_definitions(exec_exit_probe PRIVATE)
 
 # sandbox_multilib_check: do 32-bit programs run, and stay confined, in the
 # real sandbox on this host. Same reasoning as sandbox_live_check above: it
@@ -368,7 +364,7 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64)$"
     target_include_directories(sandbox_multilib_check PRIVATE ${CMAKE_SOURCE_DIR}/include)
     target_link_libraries(sandbox_multilib_check PRIVATE
         mudbin nlohmann_json::nlohmann_json Threads::Threads maya::app)
-    target_compile_definitions(sandbox_multilib_check PRIVATE JIBE_MCP=0)
+    target_compile_definitions(sandbox_multilib_check PRIVATE)
 endif()
 
 # sandbox_audit: what does jibe ACTUALLY enforce on THIS host?
@@ -415,8 +411,7 @@ if(TARGET maya::app)
     target_include_directories(sandbox_audit SYSTEM PRIVATE
         $<TARGET_PROPERTY:maya::app,INTERFACE_INCLUDE_DIRECTORIES>)
 endif()
-target_compile_definitions(sandbox_audit PRIVATE
-    JIBE_MCP=0)
+target_compile_definitions(sandbox_audit PRIVATE)
 
 jibe_fold_test(fork_test                TIMEOUT 30)
 jibe_fold_test(palette_render_probe     TIMEOUT 30)
@@ -697,8 +692,7 @@ target_include_directories(persistence_race_test_narrow PRIVATE
 target_link_libraries(persistence_race_test_narrow PRIVATE
     nlohmann_json::nlohmann_json simdjson::simdjson Threads::Threads
     maya::runtime mudbin)
-target_compile_definitions(persistence_race_test_narrow PRIVATE
-    JIBE_MCP=0)
+target_compile_definitions(persistence_race_test_narrow PRIVATE)
 add_test(NAME persistence_race_test_narrow COMMAND persistence_race_test_narrow)
 set_tests_properties(persistence_race_test_narrow PROPERTIES TIMEOUT 120 LABELS "race")
 
@@ -712,7 +706,7 @@ target_include_directories(settings_cache_race_test PRIVATE include tests
     $<TARGET_PROPERTY:maya::app,INTERFACE_INCLUDE_DIRECTORIES>)
 target_link_libraries(settings_cache_race_test PRIVATE
     nlohmann_json::nlohmann_json Threads::Threads maya::runtime)
-target_compile_definitions(settings_cache_race_test PRIVATE JIBE_MCP=0)
+target_compile_definitions(settings_cache_race_test PRIVATE)
 add_test(NAME settings_cache_race_test COMMAND settings_cache_race_test)
 set_tests_properties(settings_cache_race_test PROPERTIES TIMEOUT 120 LABELS "race")
 
@@ -759,8 +753,7 @@ if(TARGET maya::app)
     target_include_directories(sandbox_config_race_test SYSTEM PRIVATE
         $<TARGET_PROPERTY:maya::app,INTERFACE_INCLUDE_DIRECTORIES>)
 endif()
-target_compile_definitions(sandbox_config_race_test PRIVATE
-    JIBE_MCP=0)
+target_compile_definitions(sandbox_config_race_test PRIVATE)
 add_test(NAME sandbox_config_race_test COMMAND sandbox_config_race_test)
 set_tests_properties(sandbox_config_race_test PROPERTIES TIMEOUT 120 LABELS "race")
 
@@ -799,7 +792,7 @@ if(NOT JIBE_SANITIZE_ALL)
         src/util/logx.cpp src/util/dbglog.cpp src/util/home_dir.cpp
         src/util/user_root.cpp src/util/teardown.cpp)
     target_compile_definitions(exec_session_race_sandboxed PRIVATE
-        EXEC_RACE_REAL_SANDBOX=1 JIBE_MCP=0)
+        EXEC_RACE_REAL_SANDBOX=1)
     target_include_directories(exec_session_race_sandboxed PRIVATE include)
     target_link_libraries(exec_session_race_sandboxed PRIVATE
         mudbin nlohmann_json::nlohmann_json maya::app Threads::Threads)
@@ -968,13 +961,8 @@ add_executable(dirs_test EXCLUDE_FROM_ALL
 # all (it is EXCLUDE_FROM_ALL, so a plain `ninja` never noticed).
 target_include_directories(dirs_test PRIVATE include
     $<TARGET_PROPERTY:maya::app,INTERFACE_INCLUDE_DIRECTORIES>)
-# Full transitive deps, for the same reason as above: logx pulls
-# nlohmann + maya, and fs_helpers.cpp includes mcp-cpp's util header to
-# mirror the workspace root into it.
+# Full transitive deps, for the same reason as above: logx pulls nlohmann + maya.
 target_link_libraries(dirs_test PRIVATE maya::maya maya::runtime nlohmann_json::nlohmann_json)
-if(TARGET mcp::tools)
-    target_link_libraries(dirs_test PRIVATE mcp::tools)
-endif()
 add_test(NAME dirs_test COMMAND dirs_test)
 set_tests_properties(dirs_test PROPERTIES TIMEOUT 30)
 
@@ -1166,22 +1154,20 @@ add_test(NAME maya_seam
          COMMAND sh ${CMAKE_SOURCE_DIR}/maya/tests/seam.sh
          WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/maya)
 set_tests_properties(maya_seam PROPERTIES LABELS static TIMEOUT 60)
-# The libraries jibe vendors hold no runtime, keep one copy of the JSON-RPC
-# core, and jsonrpc-cpp stays a leaf (docs/PROTOCOL_LIBRARIES.md §7).
+# Where jibe and the vendored sandbox may touch threads, processes, sleeps and
+# the environment (tests/lint/runtime_seams.py).
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
-foreach(_pl purity duplication jsonrpc_leaf spawn_via_jaal no_sleep_poll setenv_in_main tool_boundary)
-    if(_pl STREQUAL "purity")
-        set(_pl_name submodule_purity)
-    elseif(_pl STREQUAL "duplication")
-        set(_pl_name no_duplication)
+foreach(_rs purity spawn_via_jaal no_sleep_poll setenv_in_main tool_boundary)
+    if(_rs STREQUAL "purity")
+        set(_rs_name submodule_purity)
     else()
-        set(_pl_name ${_pl})
+        set(_rs_name ${_rs})
     endif()
-    add_test(NAME ${_pl_name}
-             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/lint/protocol_libraries.py
-                     ${CMAKE_SOURCE_DIR} ${_pl})
-    set_tests_properties(${_pl_name} PROPERTIES LABELS static TIMEOUT 60)
+    add_test(NAME ${_rs_name}
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/lint/runtime_seams.py
+                     ${CMAKE_SOURCE_DIR} ${_rs})
+    set_tests_properties(${_rs_name} PROPERTIES LABELS static TIMEOUT 60)
 endforeach()
 # disk_writes: shared files are written one way (io/shared_file.hpp).
 add_test(NAME disk_writes

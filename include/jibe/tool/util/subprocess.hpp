@@ -77,11 +77,6 @@ struct SubprocessOptions {
     // resets. 0 derives a generous one (20x idle, floored at 10 min) so a
     // caller that only set `timeout` still gets a backstop without any
     // realistic build or test suite coming near it.
-    //
-    // This mirrors mcp-cpp's runner field for field. jibe installs ITS
-    // runner as mcp-cpp's host sandbox whenever the sandbox is on, so the
-    // ceiling written over there was being bypassed in the default config --
-    // the two have to agree or the protection only exists on paper.
     std::chrono::seconds timeout{120};
     std::chrono::seconds hard_timeout{0};
     // Unsigned because a negative cap makes no sense and every compare

@@ -3611,7 +3611,7 @@ store::Settings load_settings_from_disk() {
             // Per-service dials: { "<service>.<dial>": "<value>" }. Not registry
             // rows (the set depends on which services exist), so read here.
             // Shape-checked only: whether a value is one the service lists is
-            // mcp-cpp's call, made again on every request, so a stale or
+            // the web tool's call (tool/web/services.hpp), made again on every request, so a stale or
             // hand-edited entry cannot put arbitrary text on the wire.
             if (se.contains("dials") && se["dials"].is_object()) {
                 for (const auto& [k, v] : se["dials"].items()) {

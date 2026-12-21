@@ -3,7 +3,7 @@
 //
 // ── WHY THIS IS NOT acp::Codec<T> ────────────────────────────────────────
 //
-// acp-cpp and mcp-cpp model their wire with `Codec<T>`, a partial ISOMORPHISM
+// The protocol libraries jibe once used modelled their wire with `Codec<T>`, a partial ISOMORPHISM
 //
 //        T  ⇄  Json           decode ∘ encode = id_T
 //      encode   decode

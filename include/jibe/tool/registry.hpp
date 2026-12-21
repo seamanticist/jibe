@@ -137,11 +137,8 @@ struct CallContext {
     using Sink = std::function<void(std::string_view snapshot)>;
 
     // The tool worker's `unlocked`, for the duration of ONE execute() call.
-    //
-    // mcp-cpp runs jibe's native tools and calls back into jibe
-    // (memory store, subagent runner, exec) through interfaces whose
-    // signatures it fixes; the only thing that crosses that boundary is this
-    // context (Call::host). DynamicDispatch::execute_with sets it from the
+    // Tool bodies reach jibe's services (exec, skills) through it.
+    // DynamicDispatch::execute_with sets it from the
     // capability it was handed and clears it before returning, so it never
     // outlives the call that proved it and never reaches another thread (a
     // copied context drops it: CallCapability).

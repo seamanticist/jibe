@@ -32,26 +32,19 @@ jibe          orchestrates: owns the program, decides what runs when
 4. **jibe orchestrates.** It decides what runs, on which worker, under
    which cancellation, and for how long. It hands the other libraries the
    capabilities they need; they do not go and get them.
-5. **The other submodules contain no runtime at all.** mcp-cpp,
-   jsonrpc-cpp and mudbin are passive libraries: no threads, pools, timers,
-   locks, atomics, `std::async`, futures, `detach()`, thread-locals, clocks
-   or processes — not even a standalone fallback, and no `Runtime`/
-   `Executor` hook they call out through. They are state machines that jibe
-   drives on maya → jaal. mcp-cpp uses jsonrpc-cpp's JSON-RPC core instead
-   of keeping a copy. The full rules, the replacement shape for every need,
-   and the migration plan are in
-   **[PROTOCOL_LIBRARIES.md](PROTOCOL_LIBRARIES.md)**, which is binding.
+5. **The vendored sandbox contains no runtime of its own.** mudbin is a
+   passive library: no threads, pools, timers, locks, atomics, `std::async`,
+   futures, `detach()`, thread-locals or clocks, and no `Runtime`/`Executor`
+   hook it calls out through. Its one process rule is its purpose: it forks
+   and execs into the jail jibe asks for. The rules are checked by
+   `tests/lint/runtime_seams.py purity`.
 
 ## How a library gets concurrency without owning it
 
 It doesn't. A library is a state machine: it takes bytes, values and `now`
 as arguments and returns frames, completions and deadlines as values.
 jibe owns every reader, timer, lock and process around it and drives it
-from one owner per connection. See
-[PROTOCOL_LIBRARIES.md](PROTOCOL_LIBRARIES.md) §4 for the shape that
-replaces each need (reading frames, request matching and timeouts, handlers,
-data-parallel work, caches, processes, coroutines) and §6 for which jibe
-module provides each.
+from one owner per connection.
 
 A library never calls out to a `Runtime`/`Executor` interface either. The
 one thing it takes for parallel work is a splitter value the caller passes
@@ -122,10 +115,8 @@ All are static ctest entries (label `static`), no build needed:
   subscribe(), which are not folds.
 - **spawn_via_jaal** — every child starts through `maya::platform::
   native_process`: no fork/exec/popen/system.
-- **submodule_purity / no_duplication / jsonrpc_leaf** — the libraries hold
-  no runtime, keep one copy of the JSON-RPC core, and jsonrpc-cpp stays a
-  leaf, with no allowlist (tests/lint/protocol_libraries.py; rules in
-  PROTOCOL_LIBRARIES.md §7).
+- **submodule_purity** — mudbin holds no runtime of its own, with no
+  allowlist (tests/lint/runtime_seams.py).
 - **concurrency_banlist_src / _include** — the same ban-list over jibe.
   The allowlist names the few files that ARE the implementation of a safe
   type and says why.
@@ -138,8 +129,8 @@ All are static ctest entries (label `static`), no build needed:
 
 ## The runtimes jibe installs
 
-None. The libraries take what they need with each call: mcp-cpp's tools get a splitter, exec, HTTP and state through HostServices,
-and the JSON-RPC connections run on rpc::Peer.
+None. The sandbox library takes what it needs with each call; jibe's own
+tools run on its exec, HTTP and file layers.
 
 ## Exit
 
@@ -153,6 +144,4 @@ reading them.
 
 - jibe → maya → jaal is strict: no jaal include or name in jibe.
 - maya starts no thread of its own.
-- mudbin, jsonrpc-cpp and mcp-cpp are passive: no
-  threads, locks, atomics, clocks, processes or global state. jibe owns
-  mcp-cpp's tool state.
+- mudbin is passive: no threads, locks, atomics, clocks or global state.

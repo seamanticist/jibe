@@ -33,8 +33,6 @@
 #include "jibe/tool/util/utf8.hpp"
 #include "jibe/util/logx.hpp"
 
-#if JIBE_MCP
-#endif
 
 namespace pn = jibe::ui::panel;
 

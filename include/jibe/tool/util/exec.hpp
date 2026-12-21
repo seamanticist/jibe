@@ -7,12 +7,10 @@
 //
 // WHY THIS FILE EXISTS AT ALL
 //
-// There used to be two poll loops — one in mcp-cpp, one here — and they
-// drifted. One grew an absolute wall-clock ceiling, the other kept only an
-// idle one, and because jibe installed ITS runner into mcp-cpp whenever
-// the sandbox was on, the configuration that shipped was the one without the
-// ceiling. A command that never stopped printing was never reaped. The bug
-// was not in either loop; it was in there being two.
+// There used to be two poll loops, one in a tool library and one here, and
+// they drifted: one grew an absolute wall-clock ceiling, the other kept only
+// an idle one. A command that never stopped printing was never reaped. The
+// bug was not in either loop; it was in there being two.
 //
 // So there is one, it is here, and the things that used to be duplicated are
 // now split by WHO KNOWS THEM:
@@ -219,10 +217,6 @@ struct ExecDefaults {
 /// of readiness is the reason not to grow a thread for it.
 [[nodiscard]] std::shared_ptr<Exec>
 make_exec(ExecDefaults defaults = {});
-
-/// Run fn(0..n-1) on a maya::scope, the caller taking share 0; every share
-/// is joined before it returns. The fan-out behind the libraries' splitters.
-void scope_fan_out(std::size_t n, const std::function<void(std::size_t)>& fn);
 
 // ── run_child: the one supervise loop ───────────────────────────────────────────
 //

@@ -22,10 +22,7 @@
 #
 # main(): the process root; run_main threads `cap` everywhere below it.
 runtime/main.cpp: cap_mint
-# mcp-cpp's MemoryStore interface (no Call is passed to it).
-# mcp-cpp's StateAccess::with (the tool state gate) -- a library virtual.
-# exec.cpp: the Session read virtual tool bodies call, run_child's feeder
-# join, and the scan fan-out behind mcp-cpp's Splitter.
+# exec.cpp: the Session read virtual tool bodies call, and run_child's feeder join.
 tool/util/exec.cpp: cap_mint atomic
 # sandbox_netproxy.cpp's atomics: ProxyState, shared by the proxy's ONE poll
 # job and its owner (stop/refused/served from the UI thread). It is co_owned,

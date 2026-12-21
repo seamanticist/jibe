@@ -28,9 +28,7 @@ values from `Model` state and maya owns every pixel, border, and animation.
 The loop itself, the effects, tasks, subscriptions and every thread and lock
 in the process are **jaal**, which jibe reaches only through maya:
 jibe → maya → jaal, strictly. jibe orchestrates; no other submodule
-runs anything of its own. See [LAYERING.md](LAYERING.md), and for the
-protocol libraries (mcp-cpp, jsonrpc-cpp) the binding rules in
-[PROTOCOL_LIBRARIES.md](PROTOCOL_LIBRARIES.md).
+runs anything of its own. See [LAYERING.md](LAYERING.md).
 
 The four maya `Program` hooks are bound in
 `include/jibe/runtime/app/program.hpp`:
@@ -215,7 +213,7 @@ names none, for the length of the call:
 - Claims are all-or-nothing, so crossing claims can't deadlock.
 - A queued call that's cancelled gives up cleanly.
 
-The `tool_boundary` static check (`tests/lint/protocol_libraries.py`) closes
+The `tool_boundary` static check (`tests/lint/runtime_seams.py`) closes
 the text-level ways around the type: a `DispatchKey` or a lane `Hold` made
 anywhere else fails CI. Truncation is UTF-8-safe and comes in three
 strategies:

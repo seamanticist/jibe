@@ -10,7 +10,7 @@
 // anything stored beside the provider keys, and every non-preset entry in it
 // is shown as a custom provider host. These keys are not providers.
 //
-// Keyed by SERVICE id ("exa-api"), the catalogue id from mcp-cpp. The free
+// Keyed by SERVICE id ("exa-api"), the catalogue id (tool/web/services.hpp). The free
 // services have nothing to store and are never passed here.
 //
 // An environment variable beats the store, so a key can come from CI or a

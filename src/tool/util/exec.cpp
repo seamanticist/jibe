@@ -1013,20 +1013,6 @@ ChildResult run_child(const ChildRun& run) {
     return r;
 }
 
-// The scan fan-out mcp-cpp's search tools call through their Splitter (a
-// std::function whose signature the library fixes). Joining
-// helpers needs `unlocked`; it is re-stated here, the one reviewed root for
-// the splitter (tests/lint/allowlist.txt). Sound: the libraries call it from
-// a tool body, never from inside an jibe lock body, and `fn` (their
-// per-share scan) takes no jibe lock.
-//
-// Never hand this splitter to an object that runs inside a lock body.
-void scope_fan_out(std::size_t n, const std::function<void(std::size_t)>& fn) {
-    if (n <= 1) { if (n) fn(0); return; }
-    maya::thread_root([&](const maya::unlocked& cap) {
-        maya::parallel_for(cap, n, n, fn);   // joins every share before returning
-    });
-}
 
 std::size_t fan_out_width() noexcept {
     const unsigned hc = std::thread::hardware_concurrency();

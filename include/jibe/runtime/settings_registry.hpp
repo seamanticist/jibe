@@ -217,7 +217,7 @@ inline constexpr std::array kSettings = std::to_array<SettingDef>({
 
     // ── web_search (Settings → Web Search) ─────────────────────────────
     // Applied at the two seams jibe owns — wire advertisement and the
-    // dispatch closure — never inside mcp-cpp, which implements the tool.
+    // dispatch closure — never inside the tool (tool/web/).
     // See domain/web_search_config.hpp for what that does and does not reach.
     {"web_search.mode", "JIBE_WEB_SEARCH", "Web search",
      "auto: the model decides the count, as before \xc2\xb7 on: your counts apply \xc2\xb7 off: no web search",
@@ -238,7 +238,7 @@ inline constexpr std::array kSettings = std::to_array<SettingDef>({
      Group::WebSearch, Tier::Basic, Type::Text, &web_search_cfg::Config::exclude_sites},
 
     // Which services answer, first to succeed wins. The options are the ids of
-    // mcp-cpp's catalogue (mcp/tools/web_search.hpp); the pane shows its labels.
+    // the catalogue (tool/web/services.hpp); the pane shows its labels.
     // tests/web_search_services_test.cpp pins this list to the catalogue.
     {"web_search.primary", "JIBE_WEB_SEARCH_PRIMARY", "Primary",
      "asked first. Free needs no account; API key needs one, stored encrypted",

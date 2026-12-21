@@ -45,7 +45,7 @@ namespace jibe::tools::util {
 //   • \b erases the previous codepoint on the current line.
 //   • every other C0 byte and DEL is dropped; \n and \t are kept.
 // Byte-transparent outside control sequences; pair with to_valid_utf8
-// for the encoding guarantee. Mirrors mcp-cpp's implementation.
+// for the encoding guarantee.
 [[nodiscard]] std::string strip_terminal_controls(std::string_view in);
 
 // The part of a live-output snapshot a tool card shows: at most `max_bytes`

@@ -87,7 +87,7 @@ jibe_test(<name>
   [PLATFORM_LIBS_UNIX util]             # e.g. openpty in libutil
   [NO_TEST]                              # build but don't register a ctest entry (probes/benches)
   [ENV     "K=V" ...]
-  [GATE    JIBE_MCP]                  # only define when this var is truthy
+  [GATE    JIBE_HAS_MIMALLOC]         # only define when this var is truthy
 )
 ```
 

@@ -16,11 +16,11 @@
 #       [UNIX_LIBS <lib> ...]               # extra libs on UNIX AND NOT APPLE (e.g. util for openpty)
 #       [ENV "K=V" ...]                     # ctest ENVIRONMENT property
 #       [NO_TEST]                           # build but register NO ctest entry (probes / capture tools)
-#       [GATE <VAR>]                        # only define when ${VAR} is truthy (e.g. JIBE_MCP)
+#       [GATE <VAR>]                        # only define when ${VAR} is truthy (e.g. JIBE_HAS_MIMALLOC)
 #   )
 #     - consolidated → source appended to the jibe_tests doctest binary (no exe).
 #     - standalone   → own EXCLUDE_FROM_ALL exe with the FULL shared-object link
-#                      recipe applied once (forkers / PTY / fuzzers / benches / mcp).
+#                      recipe applied once (forkers / PTY / fuzzers / benches).
 #     - raw          → caller defines the add_executable + add_test itself
 #                      (narrow-source sanitizer tests that must NOT link the full
 #                      shared set); we only record it in the aggregates/labels.
@@ -57,8 +57,7 @@ function(_jibe_test_link_full name)
         # Source root for the theme-discipline guard: "jibe has no UI of
         # its own" is a rule about where colour may be SPELLED, which has no
         # runtime seam either, so that test reads the tree as well.
-        JIBE_SRC_ROOT="${CMAKE_SOURCE_DIR}"
-        JIBE_MCP=1)
+        JIBE_SRC_ROOT="${CMAKE_SOURCE_DIR}")
     target_link_libraries(${name} PRIVATE
         maya::maya
         nlohmann_json::nlohmann_json
@@ -77,13 +76,6 @@ function(_jibe_test_link_full name)
     endif()
     # libstdc++ ships std::print's Windows terminal path (__open_terminal /
     # __write_to_terminal) in the experimental archive, not libstdc++ proper.
-    # registry.cpp routes the whole tool set through the mcp-cpp bridge.
-    if(TARGET mcp::mcp)
-        target_link_libraries(${name} PRIVATE mcp::mcp)
-    endif()
-    if(TARGET mcp::tools)
-        target_link_libraries(${name} PRIVATE mcp::tools)
-    endif()
     # The mudbin sandbox backend. Needed by every test binary, not just the
     # sandbox ones: the shared object set includes sandbox_mudbin.cpp, so
     # without the library any test that links the tool layer fails to resolve
@@ -194,8 +186,8 @@ endfunction()
 #
 #   jibe_fold_test(<name> [TIMEOUT n] [LABELS ..] [ARGS] [UNIX_LIBS ..])
 # records the test; jibe_finalize_fold() builds the single binary + the
-# per-test ctest entries. Extra link libs/objs the fold needs (mcp::mcp,
-# ) are added once on the binary in JibeTests.cmake.
+# per-test ctest entries. Extra link libs/objs the fold needs
+# are added once on the binary in JibeTests.cmake.
 define_property(DIRECTORY PROPERTY JIBE_FOLD_NAMES
     BRIEF_DOCS "folded standalone test names" FULL_DOCS "JibeTestRegistry")
 

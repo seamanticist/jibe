@@ -99,7 +99,7 @@ int effective_count(const Config& c, const nlohmann::json& args) {
             // Models send numbers as integers, floats and strings alike; take
             // any of them, and fall back to the default for anything else
             // (bool, null, object, "lots", "7abc") rather than letting a
-            // malformed value reach mcp-cpp. Never throws: an unsigned value
+            // malformed value reach the tool. Never throws: an unsigned value
             // past INT64_MAX or a huge float clamps instead.
             if (it->is_number_unsigned()) {
                 const auto v = it->get<unsigned long long>();
@@ -152,7 +152,7 @@ std::string apply_exclusions(std::string query,
 }
 
 nlohmann::json rewrite_args(const Config& c, nlohmann::json args) {
-    if (!args.is_object()) return args;   // mcp-cpp reports the shape error
+    if (!args.is_object()) return args;   // the tool reports the shape error
     // Auto leaves the count to the model, as before the pane existed. Only On
     // resolves and clamps it.
     if (mode(c) == Mode::On)

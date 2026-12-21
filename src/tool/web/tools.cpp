@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
-// web_fetch and web_search: see the header. Ported from mcp-cpp's src/tools/web.cpp; behaviour and
-// model-facing text are unchanged, the transport, cache and argument plumbing are jibe's.
+// web_fetch and web_search: see the header. Began as xibe's src/tool/tools/web_{fetch,search}.cpp
+// (MIT, in this repository's history until bcf612160), carried through mcp-cpp and back; the transport,
+// cache and argument plumbing are jibe's.
 
 #include "jibe/tool/web/tools.hpp"
 

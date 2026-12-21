@@ -184,7 +184,7 @@ std::string pretty_path(std::string p) {
 }
 
 // The range a `read` actually returned, from its "[showing lines A-B of N"
-// footer (mcp-cpp) or its last line "[lines A-B of N" (jibe). first == 0 when
+// footer (older threads) or its last line "[lines A-B of N" (jibe). first == 0 when
 // there is no such footer (a whole small file).
 struct ShownRange { int first = 0, second = 0, total = 0; };
 [[nodiscard]] ShownRange parse_read_shown_range(std::string_view out) {

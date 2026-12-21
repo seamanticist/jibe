@@ -31,8 +31,6 @@
 #include "jibe/provider/openai/transport.hpp"
 #include "jibe/util/logx.hpp"
 
-#if JIBE_MCP
-#endif
 #include "jibe/util/dbglog.hpp"
 #include "jibe/tool/registry.hpp"
 #include "jibe/tool/util/sandbox.hpp"   // permission prompt: runs sandboxed
@@ -1694,7 +1692,7 @@ namespace {
 // latency on the table — the model routinely emits a fan of edits across
 // disjoint files in one turn.
 //
-// We refine it the same way mcp-cpp's cap::scheduler does: track the SET OF
+// We refine it by path: track the SET OF
 // PATHS each running/promoted tool touches, and let a writer (or reader)
 // proceed concurrently when its paths don't OVERLAP any active path. A tool
 // whose target path can't be extracted, or any Exec (bash — unbounded blast
@@ -2830,7 +2828,7 @@ Cmd write_fork_transcript(Thread parent) {
             }
             // The transcript sits under ~/.jibe/threads, outside the
             // workspace the read tool is sandboxed to. Open just that file
-            // (the mcp-cpp tools see the same read roots) so the model can
+            // (the file tools see the same read roots) so the model can
             // read what the fork note points at, and nothing else there.
             if (!r.path.empty())
                 tools::util::allow_fork_transcripts(io, persistence::threads_dir(), {r.path});

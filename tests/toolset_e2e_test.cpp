@@ -117,7 +117,6 @@ int main() {
     root = fs::canonical(root);
 
     ::setenv("HOME",        root.c_str(), 1);
-    ::unsetenv("JIBE_MCP_CONFIG");   // no external MCP servers
 
     tools::util::set_workspace_root(::jibe::IoAccess::grant(), root);
 

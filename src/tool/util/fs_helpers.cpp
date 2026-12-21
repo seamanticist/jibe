@@ -329,8 +329,7 @@ bool should_skip_dir(std::string_view name) noexcept {
     for (auto s : skip) if (name == s) return true;
     // Prefix families: out-of-source CMake build trees (build/, build-*,
     // cmake-build-*) are full of generated + fetched (_deps) files that
-    // would otherwise flood the @-file picker / symbol index. Kept in sync
-    // with mcp-cpp's should_skip_dir.
+    // would otherwise flood the @-file picker / symbol index.
     if (name.starts_with("build-") || name.starts_with("cmake-build"))
         return true;
     return false;

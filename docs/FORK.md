@@ -166,8 +166,7 @@ On `ForkThread`:
 1. **Persist the parent** untouched (`save_thread`), remember its id.
 2. **Export the transcript** → the `.md` path (§3).
 3. **Allowlist the reads root** — `~/.jibe/threads` is outside the tool
-   sandbox, so the fork calls `allow_read_root(threads_dir())` on **both** the
-   jibe and mcp-cpp fs layers (tools are served through mcp-cpp). Without
+   sandbox, so the fork calls `allow_read_root(threads_dir())`. Without
    this the model gets "path outside sandbox" when it follows the pointer.
 4. **Create the fresh thread** — new id, `forked_from` = parent id,
    **empty** `compactions`.

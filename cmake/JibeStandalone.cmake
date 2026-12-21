@@ -21,7 +21,7 @@ set_property(CACHE JIBE_ARCH PROPERTY STRINGS native avx2 avx sse2)
 
 # Link-time optimization — enabled by default in Release/RelWithDebInfo, off
 # in Debug (would drag build times without shipping value). Supported by
-# GCC and Clang. Set before the maya/mcp-cpp subdirectories so the whole tree
+# GCC and Clang. Set before the maya/mudbin subdirectories so the whole tree
 # LTO-links as one unit.
 include(CheckIPOSupported)
 check_ipo_supported(RESULT JIBE_HAS_IPO OUTPUT JIBE_IPO_ERR)

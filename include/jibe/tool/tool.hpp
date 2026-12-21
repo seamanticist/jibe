@@ -194,7 +194,7 @@ struct DynamicDispatch {
             if (tools::spec::lookup(td->name.value))
                 if (auto leak = tools::util::call_wrapper_leak(td->name.value, safe_args))
                     return std::unexpected(ToolError::invalid_args(std::move(*leak)));
-            // The capability rides the context across mcp-cpp's callbacks for
+            // The capability rides the context into the tool body for
             // exactly this call: a per-call copy holds it, and the copy dies
             // when the call returns (CallContext::cap).
             tools::CallContext call_ctx = ctx;

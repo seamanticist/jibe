@@ -46,7 +46,7 @@ std::string trim(std::string_view s) {
 }
 
 // Whether `value` may be stored for the text dial `key` ("<service>.<dial>"):
-// mcp-cpp's own rule, so the pane never saves what a search would drop.
+// the web tool's own rule, so the pane never saves what a search would drop.
 bool text_dial_ok(std::string_view key, std::string_view value) {
     const auto dot = key.find('.');
     if (dot == std::string_view::npos) return false;
@@ -239,7 +239,7 @@ void apply_form(const form::Form& f, web_search_cfg::Config& c) {
     // Dial rows. They are not registry rows (which dials exist depends on the
     // services chosen), so they are found by their id prefix. A dial set back
     // to the service's own default (or a text row emptied) is erased, not
-    // stored as "". Typed text mcp-cpp would not send is not stored either:
+    // stored as "". Typed text the tool would not send is not stored either:
     // the rebuild then shows the row with what was on record.
     for (const auto& row : f.fields) {
         if (row.locked || row.id.rfind(kDialPrefix, 0) != 0) continue;

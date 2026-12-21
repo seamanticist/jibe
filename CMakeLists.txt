@@ -18,7 +18,7 @@ list(APPEND CMAKE_MODULE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/cmake)
 # `cmake --build build` can't OOM the machine:
 #   compile = min(cores, RAM / JIBE_COMPILE_MEM_MB)
 #   link    = min(compile, RAM / JIBE_LINK_MEM_MB)  (LTO links are huge)
-# Pools are set BEFORE any add_subdirectory, so maya/mcp-cpp/etc. obey them
+# Pools are set BEFORE any add_subdirectory, so maya/mudbin/etc. obey them
 # too. Override with -DJIBE_COMPILE_JOBS=N / -DJIBE_LINK_JOBS=N. An
 # explicit `-jN` still caps the total, but no pool ever goes above its size.
 if(CMAKE_GENERATOR MATCHES "Ninja")
@@ -88,7 +88,7 @@ include(JibeToolchain)
 include(JibeStandalone)
 
 # Dependency acquisition: submodule auto-pull, FetchContent, add_subdirectory
-# for mcp, nghttp2 discovery. See cmake/JibeSubmodules.cmake.
+# for mudbin, nghttp2 discovery. See cmake/JibeSubmodules.cmake.
 include(JibeSubmodules)
 include(JibeTreeSitter)
 
@@ -338,24 +338,6 @@ function(jibe_objlib name)
             target_precompile_headers(${name} REUSE_FROM ${JIBE_PCH_ANCHOR})
         endif()
     endif()
-    # MCP integration is compile-gated. When ON, every objlib sees the macro
-    # (registry.cpp branches on it) and the mcp-cpp INTERFACE include dir (so
-    # the jibe-facing header chain resolves); only jibe_mcp_obj actually
-    # pulls the heavy <mcp/*.hpp> templates in.
-    if(JIBE_MCP)
-        target_compile_definitions(${name} PRIVATE JIBE_MCP=1)
-        if(TARGET mcp::mcp)
-            target_link_libraries(${name} PRIVATE mcp::mcp)
-        endif()
-        # The tool set is served by the mcp-cpp toolset; fs_helpers.cpp (in
-        # jibe_tool_obj) now mirrors the workspace root into mcp's util
-        # layer, so every objlib needs mcp::tools' include dir resolvable.
-        if(TARGET mcp::tools)
-            target_link_libraries(${name} PRIVATE mcp::tools)
-        endif()
-    else()
-        target_compile_definitions(${name} PRIVATE JIBE_MCP=0)
-    endif()
     jibe_apply_compile_flags(${name})
     # mem.hpp includes <mimalloc.h> when the allocator is enabled. OBJECT libs
     # need the include path and compile definition even though final linking is
@@ -392,18 +374,6 @@ jibe_objlib(jibe_tool_obj      ${JIBE_TOOL_SOURCES})
 # read's outline parses with the tree-sitter runtime built beside the grammars (cmake/JibeTreeSitter.cmake).
 target_include_directories(jibe_tool_obj SYSTEM PRIVATE ${JIBE_TS_INCLUDE_DIR})
 jibe_objlib(jibe_runtime_obj   ${JIBE_RUNTIME_NOMAIN_SOURCES})
-# MCP glue — only built when JIBE_MCP is on. Confines the heavy mcp-cpp
-# template instantiation to these two TUs; everything else just sees the
-# light jibe-facing header. Added to the shared object set below so the
-# exe (and any full test that calls tools::registry()) links it.
-if(JIBE_MCP)
-    jibe_objlib(jibe_mcp_obj   ${JIBE_MCP_SOURCES})
-    target_link_libraries(jibe_mcp_obj PRIVATE mcp::mcp)
-    if(TARGET mcp::tools)
-        target_link_libraries(jibe_mcp_obj PRIVATE mcp::tools)
-    endif()
-endif()
-
 # The shared object set every "full" test (and the exe) consumes — the
 # whole runtime minus main.cpp.
 set(JIBE_SHARED_OBJECTS
@@ -416,11 +386,6 @@ set(JIBE_SHARED_OBJECTS
     $<TARGET_OBJECTS:jibe_runtime_obj>
     $<TARGET_OBJECTS:jibe_ts_grammars>
 )
-if(JIBE_MCP)
-    # registry.cpp (in jibe_tool_obj) references mcp::mcp_tools, so the MCP
-    # glue objects must be in the shared set the exe + every full test link.
-    list(APPEND JIBE_SHARED_OBJECTS $<TARGET_OBJECTS:jibe_mcp_obj>)
-endif()
 
 add_executable(jibe
     src/runtime/main.cpp
@@ -437,14 +402,6 @@ set_target_properties(jibe PROPERTIES CXX_SCAN_FOR_MODULES OFF)
 # else reads ::jibe::version(). Bumping project(VERSION) recompiles just it.
 set_source_files_properties(src/version.cpp PROPERTIES
     COMPILE_DEFINITIONS JIBE_VERSION="${PROJECT_VERSION}")
-if(JIBE_MCP)
-    # main.cpp branches on JIBE_MCP (the `mcp-serve` subcommand). The objlibs
-    # get this macro via jibe_objlib(); main.cpp is compiled straight into
-    # the exe target, so define it here too.
-    target_compile_definitions(jibe PRIVATE JIBE_MCP=1)
-else()
-    target_compile_definitions(jibe PRIVATE JIBE_MCP=0)
-endif()
 target_link_libraries(jibe PRIVATE
     maya::app
     nlohmann_json::nlohmann_json
@@ -454,12 +411,6 @@ target_link_libraries(jibe PRIVATE
     OpenSSL::Crypto
     Threads::Threads
 )
-if(JIBE_MCP AND TARGET mcp::mcp)
-    target_link_libraries(jibe PRIVATE mcp::mcp)
-endif()
-if(JIBE_MCP AND TARGET mcp::tools)
-    target_link_libraries(jibe PRIVATE mcp::tools)
-endif()
 target_link_libraries(jibe PRIVATE mudbin)
 if(JIBE_HAS_MIMALLOC)
     # The static target contains both C allocation and global C++ new/delete

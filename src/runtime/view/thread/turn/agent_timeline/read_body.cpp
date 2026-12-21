@@ -95,7 +95,7 @@ bool read_body(const ToolUse& tc, maya::ToolBodyPreview::Config& out) {
             const auto eol = body.find('\n', fp + 1);
             if (eol == std::string_view::npos || eol + 1 == body.size()) body = body.substr(0, fp + 1);
         }
-        // mcp-cpp's symbol header: "SUCCESS: `x` defined at f:N (lines A–B).\n\n". jibe's header lines
+        // The old read's symbol header (saved threads): "SUCCESS: `x` defined at f:N (lines A–B).\n\n". jibe's header lines
         // ("`x` is defined at lines A-B", notes) are dropped with the other lines above the numbered block.
         constexpr std::string_view kSymTag = "SUCCESS: `";
         if (body.starts_with(kSymTag)) {

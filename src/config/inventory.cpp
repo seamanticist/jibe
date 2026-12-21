@@ -14,8 +14,6 @@
 #include "jibe/util/storage_lock.hpp"
 
 #include <unistd.h>
-#if JIBE_MCP
-#endif
 
 #include <array>
 #include <cstdio>

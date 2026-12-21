@@ -128,7 +128,7 @@ struct ReadSpan {
 }
 
 // Ground truth, read off the body. jibe's read ends with a `[lines A-B of N...]`
-// line whenever it withheld anything (mcp-cpp's read, in saved threads, wrote
+// line whenever it withheld anything (the old read, in saved threads, wrote
 // `[showing lines A-B of N]` anywhere in the body), so its ABSENCE means the
 // whole file is in this result.
 //
@@ -175,7 +175,7 @@ read_span_from_output(std::string_view out) {
 }
 
 // Fallback for a body we can't read (a thread saved by an older build, a
-// reworded footer). Mirrors parse_read_args in mcp-cpp's fs.cpp. If that
+// reworded footer). Mirrors the old read's argument parse. If that
 // drifts, this only gets more conservative — the body parse above is what
 // runs on a current build.
 [[nodiscard]] inline ReadSpan read_span_from_args(const nlohmann::json& args) {

@@ -94,15 +94,6 @@ set(JIBE_PROVIDER_SOURCES
     src/provider/parallel_fanout.cpp
 )
 
-# The tool set served in-process by mcp-cpp's toolset, re-wrapped as jibe
-# ToolDefs. The heavy mcp-cpp templates are confined to these TUs.
-set(JIBE_MCP_SOURCES
-    src/foreign/sessions.cpp
-    src/tool/shell/args.cpp
-    src/tool/shell/laws.cpp
-    src/tool/shell/tool.cpp
-    src/tool/headless.cpp
-)
 
 set(JIBE_DIFF_SOURCES
     src/diff/diff.cpp
@@ -110,6 +101,11 @@ set(JIBE_DIFF_SOURCES
 )
 
 set(JIBE_TOOL_SOURCES
+    src/foreign/sessions.cpp
+    src/tool/headless.cpp
+    src/tool/shell/args.cpp
+    src/tool/shell/laws.cpp
+    src/tool/shell/tool.cpp
     src/tool/registry.cpp
     src/tool/wire.cpp
     src/tool/schema.cpp

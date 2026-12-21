@@ -26,9 +26,8 @@ namespace jibe::app::detail {
 
 // Keys models sometimes emit in place of our canonical field name.
 //
-// These predate the command family below. mcp-cpp's ArgReader has its own
-// alias tables now (src/tools/util/arg_reader.cpp), and read/grep/shell tidy
-// more shapes there; these lists are jibe's host-side tolerance, used by
+// These predate the command family below. The file tools decode their own
+// key names (tool/file/args.hpp); these lists are jibe's host-side tolerance, used by
 // canonify, by salvage_args and by the required-field guard below.
 //
 // WIDENING ONE OF THESE HAS TWO CONSUMERS, not one. The required-field guard
@@ -49,8 +48,7 @@ inline constexpr const auto& kContentAliases = tools::file::kContentKeys;
 // Keys models emit for the shell tool's `command` parameter. Laguna S 2.1
 // (and models cross-trained on OpenAI-style specs) reliably send `cmd`.
 //
-// NOT mirrored from mcp-cpp's ArgReader, despite what the comment above says
-// about the older lists. ArgReader is a plain keyed reader -- str(key),
+// NOT mirrored from a tool's argument reader. util::ArgReader is a plain keyed reader -- str(key),
 // require_str(key), raw(key) -- with no alias table at all. So
 // canonification here is not a convenience that duplicates dispatch, it is
 // THE mechanism: relax the guard without canonifying and a `cmd`-shaped call
@@ -118,7 +116,7 @@ sniff_any(const std::string& raw,
 // (shell / diagnostics / test): Laguna S 2.1 and models
 // cross-trained on OpenAI-style specs emit `cmd` for shell.
 //
-// The tools read a few aliases themselves now (mcp-cpp ArgReader), but the
+// The tools read a few aliases themselves now, but the
 // card, the permission prompt and the guard read the canonical key, so the
 // rename still matters here.
 //

@@ -99,7 +99,6 @@ it only for a private gateway serving a model id no catalog lists.
 
 | Variable | Effect |
 |----------|--------|
-| `JIBE_MCP_TOOL_BUDGET` | Most tools (built-in plus plugin) one request loads. Past it, plugin tools load on demand through `tool_search`; none are hidden. Default is the provider's limit: 128 on OpenAI-style providers, none on Anthropic. `0` removes the cap; bad values keep the default. |
 | `JIBE_PREFILL_PROFILE` | `none`, `chat`, `draft`, `refine`, `build`, `local` or `full` (`jibe`, the old name, still works): what each TUI turn sends before your prompt, for this run only. Never saved; Settings → Prefill is locked while it is set. Any other value pins nothing: the saved profile applies, and the Prefill pane names the bad value. |
 | `JIBE_NO_HOOKS` | Disable all lifecycle hooks for this run. |
 | `JIBE_HOOK_EVENT` · `JIBE_HOOK_TOOL` · `JIBE_HOOK_PAYLOAD_FILE` · `JIBE_PROJECT_DIR` · `CLAUDE_PROJECT_DIR` | **Set by jibe for your hook**, not by you: the event name, the tool name, a file holding the JSON payload (also sent on stdin), and the project folder. See **[Hooks](hooks.md)**. |

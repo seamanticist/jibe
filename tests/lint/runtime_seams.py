@@ -1,26 +1,27 @@
 #!/usr/bin/env python3
-"""The libraries jibe vendors hold no runtime (docs/PROTOCOL_LIBRARIES.md).
+"""Where jibe may touch the runtime: threads, processes, sleeps, the environment.
 
-  submodule_purity  R1-R5 over each library's src/ and include/, no allowlist
-  no_duplication    R7: mcp-cpp doesn't copy jsonrpc-cpp
-  jsonrpc_leaf      jsonrpc-cpp includes only std, nlohmann and itself; in
-                    jibe only the mcp-cpp tool bridge includes it
-  spawn_via_jaal    jibe starts no process by hand: no fork, exec*,
-                    posix_spawn, popen, system or waitpid outside _WIN32
-                    branches (jaal has no Windows backend yet)
-  no_sleep_poll     jibe waits on events, never sleep_for/usleep, outside
-                    _WIN32 branches
+  purity          R1-R5 over the vendored sandbox library (third_party/mudbin):
+                  no thread, lock, atomic, thread-local, future, runtime hook,
+                  clock, sleep, socket or environment of its own, outside the
+                  exemptions below (R3: no mutable statics). Its job is to fork
+                  and exec into a jail, so R5 process and env do not apply.
+  spawn_via_jaal  jibe starts no process by hand: no fork, exec*, posix_spawn,
+                  popen, system or waitpid
+  no_sleep_poll   jibe waits on events, never sleep_for/usleep
+  setenv_in_main  only main() writes the environment, before threads start
+  tool_boundary   tool bodies run only through tool::DynamicDispatch
 
 Comments and string literals are stripped before matching, so docs and error
 messages may name anything.
 
-Usage: protocol_libraries.py ROOT {purity|duplication|jsonrpc_leaf|spawn_via_jaal|no_sleep_poll}
+Usage: runtime_seams.py ROOT {purity|spawn_via_jaal|no_sleep_poll|setenv_in_main|tool_boundary}
 """
 import os
 import re
 import sys
 
-LIBS = ["mcp-cpp", "jsonrpc-cpp", "mudbin"]
+LIBS = ["mudbin"]
 EXTS = (".cpp", ".hpp", ".h", ".c", ".mm", ".cc")
 
 
@@ -53,21 +54,6 @@ RULES = {
     "R5 env":     r"\b(secure_)?getenv\b|\b_wgetenv\b|[^\w.>]environ\b",
 }
 
-# R6: the protocol libraries do no file IO. mcp-cpp's tools reach the disk only
-# through the host's FileSystem (mcp/tools/files.hpp). Not applied to rag-cpp
-# (a storage engine: its index files and WAL are its job) or mudbin (a jail
-# that mounts things).
-FILE_IO = re.compile(
-    r"std::(i|o)?fstream\b|std::filesystem::(exists|status|symlink_status|is_regular_file|is_directory"
-    r"|is_symlink|is_empty|file_size|last_write_time|weakly_canonical|canonical|absolute|relative"
-    r"|current_path|temp_directory_path|read_symlink|create_director(y|ies)|remove(_all)?|rename|copy"
-    r"|copy_file|resize_file|permissions|space)\s*\(|std::filesystem::(recursive_)?directory_iterator\b"
-    # A C call: not a member (.x / ->x), and not a declaration's own name (a
-    # return type before it, as in `std::optional<Json> open(...)`).
-    r"|(^|[;{(,=!&|?:]|\breturn)\s*(fopen|open|creat|unlink|mkdir|rmdir|fsync|opendir)\s*\("
-    r"|(^|[^\w])::(open|unlink|mkdir|rmdir|fsync)\s*\("
-    r"|\bCreateFile[AW]?\b|\bFindFirstFile|#\s*include\s*<fstream>")
-FILE_IO_LIBS = {"mcp-cpp", "jsonrpc-cpp"}
 
 # mudbin's job is to fork/exec into a jail, handing the guest an environment:
 # R5's process rule (and passing environ to exec) is its purpose.
@@ -143,9 +129,6 @@ def purity(root):
                     if ((lib, name) not in EXEMPT and (rel, name) not in EXEMPT_FILES
                             and rx.search(padded)):
                         hits.append(f"{rel}:{no}: {name}: {line.strip()}")
-                if (lib in FILE_IO_LIBS
-                        and FILE_IO.search(padded.replace(" fs::", " std::filesystem::"))):
-                    hits.append(f"{rel}:{no}: R6 file io: {line.strip()}")
                 # R3: a mutable static anywhere on the line, statement by
                 # statement (`{ static int n = 0;` used to slip through).
                 for stmt in re.split(r"[;{}]", line):
@@ -157,101 +140,7 @@ def purity(root):
                             break
     if nfiles == 0:
         return ["scanned 0 files"]
-    print(f"submodule_purity: {nfiles} files in {', '.join(LIBS)}")
-    return hits
-
-
-# Names jsonrpc-cpp owns; mcp-cpp must use them, not redefine them.
-CORE_NAMES = ["Engine", "RpcEngine", "Codec", "RpcError", "Newtype", "RequestId",
-              "Router", "LineSplitter", "Message", "Phantom", "StaticString"]
-DUP_WINDOW = 12   # identical normalised lines in a row that count as a copy
-
-
-def normalise(code):
-    """Lines of code with namespaces and blank lines dropped, spaces folded."""
-    out = []
-    for line in code.split("\n"):
-        s = re.sub(r"\s+", " ", line).strip()
-        s = re.sub(r"\b(jsonrpc|mcp)::", "", s)
-        if not s or s in ("{", "}", "};", "public:", "private:", "protected:") \
-                or s.startswith(("#include", "#pragma", "namespace ", "} // namespace", "using ")):
-            continue
-        out.append(s)
-    return out
-
-
-def duplication(root):
-    hits = []
-    redefine = re.compile(r"\b(struct|class|using|enum\s+class|concept)\s+(" + "|".join(CORE_NAMES) + r")\b")
-    windows = {}   # hash of DUP_WINDOW lines -> (lib, rel, line)
-    for lib in ["jsonrpc-cpp", "mcp-cpp"]:
-        for path in lib_files(root, lib, ("include",) if lib == "jsonrpc-cpp" else ("src", "include")):
-            rel = relpath(path, os.path.join(root, "third_party"))
-            code = strip(open(path, encoding="utf-8", errors="replace").read())
-            if lib != "jsonrpc-cpp":
-                for no, line in enumerate(code.split("\n"), 1):
-                    m = redefine.search(line)
-                    if m and not re.search(r"=\s*(::)?jsonrpc::", line):
-                        hits.append(f"{rel}:{no}: redefines jsonrpc-cpp's {m.group(2)}")
-            lines = normalise(code)
-            for i in range(len(lines) - DUP_WINDOW + 1):
-                chunk = lines[i:i + DUP_WINDOW]
-                # Skip chunks that are mostly punctuation or one-word lines.
-                if sum(len(x) for x in chunk) < 40 * DUP_WINDOW // 2:
-                    continue
-                key = "\n".join(chunk)
-                prev = windows.get(key)
-                if prev and prev[0] != lib:
-                    hits.append(f"{rel}: {DUP_WINDOW} lines match {prev[1]}: {chunk[0][:60]}")
-                    break   # one report per file is enough
-                windows.setdefault(key, (lib, rel))
-    print("no_duplication: jsonrpc-cpp, mcp-cpp")
-    return hits
-
-
-# jibe modules that integrate a JSON-RPC library (docs/PROTOCOL_LIBRARIES.md §6).
-JSONRPC_USERS = ("src/tool/mcp_",)
-
-
-# Standard headers jsonrpc-cpp may use: no threads, futures or io. <chrono> is
-# here for durations and time points it is handed; reading a clock is R4.
-STD_OK = {
-    "algorithm", "array", "cassert", "cctype", "charconv", "chrono", "compare", "concepts",
-    "cstddef", "cstdint", "cstring", "deque", "expected", "functional",
-    "initializer_list", "iterator", "limits", "map", "memory", "optional",
-    "set", "span", "stdexcept", "string", "string_view", "tuple", "type_traits",
-    "unordered_map", "unordered_set", "utility", "variant", "vector",
-}
-
-
-def jsonrpc_leaf(root):
-    hits = []
-    inc = re.compile(r'^\s*#\s*include\s*[<"]([^>"]+)[>"]')
-    for path in lib_files(root, "jsonrpc-cpp", ("include", "src")):
-        rel = relpath(path, os.path.join(root, "third_party"))
-        for no, line in enumerate(open(path, encoding="utf-8").read().split("\n"), 1):
-            m = inc.match(line)
-            if not m:
-                continue
-            h = m.group(1)
-            local = '"' in line and os.path.exists(os.path.join(os.path.dirname(path), h))
-            if local or h.startswith(("jsonrpc/", "nlohmann/")) or h in STD_OK:
-                continue
-            hits.append(f"{rel}:{no}: includes {h}")
-    for sub in ("src", "include"):
-        for dp, _, fs in os.walk(os.path.join(root, sub)):
-            for f in fs:
-                if not f.endswith(EXTS):
-                    continue
-                path = os.path.join(dp, f)
-                rel = relpath(path, root)
-                if rel.startswith(JSONRPC_USERS):
-                    continue
-                for no, line in enumerate(open(path, encoding="utf-8", errors="replace").read().split("\n"), 1):
-                    m = inc.match(line)
-                    if m and m.group(1).startswith("jsonrpc/"):
-                        hits.append(f"{rel}:{no}: includes {m.group(1)} outside the mcp-cpp tool bridge")
-    print("jsonrpc_leaf: jsonrpc-cpp is a leaf; jibe uses it only in the tool bridge")
+    print(f"purity: {nfiles} files in {', '.join(LIBS)}")
     return hits
 
 
@@ -348,17 +237,15 @@ def scan_jibe(root, rx, banner, windows=False):
 
 
 def main():
-    if len(sys.argv) != 3 or sys.argv[2] not in ("purity", "duplication", "jsonrpc_leaf",
-                                                 "spawn_via_jaal", "no_sleep_poll",
+    if len(sys.argv) != 3 or sys.argv[2] not in ("purity", "spawn_via_jaal", "no_sleep_poll",
                                                  "setenv_in_main", "tool_boundary"):
         print(__doc__)
         return 2
     root, what = sys.argv[1], sys.argv[2]
-    hits = {"purity": purity, "duplication": duplication, "jsonrpc_leaf": jsonrpc_leaf,
-            "spawn_via_jaal": spawn_via_jaal, "no_sleep_poll": no_sleep_poll,
+    hits = {"purity": purity, "spawn_via_jaal": spawn_via_jaal, "no_sleep_poll": no_sleep_poll,
             "setenv_in_main": setenv_in_main, "tool_boundary": tool_boundary}[what](root)
     if hits:
-        print(f"\n{what}: {len(hits)} violation(s) (docs/PROTOCOL_LIBRARIES.md):")
+        print(f"\n{what}: {len(hits)} violation(s) (see this script's docstring):")
         for h in hits:
             print("  " + h)
         return 1

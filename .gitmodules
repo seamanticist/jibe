@@ -1,11 +1,3 @@
-[submodule "jsonrpc-cpp"]
-	path = third_party/jsonrpc-cpp
-	url = https://github.com/xibe-ai/jsonrpc-cpp.git
-	branch = master
-[submodule "mcp-cpp"]
-	path = third_party/mcp-cpp
-	url = https://github.com/sail3r/mcp-cpp.git
-	branch = tool-blocks
 [submodule "mudbin"]
 	path = third_party/mudbin
 	url = https://github.com/seamanticist/mudbin.git

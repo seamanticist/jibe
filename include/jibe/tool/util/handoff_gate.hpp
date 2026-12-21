@@ -139,9 +139,8 @@ void clear_handoff_feed();
 //
 //   PARSE the command -- rejected as the mechanism. Catching `>` means also
 //     catching `tee`, `dd of=`, `sh -c`, `python -c`, heredocs, a path in a
-//     variable, base64-then-decode. mcp-cpp's shell_detour.hpp already
-//     carries the scars: its first version matched `sed -i` and `cat > f` as
-//     READS. A sniffer is defence in depth, never the wall.
+//     variable, base64-then-decode. The old shell-detour classifier carried
+//     the scars: its first version matched `sed -i` and `cat > f` as READS. A sniffer is defence in depth, never the wall.
 //
 //   LANDLOCK a read-only carve -- real, measured, and unshippable here. Within
 //     one ruleset rights INHERIT and a deeper stricter rule does not subtract

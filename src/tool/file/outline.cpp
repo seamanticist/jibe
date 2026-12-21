@@ -57,7 +57,7 @@ void counted_free(void* p) {
     std::free(p);
 }
 
-// Installed before main, so before any parse (mcp-cpp's shell parser shares the runtime).
+// Installed before main, so before any parse.
 [[maybe_unused]] const bool kCounting =
     (ts_set_allocator(counted_malloc, counted_calloc, counted_realloc, counted_free), true);
 

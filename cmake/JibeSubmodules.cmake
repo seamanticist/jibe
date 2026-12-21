@@ -1,15 +1,13 @@
 # JibeSubmodules.cmake — dependency acquisition phase:
 # FetchContent for maya/json/simdjson/doctest/mimalloc, the
-# mcp add_subdirectory() calls with their per-submodule toggles, and
+# mudbin add_subdirectory() call with its toggle, and
 # the nghttp2 imported-target discovery. Included as one contiguous block so
 # ordering (toggles BEFORE add_subdirectory; deps BEFORE the targets that link
 # them) is preserved exactly. include() keeps CMAKE_CURRENT_SOURCE_DIR at the
 # top level, so add_subdirectory() paths resolve from the repository root.
 #
-# Every remaining submodule lives under third_party/ (mcp-cpp,
-# jsonrpc-cpp, mudbin); maya and jaal are in-tree at maya/ and jaal/. The
-# helper below takes the BARE name (it keys target names and the per-submodule
-# overrides off it) and resolves the checkout under JIBE_THIRD_PARTY_DIR.
+# The one submodule is third_party/mudbin; maya and jaal are in-tree at maya/
+# and jaal/.
 set(JIBE_THIRD_PARTY_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party")
 
 # ── Submodule auto-init ─────────────────────────────────────────────────────
@@ -134,44 +132,6 @@ if(TARGET simdjson)
         set_target_properties(simdjson PROPERTIES
             INTERFACE_SYSTEM_INCLUDE_DIRECTORIES "${_sj_iface}")
     endif()
-endif()
-
-# jsonrpc-cpp — JSON-RPC 2.0 as a passive, header-only library (submodule):
-# the engine and codec algebra mcp-cpp uses. Added first so it finds
-# jsonrpc::jsonrpc already defined. No runtime of any kind; see
-# docs/PROTOCOL_LIBRARIES.md.
-set(JSONRPC_BUILD_TESTS OFF CACHE BOOL "" FORCE)
-add_subdirectory(third_party/jsonrpc-cpp)
-
-# mcp-cpp — the Model Context Protocol library (submodule), and now the SOLE
-# source of jibe's local tool implementations. jibe's entire tool set
-# (read/write/edit/list_dir, bash, grep/glob/find_definition, diagnostics,
-# git_*, web_*, plus the host-coupled remember/forget/wipe/todo/skill/
-# search_docs/task SHELLS) is served by mcp-cpp's batteries-included toolset
-# and re-wrapped through src/tool/mcp_tools_bridge.cpp. It is therefore a HARD
-# build requirement — there is no native tool path to fall back to.
-option(JIBE_MCP "Build MCP integration (REQUIRED — jibe's tools live in mcp-cpp)" ON)
-if(NOT JIBE_MCP)
-    message(FATAL_ERROR
-        "jibe: JIBE_MCP=OFF is no longer supported — the tool set is "
-        "served exclusively by the mcp-cpp toolset. Configure with "
-        "-DJIBE_MCP=ON (the default).")
-endif()
-if(NOT EXISTS "${JIBE_THIRD_PARTY_DIR}/mcp-cpp/CMakeLists.txt")
-    message(FATAL_ERROR
-        "jibe: the mcp-cpp submodule is missing but it now provides the "
-        "entire tool set. Run `git submodule update --init --recursive`.")
-endif()
-# mcp-cpp's EXAMPLE server rides along (mcp_bridge_test's real spawn+handshake
-# e2e needs it), but its TEST binaries do NOT: each repo runs its own tests.
-# mcp-cpp's own CI gates its fs/search/web/toolset/codec/protocol suite. jibe
-# only needs the mcp LIBRARY here, not mcp_tests in jibe's ctest run.
-set(MCP_BUILD_TESTS    OFF CACHE BOOL "" FORCE)
-set(MCP_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
-set(MCP_BUILD_CLIENT_EXAMPLE OFF CACHE BOOL "" FORCE)
-add_subdirectory(third_party/mcp-cpp)
-if(TARGET mcp)
-    set_target_properties(mcp PROPERTIES SYSTEM TRUE)
 endif()
 
 if(NOT TARGET maya::maya)
