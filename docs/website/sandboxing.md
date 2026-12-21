@@ -271,7 +271,7 @@ Restoring a checkpoint can't bring back a file that is read-only in the sandbox 
 - **Kernel bugs.** The command shares your kernel. A kernel flaw defeats any sandbox of this kind. That is what the pane means by kernel isolation `none`.
 - **Devices your user can open.** Commands run inside jibe's session without a mount namespace of their own, so they see the host's `/dev` (a GPU, a webcam) rather than a minimal one. The pane shows device isolation `none`.
 - **One `/tmp` per session.** Commands share the session's `/tmp`, and it has no size cap of its own.
-- **A host that can't build a wall.** mudbin needs Landlock ABI 11, which arrived in Linux 7.3, and unprivileged user and pid namespaces. Where any is missing jibe refuses to start and says why; `--sandbox off` runs it with nothing confined.
+- **A host that can't build a wall.** mudbin needs Landlock ABI 12, which arrived in Linux 7.4, and unprivileged user and pid namespaces. Where any is missing jibe refuses to start and says why; `--sandbox off` runs it with nothing confined.
 
 ## The model knows it's sandboxed
 

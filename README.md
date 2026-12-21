@@ -7,7 +7,7 @@ jibe is built from source. There are no release binaries.
 ## Requirements
 
 - Linux on x86_64 or aarch64.
-- Linux 7.3 or later (Landlock ABI 11) for the sandbox. On older kernels jibe runs commands unconfined, and `--sandbox on` refuses to start.
+- Linux 7.4 or later (Landlock ABI 12) for the sandbox. On older kernels jibe runs commands unconfined, and `--sandbox on` refuses to start.
 - GCC 16, CMake 3.28+, Ninja, pkg-config.
 - OpenSSL, nghttp2 and zlib development headers.
 - Optional: `wl-clipboard` for image paste on Wayland.

@@ -23,7 +23,7 @@ Configure fetches missing submodules itself, so `--recursive` is optional. Pass 
 
 ## Requirements
 
-- Linux on x86_64 or aarch64. The sandbox needs Linux 7.3 or later (Landlock ABI 11).
+- Linux on x86_64 or aarch64. The sandbox needs Linux 7.4 or later (Landlock ABI 12).
 - GCC 16 (C++26: jaal uses structured binding packs).
 - CMake 3.28+, Ninja, pkg-config.
 - OpenSSL, nghttp2 and zlib development headers. On Debian or Ubuntu: `libssl-dev libnghttp2-dev zlib1g-dev`.
@@ -55,7 +55,7 @@ Most cases live in one binary, so one area runs on its own with a doctest patter
 
 A pattern that matches nothing reports `0 passed` and still exits 0, so check the case count. `ctest -L static` runs the source lints alone, without building anything.
 
-Some tests need what only a real host gives: Landlock ABI 11, a pty, process groups, loopback. Inside a container or another sandbox they fail for that reason alone.
+Some tests need what only a real host gives: Landlock ABI 12, a pty, process groups, loopback. Inside a container or another sandbox they fail for that reason alone.
 
 :::warn A green run proves nothing if nothing ran
 Check the assertion count, not just the status line. doctest reports `8 passed` for eight cases that asserted zero times; `assertions: 0` is the tell.

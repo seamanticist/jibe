@@ -50,7 +50,7 @@ Settings persist as you edit and apply **on the next launch** — see
 
 The engine is [mudbin](https://github.com/seamanticist/mudbin), linked in as a
 library: namespaces where the host allows them, plus Landlock, seccomp-bpf and
-cgroup2. It needs Landlock ABI 11 (Linux 7.3); below that its compiler refuses
+cgroup2. It needs Landlock ABI 12 (Linux 7.4); below that its compiler refuses
 every policy, so jibe refuses to start under `--sandbox on` (the default) and
 names the reason. Phase 6 also confines jibe itself: see the session in
 docs/website/sandboxing.md and include/jibe/session/session.hpp.

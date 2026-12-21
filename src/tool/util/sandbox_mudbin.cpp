@@ -633,7 +633,7 @@ bool available() {
     return mudbin_backend::host().landlock_abi >= ::mud::kLandlockAbiFloor;
 }
 // describe_state() (sandbox.cpp) names this floor and its kernel in words.
-static_assert(::mud::kLandlockAbiFloor == 11, "update the Landlock floor in describe_state()");
+static_assert(::mud::kLandlockAbiFloor == 12, "update the Landlock floor in describe_state()");
 
 Report describe(const Posture& p) { return describe_for_host(p, host()); }
 
@@ -992,8 +992,8 @@ std::string session_unavailable() {
     const auto& h = host();
     if (h.landlock_abi < ::mud::kLandlockAbiFloor)
         return h.landlock_abi == 0
-            ? "Landlock is unavailable here (it needs Linux 7.3, and a sandbox such as jibe's own shell blocks it)"
-            : "Landlock ABI 11 is missing (needs Linux 7.3 or later)";
+            ? "Landlock is unavailable here (it needs Linux 7.4, and a sandbox such as jibe's own shell blocks it)"
+            : "Landlock ABI 12 is missing (needs Linux 7.4 or later)";
     if (!h.user_namespaces) return "unprivileged user namespaces are disabled on this host";
     if (!h.pid_namespaces) return "pid namespaces are unavailable";
     if (!h.mount_namespaces)

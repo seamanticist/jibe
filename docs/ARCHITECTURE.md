@@ -399,7 +399,7 @@ tax:
   `project_root()`; everything that means "the security gate" (containment
   checks, sandbox bind-mounts, refuse-delete-root) uses `workspace_root()`.
 - **Sandbox.** `shell` commands run inside `mudbin` by default
-  (namespaces + Landlock + seccomp + cgroup2; needs Linux 7.3). Workspace + system libs + network are reachable;
+  (namespaces + Landlock + seccomp + cgroup2; needs Linux 7.4). Workspace + system libs + network are reachable;
   `~/.ssh`, `/etc`, and other projects are read-only. An approved `bash` call
   still can't `cat ~/.ssh/id_rsa`. `--sandbox auto|on|off`.
 - **TLS pinning.** Certificates are pinned on the real upstreams, end-to-end,

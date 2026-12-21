@@ -1040,7 +1040,7 @@ std::string describe_state() {
                                          : "sandbox: unavailable, running unsandboxed ("}
              + *err + ")";
     return "sandbox: requested but mudbin cannot start "
-           "(needs Landlock ABI 11, Linux 7.3 or later \xe2\x80\x94 "
+           "(needs Landlock ABI 12, Linux 7.4 or later \xe2\x80\x94 "
            "upgrade the kernel or run with --sandbox off)";
 }
 
