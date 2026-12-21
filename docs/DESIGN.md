@@ -278,7 +278,7 @@ the truth, the bool is a view of it.
 
 `pick::OneAxis = variant<Closed, OpenAt{index}>` for the model picker
 and thread list. `pick::TwoAxis = variant<Closed, OpenAtCell{file,
-hunk}>` for diff review. `pick::Modal` for the todo overlay. The
+hunk}>` for diff review. The
 checkpoint rewind picker (`CheckpointPickerState = variant<Closed,
 Open{index}>`, in `runtime/checkpoint_picker.hpp`) follows the same
 OneAxis shape — one row per user turn, `Select` hands the pinned

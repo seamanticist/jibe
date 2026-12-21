@@ -30,7 +30,7 @@ The panel title says which list you're on, and the hint row says where [[Tab]] g
 
 **Renaming.** [[Ctrl+R]] opens the highlighted title for editing. [[Enter]] saves, [[Esc]] cancels. Saving an empty title goes back to the automatic name. From the composer, `/rename <title>` renames the open thread.
 
-**Automatic names.** A new thread is first named after the first line of its first message. After the first reply, jibe asks the cheap utility model (the one compaction uses) for a 3 to 6 word title and swaps it in. A toast tells you, and the list marks those names `auto`. It asks once per thread, even if that fails, and never replaces a name you set. Forks keep their `Fork:` name, imported Codex or Claude Code threads keep their old name, and older threads keep theirs. Turn it off in Settings → **Chat names**, or with `"auto_title": false` in `settings.json`.
+**Automatic names.** A new thread is first named after the first line of its first message. After the first reply, jibe asks the cheapest capable model on your provider (Smart Mode's Utility role) for a 3 to 6 word title and swaps it in. A toast tells you, and the list marks those names `auto`. It asks once per thread, even if that fails, and never replaces a name you set. Forks keep their `Fork:` name, imported Claude Code threads keep their old name, and older threads keep theirs. Turn it off in Settings → **Chat names**, or with `"auto_title": false` in `settings.json`.
 
 **Deleting.** Deleting a thread removes all its files. Its blobs are removed in the next daily sweep if no other thread uses them.
 

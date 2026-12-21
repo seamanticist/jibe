@@ -472,7 +472,7 @@ feed-only: there is no old copy to restore, and `git init` in a subdirectory is
 ordinary work.
 
 The card is raised under every Trusted files policy, but only by the
-interactive session. Subagents and `jibe run` record the same
+interactive session. `jibe run` records the same
 writes in the feed without holding the result. `PostToolUse` hooks run on the
 result before the card is answered.
 

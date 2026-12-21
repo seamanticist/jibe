@@ -2677,8 +2677,8 @@ Cmd oauth_exchange(auth::OAuthCode    code,
 
 Cmd generate_thread_title(const Model& m) {
     // The first user message and the first reply text, trimmed: enough to
-    // name the chat, cheap to send. Same cheap "utility" model compaction
-    // uses, so it never bills the flagship.
+    // name the chat, cheap to send, on the utility model so it never bills
+    // the flagship.
     constexpr std::size_t kMaxBytes = 2000;
     std::string user, reply;
     for (const auto& msg : m.d.current.messages) {

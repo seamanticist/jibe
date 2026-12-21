@@ -205,8 +205,7 @@ but only *called* with a `DispatchKey`, and only `DynamicDispatch` can make
 one. So every rule that has to hold for every call lives in
 `DynamicDispatch::execute_with` and can't be skipped: the worker's `unlocked`
 capability, exception containment, the output budget, and the **write lanes**
-(`tool/write_lanes.hpp`). This covers the parent's batch, `task` subagents
-and abandoned jobs alike. A call whose effects include
+(`tool/write_lanes.hpp`). This covers the turn's batch and abandoned jobs alike. A call whose effects include
 `WriteFs` holds a lane for each file it names, or the whole workspace if it
 names none, for the length of the call:
 
@@ -367,13 +366,9 @@ tax:
   context instead of eating a cold re-price. It is bounded to large +
   near-TTL-idle states, so ordinary pauses never trip it — this is the *only*
   proactive early-compaction path.
-- **The summarization request itself runs on the cheapest capable model on
-  the active provider** (the same `cheapest_capable_model` router subagents
-  use — see §8.5.1), not the flagship model you're chatting with.
-  Compacting used to mean sending the ENTIRE conversation prefix plus a
-  verbose summarize prompt to Opus/Sonnet at full input price on every trigger
-  — the single biggest hidden cost in a long session. Now it costs a
-  Haiku-class summary.
+- **The summarization request runs on the model you selected** (decision C1),
+  so the summary is as good as the conversation it replaces and reuses that
+  model's warm prompt cache.
 - **The 1M context window is an explicit, entitlement-gated model variant**,
   not an auto-detected tier probe — matching Claude Code's own model catalog
   (verified against its shipped binary). Anthropic's `/v1/models` list is
@@ -382,19 +377,6 @@ tax:
   (`ModelCapabilities::extended_context_1m`) that widens `context_window()`
   and requests the `context-1m-2025-08-07` beta — it is stripped
   (`wire_model_id()`) before the model field ever reaches the wire.
-
-### 8.5.1 The subagent cost router
-
-`task` subagents already avoid the same trap: read-only roles (`explorer`,
-`reviewer`) route to the cheapest model on the active provider that still
-passes a capability floor (tool support, non-embedding/image/audio asset,
-non-Weak tier); `tester`/`coder`/`general` keep the parent model since they
-mutate the workspace. `ModelCapabilities::tier()` derives strength
-provider-RELATIVELY from the id (family lane + weak-tool-use signal) since no
-vendor ships a comparable power number — it only orders models WITHIN one
-provider, never across. The router never routes up and keeps the parent
-model when nothing cheaper qualifies, so a single-model or Opus-only account
-sees no behavior change.
 
 ---
 

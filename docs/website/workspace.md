@@ -51,8 +51,7 @@ When you widen the boundary, **relative paths still resolve against the project,
 cd ~/code/my-app
 jibe --workspace /            # boundary = /, project = ~/code/my-app
 # read src/main.rs   → ~/code/my-app/src/main.rs   (not /src/main.rs)
-# repo_map           → maps ~/code/my-app           (not the whole disk)
-# grep / find_definition / diagnostics / test / git → all scoped to the project
+# shell: rg TODO     → runs in ~/code/my-app        (not /)
 ```
 
 These are anchored on the project:

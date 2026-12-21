@@ -66,8 +66,8 @@ Off by default and a byte-for-byte no-op when off — see
 | Variable | Effect |
 |----------|--------|
 | `JIBE_SMART_MODE` | Session pin for the master switch: `1` on, `0` off, for this process only. Never persisted (safe for CI). |
-| `JIBE_SMART_NO_INTERNAL` | Keep engine-internal calls (compaction summary, thread title) on the main model instead of the Utility slot. |
-| `JIBE_SMART_NO_SUBAGENTS` · `JIBE_SMART_NO_ORCHESTRATE` | Disable subagent delegation / orchestration independently. For bisecting a routing problem. |
+| `JIBE_SMART_NO_INTERNAL` | Keep chat titles on the main model instead of the Utility slot. |
+| `JIBE_SMART_NO_ORCHESTRATE` | Keep the main turn on the selected model instead of routing it by complexity. For bisecting a routing problem. |
 | `JIBE_SMART_COMPLEX_THRESHOLD` · `JIBE_SMART_DEEP_MARGIN` · `JIBE_SMART_BIAS_CLAMP` | Router tuning: complexity cut-off, deep-work margin, and the clamp on learned bias. Defaults are measured; change them only with a measurement. |
 | `JIBE_SMART_ROUTE_MAIN` | On by default. `0` stops routing the main turn by complexity: every turn runs on the Strategic model and only its *effort* changes. |
 | `JIBE_SMART_MAIN_FLOOR` | The cheapest role the main turn may be routed to: `utility` (default — the full ladder), `implementation` (never cheaper than the mid model), or `strategic` (never route down; equivalent to `JIBE_SMART_ROUTE_MAIN=0`). Raise it if simple turns are being answered too thinly. |

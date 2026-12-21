@@ -30,7 +30,7 @@ Open it with [[Ctrl+S]] or [[Ctrl+K]] → *Smart Mode*.
 | **Deep-band margin** *(advanced)* | how far into a tier a turn must be to get an extra effort step | shipped default |
 | **Self-correction cap** *(advanced)* | how far this session's corrections may move effort from baseline | shipped default |
 
-The role rows are locked while Smart Mode is off. Turning Smart Mode on enables internal routing, orchestration and subagent routing together. They are not separate toggles because nobody gains from having them apart.
+The role rows are locked while Smart Mode is off. Turning Smart Mode on enables internal routing and main-turn routing together. They are not separate toggles because nobody gains from having them apart.
 
 ## Persisted config
 
@@ -84,9 +84,8 @@ The override is never saved, so a benchmark or CI run can't change your normal p
 Each part of Smart Mode can be turned off alone, for tracking down a routing bug:
 
 ```bash
-JIBE_SMART_NO_INTERNAL=1     # compaction/titles stay on the main model
+JIBE_SMART_NO_INTERNAL=1     # chat titles stay on the main model
 JIBE_SMART_NO_ORCHESTRATE=1  # main turn stays on the selected model
-JIBE_SMART_NO_SUBAGENTS=1    # workers use the tier auto-router
 ```
 
 These exist only as env variables, on purpose: the default is on, and they are for debugging.
@@ -101,11 +100,11 @@ These exist only as env variables, on purpose: the default is on, and they are f
 
 ## Design rationale
 
-Smart Mode follows the **orchestrator-workers** pattern: a strong model owns the plan and hands well-scoped subtasks to cheaper workers. Three ideas make that work here:
+Smart Mode routes each turn to the cheapest role that can do it. Three ideas make that work here:
 
 1. **Roles, not model names.** Keeping behaviour separate from model identity means you can pin models or switch providers without touching anything else.
 2. **Complexity-scaled effort plus correction.** Most turns are simple, and flagship effort on them is waste. The classifier scales effort to the turn, and session correction raises effort when a cheap attempt falls short.
-3. **One reactive loop.** The lead stays in jibe's normal agent loop and delegates with the `task` tool it already has. There is no static plan to fall out of date and no second agent framework.
+3. **One reactive loop.** Every turn stays in jibe's normal agent loop; routing only picks its model and effort. There is no static plan to fall out of date and no second agent framework.
 
 Earlier versions also persisted learned routing across sessions. That was removed because it was never shown to beat the fixed policy and it could raise cost from one week to the next without you noticing.
 

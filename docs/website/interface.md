@@ -79,7 +79,7 @@ The reference column shows the context window, then two fixed slots: **★** fav
 |---|---|
 | ✓ green | Signed in. On the active row it reads `✓ signed in · accounts`, and [[Enter]] opens that provider's accounts instead of switching |
 | ✓ grey | Signed in, but not the current provider. [[Enter]] switches to it |
-| ● blue | Works without login: a local server, an external ACP agent, or a key found in your environment (`● key from OPENAI_API_KEY`) |
+| ● blue | Works without login: a local server or a key found in your environment (`● key from OPENAI_API_KEY`) |
 | ⚠ amber | Needs action: `⚠ sign in`, or the name of the env var to set |
 | ✗ amber | [[Ctrl+D]] is armed; press again to sign out or remove |
 

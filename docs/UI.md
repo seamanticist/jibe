@@ -762,7 +762,7 @@ through. When `present = false` collapses to just `base`.
 
 The "adapter" is `view.cpp::pick_overlay(m)` which returns
 `optional<Element>` based on which modal is currently open (login,
-pickers, command palette, diff review, todo). Each modal's Element
+pickers, command palette, diff review). Each modal's Element
 still comes from the legacy DSL-based files in §24; once those are
 widgetized, `pick_overlay` becomes a config-builder too.
 
@@ -970,7 +970,7 @@ predate the strict controller-only rule:
   - `model_picker.cpp` — fused cross-provider model picker (`^/`, incl. provider scoping) + provider picker
   - `nav_pickers.cpp` — thread list, Smart Mode overlay, command palette, `@`-mention and `#`-symbol palettes
   - `tool_pickers.cpp` — code-block picker + run-result card (Ctrl+G — see `docs/RUN_CODE_BLOCK.md`), tool-output viewer
-  - `misc_pickers.cpp` — checkpoint rewind picker, todo modal
+  - `misc_pickers.cpp` — checkpoint rewind picker
 - `src/runtime/view/diff_review.cpp` — pending-changes review modal
 
 Future widgets to absorb them:

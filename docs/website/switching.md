@@ -49,12 +49,9 @@ Each call is mapped to the jibe tool that does the same job:
 | `Edit`, `MultiEdit` | Edit, with a coloured diff |
 | `Write` | Write |
 | `Read` | Read |
-| `Grep`, `Glob`, `LS` | Grep, Glob, List |
-| `TodoWrite` | Todo list |
 | `WebSearch`, `WebFetch` | Search, Fetch |
-| `Task` | Agent |
 
-Anything else keeps its own name and arguments and shows as a generic card.
+Anything else (`Grep`, `Glob`, `LS`, `TodoWrite`, `Task`, ...) keeps its name and arguments and shows as a generic card with its output.
 
 ### When you keep using Claude Code
 
@@ -85,9 +82,9 @@ Don't want them in the list? Turn off **Appearance → Claude Code sessions**. T
 
 Details and the order they're applied in: [Configuration → CLAUDE.md](configuration.md#claudemd-guidance) and [AGENTS.md](configuration.md#agentsmd-guidance).
 
-## Skills, subagents and slash commands
+## Skills and slash commands
 
-jibe reads them where Claude Code keeps them: `.claude/skills/`, `.claude/agents/` and `.claude/commands/`, in the project and in your home folder. The shared `.agents/` folders work too. See [Skills](skills.md) and [Slash Commands](slash-commands.md).
+jibe reads them where Claude Code keeps them: `.claude/skills/` and `.claude/commands/`, in the project and in your home folder. Claude Code's subagent definitions (`.claude/agents/`) are not used: jibe has no subagents. The shared `.agents/` folders work too. See [Skills](skills.md) and [Slash Commands](slash-commands.md).
 
 ## Sign-in
 

@@ -57,7 +57,7 @@ debugging new burst/stutter complaints.
 │  ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔             │ ─┐
 │   ▎ Title  ·  ▌ ⠋ Streaming  4.2s    ⚡ 23.4 t/s  ▁▂▃▅▇  ●Opus  CTX 18% │  │
 │                                                                          │  │ StatusBar
-│   ^K palette  ·  ^J threads  ·  ^T todo  ·  ^N new  ·  ^C quit          │  │
+│   ^K palette  ·  ^J threads  ·  ^N new  ·  ^C quit                     │  │
 │  ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁             │ ─┘
 └──────────────────────────────────────────────────────────────────────────┘
 

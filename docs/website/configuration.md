@@ -20,7 +20,8 @@ Your settings live in `~/.jibe/settings.json` (under `$JIBE_HOME` if you set it)
 | Compaction depth | [[Ctrl+K]] → *Compaction depth* (see [Providers](providers.md#1m-context-models) for when to raise it on a 1M-context model) |
 | Appearance (theme, colours, density, shape, thinking animation…) | [[Ctrl+K]] → **Appearance** ([details](interface.md#appearance), [every animation](interface.md#thinking-animation)) |
 | Smart Mode toggles | [[Ctrl+S]] |
-| Wire tools (loaded, on demand or off, per built-in tool; saved with `"prefill"`) | [[Ctrl+K]] → Settings → Wire Tools, or `JIBE_WIRE_TOOL_PROFILE` for a session ([details](tools.md#wire-tools-loaded-on-demand-or-off)) |
+| Built-in tools on or off (all together; saved with `"prefill"`) | [[Ctrl+K]] → Settings → Prefill → **Tools** ([details](tools.md#tools-on-the-wire)) |
+| Auto memory (`"auto_memory"`) | Settings → **Auto memory** ([below](#auto-memory)) |
 | Web search (`"web_search"`) | [[Ctrl+K]] → Settings → Web Search ([below](#web-search)) |
 | Prefill (`"prefill"`: none, chat, draft, refine, build, local, full, or a custom mix) | Settings → **Prefill**: what each TUI turn sends before your prompt, with its token cost. `JIBE_PREFILL_PROFILE` pins a profile for one run and locks the pane. The prompt never names a tool the turn cannot use: a row says "shorter" when a sentence about a tool you turned off is reworded, and "not sent" when the block needs it. A custom identity is `~/.jibe/IDENTITY.md`, used once approved in the pane. With a model on a server you run (Ollama, a LAN custom host) and any profile but `local`, jibe says once per model switch that `local` usually performs best; it never changes the setting. Ollama `-cloud` models are not counted as local |
 | Automatic thread names (`"auto_title"`) | Settings → **Chat names** |
@@ -47,13 +48,11 @@ variable jibe reads, grouped by subsystem — see
 | `JIBE_ENCRYPT_PASSPHRASE` | Set to 1 to encrypt the credentials file at rest with a passphrase (prompted on the tty, echo off). Sealed with AES-256-GCM under an Argon2id (or scrypt) key. |
 | `JIBE_PASSPHRASE` | Supply the at-rest encryption passphrase non-interactively (CI/scripts) instead of the tty prompt. |
 | `JIBE_KDF` | Set to `scrypt` to force the portable scrypt KDF instead of the default Argon2id for at-rest encryption. |
-| `BM25_USE_STEMMER / BM25_HEADING_BOOST` | Lexical tuning. Porter stemming ("run/runs/running" match) is **on by default**; set `BM25_USE_STEMMER=0` to disable (e.g. a code-symbol corpus). `BM25_HEADING_BOOST` (default 3) is how many times a chunk's heading breadcrumb is folded into its BM25 tokens — heading matches out-score body matches; 1 disables the boost. |
 | `JIBE_LOG` | **The** diagnostic knob — one log, every subsystem. RUST_LOG-style filter: `trace`, `debug`, `wire=trace`, `warn,auth=debug`, `off`. Channels: `wire` (raw request/response bytes, untruncated, tagged by dialect), `auth`, `persist`, `tool`, `ui`, `smart`, `net`, `model`, `perf`, `general`. **Release builds keep warnings + errors by default** (~2 lines per healthy session), so `jibe diagnostics` produces a useful bug report with no setup; debug builds capture everything. When a model "ignores tools", sends empty tool arguments, or a turn fails in a way that looks like model quality, `JIBE_LOG=wire=trace` shows the actual bytes instead of leaving you to guess. The file holds your conversation (prompts, file contents, tool results); request headers are not logged, so API keys stay out of it. See **[Logging & diagnostics](logging.md)**. |
 | `JIBE_LOG_BODIES` | Include payloads (wire bodies, tool args) in the log. Off by default; these carry user data. The log destination is the `--log-file` flag, not a variable. |
 | `JIBE_SMART_MODE` | Session pin for the Smart Mode master switch: `1` forces on, `0` forces off, for that process only. Never persisted (safe for CI / benchmarks). Unset = your saved setting governs. |
-| `JIBE_SMART_NO_INTERNAL` | Escape hatch: keep engine-internal calls (compaction summary, thread title) on the main model instead of the Utility slot. For bisecting a routing bug — Smart Mode's three behaviours are otherwise one switch. |
-| `JIBE_SMART_NO_ORCHESTRATE` | Escape hatch: run the main turn on the selected model instead of the Strategic slot, and drop the delegation directive. |
-| `JIBE_SMART_NO_SUBAGENTS` | Escape hatch: resolve each `task` worker's model with the tier auto-router instead of by its role. |
+| `JIBE_SMART_NO_INTERNAL` | Escape hatch: keep chat titles on the main model instead of the Utility slot. For bisecting a routing bug — Smart Mode's behaviours are otherwise one switch. |
+| `JIBE_SMART_NO_ORCHESTRATE` | Escape hatch: run the main turn on the selected model instead of routing it by complexity. |
 | `JIBE_TRACE_TOOLS` | Older spelling of `jibe run --events jsonl`; `=1` selects the same stream. Prefer the flag — it appears in `--help`. Emits JSON lines to **stderr** (turns, reasoning, answer text and one per tool call), so the stdout answer stays clean and a harness can capture both. See [jibe run](cli.md#jibe-run). |
 | `SSL_CERT_FILE / SSL_CERT_DIR / CURL_CA_BUNDLE` | Override the TLS root store jibe trusts (standard OpenSSL vars). |
 
@@ -197,8 +196,6 @@ All three tiers are elided when their content is missing or empty, so adding AGE
 ### Coexistence with CLAUDE.md
 
 AGENTS.md is the cross-tool public standard (see the [list of tools](https://agents.md)), while CLAUDE.md remains jibe's personal/team memory hierarchy. A repo can ship AGENTS.md for cross-agent conventions and individual users can keep CLAUDE.md / CLAUDE.local.md for their own notes; both are injected, AGENTS.md first.
-
-> **`AGENTS.md` is not the same as jibe's subagents.** Despite the similar name, `AGENTS.md` is a *document* — project guidance injected into the system prompt. It is unrelated to jibe's **subagents** (the delegate personas in `.jibe/agents/*.md` that the `task` tool spawns, shown in the command palette's *Subagents* entry). One is a project rulebook read into the prompt; the other defines *who* you can delegate to. AGENTS.md also does **not** apply to subagents — they run on a lean prompt that excludes both AGENTS.md and CLAUDE.md memory.
 
 ## Persisted settings
 

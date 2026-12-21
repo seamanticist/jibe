@@ -27,7 +27,7 @@ The defaults are fine. With nothing pinned, Smart Mode fills the roles from your
 |------|------|-----------------|
 | **Strategic** | planning, architecture, hard debugging, review | your current model |
 | **Implementation** | writing and editing code, tests | the strongest mid-tier model |
-| **Utility** | search, reading, summaries, titles, compaction | the cheapest capable model |
+| **Utility** | simple turns, chat titles | the cheapest capable model |
 
 jibe never checks model names to decide behaviour. Each piece of work has a role, and the role picks the model. With Smart Mode off, every role is your single active model.
 
@@ -36,9 +36,7 @@ jibe never checks model names to decide behaviour. Each piece of work has a role
 Smart Mode is one switch. Turning it on enables all of this together:
 
 - **Main-turn routing.** Each turn is rated Trivial, Simple, Standard or Complex. Trivial and Simple turns run on Utility, Standard on Implementation, Complex on Strategic. You can raise the floor or turn this off in the overlay's advanced rows ([[Ctrl+E]]).
-- **Internal routing.** Engine calls such as the auto-compaction summary run on Utility.
-- **Orchestration.** The main turn is told to keep decisions for itself and hand mechanical work to `task` subagents.
-- **Subagent routing.** Each subagent's model follows its role: an explorer runs cheap, a reviewer runs strong.
+- **Internal routing.** Chat titles are written on Utility. Compaction stays on the model you selected, so the summary is as good as the conversation it replaces.
 - **Complexity-scaled effort.** Reasoning effort goes down for easy turns and up for hard ones.
 - **Session correction.** If you correct a turn ("no, that's wrong", "undo"), later turns in this session think harder. This resets when you exit.
 
@@ -50,10 +48,10 @@ Smart Mode works within **one provider**. All three roles must come from the sam
 
 ## What it costs
 
-Savings come from running routine work on cheaper models. Fast and flagship models in the same family often differ about 5× in price. Orchestration can use *more* tokens on a hard turn, because the lead starts workers. That only happens on turns rated complex enough, and the 🧠 routing card shows each decision.
+Savings come from running routine work on cheaper models. Fast and flagship models in the same family often differ about 5× in price. The 🧠 routing card shows each decision.
 
 ## More detail
 
 - **[Roles & Routing](smart-mode-routing.md)**: auto-fill, effort tiers, the classifier, session correction.
-- **[Orchestration](smart-mode-orchestration.md)**: how the lead delegates, and the 🧠 routing card.
+- **[The routing card](smart-mode-orchestration.md)**: how to read the 🧠 card.
 - **[Reference](smart-mode-reference.md)**: overlay rows, `settings.json` keys, env variables, constraints, [design](smart-mode-reference.md#design-rationale).

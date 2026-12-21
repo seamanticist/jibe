@@ -17,9 +17,9 @@ This page explains how Smart Mode picks a model and a reasoning effort for each 
 
 | Role | Answers | Runs |
 |------|---------|------|
-| **Strategic** | *What should we build?* Architecture, API design, hard bugs, review, planning | Complex main turns, reviewer subagents |
-| **Implementation** | *Build what was decided.* Write and edit code, fix compiles, write tests | Standard main turns, coder / tester / general subagents |
-| **Utility** | *Gather info, do mechanical work.* Search, read, summarise, commit messages, compaction | Trivial and Simple main turns, explorer subagents, internal engine calls |
+| **Strategic** | *What should we build?* Architecture, API design, hard bugs, review, planning | Complex main turns |
+| **Implementation** | *Build what was decided.* Write and edit code, fix compiles, write tests | Standard main turns |
+| **Utility** | *Gather info, do mechanical work.* Search, read, summarise, chat titles | Trivial and Simple main turns, internal engine calls |
 
 ### Zero-config auto-fill
 
@@ -118,7 +118,6 @@ The bias moves back toward neutral each turn, so one odd turn doesn't stick. It 
 ## Where each role is used
 
 - **Main turn**: by tier, as above.
-- **Subagents** (`task`): explorer → Utility, reviewer → Strategic, coder / tester / general → Implementation.
-- **Internal engine calls** (the auto-compaction summary): Utility.
+- **Internal engine calls** (chat titles): Utility. Compaction runs on the selected model.
 
 All of these go through one resolver that maps `role → (model, effort)`. It never checks a model name such as `if (model == "opus")`, which is why Smart Mode works with any provider and why turning it off changes nothing: with the switch off, every role is your single active model.

@@ -56,7 +56,7 @@ under it, named `<folder>-<hash>`, so two checkouts never share an index.
 | `cache/` | `modelsdev.json` (model catalog), `update_check.json`, `copilot_model_support.json`; `shell/<pid>/` (0700): the full output of each shell command, one `<n>.log` per call | no | refetchable, safe to delete; a `shell/<pid>/` whose process is gone is removed by the next jibe that runs a command |
 | `logs/` | `jibe.log`, `jibe.log.old`, `jibe-diagnostics.txt`, `jibe-flight.txt` | capped | log rotates at 32 MB, one old copy kept |
 | `hooks.json` | your hooks | no | hand-edited |
-| `skills/`, `agents/`, `commands/`, `AGENTS.md` | your skills, subagents, slash commands, global guidance | no | hand-edited |
+| `skills/`, `commands/`, `AGENTS.md` | your skills, slash commands, global guidance | no | hand-edited |
 
 ### Project root, `<project>/.jibe`
 
@@ -66,11 +66,11 @@ accident. Delete a line from it to start tracking something.
 | path | what | kept |
 |---|---|---|
 | `MEMORY.md`, `memory/` | auto memory: the agent's notes for this workspace (see [Configuration](configuration.md#auto-memory)) | until you or the agent edit them |
-| `skills/`, `agents/`, `commands/` | project config | committed by you if you want |
+| `skills/`, `commands/` | project config | committed by you if you want |
 
 ### Read but never written
 
-- `.agents/` and `.claude/` (project and user): skills, agents and commands
+- `.agents/` and `.claude/` (project and user): skills and commands
   in the shared markdown format. Same files, no conversion.
 - `~/.claude/CLAUDE.md`, `.claude/CLAUDE.md`: read live as guidance, same as
   Claude Code reads them.

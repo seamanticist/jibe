@@ -190,7 +190,7 @@ jibe refuses those writes by default and tells the model to write the content so
 
 The files it guards:
 
-- **Editor and agent config:** `.vscode`, `.idea`, `.cursor`, `.claude`, `.jibe`, `.codex`, `.gemini`
+- **Editor and agent config:** `.vscode`, `.idea`, `.cursor`, `.claude`, `.jibe`, `.codex`, `.gemini`. Inside `.jibe`, [auto memory](configuration.md#auto-memory)'s `MEMORY.md` and `memory/*.md` are notes nothing runs, so they are not guarded.
 - **git:** `.git/config`, `.git/hooks`, `.git/info/attributes`, and what `.git/config` points at inside your project. These follow their own rows, not this one: see [Git](#git) below.
 - **Shell start-up:** `.bashrc`, `.zshrc`, `.profile`, `.bash_profile`, `.zprofile`, `.zshenv`, `.xprofile`, `.xinitrc`, `.envrc`, `.config/fish`, `.config/environment.d`, a virtualenv's `bin/activate`
 - **Login session:** `.config/autostart`, `.config/systemd`, and window-manager config (Hyprland, Sway, i3, Plasma)
@@ -252,7 +252,7 @@ Undo deletes only regular files still inside a git dir. A symlink, or a path tha
 - a git file the command **modified or deleted**: there is no copy to restore
 - a **new repository** (`git init` or `git clone` in a subfolder): that is ordinary work
 
-Only the interactive session shows the card. In `task` subagents and `jibe run`, these writes are recorded in the feed, and the read-only switches still apply.
+Only the interactive session shows the card. In `jibe run`, these writes are recorded in the feed, and the read-only switches still apply.
 
 ### jibe's own git
 

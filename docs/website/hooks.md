@@ -170,7 +170,7 @@ A hook runs in the **same OS sandbox as the shell tool**, so it is confined to t
 
 When several hooks match, they run in file order. Each sees the arguments as the one before left them. If they disagree, `deny` wins over `ask`, and `ask` wins over `allow`.
 
-In `jibe run` and in subagents nobody can answer a prompt, so `ask` blocks the call there.
+In `jibe run` nobody can answer a prompt, so `ask` blocks the call there.
 
 ## jibe's older format
 

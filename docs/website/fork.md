@@ -46,7 +46,7 @@ The file has size limits, so even a huge thread gives a useful file:
 
 The file is written atomically (temp file → `fsync` → `rename`), so a crash mid-fork can't leave it cut short.
 
-The transcript is outside your workspace, so jibe lets the fork read **that one file** and nothing else in `~/.jibe/threads`. That permission is restored whenever the fork is opened again: in a new session, from the thread list, over ACP or with `jibe run --resume`.
+The transcript is outside your workspace, so jibe lets the fork read **that one file** and nothing else in `~/.jibe/threads`. That permission is restored whenever the fork is opened again: in a new session, from the thread list or with `jibe run --resume`.
 
 :::note
 A large transcript is fine. It's on disk, not in the context window. The model greps out the 2 KB it needs from a 500 KB file.
