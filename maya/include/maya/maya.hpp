@@ -1,7 +1,7 @@
 #pragma once
 // maya — a terminal view layer: elements, layout, style, widgets, and
 // static output. The view half of an app; the runtime half is jaal, and
-// <maya/host/run.hpp> joins them (maya::run). docs/internals/design.md.
+// <maya/host/run.hpp> joins them (maya::run).
 //
 //   - DSL          (v, h, text, dyn, when, map, pipes, styles)
 //   - Events       (KeyEvent, key_is, ctrl_is, mouse helpers)

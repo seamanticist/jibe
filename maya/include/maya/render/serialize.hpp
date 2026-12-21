@@ -32,7 +32,7 @@ int content_height(const Canvas& canvas) noexcept;
 // ContentRows — derivation witness for the row count passed to compose
 // ============================================================================
 //
-// Part of the Witness Chain (see docs/internals/witness-chain.md).
+// Part of the Witness Chain.
 //
 // Theorem T2 (no-corruption) requires that compose_inline_frame's
 // per-row emit loop walks exactly the rows the canvas painted — no
@@ -657,7 +657,7 @@ struct FinalizeResult {
 // ShadowWitness — proof that a state's shadow currently matches the wire
 // ============================================================================
 //
-// Part of the Witness Chain (see docs/internals/witness-chain.md).
+// Part of the Witness Chain.
 //
 // Theorem T2 (no-corruption) hinges on `compose_inline_frame` diffing
 // against a shadow that genuinely reflects what the terminal is

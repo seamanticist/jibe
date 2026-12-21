@@ -8,8 +8,8 @@ set(CMAKE_CXX_STANDARD 26)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 # maya uses no C++ modules, in any target (see the `maya` target below for
-# why scanning is worse than useless here). Off for EVERY target, examples
-# and tests included: MSVC's ninja scan runs through a synthesised
+# why scanning is worse than useless here). Off for EVERY target, tests
+# included: MSVC's ninja scan runs through a synthesised
 # @cmake_cxx_std@ target that doesn't carry an INTERFACE library's include
 # path, so an example scanned there could not find jaal/meta/target.hpp.
 # jibe sets the same, for the same reason.
@@ -125,7 +125,7 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU"
         set(MAYA_ARCH_FLAGS)   # rely on the compiler's default arch baseline
     endif()
 
-    # Shared flags for library and examples
+    # Shared flags for library and tests
     set(MAYA_LINUX_CXX_FLAGS
         -O3
         ${MAYA_ARCH_FLAGS}           # native tuning gated on MAYA_NATIVE_TUNING
@@ -367,7 +367,7 @@ endif()
 # jaal (../jaal) is the runtime; maya is the view layer and the
 # terminal device. The `maya` library knows nothing of jaal; `maya::app`
 # (maya + jaal + <maya/host/run.hpp>) is what a program links. jaal needs C++26.
-# docs/internals/design.md. (MAYA_BUILD_APP and the jaal subdirectory are
+# (MAYA_BUILD_APP and the jaal subdirectory are
 # declared above, before the view library.)
 if(MAYA_BUILD_APP)
     # A CMake older than the compiler (CMake 3.31 with AppleClang 21) doesn't
@@ -401,75 +401,6 @@ if(MAYA_BUILD_APP)
         target_compile_options(maya_app INTERFACE ${MAYA_APP_STD_FLAG})
         target_compile_options(jaal PRIVATE ${MAYA_APP_STD_FLAG})
     endif()
-endif()
-
-option(MAYA_BUILD_EXAMPLES "Build example programs (needs maya::app)" ON)
-# The 55 examples are demos, not products: at -O3 with unrolling they were
-# the single biggest slice of a full build (and each is rebuilt whenever a
-# header moves). Two knobs:
-#   MAYA_FAST_EXAMPLES  compile them at -O1, no unroll/native (default ON).
-#                       The pixel demos still hit their frame rate; turn it
-#                       OFF to measure or ship one.
-#   MAYA_EXAMPLES_ALL   put them in the default target (default OFF). Off,
-#                       `ninja` builds the library and tests, and you ask for
-#                       the demo you want: `ninja maya_fps`. The smoke run
-#                       asks for all of them (`ninja maya_examples`).
-option(MAYA_FAST_EXAMPLES "Compile examples at -O1 instead of -O3." ON)
-option(MAYA_EXAMPLES_ALL  "Build every example as part of the default target." OFF)
-if(MAYA_BUILD_EXAMPLES AND MAYA_BUILD_APP)
-    file(GLOB MAYA_EXAMPLE_SOURCES CONFIGURE_DEPENDS examples/*.cpp)
-    # A few examples demonstrate things that only exist on POSIX — running a
-    # child on the real tty (sys/wait.h, std::system) and isatty(). They are
-    # about the host OS, not about maya, so there is nothing to port: skip
-    # them on MSVC instead of letting the glob hand the compiler a
-    # <sys/wait.h> it will never find (C1083).
-    add_custom_target(maya_examples COMMENT "every example program")
-    foreach(src ${MAYA_EXAMPLE_SOURCES})
-        get_filename_component(name ${src} NAME_WE)
-        set(tgt maya_${name})
-        if(MAYA_EXAMPLES_ALL)
-            add_executable(${tgt} ${src})
-        else()
-            add_executable(${tgt} EXCLUDE_FROM_ALL ${src})
-        endif()
-        add_dependencies(maya_examples ${tgt})
-        target_link_libraries(${tgt} PRIVATE maya_app)
-        if(MAYA_FAST_EXAMPLES)
-            # -O1, no unrolling, and no LTO *for this example's own object*:
-            # the demo is not what anyone profiles, and skipping IPO here is
-            # most of the build-time saving.
-            #
-            # The -fno-lto goes on the COMPILE only. Putting it on the LINK
-            # too is what broke every example in a default Release build:
-            # maya itself is built with CMAKE_INTERPROCEDURAL_OPTIMIZATION ON
-            # (see the top of this file), so libmaya.a holds fat LTO objects,
-            # and -fno-lto at link tells the driver not to load the LTO
-            # plugin. ld then cannot read those members and reports the whole
-            # library as missing:
-            #
-            #     libmaya.a(create.cpp.o): plugin needed to handle lto object
-            #     undefined reference to `maya::detail::Device::read_events()'
-            #
-            # -- 77 undefined symbols for a library sitting right there on the
-            # link line, in the correct order. INTERPROCEDURAL_OPTIMIZATION
-            # OFF below already keeps the example's own object out of LTO;
-            # the link must stay plugin-capable to consume maya's.
-            target_compile_options(${tgt} PRIVATE
-                $<$<CXX_COMPILER_ID:GNU,Clang>:-O1 -g0 -fno-lto>)
-            set_target_properties(${tgt} PROPERTIES INTERPROCEDURAL_OPTIMIZATION OFF)
-        elseif(DEFINED MAYA_LINUX_CXX_FLAGS)
-            target_compile_options(${tgt} PRIVATE ${MAYA_LINUX_CXX_FLAGS})
-            target_link_options(${tgt} PRIVATE ${MAYA_LINUX_LINK_FLAGS})
-        else()
-            target_compile_options(${tgt} PRIVATE
-                $<$<CXX_COMPILER_ID:GNU,Clang>:
-                    -O3
-                    $<$<BOOL:${MAYA_NATIVE_TUNING}>:-march=native>
-                    -funroll-loops
-                >
-            )
-        endif()
-    endforeach()
 endif()
 
 # Default ON only when maya is the top-level project (standalone). Embedded via
@@ -702,28 +633,6 @@ set_tests_properties(
                      ${PROJECT_SOURCE_DIR}/tests/unicode_table_fresh.sh)
     set_tests_properties(unicode_table_fresh PROPERTIES TIMEOUT 120)
 
-    # End-to-end key-to-first-byte latency: PTY write -> device drain
-    # -> parse -> on(model, KeyEvent) -> Msg -> update -> view -> Element -> the
-    # renderer -> PTY back. The microbenches in bench/ hold each stage
-    # tight; this one catches a regression that only shows up when the
-    # whole pipeline runs together (a stray reconcile per key, a slow
-    # renderer walk, a Sub firing too eagerly).
-    #
-    # Baseline on a workstation: median ~0.2 ms, p95 ~0.4 ms. Thresholds
-    # carry a lot of headroom (3 / 5 ms) so a shared CI runner does not
-    # trip; if either breaches, something got dramatically slower.
-    # Needs a PTY, so POSIX only. maya_counter must be built.
-    if(TARGET maya_counter AND Python3_Interpreter_FOUND)
-        add_test(NAME input_latency_gate
-                 COMMAND ${Python3_EXECUTABLE}
-                         ${PROJECT_SOURCE_DIR}/tests/input_latency_gate.py
-                         $<TARGET_FILE:maya_counter>)
-        set_tests_properties(input_latency_gate PROPERTIES
-            TIMEOUT 60
-            LABELS "perf"
-            RUN_SERIAL TRUE)  # wall-clock probe, do not race other tests
-    endif()
-
     # ── Concurrency banlist ────────────────────────────────────
     # Raw threads / mutexes / atomics / thread_locals are allowed only
     # in files a human signed off on in tests/lint/allowlist.txt.
@@ -756,7 +665,7 @@ set_tests_properties(
     # through maya's door (tests/lint/one_os.cmake), which jibe uses too.
     add_test(NAME one_os
              COMMAND ${CMAKE_COMMAND}
-                     "-DROOTS=${PROJECT_SOURCE_DIR}/include;${PROJECT_SOURCE_DIR}/src;${PROJECT_SOURCE_DIR}/tests;${PROJECT_SOURCE_DIR}/examples;${PROJECT_SOURCE_DIR}/bench"
+                     "-DROOTS=${PROJECT_SOURCE_DIR}/include;${PROJECT_SOURCE_DIR}/src;${PROJECT_SOURCE_DIR}/tests"
                      -DSELF=ON
                      -P ${PROJECT_SOURCE_DIR}/tests/lint/one_os.cmake)
     set_tests_properties(one_os PROPERTIES TIMEOUT 60 LABELS "static")

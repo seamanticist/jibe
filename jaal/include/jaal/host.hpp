@@ -8,9 +8,9 @@
 //   sim<P>       a whole run from one seed; explore() hunts for a bad one
 //
 // A host that DOES draw (a terminal, a window) is written against the host
-// protocol in <jaal/kernel/run.hpp>; docs/hosts.md is the guide.
+// protocol in <jaal/kernel/run.hpp>.
 //
-// Layer umbrellas (docs/design.md §7): <jaal/meta.hpp>, <jaal/core.hpp>,
+// Layer umbrellas: <jaal/meta.hpp>, <jaal/core.hpp>,
 // <jaal/kernel.hpp>, <jaal/platform.hpp>, <jaal/host.hpp>, and
 // <jaal/jaal.hpp> for everything.
 

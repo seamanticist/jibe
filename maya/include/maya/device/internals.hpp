@@ -104,7 +104,7 @@ namespace detail {
 // six type-tagged states (Empty / Fresh / Synced / Stale / HardReset /
 // Sealed) instead of the previous two (InlineSynced / Divergent). The
 // chain enforces every render precondition at compile time — see
-// docs/internals/witness-chain.md. The legacy InlineSynced/Divergent
+// the Witness Chain. The legacy InlineSynced/Divergent
 // types remain for FULLSCREEN coherence; inline mode uses InlineCoherence.
 namespace coherent {
 

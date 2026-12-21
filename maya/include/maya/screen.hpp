@@ -23,7 +23,6 @@
 // maya's three loops forgot two of them. A struct returned by the call that
 // produces it can't be forgotten: using the frame means holding it.
 //
-// See docs/internals/design.md for the design.
 
 #include <algorithm>
 #include <chrono>

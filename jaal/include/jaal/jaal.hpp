@@ -11,8 +11,6 @@
 // through run.hpp; nothing here names an OS.
 //
 // The shape of a program is in core/program.hpp.
-//
-// Docs: docs/scope.md (what's offered), docs/decisions.md (why).
 
 #include "core/capability.hpp"
 #include "core/child.hpp"

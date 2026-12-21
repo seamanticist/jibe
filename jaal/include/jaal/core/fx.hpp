@@ -4,7 +4,7 @@
 // These are the effects the kernel runs itself. Every host supports them.
 //
 // Tasks are where memory and concurrency bugs are born, so they get the
-// strictest shape (docs/concurrency.md §4.6):
+// strictest shape:
 //
 //   * the body is CAPTURELESS: it can't borrow `this`, the model, a local,
 //     or the mailbox. A lambda with any capture (even an unused [&]) is not

@@ -15,9 +15,9 @@
 //   timeline / diff          walk a recorded run step by step
 //
 // Depends on meta/, core/ and platform/. A host drives the kernel; it never
-// owns the thread (docs/decisions.md D4).
+// owns the thread.
 //
-// Layer umbrellas (docs/design.md §7): <jaal/meta.hpp>, <jaal/core.hpp>,
+// Layer umbrellas: <jaal/meta.hpp>, <jaal/core.hpp>,
 // <jaal/kernel.hpp>, <jaal/platform.hpp>, <jaal/host.hpp>, and
 // <jaal/jaal.hpp> for everything.
 

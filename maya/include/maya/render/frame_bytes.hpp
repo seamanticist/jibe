@@ -2,7 +2,7 @@
 // maya::render::frame_bytes — Atomic seal between compose and writer
 //
 // ─────────────────────────────────────────────────────────────────────────
-// Part of the Witness Chain (see docs/internals/witness-chain.md).
+// Part of the Witness Chain.
 // This module discharges the atomicity half of Theorem T2: the state's
 // advance (prev_cells, prev_rows, shadow_hash, wire_cursor_rows) is
 // inseparable from the byte delivery — either both happen or neither.

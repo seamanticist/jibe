@@ -19,7 +19,7 @@
 // over them (measured: release() never ran, and the kernel then shut down
 // for the full grace with the handlers still live — the same unkillable
 // process, reached by a different path). And anyone writing their own driver
-// — which docs/hosts.md invites — had to know the order and repeat it.
+// — which a custom host is free to do — had to know the order and repeat it.
 //
 // Two changes make the mistake unwritable:
 //

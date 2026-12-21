@@ -5,7 +5,7 @@
 //   int main() { return jaal::run<Counter>(); }                // no host input
 //   int main() { tui t; return jaal::run<Editor>(t); }         // a host
 //
-// The loop (docs/design.md §5.2), with nothing simulated:
+// The loop, with nothing simulated:
 //
 //   1. start the kernel (init + init Cmd); its mailbox wakes the reactor
 //   2. let the host register its handles (a tty fd, a listening socket, an
@@ -222,7 +222,7 @@ struct run_options {
     /// and present() then draws the model as it is at that moment. So a
     /// burst of output spread over many wakes is a few frames, not one per
     /// wake, and the last change always reaches the screen. 16ms caps a
-    /// host at 60 frames a second. (docs/decisions.md D40)
+    /// host at 60 frames a second.
     ///
     /// The first frame and the frame after quit are never held back: a
     /// program's first screen and its last one are both drawn at once.

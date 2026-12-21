@@ -21,7 +21,7 @@
 //           m.url);                                          // args, by value
 //   }
 //
-// Rules (same safety model as tasks, docs/concurrency.md §4.6):
+// Rules (same safety model as tasks):
 //   * the body is captureless; everything it needs is an argument, and every
 //     argument is Sendable
 //   * the KEY decides identity. Same key next subscribe(): the running

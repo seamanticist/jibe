@@ -2,8 +2,7 @@
 #
 # Everything else must go through jaal's safe types: a task or scope instead
 # of std::thread, guarded<T> instead of std::mutex, loop_bound<T> instead of
-# thread_local. See maya/third_party/jaal/docs/concurrency.md §7, and
-# jaal's tests/lint/banlist.cmake for the check itself.
+# thread_local. jaal's tests/lint/banlist.cmake is the check itself.
 #
 # WHY THIS FILE EXISTS. jaal runs that check over its OWN tree, which says
 # nothing about a consumer: jibe could spawn a bare thread beside the

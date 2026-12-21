@@ -44,7 +44,7 @@
 // ever grows a branch on program state, something that belongs in a
 // Program's update() has leaked into the host.
 //
-// Link maya::app. docs/internals/design.md has the rules.
+// Link maya::app.
 
 #include <algorithm>
 #include <cstdio>

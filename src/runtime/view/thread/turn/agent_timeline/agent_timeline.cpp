@@ -102,7 +102,7 @@ private:
 // the between-steps window where a host paints), so the on-loop path is
 // unchanged and still lock-free.
 //
-// See jaal/kernel/loop.hpp and jaal/docs/concurrency.md §1.2 P1.
+// See jaal/kernel/loop.hpp.
 maya::loop_bound<BodyConfigCache> g_body_cache;
 
 // ── Settled-panel ELEMENT cache ───────────────────────────────────────

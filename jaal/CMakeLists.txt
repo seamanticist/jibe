@@ -9,8 +9,6 @@ list(APPEND CMAKE_MODULE_PATH ${PROJECT_SOURCE_DIR}/cmake)
 
 # ── options ──────────────────────────────────────────────────────────────
 option(JAAL_BUILD_TESTS    "Build jaal's tests"                        ${PROJECT_IS_TOP_LEVEL})
-option(JAAL_BUILD_EXAMPLES "Build the examples"                        OFF)
-option(JAAL_BUILD_BENCH    "Build the benchmarks"                      OFF)
 option(JAAL_WERROR         "Treat warnings as errors (CI)"             OFF)
 
 # Build-speed knobs. They only apply when jaal is the top-level project; a
@@ -128,16 +126,10 @@ target_compile_options(jaal PRIVATE
 # A static library with no sources on some platform is still valid.
 set_target_properties(jaal PROPERTIES LINKER_LANGUAGE CXX)
 
-# ── tests / examples / bench ─────────────────────────────────────────────
+# ── tests ────────────────────────────────────────────────────────────────
 if(JAAL_BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests)
-endif()
-if(JAAL_BUILD_EXAMPLES AND EXISTS ${PROJECT_SOURCE_DIR}/examples/CMakeLists.txt)
-    add_subdirectory(examples)
-endif()
-if(JAAL_BUILD_BENCH AND EXISTS ${PROJECT_SOURCE_DIR}/bench/CMakeLists.txt)
-    add_subdirectory(bench)
 endif()
 
 # ── install ──────────────────────────────────────────────────────────────

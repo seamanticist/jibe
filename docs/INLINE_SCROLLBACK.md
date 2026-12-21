@@ -11,8 +11,7 @@
 > is incremental — fix pin 1 first, then pin 2, etc.
 >
 > Pair this with [`RENDERING.md`](RENDERING.md) (the data-adapter
-> story) and `third_party/maya/docs/rendering-modes.md` (how `Mode::Inline`
-> differs from `Mode::Fullscreen`). This file is the *integration*
+> story). This file is the *integration*
 > view: what jibe must do, what maya must do, and why each
 > decision is the only one that works.
 

@@ -2,7 +2,7 @@
 // maya::render::wire_row — Viewport-closed cursor coordinates
 //
 // ─────────────────────────────────────────────────────────────────────────
-// Part of the Witness Chain (see docs/internals/witness-chain.md).
+// Part of the Witness Chain.
 // This module discharges Theorem T1 (no-ghost): the renderer emits no
 // cursor-positioning escape sequence that targets a row above the
 // viewport top.

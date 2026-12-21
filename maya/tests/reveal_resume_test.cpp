@@ -1,6 +1,6 @@
 // reveal_resume_test.cpp — property test for the finalize-ramp DISARM and
-// clock-carry seams found in the reveal audit (docs/STREAMING_REVEAL.md,
-// "Audit fixes" #1/#2/#3). These are the timing edges steady streaming never
+// clock-carry seams found in the reveal audit ("Audit fixes" #1/#2/#3).
+// These are the timing edges steady streaming never
 // crosses, so neither the det harness (single finalize at end) nor the
 // pacing test (pure RateCursor) exercises them:
 //

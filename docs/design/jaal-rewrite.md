@@ -5,7 +5,7 @@ and a weekend; doing only that would carry every workaround the old runtime
 forced into a runtime that doesn't need them.
 
 The important discovery, on reading jaal properly: **jaal was designed
-against jibe's shape.** D36 in `jaal/docs/decisions.md` cites jibe's
+against jibe's shape.** D36 in jaal's decision log (since removed) cited jibe's
 232 message types and 20 hand-grouped domains by name, and measures the
 rebuild costs we hit. D29's `children<>` exists for "jibe's sessions".
 D7's deep `Sendable` "found a real race in jibe (`LazyBytes`, 19 TSan

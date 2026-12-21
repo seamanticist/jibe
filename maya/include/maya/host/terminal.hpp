@@ -3,7 +3,7 @@
 // host. maya is to jaal what Ink is to React: jaal is the runtime (model,
 // update, Cmd, Sub, threads, timers, shutdown), maya draws it (elements,
 // layout, widgets, the terminal device). This is the class where they meet.
-// docs/internals/design.md has the rules; a program includes <maya/host/run.hpp>.
+// A program includes <maya/host/run.hpp>.
 //
 // The host protocol (jaal/kernel/run.hpp), each step one Screen call:
 //

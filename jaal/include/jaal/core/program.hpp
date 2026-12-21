@@ -106,7 +106,7 @@ JAAL_DECLARES_MEMBER(declares_clock, Clock);
 
 // What a program's declared Clock must be. Stated here, in core, rather than
 // reusing platform::Clock: core sits BELOW platform in jaal's layering
-// (docs/design.md §7), and the program shape is a core concept. This is the
+// (the layering lint), and the program shape is a core concept. This is the
 // same rule with no OS behind it — a steady clock with a time_point — and
 // both platform clocks satisfy it, which the kernel static_asserts.
 //

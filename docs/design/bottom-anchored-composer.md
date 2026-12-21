@@ -25,7 +25,7 @@ discarded, not banked. That violated two assumptions:
 
 ## What the reference does instead
 
-`third_party/maya/examples/agent_session.cpp` builds the composer + status bar
+maya's `agent_session` example (since removed) built the composer + status bar
 as the tail of a normal `vstack`, no anchor pipe. It exhibits zero
 ghosting because the standard per-row diff already handles the
 streaming case correctly when `prev_cells` is in sync — the bytes

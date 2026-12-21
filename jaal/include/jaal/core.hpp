@@ -11,7 +11,7 @@
 // descriptors, or unit-testing pure update() logic. For a whole application
 // use <jaal/jaal.hpp>, which adds the kernel, run<P>() and the test hosts.
 //
-// Layer umbrellas (docs/design.md §7): <jaal/meta.hpp>, <jaal/core.hpp>,
+// Layer umbrellas: <jaal/meta.hpp>, <jaal/core.hpp>,
 // <jaal/kernel.hpp>, <jaal/platform.hpp>, <jaal/host.hpp>, and
 // <jaal/jaal.hpp> for everything.
 

@@ -1,7 +1,7 @@
 #pragma once
 // maya::CanvasWitness — Layer 0 of the Witness Chain (Canvas-cache integrity).
 //
-// The chain documented in docs/internals/witness-chain.md proves T1/T2/T3:
+// The Witness Chain proves T1/T2/T3:
 // cursor stays inside the viewport, the shadow buffer matches the wire, and
 // scrollback is monotone. Those proofs all *assume* the Canvas's derived
 // caches — `last_col_[y]`, `max_y_`, `damage_` — are exact functions of the

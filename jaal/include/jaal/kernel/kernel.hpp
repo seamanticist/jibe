@@ -258,7 +258,7 @@ struct subs_key_slot<P> {
 /// Only teardown can make one, so kernel::finish() can't be called by hand:
 /// the kernel must go down LAST (signals off, host.release(), then it), and
 /// calling finish() directly is how that order gets got wrong. See
-/// kernel/teardown.hpp and docs/decisions.md D35.
+/// kernel/teardown.hpp.
 class teardown_key {
     teardown_key() = default;
     template <class K, class H, class S> friend class teardown;
@@ -1298,7 +1298,7 @@ private:
     template <class D> struct key_desc<tagged_key<D>> { using type = D; };
 
     // ── shutdown ────────────────────────────────────────────────────────
-    // Fixed order (docs/design.md 4.7):
+    // Fixed order:
     //   1. stop timers                   (nothing new becomes due)
     //   2. stop workers: request stop on every task, join pool workers
     //      (isolated threads are asked to stop, not joined)

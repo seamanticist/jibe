@@ -1,6 +1,6 @@
 // tests/kernel/kernel_test.cpp — the kernel, end to end, on the headless
 // host and the simulated clock. One section per rule carried over from
-// maya's run<P> (docs/design.md 9.2): each is a bug maya actually had.
+// maya's run<P>: each is a bug maya actually had.
 
 #include <jaal/core/core_fx.hpp>
 #include <jaal/core/program.hpp>

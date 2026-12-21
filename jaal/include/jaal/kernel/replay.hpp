@@ -22,7 +22,7 @@
 // what those effects produced.
 //
 // This works because update() is pure. A program whose update reads a
-// clock or a global breaks replay; that's the purity rule (docs/design.md 3.1)
+// clock or a global breaks replay; that's the purity rule
 // showing up as a test failure, which is the point.
 
 #include <concepts>

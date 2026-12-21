@@ -21,7 +21,7 @@
 // so <windows.h>'s macros never reach user code. select.hpp holds the one
 // #if chain over operating systems.
 //
-// Layer umbrellas (docs/design.md §7): <jaal/meta.hpp>, <jaal/core.hpp>,
+// Layer umbrellas: <jaal/meta.hpp>, <jaal/core.hpp>,
 // <jaal/kernel.hpp>, <jaal/platform.hpp>, <jaal/host.hpp>, and
 // <jaal/jaal.hpp> for everything.
 

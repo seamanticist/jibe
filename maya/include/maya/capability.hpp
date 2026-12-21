@@ -8,7 +8,7 @@
 // is fine; a using-declaration may be repeated.
 //
 // An app still never spells jaal: this file is the seam (jibe → maya →
-// jaal, docs/LAYERING.md).
+// jaal).
 
 #include <jaal/core/capability.hpp>
 

@@ -5,7 +5,7 @@
 # terminal host has to apply the same rule: unhandled ^C exits 130 with the
 # terminal restored. A program that does handle ^C keeps running.
 #
-#   python3 tests/ctrl_c_test.py build/maya_counter [build/maya_chat]
+#   python3 tests/ctrl_c_test.py build/host_probe
 import os, pty, select, signal, sys, time
 
 def run(binary, keys=b"\x03", wait=2.0):
@@ -39,7 +39,7 @@ def check(ok, what):
     print(("  ok    " if ok else "  FAIL  ") + what)
     if not ok: failures += 1
 
-code, out = run(sys.argv[1] if len(sys.argv) > 1 else "build/maya_counter")
+code, out = run(sys.argv[1] if len(sys.argv) > 1 else "build/host_probe")
 check(code == 130, f"unhandled ^C exits 130 (got {code})")
 check(b"\x1b[?1049l" in out or b"\x1b[?25h" in out, "the terminal is restored")
 

@@ -2,7 +2,7 @@
 // maya::render::inline_frame — Tagged type-state for the inline renderer
 //
 // ─────────────────────────────────────────────────────────────────────────
-// Part of the Witness Chain (see docs/internals/witness-chain.md). This
+// Part of the Witness Chain. This
 // module is the apex of the chain: every legal state of the inline
 // renderer is a distinct type; every legal transition is a function
 // whose signature only accepts the predecessor tag; every illegal

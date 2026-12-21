@@ -1,5 +1,5 @@
 # tests/lint/banlist.cmake — keep raw concurrency primitives out of code
-# that should go through jaal's safe types (docs/concurrency.md §7).
+# that should go through jaal's safe types.
 #
 # Fails when any of these appear in a scanned file that is NOT on the
 # allowlist:
@@ -66,10 +66,10 @@ set(ban_semaphore   "std::(counting_|binary_)semaphore")
 set(ban_latch       "std::(latch|barrier)[^_]")
 set(ban_volatile    "(^|[^A-Za-z0-9_])volatile[ \t]")
 # Mutable statics ("a task shares data through a global or static",
-# docs/concurrency.md §6) are NOT banned by pattern: their shapes are too many
+# atomics) are NOT banned by pattern: their shapes are too many
 # for a line regex to be exact. ThreadSanitizer finds the ones threads
 # actually share (the `tsan` preset / CI job); a reviewed list lives in
-# docs/concurrency.md §7.
+# the allowlist.
 set(ban_names thread detach async mutex atomic thread_local const_cast sink_access loop_key cap_mint
               call_once future atomic_wait loop_arm condvar semaphore latch volatile)
 
