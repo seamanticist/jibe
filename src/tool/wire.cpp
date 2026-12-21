@@ -18,7 +18,7 @@ std::vector<provider::ToolSpec> to_specs(const std::vector<const ToolDef*>& pool
 prefill::Reach reach_of(const std::vector<const ToolDef*>& pool) {
     prefill::Reach r;
     for (const ToolDef* t : pool)
-        if (t && t->origin == ToolOrigin::Native) r.set(t->name.value, true);
+        if (t) r.set(t->name.value, true);
     return r;
 }
 

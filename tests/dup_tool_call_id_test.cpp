@@ -48,7 +48,7 @@ using jibe::Role;
 using jibe::ToolCallId;
 using jibe::ToolName;
 using jibe::ToolUse;
-using jibe::StreamObservedToolResult;
+using jibe::ToolExecOutput;
 using jibe::StreamToolUseDelta;
 using jibe::StreamToolUseEnd;
 using jibe::StreamToolUseStart;
@@ -81,11 +81,10 @@ static Step end(Model m, const std::string& id) {
                          msg::StreamMsg{StreamToolUseEnd{ToolCallId{id}}});
 }
 
+// An untagged result (exec_seq 0) routes by id, like a worker's would.
 static Step observed(Model m, const std::string& id, std::string out) {
-    return ::jibe::app::detail::step(::jibe::app::detail::stream_update, std::move(m),
-                         msg::StreamMsg{StreamObservedToolResult{
-                             ToolCallId{id}, /*failed=*/false,
-                             std::move(out)}});
+    return ::jibe::app::detail::step(::jibe::app::detail::tool_update, std::move(m),
+                         msg::ToolMsg{ToolExecOutput{ToolCallId{id}, std::move(out)}});
 }
 
 // sub_turn_start mirrors kick_pending_tools: append the next sub-turn's
@@ -238,7 +237,6 @@ TEST_CASE("unique ids untouched") {
 // Turn 1 ran call_0 (seq 7), the user cancelled, turn 2 reuses call_0 and
 // runs it as seq 8. Turn 1's worker finally returns: it must be dropped.
 TEST_CASE("stale tool result is dropped by exec seq") {
-    using jibe::ToolExecOutput;
     using jibe::ToolExecProgress;
     using jibe::app::detail::tool_update;
     auto now = std::chrono::steady_clock::now();

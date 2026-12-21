@@ -296,18 +296,6 @@ provider::StreamResult run_one_completion(Thread& thread, const headless::Config
                 tool_json[e.id.value].clear();
             } else if constexpr (std::same_as<T, StreamToolUseDelta>) {
                 tool_json[e.id.value] += e.partial_json;
-            } else if constexpr (std::same_as<T, StreamToolUseSnapshot>) {
-                tool_json[e.id.value] = e.json;   // whole args each time
-            } else if constexpr (std::same_as<T, StreamObservedToolResult>) {
-                // An external agent already ran this call: settle it so it isn't run twice.
-                if (ToolUse* tc = find_tool(e.id)) {
-                    const auto now = std::chrono::steady_clock::now();
-                    std::string out = std::move(e.output);
-                    if (out.empty())
-                        out = e.failed ? "External agent tool failed." : "Executed by external agent.";
-                    if (e.failed) tc->settle_failed(now, std::move(out));
-                    else          tc->settle_done(now, std::move(out));
-                }
             } else if constexpr (std::same_as<T, StreamToolUseEnd>) {
                 ToolUse* tc = find_tool(e.id);
                 auto json_it = tool_json.find(e.id.value);
@@ -578,7 +566,7 @@ bool run_loop(const CallContext& ctx, const std::string& prompt, RunStats& st) {
                 doomed = true;
                 break;
             }
-            if (tc.is_terminal()) continue;   // settled by an external agent
+            if (tc.is_terminal()) continue;   // already settled: never run twice
             ran_a_tool = true;   // even a refused call is a round trip the model learns from
             if (tc.args.is_null()) {
                 ++st.tool_calls; ++st.tool_errors;

@@ -202,7 +202,7 @@ static void sweep_one_turn(A::ui_prefs::Thinking thinking, const std::string& la
     m = apply(std::move(m), A::StreamToolUseStart{A::ToolCallId{"call-1"},
                                                   A::ToolName{"shell"}});
     w.tick("tool-start");
-    m = apply(std::move(m), A::StreamToolUseSnapshot{
+    m = apply(std::move(m), A::StreamToolUseDelta{
         A::ToolCallId{"call-1"}, R"({"command":"cmake --build build -j12"})"});
     w.tick("tool-args");
     m = apply(std::move(m), A::StreamToolUseEnd{A::ToolCallId{"call-1"}});

@@ -1234,7 +1234,6 @@ Cmd stream_update(Model& m, msg::StreamMsg sm) {
             || std::holds_alternative<StreamReasoning>(sm)
             || std::holds_alternative<StreamToolUseStart>(sm)
             || std::holds_alternative<StreamToolUseDelta>(sm)
-            || std::holds_alternative<StreamToolUseSnapshot>(sm)
             || std::holds_alternative<StreamFinished>(sm);
         if (progress && is_retry_status(m.s.status)) {
             m.s.status.clear();
@@ -1528,36 +1527,6 @@ Cmd stream_update(Model& m, msg::StreamMsg sm) {
             resync_live_tool_viewer(m);
             return Cmd::none();
         },
-        [&](StreamToolUseSnapshot& e) -> Cmd {
-            auto now = m.now;
-            if (auto* a = active_ctx(m.s.phase)) {
-                a->last_event_at = now;
-                if (!e.json.empty()) {
-                    if (a->first_delta_at.time_since_epoch().count() == 0) {
-                        a->first_delta_at = now;
-                        a->transient_retries = 0;
-                    }
-                    a->live_delta_bytes += e.json.size();
-                }
-            }
-            if (auto* tc = find_streaming_tool(e.id)) {
-                tc->args_streaming.assign(e.json, 0,
-                    std::min(e.json.size(), kMaxStreamingBytes));
-                // Snapshot replacement invalidates every append-only preview
-                // cursor. Rebuild from the new current value, including
-                // rewrites and shrinkage (not only prefix growth).
-                tc->stream_sniff_offset = 0;
-                tc->stream_sniff_size = 0;
-                tc->stream_decoded_value.clear();
-                tc->stream_decode_through = 0;
-                tc->stream_decode_closed = false;
-                tc->stream_parse_through = 0;
-                update_stream_preview(*tc);
-                tc->last_preview_at = now;
-            }
-            resync_live_tool_viewer(m);
-            return Cmd::none();
-        },
         [&](StreamToolUseEnd& e) -> Cmd {
             if (auto* a = active_ctx(m.s.phase))
                 a->last_event_at = m.now;
@@ -1719,26 +1688,6 @@ Cmd stream_update(Model& m, msg::StreamMsg sm) {
                     }
                 }
             }
-            return Cmd::none();
-        },
-        [&](StreamObservedToolResult& e) -> Cmd {
-            if (auto* a = active_ctx(m.s.phase))
-                a->last_event_at = m.now;
-            if (auto* tc = find_streaming_tool(e.id)) {
-                const auto now = m.now;
-                std::string output = std::move(e.output);
-                if (output.empty())
-                    output = e.failed ? "External agent tool failed."
-                                      : "Executed by external agent.";
-                // An EXTERNAL agent ran this, so jibe never dispatched it
-                // and holds no execution window. settle_* records none rather
-                // than copying card birth in as one -- we genuinely do not
-                // know how long the remote side spent, and a guess dressed
-                // up as a measurement is worse than an honest blank.
-                if (e.failed) tc->settle_failed(now, std::move(output));
-                else          tc->settle_done(now, std::move(output));
-            }
-            resync_live_tool_viewer(m);
             return Cmd::none();
         },
         [&](StreamThinkingDelta& e) -> Cmd {

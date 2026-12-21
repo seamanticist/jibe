@@ -71,7 +71,6 @@ Probe probe_first_key(std::string_view s) noexcept {
 struct ParallelFanout::State {
     EventSink sink;
     std::vector<Held> held;   // a handful at most; ordered by start
-    bool passthrough = false; // an external agent's stream: forward as is
 
     Held* find(const ToolCallId& id) {
         for (auto& h : held) if (h.id == id.value) return &h;
@@ -165,17 +164,6 @@ struct ParallelFanout::State {
     void operator()(Msg m) {
         auto* sm = std::get_if<msg::StreamMsg>(&m);
         if (!sm) { sink(std::move(m)); return; }
-        // An external agent runs its own tools and reports them by id. Its
-        // calls are not ours to split: release anything held and stop
-        // holding for the rest of the stream.
-        if (std::holds_alternative<StreamObservedToolResult>(*sm)
-            || std::holds_alternative<StreamToolUseSnapshot>(*sm)) {
-            if (!passthrough) {
-                passthrough = true;
-                flush_open();
-            }
-        }
-        if (passthrough) { sink(std::move(m)); return; }
         if (auto* s = std::get_if<StreamToolUseStart>(sm)) {
             // The pseudo tool is held whole; any other call only while its
             // first key is unknown (a `{"tool_uses":[...]}` under a real name).

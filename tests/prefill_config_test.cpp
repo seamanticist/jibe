@@ -18,7 +18,7 @@ namespace tools = jibe::tools;
 TEST_CASE("prefill::kTools is the native registry") {
     std::string missing, stale;
     for (const auto& t : tools::native_registry())
-        if (t.origin == tools::ToolOrigin::Native && pf::tool_index(t.name.value) == pf::kTools.size())
+        if (pf::tool_index(t.name.value) == pf::kTools.size())
             missing += t.name.value + " ";
     for (auto n : pf::kTools) {
         bool found = false;

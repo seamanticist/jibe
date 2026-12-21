@@ -21,7 +21,6 @@ namespace jibe::tools {
     t.name.value = std::string{name};
     t.description = std::string{description};
     t.input_schema = std::move(schema);
-    t.origin = ToolOrigin::Native;
     if (const auto* sp = spec::lookup(name)) {
         t.effects               = sp->effects;
         t.scheduling_effects    = sp->effects;

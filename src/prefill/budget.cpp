@@ -46,9 +46,8 @@ std::vector<PricedTool> priced_catalog() {
     std::vector<PricedTool> out;
     for (const auto& t : *tools::wire_tools()) {
         if (!t.advertise) continue;
-        const bool native = t.origin == tools::ToolOrigin::Native;
-        if (native && tools::withheld_by_policy(t)) continue;
-        out.push_back({t.name.value, native, tools::wire::schema_tokens(t)});
+        if (tools::withheld_by_policy(t)) continue;
+        out.push_back({t.name.value, true, tools::wire::schema_tokens(t)});
     }
     return out;
 }

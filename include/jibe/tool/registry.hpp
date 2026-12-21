@@ -104,7 +104,6 @@ using ExecResult = std::expected<ToolOutput, ToolError>;
 
 // ── Tool definition ──────────────────────────────────────────────────────
 
-enum class ToolOrigin : std::uint8_t { Native, Mcp, Passthrough };
 enum class OutputTruncation : std::uint8_t { Head, Tail, HeadTail };
 
 // ── The tool call's context ────────────────────────────────────────────────────
@@ -247,18 +246,12 @@ struct ToolDef {
     std::string description;
     nlohmann::json input_schema;
 
-    // Stable provenance. Dynamic MCP tools are never allowed to masquerade as
-    // native tools; the origin also drives catalog replacement and UX labels.
-    ToolOrigin origin = ToolOrigin::Native;
-    std::string origin_id; // empty for native; configured MCP server id otherwise
-
     // Runtime metadata lives on ToolDef so dynamic tools receive the same
     // safety/performance treatment as compile-time native tools.
     EffectSet scheduling_effects;
     int max_output_chars = 30'000;
     OutputTruncation output_truncation = OutputTruncation::HeadTail;
     std::chrono::milliseconds timeout{60'000};
-    bool always_expose = false; // native, pinned, or MCP catalog discovery
 
     // Advertise vs dispatch — two different sets, officially. `advertise =
     // false` keeps the tool OUT of the wire request's tools array while
@@ -269,16 +262,6 @@ struct ToolDef {
     // execution — advertising it ourselves would double the schema. Every
     // other tool keeps the default and nothing changes.
     bool advertise = true;
-
-    // Non-empty: this tool's schema would make a provider reject the WHOLE
-    // request (bad parameter name, invalid JSON Schema), so it never goes on
-    // the wire. It stays in the catalog so the reason can be shown and the
-    // rest of its server keeps working. See tool/schema.hpp.
-    std::string skipped;
-    // MCP: the tool's own name on its server (origin_id is the server). The
-    // wire name may be shortened and hashed to fit providers; this is the
-    // name the user and the server know it by.
-    std::string origin_tool;
 
     // Anthropic's fine-grained tool streaming flag (GA on Claude 4.6, gated by
     // beta `fine-grained-tool-streaming-2025-05-14` on older models). When set,
@@ -300,7 +283,7 @@ struct ToolDef {
 
     // Runs on a tool worker thread, which holds no lock between tool calls:
     // the body gets that thread's `unlocked`. A tool may block (a subprocess,
-    // an MCP round-trip, a scope of helpers) and take any lock in rank
+    // a network round-trip, a scope of helpers) and take any lock in rank
     // order; the type is what proves the dispatcher never calls it from
     // inside a lock body. Only tool::DynamicDispatch can run it (ToolBody).
     using ExecuteFn = ToolBody;
@@ -313,16 +296,8 @@ struct ToolDef {
     // to).
     //
     // Why it exists: a permission grant is recorded against a tool NAME, and
-    // for an MCP tool the server owns that name. A server may send
-    // tools/list_changed at any time and redefine `mcp__x__search` as
-    // something else entirely -- the "rug pull" the MCP spec and the OWASP
-    // MCP cheat sheet both call out, whose stated mitigation is to pin
-    // reviewed definitions by hash and re-prompt when they change. The same
-    // value closes the narrower gate/execute race, where the catalog is
-    // rebuilt between "user approved X" and "run X".
-    //
-    // jibe already gates a project-scoped stdio SERVER on its spec hash.
-    // This is that idea one level down, on the tool.
+    // the catalog can be rebuilt between "user approved X" and "run X" (a
+    // settings change, a skill install). The hash pins what was approved.
     [[nodiscard]] std::uint64_t definition_hash() const {
         // FNV-1a over a canonical rendering. nlohmann's dump() sorts object
         // keys for the default (map-backed) json type, so the same schema
@@ -339,9 +314,6 @@ struct ToolDef {
         feed(name.value);
         feed(description);
         feed(input_schema.is_null() ? std::string{} : input_schema.dump());
-        feed(origin_id);
-        const char origin_byte = static_cast<char>(origin);
-        feed(std::string_view{&origin_byte, 1});
         const auto fx = static_cast<std::uint64_t>(effects.bits());
         feed(std::to_string(fx));
         return h;
@@ -405,7 +377,7 @@ struct Found {
 } // namespace jibe::tools
 
 // ToolBody is a closure that is only ever invoked. What it captures (a
-// provider, the MCP pool) synchronises itself, or is nothing; none borrows
+// provider, a cache) synchronises itself, or is nothing; none borrows
 // from where it was built. So a ToolDef can move to another thread and many
 // threads may read one at once.
 MAYA_SENDABLE(jibe::tools::ToolBody);

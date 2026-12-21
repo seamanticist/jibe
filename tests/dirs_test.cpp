@@ -212,11 +212,11 @@ int main() {
               "anchor: stable regardless of launch dir (the #61 fix)");
 
         // And the storage path that follows from it.
-        const Spec s{.root = Root::Project, .leaf = "rag"};
+        const Spec s{.root = Root::Project, .leaf = "cache"};
         auto r = resolve(s);
         check(r.has_value(), "project: resolved");
         if (r) {
-            check(r->path == fs::weakly_canonical(proj) / ".jibe" / "rag",
+            check(r->path == fs::weakly_canonical(proj) / ".jibe" / "cache",
                   "project: <anchor>/.jibe/<leaf>");
             check(fs::is_directory(r->path), "project: created");
         }
@@ -404,13 +404,13 @@ int main() {
             // tool that rewrote it every launch would be a tool that argues.
             {
                 std::ofstream out(ig, std::ios::trunc);
-                out << "# mine\n*.ragdb\n";
+                out << "# mine\n*.db\n";
             }
             (void)resolve(s);
             std::ifstream again(ig);
             std::string after((std::istreambuf_iterator<char>(again)),
                                std::istreambuf_iterator<char>());
-            check(after == "# mine\n*.ragdb\n",
+            check(after == "# mine\n*.db\n",
                   "ignore: a user-edited file is left alone");
         }
 

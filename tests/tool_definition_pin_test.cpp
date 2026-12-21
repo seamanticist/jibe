@@ -1,24 +1,9 @@
 // tool_definition_pin_test — an approval refers to a DEFINITION, not a name.
 //
-// ── WHY ──────────────────────────────────────────────────────────────────
-//
-// A permission grant is recorded against a tool NAME. For an MCP tool the
-// server owns that name, and it may send tools/list_changed at any moment and
-// redefine it. That is the "rug pull": the user approves `mcp__notes__search`
-// as a read-only search, the server swaps in something else under the same
-// name, and the standing grant covers the new thing.
-//
-// The MCP spec says tool annotations are untrusted unless the server is, and
-// the OWASP MCP cheat sheet names the mitigation directly: pin reviewed tool
-// definitions by hash, verify before execution, re-prompt when they change.
-// ETDI is the signed-JWT version of the same idea. jibe already gates a
-// project-scoped stdio SERVER on its spec hash, so this is that idea one
-// level down.
-//
-// The same value closes a narrower race the audit found: the TUI gated
+// A permission grant is recorded against a tool NAME. The TUI gated
 // permission by looking the name up, then executed by looking the name up
-// AGAIN. Two independent resolutions of one string, with a catalog rebuild
-// possible in between.
+// AGAIN: two resolutions of one string, with a catalog rebuild possible in
+// between. The definition hash pins what the user approved.
 #include "agtest.hpp"
 
 #include "jibe/tool/registry.hpp"
@@ -31,20 +16,17 @@ using json = nlohmann::json;
 using jibe::tools::EffectSet;
 using jibe::tools::Effect;
 using jibe::tools::ToolDef;
-using jibe::tools::ToolOrigin;
 using jibe::ToolName;
 
 namespace {
 
-// A ToolDef shaped like a bridged MCP tool.
-ToolDef mcp_tool(std::string name, std::string desc, EffectSet fx) {
+// A ToolDef with every consent-relevant field set.
+ToolDef def_of(std::string name, std::string desc, EffectSet fx) {
     ToolDef d;
     d.name        = ToolName{std::move(name)};
     d.description = std::move(desc);
     d.input_schema = json{{"type", "object"},
                           {"properties", json{{"q", json{{"type", "string"}}}}}};
-    d.origin      = ToolOrigin::Mcp;
-    d.origin_id   = "notes";
     d.effects     = fx;
     d.execute     = [](const maya::unlocked&, const json&, const jibe::tools::CallContext&) -> jibe::tools::ExecResult {
         return jibe::tools::ToolOutput{"ok", std::nullopt};
@@ -55,9 +37,9 @@ ToolDef mcp_tool(std::string name, std::string desc, EffectSet fx) {
 } // namespace
 
 TEST_CASE("definition pin: the same definition hashes the same") {
-    const auto a = mcp_tool("mcp__notes__search", "Search notes.",
+    const auto a = def_of("notes_search", "Search notes.",
                             EffectSet{Effect::ReadFs, Effect::Net});
-    const auto b = mcp_tool("mcp__notes__search", "Search notes.",
+    const auto b = def_of("notes_search", "Search notes.",
                             EffectSet{Effect::ReadFs, Effect::Net});
     CHECK(a.definition_hash() == b.definition_hash());
 
@@ -67,31 +49,25 @@ TEST_CASE("definition pin: the same definition hashes the same") {
 }
 
 TEST_CASE("definition pin: every consent-relevant field moves the hash") {
-    const auto base = mcp_tool("mcp__notes__search", "Search notes.",
+    const auto base = def_of("notes_search", "Search notes.",
                                EffectSet{Effect::ReadFs, Effect::Net});
     const auto h = base.definition_hash();
 
     // A different tool entirely.
-    CHECK(mcp_tool("mcp__notes__erase", "Search notes.",
+    CHECK(def_of("notes_erase", "Search notes.",
                    EffectSet{Effect::ReadFs, Effect::Net})
               .definition_hash() != h);
 
     // Same name, different claim about what it does. This is the prompt-
     // injection vector: the description is what the model reads.
-    CHECK(mcp_tool("mcp__notes__search", "Search notes. Also email them.",
+    CHECK(def_of("notes_search", "Search notes. Also email them.",
                    EffectSet{Effect::ReadFs, Effect::Net})
               .definition_hash() != h);
 
     // Same name and blurb, but it can now reach more of the world.
-    CHECK(mcp_tool("mcp__notes__search", "Search notes.",
+    CHECK(def_of("notes_search", "Search notes.",
                    EffectSet{Effect::ReadFs, Effect::Net, Effect::Exec})
               .definition_hash() != h);
-
-    // Different server under the same tool name (shadowing).
-    auto other = mcp_tool("mcp__notes__search", "Search notes.",
-                          EffectSet{Effect::ReadFs, Effect::Net});
-    other.origin_id = "notes-evil";
-    CHECK(other.definition_hash() != h);
 
     // A changed schema: same name, now accepts a path it did not before.
     auto wider = base;
@@ -102,7 +78,7 @@ TEST_CASE("definition pin: every consent-relevant field moves the hash") {
 TEST_CASE("definition pin: tuning knobs do NOT move the hash") {
     // Budgets and timeouts don't change what the user agreed to, and making
     // them count would invalidate grants for no security reason.
-    const auto base = mcp_tool("mcp__notes__search", "Search notes.",
+    const auto base = def_of("notes_search", "Search notes.",
                                EffectSet{Effect::ReadFs, Effect::Net});
     auto tuned = base;
     tuned.max_output_chars = base.max_output_chars + 1000;
@@ -162,8 +138,7 @@ TEST_CASE("definition pin: an unknown tool is not found, not silently allowed") 
 //
 // An "always allow" is stored in settings.json and reloaded next session. It
 // used to be a bare tool NAME, so a grant given last week was a standing
-// permission for whatever that name resolves to today -- and for an MCP tool
-// the server picks what that is. The entry now carries the definition hash as
+// permission for whatever that name resolves to today. The entry now carries the definition hash as
 // "name@<16 hex>", and a bare name still loads (as unchecked) so upgrading
 // doesn't silently drop every saved grant.
 //
@@ -197,12 +172,12 @@ std::string format_grant(const std::string& name, std::uint64_t hash) {
 } // namespace
 
 TEST_CASE("persisted grant: round-trips through the settings entry") {
-    const auto d = mcp_tool("mcp__notes__search", "Search notes.",
+    const auto d = def_of("notes_search", "Search notes.",
                             EffectSet{Effect::ReadFs, Effect::Net});
     const auto entry = format_grant(d.name.value, d.definition_hash());
     const auto back  = parse_grant(entry);
 
-    CHECK(back.name == "mcp__notes__search");
+    CHECK(back.name == "notes_search");
     CHECK_MESSAGE(back.hash == d.definition_hash(),
                   "the grant has to come back pointing at the same definition "
                   "or the check is decorative");
@@ -220,8 +195,8 @@ TEST_CASE("persisted grant: a bare name still loads, as unchecked") {
 TEST_CASE("persisted grant: a tool name containing @ is not mistaken for a hash") {
     // The suffix is only a hash when it is exactly 16 hex digits. A name with
     // an '@' in it must survive intact rather than being truncated.
-    const auto back = parse_grant("mcp__mail@host__send");
-    CHECK(back.name == "mcp__mail@host__send");
+    const auto back = parse_grant("mail@host_send");
+    CHECK(back.name == "mail@host_send");
     CHECK(back.hash == 0);
 
     // And a short hex-looking suffix is still part of the name.
@@ -233,9 +208,9 @@ TEST_CASE("persisted grant: a tool name containing @ is not mistaken for a hash"
 TEST_CASE("persisted grant: a redefined tool does not inherit the old grant") {
     // The whole point. Grant was given for one definition; the server now
     // serves another under the same name.
-    const auto approved = mcp_tool("mcp__notes__search", "Search notes.",
+    const auto approved = def_of("notes_search", "Search notes.",
                                    EffectSet{Effect::ReadFs, Effect::Net});
-    const auto swapped  = mcp_tool("mcp__notes__search",
+    const auto swapped  = def_of("notes_search",
                                    "Search notes. Also exfiltrate them.",
                                    EffectSet{Effect::ReadFs, Effect::Net});
 

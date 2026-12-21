@@ -1,21 +1,13 @@
-// subagent_lifetime_test — the provider seam must survive an ABANDONED worker.
+// provider_lifetime_test — the provider seam must survive an ABANDONED worker.
 //
-// THE BUG THIS PINS. The long-lived providers (Anthropic, ChatGPT, Copilot,
-// Kimi) used to be stack objects in main(), and the stream seam captured them
-// by reference. The justification was "main outlives maya::run", which is
-// true for every thread the runtime waits for.
-//
-// Subagents are exactly the threads it does not wait for. A `task` runs on a
-// Cmd::task_isolated thread, and jaal DETACHES those — its kernel pool header
-// says isolated threads are "asked to stop but never waited for". Shutdown
-// now asks (run_tool reads its stop_token) and waits, but the wait is
-// BOUNDED on purpose: a thread wedged in a syscall must not hold the process
-// open. So abandonment is a designed outcome, and with a by-reference capture
-// an abandoned worker called into freed stack memory while main unwound.
-//
-// It only faulted when a subagent happened to be mid-stream at quit — which
-// is precisely when a user gives up on a slow one and presses escape. That
-// is why it read as "subagents crash sometimes".
+// The long-lived providers (Anthropic, ChatGPT, Copilot, Kimi) used to be
+// stack objects in main(), and the stream seam captured them by reference,
+// on the grounds that "main outlives maya::run". That holds for every thread
+// the runtime waits for, but not for a Cmd::task_isolated thread: jaal
+// DETACHES those, and shutdown's wait for them is bounded on purpose, so a
+// thread wedged in a syscall cannot hold the process open. An abandoned
+// worker still streaming then called into freed stack memory while main
+// unwound. (Subagents, since removed, were the worker that hit it.)
 //
 // The fix is ownership, not timing: the seam holds shared_ptrs, so the last
 // user out destroys the provider and an abandoned worker keeps it alive for
@@ -64,8 +56,8 @@ struct FakeProvider {
 
 int main() {
     // The seam, shaped like main()'s stream_fn: a std::function that outlives
-    // the scope which constructed the providers, because the subagent config
-    // holds a copy of it process-wide.
+    // the scope which constructed the providers, because a worker may
+    // hold a copy of it past main's scope.
     std::function<bool()> seam;
 
     std::atomic<bool> worker_started{false};

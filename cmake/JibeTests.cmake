@@ -72,7 +72,7 @@ set(_JIBE_CONSOLIDATED
     smart_settings_roundtrip_test sandbox_parity_test context_ladder_test
     netproxy_allowlist_test sandbox_preset_roundtrip_test
     capability_conformance_test
-    ollama_transport_test openai_transport_test session_affinity_test local_stream_cap_test schema_safety_test code_block_extract_test
+    ollama_transport_test openai_transport_test session_affinity_test local_stream_cap_test code_block_extract_test
     openai_dialect_test host_probe_taxonomy_test openai_conformance_policy_test
     openai_request_body_test context_window_robustness_test
     command_palette_test compaction_threshold_test fsm_test model_caps_test
@@ -610,15 +610,15 @@ set_tests_properties(concurrency_primitives_test PROPERTIES TIMEOUT 30 LABELS sa
 # ASan lane because the broken shape is a hard stack-use-after-scope there
 # and merely probable elsewhere. Narrow-source like its neighbours: no maya
 # renderer to ODR-clash with the instrumented build.
-jibe_test(subagent_lifetime_test MODE raw LABELS sanitizer)
-add_executable(subagent_lifetime_test EXCLUDE_FROM_ALL
-    tests/subagent_lifetime_test.cpp)
-target_include_directories(subagent_lifetime_test PRIVATE include
+jibe_test(provider_lifetime_test MODE raw LABELS sanitizer)
+add_executable(provider_lifetime_test EXCLUDE_FROM_ALL
+    tests/provider_lifetime_test.cpp)
+target_include_directories(provider_lifetime_test PRIVATE include
     # Headers only: on Windows every test TU force-includes
     # tests/win_posix_compat.hpp, which reads maya/core/target.hpp.
     $<TARGET_PROPERTY:maya::app,INTERFACE_INCLUDE_DIRECTORIES>)
-add_test(NAME subagent_lifetime_test COMMAND subagent_lifetime_test)
-set_tests_properties(subagent_lifetime_test PROPERTIES TIMEOUT 30 LABELS sanitizer)
+add_test(NAME provider_lifetime_test COMMAND provider_lifetime_test)
+set_tests_properties(provider_lifetime_test PROPERTIES TIMEOUT 30 LABELS sanitizer)
 
 # race_harness: the THREAD-sanitizer lane. Registered raw + narrow-source for
 # the same reason as its neighbours (no maya renderer to ODR-clash), and
@@ -1007,7 +1007,7 @@ jibe_finalize_tests()
 set(_TOOLCHAIN_SUITES
     prefill_wire_matrix_test prefill_compose_test prefill_budget_test
     prefill_config_test tool_advertisement_test
-    tool_definition_pin_test schema_safety_test tool_card_truth_test
+    tool_definition_pin_test tool_card_truth_test
     tool_call_identity_test empty_tool_args_test)
 foreach(_s ${_TOOLCHAIN_SUITES})
     jibe_add_ctest(toolchain.${_s} TIMEOUT 120 LABELS "toolchain;rerun"

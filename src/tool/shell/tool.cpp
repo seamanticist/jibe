@@ -332,7 +332,6 @@ const ToolDef& def() {
                 {"stop", {{"type", "integer"}, {"description", arg_text("stop")}}},
             }},
         };
-        t.origin = ToolOrigin::Native;
         if (const auto* sp = spec::lookup(kName)) {
             t.effects               = sp->effects;
             t.scheduling_effects    = sp->effects;

@@ -77,8 +77,8 @@ namespace {
 }
 
 // Whether the prefill config puts this tool on the wire: the native tools all or none.
-[[nodiscard]] bool prefill_allows(const prefill::Config& c, const tools::ToolDef& t) {
-    return t.origin == tools::ToolOrigin::Native && c.tools;
+[[nodiscard]] bool prefill_allows(const prefill::Config& c, const tools::ToolDef&) {
+    return c.tools;
 }
 
 } // namespace
@@ -1513,17 +1513,10 @@ Cmd run_tool(ToolCallId id, ToolName tool_name, nlohmann::json args,
             // `request_stop()` at shutdown was silently dropped and a tool
             // kept running.
             //
-            // That is not just a slow exit, it is a use-after-free. These
-            // run on task_isolated threads; a `task` subagent mid-stream
-            // keeps calling cfg.stream(), which holds anthropic_provider /
-            // chatgpt_provider BY REFERENCE off main's stack — and main is
-            // unwinding. It only faults when a subagent happens to be
-            // streaming at quit, which is precisely when the user gives up on
-            // a long-running one and hits escape, so it reads as "subagents
-            // crash sometimes".
-            //
-            // Tokens, so anything below that needs to react (the subagent
-            // stream's cancel) attaches a stop_callback instead of polling.
+            // Tools run on task_isolated threads, which shutdown does not wait
+            // for indefinitely (tests/provider_lifetime_test.cpp). Tokens, so
+            // anything below that needs to react attaches a stop_callback
+            // instead of polling.
             ctx.cancel.push_back(stop);
             if (cancel) ctx.cancel.push_back(cancel->token());
             try {

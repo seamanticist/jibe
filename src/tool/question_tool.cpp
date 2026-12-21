@@ -77,7 +77,6 @@ const ToolDef& def() {
             }},
             {"required", {"questions"}},
         };
-        t.origin = ToolOrigin::Native;
         t.effects = EffectSet{};          // pure: it only asks
         t.scheduling_effects = t.effects;
         t.max_output_chars = 8'000;

@@ -204,10 +204,6 @@ struct StreamToolUseStart { ToolCallId id; ToolName name; StreamSeq stream_seq =
 // opens; carrying it on every update makes overlapping/parallel streams safe
 // and removes the reducer's provider-ordering fallback.
 struct StreamToolUseDelta { ToolCallId id; std::string partial_json; StreamSeq stream_seq = 0; };
-// Full current argument snapshot. ACP tool_call_update.rawInput has replace
-// semantics (it is not a textual delta), so keeping this distinct prevents
-// repeated snapshots from producing concatenated, invalid JSON.
-struct StreamToolUseSnapshot { ToolCallId id; std::string json; StreamSeq stream_seq = 0; };
 // Completion is also explicitly addressed. An empty/default id is not a valid
 // wire event: adapters must retain the id they received at call start.
 struct StreamToolUseEnd {
@@ -215,16 +211,6 @@ struct StreamToolUseEnd {
     // OpenAI-compatible `extra_content` seen for this call (Gemini's thought
     // signature lives here). Stored on the ToolUse and sent back next turn.
     nlohmann::json extra_content = nullptr;
-    StreamSeq stream_seq = 0;
-};
-// Terminal result for a tool executed by a delegated agent (external ACP).
-// It follows StreamToolUseEnd so the shared argument assembler still parses
-// the final input, then marks the card terminal without scheduling the host's
-// tool executor a second time.
-struct StreamObservedToolResult {
-    ToolCallId id;
-    bool failed = false;
-    std::string output;
     StreamSeq stream_seq = 0;
 };
 // A chunk of the assistant's thinking block (adaptive thinking). `text` is
@@ -1340,8 +1326,8 @@ using ComposerMsg = std::variant<
 
 using StreamMsg = std::variant<
     StreamStarted, StreamTextDelta, StreamTextBlockClosed,
-    StreamToolUseStart, StreamToolUseDelta, StreamToolUseSnapshot,
-    StreamToolUseEnd, StreamObservedToolResult,
+    StreamToolUseStart, StreamToolUseDelta,
+    StreamToolUseEnd,
     StreamThinkingDelta,
     StreamReasoning,
     StreamUsage, StreamFinished, StreamError, StreamHeartbeat,

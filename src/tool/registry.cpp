@@ -202,7 +202,6 @@ bool withheld_by_policy(const ToolDef& tool, bool web_search_enabled) {
 
 bool withheld_by_policy(const ToolDef& tool, bool web_search_enabled,
                         bool questions_enabled) {
-    if (tool.origin != ToolOrigin::Native) return false;
     if (!web_search_enabled && tool.name.value == "web_search") return true;
     // No one to ask (jibe run), or the user turned it off.
     if (!questions_enabled && tool.name.value == question_tool::kName) return true;

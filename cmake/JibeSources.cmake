@@ -108,7 +108,6 @@ set(JIBE_TOOL_SOURCES
     src/tool/shell/tool.cpp
     src/tool/registry.cpp
     src/tool/wire.cpp
-    src/tool/schema.cpp
     src/tool/file/args.cpp
     src/tool/file/laws.cpp
     src/tool/file/outline.cpp

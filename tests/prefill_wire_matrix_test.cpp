@@ -33,7 +33,6 @@
 namespace pf = jibe::prefill;
 namespace wire = jibe::tools::wire;
 using jibe::tools::ToolDef;
-using jibe::tools::ToolOrigin;
 
 namespace {
 
@@ -73,7 +72,7 @@ struct Built {
 Built build(const pf::Config& cfg, const pf::Inputs& in, std::string_view drop = {}) {
     const auto& reg = jibe::tools::native_registry();
     const auto pool = wire::pool_of(reg, [&](const ToolDef& t) {
-        return t.origin == ToolOrigin::Native && cfg.tools && t.name.value != drop;
+        return cfg.tools && t.name.value != drop;
     });
     Built b;
     for (const auto& s : wire::to_specs(pool)) b.wire_names.push_back(s.name);

@@ -188,20 +188,6 @@ TEST_CASE("parallel fanout: undecodable or unfinished wrappers are forwarded as 
     }
 }
 
-TEST_CASE("parallel fanout: an external agent's stream passes through") {
-    Tape t;
-    ParallelFanout fan{t.sink()};
-    auto s = fan.sink();
-    start(s, "acp1", "read");
-    s(Msg{msg::StreamMsg{StreamToolUseSnapshot{ToolCallId{"acp1"}, R"({"path":"a"})"}}});
-    start(s, "acp2", "multi_tool_use.parallel");   // not ours to split
-    end(s, "acp1");
-    CHECK(t.ev.size() >= 3);
-    CHECK(t.ev[0] == "S acp1 read");
-    CHECK(t.has("S acp2 multi_tool_use.parallel"));
-    CHECK(t.has("E acp1"));
-}
-
 TEST_CASE("parallel fanout: name spellings") {
     using provider::is_parallel_wrapper_name;
     CHECK(is_parallel_wrapper_name("multi_tool_use.parallel"));

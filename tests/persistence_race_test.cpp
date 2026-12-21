@@ -7,8 +7,8 @@
 // actual code: persistence::save_thread's coalescing map, its lazily-started
 // worker, thread_index_mu, and the offset/blob bookkeeping save_thread_sync
 // performs. The concurrency that matters here is real — the reducer saves on
-// the UI thread while the worker fsyncs, and `jibe acp` saves from several
-// session workers at once.
+// the UI thread while the worker fsyncs, and `jibe run` saves from its
+// headless worker.
 //
 // Invariants pinned:
 //   • no data race (that is TSan's job; this file just supplies the pressure)
@@ -99,8 +99,7 @@ int main() {
     // ── A save AFTER flush still lands ───────────────────────────────────
     // flush_and_stop() latches `stopping`, so the write-behind queue has to
     // restart its worker for late writes rather than drop them. A late save
-    // is not hypothetical: the Quit reducer issues one, and ACP sessions can
-    // save after the TUI has flushed.
+    // is not hypothetical: the Quit reducer issues one after the flush.
     {
         jibe::persistence::save_thread(::jibe::IoAccess::grant(), agtest::cap(), make_thread(999, 0));
         jibe::persistence::flush_pending_saves(::jibe::IoAccess::grant(), agtest::cap());
