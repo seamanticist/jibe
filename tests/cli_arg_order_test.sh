@@ -5,11 +5,11 @@
 # stop at the first option it didn't own, so the prompt was claimed only when
 # nothing global preceded it:
 #
-#     jibe run --agent coder "prompt"        worked
+#     jibe run -m model "prompt"             worked
 #     jibe run -w dir "prompt"               "unknown arg: prompt"
-#     jibe run --agent coder -w dir "prompt" "unknown arg: prompt"
+#     jibe run -m model -w dir "prompt"      "unknown arg: prompt"
 #
-# Reported as "agent flag positioning only accepts one version". The rule was
+# Reported as "flag positioning only accepts one version". The rule was
 # real but invisible, because the error named the PROMPT rather than the
 # ordering — so it read as a rejected prompt, not a rejected position.
 #
@@ -63,13 +63,12 @@ says() {
 
 echo "argument order:"
 ok 'run PROMPT'                       run "p"
-ok 'run --agent R PROMPT'             run --agent coder "p"
-ok 'run PROMPT --agent R'             run "p" --agent coder
+ok 'run -m MODEL PROMPT'              run -m some-model "p"
+ok 'run PROMPT -m MODEL'              run "p" -m some-model
 ok 'run PROMPT -w DIR'                run "p" -w /tmp
 ok 'run -w DIR PROMPT'                run -w /tmp "p"
-ok 'run --agent R -w DIR PROMPT'      run --agent coder -w /tmp "p"
-ok 'run -w DIR --agent R PROMPT'      run -w /tmp --agent coder "p"
-ok 'run -m MODEL --agent R PROMPT'    run -m some-model --agent tester "p"
+ok 'run -m MODEL -w DIR PROMPT'       run -m some-model -w /tmp "p"
+ok 'run -w DIR -m MODEL PROMPT'       run -w /tmp -m some-model "p"
 ok 'run - (stdin)'                    run -
 
 echo

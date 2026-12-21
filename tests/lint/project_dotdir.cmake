@@ -57,8 +57,8 @@ set(_local settings.local.json)
 set(_data MEMORY.md memory memory.jsonl routing_memory.tsv state)
 
 # DERIVED / RUNTIME -- rebuildable or process-scoped. Safe to delete.
-# Matched by pattern, since the lock suffixes vary.
-set(_derived_globs "*.lock" "cache")
+# Matched by pattern, since the lock suffixes vary. tmp/ holds each session's /tmp.
+set(_derived_globs "*.lock" "cache" "tmp")
 
 set(_known ${_config} ${_local} ${_data})
 

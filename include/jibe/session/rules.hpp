@@ -89,8 +89,8 @@ inline constexpr EditorPath kEditorPaths[] = {
     // vim
     {"/.vimrc", false}, {"/.vim", false}, {"/.config/vim", false},
     {"/.local/state/vim", true}, {"/.cache/vim", true},
-    // nvim
-    {"/.config/nvim", false}, {"/.local/share/nvim", false},
+    // nvim (plugin managers install into its data dir and rewrite lazy.nvim's lockfile in place)
+    {"/.config/nvim", false}, {"/.config/nvim/lazy-lock.json", true}, {"/.local/share/nvim", true},
     {"/.local/state/nvim", true}, {"/.cache/nvim", true},
     // zed (its CLI talks to a running zed through a socket in its data dir)
     {"/.config/zed", false}, {"/.local/share/zed", true}, {"/.cache/zed", true},

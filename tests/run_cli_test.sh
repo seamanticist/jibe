@@ -8,7 +8,7 @@ set -u
 A="$1"
 HERE=$(cd "$(dirname "$0")" && pwd)
 S=$(mktemp -d "${TMPDIR:-/tmp}/jibe_run_XXXXXX")
-FAKE_TOOL_RESULT="$S/tool_result" python3 "$HERE/acp/fake_openai_server.py" 0 > "$S/port" 2>/dev/null </dev/null &
+FAKE_TOOL_RESULT="$S/tool_result" python3 "$HERE/fake_openai_server.py" 0 > "$S/port" 2>/dev/null </dev/null &
 SRV=$!
 trap 'kill $SRV 2>/dev/null; rm -rf "$S"' EXIT INT TERM
 # Up to 30s, not 3: a cold CI VM starting python under a parallel ctest can

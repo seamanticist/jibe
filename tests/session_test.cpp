@@ -80,6 +80,11 @@ TEST_CASE("session: the harness rules cover every command grant") {
     CHECK((find(rules, "/home/u/.config/helix")->access & ac::kWriteFile) == 0);
     REQUIRE(find(rules, "/home/u/.config/nvim"));
     CHECK((find(rules, "/home/u/.config/nvim")->access & (ac::kWriteFile | ac::kMakeReg)) == 0);
+    // lazy.nvim rewrites its lockfile in place; plugin managers install into the data dir.
+    REQUIRE(find(rules, "/home/u/.config/nvim/lazy-lock.json"));
+    CHECK(((find(rules, "/home/u/.config/nvim/lazy-lock.json")->access & ac::kWriteFile) != 0));
+    REQUIRE(find(rules, "/home/u/.local/share/nvim"));
+    CHECK(((find(rules, "/home/u/.local/share/nvim")->access & ac::kMakeReg) != 0));
     REQUIRE(find(rules, "/home/u/.local/state/nvim"));
     CHECK(((find(rules, "/home/u/.local/state/nvim")->access & ac::kMakeReg) != 0));
 

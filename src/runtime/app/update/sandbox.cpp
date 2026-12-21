@@ -76,12 +76,13 @@ namespace sb = jibe::tools::util::sandbox;
     // it forks and attempts the uid_map write; on macOS it forks and actually
     // calls sandbox_init(). Neither guesses from a feature flag, because
     // guessing is how issue #21 happened -- "sandbox: active" while every
-    // command died on the denial.
-    return sb::mudbin_backend::available();
+    // command died on the denial. The preview host is that probe unless a
+    // snapshot pinned one, so the pane renders the same on every machine.
+    return sb::mudbin_backend::preview_host().landlock_abi >= ::mud::kLandlockAbiFloor;
 }
 
 [[nodiscard]] std::uint32_t landlock_abi_here() {
-    return sb::mudbin_backend::landlock_abi();   // 0 = absent, probed once
+    return sb::mudbin_backend::preview_host().landlock_abi;   // 0 = absent, probed once
 }
 
 // Everything the pane needs to know about reality, in one place. Never derived

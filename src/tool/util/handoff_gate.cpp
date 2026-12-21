@@ -489,7 +489,8 @@ constexpr std::string_view kGitWatchFiles[] = {"config", "config.worktree", "com
 
 // jibe's own data under .jibe (threads, logs, ...). Nothing there gets
 // run by a host tool, and ~/.jibe/threads alone can hold thousands of files.
-constexpr std::string_view kJibeData[] = {"threads", "logs", "cache", "state", "sessions"};
+// tmp/ is each session's /tmp: every command's scratch file lands there.
+constexpr std::string_view kJibeData[] = {"threads", "logs", "cache", "state", "sessions", "tmp"};
 
 [[nodiscard]] bool jibe_noise(const fs::path& dir) {
     if (const auto parent = dir.parent_path().filename();

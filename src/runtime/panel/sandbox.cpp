@@ -32,6 +32,7 @@
 #include "mudbin/policy/profiles.hpp"
 #include "mudbin/plan/compile.hpp"
 #include "jibe/tool/util/sandbox_mudbin.hpp"   // host(): the cached probe
+#include "jibe/util/instance.hpp"
 
 namespace jibe::ui::panel {
 
@@ -1021,6 +1022,13 @@ Preview preview_sandbox(const sandbox_cfg::Config& cfg) {
                      : s == Enforcement::advisory ? "advisory"
                                                   : "none";
         w.mechanism = compiled->guarantees.mechanism(id);
+        // In a session commands run mountless by design; the session binds the
+        // read-only paths once, so this wall is held (as sandbox::init reports).
+        if (::jibe::util::in_session() && id == CapId::fs_write && s == Enforcement::partial
+            && w.mechanism.find("read-only paths under writable") != std::string::npos) {
+            w.strength = "strong";
+            w.mechanism = "landlock + the session's read-only binds";
+        }
         // A capability the policy never asked for is not a gap in it. The three
         // resource caps ship at 0 = "no cap" on purpose (sandbox_config.hpp:
         // the right ceiling is a property of the machine), so without this the

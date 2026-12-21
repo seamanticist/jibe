@@ -991,7 +991,9 @@ std::vector<Grant> command_grants(const Posture& p) {
 std::string session_unavailable() {
     const auto& h = host();
     if (h.landlock_abi < ::mud::kLandlockAbiFloor)
-        return "Landlock ABI 11 is missing (needs Linux 7.3 or later)";
+        return h.landlock_abi == 0
+            ? "Landlock is unavailable here (it needs Linux 7.3, and a sandbox such as jibe's own shell blocks it)"
+            : "Landlock ABI 11 is missing (needs Linux 7.3 or later)";
     if (!h.user_namespaces) return "unprivileged user namespaces are disabled on this host";
     if (!h.pid_namespaces) return "pid namespaces are unavailable";
     if (!h.mount_namespaces)

@@ -1,6 +1,6 @@
 #!/bin/sh
 # question_repro.sh — jibe in a tmux pane against the fake server
-# (tests/acp/fake_openai_server.py, "ask me questions"), a few turns of
+# (tests/fake_openai_server.py, "ask me questions"), a few turns of
 # history, then the question card: captures the real screen after opening,
 # ↓, Enter and a typed key. For layout bugs that only show in a terminal.
 # Not a ctest.
@@ -9,7 +9,7 @@ set -u
 A="$1"; W="${2:-140}"; H="${3:-27}"
 HERE=$(cd "$(dirname "$0")" && pwd)
 S=$(mktemp -d /tmp/jibe_qrepro_XXXXXX)
-python3 "$HERE/acp/fake_openai_server.py" 0 > "$S/port" 2>/dev/null </dev/null &
+python3 "$HERE/fake_openai_server.py" 0 > "$S/port" 2>/dev/null </dev/null &
 SRV=$!
 i=0; while [ $i -lt 100 ] && [ ! -s "$S/port" ]; do i=$((i+1)); timeout 0.1 tail -f /dev/null; done
 PORT=$(cat "$S/port")
