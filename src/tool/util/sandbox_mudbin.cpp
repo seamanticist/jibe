@@ -1008,9 +1008,7 @@ SessionStart spawn_session(const SessionSpec& s, const char* program, const char
     d = std::move(d).dev_bind("/", "/");
     d = std::move(d).proc_fs("/proc", ProcView::ptraceable);
     d = std::move(d).bind(s.tmp_dir, "/tmp");
-    // A workspace under /tmp would be covered by the private /tmp otherwise.
-    if (s.workspace == "/tmp" || s.workspace.starts_with("/tmp/"))
-        d = std::move(d).bind(s.workspace, s.workspace);
+    for (const auto& p : s.rebind) d = std::move(d).bind_try(p, p, /*ro=*/false);
     for (const auto& a : s.anchors) d = std::move(d).bind_try(a, a, /*ro=*/false);
     for (const auto& r : s.pins_ro) d = std::move(d).bind_try(r, r, /*ro=*/true);
     // The harness keeps the host network and every syscall; its own Landlock

@@ -36,21 +36,29 @@ namespace sb = ::jibe::tools::util::sandbox;
 namespace {
 
 // A worktree's .git file names its git dir, and that dir's `commondir` the shared one.
+// The file is the repo's to write, so each must look like a git dir and sit below $HOME's level.
 std::vector<fs::path> git_dirs_outside(const fs::path& repo) {
     std::vector<fs::path> out;
     std::error_code ec;
     const fs::path dotgit = repo / ".git";
     if (!fs::is_regular_file(dotgit, ec)) return out;
+    const auto is_git_dir = [&](const fs::path& d) {
+        std::error_code e;
+        return fs::is_regular_file(d / "HEAD", e) && !at_or_above_home(d, ::jibe::util::home_dir_or_empty());
+    };
     std::ifstream f(dotgit);
     std::string line;
     if (!std::getline(f, line) || !line.starts_with("gitdir: ")) return out;
     fs::path gitdir{line.substr(8)};
     if (gitdir.is_relative()) gitdir = repo / gitdir;
-    out.push_back(gitdir.lexically_normal());
+    gitdir = gitdir.lexically_normal();
+    if (!is_git_dir(gitdir)) return out;
+    out.push_back(gitdir);
     std::ifstream c(gitdir / "commondir");
     if (std::string common; std::getline(c, common) && !common.empty()) {
         fs::path cd{common};
-        out.push_back((cd.is_relative() ? gitdir / cd : cd).lexically_normal());
+        cd = (cd.is_relative() ? gitdir / cd : cd).lexically_normal();
+        if (is_git_dir(cd) && fs::is_directory(cd / "objects", ec)) out.push_back(cd);
     }
     return out;
 }
@@ -122,18 +130,6 @@ Reach gather() {
     return r;
 }
 
-// Landlock binds a rule to the inode a path resolves to: a symlinked path
-// (/etc/resolv.conf on systemd-resolved) is reached through its target.
-std::vector<Rule> with_targets(std::vector<Rule> rules) {
-    const std::size_t n = rules.size();
-    for (std::size_t i = 0; i < n; ++i) {
-        std::error_code ec;
-        const auto c = fs::canonical(rules[i].path, ec);
-        if (!ec && c.string() != rules[i].path) rules.push_back({c.string(), rules[i].access});
-    }
-    return rules;
-}
-
 }  // namespace
 
 fs::path enclosing_repo(const fs::path& from) {
@@ -147,7 +143,9 @@ fs::path enclosing_repo(const fs::path& from) {
 }
 
 std::expected<void, std::string> confine() {
-    const auto rules = with_targets(harness_rules(gather()));
+    // Each path is opened (following symlinks) and the rule binds to the inode
+    // it resolves to: /etc/resolv.conf's grant lands on systemd-resolved's stub.
+    const auto rules = harness_rules(gather());
 
     landlock_ruleset_attr attr{};
     attr.handled_access_fs = access::kAll;

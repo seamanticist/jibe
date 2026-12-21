@@ -278,7 +278,7 @@ struct Grant {
 // The session: user, mount and pid namespaces around jibe's own harness.
 struct SessionSpec {
     std::string tmp_dir;                  // bound over /tmp
-    std::string workspace;
+    std::vector<std::string> rebind;      // host paths under /tmp the private /tmp would hide, outermost first
     std::string cwd;                      // where the harness starts
     std::vector<std::string> pins_ro;     // trust pins, read-only for the whole session
     std::vector<std::string> anchors;     // git dirs pinned in place under the pins

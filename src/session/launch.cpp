@@ -3,7 +3,9 @@
 
 #include "jibe/session/session.hpp"
 
+#include "jibe/config/inventory.hpp"
 #include "jibe/dirs/dirs.hpp"
+#include "jibe/util/logx.hpp"
 #include "jibe/tool/util/fs_helpers.hpp"
 #include "jibe/tool/util/sandbox.hpp"
 #include "jibe/tool/util/sandbox_mudbin.hpp"
@@ -45,6 +47,29 @@ fs::path canonical_or_normal(const fs::path& p) {
     std::error_code ec;
     auto c = fs::weakly_canonical(p, ec);
     return ec || c.empty() ? p.lexically_normal() : c;
+}
+
+// What the harness needs that lives under the host's /tmp (tests, CI): the
+// private /tmp would hide it, so the session binds it back. Outermost first.
+std::vector<std::string> under_tmp(const std::string& workspace, const fs::path& repo,
+                                   const std::string& program) {
+    std::vector<fs::path> c{workspace, repo, ::jibe::util::user_root(), fs::path{program}.parent_path()};
+    for (auto& t : ::jibe::util::trust_roots()) c.push_back(std::move(t));
+    namespace inv = ::jibe::config;
+    for (const auto* spec : {&inv::kThreadsSpec, &inv::kCacheSpec, &inv::kLogsSpec,
+                             &inv::kCredentialsSpec, &inv::kStateSpec})
+        if (auto d = ::jibe::dirs::resolve_dry(*spec)) c.push_back(d->path);
+    if (const auto lf = ::jibe::logx::log_file(); !lf.empty()) c.push_back(fs::path{std::string{lf}}.parent_path());
+    std::vector<std::string> paths;
+    for (const auto& p : c) {
+        const auto n = canonical_or_normal(p).string();
+        if (n.starts_with("/tmp/")) paths.push_back(n);
+    }
+    std::ranges::sort(paths);
+    std::vector<std::string> out;
+    for (auto& p : paths)
+        if (out.empty() || (p != out.back() && !p.starts_with(out.back() + "/"))) out.push_back(std::move(p));
+    return out;
 }
 
 // The session's /tmp lives with the project's other state, one per session.
@@ -137,16 +162,18 @@ int launch(char** argv) {
 
     mb::SessionSpec spec;
     spec.tmp_dir = tmp.string();
-    spec.workspace = ::jibe::tools::util::workspace_root().string();
+    const std::string workspace = ::jibe::tools::util::workspace_root().string();
     spec.cwd = fs::current_path(ec).string();
-    if (ec || spec.cwd.empty()) spec.cwd = spec.workspace;
+    if (ec || spec.cwd.empty()) spec.cwd = workspace;
     // The pins inside the enclosing repo (it can sit above the workspace: `cd src && jibe`).
-    const fs::path repo = enclosing_repo(spec.workspace);
-    const std::string root = repo.empty() || fs::path{spec.workspace} == repo ? spec.workspace : repo.string();
+    const fs::path repo = enclosing_repo(workspace);
+    const std::string root = repo.empty() || fs::path{workspace} == repo ? workspace : repo.string();
     const auto posture = sb::session_posture(root);
     const auto inside_root = [&](const std::string& p) { return p.starts_with(root + "/"); };
     for (const auto& a : posture.handoff_anchor) if (inside_root(a)) spec.anchors.push_back(a);
     for (const auto& r : posture.handoff_ro) if (inside_root(r)) spec.pins_ro.push_back(r);
+    const std::string program = ::jibe::util::self_exe_path().string();
+    spec.rebind = under_tmp(workspace, repo, program);
 
     std::vector<std::string> env_store;
     for (char** e = environ; e && *e; ++e) {
@@ -159,16 +186,8 @@ int launch(char** argv) {
     for (const auto& s : env_store) envp.push_back(s.c_str());
     envp.push_back(nullptr);
 
-    const std::string program = ::jibe::util::self_exe_path().string();
-    std::fflush(nullptr);
-    const auto started = mb::spawn_session(spec, program.c_str(), argv, envp.data());
-    if (started.pid < 0 || started.pidfd < 0) {
-        std::fprintf(stderr, "jibe: %s\n", started.error.empty() ? "no pidfd for the session" : started.error.c_str());
-        remove_tree(tmp);
-        return 2;
-    }
-
-    // P0 only waits. A signal sent to P0 goes to the shepherd, which hands it to the harness.
+    // P0 only waits. A signal sent to P0 goes to the shepherd, which hands it to
+    // the harness. Installed first, so no signal finds P0 between spawn and wait.
     int wake[2] = {-1, -1};
     if (::pipe2(wake, O_CLOEXEC | O_NONBLOCK) == 0) g_wake_fd = wake[1];
     struct sigaction fwd{};
@@ -179,6 +198,14 @@ int launch(char** argv) {
         fwd.sa_handler = SIG_IGN;
     }
     for (int s : {SIGINT, SIGQUIT, SIGTERM, SIGHUP}) ::sigaction(s, &fwd, nullptr);
+
+    std::fflush(nullptr);
+    const auto started = mb::spawn_session(spec, program.c_str(), argv, envp.data());
+    if (started.pid < 0 || started.pidfd < 0) {
+        std::fprintf(stderr, "jibe: %s\n", started.error.empty() ? "no pidfd for the session" : started.error.c_str());
+        remove_tree(tmp);
+        return 2;
+    }
     pollfd fds[2] = {{started.pidfd, POLLIN, 0}, {wake[0], POLLIN, 0}};
     for (;;) {
         if (::poll(fds, wake[0] >= 0 ? 2 : 1, -1) < 0 && errno != EINTR) break;
