@@ -647,7 +647,7 @@ ScanCounts scan_root(Io io, const fs::path& root, const std::string& source,
 // they were scanned at. One immutable value in a published slot so the three
 // can't disagree: every reader sees a whole discovery, and a rescan publishes
 // a whole new one. No lock, so no capability on all() (called from tool
-// bodies, the RAG reindex and the prompt builder alike).
+// bodies and the prompt builder alike).
 struct Discovery {
     std::vector<Skill>    skills;
     std::vector<Shadowed> shadows;

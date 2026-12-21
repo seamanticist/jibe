@@ -27,7 +27,7 @@ namespace jibe::app::detail {
 namespace {
 // Re-enter the whole-Msg reducer, in place.
 //
-// These rows dispatch across FIVE different domains (profile, rag, smart,
+// These rows dispatch across four different domains (profile, smart,
 // appearance, meta), which is exactly why they go through the top-level
 // reducer instead of naming a domain reducer each: the row's action IS the
 // dispatch table. update() still returns a pair, so unpack it here — one

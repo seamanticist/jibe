@@ -54,7 +54,7 @@ struct Deps {
     //
     // Why this is a SEAM concern and not each caller's problem: settings are
     // written from ~8 reducers (profile cycle, Smart Mode toggle, slot clear,
-    // provider switch, model select, quit, RAG commit …). A reducer is a pure
+    // provider switch, model select, quit …). A reducer is a pure
     // function on the UI thread; a synchronous disk round-trip inside one
     // stalls the render loop, which is what made toggling Smart Mode hitch
     // mid-animation. Fixing that per call site is eight chances to forget —

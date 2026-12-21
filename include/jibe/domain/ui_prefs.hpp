@@ -288,7 +288,7 @@ template <typename E, std::uint8_t N>
 // second jibe session clobbered it on its next save. That last one is what
 // "settings don't persist" looked like in practice.
 //
-// The other settings blocks (smart, rag, web_search, paste) have had this
+// The other settings blocks (smart, web_search, paste) have had this
 // shape for a while via settings_registry.hpp. `ui` predates it. It does not
 // move ONTO that registry because the registry stores an enum as a STRING
 // ("convex", "auto") while ui stores typed enums written as integers --

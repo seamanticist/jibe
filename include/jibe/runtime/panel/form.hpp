@@ -214,7 +214,7 @@ struct Field {
     FieldValue  value;
 
     // Rendered right of the value in a dim tone — used for provenance
-    // ("env: JIBE_RAG_MMR_LAMBDA", "default") so a user can see WHERE a
+    // ("env: JIBE_HOME", "default") so a user can see WHERE a
     // value came from, the single most confusing thing about layered config.
     std::string origin;
 
@@ -297,7 +297,7 @@ struct Form {
 
     // Footer note. The SHARED key grammar (↑↓ · Enter · ^S · Esc) is
     // rendered by form_config for EVERY form pane — no pane repeats it.
-    // This field carries only what is PANE-SPECIFIC: Rag's "a advanced",
+    // This field carries only what is PANE-SPECIFIC: an "a advanced" toggle,
     // a validation summary, the armed-remove warning. When set to a
     // TRANSIENT WARNING (armed remove), the pane's reducer owns clearing
     // it — the projection renders it INSTEAD of the grammar so it is

@@ -8,10 +8,9 @@
 // shows nothing, with no error. This decodes them.
 //
 // Self-contained: a canonical RFC 1951 DEFLATE decoder (ported from the same
-// bounds-safe implementation rag-cpp uses for OOXML) plus the RFC 1952 (gzip)
+// bounds-safe implementation first written for OOXML) plus the RFC 1952 (gzip)
 // and RFC 1950 (zlib) wrapper handling. No zlib dependency — the airgap path
-// deliberately avoids linking it, and a ~250-line self-contained decoder keeps
-// the io layer free of an upward dependency on rag.
+// deliberately avoids linking it.
 
 #include <optional>
 #include <string>

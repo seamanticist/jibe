@@ -104,7 +104,7 @@ Element palette_panel(const Model& m) {
                 row.highlight_fg = cmd.danger ? danger : highlight;
             }
 
-            // ── Description UNDER the focused row (Item::help), rag-style,
+            // ── Description UNDER the focused row (Item::help), form-style,
             // not crammed into the same line. Prose belongs below — it gets
             // the panel's full width and only renders where the cursor is.
             // Trailing keeps only the SHORTCUT: short reference data that

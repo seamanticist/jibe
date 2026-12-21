@@ -28,7 +28,7 @@ std::string system_prompt_for(Io io, const provider::Selection& selection,
                        gather_pinned(io, c.sections, pin_key));
     }
 
-    // Every hosted model receives the shared agent/tool/RAG policy plus its
+    // Every hosted model receives the shared agent/tool policy plus its
     // provider overlay. Provider adapters only decide how this string is
     // encoded on their wire.
     Composition c{default_config().identity, default_config().sections, {}};

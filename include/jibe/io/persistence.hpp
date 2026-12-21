@@ -243,7 +243,7 @@ bool write_json_atomic(Io, const std::filesystem::path& target,
 message_from_json(const nlohmann::json& j);
 
 // The same, for everything a Thread carries EXCEPT its messages: title,
-// fork provenance, RAG override, timestamps, compaction records.
+// fork provenance, timestamps, compaction records.
 //
 // Split out because the two halves have different lifetimes on disk. The
 // messages are append-only; the metadata is mutable and rewritten whole.

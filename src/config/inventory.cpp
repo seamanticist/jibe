@@ -187,8 +187,6 @@ Report describe(const Entry& e) {
         w.env            = e.write->env;
         w.anchor         = anchor_env(e.write->root);
         w.env_moves_root = moves_whole_root(*e.write);
-        w.rebuildable   = e.write->life.rebuildable;
-        w.keep_last     = e.write->life.keep_last;
         w.retention     = e.write->retention;
         // resolve_dry: report a location without creating it or warning.
         // This command is an observer; asking where the logs go must not
@@ -303,12 +301,7 @@ void print_one(const Report& r) {
                 std::printf("  $%s moves just this%s\n",
                             std::string{r.write->env}.c_str(),
                             r.write->anchor.empty() ? "" : " (narrower)");
-            if (r.write->rebuildable && r.write->keep_last > 0)
-                std::printf("  rebuildable, keeps the newest %u\n",
-                            r.write->keep_last);
-            else if (r.write->rebuildable)
-                std::printf("  rebuildable — safe to delete\n");
-            else if (!r.write->retention.empty())
+            if (!r.write->retention.empty())
                 std::printf("  %s\n", std::string{r.write->retention}.c_str());
             else
                 std::printf("  kept until you delete it\n");

@@ -114,7 +114,7 @@ public:
     // ── Thread metadata ─────────────────────────────────────────────
     //
     // A Thread is not only its messages: it carries a title, fork
-    // provenance, a per-thread RAG override, timestamps, and the wire-only
+    // provenance, timestamps, and the wire-only
     // compaction records. None of that belongs IN the message log — it is
     // mutable (a title is renamed; `updated_at` moves every turn) and the
     // log is append-only — so it lives in a small sidecar written whole.

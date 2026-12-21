@@ -53,7 +53,7 @@ Badge status_badge(se::Item::Status s) {
     }
 }
 
-// Navigation rows (RAG / Smart / Appearance / profile) that jump elsewhere
+// Navigation rows (Smart / Appearance / profile) that jump elsewhere
 // show a subtle affordance arrow instead of a health dot — they have no
 // health, they're doors. Returns std::nullopt for rows that should use the
 // status badge.
@@ -176,7 +176,7 @@ Element settings_list_panel(const Model& m) {
     for (int i = 0; i < static_cast<int>(rows.size()); ++i) {
         const auto& it = rows[static_cast<std::size_t>(i)];
         // Top-level rows lead with a HEALTH badge (status), except pure
-        // navigation rows (RAG / Smart / Appearance / profile), which show an
+        // navigation rows (Smart / Appearance / profile), which show an
         // affordance arrow — see nav_badge, which owns that list.
         const Badge b = nav_badge(it.action).value_or(status_badge(it.status));
 

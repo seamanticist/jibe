@@ -123,8 +123,6 @@ struct WriteRow {
     std::string_view env;        // this spec's own variable, if any
     std::string_view anchor;     // the variable that moves its whole root
     bool             env_moves_root = false;
-    bool             rebuildable = false;
-    unsigned         keep_last = 0;
     std::string_view retention;  // Spec::retention, for the printout
     std::string      error;      // non-empty when the spec would not resolve
 

@@ -14,7 +14,7 @@
 // every reducer. That cost 172 `return {std::move(m), ...}` sites and, worse,
 // allowed `return {std::move(m), f(m)}` — reading m in an argument next to a
 // move of it, unspecified evaluation order. There was one of those in
-// update/rag.cpp. This signature deletes the whole hazard.
+// a since-removed reducer. This signature deletes the whole hazard.
 //
 // All side effects are returned as Cmds, never executed inline.
 

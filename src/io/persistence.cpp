@@ -3843,7 +3843,7 @@ json settings_document(const store::Settings& s) {
 
     // Sandbox policy, written only once the user has edited it. Until then
     // the runtime keeps its shipped posture, so upgrading never silently
-    // changes anyone's boundary -- the same contract rag.configured has, and
+    // changes anyone's boundary, and
     // the reason a security default can be strict without breaking people on
     // the version where it lands.
     if (s.sandbox.configured) {
@@ -3925,7 +3925,7 @@ json settings_document(const store::Settings& s) {
                  "utility_provider");
 
         // Numeric routing policy, written by WALKING the registry — the same
-        // discipline the rag block uses. Only non-default rows are emitted,
+        // discipline the other blocks use. Only non-default rows are emitted,
         // so settings.json stays readable and a shipped-default change still
         // reaches users who never touched the knob.
         for (const auto& d : settings::registry::kSettings) {

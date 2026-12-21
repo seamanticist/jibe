@@ -121,7 +121,7 @@ maya::Panel::Config form_config(const jibe::form::Form& f, maya::Color accent,
     // The key line is derived from the form's MODE here, not spelled by
     // panes — three panes each wording their own footer is how "no
     // surprises" dies. A pane's `note` carries only pane-specific extras
-    // (Rag's "a advanced"), prepended; a note with note_replaces_grammar
+    // (e.g. an "a advanced" toggle), prepended; a note with note_replaces_grammar
     // (armed remove) is shown alone.
     {
         std::string line;

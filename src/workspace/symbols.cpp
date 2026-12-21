@@ -193,7 +193,7 @@ std::vector<SymbolEntry> build_symbol_list(const maya::unlocked* fan, std::size_
     //    plus allocator-bound as much as CPU), so the last eight workers
     //    bought a fraction of a second and cost the user their machine.
     //    Leaving half the cores free also means the UI thread, the provider
-    //    dial and the RAG warm-up never queue behind this.
+    //    dial never queue behind this.
     unsigned hw = std::thread::hardware_concurrency();
     if (hw == 0) hw = 4;
     unsigned nthreads = std::max(1u, hw / 2);

@@ -2,7 +2,7 @@
 // jibe::app::settings_cache — the write-behind cache behind Deps::save_settings.
 //
 // THE PROBLEM. Settings are written from ~8 reducers: profile cycle, Smart
-// Mode toggle, slot clear, provider switch, model select, quit, RAG commit,
+// Mode toggle, slot clear, provider switch, model select, quit,
 // login. Each write is a load-modify-save: read + parse settings.json, mutate,
 // fsync, rename. That is a disk round-trip, and a reducer runs ON THE UI
 // THREAD between two frames — so every one of those interactions hitched, most

@@ -10,7 +10,7 @@
 //     core). Nothing project-specific that changes often — a PCH edit
 //     invalidates every dependent TU, so churny headers here would DESTROY
 //     the incremental-build win.
-//   * No <mimalloc.h>, no <mcp/*>, no <rag/*>, no <nlohmann/*> — those are
+//   * No <mimalloc.h>, no <nlohmann/*> — those are
 //     conditional (compile-gated) and not universal; keep them out so the PCH
 //     is identical regardless of feature flags.
 //   * Applied via target_precompile_headers on the first objlib, REUSE_FROM'd

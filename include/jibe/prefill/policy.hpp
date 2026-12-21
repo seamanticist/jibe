@@ -3,7 +3,7 @@
 //
 // Prompt selection is runtime policy, not a wire-transport concern. Every
 // entry point (TUI, ACP server, tests) calls this function so a provider switch
-// cannot silently change tool/RAG behavior through a duplicated if/else tree.
+// cannot silently change tool behavior through a duplicated if/else tree.
 
 #include <optional>
 #include <string>

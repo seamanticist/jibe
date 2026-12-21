@@ -7,7 +7,7 @@
 // a PARALLEL DESCRIPTION of the view's dependency set with nothing keeping
 // the two equal. Forgetting a facet produced a signature bug class: state
 // changes, the view WOULD differ, the hash doesn't move, the frame gate
-// eats the repaint (login inputs, both forms, the rag probe verdict, the
+// eats the repaint (login inputs, both forms, the
 // result-card scroll — each found by hand, each fixed by hand).
 //
 // THE INVERSION. mix_any(mix, state) derives the hash FROM THE TYPE:

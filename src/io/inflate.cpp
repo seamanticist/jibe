@@ -1,7 +1,7 @@
 // jibe::io::compress — gzip / zlib / raw DEFLATE decoding for HTTP bodies.
 //
 // The DEFLATE core (Huffman, BitReader, inflate_deflate) is a canonical
-// RFC 1951 decoder ported from rag-cpp's OOXML loader — written for being
+// RFC 1951 decoder, first written for an OOXML loader — written for being
 // obviously bounds-safe on hostile input rather than for throughput. HTTP
 // JSON bodies are small; correctness and safety are what matter here.
 
