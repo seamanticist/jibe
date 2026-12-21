@@ -18,12 +18,10 @@
 #include "jibe/prefill/blocks/compact/doing_work.hpp"
 #include "jibe/prefill/blocks/compact/output_rules.hpp"
 #include "jibe/prefill/blocks/compact/tool_rules.hpp"
-#include "jibe/prefill/blocks/instructions/big_codebases.hpp"
 #include "jibe/prefill/blocks/instructions/context_economy.hpp"
 #include "jibe/prefill/blocks/instructions/file_editing.hpp"
 #include "jibe/prefill/blocks/instructions/in_house_languages.hpp"
 #include "jibe/prefill/blocks/instructions/output_formatting.hpp"
-#include "jibe/prefill/blocks/instructions/search_strategy.hpp"
 #include "jibe/prefill/blocks/instructions/shell.hpp"
 #include "jibe/prefill/blocks/instructions/tool_batching.hpp"
 #include "jibe/prefill/tool_mentions.hpp"
@@ -38,14 +36,13 @@ namespace jibe::prefill {
         case Section::Shell:              return blocks::kShell;
         case Section::OutputFormatting:   return blocks::kOutputFormatting;
         case Section::ToolBatching:       return blocks::kToolBatching;
-        case Section::SearchStrategy:     return blocks::kSearchStrategy;
         case Section::ContextEconomy:     return blocks::kContextEconomy;
-        case Section::BigCodebases:       return blocks::kBigCodebases;
         case Section::InHouseLanguages:   return blocks::kInHouseLanguages;
         case Section::ConversationMemory: return blocks::kConversationMemory;
         case Section::ToolRules:          return blocks::kToolRules;
         case Section::DoingWork:          return blocks::kDoingWork;
         case Section::OutputRules:        return blocks::kOutputRules;
+        case Section::Toolbelt:
         case Section::Environment:
         case Section::SandboxStanza:
         case Section::ShellNotes:
@@ -65,9 +62,12 @@ namespace jibe::prefill {
 }
 
 // Whether a section built per turn is sent with the tools in `on`. The skills
-// catalog tells the model to load a skill with `skill` and `read` its files.
+// catalog tells the model to load a skill with `skill` and `read` its files;
+// every toolbelt program runs through `shell`.
 [[nodiscard]] constexpr bool sends_dynamic(Section s, const Reach& on) noexcept {
-    return s != Section::Skills || (on.has("skill") && on.has("read"));
+    if (s == Section::Skills) return on.has("skill") && on.has("read");
+    if (s == Section::Toolbelt) return on.has("shell");
+    return true;
 }
 
 // A fixed block's text for the tools in `on`, or nothing when a tool it needs

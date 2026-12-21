@@ -91,6 +91,9 @@ static_assert(!parse_profile("custom").has_value());
 static_assert(!parse_profile("").has_value() && !parse_profile("Full").has_value());
 // evidence: witnesses - names saved before the renames still read as full.
 static_assert(parse_profile("jibe") == Profile::Full && parse_profile("agentty") == Profile::Full);
+// evidence: witnesses - sections merged into <toolbelt> read as it.
+static_assert(parse_section("search-strategy") == Section::Toolbelt
+              && parse_section("big-codebases") == Section::Toolbelt);
 
 // proof: exhaustive - no section tag is a tag that chat templates emit
 // (Qwen3, Hermes, Qwen3-Coder), which a model could read as template structure.

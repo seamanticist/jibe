@@ -9,6 +9,7 @@
 #include "jibe/domain/prefill_config.hpp"
 #include "jibe/domain/static_assert_msg.hpp"
 #include "jibe/prefill/blocks/identity.hpp"
+#include "jibe/prefill/blocks/instructions/toolbelt.hpp"
 #include "jibe/prefill/blocks/no_tools.hpp"
 #include "jibe/prefill/sections.hpp"
 #include "jibe/prefill/tool_mentions.hpp"
@@ -73,9 +74,7 @@ JIBE_BLOCK_PARSES(Section::FileEditing);
 JIBE_BLOCK_PARSES(Section::Shell);
 JIBE_BLOCK_PARSES(Section::OutputFormatting);
 JIBE_BLOCK_PARSES(Section::ToolBatching);
-JIBE_BLOCK_PARSES(Section::SearchStrategy);
 JIBE_BLOCK_PARSES(Section::ContextEconomy);
-JIBE_BLOCK_PARSES(Section::BigCodebases);
 JIBE_BLOCK_PARSES(Section::InHouseLanguages);
 JIBE_BLOCK_PARSES(Section::ConversationMemory);
 JIBE_BLOCK_PARSES(Section::ToolRules);
@@ -116,10 +115,9 @@ constexpr bool need_allowed(Section s, std::string_view name) {
         case Section::DoingWork:        return any_of({"read", "write", "edit"});
         case Section::ToolRules:        return any_of({"write", "edit"});
         case Section::Shell:
-        case Section::SearchStrategy:
         case Section::ContextEconomy:   return any_of({"shell", "read"});
         case Section::InHouseLanguages: return any_of({"shell"});
-        case Section::BigCodebases:     return any_of({"read"});
+        case Section::Toolbelt:         return any_of({"shell", "read", "edit"});
         case Section::OutputFormatting:
         case Section::ToolBatching:
         case Section::ConversationMemory:
@@ -175,9 +173,7 @@ static_assert(source_law(Section::FileEditing));
 static_assert(source_law(Section::Shell));
 static_assert(source_law(Section::OutputFormatting));
 static_assert(source_law(Section::ToolBatching));
-static_assert(source_law(Section::SearchStrategy));
 static_assert(source_law(Section::ContextEconomy));
-static_assert(source_law(Section::BigCodebases));
 static_assert(source_law(Section::InHouseLanguages));
 static_assert(source_law(Section::ConversationMemory));
 static_assert(source_law(Section::ToolRules));
@@ -202,9 +198,7 @@ JIBE_SECTION_LAW(Section::FileEditing);
 JIBE_SECTION_LAW(Section::Shell);
 JIBE_SECTION_LAW(Section::OutputFormatting);
 JIBE_SECTION_LAW(Section::ToolBatching);
-JIBE_SECTION_LAW(Section::SearchStrategy);
 JIBE_SECTION_LAW(Section::ContextEconomy);
-JIBE_SECTION_LAW(Section::BigCodebases);
 JIBE_SECTION_LAW(Section::InHouseLanguages);
 JIBE_SECTION_LAW(Section::ConversationMemory);
 JIBE_SECTION_LAW(Section::ToolRules);
@@ -216,8 +210,7 @@ JIBE_SECTION_LAW(Section::OutputRules);
 // sections with fixed text (checked here once; the lists are hand-written).
 constexpr std::array kFixedSections{
     Section::FileEditing, Section::Shell, Section::OutputFormatting, Section::ToolBatching,
-    Section::SearchStrategy, Section::ContextEconomy, Section::BigCodebases,
-    Section::InHouseLanguages, Section::ConversationMemory, Section::ToolRules,
+    Section::ContextEconomy, Section::InHouseLanguages, Section::ConversationMemory, Section::ToolRules,
     Section::DoingWork, Section::OutputRules,
 };
 constexpr bool every_marked_section_is_listed() {
@@ -261,13 +254,11 @@ constexpr bool unchanged(std::string_view marked, std::uint64_t hash) {
     return fnv1a(mn::render(mn::parse_checked(marked), kReachEverything)) == hash;
 }
 // proof: exhaustive - one assert per fixed section and identity line.
-static_assert(unchanged(blocks::kFileEditing, 0x58834949da181a4cull));
-static_assert(unchanged(blocks::kShell, 0xc4839f0e880a648dull));
+static_assert(unchanged(blocks::kFileEditing, 0x744ec1bb4a7116bbull));
+static_assert(unchanged(blocks::kShell, 0x692be297e33708f5ull));
 static_assert(unchanged(blocks::kOutputFormatting, 0x8c3c9ccd9711e965ull));
 static_assert(unchanged(blocks::kToolBatching, 0x5d21096911efca6dull));
-static_assert(unchanged(blocks::kSearchStrategy, 0x03560e9c1553a2edull));
-static_assert(unchanged(blocks::kContextEconomy, 0x83436d4d9ba53c96ull));
-static_assert(unchanged(blocks::kBigCodebases, 0xafd2f7ab7c1f4651ull));
+static_assert(unchanged(blocks::kContextEconomy, 0xe50f3504ebc39743ull));
 static_assert(unchanged(blocks::kInHouseLanguages, 0xfcad7e875fddd35full));
 static_assert(unchanged(blocks::kConversationMemory, 0xd3596b4f345720fbull));
 static_assert(unchanged(blocks::kToolRules, 0x6020007c89f8921aull));
@@ -296,9 +287,7 @@ static_assert(presets_hold(Section::FileEditing));
 static_assert(presets_hold(Section::Shell));
 static_assert(presets_hold(Section::OutputFormatting));
 static_assert(presets_hold(Section::ToolBatching));
-static_assert(presets_hold(Section::SearchStrategy));
 static_assert(presets_hold(Section::ContextEconomy));
-static_assert(presets_hold(Section::BigCodebases));
 static_assert(presets_hold(Section::InHouseLanguages));
 static_assert(presets_hold(Section::ConversationMemory));
 static_assert(presets_hold(Section::ToolRules));
@@ -357,6 +346,56 @@ static_assert(note(Section::ContextEconomy, assumed_reach(apply_profile({}, Prof
 static_assert(note(Section::ContextEconomy, everything_but("web_fetch")) == "`web_fetch` off: shorter");
 static_assert(note(Section::ContextEconomy, assumed_reach(apply_profile({}, Profile::Full))).empty());
 static_assert(!sends_dynamic(Section::Skills, everything_but("skill")));
+static_assert(!sends_dynamic(Section::Toolbelt, everything_but("shell")));
+
+// ── 6. <toolbelt>: built per process from pieces, so each piece is checked ──
+
+// One piece's marks are well formed and it needs only shell, read and edit.
+constexpr std::string toolbelt_fault(std::string_view text) {
+    if (auto f = mn::fault(text); !f.empty()) return f;
+    for (auto n : mn::needs(mn::parse_checked(text)))
+        if (!need_allowed(Section::Toolbelt, n)) return "needs `" + std::string{n} + "`";
+    return {};
+}
+JIBE_STATIC_ASSERT_MSG(toolbelt_fault(blocks::kToolbeltHead).empty(), toolbelt_fault(blocks::kToolbeltHead));
+JIBE_STATIC_ASSERT_MSG(toolbelt_fault(blocks::kToolbeltPosix).empty(), toolbelt_fault(blocks::kToolbeltPosix));
+constexpr std::string toolbelt_entries_fault() {
+    for (const auto& e : blocks::kToolbelt)
+        if (auto f = toolbelt_fault(e.text); !f.empty()) return std::string{e.binary} + ": " + f;
+    return {};
+}
+JIBE_STATIC_ASSERT_MSG(toolbelt_entries_fault().empty(), toolbelt_entries_fault());
+
+// proof: exhaustive - every entry is one bullet line naming its program, and
+// the program is a plain file name, unique: it is probed as /usr/bin/<name>.
+constexpr bool toolbelt_entries_hold() {
+    const auto& t = blocks::kToolbelt;
+    for (std::size_t i = 0; i < t.size(); ++i) {
+        const auto b = t[i].binary;
+        if (b.empty() || b.find('/') != std::string_view::npos || b.starts_with(".")) return false;
+        const auto line = mn::render(mn::parse_checked(t[i].text), kReachEverything);
+        if (!line.starts_with("  - " + std::string{b} + ": ") || !one_line(line)) return false;
+        for (std::size_t j = 0; j < i; ++j)
+            if (t[j].binary == b) return false;
+    }
+    return one_line(mn::render(mn::parse_checked(blocks::kToolbeltPosix), kReachEverything));
+}
+static_assert(toolbelt_entries_hold());
+
+// The block with every piece, everything reachable: framed like a fixed
+// section. Any subset only drops whole lines between head and close.
+constexpr std::string toolbelt_everything() {
+    std::string out = mn::render(mn::parse_checked(blocks::kToolbeltHead), kReachEverything);
+    out += mn::render(mn::parse_checked(blocks::kToolbeltPosix), kReachEverything);
+    for (const auto& e : blocks::kToolbelt) out += mn::render(mn::parse_checked(e.text), kReachEverything);
+    return out + std::string{blocks::kToolbeltClose};
+}
+// proof: exhaustive - the head, the close and the full block.
+static_assert(framed(toolbelt_everything(), Section::Toolbelt));
+static_assert(blocks::kToolbeltClose == "</toolbelt>\n");
+
+// A prose edit re-pins this hash (see section 3).
+static_assert(fnv1a(toolbelt_everything()) == 0x8946e8bf9d834c3bull);
 
 } // namespace
 } // namespace jibe::prefill

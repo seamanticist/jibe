@@ -14,7 +14,7 @@ inline constexpr std::string_view kFileEditing = R"md(<file-editing>
   - If a `@write` fails with "Output blocked by content filtering policy" (Anthropic's safety classifier — more aggressive on OAuth / Pro / Max paths than on direct API keys), you can: (a) retry once — the filter is probabilistic, (b) write a short stub file first, then build it up via successive `@edit` calls. Don't loop on the same large `@write` more than twice.
   - `@edit.old_text` must match the file exactly, whitespace and indentation included: nothing is matched approximately. If unsure, `@read` the relevant slice first.
   - `@read` prefixes every line with its line number, right-aligned in 6 columns, then a tab (like `cat -n`). That prefix is not file content: when you build old_text or new_text from a read, keep only what comes after the tab.
-  - NEVER write or change files through the shell (echo, sed -i, heredoc, printf): `@write` and `@edit` show the change for review.
+  - Prefer `@edit` and `@write` for changing files: they show the change for review. Use the shell when they are the wrong tool, e.g. the same replacement across many files.
   - ALWAYS include a brief `description` on `@write` and `@edit`, sent before the long fields: it paints in the tool card while they stream.
 </file-editing>
 )md";

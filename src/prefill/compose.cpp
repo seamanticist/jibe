@@ -6,10 +6,12 @@
 #include "jibe/prefill/compose.hpp"
 #include "jibe/domain/static_assert_msg.hpp"
 #include "jibe/prefill/blocks/identity.hpp"
+#include "jibe/prefill/blocks/instructions/toolbelt.hpp"
 #include "jibe/prefill/blocks/no_tools.hpp"
 #include "jibe/prefill/sections.hpp"
 #include "jibe/prefill/tool_mentions.hpp"
 
+#include <algorithm>
 #include <array>
 #include <optional>
 #include <sstream>
@@ -53,6 +55,8 @@ static_assert(mentions::needs(mentions::parse(kLearnedIntro)).empty());
 struct ParsedBlocks {
     std::array<std::optional<mentions::Marked>, kSections.size()> sections;
     mentions::Marked jibe_identity, compact_identity, learned_intro;
+    mentions::Marked toolbelt_head, toolbelt_posix;
+    std::array<mentions::Marked, blocks::kToolbelt.size()> toolbelt;
 };
 [[nodiscard]] const ParsedBlocks& parsed() {
     static const ParsedBlocks p = [] {
@@ -63,6 +67,10 @@ struct ParsedBlocks {
         out.jibe_identity = mentions::parse_checked(blocks::kJibeIdentity);
         out.compact_identity = mentions::parse_checked(blocks::kCompactIdentity);
         out.learned_intro = mentions::parse_checked(kLearnedIntro);
+        out.toolbelt_head = mentions::parse_checked(blocks::kToolbeltHead);
+        out.toolbelt_posix = mentions::parse_checked(blocks::kToolbeltPosix);
+        for (std::size_t i = 0; i < blocks::kToolbelt.size(); ++i)
+            out.toolbelt[i] = mentions::parse_checked(blocks::kToolbelt[i].text);
         return out;
     }();
     return p;
@@ -241,6 +249,27 @@ std::string agents_md_block(std::string_view intro, const AgentsMd& a) {
     return m;
 }
 
+// The programs whose entries say how to search: without any of them the POSIX
+// line stands in, so the head's advice always has a command to go with it.
+constexpr std::array<std::string_view, 4> kSearchPrograms{"rg", "ugrep", "fd", "bfs"};
+
+std::string toolbelt_block(const std::vector<std::string>& found, const Reach& on) {
+    if (!sends_dynamic(Section::Toolbelt, on)) return {};
+    const auto has = [&](std::string_view b) { return std::ranges::find(found, b) != found.end(); };
+    const auto& p = parsed();
+    // A piece that names a tool the request lacks is left out; without the head, all of it.
+    const auto piece = [&](const mentions::Marked& m) {
+        return mentions::sendable(m, on) ? mentions::render(m, on) : std::string{};
+    };
+    std::string out = piece(p.toolbelt_head);
+    if (out.empty()) return {};
+    if (std::ranges::none_of(kSearchPrograms, has)) out += piece(p.toolbelt_posix);
+    for (std::size_t i = 0; i < blocks::kToolbelt.size(); ++i)
+        if (has(blocks::kToolbelt[i].binary)) out += piece(p.toolbelt[i]);
+    out += blocks::kToolbeltClose;
+    return out;
+}
+
 // The system prompt the model gets each turn: the identity line, then every
 // section the Composition turns on, always in the same order.
 std::string compose(const Composition& c, const Inputs& in) {
@@ -280,11 +309,11 @@ std::string compose(const Composition& c, const Inputs& in) {
     };
     emit(S::FileEditing);
     emit(S::Shell);
+    if (on(S::Toolbelt))
+        if (auto t = toolbelt_block(in.toolbelt, c.reach); !t.empty()) oss << t << '\n';
     emit(S::ToolBatching);
     emit_with_no_tools(S::OutputFormatting, "  - ");
     emit(S::ContextEconomy);
-    emit(S::BigCodebases);
-    emit(S::SearchStrategy);
     emit(S::InHouseLanguages);
     emit(S::ConversationMemory);
     emit(S::ToolRules);
@@ -370,7 +399,8 @@ std::optional<std::string> fixed_text(Section s, const Reach& on) {
 }
 
 std::string section_note(Section s, const Reach& on) {
-    if (!sends_dynamic(s, on)) return "`skill` or `read` off: not sent";
+    if (!sends_dynamic(s, on))
+        return s == Section::Toolbelt ? "`shell` off: not sent" : "`skill` or `read` off: not sent";
     if (about_tools(s) && !on.any()) return "no tools: not sent";
     const auto* m = parsed_block(s);
     return m ? fixed_note(*m, on) : std::string{};

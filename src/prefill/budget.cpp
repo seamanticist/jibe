@@ -102,7 +102,7 @@ PrefillTally tally(const PrefillBudget& b, const pf::Config& c) {
     for (S s : pf::kSections) {
         if (!c.sections.has(s)) continue;
         if (s == S::SandboxStanza && !c.sections.has(S::Environment)) continue;
-        if (s == S::Skills && !pf::sends_dynamic(s, reach)) continue;
+        if (!pf::sends_dynamic(s, reach)) continue;
         if (pf::marked_block(s)) {
             if (const auto text = pf::fixed_text(s, reach))
                 t.text_bytes += text->size() + 1;   // compose() adds a newline after each

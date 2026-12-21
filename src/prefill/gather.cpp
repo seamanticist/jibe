@@ -2,6 +2,7 @@
 
 #include "jibe/prefill/gather.hpp"
 
+#include "jibe/prefill/blocks/instructions/toolbelt.hpp"
 #include "jibe/prefill/user_files.hpp"
 #include "jibe/tool/memory_store.hpp"
 #include "jibe/tool/skills.hpp"
@@ -16,6 +17,8 @@
 #include <string>
 #include <unordered_map>
 #include <utility>
+
+#include <unistd.h>
 
 namespace jibe::prefill {
 
@@ -100,6 +103,20 @@ namespace {
     return {};
 }
 
+// The toolbelt programs the distribution's package manager installed. Probed
+// once per process, so a thread's system prompt does not change mid-session.
+[[nodiscard]] const std::vector<std::string>& toolbelt_found() {
+    static const std::vector<std::string> found = [] {
+        std::vector<std::string> out;
+        for (const auto& e : blocks::kToolbelt) {
+            const std::string path = "/usr/bin/" + std::string{e.binary};
+            if (::access(path.c_str(), X_OK) == 0) out.emplace_back(e.binary);
+        }
+        return out;
+    }();
+    return found;
+}
+
 [[nodiscard]] std::optional<SandboxFacts> sandbox_facts() {
     namespace sb = tools::util::sandbox;
     if (!sb::is_active()) return std::nullopt;
@@ -138,6 +155,7 @@ Inputs gather(Io io, SectionSet on) {
         in.learned_project = learned_of(tools::memory::load_recent_project());
     }
     if (on.has(S::Skills)) in.skills = tools::skills::catalog_block(io);
+    if (on.has(S::Toolbelt)) in.toolbelt = toolbelt_found();
     return in;
 }
 

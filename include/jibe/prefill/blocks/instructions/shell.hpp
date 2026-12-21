@@ -10,7 +10,7 @@ namespace jibe::prefill::blocks {
 // <shell>: commands for the host shell; native tools over pipes.
 inline constexpr std::string_view kShell = R"md(<shell>
   - Use `@shell` to run commands. Each call runs `/bin/sh -c` in a new process at the project root, so write POSIX sh and do not rely on a `cd` or a variable from an earlier call. Explain destructive commands before running them.
-  - Search and list with the shell (`grep -rn`, `find`, `ls`), and bound the output yourself (a directory, a file pattern, `| head -50`) so one call never floods the context.
+  - Bound every search and listing yourself (a directory, a file filter, `| head -50`) so one call never floods the context. <toolbelt> names the programs installed for searching and transforming.
   - To look inside a file, use `@read` rather than shell idioms:
       `cat f`             -> `@read` with the path (a file over 32 KB returns its outline)
       `sed -n '10,40p' f` -> `@read` with start_line: 10, end_line: 40

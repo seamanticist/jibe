@@ -78,8 +78,14 @@ struct Inputs {
     std::string claude_user, claude_project, claude_local;
     LearnedMemory learned_user, learned_project;
     std::string skills;                     // the <skills> catalog block, or ""
+    std::vector<std::string> toolbelt;      // blocks::kToolbelt binaries found, in its order
     friend bool operator==(const Inputs&, const Inputs&) = default;
 };
+
+// The <toolbelt> block for the programs `found`: the head, the POSIX line when
+// no search program was found, one entry per program. A piece naming a tool
+// `on` lacks is left out; "" when `shell` or the head's tools are off.
+[[nodiscard]] std::string toolbelt_block(const std::vector<std::string>& found, const Reach& on);
 
 // The single builder of the system prompt text. Blocks are emitted in a fixed
 // order, each only when its section is on.

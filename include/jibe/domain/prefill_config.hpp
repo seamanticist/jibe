@@ -34,8 +34,8 @@ enum class Identity : std::uint8_t { Jibe, Compact, None, Custom };
 // Every block the composer can emit, in emission order. The four Compact
 // sections belong to the `local` profile's short prompt.
 enum class Section : std::uint8_t {
-    FileEditing, Shell, OutputFormatting, ToolBatching, SearchStrategy,
-    ContextEconomy, BigCodebases, InHouseLanguages,
+    FileEditing, Shell, Toolbelt, OutputFormatting, ToolBatching,
+    ContextEconomy, InHouseLanguages,
     ConversationMemory, ToolRules, DoingWork, OutputRules,
     Environment, SandboxStanza, ShellNotes,
     AgentsMd, ClaudeMd, LearnedMemory, Skills,
@@ -51,9 +51,8 @@ inline constexpr std::array kIdentities{
     Identity::Jibe, Identity::Compact, Identity::None, Identity::Custom,
 };
 inline constexpr std::array kSections{
-    Section::FileEditing, Section::Shell, Section::OutputFormatting,
-    Section::ToolBatching, Section::SearchStrategy, Section::ContextEconomy,
-    Section::BigCodebases, Section::InHouseLanguages,
+    Section::FileEditing, Section::Shell, Section::Toolbelt, Section::OutputFormatting,
+    Section::ToolBatching, Section::ContextEconomy, Section::InHouseLanguages,
     Section::ConversationMemory, Section::ToolRules, Section::DoingWork,
     Section::OutputRules, Section::Environment, Section::SandboxStanza,
     Section::ShellNotes, Section::AgentsMd,
@@ -157,12 +156,11 @@ inline constexpr SectionSet kChatSections{
     Section::ShellNotes, Section::AgentsMd, Section::ClaudeMd,
 };
 inline constexpr SectionSet kDraftSections =
-    kChatSections | SectionSet{Section::FileEditing, Section::Shell};
+    kChatSections | SectionSet{Section::FileEditing, Section::Shell, Section::Toolbelt};
 inline constexpr SectionSet kRefineSections =
-    kDraftSections | SectionSet{Section::ToolBatching, Section::SearchStrategy,
-                                Section::ContextEconomy};
+    kDraftSections | SectionSet{Section::ToolBatching, Section::ContextEconomy};
 inline constexpr SectionSet kBuildSections =
-    kRefineSections | SectionSet{Section::BigCodebases, Section::InHouseLanguages};
+    kRefineSections | SectionSet{Section::InHouseLanguages};
 inline constexpr SectionSet kFullSections =
     kBuildSections | SectionSet{Section::LearnedMemory, Section::Skills};
 inline constexpr SectionSet kLocalSections{
@@ -281,11 +279,10 @@ inline constexpr Reach kReachEverything = [] {
     switch (s) {
         case Section::FileEditing:        return "file-editing";
         case Section::Shell:              return "shell";
+        case Section::Toolbelt:           return "toolbelt";
         case Section::OutputFormatting:   return "output-formatting";
         case Section::ToolBatching:       return "tool-batching";
-        case Section::SearchStrategy:     return "search-strategy";
         case Section::ContextEconomy:     return "context-economy";
-        case Section::BigCodebases:       return "big-codebases";
         case Section::InHouseLanguages:   return "in-house-languages";
         case Section::ConversationMemory: return "conversation-memory";
         case Section::ToolRules:          return "tool-rules";
@@ -303,6 +300,8 @@ inline constexpr Reach kReachEverything = [] {
 }
 
 [[nodiscard]] constexpr std::optional<Section> parse_section(std::string_view s) noexcept {
+    // Saved before 5c.1c: their search guidance now lives in <toolbelt>.
+    if (s == "search-strategy" || s == "big-codebases") return Section::Toolbelt;
     for (Section x : kSections)
         if (tag_name(x) == s) return x;
     return std::nullopt;

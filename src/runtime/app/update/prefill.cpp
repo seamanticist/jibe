@@ -61,11 +61,10 @@ constexpr std::size_t kReviewWidth = 64;
     switch (s) {
         case pf::Section::FileEditing:        return "file-editing";
         case pf::Section::Shell:              return "shell";
+        case pf::Section::Toolbelt:           return "toolbelt";
         case pf::Section::OutputFormatting:   return "output-formatting";
         case pf::Section::ToolBatching:       return "tool-batching";
-        case pf::Section::SearchStrategy:     return "search-strategy";
         case pf::Section::ContextEconomy:     return "context-economy";
-        case pf::Section::BigCodebases:       return "big-codebases";
         case pf::Section::InHouseLanguages:   return "in-house-languages";
         case pf::Section::ConversationMemory: return "conversation-memory";
         case pf::Section::ToolRules:          return "tool-rules";
@@ -84,13 +83,12 @@ constexpr std::size_t kReviewWidth = 64;
 
 [[nodiscard]] std::string_view section_blurb(pf::Section s) noexcept {
     switch (s) {
-        case pf::Section::FileEditing:        return "edit over write; never shell file IO";
+        case pf::Section::FileEditing:        return "edit over write; edit over shell file IO";
         case pf::Section::Shell:              return "write for the host shell; read over cat";
+        case pf::Section::Toolbelt:           return "how to search; programs found in /usr/bin";
         case pf::Section::OutputFormatting:   return "GFM tables, LaTeX math";
         case pf::Section::ToolBatching:       return "independent calls in one message";
-        case pf::Section::SearchStrategy:     return "search, then a targeted read";
         case pf::Section::ContextEconomy:     return "bounded reads, spill files";
-        case pf::Section::BigCodebases:       return "map the layout, then go direct";
         case pf::Section::InHouseLanguages:   return "find its docs, imitate real files";
         case pf::Section::ConversationMemory: return "use earlier messages";
         case pf::Section::ToolRules:          return "when and how to call tools";
@@ -126,9 +124,8 @@ struct Groups {
 // Named arrays, not initializer_list members: a list's backing array is a
 // temporary, and clang 22 refuses a constexpr table that points at one.
 constexpr std::array kInstructionRows{
-    pf::Section::FileEditing, pf::Section::Shell, pf::Section::ToolBatching,
-    pf::Section::SearchStrategy, pf::Section::ContextEconomy,
-    pf::Section::BigCodebases, pf::Section::InHouseLanguages};
+    pf::Section::FileEditing, pf::Section::Shell, pf::Section::Toolbelt,
+    pf::Section::ToolBatching, pf::Section::ContextEconomy, pf::Section::InHouseLanguages};
 constexpr std::array kCompactRows{
     pf::Section::ConversationMemory, pf::Section::ToolRules, pf::Section::DoingWork};
 constexpr std::array kEnvironmentRows{

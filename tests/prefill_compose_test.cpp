@@ -17,6 +17,7 @@
 #include <fstream>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace pf = jibe::prefill;
 
@@ -51,7 +52,7 @@ TEST_CASE("default_system_prompt is compose() over the full preset") {
 TEST_CASE("each tagged section follows its flag") {
     using S = pf::Section;
     for (S s : {S::FileEditing, S::Shell, S::ToolBatching, S::OutputFormatting,
-                S::ContextEconomy, S::BigCodebases, S::SearchStrategy,
+                S::ContextEconomy, S::Toolbelt,
                 S::InHouseLanguages, S::ConversationMemory, S::ToolRules,
                 S::DoingWork, S::OutputRules, S::Environment, S::ShellNotes}) {
         const std::string open = "<" + std::string{pf::tag_name(s)} + ">\n";
@@ -243,8 +244,36 @@ TEST_CASE("compose: a fallback replaces a clause, a missing need drops the block
 
     auto bare = of(pf::Profile::Full);
     bare.reach.set("shell", false);
-    check(!has(pf::compose(bare, in), "<search-strategy>"),
+    check(!has(pf::compose(bare, in), "<toolbelt>"),
           "a block that needs a tool is not sent without it");
+}
+
+TEST_CASE("toolbelt: the head, the POSIX line without a search program, found entries in order") {
+    using V = std::vector<std::string>;
+    const auto none = pf::toolbelt_block({}, kAll);
+    check(none.starts_with("<toolbelt>\n") && none.ends_with("</toolbelt>\n"), "framed");
+    check(has(none, "  - grep and find:") && !has(none, "  - rg:"), "nothing found: POSIX line only");
+
+    const auto some = pf::toolbelt_block(V{"jq", "rg"}, kAll);
+    check(!has(some, "  - grep and find:"), "a search program found: no POSIX line");
+    check(has(some, "  - rg:") && has(some, "  - jq:") && some.find("  - rg:") < some.find("  - jq:"),
+          "entries follow the catalog order, not the probe's");
+    check(!has(some, "  - fd:") && !has(some, "  - sd:"), "programs not found are not named");
+
+    const auto data_only = pf::toolbelt_block(V{"jq"}, kAll);
+    check(has(data_only, "  - grep and find:") && has(data_only, "  - jq:"),
+          "jq is not a search program: the POSIX line stays");
+
+    pf::Reach no_edit = kAll;
+    no_edit.set("edit", false);
+    const auto sd = pf::toolbelt_block(V{"rg", "sd"}, no_edit);
+    check(has(sd, "  - rg:") && !has(sd, "  - sd:") && !has(sd, "`edit`"),
+          "an entry naming a tool the request lacks is left out");
+
+    pf::Reach no_shell = kAll;
+    no_shell.set("shell", false);
+    check(pf::toolbelt_block(V{"rg"}, no_shell).empty(), "shell off: not sent");
+    check(pf::toolbelt_block(V{"rg"}, pf::Reach{}).empty(), "no tools: not sent");
 }
 
 // Provider overlays are appended after compose() and never see the tool

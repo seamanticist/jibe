@@ -11,7 +11,7 @@ namespace jibe::prefill::blocks {
 inline constexpr std::string_view kContextEconomy = R"md(<context-economy>
   Every byte you ingest stays in context for the rest of the session and pushes the conversation toward auto-compaction. Be deliberate:
   - `@read` without a range returns the whole file, or its outline when it is over 32 KB. Read the slice you need with start_line/end_line or `symbol`, and don't re-read a file you already have unless it changed.
-  - Search before you read: a `grep -rn` hit gives the file and line to read.
+  - Search before you read: a search hit gives the file and line to read.
   - `@shell` shows the start and end of long output and keeps all of it in a file named in the result. For the middle, `@read` that file with start_line/end_line; don't re-run the command.
 {?web_fetch}  - `@web_fetch` returns a page once; for a long page, keep what you need from it instead of fetching the same URL again within a turn.
 {/}  - Don't ask for output you don't need. `ls -laR` of a deep tree, a 50 K-line build log, or `find . -type f` in node_modules will land in your context as one big tool result and shorten the session for everyone.
