@@ -12,6 +12,7 @@
 #include "jibe/tool/file/read.hpp"     // kHoldAtMost
 #include "jibe/tool/file/seen.hpp"
 #include "jibe/tool/file/paths.hpp"
+#include "jibe/tool/memory.hpp"
 #include "jibe/tool/util/handoff_gate.hpp"
 
 #include <nlohmann/json.hpp>
@@ -99,6 +100,7 @@ ExecResult run(const maya::unlocked& cap, const WriteArgs& a, const CallContext&
                                  : compared ? "Replaced " + std::string{shown} + " (" + decimal(line_count(original)) + " -> " + lines + "."
                                             : "Replaced " + std::string{shown} + " (now " + lines + ".");
     out.change = diff::compute(p.string(), original, content);
+    out.text += memory::note_after_write(p, content);
     return out;
 }
 

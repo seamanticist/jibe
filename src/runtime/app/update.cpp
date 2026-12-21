@@ -163,6 +163,13 @@ Cmd publish_derived(Model& m, Cmd c) {
         questions_effect = Cmd(PublishQuestions{m.d.persisted.questions});
     }
 
+    // The auto-memory switch, the same way.
+    Cmd memory_effect = Cmd::none();
+    if (!m.published_auto_memory || *m.published_auto_memory != m.d.persisted.auto_memory) {
+        m.published_auto_memory = m.d.persisted.auto_memory;
+        memory_effect = Cmd(PublishAutoMemory{m.d.persisted.auto_memory});
+    }
+
     // The skill catalog cap (Settings → Skills), the same way: the discovery
     // pass reads the slot, so the next turn sees what the pane wrote.
     Cmd cap_effect = Cmd::none();
@@ -191,14 +198,14 @@ Cmd publish_derived(Model& m, Cmd c) {
 
     // Nothing moved — the common case, every keystroke — costs no batch.
     if (sel_effect.is_none() && web_search_effect.is_none()
-        && questions_effect.is_none()
+        && questions_effect.is_none() && memory_effect.is_none()
         && cap_effect.is_none() && notice_effect.is_none())
         return c;
     // The selection is published before the subagent view, so a worker that
     // reads both sees them describe the same provider.
     return Cmd::batch(std::move(c), std::move(sel_effect),
                       std::move(web_search_effect),
-                      std::move(questions_effect),
+                      std::move(questions_effect), std::move(memory_effect),
                       std::move(cap_effect), std::move(notice_effect));
 }
 

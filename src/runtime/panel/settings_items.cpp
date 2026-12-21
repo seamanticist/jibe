@@ -10,6 +10,7 @@
 #include "jibe/domain/web_search_config.hpp"   // Web Search row summary
 #include "jibe/tool/web/services.hpp"                // service labels for that summary
 #include "jibe/domain/ui_theme.hpp"
+#include "jibe/tool/memory.hpp"                     // off_by_env: the row says why
 #include "jibe/tool/registry.hpp"
 #include "jibe/tool/commands.hpp"
 #include "jibe/tool/hooks.hpp"
@@ -120,6 +121,18 @@ std::vector<Item> general(const Model& m) {
             : "off \xc2\xb7 the agent decides, or asks in plain text";
         i.hint      = "Enter: toggle";
         i.action    = Action::ToggleQuestions;
+        out.push_back(std::move(i));
+    }
+    {
+        Item i;
+        i.primary   = "Auto memory";
+        i.secondary = tools::memory::off_by_env() && m.d.persisted.auto_memory
+            ? "off \xc2\xb7 JIBE_NO_AUTO_MEMORY is set"
+            : m.d.persisted.auto_memory
+            ? "on \xc2\xb7 the agent keeps notes for later sessions in .jibe/MEMORY.md"
+            : "off \xc2\xb7 each session starts without notes";
+        i.hint      = "Enter: toggle";
+        i.action    = Action::ToggleAutoMemory;
         out.push_back(std::move(i));
     }
     // Appearance. A pane, not rows: it is grouped and has its own theme

@@ -49,6 +49,7 @@ enum class Action : std::uint8_t {
     CycleCompactAt,     // General: where auto-compaction fires, or off
     ToggleKeepRetrying,        // General: retry temporary errors until Esc (#131)
     ToggleQuestions,           // General: let the agent ask clarifying questions
+    ToggleAutoMemory,          // General: let the agent keep notes in .jibe/MEMORY.md
     ApproveHooks,  // Hooks: approve the active hooks file
 
     // ── Appearance ──────────────────────────────────────────────────

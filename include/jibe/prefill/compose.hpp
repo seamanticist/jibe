@@ -61,12 +61,12 @@ struct SandboxFacts {
     friend bool operator==(const SandboxFacts&, const SandboxFacts&) = default;
 };
 
-// One scope's learned memory as the prompt shows it: the selected records,
-// each rendered to one line, and how many the byte budget left out.
-struct LearnedMemory {
-    std::vector<std::string> lines;
-    std::size_t dropped = 0;
-    friend bool operator==(const LearnedMemory&, const LearnedMemory&) = default;
+// Auto memory as the prompt shows it: where the index lives and its loaded
+// part ("" before the model first writes it).
+struct AutoMemory {
+    std::string index_path;
+    std::string index;
+    friend bool operator==(const AutoMemory&, const AutoMemory&) = default;
 };
 
 // Everything compose() needs from the world, gathered once per turn by
@@ -76,7 +76,7 @@ struct Inputs {
     std::optional<SandboxFacts> sandbox;
     AgentsMd agents_md;
     std::string claude_user, claude_project, claude_local;
-    LearnedMemory learned_user, learned_project;
+    std::optional<AutoMemory> auto_memory;  // nullopt: auto memory is off
     std::string skills;                     // the <skills> catalog block, or ""
     std::vector<std::string> toolbelt;      // blocks::kToolbelt binaries found, in its order
     friend bool operator==(const Inputs&, const Inputs&) = default;
@@ -86,6 +86,10 @@ struct Inputs {
 // no search program was found, one entry per program. A piece naming a tool
 // `on` lacks is left out; "" when `shell` or the head's tools are off.
 [[nodiscard]] std::string toolbelt_block(const std::vector<std::string>& found, const Reach& on);
+
+// The <auto-memory> block: how to keep notes, the index path, the index. ""
+// when auto memory is off (nullopt) or the request lacks read, edit or write.
+[[nodiscard]] std::string auto_memory_block(const std::optional<AutoMemory>& m, const Reach& on);
 
 // The single builder of the system prompt text. Blocks are emitted in a fixed
 // order, each only when its section is on.

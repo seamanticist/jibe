@@ -186,6 +186,3 @@ runtime/run_cli.cpp: atomic
 # ~WorkerGroup joins it). Runs on the exiting thread after main; nothing in
 # the file calls exit() from a lock body, so no jibe lock is held there.
 io/persistence.cpp: atomic cap_mint
-# memory_store: the per-thread id RNG, so remember() can mint an id inside
-# the store's own lock body without taking a second lock.
-tool/memory_store.cpp: thread_local

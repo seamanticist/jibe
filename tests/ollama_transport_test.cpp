@@ -298,35 +298,6 @@ TEST_CASE("ndjson no tools means no salvage") {
     CHECK(joined_text(msgs).find("\"name\"") != std::string::npos);
 }
 
-TEST_CASE("ndjson footgun tool swallowed") {
-    // A leaked `remember` call (footgun tool) is NEVER auto-run AND never
-    // surfaced as garbage text — it is silently swallowed.
-    std::string nd =
-        "{\"message\":{\"role\":\"assistant\",\"content\":"
-        "\"{\\\"name\\\":\\\"remember\\\",\\\"arguments\\\":"
-        "{\\\"text\\\":\\\"hi\\\"}}\"}}\n"
-        "{\"message\":{\"role\":\"assistant\",\"content\":\"\"},"
-        "\"done\":true,\"done_reason\":\"stop\"}\n";
-    auto msgs = oll::parse_ndjson_for_test(nd, {"remember", "write"});
-    CHECK(count_leaf<StreamToolUseStart>(msgs) == 0);   // not run
-    CHECK(joined_text(msgs).find("remember") == std::string::npos);  // not shown
-}
-
-TEST_CASE("ndjson explicit memory tool salvaged") {
-    std::string nd =
-        "{\"message\":{\"role\":\"assistant\",\"content\":"
-        "\"{\\\"name\\\":\\\"remember\\\",\\\"arguments\\\":"
-        "{\\\"text\\\":\\\"hi\\\"}}\"}}\n"
-        "{\"message\":{\"role\":\"assistant\",\"content\":\"\"},"
-        "\"done\":true,\"done_reason\":\"stop\"}\n";
-    auto msgs = oll::parse_ndjson_for_test(
-        nd, {"remember", "write"}, /*json_protocol=*/false,
-        /*allow_memory_salvage=*/true);
-    CHECK(count_leaf<StreamToolUseStart>(msgs) == 1);
-    CHECK(count_leaf<StreamToolUseEnd>(msgs) == 1);
-    CHECK(joined_tool_args(msgs) == std::string{"{\"text\":\"hi\"}"});
-}
-
 TEST_CASE("ndjson rescue tool from prose") {
     // qwen narrates prose AND buries a tool call in a ```sh fenced block. The
     // terminal rescue scan must find it and salvage it into a real call.

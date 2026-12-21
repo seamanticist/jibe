@@ -33,6 +33,7 @@
 #include "jibe/tool/web_search_policy.hpp"       // PublishWebSearchPolicy's target
 #include "jibe/tool/skills.hpp"                  // PublishSkillsCap's target
 #include "jibe/tool/question_tool.hpp"           // PublishQuestions' target
+#include "jibe/tool/memory.hpp"                  // PublishAutoMemory's target
 #include "jibe/tool/util/fs_helpers.hpp"
 #include "jibe/tool/util/handoff_gate.hpp"    // RemoveGitFiles' target
 #include "jibe/util/logx.hpp"
@@ -111,6 +112,7 @@ struct Host : maya::terminal_host<P> {
 
     // The question tool's switch: one atomic store the request builders read.
     void handle(PublishQuestions e) { tools::question_tool::install(e.on); }
+    void handle(PublishAutoMemory e) { tools::memory::install(e.on); }
 
     // The skill catalog cap (Settings → Skills): one atomic swap the next
     // discovery pass reads.

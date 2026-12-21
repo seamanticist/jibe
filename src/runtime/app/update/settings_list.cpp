@@ -248,6 +248,9 @@ Cmd settings_list_update(Model& m, msg::SettingsListMsg sm) {
                 case se::Action::ToggleQuestions: {
                     return reenter(m, Msg{ToggleQuestions{}});
                 }
+                case se::Action::ToggleAutoMemory: {
+                    return reenter(m, Msg{ToggleAutoMemory{}});
+                }
                 case se::Action::ApproveHooks:
                     // Consent MUST be a deliberate terminal action — the
                     // picker can't safely own the y/N prompt while it holds

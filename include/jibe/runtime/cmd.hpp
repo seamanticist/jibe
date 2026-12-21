@@ -142,6 +142,7 @@ using Cmd = maya::Cmd<Msg,
     publish_web_search_policy,
     publish_skills_cap,
     publish_questions,
+    publish_auto_memory,
     // ── jibe's own: credentials ───────────────────────────────
     install_auth,
     save_credentials,

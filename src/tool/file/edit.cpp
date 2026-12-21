@@ -12,6 +12,7 @@
 #include "jibe/tool/file/read.hpp"   // kHoldAtMost
 #include "jibe/tool/file/seen.hpp"
 #include "jibe/tool/file/paths.hpp"
+#include "jibe/tool/memory.hpp"
 #include "jibe/tool/util/handoff_gate.hpp"
 
 #include <nlohmann/json.hpp>
@@ -116,6 +117,7 @@ ExecResult run(const maya::unlocked& cap, const EditArgs& a, const CallContext& 
            + "-): " + plural(a.edits.size(), "edit") + " applied.";
     if (stale) text += " Note: the file had changed since you last saw it; the edits matched its current content.";
     text += "\n\n```diff\n" + shown_hunks + "```" + match_report(*applied);
+    text += memory::note_after_write(p, after);
     ToolOutput out = text_output(text);
     out.change = std::move(change);
     return out;

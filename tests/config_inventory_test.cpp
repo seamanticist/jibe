@@ -130,17 +130,9 @@ TEST_CASE("write specs resolve where the real accessors do") {
 
 TEST_CASE("the read ladder is exactly what plan emits") {
     // No filtering happens between plan() and the report — that invariant is
-    // what makes the printed ladder the real one. Native concerns get two
-    // sources (project .jibe ▷ user), portable ones six (project×3 ▷ user×3).
-    const cfg::Entry* mem = cfg::find("memory");
-    REQUIRE(mem != nullptr, "memory is in the inventory");
-    const cfg::Report rm = cfg::describe(*mem);
-    for (const auto& row : rm.reads)
-        CHECK(row.dialect == jibe::scope::Dialect::Jibe,
-              "memory reads only the native dialect");
-    // And it reports the two it skips, derived from the same field.
-    CHECK(rm.skipped.size() == 2, "memory names .agents and .claude as not read");
-
+    // what makes the printed ladder the real one. Portable concerns get six
+    // sources (project×3 ▷ user×3).
+    CHECK(cfg::find("memory") == nullptr, "auto memory is the workspace's own, not a read ladder");
     const cfg::Entry* sk = cfg::find("skills");
     REQUIRE(sk != nullptr, "skills is in the inventory");
     CHECK(cfg::describe(*sk).skipped.empty(),

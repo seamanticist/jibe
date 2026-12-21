@@ -40,8 +40,6 @@ inline constexpr scope::Layout kAgentsLayout{
 inline constexpr scope::Layout kCommandsLayout{
     .leaf = "commands", .dialects = scope::kPortable};
 
-inline constexpr scope::Layout kMemoryLayout{.leaf = "memory.jsonl"};
-
 // ── Write: where bytes land, and for how long ────────────────────────────
 //
 // Every directory has its own variable, JIBE_<NAME>_DIR. Storage is set

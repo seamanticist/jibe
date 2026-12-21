@@ -142,6 +142,14 @@ TEST_CASE("settings round-trip: every appearance pref survives a reload") {
     CHECK(back.ui == s.ui);
 }
 
+TEST_CASE("settings round-trip: auto memory off survives a reload") {
+    TmpHome home{"automem"};
+    jibe::store::Settings s;
+    REQUIRE(s.auto_memory);           // on unless turned off
+    s.auto_memory = false;
+    CHECK_FALSE(save_and_reload(s).auto_memory);
+}
+
 TEST_CASE("settings round-trip: keep retrying survives a reload") {
     TmpHome home{"retry"};
     jibe::store::Settings s;

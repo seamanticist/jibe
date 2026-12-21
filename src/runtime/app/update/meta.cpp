@@ -229,6 +229,17 @@ Cmd meta_update(Model& m, msg::MetaMsg mm) {
             return Cmd::batch(std::move(save), std::move(cmd));
         },
 
+        [&](ToggleAutoMemory) -> Cmd {
+            m.d.persisted.auto_memory = !m.d.persisted.auto_memory;
+            auto save = save_record(m);
+            // publish_derived tells the prompt builder; the next thread (or
+            // compaction) loads the index, or does not.
+            auto cmd = set_status_toast(m, m.d.persisted.auto_memory
+                ? "auto memory: on \xc2\xb7 notes in .jibe/MEMORY.md"
+                : "auto memory: off");
+            return Cmd::batch(std::move(save), std::move(cmd));
+        },
+
         [&](ToggleKeepRetrying) -> Cmd {
             m.d.persisted.keep_retrying = !m.d.persisted.keep_retrying;
             auto save = save_record(m);

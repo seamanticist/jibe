@@ -147,6 +147,7 @@ constexpr std::array kRules{
 }  // namespace
 
 bool is_host_trusted(std::string_view path, TrustKind* out_kind) {
+    if (is_memory_file(path)) return false;
     std::uint32_t t = 0;
     if (!shape_matches(path, std::span<const ShapeRule>{kRules}, &t)) return false;
     if (out_kind) {

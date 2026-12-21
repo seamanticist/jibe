@@ -874,6 +874,8 @@ struct Model {
     std::optional<std::size_t> published_max_skills;
     // Same, for the question tool's switch (PublishQuestions).
     std::optional<bool> published_questions;
+    // Same, for auto memory (PublishAutoMemory).
+    std::optional<bool> published_auto_memory;
     // The (provider, model) the local-prefill notice was last checked for, so
     // it shows once per switch (and at startup), never every turn.
     std::optional<std::pair<std::string, std::string>> prefill_notice_for;

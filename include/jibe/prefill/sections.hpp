@@ -48,7 +48,7 @@ namespace jibe::prefill {
         case Section::ShellNotes:
         case Section::AgentsMd:
         case Section::ClaudeMd:
-        case Section::LearnedMemory:
+        case Section::AutoMemory:
         case Section::Skills:             return std::nullopt;
     }
     std::terminate();
@@ -67,6 +67,7 @@ namespace jibe::prefill {
 [[nodiscard]] constexpr bool sends_dynamic(Section s, const Reach& on) noexcept {
     if (s == Section::Skills) return on.has("skill") && on.has("read");
     if (s == Section::Toolbelt) return on.has("shell");
+    if (s == Section::AutoMemory) return on.has("read") && on.has("edit") && on.has("write");
     return true;
 }
 

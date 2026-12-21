@@ -54,6 +54,7 @@
 // This is the layer Pillar builds a product to sell. It belongs in the agent,
 // because the agent is the only thing that knows which writes were its own.
 
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <string>
@@ -173,7 +174,39 @@ enum class HandoffPolicy : std::uint8_t {
 // Matching is on the path SHAPE, not on an exact name, because
 // "Git directories do not have to be called .git" (Pillar, Cursor 3.0.0) is
 // precisely the bug that comes from exact-name matching.
+// Auto memory's files are not: `.jibe/MEMORY.md` and `.jibe/memory/<name>.md`
+// are notes the model writes for itself, read into its prompt like AGENTS.md
+// and never run by a host. ~/.jibe stays refused (is_own_config, checked first).
 [[nodiscard]] bool is_host_trusted(std::string_view path, TrustKind* out_kind);
+
+// `path`, as spelled, is an auto-memory file: its last `.jibe` component is
+// followed by exactly `MEMORY.md`, or by `memory/<name>.md`.
+[[nodiscard]] constexpr bool is_memory_file(std::string_view path) noexcept {
+    std::string_view parts[3];
+    std::size_t n = 0;   // components after the last `.jibe`, up to 3
+    bool seen = false;
+    for (std::size_t i = 0; i <= path.size();) {
+        const auto j = std::min(path.find_first_of("/\\", i), path.size());
+        const auto c = path.substr(i, j - i);
+        if (c == ".jibe") { seen = true; n = 0; }
+        else if (seen && !c.empty() && c != ".") {
+            if (n == 3 || c == "..") return false;
+            parts[n++] = c;
+        }
+        i = j + 1;
+    }
+    if (!seen) return false;
+    if (n == 1) return parts[0] == "MEMORY.md";
+    return n == 2 && parts[0] == "memory" && parts[1].size() > 3 && parts[1].ends_with(".md");
+}
+// evidence: witnesses (index, topic, absolute and relative, each rejected class)
+static_assert(is_memory_file(".jibe/MEMORY.md") && is_memory_file("/w/p/.jibe/memory/user_role.md"));
+static_assert(is_memory_file("a/.jibe/./MEMORY.md"));
+static_assert(!is_memory_file(".jibe/hooks.json") && !is_memory_file(".jibe/memory/x.sh")
+              && !is_memory_file(".jibe/memory/.md") && !is_memory_file(".jibe/memory/a/b.md")
+              && !is_memory_file(".jibe/memory") && !is_memory_file(".jibe/commands/MEMORY.md")
+              && !is_memory_file(".jibe/memory/../hooks.json") && !is_memory_file("MEMORY.md")
+              && !is_memory_file(".jibe/MEMORY.md/x") && !is_memory_file(".jibe"));
 
 // The per-turn record. Cleared at the start of each turn so "what did the
 // agent just write" is answerable without a full audit log.

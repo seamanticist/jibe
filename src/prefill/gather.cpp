@@ -4,7 +4,7 @@
 
 #include "jibe/prefill/blocks/instructions/toolbelt.hpp"
 #include "jibe/prefill/user_files.hpp"
-#include "jibe/tool/memory_store.hpp"
+#include "jibe/tool/memory.hpp"
 #include "jibe/tool/skills.hpp"
 #include "jibe/tool/util/fs_helpers.hpp"   // workspace_root / project_root: AGENTS.md anchor and walk start
 #include "jibe/tool/util/sandbox.hpp"      // is_active / config_snapshot / degraded_walls
@@ -72,22 +72,6 @@ namespace {
     return body;
 }
 
-// One scope's records, pared to the prompt's byte budget by select_for_prompt
-// (pinned first, then by hits and recency); the rest stay on disk.
-[[nodiscard]] tools::memory::PromptSelection select(std::vector<tools::memory::Record> rs) {
-    if (rs.empty()) return {};
-    return tools::memory::select_for_prompt(std::move(rs));
-}
-
-[[nodiscard]] LearnedMemory learned_of(std::vector<tools::memory::Record> rs) {
-    auto picked = select(std::move(rs));
-    LearnedMemory out;
-    out.dropped = picked.dropped;
-    out.lines.reserve(picked.records.size());
-    for (const auto& r : picked.records) out.lines.push_back(tools::memory::render_for_prompt(r));
-    return out;
-}
-
 // current_path().string() narrows a wide Windows path through the ANSI code
 // page, so a non-ASCII path would poison the prompt's UTF-8; u8string() does
 // not. A cwd that cannot be read is left out rather than failing the turn.
@@ -150,10 +134,10 @@ Inputs gather(Io io, SectionSet on) {
             read_memory_cached(std::filesystem::path{kProjectClaudeMd[1]}));
         in.claude_local = read_memory_cached(std::filesystem::path{"CLAUDE.local.md"});
     }
-    if (on.has(S::LearnedMemory)) {
-        in.learned_user    = learned_of(tools::memory::load_recent_user());
-        in.learned_project = learned_of(tools::memory::load_recent_project());
-    }
+    // The section is the profile's choice; load() also needs the Settings switch.
+    if (on.has(S::AutoMemory))
+        if (auto m = tools::memory::load(tools::util::workspace_root()))
+            in.auto_memory = AutoMemory{std::move(m->index_path), std::move(m->index)};
     if (on.has(S::Skills)) in.skills = tools::skills::catalog_block(io);
     if (on.has(S::Toolbelt)) in.toolbelt = toolbelt_found();
     return in;
@@ -172,7 +156,11 @@ Inputs gather_pinned(Io io, SectionSet on, std::string_view pin_key) {
     std::string key{pin_key};
     {
         const auto p = pins.load();
-        if (auto it = p->find(key); it != p->end() && it->second.on == on) return it->second.in;
+        // A toggled auto-memory switch gathers again, like a changed section set.
+        if (auto it = p->find(key); it != p->end() && it->second.on == on
+            && (!on.has(Section::AutoMemory)
+                || it->second.in.auto_memory.has_value() == tools::memory::enabled()))
+            return it->second.in;
     }
     Inputs in = gather(io, on);
     (void)pins.update([](const Pins& old, const std::string& k, const Pinned& e) {

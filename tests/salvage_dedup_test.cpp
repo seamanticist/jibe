@@ -230,37 +230,3 @@ TEST_CASE("structured call not budget capped") {
     check(m.d.current.messages.back().tool_calls[0].is_pending(),
           "structured call stays Pending despite spent salvage budget");
 }
-
-// ── 9. A SALVAGED memory tool is blocked outright (first call, no prior) ────
-// Weak models leak remember/forget/wipe_memory on greetings. A salvaged call
-// to a memory tool is never the user's intent — it must be failed WITHOUT
-// running, even as the FIRST salvaged call of the turn (no dedup twin, budget
-// not spent).
-TEST_CASE("salvaged memory tool blocked") {
-    for (const char* name : {"remember", "forget", "wipe_memory"}) {
-        Model m;
-        m.d.current.messages.push_back(user());
-        m.d.current.messages.push_back(asst({
-            make_call("call_salvaged_0", name,
-                      json{{"text", "Hi there!"}}, /*terminal=*/false),
-        }));
-        auto n = jibe::app::cmd::dedup_releaked_salvage_calls(m);
-        check(n == 1, "salvaged memory tool blocked");
-        check(m.d.current.messages.back().tool_calls[0].is_failed(),
-              "salvaged memory tool resolved Failed without running");
-    }
-}
-
-// ── 10. A STRUCTURED memory tool is NOT blocked (deliberate / slash path) ──
-TEST_CASE("structured memory tool allowed") {
-    Model m;
-    m.d.current.messages.push_back(user());
-    m.d.current.messages.push_back(asst({
-        make_call("call_real_1", "remember",
-                  json{{"text", "durable fact"}}, /*terminal=*/false),
-    }));
-    auto n = jibe::app::cmd::dedup_releaked_salvage_calls(m);
-    check(n == 0, "structured memory tool not blocked");
-    check(m.d.current.messages.back().tool_calls[0].is_pending(),
-          "structured memory tool stays Pending");
-}

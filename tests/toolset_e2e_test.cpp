@@ -6,8 +6,8 @@
 // vanish for the model while every unit test stays green. One process, one
 // temp workspace, zero network (web tools only on their offline refusal paths).
 //
-// HOME is redirected to the temp dir before any jibe code runs, so the
-// memory store lands in the sandbox, never in the user's real store.
+// HOME and the workspace are redirected to a temp dir before any jibe code
+// runs, so nothing lands in the user's real home or project.
 
 #include <maya/core/target.hpp>
 #include <algorithm>
@@ -26,7 +26,6 @@
 #include <nlohmann/json.hpp>
 
 #include "jibe/diff/diff.hpp"   // apply_accepted: hunks round-trip
-#include "jibe/tool/memory_store.hpp"
 #include "jibe/tool/registry.hpp"
 #include "jibe/tool/spec.hpp"
 #include "jibe/tool/tool.hpp"
@@ -526,59 +525,14 @@ int main() {
               "skill: unknown name yields recovery hint");
     }
 
-    // ── memory store: dedup polarity, forget case, supersede, concurrency ──
+    // ── auto memory: the index is writable under the default handoff policy,
+    //    and a write past its cap says what next session loses. ─────────────
     {
-        namespace mem = tools::memory;
-        const auto U = mem::Scope::User;
-        auto with = [](auto&& f) { return maya::thread_root(f); };
-        (void)with([&](const maya::unlocked& c) { return mem::wipe(c, U); });
-        auto a1 = with([&](const maya::unlocked& c) {
-            return mem::append(c, U, "Always build with -j12"); });
-        auto a2 = with([&](const maya::unlocked& c) {
-            return mem::append(c, U, "Never build with -j12"); });
-        check(a1.error.empty() && a2.error.empty() && !a2.deduped && a1.id != a2.id,
-              "memory: negation does not dedup");
-        auto a3 = with([&](const maya::unlocked& c) {
-            return mem::append(c, U, "  always   BUILD with -j12. "); });
-        check(a3.deduped && a3.id == a1.id,
-              "memory: case/punctuation/whitespace dedup");
-        auto a4 = with([&](const maya::unlocked& c) {
-            return mem::append(c, U, "Do not build with -j12"); });
-        check(!a4.deduped, "memory: 'do not' vs 'always' does not dedup");
-        const auto before = with([&](const maya::unlocked& c) {
-            return mem::load_all(c, U).size(); });
-        mem::AppendOptions so; so.supersedes_id = "deadbeef";
-        auto a5 = with([&](const maya::unlocked& c) {
-            return mem::append(c, U, "Fresh fact about tabs", so); });
-        const auto after = with([&](const maya::unlocked& c) {
-            return mem::load_all(c, U).size(); });
-        check(a5.error.empty() && !a5.note.empty() && after == before + 1,
-              "memory: unknown supersedes writes once and notes the miss");
-        const auto n = with([&](const maya::unlocked& c) {
-            return mem::forget_by_substring(c, "FRESH FACT"); });
-        check(n == 1, "memory: forget is case-insensitive");
-        const auto pv = with([&](const maya::unlocked& c) {
-            return mem::preview_forget_by_substring(c, "NEVER BUILD WITH -J12", mem::Scope::Project); });
-        const auto pu = with([&](const maya::unlocked& c) {
-            return mem::preview_forget_by_substring(c, "NEVER BUILD WITH -J12", U); });
-        check(pv.empty() && pu.size() == 1, "memory: scoped preview skips other scope");
-        // Two threads appending distinct facts lose nothing.
-        (void)with([&](const maya::unlocked& c) { return mem::wipe(c, U); });
-        auto worker = [&](int t) {
-            for (int i = 0; i < 20; ++i)
-                (void)maya::thread_root([&](const maya::unlocked& c) {
-                    mem::AppendOptions o; o.no_dedup = true;
-                    return mem::append(c, U, "thread " + std::to_string(t)
-                                           + " record " + std::to_string(i), o);
-                });
-        };
-        std::thread t1(worker, 1), t2(worker, 2);
-        t1.join(); t2.join();
-        const auto total = with([&](const maya::unlocked& c) {
-            return mem::load_all(c, U).size(); });
-        check(total == 40, "memory: concurrent appends lose no records (got "
-                               + std::to_string(total) + ")");
-        (void)with([&](const maya::unlocked& c) { return mem::wipe(c, U); });
+        std::string big;
+        for (int i = 0; i < 260; ++i) big += "- note " + std::to_string(i) + "\n";
+        auto r = run("write", {{"path", ".jibe/MEMORY.md"}, {"content", big}});
+        check(r.has_value(), "auto memory: write creates .jibe/MEMORY.md");
+        check(text_of(r).find("over its limit") != std::string::npos, "auto memory: over-cap note");
     }
 
     // ── web tools: offline arg/error paths only ──────────────────────────

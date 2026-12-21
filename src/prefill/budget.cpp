@@ -21,7 +21,7 @@ namespace {
 
 // The blocks that are the user's words rather than jibe's.
 [[nodiscard]] constexpr bool is_yours(S s) noexcept {
-    return s == S::AgentsMd || s == S::ClaudeMd || s == S::LearnedMemory || s == S::Skills;
+    return s == S::AgentsMd || s == S::ClaudeMd || s == S::AutoMemory || s == S::Skills;
 }
 
 [[nodiscard]] std::size_t bytes_of(const Inputs& in, pf::Identity id, pf::SectionSet s,
@@ -69,12 +69,6 @@ PrefillBudget measure(const Inputs& in, const std::vector<PricedTool>& catalog,
     b.section_bytes[std::to_underlying(S::SandboxStanza)] =
         bytes_of(in, pf::Identity::None, {S::Environment, S::SandboxStanza}) - env;
 
-    // ClaudeMd and LearnedMemory share one <memory> wrapper; this is what the
-    // two separate measurements count twice (0 when either is empty).
-    const auto both = bytes_of(in, pf::Identity::None, {S::ClaudeMd, S::LearnedMemory});
-    b.memory_overlap_bytes = b.section_bytes[std::to_underlying(S::ClaudeMd)]
-                           + b.section_bytes[std::to_underlying(S::LearnedMemory)] - both;
-
     const pf::SectionSet fmt{S::OutputFormatting};
     b.no_tools_bytes = bytes_of(in, pf::Identity::None, fmt, {}, true)
                      - bytes_of(in, pf::Identity::None, fmt);
@@ -110,8 +104,6 @@ PrefillTally tally(const PrefillBudget& b, const pf::Config& c) {
         }
         (is_yours(s) ? t.yours_bytes : t.text_bytes) += b.section_bytes[std::to_underlying(s)];
     }
-    if (c.sections.has(S::ClaudeMd) && c.sections.has(S::LearnedMemory))
-        t.yours_bytes -= b.memory_overlap_bytes;
     if (!c.tools) {
         if (c.sections.has(S::OutputFormatting)) t.text_bytes += b.no_tools_bytes;
         if (c.sections.has(S::OutputRules)) t.text_bytes += b.no_tools_compact_bytes;

@@ -134,6 +134,16 @@ TEST_CASE("handoff: build scripts and loose basenames are ordinary") {
     }
 }
 
+TEST_CASE("handoff: auto memory's files are notes, the rest of .jibe is not") {
+    // Under the strictest policy the index and topic files are writable;
+    // hooks, commands and other files under .jibe still are not.
+    for (const char* path : {"/work/.jibe/MEMORY.md", "/work/.jibe/memory/user_role.md"})
+        CHECK(hg::check_with(path, "write", Policy::Refuse).allowed);
+    for (const char* path : {"/work/.jibe/hooks.json", "/work/.jibe/memory/run.sh",
+                             "/work/.jibe/commands/MEMORY.md", "/work/.jibe/memory/a/b.md"})
+        CHECK_FALSE(hg::check_with(path, "write", Policy::Refuse).allowed);
+}
+
 TEST_CASE("handoff: refuse actually refuses, and says what to do instead") {
     Fresh fresh;
 

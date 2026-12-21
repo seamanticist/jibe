@@ -9,6 +9,7 @@
 #include "jibe/domain/prefill_config.hpp"
 #include "jibe/domain/static_assert_msg.hpp"
 #include "jibe/prefill/blocks/identity.hpp"
+#include "jibe/prefill/blocks/instructions/auto_memory.hpp"
 #include "jibe/prefill/blocks/instructions/toolbelt.hpp"
 #include "jibe/prefill/blocks/no_tools.hpp"
 #include "jibe/prefill/sections.hpp"
@@ -127,7 +128,7 @@ constexpr bool need_allowed(Section s, std::string_view name) {
         case Section::ShellNotes:
         case Section::AgentsMd:
         case Section::ClaudeMd:
-        case Section::LearnedMemory:
+        case Section::AutoMemory:
         case Section::Skills:           return false;
     }
     return false;
@@ -396,6 +397,26 @@ static_assert(blocks::kToolbeltClose == "</toolbelt>\n");
 
 // A prose edit re-pins this hash (see section 3).
 static_assert(fnv1a(toolbelt_everything()) == 0x8946e8bf9d834c3bull);
+
+// ── 7. <auto-memory>: a head, the index (the user's), a close ──────────────
+
+// The head needs read, edit and write (compose sends it only with all three)
+// and names no other tool; empty and close lines are plain text.
+constexpr bool auto_memory_pieces_hold() {
+    const auto m = mn::parse_checked(blocks::kAutoMemoryHead);
+    for (auto n : mn::needs(m))
+        if (n != "read" && n != "edit" && n != "write") return false;
+    if (!m.guards.empty()) return false;
+    if (!mn::fault(blocks::kAutoMemoryEmpty).empty() || !mn::needs(mn::parse(blocks::kAutoMemoryEmpty)).empty())
+        return false;
+    const std::string whole = mn::render(m, kReachEverything) + std::string{blocks::kAutoMemoryEmpty}
+                            + std::string{blocks::kAutoMemoryClose};
+    return whole.starts_with("<auto-memory>\n") && whole.ends_with("</auto-memory>\n")
+        && one_line(std::string{blocks::kAutoMemoryEmpty});
+}
+// proof: exhaustive (every piece)
+static_assert(auto_memory_pieces_hold());
+static_assert(fnv1a(mn::render(mn::parse_checked(blocks::kAutoMemoryHead), kReachEverything)) == 0xe26495c9e819e047ull);
 
 } // namespace
 } // namespace jibe::prefill

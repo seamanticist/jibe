@@ -75,7 +75,7 @@ constexpr std::size_t kReviewWidth = 64;
         case pf::Section::ShellNotes:         return "shell-notes";
         case pf::Section::AgentsMd:           return "AGENTS.md";
         case pf::Section::ClaudeMd:           return "CLAUDE.md";
-        case pf::Section::LearnedMemory:      return "learned memory";
+        case pf::Section::AutoMemory:         return "auto memory";
         case pf::Section::Skills:             return "skills";
     }
     std::terminate();
@@ -99,7 +99,7 @@ constexpr std::size_t kReviewWidth = 64;
         case pf::Section::ShellNotes:         return "per-OS tool hint";
         case pf::Section::AgentsMd:           return "global, root and package files";
         case pf::Section::ClaudeMd:           return "user, project and local files";
-        case pf::Section::LearnedMemory:      return "facts saved in earlier sessions";
+        case pf::Section::AutoMemory:         return "notes kept in .jibe/MEMORY.md";
         case pf::Section::Skills:             return "catalog of skill names";
     }
     std::terminate();
@@ -131,8 +131,8 @@ constexpr std::array kCompactRows{
 constexpr std::array kEnvironmentRows{
     pf::Section::Environment, pf::Section::SandboxStanza, pf::Section::ShellNotes};
 constexpr std::array kContextRows{
-    pf::Section::AgentsMd, pf::Section::ClaudeMd, pf::Section::LearnedMemory,
-    pf::Section::Skills};
+    pf::Section::AgentsMd, pf::Section::ClaudeMd,
+    pf::Section::AutoMemory, pf::Section::Skills};
 
 // OutputFormatting and OutputRules are one row, the formatting choice, drawn
 // first under jibe's instructions.

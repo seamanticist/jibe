@@ -52,7 +52,6 @@ under it, named `<folder>-<hash>`, so two checkouts never share an index.
 | `credentials/` (0700) | sign-ins and API keys: `credentials.json` (Claude), `accounts.json`, `provider-keys.json`, kimi files, each 0600 | no | until you sign out |
 | `threads/` (0700) | conversations: `<id>.jsonl` (the log), `<id>.ofs` (offsets), `<id>.meta.json`, `index.json` (picker cache), `<id>.transcript.md` (exports) | **yes** | until deleted, or `JIBE_THREADS_KEEP_DAYS` |
 | `threads/blobs/` | images and big tool outputs, shared between threads by content hash | **yes** | swept daily once no thread uses them (24 h grace) |
-| `memory.jsonl` | facts saved with `remember`, user scope | slowly | until forgotten |
 | `state/` | approval hashes: `skills_approved.json`, `hooks_approved.json` | no | until revoked |
 | `cache/` | `modelsdev.json` (model catalog), `update_check.json`, `copilot_model_support.json`; `shell/<pid>/` (0700): the full output of each shell command, one `<n>.log` per call | no | refetchable, safe to delete; a `shell/<pid>/` whose process is gone is removed by the next jibe that runs a command |
 | `logs/` | `jibe.log`, `jibe.log.old`, `jibe-diagnostics.txt`, `jibe-flight.txt` | capped | log rotates at 32 MB, one old copy kept |
@@ -66,7 +65,7 @@ accident. Delete a line from it to start tracking something.
 
 | path | what | kept |
 |---|---|---|
-| `memory.jsonl` | facts saved with `remember`, project scope | until forgotten |
+| `MEMORY.md`, `memory/` | auto memory: the agent's notes for this workspace (see [Configuration](configuration.md#auto-memory)) | until you or the agent edit them |
 | `skills/`, `agents/`, `commands/` | project config | committed by you if you want |
 
 ### Read but never written

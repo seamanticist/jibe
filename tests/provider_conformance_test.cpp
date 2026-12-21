@@ -438,7 +438,7 @@ Seen chat(bool show) {
         "data: {\"choices\":[{\"delta\":{\"content\":\"answer\"}}]}\n\n"
         "data: [DONE]\n\n";
     return collect(provider::openai::parse_sse_for_test(
-        sse, {}, false, false, show));
+        sse, {}, false, show));
 }
 
 Seen ollama(bool show) {
@@ -446,7 +446,7 @@ Seen ollama(bool show) {
         R"({"message":{"role":"assistant","thinking":"pondering"},"done":false})" "\n"
         R"({"message":{"role":"assistant","content":"answer"},"done":true})" "\n";
     return collect(provider::ollama::parse_ndjson_for_test(
-        nd, {}, false, false, show));
+        nd, {}, false, show));
 }
 
 }  // namespace reasoning
@@ -486,7 +486,7 @@ TEST_CASE("conformance: hiding reasoning never disturbs the answer") {
         "data: [DONE]\n\n";
     std::string text;
     for (const auto& m : provider::openai::parse_sse_for_test(
-             sse, {}, false, false, /*show_reasoning=*/false))
+             sse, {}, false, /*show_reasoning=*/false))
         if (auto* t = leaf<StreamTextDelta>(m)) text += t->text;
     CHECK(text == "hello world");
 }

@@ -116,6 +116,11 @@ using publish_skills_cap = maya::pure_fx<PublishSkillsCap, "publish_skills_cap">
 struct PublishQuestions { bool on = true; };
 using publish_questions = maya::pure_fx<PublishQuestions, "publish_questions">;
 
+/// Install the auto-memory switch (Settings → "Auto memory") the prompt
+/// builder and the file tools read.
+struct PublishAutoMemory { bool on = true; };
+using publish_auto_memory = maya::pure_fx<PublishAutoMemory, "publish_auto_memory">;
+
 /// Re-install the live auth header the stream and subagents use.
 ///
 /// Reducers used to resolve the credential themselves (a read of the

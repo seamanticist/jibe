@@ -38,7 +38,7 @@ enum class Section : std::uint8_t {
     ContextEconomy, InHouseLanguages,
     ConversationMemory, ToolRules, DoingWork, OutputRules,
     Environment, SandboxStanza, ShellNotes,
-    AgentsMd, ClaudeMd, LearnedMemory, Skills,
+    AgentsMd, ClaudeMd, AutoMemory, Skills,
 };
 
 // Hand-written enumerator lists. Each pairs with a size check on its last
@@ -56,7 +56,7 @@ inline constexpr std::array kSections{
     Section::ConversationMemory, Section::ToolRules, Section::DoingWork,
     Section::OutputRules, Section::Environment, Section::SandboxStanza,
     Section::ShellNotes, Section::AgentsMd,
-    Section::ClaudeMd, Section::LearnedMemory, Section::Skills,
+    Section::ClaudeMd, Section::AutoMemory, Section::Skills,
 };
 static_assert(std::to_underlying(Profile::Custom) + 1u == kProfiles.size());
 static_assert(std::to_underlying(Identity::Custom) + 1u == kIdentities.size());
@@ -156,13 +156,14 @@ inline constexpr SectionSet kChatSections{
     Section::ShellNotes, Section::AgentsMd, Section::ClaudeMd,
 };
 inline constexpr SectionSet kDraftSections =
-    kChatSections | SectionSet{Section::FileEditing, Section::Shell, Section::Toolbelt};
+    kChatSections | SectionSet{Section::FileEditing, Section::Shell, Section::Toolbelt,
+                               Section::AutoMemory};
 inline constexpr SectionSet kRefineSections =
     kDraftSections | SectionSet{Section::ToolBatching, Section::ContextEconomy};
 inline constexpr SectionSet kBuildSections =
     kRefineSections | SectionSet{Section::InHouseLanguages};
 inline constexpr SectionSet kFullSections =
-    kBuildSections | SectionSet{Section::LearnedMemory, Section::Skills};
+    kBuildSections | SectionSet{Section::Skills};
 inline constexpr SectionSet kLocalSections{
     Section::ConversationMemory, Section::ToolRules, Section::DoingWork,
     Section::OutputRules, Section::Environment, Section::AgentsMd, Section::ClaudeMd,
@@ -293,7 +294,7 @@ inline constexpr Reach kReachEverything = [] {
         case Section::ShellNotes:         return "shell-notes";
         case Section::AgentsMd:           return "agents-md";
         case Section::ClaudeMd:           return "memory";
-        case Section::LearnedMemory:      return "learned-memory";
+        case Section::AutoMemory:         return "auto-memory";
         case Section::Skills:             return "skills";
     }
     std::terminate();
@@ -302,15 +303,17 @@ inline constexpr Reach kReachEverything = [] {
 [[nodiscard]] constexpr std::optional<Section> parse_section(std::string_view s) noexcept {
     // Saved before 5c.1c: their search guidance now lives in <toolbelt>.
     if (s == "search-strategy" || s == "big-codebases") return Section::Toolbelt;
+    // Saved before 5d: learned memory became auto memory.
+    if (s == "learned-memory") return Section::AutoMemory;
     for (Section x : kSections)
         if (tag_name(x) == s) return x;
     return std::nullopt;
 }
 
 // Tags jibe wraps user content in, besides the section tags above.
-inline constexpr std::array<std::string_view, 7> kWrapperTags{
+inline constexpr std::array<std::string_view, 8> kWrapperTags{
     "agents-md-global", "agents-md-package", "user-memory",
-    "project-memory", "local-memory", "subagent", "turn-size",
+    "project-memory", "local-memory", "memory-index", "subagent", "turn-size",
 };
 
 namespace detail {

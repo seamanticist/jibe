@@ -467,7 +467,7 @@ TEST_CASE("test_sse_reason_by_default_no_open_tag") {
         "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n"
         "data: [DONE]\n\n";
     // reason_by_default=true (as for magistral/deepseek-r1).
-    auto msgs = oai::parse_sse_for_test(sse, {}, false, /*reason_by_default=*/true);
+    auto msgs = oai::parse_sse_for_test(sse, {}, /*reason_by_default=*/true);
     std::string think;
     for (const auto& m : msgs)
         if (const auto* t = get_leaf<StreamThinkingDelta>(m)) think += t->text;
@@ -1865,45 +1865,6 @@ TEST_CASE("test_sse_salvage_function_key") {
     for (const auto& m : msgs)
         if (const auto* f = get_leaf<StreamFinished>(m))
             CHECK(f->stop_reason == StopReason::ToolUse);
-}
-
-// A leaked memory tool (remember/forget/wipe_memory) must be SWALLOWED at the
-// transport: no card is ever born (we never auto-run memory tools on the
-// model's own initiative, and a flash-then-delete card is bad UX). The JSON is
-// consumed (not surfaced as prose) and the turn finishes without a tool call.
-TEST_CASE("test_sse_salvage_memory_tool_swallowed") {
-    std::string sse =
-        "data: {\"choices\":[{\"delta\":{\"content\":"
-            "\"{\\\"name\\\": \\\"remember\\\", \\\"arguments\\\": "
-            "{\\\"text\\\": \\\"a fact\\\"}}\"}}]}\n\n"
-        "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n"
-        "data: [DONE]\n\n";
-    auto msgs = oai::parse_sse_for_test(sse, {"remember", "read"});
-    // No tool card, and the JSON never surfaces as prose.
-    CHECK(count_leaf<StreamToolUseStart>(msgs) == 0);
-    CHECK(joined_text(msgs).find("remember") == std::string::npos);
-    CHECK(joined_text(msgs).find('{') == std::string::npos);
-}
-
-// The same leaked-content shape is a legitimate tool call when the latest user
-// explicitly asked to remember something. Weak/local models often lack a
-// working structured tool channel; swallowing this path made remember fail
-// 100% of the time for them.
-TEST_CASE("test_sse_salvage_memory_tool_explicit_request") {
-    std::string sse =
-        "data: {\"choices\":[{\"delta\":{\"content\":"
-            "\"{\\\"name\\\": \\\"remember\\\", \\\"arguments\\\": "
-            "{\\\"text\\\": \\\"a fact\\\"}}\"}}]}\n\n"
-        "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n"
-        "data: [DONE]\n\n";
-    auto msgs = oai::parse_sse_for_test(sse, {"remember", "read"},
-                                        /*allow_memory_salvage=*/true);
-    CHECK(count_leaf<StreamToolUseStart>(msgs) == 1);
-    CHECK(count_leaf<StreamToolUseEnd>(msgs) == 1);
-    CHECK(joined_tool_args(msgs) == std::string{"{\"text\":\"a fact\"}"});
-    for (const auto& m : msgs)
-        if (const auto* s = get_leaf<StreamToolUseStart>(m))
-            CHECK(s->name.value == "remember");
 }
 
 // A leaked `skill` call (the meta-tool weak models hallucinate from the

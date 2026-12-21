@@ -53,6 +53,7 @@ channel list and line format.
 | `JIBE_MAX_OUTPUT_TOKENS` | Cap `max_tokens` on every request (mirrors Claude Code's knob). Useful against a provider that rejects large output budgets. |
 | `JIBE_MAX_SKILLS` | Override the tier-1 skill catalog cap (default 64, clamped to 8–4096). Beats `Settings → Skills`, where `0` means unlimited. Lower it for small-context models, raise it for large skill libraries. |
 | `JIBE_FORCE_EFFORT` | Force a reasoning-effort tier for every turn, overriding what the model's capabilities imply. For A/B-ing effort, not everyday use. |
+| `JIBE_NO_AUTO_MEMORY` | `1` turns auto memory off, whatever Settings says (see [Configuration](configuration.md#auto-memory)). |
 | `JIBE_NO_PREWARM` | Skip the TLS/connection prewarm at startup. |
 | `JIBE_POOL_IDLE_TTL` | How many seconds an idle HTTP/2 connection may be reused. Default 90, or 450 behind a SOCKS proxy; `0` turns pooling off. **If answers fail with `h2 socket hangup (server accepted request; not replayed automatically)`, lower it.** That error means a proxy, VPN or CDN closed the connection first. Set this below your network's idle timeout and jibe re-dials quietly instead. `grep http.stream_hangup` in the log shows the idle age of each hangup. |
 | `JIBE_FORCE_REMOTE` | No effect since 0.9.42: there is no separate remote cadence any more. Still accepted. |

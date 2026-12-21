@@ -234,6 +234,10 @@ struct Settings {
     // tool). On by default; off removes the tool from every request, so the
     // model asks in plain text if it asks at all.
     bool                 questions = true;
+    // Auto memory: the model keeps notes for later sessions in this
+    // workspace's .jibe/MEMORY.md, loaded into the prompt. On by default;
+    // JIBE_NO_AUTO_MEMORY=1 turns it off whatever this says.
+    bool                 auto_memory = true;
 };
 
 template <class S>

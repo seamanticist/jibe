@@ -65,7 +65,7 @@ These are anchored on the project:
 - `diagnostics` and `test` (build directory and manifest)
 - the git tools and checkpoints
 - the `@`-file picker and the symbol index
-- project-scoped memory
+- auto memory (`.jibe/MEMORY.md`)
 
 The boundary is used only to *reject* paths. Absolute paths still work anywhere inside it, so with `--workspace /` you can reach other locations by naming them in full.
 

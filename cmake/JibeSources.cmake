@@ -158,7 +158,7 @@ set(JIBE_TOOL_SOURCES
     src/tool/skills_cli.cpp
     src/tool/commands.cpp
     src/tool/hooks.cpp
-    src/tool/memory_store.cpp
+    src/tool/memory.cpp
 )
 
 # Everything except the entry point — so tests can link the same runtime

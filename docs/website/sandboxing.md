@@ -91,7 +91,7 @@ In every mode with network, a command that can read your files can also send the
 - **Other agents' sign-ins:** `~/.codex/auth.json`, `~/.claude/.credentials.json`, `~/.claude.json`, `~/.config/github-copilot`.
 - **Keyrings and browser profiles:** `~/.local/share/keyrings`, `~/.config/google-chrome`, `~/.config/chromium`, `~/.config/BraveSoftware`, `~/.mozilla`. These are encrypted, but a key and the data it unlocks shouldn't leave together.
 - **Shell and REPL history:** `~/.bash_history`, `~/.zsh_history`, fish history, and the Python, psql, MySQL and Node REPL histories. Pasted tokens end up there.
-- **jibe's own state:** its credential store and its memory file.
+- **jibe's own state:** its credential store, and the memory file older versions kept in `~/.jibe`.
 
 A mask always wins. Nothing else the sandbox mounts can make a masked path readable again.
 

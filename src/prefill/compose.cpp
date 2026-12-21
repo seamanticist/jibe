@@ -6,6 +6,7 @@
 #include "jibe/prefill/compose.hpp"
 #include "jibe/domain/static_assert_msg.hpp"
 #include "jibe/prefill/blocks/identity.hpp"
+#include "jibe/prefill/blocks/instructions/auto_memory.hpp"
 #include "jibe/prefill/blocks/instructions/toolbelt.hpp"
 #include "jibe/prefill/blocks/no_tools.hpp"
 #include "jibe/prefill/sections.hpp"
@@ -43,19 +44,12 @@ constexpr std::string_view kAgentsMdIntro =
     "Linux Foundation). Treat as authoritative public project "
     "conventions.";
 
-// The <memory> block: CLAUDE.md tiers, then learned memory, each in its own
-// tag so the model can tell them apart. Empty tiers are elided; "" when all are.
-constexpr std::string_view kLearnedIntro =
-    "Facts stored in earlier sessions. Each line is prefixed with its record id.\n";
-JIBE_STATIC_ASSERT_MSG(mentions::fault(kLearnedIntro).empty(), mentions::fault(kLearnedIntro));
-static_assert(mentions::needs(mentions::parse(kLearnedIntro)).empty());
-
 // The parsed fixed blocks and identity lines, built once per process: the
 // text is constant, so only the render follows the request's reach.
 struct ParsedBlocks {
     std::array<std::optional<mentions::Marked>, kSections.size()> sections;
-    mentions::Marked jibe_identity, compact_identity, learned_intro;
-    mentions::Marked toolbelt_head, toolbelt_posix;
+    mentions::Marked jibe_identity, compact_identity;
+    mentions::Marked toolbelt_head, toolbelt_posix, auto_memory_head;
     std::array<mentions::Marked, blocks::kToolbelt.size()> toolbelt;
 };
 [[nodiscard]] const ParsedBlocks& parsed() {
@@ -66,8 +60,8 @@ struct ParsedBlocks {
                 out.sections[std::to_underlying(s)] = mentions::parse_checked(*t);
         out.jibe_identity = mentions::parse_checked(blocks::kJibeIdentity);
         out.compact_identity = mentions::parse_checked(blocks::kCompactIdentity);
-        out.learned_intro = mentions::parse_checked(kLearnedIntro);
         out.toolbelt_head = mentions::parse_checked(blocks::kToolbeltHead);
+        out.auto_memory_head = mentions::parse_checked(blocks::kAutoMemoryHead);
         out.toolbelt_posix = mentions::parse_checked(blocks::kToolbeltPosix);
         for (std::size_t i = 0; i < blocks::kToolbelt.size(); ++i)
             out.toolbelt[i] = mentions::parse_checked(blocks::kToolbelt[i].text);
@@ -76,19 +70,13 @@ struct ParsedBlocks {
     return p;
 }
 
-[[nodiscard]] std::string memory_block(const Inputs& in, bool claude_md, bool learned,
-                                       const Reach& tools) {
+// The <memory> block: the CLAUDE.md tiers, each in its own tag; "" when all are empty.
+[[nodiscard]] std::string memory_block(const Inputs& in, bool claude_md) {
     const std::string none;
     const std::string& user    = claude_md ? in.claude_user    : none;
     const std::string& project = claude_md ? in.claude_project : none;
     const std::string& local   = claude_md ? in.claude_local   : none;
-    const LearnedMemory empty_learned;
-    const LearnedMemory& learned_user    = learned ? in.learned_user    : empty_learned;
-    const LearnedMemory& learned_project = learned ? in.learned_project : empty_learned;
-    const auto shows_none = [](const LearnedMemory& l) { return l.lines.empty() && l.dropped == 0; };
-
-    if (user.empty() && project.empty() && local.empty()
-        && shows_none(learned_user) && shows_none(learned_project)) return {};
+    if (user.empty() && project.empty() && local.empty()) return {};
 
     std::ostringstream m;
     m << "\n\n<memory>\n"
@@ -98,21 +86,6 @@ struct ParsedBlocks {
     if (!user.empty())    m << "<user-memory>\n"    << prefill::escape_closing_tags(user) << "\n</user-memory>\n";
     if (!project.empty()) m << "<project-memory>\n" << prefill::escape_closing_tags(project) << "\n</project-memory>\n";
     if (!local.empty())   m << "<local-memory>\n"   << prefill::escape_closing_tags(local) << "\n</local-memory>\n";
-    auto emit_learned = [&](const char* tag, const LearnedMemory& l) {
-        if (shows_none(l)) return;
-        m << "<learned-memory scope=\"" << tag << "\">\n"
-          << mentions::render(parsed().learned_intro, tools);
-        for (const auto& line : l.lines)
-            m << prefill::escape_closing_tags(line) << "\n";
-        if (l.dropped > 0)
-            m << "[+" << l.dropped << " more stored fact(s) not shown "
-                 "here to keep the prompt small — they remain on disk; ask "
-                 "about a topic and recall surfaces them, or pin the ones "
-                 "that should always be visible.]\n";
-        m << "</learned-memory>\n";
-    };
-    emit_learned("user",    learned_user);
-    emit_learned("project", learned_project);
     m << "</memory>";
     return m.str();
 }
@@ -270,6 +243,15 @@ std::string toolbelt_block(const std::vector<std::string>& found, const Reach& o
     return out;
 }
 
+std::string auto_memory_block(const std::optional<AutoMemory>& m, const Reach& on) {
+    if (!m || !on.has("read") || !on.has("edit") || !on.has("write")) return {};
+    std::string out = mentions::render(parsed().auto_memory_head, on);
+    out += "  The index is " + m->index_path + ".\n";
+    if (m->index.empty()) out += blocks::kAutoMemoryEmpty;
+    else out += "<memory-index>\n" + prefill::escape_closing_tags(m->index) + "\n</memory-index>\n";
+    return out + std::string{blocks::kAutoMemoryClose};
+}
+
 // The system prompt the model gets each turn: the identity line, then every
 // section the Composition turns on, always in the same order.
 std::string compose(const Composition& c, const Inputs& in) {
@@ -340,7 +322,10 @@ std::string compose(const Composition& c, const Inputs& in) {
     // Append CLAUDE.md tiers (User + Project + Local) when present.
     // Lives at the END of the prompt so the always-on rules above
     // anchor first; user-authored memory then layers on top.
-    oss << memory_block(in, on(S::ClaudeMd), on(S::LearnedMemory), c.reach);
+    oss << memory_block(in, on(S::ClaudeMd));
+    // The model's own notes for this workspace, after the user's files.
+    if (on(S::AutoMemory))
+        if (auto am = auto_memory_block(in.auto_memory, c.reach); !am.empty()) oss << "\n\n" << am;
     // On-demand skills catalog (names + descriptions only). The full
     // bodies load lazily via the `skill` tool — progressive disclosure
     // keeps the per-request cost to one cheap line per skill.
@@ -400,7 +385,9 @@ std::optional<std::string> fixed_text(Section s, const Reach& on) {
 
 std::string section_note(Section s, const Reach& on) {
     if (!sends_dynamic(s, on))
-        return s == Section::Toolbelt ? "`shell` off: not sent" : "`skill` or `read` off: not sent";
+        return s == Section::Toolbelt   ? "`shell` off: not sent"
+             : s == Section::AutoMemory ? "`read`, `edit` or `write` off: not sent"
+                                        : "`skill` or `read` off: not sent";
     if (about_tools(s) && !on.any()) return "no tools: not sent";
     const auto* m = parsed_block(s);
     return m ? fixed_note(*m, on) : std::string{};

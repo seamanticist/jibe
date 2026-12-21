@@ -172,9 +172,6 @@ struct StreamCtx {
     // The request setup enables only the operation the latest user explicitly
     // asked for, so weak/local models can honor "remember this" without making
     // unsolicited memory mutations possible.
-    bool allow_remember_salvage = false;
-    bool allow_forget_salvage = false;
-    bool allow_wipe_salvage = false;
 
     // Mistral / Magistral (and some vLLM reasoning parsers) don't send a
     // separate reasoning_content field — they wrap the model's thinking in
@@ -617,14 +614,6 @@ void ensure_nonempty_turn(StreamCtx& ctx) {
     for (const auto& t : ctx.known_tools) if (t == name) { known = true; break; }
     if (!known) return false;
 
-    // Sensitive meta-tools are only salvaged when the latest user message
-    // explicitly requested that exact class of operation. This keeps the old
-    // greeting/small-talk safety gate while fixing weak models that can emit
-    // tools only as JSON-in-content: their explicit "remember this" calls used
-    // to be swallowed every time.
-    if (name == "remember" && !ctx.allow_remember_salvage) return true;
-    if (name == "forget" && !ctx.allow_forget_salvage) return true;
-    if (name == "wipe_memory" && !ctx.allow_wipe_salvage) return true;
     if (name == "skill") return true;
 
     // arguments may be an object (qwen) or a JSON string (some templates).
@@ -2365,30 +2354,6 @@ std::string provider_error_message(std::string_view body) {
     return one_line(std::string{body.substr(0, kRawCap)});
 }
 
-// Infer only explicit memory-tool intent from the latest real user message.
-// This is a safety gate for JSON-in-content salvage, not a general NLP policy:
-// false negatives merely leave the call swallowed; false positives could mutate
-// memory, so keep the vocabulary narrow and action-specific.
-void set_memory_salvage_intent(StreamCtx& ctx, const Request& req) {
-    std::string text;
-    for (auto it = req.messages.rbegin(); it != req.messages.rend(); ++it) {
-        if (it->role == Role::User) {
-            text = it->text;
-            break;
-        }
-    }
-    std::ranges::transform(text, text.begin(),
-        [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    auto has = [&](std::string_view s) { return text.find(s) != std::string::npos; };
-
-    ctx.allow_remember_salvage = has("remember") || has("don't forget")
-        || has("do not forget") || has("keep in mind") || has("from now on");
-    ctx.allow_forget_salvage = has("forget") || has("remove the memory")
-        || has("remove memory") || has("drop the memory");
-    ctx.allow_wipe_salvage = has("wipe memory") || has("wipe your memory")
-        || has("forget everything") || has("clean slate");
-}
-
 // ── Streaming entry point ────────────────────────────────────────────────────
 provider::StreamResult run_stream_sync(Request req, EventSink sink, http::CancelTokenPtr cancel) {
     // Only a known hosted provider is sure to need a key. A custom host may
@@ -2413,7 +2378,6 @@ provider::StreamResult run_stream_sync(Request req, EventSink sink, http::Cancel
     // The family list is a MODEL fact and lives in the catalog
     // (reasons_by_default) — one authority for every transport.
     ctx.reason_by_default = jibe::reasons_by_default(req.model);
-    set_memory_salvage_intent(ctx, req);
     // Tools we advertised this turn — the salvage path only converts a
     // leaked-JSON "tool call" into a real one when it names one of these.
     ctx.known_tools.reserve(req.tools.size());
@@ -4075,16 +4039,12 @@ std::vector<ModelInfo> list_models(Io io, const AuthHeader& auth, const Endpoint
 // ── Test harness ─────────────────────────────────────────────────────────────
 std::vector<Msg> parse_sse_for_test(std::string_view sse_bytes,
                                    std::vector<std::string> known_tools,
-                                   bool allow_memory_salvage,
                                    bool reason_by_default,
                                    bool show_reasoning) {
     std::vector<Msg> out;
     StreamCtx ctx;
     ctx.show_reasoning = show_reasoning;
     ctx.known_tools = std::move(known_tools);
-    ctx.allow_remember_salvage = allow_memory_salvage;
-    ctx.allow_forget_salvage = allow_memory_salvage;
-    ctx.allow_wipe_salvage = allow_memory_salvage;
     ctx.reason_by_default = reason_by_default;
     ctx.sink = [&out](Msg m) { out.push_back(std::move(m)); };
     feed_sse(ctx, sse_bytes.data(), sse_bytes.size());
@@ -4104,14 +4064,10 @@ std::vector<Msg> parse_sse_for_test(std::string_view sse_bytes,
 // run_stream_sync's terminal salvage/flush so a test observes the same Msg
 // sequence the live native path produces.
 std::vector<Msg> parse_ndjson_for_test(std::string_view ndjson_bytes,
-                                       std::vector<std::string> known_tools,
-                                       bool allow_memory_salvage) {
+                                       std::vector<std::string> known_tools) {
     std::vector<Msg> out;
     StreamCtx ctx;
     ctx.known_tools = std::move(known_tools);
-    ctx.allow_remember_salvage = allow_memory_salvage;
-    ctx.allow_forget_salvage = allow_memory_salvage;
-    ctx.allow_wipe_salvage = allow_memory_salvage;
     ctx.sink = [&out](Msg m) { out.push_back(std::move(m)); };
     feed_ndjson(ctx, ndjson_bytes.data(), ndjson_bytes.size());
     if (!ctx.terminated) {

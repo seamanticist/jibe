@@ -106,10 +106,9 @@ stays, is in [Storage](storage.md).
   state/       approval hashes               $JIBE_STATE_DIR
   cache/       refetchable, safe to delete   $JIBE_CACHE_DIR
   logs/        rotates at 32 MB              $JIBE_LOGS_DIR
-  memory.jsonl
 
 <project>/.jibe/               ($JIBE_PROJECT_DIR)
-  memory.jsonl  skills/
+  MEMORY.md  memory/  skills/
 ```
 
 Every directory moves on its own with its variable. Storage is set by
@@ -133,15 +132,14 @@ copy before removing anything).
 Credentials are sealed files under `credentials/`; `JIBE_ENCRYPT_PASSPHRASE`
 adds a passphrase. See [Authentication](authentication.md).
 
-## Memory scope
+## Auto memory
 
-A `remember`ed fact lives in one of two files: **project** (`<project>/.jibe/memory.jsonl`, this codebase only) or **user** (`~/.jibe/memory.jsonl`, every workspace). Project is the default — most facts you keep are about the repo in front of you.
+The agent keeps notes for later sessions in the workspace's `.jibe/MEMORY.md`: one short line per note, with detail in topic files under `.jibe/memory/`. It writes them with its ordinary file tools, and you can read or edit them like any other file.
 
-jibe routes a fact **smartly** so a personal preference never bleeds into every repo. When you (or the model) don't pin a scope, it reads the fact text: a fact plainly about *you* — first-person “I prefer” / “my name is”, personal tooling — is auto-routed to **user** scope, and the reply notes `scope→user (reason)`. A fact about the codebase — a build command, a source path, “in this project we…” — stays **project**.
-
-The correction is **one-directional and conservative**: it only ever nudges project→user (a personal fact escaping into shared project memory is the harm; the reverse is merely narrow), only when the signal is confident, and an explicit scope always wins. It's a deterministic guardrail on the model's judgment, not a second model call.
-
-Both files are plain JSONL you can inspect or hand-edit. Project scope is only offered when the project directory is writable — under `--workspace /` (no containing project) everything falls back to user scope. The same underlying scope-resolution logic also drives skills, agents, and slash-command discovery (project shadows user, native `.jibe` shadows the `.agents`/`.claude` interop dirs).
+- The first 200 lines or 25 KB of `MEMORY.md` are added to the system prompt when a thread starts or is compacted. Topic files are read only when a line points at them. When a write brings the index near that limit, the agent is reminded to shorten it.
+- Memory never leaves the workspace: there is no user-wide memory, so nothing learned in one project shows up in another.
+- The agent is told to save only what the code, git history and `AGENTS.md` do not say (your preferences and corrections, decisions and why), and never secrets.
+- Turn it off in **Settings → Auto memory**, or with `JIBE_NO_AUTO_MEMORY=1`, which wins over the setting. The **auto-memory** row in **Settings → Prefill** leaves it out of one profile's prompt.
 
 ## CLAUDE.md guidance
 

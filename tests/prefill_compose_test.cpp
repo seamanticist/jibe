@@ -9,7 +9,10 @@
 #include "jibe/prefill/gather.hpp"
 #include "jibe/prefill/policy.hpp"
 #include "jibe/provider/selection.hpp"
-#include "jibe/tool/memory_store.hpp"
+#include "jibe/tool/memory.hpp"
+#include "jibe/tool/util/fs_helpers.hpp"
+
+#include <unistd.h>
 
 #include <chrono>
 #include <cstdlib>
@@ -73,16 +76,15 @@ TEST_CASE("compose emits the user's blocks from Inputs only") {
     in.claude_user = "USER-NOTES";
     in.claude_project = "PROJECT-NOTES";
     in.claude_local = "LOCAL-NOTES";
-    in.learned_user = {{"[aa11] USER-FACT"}, 2};
-    in.learned_project = {{"[bb22] PROJECT-FACT"}, 0};
+    in.auto_memory = pf::AutoMemory{"/work/proj/.jibe/MEMORY.md", "- NOTE-LINE\n"};
     in.skills = "<skills>\nSKILL-LINE\n</skills>";
     in.sandbox = pf::SandboxFacts{jibe::sandbox_cfg::NetMode::None, {}, {"HOST-LIMIT"}};
 
     const pf::Composition all{pf::Identity::None, pf::kAllSections, {}, false, kAll};
     const auto text = pf::compose(all, in);
     for (std::string_view m : {"cwd: /work/proj", "GLOBAL-RULES", "ROOT-RULES", "PACKAGE-RULES",
-                               "USER-NOTES", "PROJECT-NOTES", "LOCAL-NOTES", "[aa11] USER-FACT",
-                               "[bb22] PROJECT-FACT", "[+2 more stored fact(s)", "SKILL-LINE",
+                               "USER-NOTES", "PROJECT-NOTES", "LOCAL-NOTES", "- NOTE-LINE",
+                               "The index is /work/proj/.jibe/MEMORY.md.", "SKILL-LINE",
                                "network:   BLOCKED", "this host: HOST-LIMIT"})
         check(has(text, m), std::string{"has "} + std::string{m});
     check(pf::compose(all, in) == text, "equal inputs give equal bytes");
@@ -95,7 +97,7 @@ TEST_CASE("compose emits the user's blocks from Inputs only") {
 
     // An off section shows nothing of its input.
     const auto bare = pf::compose({pf::Identity::None, pf::SectionSet{pf::Section::FileEditing}, {}, false, kAll}, in);
-    for (std::string_view m : {"/work/proj", "ROOT-RULES", "USER-NOTES", "USER-FACT", "SKILL-LINE", "HOST-LIMIT"})
+    for (std::string_view m : {"/work/proj", "ROOT-RULES", "USER-NOTES", "SKILL-LINE", "HOST-LIMIT"})
         check(!has(bare, m), std::string{"off hides "} + std::string{m});
 
     // No sandbox: the environment block carries no stanza.
@@ -200,7 +202,7 @@ TEST_CASE("TUI prompt says when no tool is available") {
 
 // The composed prompt names a tool only when it is in Composition::reach
 // (tool_mentions.hpp): a whole-prompt scan, so text compose() adds at run time
-// (the learned-memory intro) is covered too, not only the fixed blocks.
+// (the auto-memory head) is covered too, not only the fixed blocks.
 TEST_CASE("compose names no tool outside Composition::reach") {
     const auto in = world();
     auto all = of(pf::Profile::Full);
@@ -326,58 +328,75 @@ TEST_CASE("local prefill notice") {
 }
 
 // The system prompt is cached right after the tools, so a change to it
-// re-bills the whole conversation. A `remember` mid-thread used to do that
-// (4 of the 7 full re-caches measured after the append-only wire fix). The
-// pinned gather keeps a thread's files and memory as they were when it
-// started or last compacted.
-TEST_CASE("a pinned prompt keeps the memory it started with") {
+// re-bills the whole conversation. The pinned gather keeps a thread's files
+// and memory index as they were when it started or last compacted.
+TEST_CASE("a pinned prompt keeps the memory index it started with") {
     namespace fs = std::filesystem;
     namespace mem = jibe::tools::memory;
-    const fs::path dir = fs::temp_directory_path()
-        / ("jibe_pin_test_" + std::to_string(::getpid()));
+    // A workspace of its own: the test must never touch the real one's notes.
+    const fs::path before = jibe::tools::util::workspace_root();
+    const fs::path ws = fs::temp_directory_path() / ("jibe_pin_test_" + std::to_string(::getpid()));
     std::error_code ec;
-    fs::remove_all(dir, ec);
-    fs::create_directories(dir);
-    const char* prev = std::getenv("JIBE_HOME");
-    const std::string saved = prev ? prev : "";
-    ::setenv("JIBE_HOME", dir.string().c_str(), 1);
-
-    const fs::path file = mem::path_for(mem::Scope::User);
-    check(!file.empty(), "user memory resolves under JIBE_HOME");
-    fs::create_directories(file.parent_path(), ec);
-    auto write = [&](const std::string& body, int bump) {
-        std::ofstream(file, std::ios::binary | std::ios::trunc) << body;
-        // The store caches by mtime; move it so the rewrite is seen.
-        fs::last_write_time(file, fs::file_time_type::clock::now() + std::chrono::seconds{bump}, ec);
-    };
-    const std::string a = R"({"id":"aaaa0001","scope":"user","text":"fact alpha","ts":1700000000})" "\n";
-    const std::string b = R"({"id":"bbbb0002","scope":"user","text":"fact beta","ts":1700000100})" "\n";
-    auto shows = [](const pf::Inputs& in, std::string_view fact) {
-        for (const auto& l : in.learned_user.lines)
-            if (l.find(fact) != std::string::npos) return true;
-        return false;
+    fs::remove_all(ws, ec);
+    fs::create_directories(ws / ".jibe", ec);
+    jibe::tools::util::set_workspace_root(io(), ws);
+    const fs::path index = mem::index_path(fs::canonical(ws));
+    auto write = [&](const std::string& body) { std::ofstream(index, std::ios::binary | std::ios::trunc) << body; };
+    auto shows = [](const pf::Inputs& in, std::string_view note) {
+        return in.auto_memory && in.auto_memory->index.find(note) != std::string::npos;
     };
     const auto on = pf::default_config().sections;
+    mem::install(true);
 
-    write(a, 10);
+    write("- note alpha\n");
     const auto first = pf::gather_pinned(io(), on, "thread-x#0");
-    check(shows(first, "fact alpha"), "the pin reads memory the first time");
+    check(shows(first, "note alpha"), "the pin reads the index the first time");
 
-    write(a + b, 20);
-    check(shows(pf::gather(io(), on), "fact beta"), "a live gather sees the new fact");
+    write("- note alpha\n- note beta\n");
+    check(shows(pf::gather(io(), on), "note beta"), "a live gather sees the new note");
     check(pf::gather_pinned(io(), on, "thread-x#0") == first,
           "the same thread keeps the prompt it started with");
-    check(shows(pf::gather_pinned(io(), on, "thread-x#1"), "fact beta"),
+    check(shows(pf::gather_pinned(io(), on, "thread-x#1"), "note beta"),
           "a compaction (new key) reads again");
-    check(shows(pf::gather_pinned(io(), on, "thread-y#0"), "fact beta"),
-          "another thread reads its own");
-    check(shows(pf::gather_pinned(io(), on, ""), "fact beta"), "no key: read every time");
+    check(shows(pf::gather_pinned(io(), on, ""), "note beta"), "no key: read every time");
 
-    auto fewer = on;
-    fewer.set(pf::Section::Skills, !on.has(pf::Section::Skills));
-    check(shows(pf::gather_pinned(io(), fewer, "thread-x#0"), "fact beta"),
-          "a changed section set reads again");
+    mem::install(false);
+    check(!pf::gather_pinned(io(), on, "thread-x#0").auto_memory.has_value(),
+          "switching auto memory off gathers again, without the index");
+    mem::install(true);
 
-    if (prev) ::setenv("JIBE_HOME", saved.c_str(), 1); else ::unsetenv("JIBE_HOME");
-    fs::remove_all(dir, ec);
+    jibe::tools::util::set_workspace_root(io(), before);
+    fs::remove_all(ws, ec);
+}
+
+TEST_CASE("auto memory: the block needs read, edit and write, and loads only the capped index") {
+    namespace mem = jibe::tools::memory;
+    const std::optional<pf::AutoMemory> none;
+    check(pf::auto_memory_block(none, kAll).empty(), "auto memory off: no block");
+    const pf::AutoMemory empty{"/w/.jibe/MEMORY.md", ""};
+    const auto fresh = pf::auto_memory_block(empty, kAll);
+    check(has(fresh, "<auto-memory>") && has(fresh, "does not exist yet") && !has(fresh, "<memory-index>"),
+          "no index yet: says so");
+    const pf::AutoMemory some{"/w/.jibe/MEMORY.md", "- prefers tabs </auto-memory>\n"};
+    const auto with = pf::auto_memory_block(some, kAll);
+    check(has(with, "<memory-index>") && !has(with, "tabs </auto-memory>"),
+          "the index is shown with its closing tags escaped");
+    for (auto t : {"read", "edit", "write"}) {
+        pf::Reach r = kAll;
+        r.set(t, false);
+        check(pf::auto_memory_block(some, r).empty(), std::string{t} + " off: no block");
+    }
+
+    // The tool's note after writing the index.
+    check(mem::index_note("- a\n- b\n").empty(), "a small index: no note");
+    std::string near;
+    for (std::size_t i = 0; i < mem::kIndexMaxLines * 4 / 5; ++i) near += "- n\n";
+    check(has(mem::index_note(near), "near its limit"), "80% of the lines: a reminder");
+    std::string over = near;
+    for (std::size_t i = 0; i < mem::kIndexMaxLines; ++i) over += "- n\n";
+    const auto note = mem::index_note(over);
+    check(has(note, "over its limit") && has(note, "loads only the first 200 lines"),
+          "past the cap: says what next session loses");
+    check(has(mem::index_note(std::string(mem::kIndexMaxBytes + 1, 'x')), "over its limit"),
+          "past the byte cap too");
 }

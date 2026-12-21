@@ -3398,6 +3398,7 @@ store::Settings load_settings_from_disk() {
             s.compact_at = CompactAt::Off;
         s.keep_retrying      = j.value("keep_retrying", false);
         s.questions          = j.value("questions", true);
+        s.auto_memory        = j.value("auto_memory", true);
         // Skill catalog cap: only an unsigned integer counts. A string, a
         // negative or a float leaves it UNSET, so the shipped default applies
         // instead of a silent 0 (= unlimited).
@@ -3698,8 +3699,8 @@ namespace {
 //
 // tests/settings_roundtrip_test.cpp checks that the writer emits nothing
 // outside this list, so a new setting can't silently become "unknown".
-constexpr std::array<std::string_view, 33> kSettingsKeys{
-    "always_allow_tools", "auto_compact", "auto_title",
+constexpr std::array<std::string_view, 34> kSettingsKeys{
+    "always_allow_tools", "auto_compact", "auto_memory", "auto_title",
     "compact_at", "context_overrides", "effort", "entitlements", "favorite_models",
     "keep_retrying", "learned_effort_sets", "max_skills", "model_id", "prefill",
     "probe_hosts",
@@ -3835,6 +3836,7 @@ json settings_document(const store::Settings& s) {
         j["compact_at"] = std::string{equiv::compact_at_to_string(s.compact_at)};
     if (s.keep_retrying)      j["keep_retrying"] = true;
     if (!s.questions)         j["questions"] = false;
+    if (!s.auto_memory)       j["auto_memory"] = false;
     // Skill catalog cap: absent until the user sets one (0 = unlimited, which
     // IS set, so it is written).
     if (s.max_skills) j["max_skills"] = *s.max_skills;

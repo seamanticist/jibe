@@ -1242,6 +1242,8 @@ struct CycleCompactAt {};
 struct ToggleKeepRetrying {};
 // Let the model ask clarifying questions (the `question` tool).
 struct ToggleQuestions {};
+// Let the model keep notes in .jibe/MEMORY.md (auto memory).
+struct ToggleAutoMemory {};
 struct RestoreCheckpoint { CheckpointId id; };
 // Completion of the async git-restore kicked off by RestoreCheckpoint.
 // `ok=false` carries a human-readable reason in `error`. The transcript
@@ -1486,6 +1488,7 @@ using SandboxMsg = std::variant<
 
 using MetaMsg = std::variant<
     CompactContext, CycleProfile, ToggleChangesStrip, ToggleAutoTitle, CycleCompactAt, ToggleKeepRetrying, ToggleQuestions,
+    ToggleAutoMemory,
     RestoreCheckpoint, CheckpointRestored,
     TerminalFocus,
     TerminalResized,
