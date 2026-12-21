@@ -159,6 +159,9 @@ set(JIBE_TOOL_SOURCES
     src/tool/commands.cpp
     src/tool/hooks.cpp
     src/tool/memory.cpp
+    src/session/rules.cpp
+    src/session/launch.cpp
+    src/session/confine.cpp
 )
 
 # Everything except the entry point — so tests can link the same runtime

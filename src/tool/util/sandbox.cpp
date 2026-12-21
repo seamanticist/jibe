@@ -77,7 +77,7 @@ namespace {
 // call afterwards. Atomics aren't strictly needed (set once, never
 // flipped after main has handed off to maya), but they cost nothing
 // and document the read-many lifecycle.
-std::atomic<Mode> g_mode{Mode::Auto};
+std::atomic<Mode> g_mode{Mode::On};
 // init() found mudbin usable and the shipped posture compiled.
 std::atomic<bool> g_confines{false};
 
@@ -374,6 +374,22 @@ void relax_wx_for_jit(mudbin_backend::Posture& p, std::string_view cmd) {
     return std::nullopt;
 }
 
+// Is any of jibe's own config roots at or below `path`?
+bool covers_own_config(std::string_view path) {
+    std::error_code ec;
+    auto w = fs::weakly_canonical(fs::path{path}, ec);
+    if (ec) w = fs::path{path}.lexically_normal();
+    for (const auto& r : ::jibe::util::trust_roots()) {
+        auto c = fs::weakly_canonical(r, ec);
+        if (ec) c = r;
+        for (const auto& t : {r, c}) {
+            const auto rel = t.lexically_relative(w);
+            if (!rel.empty() && *rel.begin() != "..") return true;
+        }
+    }
+    return false;
+}
+
 [[nodiscard]] mudbin_backend::Posture build_mudbin_posture(
         const handoff::TrustedSnapshot* trusted = nullptr,
         std::string_view workspace = {}) {
@@ -446,6 +462,8 @@ void relax_wx_for_jit(mudbin_backend::Posture& p, std::string_view cmd) {
         for (const auto& w : cfg.write_paths)
             if (auto a = sandbox_cfg::resolve_user_path(w, p.workspace, home); !a.empty())
                 p.write_paths.push_back(std::move(a));
+        // A command must never write jibe's own config: a write path over it is dropped (startup says so).
+        std::erase_if(p.write_paths, [](const std::string& w) { return covers_own_config(w); });
         // Commands may read their own earlier output: shell's results name these files.
         if (auto d = ::jibe::util::shell_output_dir(); !d.empty()) p.read_paths.push_back(d.string());
     }
@@ -1035,13 +1053,9 @@ std::string describe_state() {
         return std::string{m == Mode::On ? "sandbox: requested but the posture cannot be built here ("
                                          : "sandbox: unavailable, running unsandboxed ("}
              + *err + ")";
-    if (m == Mode::On)
-        return "sandbox: requested but mudbin cannot start "
-               "(needs Landlock ABI 11, Linux 7.3 or later \xe2\x80\x94 "
-               "upgrade the kernel or run with --sandbox off)";
-    // Mode::Auto + no sandbox → falling through unsandboxed
-    return "sandbox: unavailable, running unsandboxed "
-           "(mudbin needs Landlock ABI 11, Linux 7.3 or later)";
+    return "sandbox: requested but mudbin cannot start "
+           "(needs Landlock ABI 11, Linux 7.3 or later \xe2\x80\x94 "
+           "upgrade the kernel or run with --sandbox off)";
 }
 
 // Does this output look like the SANDBOX refused something?
@@ -1487,6 +1501,30 @@ mudbin_backend::SpawnResult spawn_in_sandbox(
 
 mudbin_backend::Posture mudbin_posture_for_test() {
     return build_mudbin_posture();
+}
+
+std::vector<std::string> write_paths_over_own_config() {
+    const auto snap = config_snapshot();
+    const char* h = std::getenv("HOME");
+    const std::string ws = workspace_root().string();
+    std::vector<std::string> out;
+    for (const auto& w : snap->write_paths)
+        if (auto a = sandbox_cfg::resolve_user_path(w, ws, h ? h : ""); !a.empty() && covers_own_config(a))
+            out.push_back(std::move(a));
+    return out;
+}
+
+mudbin_backend::Posture session_posture() {
+    return build_mudbin_posture();
+}
+
+std::vector<mudbin_backend::Grant> command_reach(std::string_view repo_root) {
+    auto out = mudbin_backend::command_grants(build_mudbin_posture());
+    // jibe's own git runs over the enclosing repo, which can sit above the workspace.
+    if (!repo_root.empty() && fs::path{repo_root} != workspace_root())
+        for (auto& g : mudbin_backend::command_grants(build_mudbin_posture(nullptr, repo_root)))
+            out.push_back(std::move(g));
+    return out;
 }
 
 bool command_needs_jit(std::string_view cmd) noexcept {

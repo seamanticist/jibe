@@ -264,11 +264,6 @@ struct LoopBreak {
 [[nodiscard]] Cmd probe_model_window(const Model& m, std::string model_id);
 
 // ── In-app login modal ──────────────────────────────────────────────────
-// Fire-and-forget: shells out to the platform browser opener. Wrapped in
-// Cmd::task so a wedged xdg-open / open / ShellExecute can never block
-// the reducer tick.
-[[nodiscard]] Cmd open_browser_async(std::string url);
-
 // Mint a PKCE verifier + state and the authorize URL for an Anthropic OAuth
 // login; replies with LoginOAuthMinted.
 [[nodiscard]] Cmd mint_oauth_login();

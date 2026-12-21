@@ -373,7 +373,7 @@ TEST_CASE("sandbox: the model is TOLD it is sandboxed") {
     }
 
     ag::reset_config_for_test();
-    (void)ag::init(ag::Mode::Auto);
+    (void)ag::init(ag::Mode::On);
     if (ag::is_active()) {
         const auto p = jibe::prefill::default_system_prompt(::jibe::IoAccess::grant(), ::jibe::prefill::kReachEverything);
         CHECK(p.find("sandbox: ON") != std::string::npos);
@@ -393,7 +393,7 @@ TEST_CASE("sandbox: a denial is explained where the model is looking") {
     // Driven through the real runner so this covers the wiring, not just the
     // string: a command that cannot read a host path under any policy.
     ag::reset_config_for_test();
-    (void)ag::init(ag::Mode::Auto);
+    (void)ag::init(ag::Mode::On);
     if (!ag::is_active()) return;   // no backend here; nothing to annotate
 
     auto r = ag::run_shell_command("cat /etc/shadow", 64 * 1024,
@@ -416,7 +416,7 @@ TEST_CASE("sandbox: a SUCCEEDING command is never annotated") {
     // or on every failure, denial or not -- is how an explanation becomes
     // noise the model learns to skip.
     ag::reset_config_for_test();
-    (void)ag::init(ag::Mode::Auto);
+    (void)ag::init(ag::Mode::On);
     if (!ag::is_active()) return;
 
     auto r = ag::run_shell_command("echo hello", 64 * 1024,

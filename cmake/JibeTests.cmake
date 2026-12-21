@@ -54,6 +54,7 @@ set(_JIBE_CONSOLIDATED
     file_args_test
     file_outline_test
     file_tools_test
+    session_test
     edit_idempotent_guard_test
     edit_lane_race_test
     exec_policy_test

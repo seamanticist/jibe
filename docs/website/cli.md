@@ -26,7 +26,7 @@ jibe -w ~/code/project              # work in another folder
 jibe --provider kimi                # sign in with Kimi (no API key)
 jibe --provider ollama              # local model, no key, no cloud
 jibe -k sk-ant-…                    # key for this session only, never saved
-jibe --sandbox on                   # refuse to run bash without a sandbox
+jibe --sandbox off                  # nothing confined (inside a VM, say)
 ```
 
 ## Subcommands
@@ -66,8 +66,8 @@ jibe --help
 | `--provider <p>` | LLM backend. `anthropic` is the default. Other choices are OpenAI-compatible: `kimi` · `deepseek` · `gemini` · `xai` · `mistral` · `groq` · `openrouter` · `together` · `cerebras` · `fireworks` · `ollama` · `llama.cpp`. You can also pass a raw `host:port`, or a full URL `https://host/path` for a server with a path prefix. Saved like `-m`. Switch live with `^P`. See [Providers & Models](providers.md). |
 | `-k`, `--key <key>` | API key for this session only. Never written to disk. |
 | `--auth-header <name>` | For OpenAI-compatible gateways that don't accept `Authorization: Bearer` (e.g. `X-API-Key`). The key from `-k` or `OPENAI_API_KEY` is sent raw under this header name. This session only. Default: Bearer. |
-| `-w`, `--workspace <dir>` | Limit file tools to this folder (default: the current folder). Tools refuse paths outside it. `--workspace /` turns the limit off. |
-| `--sandbox <mode>` | Run `shell` commands inside an OS sandbox ([mudbin](sandboxing.md); needs Linux 7.3). `auto` (default) uses it if available. `on` refuses to run without it. `off` turns it off. |
+| `-w`, `--workspace <dir>` | Limit file tools to this folder (default: the current folder). Tools refuse paths outside it. Never your home directory or above it. |
+| `--sandbox <mode>` | Confine jibe and its commands ([the session](sandboxing.md#the-session); needs Linux 7.3). `on` (default) refuses to start where it can't. `off` confines nothing. |
 | `--lang <code>` | UI language for this run. Beats `ui.lang` in settings.json and the `LC_ALL` / `LC_MESSAGES` / `LANGUAGE` / `LANG` variables. Falls back to English. |
 | `--log-file <path>` | Write the diagnostic log here instead of `~/.jibe/logs/jibe.log` (or `$JIBE_LOGS_DIR`). `JIBE_LOG` sets what gets logged (default: warnings and errors), e.g. `JIBE_LOG=debug` or `JIBE_LOG=wire=trace`. See [Logging](logging.md). |
 | `--events jsonl` | `jibe run` only. Streams events to stderr. See [Events](#events). |

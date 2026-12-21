@@ -1150,19 +1150,6 @@ Cmd login_copy_code(Model& m) {
     return Cmd::batch(std::move(write_cmd), std::move(toast));
 }
 
-Cmd login_open_browser_again(Model& m) {
-    std::string url;
-    if (auto* oc = std::get_if<login::OAuthCode>(&m.ui.login)) url = oc->authorize_url;
-    else if (auto* dw = std::get_if<login::DeviceWaiting>(&m.ui.login))
-        url = dw->browser_url.empty() ? dw->authorize_url : dw->browser_url;
-    if (url.empty()) return Cmd::none();
-    auto open_cmd = cmd::open_browser_async(std::move(url));
-    auto toast = set_status_toast(m,
-        "opening browser\xe2\x80\xa6",
-        std::chrono::seconds{2});
-    return Cmd::batch(std::move(open_cmd), std::move(toast));
-}
-
 Cmd login_exchanged(Model& m, auth::TokenResult result) {
     auto* xchg = std::get_if<login::OAuthExchanging>(&m.ui.login);
     if (!xchg)
@@ -1195,10 +1182,8 @@ Cmd login_device_code_ready(Model& m, std::string provider,
     if (browser_url.empty()) browser_url = waiting->authorize_url;
     waiting->browser_url = browser_url;
     waiting->user_code = std::move(user_code);
-    // Best-effort: open the PRE-FILLED url so the user doesn't have to type the
-    // code. Harmless if it can't (SSH/headless) — the panel shows the bare url
-    // + code for manual entry.
-    return cmd::open_browser_async(std::move(browser_url));
+    // No browser is opened: it would run inside the session. ^Y copies the pre-filled URL.
+    return Cmd::none();
 }
 
 Cmd login_device_done(Model& m, std::string provider, std::string provider_label,
@@ -1365,7 +1350,6 @@ Cmd login_update(Model& m, msg::LoginMsg lm) {
         [&](LoginSubmit)            -> Cmd { return login_submit(m); },
         [&](LoginCopyAuthUrl)       -> Cmd { return login_copy_auth_url(m); },
         [&](LoginCopyCode)          -> Cmd { return login_copy_code(m); },
-        [&](LoginOpenBrowserAgain)  -> Cmd { return login_open_browser_again(m); },
         [&](LoginExchanged& e)      -> Cmd { return login_exchanged(m, std::move(e.result)); },
         [&](LoginOAuthMinted& e)    -> Cmd {
             // Only while the method menu that asked is still up; Esc or a
@@ -1383,7 +1367,7 @@ Cmd login_update(Model& m, msg::LoginMsg lm) {
             oc.state         = std::move(e.state);
             oc.authorize_url = e.authorize_url;
             m.ui.login = std::move(oc);
-            return cmd::open_browser_async(std::move(e.authorize_url));
+            return Cmd::none();
         },
         [&](DeviceCodeReady& e) -> Cmd {
             return login_device_code_ready(m, std::move(e.provider),

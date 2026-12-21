@@ -62,7 +62,7 @@ To go back to an earlier point:
 2. Pick a turn. Each row shows the turn number, a preview of the prompt, how long ago it was, and `N files · +A −D`: what has changed in the tree since then. [[↑↓]] / [[j]] / [[k]] move.
 3. Press [[Enter]] to rewind, or [[Esc]] to cancel.
 
-A rewind puts back **both** the files and the conversation to just before that message, and puts your original prompt back in the composer so you can edit and resend. It can't be undone. It only works in a git repo with no turn running (a toast explains otherwise). Checkpoints belong to the folder jibe was started in, so they still work with `--workspace /`.
+A rewind puts back **both** the files and the conversation to just before that message, and puts your original prompt back in the composer so you can edit and resend. It can't be undone. It only works in a git repo with no turn running (a toast explains otherwise). Checkpoints belong to the folder jibe was started in, so they still work with a wider `--workspace`.
 
 The file restore is exact: edited files get their old contents, deleted files come back, and files created after that point are removed. Files git ignores (build output, caches, `node_modules`) are never in a snapshot and are left alone. Snapshots live under `refs/jibe/checkpoints/…` with no parent commits, so they never touch your branch, index or `HEAD`. The newest 64 are kept per project.
 

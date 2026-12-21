@@ -222,7 +222,7 @@ OpenSSL `RAND_bytes` (CSPRNG) with an unbiased 6-bit mask:
 │  2. challenge = base64url_no_pad(SHA-256(verifier))       │
 │  3. state     = random_urlsafe(32)                        │
 │  4. Build authorize URL with PKCE params + code=true      │
-│  5. Open browser (open / xdg-open / ShellExecuteA)        │
+│  5. Show the URL; ^Y copies it (no browser is spawned)    │
 │                                                           │
 └───────────────────────────┬───────────────────────────────┘
                             │

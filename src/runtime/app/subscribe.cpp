@@ -990,32 +990,27 @@ std::optional<Msg> on_login(const ui::login::State& state, const KeyEvent& ev) {
             const bool empty_code = oc->code_input.empty();
             // Ctrl+C is reserved for Quit at the global layer, so we
             // use Ctrl+Y as the no-collision "yank URL" binding. Plain
-            // `c` / `o` also work when the code input is empty, so the
+            // `c` also works when the code input is empty, so the
             // typical happy path (land here, hit `c`, paste in
             // browser) needs zero modifiers.
             const bool is_y = (c == U'y' || c == U'Y');
             const bool is_c = (c == U'c' || c == U'C');
-            const bool is_o = (c == U'o' || c == U'O');
             if (ev.mods.ctrl && is_y) return LoginCopyAuthUrl{};
-            if (ev.mods.ctrl && is_o) return LoginOpenBrowserAgain{};
             if (empty_code && is_c)   return LoginCopyAuthUrl{};
-            if (empty_code && is_o)   return LoginOpenBrowserAgain{};
         }
     }
 
-    // Copilot device-flow modal: there's no free-text field (the user types
-    // the code into their BROWSER, not here), so `c` copies the code and `o`
-    // reopens the browser — no modifier needed, and no `empty_code` gate.
     if (std::holds_alternative<DeviceWaiting>(state)) {
         // Device-flow modal (Copilot / Kimi / …): the user types the CODE into
         // the BROWSER, so bare letters are safe here (no text field). `c`
-        // copies the code, `u` copies the URL, `o` reopens the browser.
+        // copies the code, `u` or ^Y copies the URL.
         if (auto* ck = std::get_if<CharKey>(&ev.key)) {
             char32_t c = ck->codepoint;
+            const bool ctrl_y = ev.mods.ctrl && (c == 0x19 || c == U'y' || c == U'Y');
             if (ev.mods.ctrl && c >= 0x01 && c <= 0x1A) c = U'a' + (c - 1);
+            if (ctrl_y) return LoginCopyAuthUrl{};
             if (c == U'c' || c == U'C') return LoginCopyCode{};
             if (c == U'u' || c == U'U') return LoginCopyAuthUrl{};
-            if (c == U'o' || c == U'O') return LoginOpenBrowserAgain{};
         }
     }
 

@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: MIT
+// The jibe session: confinement of the whole harness, not only its commands.
+//
+//   P0  the process the user started: builds the session, waits, cleans up
+//   P1  mudbin's shepherd, pid 1 of the session's pid namespace
+//   P2  jibe again (pid 2): the harness, under its own Landlock domain
+//
+// The session's mount namespace gives the harness a private /proc and /tmp and
+// binds the trust pins read-only, once, before any Landlock: a Landlocked
+// process can no longer mount, so commands spawned by P2 run mountless.
+#pragma once
+
+#include <expected>
+#include <filesystem>
+#include <string>
+
+namespace jibe::session {
+
+// The environment variable that marks the harness, holding the session id.
+inline constexpr const char* kEnvVar = "JIBE_SESSION";
+
+// jibe never runs with its workspace at or above $HOME: that workspace would
+// hold the user's credentials and jibe's own config.
+[[nodiscard]] bool at_or_above_home(const std::filesystem::path& workspace,
+                                    const std::filesystem::path& home);
+
+// True in P2: the session marker is set and this is the session's first guest.
+[[nodiscard]] bool inside() noexcept;
+
+// P0: start the session running `argv` again and return the exit status jibe
+// should exit with. Needs the workspace root and the sandbox config installed.
+[[nodiscard]] int launch(char** argv);
+
+// P2: put the harness under its Landlock domain. Call before anything probes
+// the sandbox host (mudbin must see that mounts are refused here).
+[[nodiscard]] std::expected<void, std::string> confine();
+
+}  // namespace jibe::session

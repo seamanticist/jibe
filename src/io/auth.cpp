@@ -886,30 +886,6 @@ AuthHeader fresh_auth_header_locked(Io io, const maya::held<locks::auth_refresh>
 }  // namespace
 
 // ---------------------------------------------------------------------------
-// Browser launch
-// ---------------------------------------------------------------------------
-
-void open_browser(const std::string& url) {
-    // Launch the platform opener with the URL as a distinct argv element,
-    // NOT interpolated into a `/bin/sh -c` string. This removes the shell
-    // entirely from the code path: the URL can never be word-split, globbed,
-    // command-substituted, or break out of quoting no matter what bytes it
-    // carries. (The OAuth URL is all url-escaped today, so this is
-    // defense-in-depth — but it keeps a future caller who passes an
-    // arbitrary URL here safe by construction rather than by luck.)
-    const char* opener = "xdg-open";
-    // stdin is /dev/null and its output is captured and dropped, so it
-    // cannot scribble on the terminal jibe owns. The opener forks the real
-    // browser and exits promptly; the browser keeps running after it.
-    tools::util::ChildRun run;
-    run.argv = {opener, url};
-    run.idle = std::chrono::seconds{10};
-    run.wall = std::chrono::seconds{20};
-    run.max_output_bytes = 4096;
-    (void)tools::util::run_child(run);
-}
-
-// ---------------------------------------------------------------------------
 // Subcommands
 // ---------------------------------------------------------------------------
 
@@ -1011,9 +987,8 @@ int cmd_login(Io io, const maya::unlocked& cap) {
     OAuthState   state{random_urlsafe(io, 32)};
     std::string  auth_url = oauth_authorize_url(verifier, state);
 
-    std::cout << "\nOpening browser to authorize jibe...\n"
+    std::cout << "\nOpen this URL in your browser to authorize jibe:\n"
               << auth_url << "\n\n";
-    open_browser(auth_url);
 
     std::cout << "After logging in, paste the code shown on the callback page: "
               << std::flush;

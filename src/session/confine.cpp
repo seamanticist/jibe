@@ -1,0 +1,179 @@
+// SPDX-License-Identifier: MIT
+// P2: gathers what the harness reaches and puts it under its Landlock domain.
+
+#include "jibe/session/rules.hpp"
+#include "jibe/session/session.hpp"
+
+#include "jibe/dirs/dirs.hpp"
+#include "jibe/domain/sandbox_config.hpp"
+#include "jibe/prefill/user_files.hpp"
+#include "jibe/tool/util/fs_helpers.hpp"
+#include "jibe/tool/util/sandbox.hpp"
+#include "jibe/util/home_dir.hpp"
+#include "jibe/util/user_root.hpp"
+
+#include <cerrno>
+#include <cstdlib>
+#include <cstring>
+#include <format>
+#include <fstream>
+#include <string>
+#include <system_error>
+
+#include <fcntl.h>
+#include <linux/landlock.h>
+#include <sys/stat.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+
+namespace jibe::session {
+
+namespace fs = std::filesystem;
+namespace sb = ::jibe::tools::util::sandbox;
+
+namespace {
+
+// The nearest directory at or above `from` holding a .git (a dir, or a worktree's file).
+fs::path enclosing_repo(const fs::path& from) {
+    std::error_code ec;
+    for (fs::path p = from; !p.empty(); p = p.parent_path()) {
+        if (fs::exists(fs::symlink_status(p / ".git", ec))) return p;
+        if (p == p.parent_path()) break;
+    }
+    return {};
+}
+
+// A worktree's .git file names its git dir, and that dir's `commondir` the shared one.
+std::vector<fs::path> git_dirs_outside(const fs::path& repo) {
+    std::vector<fs::path> out;
+    std::error_code ec;
+    const fs::path dotgit = repo / ".git";
+    if (!fs::is_regular_file(dotgit, ec)) return out;
+    std::ifstream f(dotgit);
+    std::string line;
+    if (!std::getline(f, line) || !line.starts_with("gitdir: ")) return out;
+    fs::path gitdir{line.substr(8)};
+    if (gitdir.is_relative()) gitdir = repo / gitdir;
+    out.push_back(gitdir.lexically_normal());
+    std::ifstream c(gitdir / "commondir");
+    if (std::string common; std::getline(c, common) && !common.empty()) {
+        fs::path cd{common};
+        out.push_back((cd.is_relative() ? gitdir / cd : cd).lexically_normal());
+    }
+    return out;
+}
+
+// mudbin creates each command's cgroup beside its "mud-main" leaf, under the
+// cgroup that delegates to us.
+fs::path delegated_cgroup() {
+    std::ifstream f("/proc/self/cgroup");
+    std::string line;
+    while (std::getline(f, line)) {
+        if (!line.starts_with("0::/")) continue;
+        fs::path p = fs::path{"/sys/fs/cgroup"} / line.substr(4);
+        if (p.filename() == "mud-main") p = p.parent_path();
+        return p;
+    }
+    return {};
+}
+
+Reach gather() {
+    Reach r;
+    const fs::path home = ::jibe::util::home_dir_or_empty();
+    r.home = home;
+    r.workspace = ::jibe::tools::util::workspace_root();
+
+    // A repo at or above $HOME (a dotfiles repo) is never granted whole.
+    const fs::path repo = enclosing_repo(r.workspace);
+    const bool repo_ok = !repo.empty() && !at_or_above_home(repo, home);
+    for (const auto& g : sb::command_reach(repo_ok ? repo.string() : std::string{}))
+        r.commands.push_back({g.path, from_mud(g.rights)});
+
+    r.own.push_back(::jibe::util::user_root());
+    for (auto& t : ::jibe::util::trust_roots()) r.own.push_back(std::move(t));
+    r.own.push_back(::jibe::util::user_cache_dir());
+    r.own.push_back(::jibe::util::user_logs_dir());
+
+    if (const fs::path anchor = ::jibe::dirs::project_anchor(); !anchor.empty() && !at_or_above_home(anchor, home))
+        r.project.push_back(anchor / ".jibe");
+    if (repo_ok) {
+        r.project.push_back(repo);
+        for (auto& d : git_dirs_outside(repo)) r.project.push_back(std::move(d));
+    }
+
+    r.instructions.push_back(::jibe::prefill::resolve_user_claude_md());
+    if (!home.empty()) {
+        for (const char* p : {"/.claude/CLAUDE.md", "/CLAUDE.md", "/.agents/AGENTS.md", "/.agents/skills",
+                              "/.agents/commands", "/.claude/skills", "/.claude/commands"})
+            r.instructions.push_back(home.string() + p);
+    }
+    if (const char* c = std::getenv("CLAUDE_CONFIG_DIR"); c && *c)
+        for (const char* p : {"/skills", "/commands"}) r.instructions.push_back(std::string{c} + p);
+
+    r.cgroup = delegated_cgroup();
+    const char* rt = std::getenv("XDG_RUNTIME_DIR");
+    if (const char* w = std::getenv("WAYLAND_DISPLAY"); w && *w)
+        r.wayland_socket = *w == '/' ? fs::path{w} : (rt && *rt ? fs::path{rt} / w : fs::path{});
+
+    const auto cfg = sb::config();
+    for (const auto& raw : cfg.editor_paths)
+        if (auto a = sandbox_cfg::resolve_user_path(raw, r.workspace.string(), home.string()); !a.empty())
+            r.editor.emplace_back(std::move(a));
+    return r;
+}
+
+// Landlock binds a rule to the inode a path resolves to: a symlinked path
+// (/etc/resolv.conf on systemd-resolved) is reached through its target.
+std::vector<Rule> with_targets(std::vector<Rule> rules) {
+    const std::size_t n = rules.size();
+    for (std::size_t i = 0; i < n; ++i) {
+        std::error_code ec;
+        const auto c = fs::canonical(rules[i].path, ec);
+        if (!ec && c.string() != rules[i].path) rules.push_back({c.string(), rules[i].access});
+    }
+    return rules;
+}
+
+}  // namespace
+
+std::expected<void, std::string> confine() {
+    const auto rules = with_targets(harness_rules(gather()));
+
+    landlock_ruleset_attr attr{};
+    attr.handled_access_fs = access::kAll;
+    attr.scoped = LANDLOCK_SCOPE_ABSTRACT_UNIX_SOCKET | LANDLOCK_SCOPE_SIGNAL;
+    const int rs = static_cast<int>(::syscall(SYS_landlock_create_ruleset, &attr, sizeof attr, 0u));
+    if (rs < 0) return std::unexpected(std::format("landlock_create_ruleset: {}", std::strerror(errno)));
+
+    for (const auto& r : rules) {
+        const int fd = ::open(r.path.c_str(), O_PATH | O_CLOEXEC);
+        if (fd < 0) continue;   // absent on this host: nothing to grant
+        struct stat st{};
+        const bool dir = ::fstat(fd, &st) == 0 && S_ISDIR(st.st_mode);
+        landlock_path_beneath_attr pb{};
+        pb.allowed_access = dir ? r.access : (r.access & access::kFileOnly);
+        pb.parent_fd = fd;
+        long rc = pb.allowed_access == 0 ? 0 : ::syscall(SYS_landlock_add_rule, rs, LANDLOCK_RULE_PATH_BENEATH, &pb, 0u);
+        if (rc < 0 && errno == EINVAL && !dir) {
+            // A kernel that keeps RESOLVE_UNIX to directories: the file keeps the rest.
+            pb.allowed_access &= ~access::kResolveUnix;
+            rc = pb.allowed_access == 0 ? 0 : ::syscall(SYS_landlock_add_rule, rs, LANDLOCK_RULE_PATH_BENEATH, &pb, 0u);
+        }
+        const int err = errno;
+        ::close(fd);
+        if (rc < 0) {
+            ::close(rs);
+            return std::unexpected(std::format("landlock_add_rule {}: {}", r.path, std::strerror(err)));
+        }
+    }
+
+    // Every thread, and no_new_privs only if the domain took (ABI 8 and 11).
+    const long rc = ::syscall(SYS_landlock_restrict_self, rs,
+                              LANDLOCK_RESTRICT_SELF_TSYNC | LANDLOCK_RESTRICT_SELF_NO_NEW_PRIVS);
+    const int err = errno;
+    ::close(rs);
+    if (rc < 0) return std::unexpected(std::format("landlock_restrict_self: {}", std::strerror(err)));
+    return {};
+}
+
+}  // namespace jibe::session

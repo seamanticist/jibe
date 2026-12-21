@@ -66,15 +66,9 @@ If you need jibe to run anything you could run yourself, start it like this:
 jibe --sandbox off
 ```
 
-Commands can now reach every file your user can, and the network. jibe shows a **SANDBOX IS OFF** warning when it starts.
+Commands, and jibe itself, can now reach every file your user can, and the network. jibe shows a **SANDBOX IS OFF** warning when it starts. Its file tools (read, edit, write) still stay inside your project folder.
 
-To also let its file tools (read, edit, write) work outside your project folder:
-
-```bash
-jibe --sandbox off --workspace /
-```
-
-These flags last for that run only. To make it permanent, add an alias to your shell:
+The flag lasts for that run only. To make it permanent, add an alias to your shell:
 
 ```bash
 alias jibe='jibe --sandbox off'

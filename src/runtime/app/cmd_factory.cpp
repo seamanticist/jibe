@@ -2622,19 +2622,6 @@ Cmd fetch_models_for(std::string spec) {
     }, std::move(spec));
 }
 
-Cmd open_browser_async(std::string url) {
-    // task_isolated rather than task: posix_spawn / ShellExecute can
-    // wedge on a hung WindowServer or a bizarre default-opener.
-    // Isolated thread keeps a wedge from starving the shared BG pool.
-    return Cmd::task_isolated([](maya::Sink<Msg>, std::stop_token,
-                                 std::string url) {
-        // No send — the reducer doesn't care whether the browser
-        // launched. The user can always paste auth_url manually from
-        // the modal if their default opener is broken.
-        auth::open_browser(url);
-    }, std::move(url));
-}
-
 Cmd mint_oauth_login() {
     return cmd::io_task([](Io io, maya::Sink<Msg> out, std::stop_token) {
         LoginOAuthMinted r;

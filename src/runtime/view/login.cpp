@@ -128,8 +128,7 @@ LP::Config oauth_code(const login::OAuthCode& s) {
     sec.caret       = std::min<std::size_t>(
         static_cast<std::size_t>(std::max(0, s.cursor)), s.code_input.size());
     sec.placeholder = "paste the code from claude.ai";
-    Blocks footer{LP::gap(), LP::hints({{"c", "copy URL"}, {"o", "open browser"},
-                                        {"^Y", "copy"}, {"^O", "open"}})};
+    Blocks footer{LP::gap(), LP::hints({{"c", "copy URL"}, {"^Y", "copy URL"}})};
     return input_config(" OAuth via claude.ai ", std::move(prose), std::move(sec),
                         std::string{ui::mark::enter} + " submit code" + ui::mark::sep + "esc cancel",
                         std::string{ui::mark::enter} + " submit code" + ui::mark::sep + "esc cancel", std::move(footer));
@@ -153,8 +152,8 @@ Blocks device_waiting(const login::DeviceWaiting& s) {
         b.push_back(LP::hints({{"Esc", "cancel"}}));
         return b;
     }
-    b.push_back(LP::prose("Open this URL to approve the device (it already includes your"));
-    b.push_back(LP::prose("code). On SSH, press [u] to copy it, or scan/type it on any device:"));
+    b.push_back(LP::prose("Open this URL in your browser to approve the device (it already"));
+    b.push_back(LP::prose("includes your code). Press ^Y to copy it, or type it on any device:"));
     b.push_back(LP::gap());
     b.push_back(LP::url(s.authorize_url));
     b.push_back(LP::gap());
@@ -163,8 +162,7 @@ Blocks device_waiting(const login::DeviceWaiting& s) {
     b.push_back(LP::prose("After signing in to " + label + ", approve the device. The code "
                           "expires in ~15 minutes; no API key is needed."));
     b.push_back(LP::gap());
-    b.push_back(LP::hints({{"c", "copy code"}, {"u", "copy URL"},
-                           {"o", "open browser"}, {"Esc", "cancel"}}));
+    b.push_back(LP::hints({{"c", "copy code"}, {"^Y", "copy URL"}, {"Esc", "cancel"}}));
     return b;
 }
 

@@ -63,6 +63,7 @@
 #include "jibe/io/blob_gc.hpp"
 #include "jibe/io/http.hpp"
 #include "jibe/util/home_dir.hpp"   // window_title's ~/ abbreviation
+#include "jibe/session/session.hpp"
 #include "jibe/util/dbglog.hpp"     // window_title's fallback log
 #include "jibe/tool/util/utf8.hpp"  // window_title's UTF-8 scrub
 #include "jibe/util/user_root.hpp"   // user_logs_dir (stderr.log home)
@@ -557,11 +558,10 @@ void print_usage() {
         entry("  -m, --model ID", "Model id (e.g. claude-opus-4-5)", kOptGutter),
         entry("  -w, --workspace DIR", "Sandbox filesystem tools to this directory "
                                        "(default: cwd). Tools refuse paths outside it. "
-                                       "Pass `--workspace /` to disable the gate.", kOptGutter),
-        entry("      --sandbox MODE", "Wrap bash/diagnostics in the mudbin sandbox. "
-                                      "MODE = auto "
-                                      "(default: use if available), on (require backend; "
-                                      "fail otherwise), off (disable wrapping).", kOptGutter),
+                                       "Never at or above your home directory.", kOptGutter),
+        entry("      --sandbox MODE", "Confine the session and its commands. MODE = on "
+                                      "(default; refuses to start where it cannot), off "
+                                      "(nothing is confined).", kOptGutter),
         entry("      --log-file PATH", "Write the diagnostic log here instead of "
                                        "~/.jibe/logs/jibe.log (or "
                                        "$JIBE_LOGS_DIR, to move just the logs off "
@@ -1112,6 +1112,15 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
         auto cwd = std::filesystem::current_path(ec);
         if (!ec) tools::util::set_workspace_root(::jibe::IoAccess::grant(), std::move(cwd));
     }
+    // Never at or above $HOME, sandbox or not: that workspace holds the user's
+    // credentials and jibe's own config.
+    if (session::at_or_above_home(tools::util::workspace_root(), util::home_dir_or_empty())) {
+        std::fprintf(stderr,
+            "jibe: refusing to start with the workspace at or above your home directory (%s).\n"
+            "jibe: start it inside a project directory, or pass --workspace <project>.\n",
+            tools::util::workspace_root().c_str());
+        return 2;
+    }
 
     // ── UI language ─────────────────────────────────────────────────────
     startup::mark("workspace root");
@@ -1137,23 +1146,17 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
         }
     }
 
-    // ── Bash / diagnostics sandbox ──────────────────────────────────────
+    // ── Session and command sandbox ─────────────────────────────────────
     startup::mark("i18n + settings");
-    // Wraps shell commands in mudbin (sandbox-exec as the macOS fallback) so
-    // an approved bash call can't read ~/.ssh, write /etc, or `rm -rf ~`.
-    // `auto` (default): use if available, log warning otherwise. `on`:
-    // fail loud if the backend is missing — for users who'd rather not
-    // run unsandboxed at all. `off`: explicit opt-out for environments
-    // where the user has external isolation (Docker, VM, whatever).
+    // `on` (default): the whole session is confined (session.hpp) and every
+    // command runs in mudbin, or jibe refuses to start and says why. `off`:
+    // nothing is confined, for users with external isolation (a VM, a container).
     {
-        auto mode = tools::util::sandbox::Mode::Auto;
+        auto mode = tools::util::sandbox::Mode::On;
         if (args.cli_sandbox == "off")       mode = tools::util::sandbox::Mode::Off;
-        else if (args.cli_sandbox == "on")   mode = tools::util::sandbox::Mode::On;
-        else if (args.cli_sandbox == "auto"
-              || args.cli_sandbox.empty())   mode = tools::util::sandbox::Mode::Auto;
-        else {
+        else if (args.cli_sandbox != "on" && !args.cli_sandbox.empty()) {
             std::fprintf(stderr,
-                "jibe: --sandbox must be auto, on, or off (got '%s')\n",
+                "jibe: --sandbox must be on or off (got '%s')\n",
                 args.cli_sandbox.c_str());
             return 2;
         }
@@ -1175,6 +1178,19 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
             }
             tools::util::sandbox::set_config(sb);
         }
+
+        // The session (see session.hpp): P0 starts it and waits; the harness
+        // inside confines itself before anything probes the sandbox host.
+        if (mode == tools::util::sandbox::Mode::On) {
+            if (!session::inside()) return session::launch(argv);
+            if (auto c = session::confine(); !c) {
+                std::fprintf(stderr, "jibe: cannot confine the harness: %s\n", c.error().c_str());
+                return 2;
+            }
+        }
+        for (const auto& w : tools::util::sandbox::write_paths_over_own_config())
+            std::fprintf(stderr, "jibe: write path %s reaches jibe's own config; commands do not get it\n",
+                         w.c_str());
 
         bool ok = tools::util::sandbox::init(mode);
         if (!ok) {

@@ -28,30 +28,22 @@ jibe --workspace ~/code/other-project
 
 The path must be an existing directory, or jibe exits with an error.
 
-To remove the boundary entirely, use the filesystem root:
-
-```bash
-jibe --workspace /
-```
-
-:::warn
-`--workspace /` lets the agent touch any path your user can. With the [Write profile](profiles.md), that is a lot of trust. Use it on purpose.
-:::
+The workspace is never your home directory or anything above it (`~`, `/home`, `/`): jibe refuses to start there, sandbox or not. Such a workspace would hold every dotfile, your credentials and jibe's own config.
 
 ## Access boundary vs. active project
 
 jibe tracks two roots. They are the same folder unless you widen the boundary.
 
-- The **access boundary** is the gate above: the outermost path the tools may touch. `--workspace` moves it. `--workspace /` removes it.
+- The **access boundary** is the gate above: the outermost path the tools may touch. `--workspace` moves it.
 - The **active project** is the directory you launched in. jibe never changes directory away from it.
 
 When you widen the boundary, **relative paths still resolve against the project, not the boundary**:
 
 ```bash
-cd ~/code/my-app
-jibe --workspace /            # boundary = /, project = ~/code/my-app
-# read src/main.rs   → ~/code/my-app/src/main.rs   (not /src/main.rs)
-# shell: rg TODO     → runs in ~/code/my-app        (not /)
+cd ~/code/my-app/web
+jibe --workspace ~/code/my-app   # boundary = ~/code/my-app, project = ~/code/my-app/web
+# read src/main.ts   → ~/code/my-app/web/src/main.ts
+# shell: rg TODO     → runs in ~/code/my-app/web
 ```
 
 These are anchored on the project:
@@ -63,7 +55,7 @@ These are anchored on the project:
 
 Auto memory lives in the project's `.jibe/MEMORY.md`: the nearest folder above the project with a `.git` (or another project marker), so `cd src && jibe` shares the repository's notes. That file is reachable even when it sits above the workspace boundary; nothing else there is.
 
-The boundary is used only to *reject* paths. Absolute paths still work anywhere inside it, so with `--workspace /` you can reach other locations by naming them in full.
+The boundary is used only to *reject* paths. Absolute paths still work anywhere inside it, so you can reach a sibling package by naming it in full.
 
 ## Boundary vs. sandbox
 

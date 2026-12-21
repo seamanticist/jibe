@@ -262,5 +262,35 @@ namespace jibe::tools::util::sandbox::mudbin_backend {
 [[nodiscard]] SpawnResult spawn_shell(const Posture& p, const std::string& shell_cmd,
                                       int stdout_fd, int stderr_fd, int stdin_fd = -1);
 
+// One filesystem grant a command gets: an absolute path and mud::FileRights bits.
+struct Grant {
+    std::string path;
+    std::uint32_t rights{0};
+    friend bool operator==(const Grant&, const Grant&) = default;
+};
+// Every grant a command spawned from `p` holds when no mount namespace is
+// available, as mudbin reads the plan. The session harness grants a superset.
+[[nodiscard]] std::vector<Grant> command_grants(const Posture& p);
+
+// Why this host cannot run a session (empty when it can).
+[[nodiscard]] std::string session_unavailable();
+
+// The session: user, mount and pid namespaces around jibe's own harness.
+struct SessionSpec {
+    std::string tmp_dir;                  // bound over /tmp
+    std::string workspace;
+    std::string cwd;                      // where the harness starts
+    std::vector<std::string> pins_ro;     // trust pins, read-only for the whole session
+    std::vector<std::string> anchors;     // git dirs pinned in place under the pins
+};
+struct SessionStart {
+    int pid{-1};      // the outer child; it exits with the harness's status
+    int pidfd{-1};
+    std::string error;
+};
+// argv and envp are execve's, nullptr-terminated.
+[[nodiscard]] SessionStart spawn_session(const SessionSpec& s, const char* program,
+                                         const char* const* argv, const char* const* envp);
+
 
 }  // namespace jibe::tools::util::sandbox::mudbin_backend

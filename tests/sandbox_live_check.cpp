@@ -674,7 +674,7 @@ int main() {
                    "host-readable can read outside the toolchain dirs");
             sb::reset_config_for_test();
             sb::set_config(jibe::sandbox_cfg::Config{});
-            (void)sb::init(sb::Mode::Auto);
+            (void)sb::init(sb::Mode::On);
         }
 
         // The Hardened preset must still run a command (Strict once had no
@@ -702,7 +702,7 @@ int main() {
             std::filesystem::remove_all(dir);
             sb::reset_config_for_test();
             sb::set_config(jibe::sandbox_cfg::Config{});
-            (void)sb::init(sb::Mode::Auto);
+            (void)sb::init(sb::Mode::On);
         }
 
         // ── why the handoff gate cannot be a sandbox wall ───────────────
@@ -843,7 +843,7 @@ int main() {
             }
 
             // Re-init so the posture picks up the now-existing trusted path.
-            (void)sb::init(sb::Mode::Auto);
+            (void)sb::init(sb::Mode::On);
 
             auto w = sb::run_shell_command(
                 "echo PWNED > .vscode/tasks.json && echo wrote || echo denied",

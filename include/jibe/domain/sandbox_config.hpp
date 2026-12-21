@@ -400,6 +400,9 @@ struct Config {
     // read_paths: granting write is a different decision from granting read,
     // and a single list would make the dangerous one the easy one.
     std::vector<std::string> write_paths;
+    // Read-only paths jibe itself needs for an editor other than vim, nvim,
+    // zed and emacs (^E runs $EDITOR inside jibe's confinement, not a command's).
+    std::vector<std::string> editor_paths;
     // Paths to mask even inside the granted scope. The escape hatch for
     // "toolchain scope, but not ~/.cargo/credentials".
     std::vector<std::string> deny_paths;

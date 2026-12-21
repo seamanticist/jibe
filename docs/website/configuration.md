@@ -208,8 +208,9 @@ By default the launch directory is the workspace. Override without `cd`:
 
 ```bash
 jibe --workspace ~/code/other-project
-jibe --workspace /          # opt out of the boundary entirely
 ```
+
+The workspace is never your home directory or above it; jibe refuses to start there.
 
 ## TLS trust store
 

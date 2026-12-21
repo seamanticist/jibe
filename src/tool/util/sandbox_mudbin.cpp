@@ -133,6 +133,7 @@ bool box_env_keeps(std::string_view key, int env_scope,
         "AT_SPI_BUS_ADDRESS", "PULSE_SERVER", "PIPEWIRE_REMOTE",
         "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN",
         "OPENAI_API_KEY", "JIBE_API_KEY",
+        "JIBE_SESSION",   // marks jibe's own harness; a jibe run as a command is not one
     };
     for (auto d : kDrop)
         if (key == d) return false;
@@ -974,6 +975,75 @@ SpawnResult spawn_argv(const Posture& p, const std::vector<std::string>& argv_in
 SpawnResult spawn_shell(const Posture& p, const std::string& shell_cmd, int stdout_fd,
                         int stderr_fd, int stdin_fd) {
     return spawn_argv(p, {"/bin/sh", "-c", shell_cmd}, stdout_fd, stderr_fd, {}, stdin_fd);
+}
+
+std::vector<Grant> command_grants(const Posture& p) {
+    // Full network adds no filesystem grant, so the proxy port is irrelevant here.
+    const auto sealed = build_policy(p);
+    std::vector<Grant> out;
+    for (const auto& g : sealed.data().mounts.implied_authority().grants())
+        if (!g.rights.is_nothing()) out.push_back({g.path, g.rights.bits()});
+    for (const auto& g : sealed.data().fs.grants())
+        if (!g.rights.is_nothing()) out.push_back({g.path, g.rights.bits()});
+    return out;
+}
+
+std::string session_unavailable() {
+    const auto& h = host();
+    if (h.landlock_abi < ::mud::kLandlockAbiFloor)
+        return "Landlock ABI 11 is missing (needs Linux 7.3 or later)";
+    if (!h.user_namespaces) return "unprivileged user namespaces are disabled on this host";
+    if (!h.pid_namespaces) return "pid namespaces are unavailable";
+    if (!h.mount_namespaces)
+        return "mounts are refused here (is jibe running inside another sandbox, such as jibe's own shell?)";
+    return {};
+}
+
+SessionStart spawn_session(const SessionSpec& s, const char* program, const char* const* argv,
+                           const char* const* envp) {
+    SessionStart out;
+    // The tree: the host's whole tree, its own /proc listing only what the
+    // harness may trace, a private /tmp, and the trust pins read-only.
+    auto d = Policy<Draft>{};
+    d = std::move(d).dev_bind("/", "/");
+    d = std::move(d).proc_fs("/proc", ProcView::ptraceable);
+    d = std::move(d).bind(s.tmp_dir, "/tmp");
+    // A workspace under /tmp would be covered by the private /tmp otherwise.
+    if (s.workspace == "/tmp" || s.workspace.starts_with("/tmp/"))
+        d = std::move(d).bind(s.workspace, s.workspace);
+    for (const auto& a : s.anchors) d = std::move(d).bind_try(a, a, /*ro=*/false);
+    for (const auto& r : s.pins_ro) d = std::move(d).bind_try(r, r, /*ro=*/true);
+    // The harness keeps the host network and every syscall; its own Landlock
+    // domain (session::confine) and each command's mudbin plan are the walls.
+    d = std::move(d).connect("", 0).unix_sockets();
+    d = std::move(d).syscall_profile(SyscallPolicy::everything());
+    d = std::move(d).syscall_profile_i386(SyscallPolicy::everything());
+    d = std::move(d).allow_fork().allow_exec();
+    d = std::move(d).workdir(s.cwd);
+    d = std::move(d).die_with_parent();
+    const auto sealed = std::move(d).seal();
+
+    // Only user, mount and pid namespaces; no seccomp and no cgroup of its own.
+    auto h = host();
+    h.net_namespaces = h.uts_namespaces = h.ipc_namespaces = h.cgroup_namespaces = false;
+    h.seccomp = h.seccomp_user_notif = false;
+    h.cgroups = ::mud::cgroup::Availability::absent;
+    h.cgroup_memory = h.cgroup_pids = h.cgroup_cpu = false;
+    auto compiled = compile(sealed, h);
+    if (!compiled) {
+        out.error = "cannot plan the session: " + std::string{compiled.error().mechanism};
+        return out;
+    }
+    Command cmd{program, argv, envp};   // stdio is inherited: the harness owns the terminal
+    auto spawned = spawn(compiled->plan, cmd);
+    if (!spawned) {
+        out.error = "cannot start the session: " + std::string{spawned.error().mechanism}
+                  + " (" + std::strerror(spawned.error().sys_errno) + ")";
+        return out;
+    }
+    out.pid = spawned->pid;
+    out.pidfd = spawned->pidfd;
+    return out;
 }
 
 

@@ -91,7 +91,7 @@ At-rest encryption: aes-256-gcm (machine-bound; set JIBE_PASSPHRASE or JIBE_ENCR
 | **Permission model** (`include/jibe/tool/policy.hpp`, `effects.hpp`) | 4-bit `EffectSet` → constexpr Profile×Effect matrix, **exhaustively `static_assert`-proven at build time**. The same set drives parallel-scheduling exclusivity. |
 | **Credential crypto core** (`src/io/cred_crypt.cpp`) | AES-256-GCM, HKDF-SHA256, random salt+nonce via `RAND_bytes`, GCM tag set before `DecryptFinal` (fails closed), keys `OPENSSL_cleanse`d. |
 | **TLS chain verification** (`src/io/tls.cpp`) | Full chain + hostname (`SSL_set1_host`, no partial wildcards), TLS 1.2 floor, system roots per-platform. `JIBE_INSECURE=1` opt-out is sampled once and documented. |
-| **`open_browser`** (`src/io/auth.cpp`) | `posix_spawnp`/`ShellExecuteA` with the URL as a distinct argv element — no `/bin/sh -c`, injection-safe by construction. |
+| **Sign-in URL** (`src/runtime/app/update/login.cpp`) | No browser is spawned (it would inherit the session's confinement); ^Y copies the URL. |
 | **Token refresh** (`src/io/auth.cpp`) | Correct expiry + 60 s skew, mutex-serialized across workers, refresh-token rotation handled. |
 
 ---

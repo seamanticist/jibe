@@ -45,9 +45,8 @@ namespace jibe::tools::util::handoff { struct TrustedSnapshot; }
 namespace jibe::tools::util::sandbox {
 
 enum class Mode : std::uint8_t {
-    Off,    // explicitly disabled, never wrap
-    Auto,   // wrap if backend available, fall through with warning otherwise
-    On,     // wrap if available, fail at startup if backend missing
+    Off,    // explicitly disabled: no session, no harness confinement, never wrap
+    On,     // the default: session + confined harness + wrapped commands, or refuse to start
 };
 
 // Install the user's saved sandbox policy. Call ONCE, at startup, before
@@ -271,6 +270,15 @@ struct DegradedWall {
 // sealed config snapshot right now, including the non-configurable masks and
 // workspace sweep in sandbox.cpp. Empty/default on non-Linux builds.
 [[nodiscard]] mudbin_backend::Posture mudbin_posture_for_test();
+
+// The configured write paths that reach jibe's own config. Commands never get
+// them; startup names them so the user knows why.
+[[nodiscard]] std::vector<std::string> write_paths_over_own_config();
+// The shipped posture for the workspace: the session takes its trust pins.
+[[nodiscard]] mudbin_backend::Posture session_posture();
+// Every grant any command may hold (the workspace posture, plus jibe's own git
+// over `repo_root`). The session harness's Landlock rules must cover them all.
+[[nodiscard]] std::vector<mudbin_backend::Grant> command_reach(std::string_view repo_root);
 
 // True when a command runs a JIT runtime (node, npm, deno, bun, java, ...)
 // that needs RWX pages. Below Strict such a command gets W^X lifted, since

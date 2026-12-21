@@ -269,7 +269,7 @@ Restoring a checkpoint can't bring back a file that is read-only in the sandbox 
 - **Secrets deeper than the scan depth,** or inside a skipped folder like `node_modules`.
 - **Credential files with unusual names.** A secret in `config.local.yaml` doesn't look like a secret.
 - **Kernel bugs.** The command shares your kernel. A kernel flaw defeats any sandbox of this kind. That is what the pane means by kernel isolation `none`.
-- **A host that can't build a wall.** mudbin needs Landlock ABI 11, which arrived in Linux 7.3. On an older kernel there is no sandbox: `--sandbox on` refuses to start, and `--sandbox auto` runs unconfined and says so.
+- **A host that can't build a wall.** mudbin needs Landlock ABI 11, which arrived in Linux 7.3, and unprivileged user and pid namespaces. Where any is missing jibe refuses to start and says why; `--sandbox off` runs it with nothing confined.
 
 ## The model knows it's sandboxed
 
@@ -281,35 +281,42 @@ So jibe tells it twice: in the system prompt (what's *allowed*, so it works in t
 
 `jibe run` takes two flags for running on code you don't trust, like a pull request in CI:
 
-- `--read-only` gives the model only tools that read. Write, shell and network tools aren't offered, and if the model asks for one anyway the call is refused.
 - `--no-network` runs every command with no network at all (an empty network namespace, so not even DNS works) and refuses network tools. It needs the mudbin sandbox. With the sandbox off or unavailable, the run refuses to start.
 
 ```sh
-jibe run --read-only --no-network "review this branch for anything that leaks secrets"
+jibe run --no-network "review this branch for anything that leaks secrets"
 ```
 
-Both apply to that run only. Your saved sandbox setting is untouched.
+It applies to that run only. Your saved sandbox setting is untouched.
+
+## The session
+
+The sandbox confines jibe itself, not only the commands it runs. When you start jibe it starts again inside a session:
+
+- **Its own namespaces.** User, mount and pid namespaces. jibe sees only the processes it may trace, and its `/tmp` is private: `.jibe/tmp/<session>` in your project, removed when jibe exits.
+- **Trust files pinned for the whole session.** `.git/hooks`, `.git/config`, `.vscode/tasks.json` and the other files the trust handoff watches are read-only for jibe and every command.
+- **jibe under Landlock.** jibe can reach what its commands can (they run inside its domain and can only lose rights), plus its own folders: `~/.jibe`, the project's `.jibe`, your repository, `CLAUDE.md`/`AGENTS.md`, skills, `/etc`, the terminal, the Wayland socket for the clipboard, and its cgroup. `~/.ssh`, your browser profile and everything else in your home directory are out of its reach.
+- **Your editor** (^E) runs inside jibe's domain. vim, nvim, zed and emacs work out of the box: their config is read-only, their swap, undo and history state is writable. For any other editor, list the paths it reads in `"editor_paths"` under `"sandbox"` in `settings.json`; they are read-only.
+- **No browser.** A browser started by jibe would inherit all of this. To sign in, press ^Y on the sign-in screen to copy the URL and open it yourself.
+- **The clipboard lasts as long as jibe.** On Wayland the copied text is served by `wl-copy` inside the session, so it is gone when jibe exits. Paste it first.
+
+jibe refuses to start inside another confined process, such as a shell jibe itself runs. Start it from a plain terminal.
 
 ## Modes
 
 | Mode | Behaviour |
 | --- | --- |
-| `auto` (default) | Use a sandbox if one is available; otherwise run without and say so. |
-| `on` | Require one. Refuse to start if the machine can't provide it. |
-| `off` | No sandbox, including the write gate above. "Off" means off. |
+| `on` (default) | Confine the session and every command. Refuse to start if the machine can't. |
+| `off` | Nothing is confined: no session, no Landlock for jibe, no sandbox for commands. "Off" means off. |
 
 ```sh
-jibe --sandbox on
+jibe --sandbox off
 ```
 
-If your machine lacks something jibe needs, `--sandbox auto` runs unsandboxed and prints why, and `--sandbox on` refuses to start. A host that blocks unprivileged user namespaces (Ubuntu's AppArmor default, most containers) still gets the Landlock and seccomp walls; the pane names the walls it lost.
+If your machine lacks something jibe needs, jibe prints why and refuses to start. A host that blocks unprivileged user namespaces (Ubuntu's AppArmor default, most containers) can't run a session; use `--sandbox off` there, ideally inside a VM.
 
-:::warn
-Running with `--workspace /` makes your whole filesystem the project folder, so there's nothing left to contain. jibe reports the sandbox as degraded. Keep the workspace scoped to your project.
-:::
-
-:::warn Don't use your home directory as the workspace
-The workspace is the one place commands may write. Start jibe in `~` and every dotfile becomes writable: shell start-up files, `~/.local/bin`, autostart entries, other tools' config. The masks and read-only binds still hold for the files they cover, but anything they don't name is open, and the trust-handoff check hits its size cap on a whole home directory. Settings → Sandbox warns when this is the case. Start jibe in a project folder instead.
+:::warn Never your home directory
+jibe refuses to start with its workspace at or above your home directory, with or without the sandbox. That workspace would hold every dotfile, your credentials and jibe's own config. Start jibe in a project folder.
 :::
 
 ## See it work

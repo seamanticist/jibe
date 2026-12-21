@@ -89,7 +89,7 @@ TEST_CASE("handoff: the shell path is watched by observation, not parsing") {
         sb::set_config(cfg);
         // The mode is process-wide and the "--sandbox off" case leaves it Off,
         // under which snapshot_trusted() returns nothing. Say what we need.
-        (void)sb::init(sb::Mode::Auto);
+        (void)sb::init(sb::Mode::On);
     }
 
     g_root = fs::temp_directory_path() /

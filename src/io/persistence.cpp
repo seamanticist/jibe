@@ -3483,6 +3483,7 @@ store::Settings load_settings_from_disk() {
             };
             strs("read_paths", c.read_paths);
             strs("write_paths", c.write_paths);
+            strs("editor_paths", c.editor_paths);
             strs("deny_paths", c.deny_paths);
             strs("allow_hosts", c.allow_hosts);
             strs("env_keep", c.env_keep);
@@ -3875,6 +3876,7 @@ json settings_document(const store::Settings& s) {
         // without needing a special case.
         if (!c.read_paths.empty())  sb["read_paths"]  = c.read_paths;
         if (!c.write_paths.empty()) sb["write_paths"] = c.write_paths;
+        if (!c.editor_paths.empty()) sb["editor_paths"] = c.editor_paths;
         if (!c.deny_paths.empty())  sb["deny_paths"]  = c.deny_paths;
         if (!c.allow_hosts.empty()) sb["allow_hosts"] = c.allow_hosts;
         if (!c.env_keep.empty())    sb["env_keep"]    = c.env_keep;

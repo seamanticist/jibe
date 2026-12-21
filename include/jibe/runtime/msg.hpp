@@ -1056,12 +1056,6 @@ struct LoginCopyAuthUrl {};
 // user_code (the thing typed into the browser) rather than the URL. Distinct
 // from LoginCopyAuthUrl so device modals can offer BOTH shortcuts.
 struct LoginCopyCode {};
-// User pressed the "open browser again" key. Re-issues the same
-// xdg-open / `open` invocation that fired when OAuth was first
-// selected, in case the original launch was missed (alt-tabbed away
-// before the browser surfaced, or the OS swallowed the first open
-// silently). Idempotent — reuses the URL already in OAuthCode state.
-struct LoginOpenBrowserAgain {};
 // Result of the async OAuth code-exchange. Carries the typed
 // `auth::TokenResult` so the reducer can distinguish ApiError /
 // Network / MissingToken without parsing strings.
@@ -1445,7 +1439,7 @@ using LoginMsg = std::variant<
     LoginPickMethod, LoginCharInput, LoginBackspace, LoginDelete,
     LoginPaste, LoginCursorLeft, LoginCursorRight,
     LoginCursorHome, LoginCursorEnd, LoginSubmit,
-    LoginCopyAuthUrl, LoginCopyCode, LoginOpenBrowserAgain,
+    LoginCopyAuthUrl, LoginCopyCode,
     LoginExchanged, LoginOAuthMinted,
     DeviceCodeReady, DeviceLoginDone, TokenRefreshed, OAuthRefreshNotDue,
     AuthViewLoaded, HostProbed>;

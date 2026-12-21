@@ -39,8 +39,7 @@ so much of the design is about *measuring* rather than *claiming*.
 | stop anything phoning home | Posture → `airgapped` |
 | let commands reach only some sites | Network → **Allowed hosts** → `github.com`, `*.npmjs.org`, … |
 | a build that breaks under the filter | Posture → `permissive` (keeps the mount walls) |
-| turn it off entirely | `--sandbox off` |
-| require it, fail if unavailable | `--sandbox on` |
+| turn it off entirely (no session, nothing confined) | `--sandbox off` |
 
 Settings persist as you edit and apply **on the next launch** — see
 [Why the policy is sealed](#why-the-policy-is-sealed).
@@ -52,9 +51,9 @@ Settings persist as you edit and apply **on the next launch** — see
 The engine is [mudbin](https://github.com/seamanticist/mudbin), linked in as a
 library: namespaces where the host allows them, plus Landlock, seccomp-bpf and
 cgroup2. It needs Landlock ABI 11 (Linux 7.3); below that its compiler refuses
-every policy, so jibe reports the sandbox unavailable. `--sandbox auto` then
-runs commands unconfined and says so at startup; `--sandbox on` refuses to
-start.
+every policy, so jibe refuses to start under `--sandbox on` (the default) and
+names the reason. Phase 6 also confines jibe itself: see the session in
+docs/website/sandboxing.md and include/jibe/session/session.hpp.
 
 ### Availability is a probe, not a `which`
 
