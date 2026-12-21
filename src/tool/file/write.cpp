@@ -11,7 +11,7 @@
 #include "jibe/tool/file/output.hpp"
 #include "jibe/tool/file/read.hpp"     // kHoldAtMost
 #include "jibe/tool/file/seen.hpp"
-#include "jibe/tool/mcp_tools_bridge.hpp"   // tool_path, write_file_gated
+#include "jibe/tool/file/paths.hpp"
 #include "jibe/tool/util/handoff_gate.hpp"
 
 #include <nlohmann/json.hpp>

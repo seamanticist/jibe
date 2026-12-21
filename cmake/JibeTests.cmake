@@ -35,7 +35,7 @@ set(_JIBE_CONSOLIDATED
     workspace_index_test modelsdev_parse_test form_fuzz_test context_gauge_wire_test partial_json_fuzz_test tool_card_truth_test
     teardown_test
     snapshot_picker_test
-    dup_tool_call_id_test salvage_dedup_test compaction_wire_test shell_detour_streak_test
+    dup_tool_call_id_test salvage_dedup_test compaction_wire_test
     web_search_policy_test web_search_pane_test web_search_services_test web_tools_test
     speculative_dispatch_args_test
     pre_tool_hooks_reducer_test
@@ -90,7 +90,7 @@ set(_JIBE_CONSOLIDATED
     ssrf_guard_test render_key_coverage_test reasoning_render_test
     skills_engine_test skill_effects_trust_test
     skill_screen_test
-    slash_commands_test fuzzy_match_smoke
+    slash_commands_test
     provider_model_switch_test
     oauth_proactive_refresh_test maya_host_sequence_test
     smart_slot_panel_stack_test account_switch_refresh_test fused_models_test

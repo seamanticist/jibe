@@ -8,6 +8,7 @@
 #include "jibe/runtime/app/update/stream_args.hpp"
 #include "jibe/tool/file/args.hpp"
 #include "jibe/tool/file/edit.hpp"
+#include "jibe/tool/file/paths.hpp"
 #include "jibe/tool/file/read.hpp"
 #include "jibe/tool/file/write.hpp"
 #include "jibe/tool/hooks.hpp"
@@ -67,6 +68,47 @@ struct Reader {
 };
 
 }  // namespace
+
+TEST_CASE("file paths: roots, grants, masks and suffixes") {
+    namespace fs = std::filesystem;
+    TempDir tmp{"file_paths"};
+    const auto root = fs::canonical(tmp.path());
+    for (const char* d : {"ws/src", "ro", "rw/keys"}) fs::create_directories(root / d);
+    put(root / "ws/src/a.cpp", "one\ntwo\n");
+    put(root / "ro/notes.txt", "n\n");
+    put(root / "rw/keys/id", "k\n");
+    f::Bounds b;
+    b.workspace = root / "ws";
+    b.project = root / "ws/src";
+    b.home = root / "ro";
+    b.read_roots = {root / "ro"};
+    b.write_roots = {root / "rw"};
+    b.deny_roots = {root / "rw/keys"};
+    const auto ok = [&](std::string_view raw, f::PathUse use) { return f::resolve(raw, b, use, "t"); };
+    const auto refused = [&](std::string_view raw, f::PathUse use) {
+        const auto r = ok(raw, use);
+        return r ? std::string{"accepted"} : r.error().render();
+    };
+    using U = f::PathUse;
+
+    CHECK((ok("a.cpp", U::Read)->path == root / "ws/src/a.cpp"));             // relative: from the project
+    CHECK((ok(" `../src/a.cpp` ", U::Write)->path == root / "ws/src/a.cpp"));
+    const auto lines = ok("a.cpp:2:5", U::Read);                                 // line and column
+    CHECK((lines && lines->path == root / "ws/src/a.cpp" && lines->line_from == 2 && lines->line_to == 0));
+    CHECK((ok("a.cpp#L1-L2", U::Read)->line_to == 2));
+    CHECK((ok("~/notes.txt", U::Read)->path == root / "ro/notes.txt"));          // `~` is home
+    CHECK((refused("~/notes.txt", U::Write).starts_with("[out of workspace]")));  // read roots are read-only
+    CHECK((refused("~/notes.txt", U::Write).find("Also writable: " + (root / "rw").string()) != std::string::npos));
+    CHECK((ok((root / "rw/new.txt").string(), U::Write).has_value()));           // write roots take writes
+    CHECK((refused((root / "rw/keys/id").string(), U::Read).starts_with("[denied]")));
+    CHECK((refused((root / "rw/keys/id").string(), U::Read).find("masked") != std::string::npos));
+    CHECK((refused((root / "ws/../ro2").string(), U::Read).starts_with("[out of workspace]")));
+    CHECK((refused("src/.env", U::Read).starts_with("[denied]")));               // a private name, even absent
+    CHECK((ok("src/.env", U::Write).has_value()));                               // writes are not name-checked
+    CHECK((refused("  ", U::Read).starts_with("[invalid args]")));
+    b.deny_roots.push_back(root / "ws/src");                                    // the workspace is the user's own
+    CHECK((ok("a.cpp", U::Read).has_value()));
+}
 
 TEST_CASE("read tool: whole file, range, tail, path suffix, empty file") {
     Reader r;

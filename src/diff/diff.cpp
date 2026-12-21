@@ -1,6 +1,6 @@
 #include "jibe/diff/diff.hpp"
 
-#include <mcp/tools/util/myers.hpp>
+#include "jibe/diff/myers.hpp"
 
 #include <algorithm>
 #include <sstream>
@@ -24,14 +24,6 @@ std::vector<std::string> split_lines(const std::string& s) {
 }
 
 using Edit = myers::Edit;
-
-// Myers' O((N+M)D) diff, shared with mcp-cpp (mcp/tools/util/myers.hpp): cost
-// follows how much changed, not how big the file is. The O(N*M) LCS table it
-// replaced page-faulted through megabytes for a one-line edit.
-std::vector<Edit> compute_edits(const std::vector<std::string_view>& a,
-                                const std::vector<std::string_view>& b) {
-    return myers::diff(a, b);
-}
 } // namespace
 
 FileChange compute(const std::string& path,
@@ -56,7 +48,7 @@ FileChange compute(const std::string& path,
     const auto& a = win.a;
     const auto& b = win.b;
     const int off = win.off;
-    auto edits = compute_edits(a, b);
+    auto edits = myers::diff(a, b);
 
     int added = 0, removed = 0;
     std::vector<bool> is_change(edits.size(), false);

@@ -1,8 +1,8 @@
-// The disk as mcp-cpp's FileSystem, plus the read/write helpers jibe's
-// own code uses. The one place jibe's tool layer touches file bytes.
+// read_file / write_file (declared in fs_helpers.hpp): the one place jibe's
+// tool layer touches file bytes. Writes are atomic, keep the target's mode and
+// go through a symlink to its target instead of replacing it.
 #include <maya/core/target.hpp>
-#include "jibe/tool/util/disk_files.hpp"
-#include "jibe/tool/util/fs_helpers.hpp"   // read_file / write_file
+#include "jibe/tool/util/fs_helpers.hpp"
 
 #include <algorithm>
 #include <cerrno>
@@ -20,10 +20,6 @@
 #include <sys/vfs.h>   // statfs: rename_orders_data
 
 namespace jibe::tools::util {
-
-using ::mcp::tools::DirEntry;
-using ::mcp::tools::FileStat;
-using ::mcp::tools::WalkStep;
 
 namespace {
 // Does a rename that REPLACES a file on this filesystem commit only after
@@ -271,180 +267,6 @@ std::string write_file(const fs::path& p, std::string_view content) {
         if (dfd >= 0) { (void)::fsync(dfd); ::close(dfd); }
     }
     return {};
-}
-
-namespace {
-
-FileStat stat_of(const fs::directory_entry& e, int depth, DirEntry* out) {
-    FileStat s;
-    std::error_code ec;
-    s.symlink   = e.is_symlink(ec);
-    s.directory = e.is_directory(ec);
-    s.regular   = e.is_regular_file(ec);
-    s.exists    = true;
-    if (s.regular) { auto z = e.file_size(ec); if (!ec) s.size = z; }
-    auto t = e.last_write_time(ec);
-    if (!ec) s.mtime = t;
-    if (out) {
-        out->path = e.path(); out->regular = s.regular; out->directory = s.directory;
-        out->symlink = s.symlink; out->size = s.size; out->mtime = s.mtime; out->depth = depth;
-    }
-    return s;
-}
-
-}  // namespace
-
-FileStat DiskFiles::stat(const fs::path& p) const {
-    FileStat s;
-    std::error_code ec;
-    const auto st = fs::status(p, ec);
-    if (ec || !fs::exists(st)) {
-        // A dangling symlink still "is" something to a tool that lists it.
-        const auto lst = fs::symlink_status(p, ec);
-        if (!ec && fs::is_symlink(lst)) { s.exists = true; s.symlink = true; }
-        return s;
-    }
-    s.exists    = true;
-    s.regular   = fs::is_regular_file(st);
-    s.directory = fs::is_directory(st);
-    s.symlink   = fs::is_symlink(fs::symlink_status(p, ec));
-    if (s.regular) { auto z = fs::file_size(p, ec); if (!ec) s.size = z; }
-    auto t = fs::last_write_time(p, ec);
-    if (!ec) s.mtime = t;
-    return s;
-}
-
-fs::path DiskFiles::canonical(const fs::path& p, std::error_code& ec) const {
-    return fs::weakly_canonical(p, ec);
-}
-
-fs::path DiskFiles::read_symlink(const fs::path& p, std::error_code& ec) const {
-    return fs::read_symlink(p, ec);
-}
-
-fs::path DiskFiles::cwd() const {
-    std::error_code ec;
-    auto c = fs::current_path(ec);
-    return ec ? fs::path{} : c;
-}
-
-fs::path DiskFiles::scratch_dir() const {
-    std::error_code ec;
-    auto t = fs::temp_directory_path(ec);
-    return ec ? fs::path{} : t;
-}
-
-std::optional<std::string> DiskFiles::read(const fs::path& p) const {
-    std::error_code ec;
-    if (!fs::exists(p, ec) || ec) return std::nullopt;
-    {
-        std::ifstream probe(p, std::ios::binary);
-        if (!probe) return std::nullopt;
-    }
-    return read_file(p);
-}
-
-std::optional<std::string> DiskFiles::read_prefix(const fs::path& p, std::size_t n) const {
-    std::ifstream ifs(p, std::ios::binary | std::ios::ate);
-    if (!ifs) return std::nullopt;
-    // Size the buffer to what is THERE, not to the cap: edit asks for
-    // kMaxEditBytes+1 as a bound, and zero-filling megabytes to read a 60 KB
-    // file was a page-fault storm on every edit. The size is a hint only:
-    // reading stops at n either way, and a file that grew since the seek is
-    // still read up to n below.
-    const auto end = ifs.tellg();
-    ifs.seekg(0);
-    std::size_t want = n;
-    if (end > 0) want = std::min<std::size_t>(n, static_cast<std::size_t>(end) + 1);
-    std::string out;
-    out.resize(want);
-    ifs.read(out.data(), static_cast<std::streamsize>(want));
-    std::size_t got = static_cast<std::size_t>(ifs.gcount());
-    // Grew past the hint (and the cap allows more): read the rest.
-    if (got == want && want < n) {
-        ifs.clear();
-        char buf[65536];
-        while (got < n && ifs.read(buf, static_cast<std::streamsize>(std::min(sizeof buf, n - got)))
-                              .gcount() > 0) {
-            const auto k = static_cast<std::size_t>(ifs.gcount());
-            out.resize(got);
-            out.append(buf, k);
-            got += k;
-            if (ifs.eof()) break;
-        }
-    }
-    out.resize(got);
-    return out;
-}
-
-std::string DiskFiles::write_atomic(const fs::path& p, std::string_view content) {
-    return write_file(p, content);
-}
-
-std::vector<DirEntry> DiskFiles::list(const fs::path& dir, std::error_code& ec) const {
-    std::vector<DirEntry> out;
-    fs::directory_iterator it(dir, fs::directory_options::skip_permission_denied, ec);
-    if (ec) return out;
-    for (; it != fs::directory_iterator(); it.increment(ec)) {
-        if (ec) { ec.clear(); continue; }
-        DirEntry d;
-        stat_of(*it, 0, &d);
-        out.push_back(std::move(d));
-    }
-    return out;
-}
-
-bool DiskFiles::walk(const fs::path& root,
-                            const std::function<WalkStep(const DirEntry&)>& visit) const {
-    std::error_code ec;
-    // A file root is a walk of one. recursive_directory_iterator on a
-    // regular file fails with ENOTDIR, which silently made the builtin
-    // grep (the only one on a host without ripgrep -- a stock Mac) report
-    // "No matches" for `grep path=src/foo.cpp`.
-    if (fs::directory_entry self(root, ec); !ec && !self.is_directory(ec)) {
-        if (ec || !self.exists(ec)) return false;
-        DirEntry d;
-        stat_of(self, 0, &d);
-        (void)visit(d);
-        return true;
-    }
-    ec.clear();
-    fs::recursive_directory_iterator it(root, fs::directory_options::skip_permission_denied, ec);
-    if (ec) return false;
-    for (; it != fs::recursive_directory_iterator(); it.increment(ec)) {
-        if (ec) { ec.clear(); continue; }
-        DirEntry d;
-        stat_of(*it, it.depth(), &d);
-        // Never through a symlinked directory: a cyclic link never ends.
-        if (d.directory && d.symlink) it.disable_recursion_pending();
-        switch (visit(d)) {
-            case WalkStep::next:     break;
-            case WalkStep::skip_dir: if (d.directory) it.disable_recursion_pending(); break;
-            case WalkStep::stop:     return true;
-        }
-    }
-    return true;
-}
-
-bool DiskFiles::create_directories(const fs::path& p, std::error_code& ec) {
-    return fs::create_directories(p, ec);
-}
-
-bool DiskFiles::remove(const fs::path& p, std::error_code& ec) {
-    return fs::remove(p, ec);
-}
-
-std::uintmax_t DiskFiles::remove_all(const fs::path& p, std::error_code& ec) {
-    return fs::remove_all(p, ec);
-}
-
-void DiskFiles::rename(const fs::path& from, const fs::path& to, std::error_code& ec) {
-    fs::rename(from, to, ec);
-}
-
-void DiskFiles::copy(const fs::path& from, const fs::path& to, std::error_code& ec) {
-    // Links are copied as links, never followed into what they point at.
-    fs::copy(from, to, fs::copy_options::recursive | fs::copy_options::copy_symlinks, ec);
 }
 
 }  // namespace jibe::tools::util

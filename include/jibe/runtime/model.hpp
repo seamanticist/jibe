@@ -421,9 +421,6 @@ struct Model {
         // After Undo: the calls still held until the worker reports what it
         // removed (GitReviewUndone appends that to their results).
         std::vector<ToolCallId> git_undo_held;
-        // Shell detours in a row (analyze_detour().substitutable()). Drives
-        // the drift reminder in update/tool.cpp; reset by any other call.
-        int                              shell_detour_streak = 0;
 
         // Session-scoped "always allow" grants, keyed by tool name
         // (e.g. "shell", "write"). Set by PermissionApproveAlways;

@@ -27,7 +27,6 @@
 
 #include "jibe/diff/diff.hpp"   // apply_accepted: hunks round-trip
 #include "jibe/tool/memory_store.hpp"
-#include "jibe/tool/mcp_tools_bridge.hpp"
 #include "jibe/tool/registry.hpp"
 #include "jibe/tool/spec.hpp"
 #include "jibe/tool/tool.hpp"
@@ -239,8 +238,7 @@ int main() {
         check(body.find("BETA-EDITED") != std::string::npos,
               "edit: change landed on disk");
     }
-    // ── edit robustness through jibe's REAL disk layer (GatedFiles over
-    //    DiskFiles), not mcp-cpp's test double ────────────────────────────
+    // ── edit robustness through jibe's real disk layer (the gated atomic write) ──
     {
         const auto slurp = [](const fs::path& p) {
             std::ifstream f(p, std::ios::binary);
@@ -285,9 +283,11 @@ int main() {
 
         // Through a symlink: target edited, link kept.
         spit(dir / "target.txt", "via link\n");
-        fs::create_symlink("target.txt", dir / "link.txt");
-        check(ed(dir / "link.txt", "via link", "edited").has_value(), "edit robust: symlink edit applies");
-        check(fs::is_symlink(dir / "link.txt") && slurp(dir / "target.txt") == "edited\n",
+        // A sandbox that refuses symlink(2) fails these two checks instead of aborting the rest.
+        std::error_code lec;
+        fs::create_symlink("target.txt", dir / "link.txt", lec);
+        check(!lec && ed(dir / "link.txt", "via link", "edited").has_value(), "edit robust: symlink edit applies");
+        check(!lec && fs::is_symlink(dir / "link.txt") && slurp(dir / "target.txt") == "edited\n",
               "edit robust: symlink kept, target edited");
 
         // Diff-review hunks apply back to exactly the new content, on a big

@@ -98,16 +98,15 @@ set(JIBE_PROVIDER_SOURCES
 # ToolDefs. The heavy mcp-cpp templates are confined to these TUs.
 set(JIBE_MCP_SOURCES
     src/foreign/sessions.cpp
-    src/tool/mcp_exec.cpp
     src/tool/shell/args.cpp
     src/tool/shell/laws.cpp
     src/tool/shell/tool.cpp
-    src/tool/mcp_tools_bridge.cpp
     src/tool/headless.cpp
 )
 
 set(JIBE_DIFF_SOURCES
     src/diff/diff.cpp
+    src/diff/laws.cpp
 )
 
 set(JIBE_TOOL_SOURCES
@@ -117,6 +116,7 @@ set(JIBE_TOOL_SOURCES
     src/tool/file/args.cpp
     src/tool/file/laws.cpp
     src/tool/file/outline.cpp
+    src/tool/file/paths.cpp
     src/tool/file/read.cpp
     src/tool/file/edit.cpp
     src/tool/file/write.cpp

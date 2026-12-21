@@ -3,8 +3,8 @@
 # Pinned to the versions the file-tool bench measured (.research/files/bench),
 # all MIT. Fetched as release tarballs with a hash; a distro build without
 # network sets FETCHCONTENT_SOURCE_DIR_JIBE_TS_<NAME> to an unpacked copy.
-# The runtime is mcp-cpp's mcp_tree_sitter (v0.25.10, which reads grammar
-# ABI 13-15) until mcp-cpp leaves in 5c. Grammars on the system are not used:
+# The runtime is tree-sitter v0.25.10 (reads grammar ABI 13-15), fetched the
+# same way; its lib/src/lib.c is a single translation unit. Grammars on the system are not used:
 # coverage differs per distro, and nvim-treesitter's live in a user-writable
 # directory, so loading them would run code the sandboxed agent could plant.
 
@@ -21,7 +21,16 @@ set(_jibe_ts_grammars
     "typescript|tree-sitter/tree-sitter-typescript|v0.23.2|2c4ce711ae8d1218a3b2f899189298159d672870b5b34dff5d937bed2f3e8983|typescript,tsx"
     "javascript|tree-sitter/tree-sitter-javascript|v0.25.0|9712fc283d3dc01d996d20b6392143445d05867a7aad76fdd723824468428b86|."
     "lua|tree-sitter-grammars/tree-sitter-lua|v0.5.0|cf01b93f4b61b96a6d27942cf28eeda4cbce7d503c3bef773a8930b3d778a2d9|."
+    "bash|tree-sitter/tree-sitter-bash|v0.25.1|2e785a761225b6c433410ef9c7b63cfb0a4e83a35a19e0f2aec140b42c06b52d|."
 )
+
+FetchContent_Declare(JIBE_TS_RUNTIME
+    URL      https://github.com/tree-sitter/tree-sitter/archive/refs/tags/v0.25.10.tar.gz
+    URL_HASH SHA256=ad5040537537012b16ef6e1210a572b927c7cdc2b99d1ee88d44a7dcdc3ff44c
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+    SOURCE_SUBDIR _jibe_not_a_subproject)
+FetchContent_MakeAvailable(JIBE_TS_RUNTIME)
+set(JIBE_TS_INCLUDE_DIR "${jibe_ts_runtime_SOURCE_DIR}/lib/include")
 
 set(_jibe_ts_sources)
 foreach(_entry IN LISTS _jibe_ts_grammars)
@@ -54,8 +63,10 @@ foreach(_entry IN LISTS _jibe_ts_grammars)
     endforeach()
 endforeach()
 
-# Generated tables nobody steps through: always optimised, warnings off (as mcp_tree_sitter).
-add_library(jibe_ts_grammars OBJECT ${_jibe_ts_sources})
+# The runtime and the generated tables nobody steps through: always optimised, warnings off.
+set_source_files_properties("${jibe_ts_runtime_SOURCE_DIR}/lib/src/lib.c" PROPERTIES
+    INCLUDE_DIRECTORIES "${jibe_ts_runtime_SOURCE_DIR}/lib/src;${JIBE_TS_INCLUDE_DIR}")
+add_library(jibe_ts_grammars OBJECT ${_jibe_ts_sources} "${jibe_ts_runtime_SOURCE_DIR}/lib/src/lib.c")
 set_target_properties(jibe_ts_grammars PROPERTIES
     C_STANDARD 11 C_STANDARD_REQUIRED ON POSITION_INDEPENDENT_CODE ON
     INTERPROCEDURAL_OPTIMIZATION OFF)

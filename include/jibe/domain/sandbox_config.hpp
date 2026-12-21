@@ -291,6 +291,26 @@ inline constexpr const char* kAlwaysMaskedNames[] = {
     "*.pem",     // SUFFIX: the original one, now spelled explicitly
 };
 
+// A file name on kAlwaysMaskedNames. A rule starting with `*` is a suffix
+// (`*.pem`) and never matches the bare suffix itself; every other rule is the
+// whole name. Explicit rather than inferred from shape: `.env` must not become
+// a suffix that masks `prod.env`.
+[[nodiscard]] constexpr bool is_masked_name(std::string_view name) noexcept {
+    for (const char* n : kAlwaysMaskedNames) {
+        std::string_view rule{n};
+        if (rule.starts_with("*")) {
+            rule.remove_prefix(1);
+            if (name.size() > rule.size() && name.ends_with(rule)) return true;
+            continue;
+        }
+        if (name == rule) return true;
+    }
+    return false;
+}
+// evidence: witnesses (a name, a suffix, the bare suffix, a near miss)
+static_assert(is_masked_name(".env") && is_masked_name("prod.pem") && !is_masked_name(".pem")
+              && !is_masked_name("prod.env") && !is_masked_name("env"));
+
 // A named posture: the whole policy as one decision.
 //
 // ── Why this exists ────────────────────────────────────────────────

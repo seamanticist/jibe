@@ -87,7 +87,6 @@
 #include "jibe/util/modelsdev.hpp"       // join_background_refresh
 #include "jibe/tool/util/sandbox.hpp"
 #include "jibe/tool/headless.hpp"
-#include "jibe/tool/mcp_tools_bridge.hpp"
 #include "jibe/runtime/run_cli.hpp"
 
 namespace {

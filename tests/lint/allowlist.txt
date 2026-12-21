@@ -27,7 +27,6 @@ runtime/main.cpp: cap_mint
 # exec.cpp: the Session read virtual tool bodies call, run_child's feeder
 # join, and the scan fan-out behind mcp-cpp's Splitter.
 tool/util/exec.cpp: cap_mint atomic
-tool/mcp_tools_bridge.cpp: cap_mint
 # sandbox_netproxy.cpp's atomics: ProxyState, shared by the proxy's ONE poll
 # job and its owner (stop/refused/served from the UI thread). It is co_owned,
 # so it must be Sync: the listener fd is exchanged to -1 by stop() to wake

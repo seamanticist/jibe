@@ -105,8 +105,6 @@ void set_workspace_root(Io, fs::path root);
 // Relative tool paths and repo-scoped defaults resolve from HERE so that
 // `read src/foo.cpp` under `--workspace /` lands in the launched project,
 // not at `/src/foo.cpp`. By default project_root() == workspace_root().
-// Mirrors mcp-cpp's util::project_root(); the two stay in sync via the
-// shared set_workspace_root() plumbing.
 [[nodiscard]] fs::path project_root();
 
 // True if `target` is at-or-under the workspace root after canonicalising

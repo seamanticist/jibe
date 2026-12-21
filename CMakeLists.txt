@@ -389,8 +389,8 @@ jibe_objlib(jibe_prefill_obj   ${JIBE_PREFILL_SOURCES})
 jibe_objlib(jibe_provider_obj  ${JIBE_PROVIDER_SOURCES})
 jibe_objlib(jibe_diff_obj      ${JIBE_DIFF_SOURCES})
 jibe_objlib(jibe_tool_obj      ${JIBE_TOOL_SOURCES})
-# read's outline parses with the tree-sitter runtime mcp-cpp builds (cmake/JibeTreeSitter.cmake).
-target_link_libraries(jibe_tool_obj PRIVATE mcp_tree_sitter)
+# read's outline parses with the tree-sitter runtime built beside the grammars (cmake/JibeTreeSitter.cmake).
+target_include_directories(jibe_tool_obj SYSTEM PRIVATE ${JIBE_TS_INCLUDE_DIR})
 jibe_objlib(jibe_runtime_obj   ${JIBE_RUNTIME_NOMAIN_SOURCES})
 # MCP glue — only built when JIBE_MCP is on. Confines the heavy mcp-cpp
 # template instantiation to these two TUs; everything else just sees the

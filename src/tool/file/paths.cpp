@@ -1,0 +1,207 @@
+// SPDX-License-Identifier: MIT
+// The file tools' reach: see the header.
+
+#include "jibe/tool/file/paths.hpp"
+
+#include "jibe/domain/sandbox_config.hpp"
+#include "jibe/tool/util/fs_helpers.hpp"
+#include "jibe/tool/util/handoff_gate.hpp"
+#include "jibe/tool/util/sandbox.hpp"
+#include "jibe/util/home_dir.hpp"
+
+#include <maya/runtime.hpp>
+
+#include <algorithm>
+#include <string>
+#include <system_error>
+#include <utility>
+#include <vector>
+
+namespace jibe::tools::file {
+
+bool at_or_under(const fs::path& child, const fs::path& parent) {
+    if (parent.empty()) return false;
+    auto p = parent.begin();
+    for (auto c = child.begin(); p != parent.end(); ++p, ++c)
+        if (c == child.end() || *c != *p) return false;
+    return true;
+}
+
+fs::path absolute_in(std::string_view path, const Bounds& b) {
+    std::string expanded;
+    if (!b.home.empty() && !path.empty() && path.front() == '~' && (path.size() == 1 || path[1] == '/')) {
+        expanded = b.home.string();
+        expanded.append(path.substr(1));
+        path = expanded;
+    }
+    fs::path p{path};
+    if (!p.is_absolute()) p = b.project / p;
+    return p.lexically_normal();
+}
+
+namespace {
+
+// Symlinks resolved; a target that does not exist yet keeps its name under its
+// canonical parent. nullopt when not even the parent resolves: callers refuse.
+std::optional<fs::path> canonical_of(const fs::path& p) {
+    std::error_code ec;
+    auto c = fs::weakly_canonical(p, ec);
+    if (!ec && !c.empty()) return c;
+    const auto parent = fs::weakly_canonical(p.parent_path(), ec);
+    if (ec || parent.empty()) return std::nullopt;
+    return parent / p.filename();
+}
+
+bool under_any(const fs::path& c, const std::vector<fs::path>& roots) {
+    return std::ranges::any_of(roots, [&](const fs::path& r) { return at_or_under(c, r); });
+}
+
+std::string widen_hint() {
+    return "Restart jibe in a parent directory or pass --workspace <dir> to widen the scope.";
+}
+
+ToolError outside(std::string_view tool, const fs::path& p, const Bounds& b, PathUse use) {
+    std::string msg = std::string{tool} + " refused: '" + p.string() + "' is outside the workspace '"
+                    + b.workspace.string() + "'";
+    std::vector<fs::path> also = b.write_roots;
+    if (use == PathUse::Read) also.insert(also.begin(), b.read_roots.begin(), b.read_roots.end());
+    if (also.empty()) return ToolError::out_of_workspace(msg + ". " + widen_hint());
+    msg += use == PathUse::Read ? " and every readable directory. Also readable:"
+                                : " and every writable directory. Also writable:";
+    for (const auto& r : also) msg += " " + r.string() + ";";
+    msg.back() = '.';
+    return ToolError::out_of_workspace(msg + " Use one of these directories exactly. " + widen_hint());
+}
+
+} // namespace
+
+std::expected<ToolPath, ToolError> resolve(std::string_view raw, const Bounds& b, PathUse use,
+                                           std::string_view tool) {
+    const std::string_view s = unquote(raw);
+    if (s.empty()) return std::unexpected(ToolError::invalid_args("path is empty"));
+    ToolPath out{absolute_in(s, b)};
+    std::error_code ec;
+    if (!fs::exists(out.path, ec))
+        if (const auto suffix = line_suffix(s, [&](std::string_view base) {
+                std::error_code e;
+                return fs::exists(absolute_in(base, b), e);
+            }))
+            out = ToolPath{absolute_in(suffix->base, b), suffix->from, suffix->to};
+
+    if (use == PathUse::Read && sandbox_cfg::is_masked_name(out.path.filename().string()))
+        return std::unexpected(ToolError::denied(
+            std::string{tool} + " refused: '" + std::string{s}
+            + "' is on the private files list (secrets such as .env, keys and certificates). "
+              "Ask the user for the value you need instead."));
+
+    const auto canon = canonical_of(out.path);
+    if (!canon) return std::unexpected(outside(tool, out.path, b, use));
+    if (at_or_under(*canon, b.workspace)) return out;
+    const bool granted = under_any(*canon, b.write_roots) || (use == PathUse::Read && under_any(*canon, b.read_roots));
+    const bool denied = under_any(*canon, b.deny_roots);
+    if (granted && !denied) return out;
+    if (denied)
+        return std::unexpected(ToolError::denied(
+            std::string{tool} + " refused: '" + out.path.string()
+            + "' is masked (credentials and paths the sandbox hides from commands). "
+              "Ask the user for the value you need instead."));
+    return std::unexpected(outside(tool, out.path, b, use));
+}
+
+namespace {
+
+// The sandbox's read, write and deny paths as file-tool roots, resolved against
+// the workspace and home. A root of `/` is dropped: it would grant everything.
+struct Grants {
+    std::vector<fs::path> read, write, deny;
+};
+
+Grants grants_for(const sandbox_cfg::Config& cfg, const std::string& ws, const std::string& home) {
+    Grants g;
+    const auto canon = [](const std::string& p) {
+        std::error_code ec;
+        auto c = fs::weakly_canonical(fs::path{p}, ec);
+        return ec || c.empty() ? fs::path{p}.lexically_normal() : c;
+    };
+    const auto grant = [&](const std::vector<std::string>& in, std::vector<fs::path>& out) {
+        for (const auto& raw : in) {
+            const auto abs = sandbox_cfg::resolve_user_path(raw, ws, home);
+            if (abs.empty()) continue;
+            auto c = canon(abs);
+            if (c == c.root_path()) continue;
+            if (std::ranges::find(out, c) == out.end()) out.push_back(std::move(c));
+        }
+    };
+    grant(cfg.read_paths, g.read);
+    grant(cfg.write_paths, g.write);
+    // A deny entry as written and canonical: a symlinked ~/.ssh is caught either way.
+    const auto deny = [&](const std::string& abs) {
+        if (abs.empty()) return;
+        fs::path as_written = fs::path{abs}.lexically_normal();
+        fs::path c = canon(abs);
+        g.deny.push_back(as_written);
+        if (c != as_written) g.deny.push_back(std::move(c));
+    };
+    if (!home.empty())
+        for (const char* m : sandbox_cfg::kAlwaysMasked) deny(home + m);
+    for (const auto& raw : cfg.deny_paths) deny(sandbox_cfg::resolve_user_path(raw, ws, home));
+    return g;
+}
+
+// grants_for canonicalises every path: memoised on its inputs, rebuilt when the
+// sandbox config or the workspace changes.
+Grants grants(const std::string& ws, const std::string& home) {
+    struct Memo {
+        std::vector<std::string> read_in, write_in, deny_in;
+        std::string ws, home;
+        bool filled = false;
+        std::vector<std::string> read, write, deny;
+    };
+    static maya::snapshot<Memo> memo;
+    const auto cfg = util::sandbox::config_snapshot();
+    const auto paths = [](const std::vector<std::string>& v) { return std::vector<fs::path>(v.begin(), v.end()); };
+    if (const auto m = memo.load(); m->filled && m->ws == ws && m->home == home && m->read_in == cfg->read_paths
+        && m->write_in == cfg->write_paths && m->deny_in == cfg->deny_paths)
+        return Grants{paths(m->read), paths(m->write), paths(m->deny)};
+    auto g = grants_for(*cfg, ws, home);
+    const auto strings = [](const std::vector<fs::path>& v) {
+        std::vector<std::string> out;
+        for (const auto& p : v) out.push_back(p.string());
+        return out;
+    };
+    memo.store(Memo{cfg->read_paths, cfg->write_paths, cfg->deny_paths, ws, home, true,
+                    strings(g.read), strings(g.write), strings(g.deny)});
+    return g;
+}
+
+fs::path canonical_or_same(const fs::path& p) {
+    std::error_code ec;
+    auto c = fs::weakly_canonical(p, ec);
+    return ec || c.empty() ? p : c;
+}
+
+} // namespace
+
+Bounds bounds_of(const CallContext& ctx) {
+    Bounds b;
+    b.workspace = ctx.workspace.empty() ? util::workspace_root() : canonical_or_same(fs::path{ctx.workspace});
+    b.project = ctx.project.empty() ? util::project_root() : canonical_or_same(fs::path{ctx.project});
+    if (!at_or_under(b.project, b.workspace)) b.project = b.workspace;
+    b.home = ::jibe::util::home_dir_or_empty();
+    auto g = grants(b.workspace.string(), b.home.string());
+    b.read_roots = util::read_roots_now();
+    for (auto& r : g.read)
+        if (std::ranges::find(b.read_roots, r) == b.read_roots.end()) b.read_roots.push_back(std::move(r));
+    b.write_roots = std::move(g.write);
+    for (const auto& r : ctx.extra_roots)
+        if (!r.empty()) b.write_roots.push_back(canonical_or_same(fs::path{r}));
+    b.deny_roots = std::move(g.deny);
+    return b;
+}
+
+std::string write_file_gated(const fs::path& p, std::string_view bytes) {
+    if (auto v = util::handoff::check(p.string(), "write"); !v.allowed) return v.reason;
+    return util::write_file(p, bytes);
+}
+
+} // namespace jibe::tools::file

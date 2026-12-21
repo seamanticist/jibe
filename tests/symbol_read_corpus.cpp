@@ -12,7 +12,6 @@
 
 #include <nlohmann/json.hpp>
 
-#include "jibe/tool/mcp_tools_bridge.hpp"
 #include "jibe/tool/registry.hpp"
 #include "jibe/tool/tool.hpp"
 #include "jibe/tool/util/fs_helpers.hpp"

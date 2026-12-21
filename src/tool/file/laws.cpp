@@ -4,6 +4,7 @@
 #include "jibe/tool/file/lines.hpp"
 #include "jibe/tool/file/match.hpp"
 #include "jibe/tool/file/outline.hpp"
+#include "jibe/tool/file/paths.hpp"
 #include "jibe/tool/block_laws.hpp"
 #include "jibe/util/image_dims.hpp"
 
@@ -243,6 +244,33 @@ static_assert(find(defs(), "draw").size() == 1 && find(defs(), "draw")[0].first 
 static_assert(find(defs(), "Widget.draw").size() == 1);
 static_assert(find(defs(), "Widget::draw")[0].name == "Widget::draw");
 static_assert(find(defs(), "nope").empty() && find(defs(), "").empty());
+
+// ── paths: what a model's path string means ─────────────────────────────
+
+// evidence: witnesses (each quote kind, unmatched, whitespace, empty, one char)
+static_assert(unquote(" `src/a.cpp` ") == "src/a.cpp");
+static_assert(unquote("\"a b.txt\"") == "a b.txt" && unquote("'x'") == "x");
+static_assert(unquote("\"a.txt'") == "\"a.txt'" && unquote("\t\n") == "" && unquote("\"") == "\"");
+
+// Bases a witness treats as existing files.
+constexpr auto any_base = [](std::string_view) { return true; };
+constexpr auto a_cpp = [](std::string_view b) { return b == "a.cpp"; };
+constexpr std::optional<LineSuffix> sfx(std::string_view raw) { return line_suffix(raw, a_cpp); }
+
+// evidence: witnesses (every accepted spelling, then each rejected class)
+static_assert(sfx("a.cpp:12") == LineSuffix{"a.cpp", 12, 0});
+static_assert(sfx("a.cpp:3-9") == LineSuffix{"a.cpp", 3, 9});
+static_assert(sfx("a.cpp:3,9") == LineSuffix{"a.cpp", 3, 9});
+static_assert(sfx("a.cpp#L3-L9") == LineSuffix{"a.cpp", 3, 9});
+static_assert(sfx("a.cpp#l7") == LineSuffix{"a.cpp", 7, 0});
+static_assert(sfx("a.cpp#7") == LineSuffix{"a.cpp", 7, 0});
+static_assert(sfx("a.cpp:12:5") == LineSuffix{"a.cpp", 12, 0});   // line:column: `a.cpp:12` is no file
+static_assert(line_suffix("a.cpp:12:5", any_base) == LineSuffix{"a.cpp:12", 5, 0});   // rightmost accepted
+static_assert(sfx("a.cpp:9-3") == LineSuffix{"a.cpp", 9, 0});     // backwards: one line
+static_assert(!sfx("a.cpp") && !sfx("a.cpp:") && !line_suffix(":12", any_base));
+static_assert(!sfx("a.cpp:0") && !sfx("a.cpp:x") && !sfx("a.cpp:3-") && !sfx("a.cpp:3-9x"));
+static_assert(!sfx("b.cpp:3"));                                      // base not accepted
+static_assert(!sfx("a.cpp:99999999999999999999999"));               // overflow
 
 }  // namespace
 }  // namespace jibe::tools::file

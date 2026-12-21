@@ -9,7 +9,7 @@
 #include "jibe/tool/file/outline.hpp"
 #include "jibe/tool/file/output.hpp"
 #include "jibe/tool/file/seen.hpp"
-#include "jibe/tool/mcp_tools_bridge.hpp"   // tool_path
+#include "jibe/tool/file/paths.hpp"
 #include "jibe/tool/util/fs_helpers.hpp"     // is_binary_file
 #include "jibe/tool/util/utf8.hpp"           // is_valid_utf8
 #include "jibe/util/image_dims.hpp"

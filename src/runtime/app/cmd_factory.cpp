@@ -32,7 +32,6 @@
 #include "jibe/util/logx.hpp"
 
 #if JIBE_MCP
-#include <mcp/tools/util/shell_detour.hpp>
 #endif
 #include "jibe/util/dbglog.hpp"
 #include "jibe/tool/registry.hpp"
@@ -1592,38 +1591,14 @@ Cmd run_tool(ToolCallId id, ToolName tool_name, nlohmann::json args,
                 // in the log with the arguments that produced it — the exact
                 // evidence that was missing when Copilot's tool calls were
                 // arriving empty.
-                // Shell calls also log what analyze_detour judged them
-                // (read / search / find / list / count / write / other), and
-                // whether that was a detour a native tool does better. Same
-                // classifier as the tip, so the log measures what the model
-                // was told.
-                std::string shell_cat = "-";
-#if JIBE_MCP
-                if (name.value == "shell" && args.is_object())
-                    if (auto it = args.find("command"); it != args.end() && it->is_string()) {
-                        namespace mu = ::mcp::tools::util;
-                        const auto d = mu::analyze_detour(it->get<std::string>());
-                        switch (d.intent) {
-                            case mu::Intent::ReadFile:  shell_cat = "read";   break;
-                            case mu::Intent::Search:    shell_cat = "search"; break;
-                            case mu::Intent::FindFiles: shell_cat = "find";   break;
-                            case mu::Intent::ListDir:   shell_cat = "list";   break;
-                            case mu::Intent::CountOnly: shell_cat = "count";  break;
-                            case mu::Intent::GitRead:   shell_cat = "git";    break;
-                            case mu::Intent::Write:     shell_cat = "write";  break;
-                            case mu::Intent::Other:     shell_cat = "other";  break;
-                        }
-                        if (d.substitutable()) shell_cat += "+detour";
-                    }
-#endif
                 AGT_LOGL(Tool, result ? ::jibe::logx::Level::Debug
                                       : ::jibe::logx::Level::Warn,
-                         "tool.exec", "name={} seq={} ms={} ok={} err={} shell={} args={}",
+                         "tool.exec", "name={} seq={} ms={} ok={} err={} args={}",
                          name.value, exec_seq, t_ms, result ? 1 : 0,
                          result ? std::string{"-"}
                                 : std::string{tools::to_string(result.error().kind)}
                                       + ": " + result.error().detail,
-                         shell_cat, args_dump);
+                         args_dump);
                 // PostToolUse hooks run BEFORE the result goes out: one may
                 // replace what the model reads (updatedToolOutput, how RTK
                 // filters output) or add to it. Still on this call's own

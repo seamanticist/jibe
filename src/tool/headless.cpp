@@ -7,7 +7,8 @@
 #include "jibe/runtime/app/update/stream_args.hpp"  // canonify_tool_args (`cmd` -> `command`)
 #include "jibe/runtime/app/wire_audit.hpp"
 #include "jibe/tool/hooks.hpp"
-#include "jibe/tool/mcp_tools_bridge.hpp"   // stop_tool_sessions_of_run
+#include "jibe/tool/file/seen.hpp"           // forget_seen_of_run
+#include "jibe/tool/shell/tool.hpp"          // stop_jobs_of
 #include "jibe/tool/registry.hpp"
 #include "jibe/tool/skills.hpp"
 #include "jibe/tool/spec.hpp"
@@ -820,11 +821,14 @@ OneShotResult run_one_shot(const maya::unlocked& cap, const OneShotOptions& opts
     if (fresh) prior.id = persistence::new_id();
     ctx.conversation = prior.id.value;
 
-    // Background processes the run started end with it.
+    // Jobs the run started end with it, and what its reads saw is forgotten.
     struct EndRunSessions {
         const maya::unlocked& cap;
         std::string conversation;
-        ~EndRunSessions() { stop_tool_sessions_of_run(cap, conversation, {}); }
+        ~EndRunSessions() {
+            shell::stop_jobs_of(cap, conversation, {});
+            file::forget_seen_of_run(cap, conversation, {});
+        }
     } const end_run_sessions{cap, ctx.conversation};
 
     const bool is_error = run_loop(ctx, opts.prompt, st);

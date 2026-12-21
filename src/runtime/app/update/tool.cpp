@@ -34,33 +34,15 @@
 #include "jibe/util/logx.hpp"
 
 #if JIBE_MCP
-#include <mcp/tools/util/shell_detour.hpp>
 #endif
 
 namespace pn = jibe::ui::panel;
 
 namespace jibe::app::detail {
 
-// After this many shell detours in a row the tip gets a plain reminder on
-// top. 3: one detour is noise, two can be a one-off, three is the habit.
-inline constexpr int kDetourReminderAt = 3;
-
 using json = nlohmann::json;
 
 namespace {
-
-// What the reminder adds about issuing several calls, agreeing with the
-// prompt: <tool-rules> (the local profile) asks for one call at a time,
-// <tool-batching> asks for independent calls together; neither, nothing.
-// A custom config with both gets the stricter one-at-a-time.
-[[nodiscard]] std::string_view batching_note(const Model& m) {
-    const auto cfg = prefill::effective_prefill(m.d.persisted.prefill);
-    if (cfg.sections.has(prefill::Section::ToolRules))
-        return " one call at a time: wait for each result.";
-    if (cfg.sections.has(prefill::Section::ToolBatching))
-        return " independent calls go in one message and run in parallel.";
-    return {};
-}
 
 // Private OSC number for host (editor) integration escapes — see
 // ui::host::file_event_osc. 5379 is unclaimed by mainstream terminals; the
@@ -521,30 +503,6 @@ void apply_tool_output(Model& m, const ToolCallId& id,
         if (tc.is_terminal()) return;
         auto now = m.now;
         if (result) {
-            // Drift reminder. Shell begets shell: after a shell inspection
-            // the next one is shell 81% of the time (22% after a native
-            // one). The per-call tip is easy to skim past once the habit has
-            // set in, so when detours chain, say so plainly at the point of
-            // decision (event-driven reminder, cf. OpenDev 2603.05344
-            // §2.3.4). Counted with substitutable(), the same gate the tip
-            // uses. Any other call resets the streak.
-            bool detour = false;
-#if JIBE_MCP
-            if (tc.name.value == "shell" && tc.args.is_object())
-                if (auto it = tc.args.find("command"); it != tc.args.end() && it->is_string())
-                    detour = ::mcp::tools::util::analyze_detour(it->get<std::string>()).substitutable();
-#endif
-            if (detour) {
-                if (++m.d.shell_detour_streak >= kDetourReminderAt)
-                    *result = "[reminder] shell detour #"
-                        + std::to_string(m.d.shell_detour_streak)
-                        + " in a row. the tip below names the exact native "
-                          "call; make that call next."
-                        + std::string{batching_note(m)} + "\n"
-                        + std::move(*result);
-            } else {
-                m.d.shell_detour_streak = 0;
-            }
             tc.settle_done(now, clamp_output(std::move(*result)),
                            std::move(images));
         } else {

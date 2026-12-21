@@ -804,7 +804,7 @@ struct ResolvedTargets {
 }
 
 // parse_git_config, memoised on (path, size, mtime). The write gate runs on
-// EVERY write through GatedFiles -- a `replace` across 2,000 files used to
+// EVERY gated file-tool write -- a `replace` across 2,000 files used to
 // re-read and re-parse the repo's config (and every include) 2,000 times.
 // Only the PARSE is cached: placing a value (weakly_canonical) still runs per
 // call, because a symlink swapped under .husky changes where a hook lands

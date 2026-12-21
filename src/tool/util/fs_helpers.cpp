@@ -1,9 +1,7 @@
 #include "jibe/tool/util/fs_helpers.hpp"
-#include "jibe/tool/util/disk_files.hpp"
 #include "jibe/util/home_dir.hpp"
 
 #include <maya/runtime.hpp>
-#include <mcp/tools/util/fs_helpers.hpp>   // project_root(): one rule for both layers
 
 #include <algorithm>
 #include <fstream>
@@ -87,8 +85,6 @@ void set_workspace_root(Io, fs::path root) {
         auto abs = fs::absolute(resolved, aec);
         if (!aec) resolved = std::move(abs);
     }
-    // The mcp-cpp tools read this same root: the tool state jibe hands
-    // them takes the boundary from here on every call.
     mutable_workspace_root() = std::move(resolved);
 }
 
@@ -97,12 +93,18 @@ const fs::path& workspace_root() {
 }
 
 fs::path project_root() {
-    // mcp-cpp's rule (the cwd, clamped inside the boundary), over our
-    // boundary, so jibe-native and mcp-served tools resolve relative paths
-    // to the identical directory.
-    static DiskFiles disk;   // stateless: one is enough
-    return ::mcp::tools::util::project_root(
-        ::mcp::tools::util::bounds_from(disk, workspace_root(), {}));
+    // The cwd when it sits inside the boundary, else the boundary: a relative
+    // path never resolves somewhere the tools would then refuse.
+    const fs::path& ws = workspace_root();
+    std::error_code ec;
+    const auto cwd = fs::current_path(ec);
+    if (ec || cwd.empty()) return ws;
+    auto c = fs::weakly_canonical(cwd, ec);
+    if (ec || c.empty()) c = cwd;
+    auto w = ws.begin();
+    for (auto it = c.begin(); w != ws.end(); ++w, ++it)
+        if (it == c.end() || *it != *w) return ws;
+    return c;
 }
 
 bool is_within_workspace(const fs::path& target) {
