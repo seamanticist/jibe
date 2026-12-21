@@ -591,7 +591,8 @@ if(MAYA_BUILD_TESTS)
     )
     add_executable(maya_tests tests/test_main.cpp ${MAYA_CONSOLIDATED_TESTS})
     target_link_libraries(maya_tests PRIVATE ${MAYA_TEST_LIB} doctest::doctest)
-    target_compile_definitions(maya_tests PRIVATE MAYA_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+    target_compile_definitions(maya_tests PRIVATE MAYA_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
+        MAYA_JAAL_DIR="${MAYA_JAAL_DIR}")
     # The Themed gate in test_theme_discipline.cpp is checked by COMPILING
     # tiny probe TUs — "does this fail to compile" is not a question a
     # static_assert can answer, because the gate is a consteval throw and a

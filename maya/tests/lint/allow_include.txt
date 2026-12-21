@@ -2,8 +2,7 @@
 #
 # Everything else must go through jaal's safe types: a task or scope instead
 # of std::thread, guarded<T> instead of std::mutex, loop_bound<T> instead of
-# thread_local. See third_party/jaal/docs/concurrency.md §7, and jaal's
-# tests/lint/banlist.cmake for the check itself.
+# thread_local. jaal's tests/lint/banlist.cmake is the check itself.
 #
 # WHY THIS FILE EXISTS. jaal runs that check over its OWN tree and jibe
 # runs it over jibe's, which left maya — the layer in between, and the
@@ -48,7 +47,6 @@ style/quantize.hpp: thread_local
 render/canvas.hpp: thread_local
 render/wire_row.hpp: thread_local
 platform/posix/terminal.hpp: thread_local
-platform/macos/terminal.hpp: thread_local
 widget/jibe/markdown/parser_internal.hpp: thread_local
 # viewport fit: recent column plans, keyed by the host's content key and
 # width. Called from layout with no kernel in scope.
@@ -73,7 +71,6 @@ core/anim_clock.hpp: atomic
 # process. The body is sigaction + set_terminate; it takes no lock and waits
 # on nothing, and maya's core can't use jaal::once (tests/seam.sh).
 terminal/terminal.hpp: atomic call_once
-terminal/input.hpp: atomic
 # The look's shape: an index into a constexpr table, published by the UI
 # thread with one relaxed store and read by widget builds (including the
 # markdown worker). The table is immutable; only the index moves, the same

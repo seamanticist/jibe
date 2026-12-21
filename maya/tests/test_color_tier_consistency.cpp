@@ -62,8 +62,6 @@ struct CleanEnv {
     EnvVar clicolor{"CLICOLOR_FORCE", nullptr};
     EnvVar colorterm{"COLORTERM", nullptr};
     EnvVar term{"TERM", nullptr};
-    EnvVar wt{"WT_SESSION", nullptr};
-    EnvVar conemu{"ConEmuANSI", nullptr};
     EnvVar term_program{"TERM_PROGRAM", nullptr};
 };
 
@@ -72,29 +70,10 @@ using maya::theme::detect_tier;
 
 } // namespace
 
-TEST_CASE("tier: a self-identifying host beats the handle probe") {
+TEST_CASE("tier: a TERM_PROGRAM host gets true colour on a tty") {
     CleanEnv env;
-
-    // THE WINDOWS BUG, exactly. Windows Terminal sets WT_SESSION but not
-    // COLORTERM, and under an MSYS2/ConPTY pipe the handle probe says
-    // "not a console". Ordering the probe first returned Mono -- no theme,
-    // no diff bands -- for a terminal that does 24-bit colour.
-    EnvVar wt{"WT_SESSION", "1"};
-    CHECK(detect_tier(/*tty=*/true)  == ColorTier::TrueColor);
-    CHECK(detect_tier(/*tty=*/false) == ColorTier::TrueColor);
-}
-
-TEST_CASE("tier: ConEmu and TERM_PROGRAM hosts are treated the same way") {
-    {
-        CleanEnv env;
-        EnvVar v{"ConEmuANSI", "ON"};
-        CHECK(detect_tier(/*tty=*/false) == ColorTier::TrueColor);
-    }
-    {
-        CleanEnv env;
-        EnvVar v{"TERM_PROGRAM", "vscode"};
-        CHECK(detect_tier(/*tty=*/false) == ColorTier::TrueColor);
-    }
+    EnvVar v{"TERM_PROGRAM", "vscode"};
+    CHECK(detect_tier(/*tty=*/true) == ColorTier::TrueColor);
 }
 
 TEST_CASE("tier: an ordinary redirect is still Mono") {
@@ -193,14 +172,6 @@ TEST_CASE("tier: diff bands are available on every real terminal") {
         EnvVar term{"TERM", t};
         const ColorTier got = detect_tier(/*tty=*/true);
         INFO("TERM=" << t);
-        CHECK((got == ColorTier::TrueColor || got == ColorTier::Ansi256));
-    }
-
-    // And the Windows host case, which has no useful TERM at all.
-    {
-        CleanEnv env;
-        EnvVar wt{"WT_SESSION", "1"};
-        const ColorTier got = detect_tier(/*tty=*/false);
         CHECK((got == ColorTier::TrueColor || got == ColorTier::Ansi256));
     }
 }

@@ -2,8 +2,7 @@
 #
 # Everything else must go through jaal's safe types: a task or scope instead
 # of std::thread, guarded<T> instead of std::mutex, loop_bound<T> instead of
-# thread_local. See third_party/jaal/docs/concurrency.md §7, and jaal's
-# tests/lint/banlist.cmake for the check itself.
+# thread_local. jaal's tests/lint/banlist.cmake is the check itself.
 #
 # WHY THIS FILE EXISTS. jaal runs that check over its OWN tree and jibe
 # runs it over jibe's, which left maya — the layer in between, and the
@@ -58,14 +57,9 @@ widget/jibe/markdown/streaming/markdown_memo.cpp: thread_local
 # process-wide table read from free functions while rendering. Its mutex is a
 # leaf: held only for a map lookup or insert, never while waiting or calling out.
 render/canvas.cpp: atomic mutex
-terminal/input.cpp: atomic
 render/renderer.cpp: atomic thread_local
 render/render_internal.hpp: atomic thread_local
 widget/jibe/markdown/render/syntax_highlight.cpp: atomic thread_local
-# The Windows shared terminal's crash rescue: an unhandled-exception filter,
-# running on whichever thread crashed, restores the console once. The flag it
-# claims with exchange() is the whole protocol; nothing else is shared.
-terminal/shared_tty_win32.cpp: atomic
 
 # ── P3. The markdown async result slot ───────────────────────────────────
 # The big-document parse runs on maya::exec (jaal's pool under maya::run, so

@@ -576,7 +576,7 @@ TEST_CASE("theme discipline: the Themed gate admits and refuses correctly") {
     // maya's headers read the platform from jaal's one decision
     // (core/target.hpp -> jaal/meta/target.hpp), so a probe TU needs that
     // include path too, exactly as the `maya` target gets it.
-    const fs::path inc_target = fs::path{MAYA_SOURCE_DIR} / "third_party" / "jaal" / "include";
+    const fs::path inc_target = fs::path{MAYA_JAAL_DIR} / "include";
     const fs::path tu  = fs::temp_directory_path() / "maya_themed_probe.cpp";
 
     // A host token shaped exactly like jibe's ui::Slot: it reaches the
