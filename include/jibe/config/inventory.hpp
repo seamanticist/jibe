@@ -35,8 +35,6 @@ namespace jibe::config {
 // free compatibility.
 inline constexpr scope::Layout kSkillsLayout{
     .leaf = "skills", .dialects = scope::kPortable};
-inline constexpr scope::Layout kAgentsLayout{
-    .leaf = "agents", .dialects = scope::kPortable};
 inline constexpr scope::Layout kCommandsLayout{
     .leaf = "commands", .dialects = scope::kPortable};
 

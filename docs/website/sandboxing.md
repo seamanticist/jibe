@@ -165,7 +165,7 @@ Matching a name against a list can't catch everything. `toolchain` admits names 
 
 Need a folder outside your project to be readable? In **Settings → Sandbox**, the **Also readable** row opens a list editor with path completion. Type a few characters and [[Tab]] accepts. It completes folders and files.
 
-The lists cover jibe's own file tools as well as commands: `read` reaches **Also readable** paths, and `edit` and `write` reach **Also writable** ones. **Masked** paths and jibe's built-in credential masks (`~/.ssh`, `~/.aws` and the like) stay hidden from both. A search over a granted folder that contains a masked one is refused; search a narrower folder.
+The lists cover jibe's own file tools as well as commands: `read` reaches **Also readable** paths, and `edit` and `write` reach **Also writable** ones. **Masked** paths and jibe's built-in credential masks (`~/.ssh`, `~/.aws` and the like) stay hidden from both, inside your project too. The file tools also refuse private files such as `.env` and keys, including through a symlink; `write` may create one but not replace it.
 
 - clear a line (or press [[Ctrl+X]]) to remove an entry
 - **Masked** hides something *inside* a folder you granted ("this whole folder, except that one file")

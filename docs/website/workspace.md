@@ -61,7 +61,7 @@ These are anchored on the project:
 - checkpoints
 - the `@`-file picker and the symbol index
 
-Auto memory lives at the workspace root, in `.jibe/MEMORY.md`.
+Auto memory lives in the project's `.jibe/MEMORY.md`: the nearest folder above the project with a `.git` (or another project marker), so `cd src && jibe` shares the repository's notes. That file is reachable even when it sits above the workspace boundary; nothing else there is.
 
 The boundary is used only to *reject* paths. Absolute paths still work anywhere inside it, so with `--workspace /` you can reach other locations by naming them in full.
 

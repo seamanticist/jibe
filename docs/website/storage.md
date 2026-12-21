@@ -65,7 +65,7 @@ accident. Delete a line from it to start tracking something.
 
 | path | what | kept |
 |---|---|---|
-| `MEMORY.md`, `memory/` | auto memory: the agent's notes for this workspace (see [Configuration](configuration.md#auto-memory)) | until you or the agent edit them |
+| `MEMORY.md`, `memory/` | auto memory: the agent's notes for this project (see [Configuration](configuration.md#auto-memory)) | until you or the agent edit them |
 | `skills/`, `commands/` | project config | committed by you if you want |
 
 ### Read but never written

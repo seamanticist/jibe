@@ -101,16 +101,20 @@ struct ToolPath {
     std::size_t line_from = 0;
     std::size_t line_to = 0;
 };
-enum class PathUse : std::uint8_t { Read, Write };
+// Edit writes, but also shows the file (a miss prints its closest lines), so it
+// is refused private names like a read.
+enum class PathUse : std::uint8_t { Read, Edit, Write };
 
-// The model's path checked against `b`: private names are never read; a read
-// may reach the workspace, read roots and write roots, a write the workspace
-// and write roots; deny roots carve out of every root but the workspace.
+// The model's path checked against `b`. Deny roots (masks) win everywhere, the
+// workspace included. Private names are refused, as spelled and as resolved (a
+// symlink to .env is .env), except a write creating one. A read may reach the workspace, read
+// roots and write roots; an edit or write the workspace and write roots.
 [[nodiscard]] std::expected<ToolPath, ToolError> resolve(std::string_view raw, const Bounds& b, PathUse use,
                                                          std::string_view tool);
 
 // The bounds of a call: the process workspace (or the call's), the skill roots,
-// the sandbox's read, write and deny paths, and the call's extra roots.
+// the sandbox's read, write and deny paths, the call's extra roots, and auto
+// memory's files when they sit outside the workspace.
 [[nodiscard]] Bounds bounds_of(const CallContext& ctx);
 
 [[nodiscard]] inline std::expected<ToolPath, ToolError> tool_path(std::string_view raw, const CallContext& ctx,

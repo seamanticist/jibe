@@ -93,8 +93,13 @@ namespace {
     static const std::vector<std::string> found = [] {
         std::vector<std::string> out;
         for (const auto& e : blocks::kToolbelt) {
-            const std::string path = "/usr/bin/" + std::string{e.binary};
-            if (::access(path.c_str(), X_OK) == 0) out.emplace_back(e.binary);
+            for (auto name : {e.binary, e.alt}) {
+                if (name.empty()) continue;
+                if (::access(("/usr/bin/" + std::string{name}).c_str(), X_OK) == 0) {
+                    out.emplace_back(name);
+                    break;
+                }
+            }
         }
         return out;
     }();
@@ -136,7 +141,7 @@ Inputs gather(Io io, SectionSet on) {
     }
     // The section is the profile's choice; load() also needs the Settings switch.
     if (on.has(S::AutoMemory))
-        if (auto m = tools::memory::load(tools::util::workspace_root()))
+        if (auto m = tools::memory::load())
             in.auto_memory = AutoMemory{std::move(m->index_path), std::move(m->index)};
     if (on.has(S::Skills)) in.skills = tools::skills::catalog_block(io);
     if (on.has(S::Toolbelt)) in.toolbelt = toolbelt_found();

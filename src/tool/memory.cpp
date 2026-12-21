@@ -3,13 +3,21 @@
 
 #include "jibe/tool/memory.hpp"
 
+#include "jibe/dirs/dirs.hpp"
+#include "jibe/io/shared_file.hpp"
+#include "jibe/tool/file/paths.hpp"
 #include "jibe/tool/util/fs_helpers.hpp"
+#include "jibe/util/home_dir.hpp"
 #include "jibe/util/snapshot.hpp"
+#include "jibe/util/user_root.hpp"
 
 #include <cstdlib>
 #include <format>
-#include <fstream>
 #include <system_error>
+
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 namespace jibe::tools::memory {
 
@@ -24,6 +32,25 @@ std::size_t count_lines(std::string_view s) noexcept {
     std::size_t n = 0;
     for (char c : s) n += c == '\n';
     return n + (!s.empty() && s.back() != '\n');
+}
+
+fs::path canonical_or_same(const fs::path& p) {
+    if (p.empty()) return p;
+    std::error_code ec;
+    auto c = fs::weakly_canonical(p, ec);
+    return ec || c.empty() ? p : c;
+}
+
+// The project's .jibe ignores itself, so notes are never committed. Created
+// only when absent: a user who edited it decided what git sees.
+void ensure_ignored(const fs::path& project) {
+    const auto ignore = project / ".jibe" / ".gitignore";
+    std::error_code ec;
+    if (fs::exists(ignore, ec)) return;
+    (void)persistence::detail::create_in_section(ignore.string(),
+        "# jibe's project state: auto memory's notes and caches stay local.\n"
+        "# Delete a line to start tracking something; jibe won't rewrite this.\n"
+        "*\n", 0644);
 }
 
 // The loaded part is whole lines within both caps.
@@ -47,8 +74,21 @@ static_assert(byte_cap_holds());
 
 }  // namespace
 
-fs::path index_path(const fs::path& workspace) { return workspace / ".jibe" / "MEMORY.md"; }
-fs::path topic_dir(const fs::path& workspace) { return workspace / ".jibe" / "memory"; }
+fs::path index_path(const fs::path& project) { return project / ".jibe" / "MEMORY.md"; }
+fs::path topic_dir(const fs::path& project) { return project / ".jibe" / "memory"; }
+
+fs::path project() {
+    // jibe's own home holds a .jibe too, so any folder under ~ without a marker
+    // of its own would anchor at ~ and share one memory: never notes there.
+    const auto shared = [](const fs::path& p) {
+        return p.empty() || p == p.root_path() || p / ".jibe" == canonical_or_same(::jibe::util::user_root())
+            || p == canonical_or_same(::jibe::util::home_dir_or_empty());
+    };
+    if (auto anchor = canonical_or_same(dirs::project_anchor()); !shared(anchor)) return anchor;
+    // No project marker of its own: the folder jibe started in, unless it is ~ or /.
+    auto start = canonical_or_same(util::project_root());
+    return shared(start) ? fs::path{} : start;
+}
 
 std::string index_note(std::string_view index) {
     const std::size_t lines = count_lines(index), bytes = index.size();
@@ -64,14 +104,22 @@ std::string index_note(std::string_view index) {
     return {};
 }
 
-std::string note_after_write(const fs::path& path, std::string_view content) {
+std::string after_write(const fs::path& path, std::string_view content) {
     if (!enabled()) return {};
-    std::error_code ec;
-    const auto index = fs::weakly_canonical(index_path(util::workspace_root()), ec);
-    if (ec) return {};
-    const auto target = fs::weakly_canonical(path, ec);
-    if (ec || target != index) return {};
-    return index_note(content);
+    const auto root = project();
+    if (root.empty()) return {};
+    const auto target = canonical_or_same(path);
+    const bool index = target == index_path(root);
+    if (!index && target.parent_path() != topic_dir(root)) return {};
+    ensure_ignored(root);
+    return index ? index_note(content) : std::string{};
+}
+
+std::vector<fs::path> granted_paths() {
+    if (!enabled()) return {};
+    const auto root = project();
+    if (root.empty()) return {};
+    return {index_path(root), topic_dir(root)};
 }
 
 bool off_by_env() noexcept {
@@ -90,19 +138,42 @@ bool enabled() noexcept {
 
 void install(bool on) noexcept { slot().store(on); }
 
-std::optional<Loaded> load(const fs::path& workspace) {
-    if (!enabled() || workspace.empty()) return std::nullopt;
-    const auto p = index_path(workspace);
-    std::error_code ec;
+std::optional<Loaded> load() {
+    if (!enabled()) return std::nullopt;
+    const auto root = project();
+    if (root.empty()) return std::nullopt;
+    const auto p = index_path(root);
     Loaded out{p.string(), {}};
-    if (!fs::is_regular_file(p, ec)) return out;
-    // Only the loaded part is ever needed: read no more than the byte cap.
-    std::ifstream in{p, std::ios::binary};
-    std::string head(kIndexMaxBytes + 1, '\0');
-    in.read(head.data(), static_cast<std::streamsize>(head.size()));
-    head.resize(static_cast<std::size_t>(in.gcount()));
+    std::error_code ec;
+    if (!fs::exists(fs::symlink_status(p, ec))) return out;
+    // In its place and not masked: a symlinked index or .jibe, or a masked
+    // path, is never read into the prompt (a repo could point it at a key).
+    if (canonical_or_same(p) != p) return std::nullopt;
+    if (!file::resolve(p.string(), file::bounds_of(CallContext{}), file::PathUse::Read, "auto memory"))
+        return std::nullopt;
+    // O_NOFOLLOW and a regular-file check on the open descriptor: no swap
+    // between the checks above and the read reaches another file.
+    const int fd = ::open(p.c_str(), O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
+    if (fd < 0) return std::nullopt;
+    struct stat st{};
+    std::string head;
+    if (::fstat(fd, &st) == 0 && S_ISREG(st.st_mode)) {
+        // Only the loaded part is ever needed: read no more than the byte cap.
+        head.resize(kIndexMaxBytes + 1);
+        std::size_t got = 0;
+        while (got < head.size()) {
+            const auto n = ::read(fd, head.data() + got, head.size() - got);
+            if (n <= 0) break;
+            got += static_cast<std::size_t>(n);
+        }
+        head.resize(got);
+    }
+    ::close(fd);
     // Longer than the cap: the last line read may be cut, so keep whole lines only.
-    if (head.size() > kIndexMaxBytes) head.resize(head.rfind('\n', kIndexMaxBytes - 1) + 1);
+    if (head.size() > kIndexMaxBytes) {
+        const auto nl = head.rfind('\n', kIndexMaxBytes - 1);
+        head.resize(nl == std::string::npos ? 0 : nl + 1);
+    }
     out.index = std::string{loaded_part(head)};
     return out;
 }

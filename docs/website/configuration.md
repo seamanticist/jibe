@@ -133,10 +133,11 @@ adds a passphrase. See [Authentication](authentication.md).
 
 ## Auto memory
 
-The agent keeps notes for later sessions in the workspace's `.jibe/MEMORY.md`: one short line per note, with detail in topic files under `.jibe/memory/`. It writes them with its ordinary file tools, and you can read or edit them like any other file.
+The agent keeps notes for later sessions in the project's `.jibe/MEMORY.md`: one short line per note, with detail in topic files under `.jibe/memory/`. It writes them with its ordinary file tools, and you can read or edit them like any other file.
 
 - The first 200 lines or 25 KB of `MEMORY.md` are added to the system prompt when a thread starts or is compacted. Topic files are read only when a line points at them. When a write brings the index near that limit, the agent is reminded to shorten it.
-- Memory never leaves the workspace: there is no user-wide memory, so nothing learned in one project shows up in another.
+- The project is the nearest folder with a `.git` (or `.jibe`, `.hg`, `.svn`), else the folder jibe started in. Memory never leaves it: there is no user-wide memory, so nothing learned in one project shows up in another, and there are no notes at all when jibe starts in `~` or `/`.
+- `.jibe` gets a `.gitignore` of `*` on the first note, so notes are never committed. If you already have one, jibe leaves it as you wrote it.
 - The agent is told to save only what the code, git history and `AGENTS.md` do not say (your preferences and corrections, decisions and why), and never secrets.
 - Turn it off in **Settings → Auto memory**, or with `JIBE_NO_AUTO_MEMORY=1`, which wins over the setting. The **auto-memory** row in **Settings → Prefill** leaves it out of one profile's prompt.
 

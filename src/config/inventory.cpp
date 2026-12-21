@@ -30,9 +30,8 @@ namespace {
 
 // The inventory. Each row points AT the constants in the header; it never
 // copies one, so there is exactly one definition per concern.
-constexpr std::array<Entry, 8> kEntries{{
+constexpr std::array<Entry, 7> kEntries{{
     {"skills",   "skills",               &kSkillsLayout,   nullptr},
-    {"agents",   "subagent definitions", &kAgentsLayout,   nullptr},
     {"commands", "slash commands",       &kCommandsLayout, nullptr},
     {"threads",  "conversation history", nullptr,          &kThreadsSpec},
     {"credentials", "sign-ins and keys",  nullptr,          &kCredentialsSpec},

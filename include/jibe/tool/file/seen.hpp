@@ -25,8 +25,7 @@ void mark_seen(const maya::unlocked&, const CallContext& ctx, const std::filesys
 
 [[nodiscard]] std::uint64_t content_hash(std::string_view bytes) noexcept;
 
-/// Drop what one agent (a finished subagent run) or a whole conversation has seen.
+/// Drop what one run (a finished `jibe run`) has seen.
 void forget_seen_of_run(const maya::unlocked&, std::string_view conversation, std::string_view reader);
-void forget_seen_of_conversation(const maya::unlocked&, std::string_view conversation);
 
 }  // namespace jibe::tools::file

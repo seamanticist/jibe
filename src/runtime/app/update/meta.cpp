@@ -9,6 +9,7 @@
 
 #include <cmath>
 #include "jibe/domain/smart_mode.hpp"   // kSmartModeRows
+#include "jibe/tool/memory.hpp"          // off_by_env: the toast says why it stays off
 
 #include <algorithm>
 #include <chrono>
@@ -234,9 +235,9 @@ Cmd meta_update(Model& m, msg::MetaMsg mm) {
             auto save = save_record(m);
             // publish_derived tells the prompt builder; the next thread (or
             // compaction) loads the index, or does not.
-            auto cmd = set_status_toast(m, m.d.persisted.auto_memory
-                ? "auto memory: on \xc2\xb7 notes in .jibe/MEMORY.md"
-                : "auto memory: off");
+            auto cmd = set_status_toast(m, !m.d.persisted.auto_memory ? "auto memory: off"
+                : tools::memory::off_by_env() ? "auto memory: saved on \xc2\xb7 JIBE_NO_AUTO_MEMORY keeps it off"
+                                              : "auto memory: on \xc2\xb7 notes in .jibe/MEMORY.md");
             return Cmd::batch(std::move(save), std::move(cmd));
         },
 

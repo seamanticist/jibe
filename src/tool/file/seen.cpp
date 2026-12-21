@@ -69,10 +69,4 @@ void forget_seen_of_run(const maya::unlocked& cap, std::string_view conversation
     }, std::string{conversation}, std::string{reader});
 }
 
-void forget_seen_of_conversation(const maya::unlocked& cap, std::string_view conversation) {
-    table().with(cap, [](std::vector<Entry>& t, std::string c) {
-        std::erase_if(t, [&](const Entry& x) { return x.conversation == c; });
-    }, std::string{conversation});
-}
-
 }  // namespace jibe::tools::file

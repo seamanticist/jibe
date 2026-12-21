@@ -135,8 +135,8 @@ void index_form(std::vector<ListOpen::Hit>& out, const form::Form& f,
 // (`ok` false ⇒ it's an error).
 struct AddResult { bool ok; std::string message; };
 
-// Commands / Agents: create a starter <name>.md under the user root
-// (~/.jibe/commands or ~/.jibe/agents) with a minimal template, so
+// Commands: create a starter <name>.md under the user root
+// (~/.jibe/commands) with a minimal template, so
 // the user can open + edit it. Returns the path in `message` on success.
 // Refuses to overwrite an existing file.
 [[nodiscard]] AddResult create_starter(Io, Category cat, const std::string& name);

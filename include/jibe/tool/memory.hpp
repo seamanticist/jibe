@@ -1,15 +1,17 @@
 #pragma once
-// Auto memory: the notes the model keeps for later sessions in this workspace,
-// as plain files it edits with read/edit/write. `.jibe/MEMORY.md` is the index,
-// loaded into the system prompt up to kIndexMaxLines / kIndexMaxBytes; topic
-// files under `.jibe/memory/` are read on demand. Memory never leaves the
-// workspace: there is no user-wide store.
+// Auto memory: the notes the model keeps for later sessions in this project,
+// as plain files it edits with read/edit/write. `<project>/.jibe/MEMORY.md` is
+// the index, loaded into the system prompt up to kIndexMaxLines /
+// kIndexMaxBytes; topic files under `.jibe/memory/` are read on demand. The
+// project is project() below. Memory never leaves the project: there is no user-wide store, and
+// .jibe is git-ignored so notes are never committed.
 
 #include <cstddef>
 #include <filesystem>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace jibe::tools::memory {
 
@@ -18,9 +20,14 @@ namespace fs = std::filesystem;
 inline constexpr std::size_t kIndexMaxLines = 200;
 inline constexpr std::size_t kIndexMaxBytes = 25 * 1024;
 
-// The index and topic directory under a workspace root.
-[[nodiscard]] fs::path index_path(const fs::path& workspace);
-[[nodiscard]] fs::path topic_dir(const fs::path& workspace);
+// The index and topic directory under a project root.
+[[nodiscard]] fs::path index_path(const fs::path& project);
+[[nodiscard]] fs::path topic_dir(const fs::path& project);
+
+// The project the notes belong to, canonical: the nearest folder with a
+// project marker, else the folder jibe started in. Never `/`, `~` or the folder
+// holding jibe's own home (whose .jibe would make one shared memory): empty then.
+[[nodiscard]] fs::path project();
 
 // The part of an index the prompt loads: whole lines, at most kIndexMaxLines
 // and kIndexMaxBytes, never splitting a UTF-8 sequence.
@@ -41,9 +48,14 @@ inline constexpr std::size_t kIndexMaxBytes = 25 * 1024;
 // write landed; the lines past the cap are not loaded next session).
 [[nodiscard]] std::string index_note(std::string_view index);
 
-// The note for a file-tool write of `path` with `content`, when `path` is the
-// workspace's index and auto memory is on; "" otherwise.
-[[nodiscard]] std::string note_after_write(const fs::path& path, std::string_view content);
+// After a file-tool write of `path` with `content`: when `path` is one of the
+// project's memory files, makes sure .jibe ignores itself in git, and returns
+// the index note for the index; "" otherwise or when auto memory is off.
+[[nodiscard]] std::string after_write(const fs::path& path, std::string_view content);
+
+// The index file and topic directory as file-tool grants, when auto memory is
+// on and there is a project; empty otherwise.
+[[nodiscard]] std::vector<fs::path> granted_paths();
 
 // The switch: Settings -> "Auto memory" (on by default), and JIBE_NO_AUTO_MEMORY=1,
 // which wins over the setting.
@@ -52,12 +64,14 @@ inline constexpr std::size_t kIndexMaxBytes = 25 * 1024;
 void install(bool on) noexcept;
 
 // What the prompt shows: the index path and its loaded part ("" when the
-// file does not exist yet). nullopt when auto memory is off.
+// file does not exist yet). nullopt when auto memory is off, there is no
+// project, or the index is not a plain file in its place (a symlink, a
+// symlinked .jibe, a masked path): its content is never followed elsewhere.
 struct Loaded {
     std::string index_path;
     std::string index;
     friend bool operator==(const Loaded&, const Loaded&) = default;
 };
-[[nodiscard]] std::optional<Loaded> load(const fs::path& workspace);
+[[nodiscard]] std::optional<Loaded> load();
 
 } // namespace jibe::tools::memory

@@ -9,6 +9,7 @@
 #include "jibe/prefill/gather.hpp"
 #include "jibe/prefill/policy.hpp"
 #include "jibe/provider/selection.hpp"
+#include "jibe/tool/file/paths.hpp"
 #include "jibe/tool/memory.hpp"
 #include "jibe/tool/util/fs_helpers.hpp"
 
@@ -339,6 +340,7 @@ TEST_CASE("a pinned prompt keeps the memory index it started with") {
     std::error_code ec;
     fs::remove_all(ws, ec);
     fs::create_directories(ws / ".jibe", ec);
+    fs::create_directories(ws / ".git", ec);   // a project marker: the notes' project is ws
     jibe::tools::util::set_workspace_root(io(), ws);
     const fs::path index = mem::index_path(fs::canonical(ws));
     auto write = [&](const std::string& body) { std::ofstream(index, std::ios::binary | std::ios::trunc) << body; };
@@ -399,4 +401,65 @@ TEST_CASE("auto memory: the block needs read, edit and write, and loads only the
           "past the cap: says what next session loses");
     check(has(mem::index_note(std::string(mem::kIndexMaxBytes + 1, 'x')), "over its limit"),
           "past the byte cap too");
+}
+
+TEST_CASE("auto memory: the project's files, granted alone, git-ignored, never followed") {
+    namespace fs = std::filesystem;
+    namespace mem = jibe::tools::memory;
+    namespace f = jibe::tools::file;
+    const fs::path before = jibe::tools::util::workspace_root();
+    const fs::path root = fs::temp_directory_path() / ("jibe_memory_test_" + std::to_string(::getpid()));
+    std::error_code ec;
+    fs::remove_all(root, ec);
+    fs::create_directories(root / ".git", ec);
+    fs::create_directories(root / "src", ec);
+    const fs::path proj = fs::canonical(root);
+    // Launched in src/: the workspace is src, the project (and its notes) one level up.
+    jibe::tools::util::set_workspace_root(io(), proj / "src");
+    mem::install(true);
+    check(mem::project() == proj, "the project is the marker's directory");
+
+    const auto b = f::bounds_of(jibe::tools::CallContext{});
+    const auto write_ok = [&](const fs::path& p) { return f::resolve(p.string(), b, f::PathUse::Write, "t").has_value(); };
+    check(write_ok(mem::index_path(proj)) && write_ok(mem::topic_dir(proj) / "role.md"),
+          "the index and topic files are granted above the workspace");
+    check(!write_ok(proj / ".jibe" / "hooks.json") && !write_ok(proj / "README.md"),
+          "nothing else above the workspace is");
+
+    check(mem::after_write(proj / "README.md", "x").empty() && !fs::exists(proj / ".jibe" / ".gitignore"),
+          "an ordinary write leaves .jibe alone");
+    std::string over;
+    for (std::size_t i = 0; i < mem::kIndexMaxLines + 1; ++i) over += "- n\n";
+    check(has(mem::after_write(mem::index_path(proj), over), "over its limit"), "the index write gets its note");
+    std::ifstream ignore(proj / ".jibe" / ".gitignore");
+    const std::string rules{std::istreambuf_iterator<char>{ignore}, {}};
+    check(has(rules, "\n*\n"), "a memory write makes .jibe ignore itself: notes are never committed");
+
+    // A symlinked index is never read into the prompt. The sandbox here may refuse symlink(2).
+    fs::create_directories(proj / ".jibe", ec);
+    std::ofstream(proj / "secret.txt") << "TOKEN\n";
+    fs::remove(mem::index_path(proj), ec);
+    fs::create_symlink(proj / "secret.txt", mem::index_path(proj), ec);
+    if (!ec) check(!mem::load().has_value(), "a symlinked index loads nothing");
+
+    mem::install(false);
+    check(!mem::load().has_value() && mem::granted_paths().empty(), "auto memory off: nothing loaded or granted");
+    mem::install(true);
+
+    // jibe's own home holds a .jibe: a folder under it without a marker keeps
+    // its own notes instead of sharing one memory at the home, and the home has none.
+    const char* had = std::getenv("JIBE_HOME");
+    const std::string saved = had ? had : "";
+    fs::create_directories(proj / "home" / ".jibe", ec);
+    fs::create_directories(proj / "home" / "notes", ec);
+    ::setenv("JIBE_HOME", (proj / "home" / ".jibe").c_str(), 1);
+    fs::remove_all(proj / ".git", ec);
+    jibe::tools::util::set_workspace_root(io(), proj / "home" / "notes");
+    check(mem::project() == proj / "home" / "notes", "under jibe's home: the starting folder, not the home");
+    jibe::tools::util::set_workspace_root(io(), proj / "home");
+    check(mem::project().empty() && !mem::load().has_value(), "the home itself: no notes");
+    if (had) ::setenv("JIBE_HOME", saved.c_str(), 1); else ::unsetenv("JIBE_HOME");
+
+    jibe::tools::util::set_workspace_root(io(), before);
+    fs::remove_all(root, ec);
 }

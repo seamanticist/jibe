@@ -24,6 +24,7 @@ inline constexpr std::string_view kToolbeltClose = "</toolbelt>\n";
 struct ToolbeltEntry {
     std::string_view binary;   // probed as /usr/bin/<binary>
     std::string_view text;     // one bullet line, ending in a newline
+    std::string_view alt = {}; // probed when `binary` is absent: the name a distribution installs it under
 };
 
 // Sent in this order.
@@ -33,7 +34,7 @@ inline constexpr std::array kToolbelt{
     ToolbeltEntry{"ugrep", R"md(  - ugrep: grep-compatible, for what rg cannot do: `-z` searches inside archives and compressed files; `--bool 'a AND b -c'` combines patterns on a line (`--files` per file).
 )md"},
     ToolbeltEntry{"fd", R"md(  - fd: find files by name (regex, gitignore-aware). `fd -e cpp`, `fd -t f -g '*.yaml' src`, `-H` hidden, `-I` ignored files too.
-)md"},
+)md", "fdfind"},
     ToolbeltEntry{"bfs", R"md(  - bfs: a drop-in `find` that walks breadth-first, shallowest matches first; for `find` predicates fd lacks (`-mmin`, `-newer`, `-perm`, `-exec`).
 )md"},
     ToolbeltEntry{"tokei", R"md(  - tokei: lines of code per language; `tokei src`, `-o json`. Run it first in an unfamiliar repository to see its size and languages.

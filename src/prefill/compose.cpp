@@ -228,7 +228,14 @@ constexpr std::array<std::string_view, 4> kSearchPrograms{"rg", "ugrep", "fd", "
 
 std::string toolbelt_block(const std::vector<std::string>& found, const Reach& on) {
     if (!sends_dynamic(Section::Toolbelt, on)) return {};
-    const auto has = [&](std::string_view b) { return std::ranges::find(found, b) != found.end(); };
+    const auto listed = [&](std::string_view b) { return !b.empty() && std::ranges::find(found, b) != found.end(); };
+    // The name a program is installed under: its own, else its alternate (Debian's fdfind); "" when absent.
+    const auto installed = [&](const blocks::ToolbeltEntry& e) -> std::string_view {
+        return listed(e.binary) ? e.binary : listed(e.alt) ? e.alt : std::string_view{};
+    };
+    const auto has = [&](std::string_view b) {
+        return std::ranges::any_of(blocks::kToolbelt, [&](const auto& e) { return e.binary == b && !installed(e).empty(); });
+    };
     const auto& p = parsed();
     // A piece that names a tool the request lacks is left out; without the head, all of it.
     const auto piece = [&](const mentions::Marked& m) {
@@ -237,8 +244,15 @@ std::string toolbelt_block(const std::vector<std::string>& found, const Reach& o
     std::string out = piece(p.toolbelt_head);
     if (out.empty()) return {};
     if (std::ranges::none_of(kSearchPrograms, has)) out += piece(p.toolbelt_posix);
-    for (std::size_t i = 0; i < blocks::kToolbelt.size(); ++i)
-        if (has(blocks::kToolbelt[i].binary)) out += piece(p.toolbelt[i]);
+    for (std::size_t i = 0; i < blocks::kToolbelt.size(); ++i) {
+        const auto& e = blocks::kToolbelt[i];
+        const auto name = installed(e);
+        if (name.empty()) continue;
+        auto line = piece(p.toolbelt[i]);
+        if (!line.empty() && name != e.binary)
+            line.insert(line.size() - 1, " Installed here as `" + std::string{name} + "`: call it by that name.");
+        out += line;
+    }
     out += blocks::kToolbeltClose;
     return out;
 }

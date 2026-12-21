@@ -68,7 +68,7 @@ std::string match_report(const Applied& a) {
 }
 
 ExecResult run(const maya::unlocked& cap, const EditArgs& a, const CallContext& ctx) {
-    auto target = tool_path(a.path, ctx, PathUse::Write, kEditName);
+    auto target = tool_path(a.path, ctx, PathUse::Edit, kEditName);
     if (!target) return std::unexpected(std::move(target.error()));
     const fs::path& p = target->path;
     const std::string_view shown = a.path;
@@ -117,7 +117,7 @@ ExecResult run(const maya::unlocked& cap, const EditArgs& a, const CallContext& 
            + "-): " + plural(a.edits.size(), "edit") + " applied.";
     if (stale) text += " Note: the file had changed since you last saw it; the edits matched its current content.";
     text += "\n\n```diff\n" + shown_hunks + "```" + match_report(*applied);
-    text += memory::note_after_write(p, after);
+    text += memory::after_write(p, after);
     ToolOutput out = text_output(text);
     out.change = std::move(change);
     return out;

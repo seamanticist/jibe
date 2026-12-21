@@ -368,12 +368,16 @@ constexpr std::string toolbelt_entries_fault() {
 JIBE_STATIC_ASSERT_MSG(toolbelt_entries_fault().empty(), toolbelt_entries_fault());
 
 // proof: exhaustive - every entry is one bullet line naming its program, and
-// the program is a plain file name, unique: it is probed as /usr/bin/<name>.
+// the program and its alternate are plain file names, unique: probed as /usr/bin/<name>.
 constexpr bool toolbelt_entries_hold() {
     const auto& t = blocks::kToolbelt;
     for (std::size_t i = 0; i < t.size(); ++i) {
         const auto b = t[i].binary;
-        if (b.empty() || b.find('/') != std::string_view::npos || b.starts_with(".")) return false;
+        for (auto n : {b, t[i].alt})
+            if (n.find('/') != std::string_view::npos || n.starts_with(".")) return false;
+        if (b.empty()) return false;
+        for (const auto& u : t)
+            if (!t[i].alt.empty() && u.binary == t[i].alt) return false;   // an alternate is no other entry's name
         const auto line = mn::render(mn::parse_checked(t[i].text), kReachEverything);
         if (!line.starts_with("  - " + std::string{b} + ": ") || !one_line(line)) return false;
         for (std::size_t j = 0; j < i; ++j)

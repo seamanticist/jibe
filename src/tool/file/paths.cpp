@@ -4,6 +4,7 @@
 #include "jibe/tool/file/paths.hpp"
 
 #include "jibe/domain/sandbox_config.hpp"
+#include "jibe/tool/memory.hpp"
 #include "jibe/tool/util/fs_helpers.hpp"
 #include "jibe/tool/util/handoff_gate.hpp"
 #include "jibe/tool/util/sandbox.hpp"
@@ -88,23 +89,25 @@ std::expected<ToolPath, ToolError> resolve(std::string_view raw, const Bounds& b
             }))
             out = ToolPath{absolute_in(suffix->base, b), suffix->from, suffix->to};
 
-    if (use == PathUse::Read && sandbox_cfg::is_masked_name(out.path.filename().string()))
+    const auto canon = canonical_of(out.path);
+    const auto private_name = [](const fs::path& p) { return sandbox_cfg::is_masked_name(p.filename().string()); };
+    // A write may create a private file (an .env template), but not replace one:
+    // its refusal of an unseen file quotes the file's first lines.
+    const bool shows_content = use != PathUse::Write || fs::exists(out.path, ec);
+    if (shows_content && (private_name(out.path) || (canon && private_name(*canon))))
         return std::unexpected(ToolError::denied(
             std::string{tool} + " refused: '" + std::string{s}
             + "' is on the private files list (secrets such as .env, keys and certificates). "
               "Ask the user for the value you need instead."));
 
-    const auto canon = canonical_of(out.path);
     if (!canon) return std::unexpected(outside(tool, out.path, b, use));
-    if (at_or_under(*canon, b.workspace)) return out;
-    const bool granted = under_any(*canon, b.write_roots) || (use == PathUse::Read && under_any(*canon, b.read_roots));
-    const bool denied = under_any(*canon, b.deny_roots);
-    if (granted && !denied) return out;
-    if (denied)
+    if (under_any(*canon, b.deny_roots))
         return std::unexpected(ToolError::denied(
             std::string{tool} + " refused: '" + out.path.string()
             + "' is masked (credentials and paths the sandbox hides from commands). "
               "Ask the user for the value you need instead."));
+    if (at_or_under(*canon, b.workspace)) return out;
+    if (under_any(*canon, b.write_roots) || (use == PathUse::Read && under_any(*canon, b.read_roots))) return out;
     return std::unexpected(outside(tool, out.path, b, use));
 }
 
@@ -196,6 +199,9 @@ Bounds bounds_of(const CallContext& ctx) {
     for (const auto& r : ctx.extra_roots)
         if (!r.empty()) b.write_roots.push_back(canonical_or_same(fs::path{r}));
     b.deny_roots = std::move(g.deny);
+    // Auto memory lives at the project anchor, which may sit above the workspace
+    // (`cd src && jibe`): its two locations are granted, nothing else there.
+    for (auto& p : memory::granted_paths()) b.write_roots.push_back(std::move(p));
     return b;
 }
 

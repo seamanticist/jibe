@@ -525,14 +525,14 @@ int main() {
               "skill: unknown name yields recovery hint");
     }
 
-    // ── auto memory: the index is writable under the default handoff policy,
-    //    and a write past its cap says what next session loses. ─────────────
+    // ── auto memory: the index path passes the handoff gate. This workspace is
+    //    also HOME, where jibe keeps no notes, so the write is a plain file. ──
     {
         std::string big;
         for (int i = 0; i < 260; ++i) big += "- note " + std::to_string(i) + "\n";
         auto r = run("write", {{"path", ".jibe/MEMORY.md"}, {"content", big}});
         check(r.has_value(), "auto memory: write creates .jibe/MEMORY.md");
-        check(text_of(r).find("over its limit") != std::string::npos, "auto memory: over-cap note");
+        check(text_of(r).find("memory index") == std::string::npos, "auto memory: no notes kept in ~");
     }
 
     // ── web tools: offline arg/error paths only ──────────────────────────

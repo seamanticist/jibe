@@ -47,13 +47,14 @@ endif()
 # who had ever run jibe in a project.
 set(_config
     settings.json mcp.json hooks.json .gitignore
-    skills agents commands knowledge)
+    skills commands knowledge)
 
 # LOCAL CONFIG -- hand-authored, gitignored, yours.
 set(_local settings.local.json)
 
 # DATA -- accumulated from use, NOT regenerable. Deleting loses something.
-set(_data memory.jsonl routing_memory.tsv state)
+# MEMORY.md and memory/ are auto memory's notes; .gitignore keeps them local.
+set(_data MEMORY.md memory memory.jsonl routing_memory.tsv state)
 
 # DERIVED / RUNTIME -- rebuildable or process-scoped. Safe to delete.
 # Matched by pattern, since the lock suffixes vary.
@@ -93,7 +94,7 @@ if(_unknown)
         "in tests/lint/project_dotdir.cmake:\n\n"
         "  config   hand-authored, committed        (skills/, mcp.json)\n"
         "  local    hand-authored, gitignored       (settings.local.json)\n"
-        "  data     accumulated, NOT regenerable    (memory.jsonl)\n"
+        "  data     accumulated, NOT regenerable    (MEMORY.md)\n"
         "  derived  rebuildable, safe to delete     (cache/)\n\n"
         "See docs/design/dot-jibe.md for the decision procedure.")
 endif()

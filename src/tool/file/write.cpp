@@ -100,7 +100,7 @@ ExecResult run(const maya::unlocked& cap, const WriteArgs& a, const CallContext&
                                  : compared ? "Replaced " + std::string{shown} + " (" + decimal(line_count(original)) + " -> " + lines + "."
                                             : "Replaced " + std::string{shown} + " (now " + lines + ".");
     out.change = diff::compute(p.string(), original, content);
-    out.text += memory::note_after_write(p, content);
+    out.text += memory::after_write(p, content);
     return out;
 }
 

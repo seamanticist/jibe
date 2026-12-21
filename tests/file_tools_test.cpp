@@ -104,10 +104,19 @@ TEST_CASE("file paths: roots, grants, masks and suffixes") {
     CHECK((refused((root / "rw/keys/id").string(), U::Read).find("masked") != std::string::npos));
     CHECK((refused((root / "ws/../ro2").string(), U::Read).starts_with("[out of workspace]")));
     CHECK((refused("src/.env", U::Read).starts_with("[denied]")));               // a private name, even absent
-    CHECK((ok("src/.env", U::Write).has_value()));                               // writes are not name-checked
+    CHECK((refused("src/.env", U::Edit).starts_with("[denied]")));               // an edit miss would print it
+    CHECK((ok("src/.env", U::Write).has_value()));                               // a write may create one
+    put(root / "ws/src/.env", "KEY=1\n");
+    CHECK((refused(".env", U::Write).starts_with("[denied]")));                  // but not replace it
     CHECK((refused("  ", U::Read).starts_with("[invalid args]")));
-    b.deny_roots.push_back(root / "ws/src");                                    // the workspace is the user's own
-    CHECK((ok("a.cpp", U::Read).has_value()));
+    // A symlink to a private file is the private file. The sandbox here may refuse symlink(2).
+    std::error_code lec;
+    fs::create_symlink(".env", root / "ws/src/notes.txt", lec);
+    if (!lec) CHECK((refused("notes.txt", U::Read).starts_with("[denied]")));
+    // Masks win inside the workspace too, for every use.
+    b.deny_roots.push_back(root / "ws/src");
+    for (auto use : {U::Read, U::Edit, U::Write})
+        CHECK((refused("a.cpp", use).starts_with("[denied]")));
 }
 
 TEST_CASE("read tool: whole file, range, tail, path suffix, empty file") {
