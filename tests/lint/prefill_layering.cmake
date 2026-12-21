@@ -15,6 +15,7 @@
 # or above (runtime/).
 #
 # Usage: cmake -DROOT=<repo root> -P prefill_layering.cmake
+cmake_minimum_required(VERSION 3.25)   # -P scripts get no policies otherwise: IN_LIST needs CMP0057
 if(NOT DEFINED ROOT)
     message(FATAL_ERROR "prefill_layering: -DROOT=<repo root> required")
 endif()
