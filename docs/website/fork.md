@@ -11,7 +11,7 @@ Use **Fork thread** when a long conversation has filled the context window but y
 Other options lose more: compaction summarizes old turns and drops detail, and a new thread starts with nothing. A fork costs about the same few tokens however long the old thread was.
 
 :::tip
-The fork becomes your new main thread. If the model needs a detail from the old conversation, it `read`s or `grep`s the transcript itself.
+The fork becomes your new main thread. If the model needs a detail from the old conversation, it `read`s or searches the transcript itself.
 :::
 
 ## Forking

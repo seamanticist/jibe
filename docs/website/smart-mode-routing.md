@@ -109,7 +109,7 @@ To make the router more or less eager to escalate, [tune](configuration.md#smart
 The up-front rating is a first guess. After each turn, jibe looks at what actually happened and adjusts an effort bias for the rest of the session:
 
 - A Simple or Standard turn that started two or more `task` workers was really harder. The bias goes up.
-- A failed `shell`, `test`, `diagnostics` or `edit` call is a sign the route was too weak.
+- A failed `shell` or `edit` call is a sign the route was too weak.
 - A Complex turn that delegated nothing and answered directly was easier. The bias goes down.
 - A message that corrects the last turn ("no", "that's wrong", "actually…", "undo", "revert") pushes the bias up.
 

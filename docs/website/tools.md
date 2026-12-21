@@ -6,7 +6,7 @@ nav_order: 10
 slug: tools
 ---
 
-This page lists every tool the model can call. Each tool has its own display. Diffs show as diffs with a line-number gutter. Search results are grouped by file with their real line numbers. File reads keep their true line numbers. Shell commands and background processes show exit codes. Todos become checklists.
+This page lists every tool the model can call. Each tool has its own display: diffs show as diffs with a line-number gutter, file reads keep their true line numbers, and shell commands show their exit codes. Searching and listing go through `shell`, with the programs jibe finds installed (see [Search through the shell](#search-through-the-shell)). Calls to tools from older jibe versions in saved threads show as plain cards.
 
 | Tool | Effect class | What it does |
 |---|---|---|
@@ -18,7 +18,12 @@ This page lists every tool the model can call. Each tool has its own display. Di
 | `web_search` | Network | Search the web and return snippets. `allowed_domains` / `blocked_domains` filter results (subdomains included). In `Ctrl+K → Settings → Web Search` you pick which services answer (free ones need no account; others take an API key, stored encrypted), the result count (auto, on or off), and sites to exclude. See [details](configuration.md#web-search). |
 | `question` | Pure | Ask you up to four multiple-choice questions when a request is ambiguous or a decision is yours, and wait for the answers. The card starts on the model's suggestion (★). ↑↓ and Enter or a digit to pick, Space to tick where several are allowed, or type your own answer in the message box under the card and press Enter. With several questions, Tab / Shift+Tab move between them and a Review page shows every answer before Enter sends them. Esc stops the turn, like it does mid-reply, so you can answer in your own message. Only in the interactive app (not `jibe run`). Turn it off in `Ctrl+K → Settings → Ask clarifying questions`; the model then decides on its own or asks in plain text. |
 | `skill` | Read | Load a skill's full instructions from `.jibe/skills/`. |
-| `remember` / `forget` | Write | Save or remove facts that last across sessions. Near-duplicates are merged, but a negation ("never" vs "always") keeps them apart. `forget` matches text case-insensitively and can be limited to one `scope`. |
+
+The model also keeps notes for later sessions in `.jibe/MEMORY.md` with `read`, `edit` and `write`; see [Auto memory](configuration.md#auto-memory).
+
+## Search through the shell
+
+jibe has no search tool of its own. At startup it checks `/usr/bin` for these programs and describes the ones it finds in the system prompt, under `<toolbelt>`: `rg`, `ugrep`, `fd`, `bfs`, `tokei`, `ctags`, `ast-grep`, `sd`, `watchexec`, `jq`, `yq`, `mlr`, `sqlite3`, `difft`, `shellcheck`, `shfmt`, `hyperfine`, `pdftotext` and `pandoc`. None is required. Without `rg`, `ugrep`, `fd` and `bfs` the prompt describes `grep`, `find` and `git ls-files` instead. Install them with your distribution's package manager; a copy in `~/.local/bin` is usable but not described. The check runs once per start, so a newly installed program is described from the next one.
 
 ## Tools on the wire
 
@@ -40,7 +45,7 @@ Each tool declares its effects at compile time. A `static_assert` checks them ag
 
 The effect classes also drive a scheduler that overlaps tool work:
 
-- **Parallel batches.** When the model sends several tool calls in one turn, jibe runs the safe ones at the same time and waits only where calls conflict. Two reads, a grep and a web fetch all run at once. A `write` waits for anything touching the same path. A `shell` call waits for exclusive access. A wide batch is never unsafe, so the model is encouraged to send many calls at once.
+- **Parallel batches.** When the model sends several tool calls in one turn, jibe runs the safe ones at the same time and waits only where calls conflict. Two reads and a web fetch all run at once. A `write` waits for anything touching the same path. A `shell` call waits for exclusive access. A wide batch is never unsafe, so the model is encouraged to send many calls at once.
 - **Speculative reads.** A *Read* tool starts as soon as its arguments finish streaming, while the model is still writing the rest of the turn. Reads can't change what the model is saying, so this is always safe. Anything that writes, runs commands or uses the network waits for the end of the turn.
 
 Neither changes the result, only when the work happens. Tool-heavy turns finish sooner.

@@ -165,7 +165,7 @@ Matching a name against a list can't catch everything. `toolchain` admits names 
 
 Need a folder outside your project to be readable? In **Settings → Sandbox**, the **Also readable** row opens a list editor with path completion. Type a few characters and [[Tab]] accepts. It completes folders and files.
 
-The lists cover jibe's own file tools as well as commands: `read`, `grep`, `glob` and `list_dir` reach **Also readable** paths, and `edit` and `write` reach **Also writable** ones. **Masked** paths and jibe's built-in credential masks (`~/.ssh`, `~/.aws` and the like) stay hidden from both. A search over a granted folder that contains a masked one is refused; search a narrower folder.
+The lists cover jibe's own file tools as well as commands: `read` reaches **Also readable** paths, and `edit` and `write` reach **Also writable** ones. **Masked** paths and jibe's built-in credential masks (`~/.ssh`, `~/.aws` and the like) stay hidden from both. A search over a granted folder that contains a masked one is refused; search a narrower folder.
 
 - clear a line (or press [[Ctrl+X]]) to remove an entry
 - **Masked** hides something *inside* a folder you granted ("this whole folder, except that one file")
@@ -233,7 +233,6 @@ The last row lists commands that are refused before they run:
 | `hardened`, `airgapped` | `git config`, `git lfs install`, `git submodule`, `git clone --recurse-submodules`, `git init --template`, `git clone --template`, `git remote add`, `git remote set-url` |
 
 - **Matched as words, where a command starts.** `git config` matches `git -C sub config user.name x` and `sudo env git config ...`, but not `echo git config`. git's own options (`-C`, `-c`, `--git-dir`) are skipped. An option in an entry, like `--recurse-submodules`, matches anywhere in the command.
-- **The `git_*` tools are checked too,** as the command they amount to: `git_branch` with `action: create` is `git branch create`.
 - **Entries** start with `git` and a subcommand. Quotes and shell operators are refused.
 - **Your additions** stay when you switch postures and never turn the pane `custom`. Removing a standard entry does.
 

@@ -67,7 +67,7 @@ jibe --help
 | `-k`, `--key <key>` | API key for this session only. Never written to disk. |
 | `--auth-header <name>` | For OpenAI-compatible gateways that don't accept `Authorization: Bearer` (e.g. `X-API-Key`). The key from `-k` or `OPENAI_API_KEY` is sent raw under this header name. This session only. Default: Bearer. |
 | `-w`, `--workspace <dir>` | Limit file tools to this folder (default: the current folder). Tools refuse paths outside it. `--workspace /` turns the limit off. |
-| `--sandbox <mode>` | Run `bash` and `diagnostics` inside an OS sandbox ([mudbin](sandboxing.md); needs Linux 7.3). `auto` (default) uses it if available. `on` refuses to run without it. `off` turns it off. |
+| `--sandbox <mode>` | Run `shell` commands inside an OS sandbox ([mudbin](sandboxing.md); needs Linux 7.3). `auto` (default) uses it if available. `on` refuses to run without it. `off` turns it off. |
 | `--lang <code>` | UI language for this run. Beats `ui.lang` in settings.json and the `LC_ALL` / `LC_MESSAGES` / `LANGUAGE` / `LANG` variables. Falls back to English. |
 | `--log-file <path>` | Write the diagnostic log here instead of `~/.jibe/logs/jibe.log` (or `$JIBE_LOGS_DIR`). `JIBE_LOG` sets what gets logged (default: warnings and errors), e.g. `JIBE_LOG=debug` or `JIBE_LOG=wire=trace`. See [Logging](logging.md). |
 | `--events jsonl` | `jibe run` only. Streams events to stderr. See [Events](#events). |

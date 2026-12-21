@@ -328,11 +328,10 @@ Pure data extraction:
 |------------------------------------------|---------------------------|
 | `edit` (with hunks)                      | `EditDiff`                |
 | `write`                                  | `CodeBlock` (content arg) |
-| `bash` / `diagnostics` (terminal)        | `CodeBlock` (stripped output) |
-| `bash` (running, with progress text)     | `CodeBlock` (live stdout) |
-| `git_diff` (terminal)                    | `GitDiff`                 |
-| `read`/`list_dir`/`grep`/`glob`/etc.     | `CodeBlock` (output)      |
-| `todo` (with todos)                      | `TodoList`                |
+| `shell` (terminal or running)            | `BashOutput` (tail)       |
+| `read`                                   | `FileRead` (numbered)     |
+| `web_search`, other tools, old threads   | `CodeBlock` (output)      |
+| `question` (answered)                    | `TodoList` (the answers)  |
 | any failed tool with output              | `Failure`                 |
 | anything else                            | `None`                    |
 

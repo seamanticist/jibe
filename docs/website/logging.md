@@ -284,14 +284,14 @@ learned-caps and fallback events are `warn` or higher, so a plain
 
 ## Worked examples
 
-**"The model ignores my tools" / `invalid args, pattern required`.** Tools
-that need arguments fail while zero-argument tools (`repo_map`, `list`) work.
+**"The model ignores my tools" / `` [invalid args] `path` is required ``.** Every
+call fails with a missing argument while the model's text replies look fine.
 That pattern means arguments arrive empty.
 
 ```bash
 JIBE_LOG=wire=trace jibe
 grep 'tool.exec' ~/.jibe/logs/jibe.log
-# W tool  tool.exec: name=grep ms=0 ok=0 err=invalid args: pattern required args={}
+# W tool  tool.exec: name=read seq=4 ms=0 ok=0 err=invalid args: `path` is required: the file's path, absolute or relative to the workspace args={}
 grep 'wire.chunk\|request.body' ~/.jibe/logs/jibe.log | grep -i 'arguments'
 ```
 

@@ -10,15 +10,13 @@ jibe's filesystem tools only touch paths inside the workspace, which is the dire
 
 ## What's inside and outside
 
-By default the workspace root is the current directory. Tools such as `read`, `write`, `edit`, `glob`, `list_dir`, `grep`, `find_definition`, the git tools, and `bash`'s `cd` check every path against it. A path that escapes is rejected before the tool runs (`src/runtime/main.cpp:1568`).
+By default the workspace root is the current directory. The file tools (`read`, `write`, `edit`) check every path against it. A path that escapes is rejected before the tool runs (`src/runtime/main.cpp:1568`).
 
 ```bash
 cd ~/code/my-app
 jibe                          # root = ~/code/my-app
 # read ../other-project/secret  → refused
 ```
-
-`repo_map` adds one more rule. Its walk stops at any nested repository: a subdirectory with its own `.git`, `.hg`, `.svn`, or `.jj` (a submodule's gitlink *file* counts too). So a submodule or vendored checkout inside your root is skipped, and the map never mixes in another project's source.
 
 ## Widening the workspace
 
@@ -60,12 +58,11 @@ jibe --workspace /            # boundary = /, project = ~/code/my-app
 These are anchored on the project:
 
 - relative-path resolution
-- the default scope of `repo_map`, `grep`, `glob`, and `list_dir`
-- `find_definition`
-- `diagnostics` and `test` (build directory and manifest)
-- the git tools and checkpoints
+- the directory `shell` commands start in
+- checkpoints
 - the `@`-file picker and the symbol index
-- auto memory (`.jibe/MEMORY.md`)
+
+Auto memory lives at the workspace root, in `.jibe/MEMORY.md`.
 
 The boundary is used only to *reject* paths. Absolute paths still work anywhere inside it, so with `--workspace /` you can reach other locations by naming them in full.
 

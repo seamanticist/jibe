@@ -70,14 +70,12 @@ int main(int argc, char** argv) {
     const std::vector<Case> cases = {
         {"shell echo",        "shell",    {{"command", "echo hi"}}},
         {"shell sed",         "shell",    {{"command", "sed -n 1,20p " + some_file}}},
-        {"read 200 lines",    "read",     {{"path", some_file}, {"limit", 200}}},
-        {"grep literal",      "grep",     {{"pattern", "namespace"}, {"output", "count"}}},
-        {"grep regex+ctx",    "grep",     {{"pattern", "std::(vector|string)<"}, {"context", "0"}}},
-        {"glob *.cpp",        "glob",     {{"pattern", "*.cpp"}}},
-        {"list_dir",          "list_dir", {{"path", "."}}},
-        {"find_definition",   "find_definition", {{"symbol", "main"}}},
-        {"outline",           "outline",  {{"path", some_file}}},
-        {"git_status",        "git_status", json::object()},
+        {"read 200 lines",    "read",     {{"path", some_file}, {"start_line", 1}, {"end_line", 200}}},
+        {"read whole",        "read",     {{"path", some_file}}},
+        {"shell rg literal",  "shell",    {{"command", "rg -c namespace"}}},
+        {"shell rg regex",    "shell",    {{"command", "rg -n 'std::(vector|string)<' -g '*.cpp'"}}},
+        {"shell fd *.cpp",    "shell",    {{"command", "fd -e cpp"}}},
+        {"shell git status",  "shell",    {{"command", "git status --short"}}},
     };
 
     std::printf("tool_latency_bench  root=%s  runs=%d\n", root.c_str(), runs);

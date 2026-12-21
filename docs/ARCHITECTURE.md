@@ -54,7 +54,7 @@ then hand `JibeApp` to `maya::run`.
 types and inline logic; `src/` carries the heavier implementations.
 
 - **`domain/`** — pure data, no I/O. `session`, `conversation`, `catalog`,
-  `todo`, `profile`, and the strong-id newtypes in `id.hpp` (`ToolCallId`,
+  `profile`, and the strong-id newtypes in `id.hpp` (`ToolCallId`,
   `ThreadId`, `OAuthCode`, `PkceVerifier`). Swapping two ids of different
   newtype is a compile error, not a debugging session.
 - **`runtime/`** — the application proper.
@@ -72,8 +72,9 @@ types and inline logic; `src/` carries the heavier implementations.
   openrouter, together, cerebras, ollama, or a raw host). `selection.cpp`
   resolves which one a `--provider` flag / persisted setting picks.
 - **`tool/`** — the `Tool` concept, the registry, the permission policy, and
-  one file per tool under `tool/tools/`. `memory_store.cpp` backs
-  `remember`/`forget`.
+  one directory per tool family (`tool/file/`, `tool/shell/`, `tool/web/`;
+  `skills.cpp`, `question_tool.cpp`). `memory.cpp` backs auto memory
+  (`.jibe/MEMORY.md`).
 - **`scope/`** — the config-resolution algebra (`Locus × Dialect` precedence,
   provenance-carrying `Source`, `resolve_first`/`resolve_union` folds,
   content-bound `Trust`). One pure primitive that memory, skills, agents, and
@@ -195,7 +196,7 @@ concept Tool = requires {
 Tools are fully typed internally; only the dispatcher boundary speaks JSON.
 `DynamicDispatch` looks a tool up in the registry, executes it inside a
 `try/catch` (a crashing tool becomes a typed `ToolError`, not a process abort),
-and applies a **per-tool output budget** so a runaway `read`/`bash`/`grep`
+and applies a **per-tool output budget** so a runaway `read` or `shell`
 can't blow the context window.
 
 **The dispatcher is the only way to run a tool, and the compiler enforces it.**
@@ -219,28 +220,17 @@ anywhere else fails CI. Truncation is UTF-8-safe and comes in three
 strategies:
 
 - **Head** — keep the front; right for ordered chunks (read, edit, write).
-- **Tail** — keep the end; right for log streams (bash, diagnostics).
+- **Tail** — keep the end; right for log streams (shell).
 - **HeadTail** — keep both ends with a middle elision marker; right for tools
-  where both ends carry signal (grep, web_*, git diff/log/status).
+  where both ends carry signal (web_search).
 
-The shipped tools: `read`, `write`, `edit`, `move`, `remove`, `shell`,
-`grep`, `glob`, `list_dir`,
-`repo_map`, `find_definition`, `search_structural`, `web_fetch`, `web_search`,
-`todo`, `diagnostics`, `test`, `git_status`, `git_diff`, `git_log`,
-`git_show`, `git_blame`, `git_commit`, `remember`, `forget`, `wipe_memory`,
-`task` (subagent dispatch), `skill` (load a
-skill body on demand).
-
-The tree-walking tools (`grep`, `glob`, `list_dir`, `repo_map`,
-`find_definition`, the @-file picker, the symbol index) share one directory
+The shipped tools (decision D1): `read`, `edit`, `write`, `shell`,
+`web_fetch`, `web_search`, `question` and `skill`. Searching and listing go
+through `shell` with the programs the `<toolbelt>` prompt section names
+(rg, fd, ...). The @-file picker and the symbol index share one directory
 skip-list (`should_skip_dir`: `.git`, `node_modules`, `build*`,
 `cmake-build*`, `_deps`, `target`, `vendor`, `.venv`, …) so generated and
-fetched trees never flood results. `grep`/`find_definition` prefer ripgrep
-when present and pass that same skip-list as `-g '!…'` excludes, so both the
-ripgrep and built-in backends prune identically — a cold-cache win (rg no
-longer stat + gitignore-checks tens of thousands of build files) and a
-quality win in repos with no `.gitignore` (build artifacts stop polluting
-hits).
+fetched trees never flood them.
 
 ---
 
@@ -292,15 +282,14 @@ with `want` effects start while `active` effects are in flight?":
   files look independent until the model picks overlapping paths. `Exec` is
   worse still because the model chose the command, so the runtime serialises.
 - **`Pure`, `ReadFs`, and `Net` compose freely.** Read-read never races, `Net`
-  touches neither FS nor process state, and in-memory `Pure` tools (`todo`)
-  operate on data the model can't observe concurrently.
+  touches neither FS nor process state, and `Pure` tools (`question`)
+  touch nothing the others can see.
 
 The rule is, again, proved at compile time — `effects.hpp` carries a block of
 `static_assert`s pinning the exclusive/compose decisions, and the tool spec
-carries `parallel_rule_is_well_founded`. Effects are chosen by *what the tool
-does to the world, not how it's implemented*: `git_status` is `ReadFs` even
-though it shells out to `git`, because the runtime knows what that subprocess
-does; `bash` is `Exec` because the model picks the command.
+(`spec.hpp`) proves only `shell` executes and only the web tools reach the
+network. Effects are chosen by *what the tool does to the world*: `shell` is
+`Exec` because the model picks the command.
 
 ---
 
@@ -423,13 +412,11 @@ sees no behavior change.
   the launched project rather than at `/src/foo.cpp`. By default the two are the
   same directory, so ordinary launches see no difference; the split only matters
   when the boundary is widened past the project. Everything that means "the
-  project" — `normalize_path` (relative-path anchor), `grep`/`glob`/`list_dir`
-  defaults, `repo_map`, `find_definition`, `diagnostics`/`test` (build dir +
-  manifest), git tools (`default_git_start`), checkpoints, the @-file picker,
-  the symbol index, and project-scoped `remember` — routes through
+  project" — the file tools' relative-path anchor, where `shell` starts,
+  checkpoints, the @-file picker and the symbol index — routes through
   `project_root()`; everything that means "the security gate" (containment
   checks, sandbox bind-mounts, refuse-delete-root) uses `workspace_root()`.
-- **Sandbox.** `bash` and `diagnostics` run inside `mudbin` by default
+- **Sandbox.** `shell` commands run inside `mudbin` by default
   (namespaces + Landlock + seccomp + cgroup2; needs Linux 7.3). Workspace + system libs + network are reachable;
   `~/.ssh`, `/etc`, and other projects are read-only. An approved `bash` call
   still can't `cat ~/.ssh/id_rsa`. `--sandbox auto|on|off`.

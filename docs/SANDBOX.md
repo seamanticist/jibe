@@ -1,6 +1,6 @@
 # Sandboxing
 
-Every shell command jibe runs — the `bash` tool, `diagnostics`, git, lifecycle
+Every shell command jibe runs — the `shell` tool, git, lifecycle
 hooks — runs inside an OS-enforced sandbox. This is the reference
 for what that boundary is, how to configure it, and what it deliberately does
 not cover.
@@ -342,7 +342,7 @@ sometimes wrong. That is why the list is two entries long.
 
 | process | filesystem | network |
 |---|---|---|
-| `bash` tool, `diagnostics`, git, lifecycle hooks | workspace rw; secrets masked | per your Network setting |
+| `shell` tool, git, lifecycle hooks | workspace rw; secrets masked | per your Network setting |
 | code blocks you run yourself (`^G` on a block) | **not sandboxed**: these are you, at your terminal | — |
 
 ---
@@ -360,9 +360,10 @@ VS Code runs that file there is no sandbox in the picture at all. Pillar
 Security's July 2026 series reproduced this across Cursor, Codex, Gemini CLI and
 Antigravity — in almost none of them did the agent break the sandbox.
 
-So the gate sits on the **tool call**, before the bytes land, on all four
-authoring tools: `write`, `edit`, `apply_patch`, `move`. (For `move` the
-*destination* is what matters — the source being inert is exactly the attack.)
+So the gate sits on the **tool call**, before the bytes land, on both
+authoring tools: `write` and `edit`. Auto memory's files (`.jibe/MEMORY.md`,
+`.jibe/memory/<name>.md`) are notes, not something a host runs, so they are
+exempt; the rest of `.jibe` is not.
 
 | policy | behaviour |
 |---|---|
@@ -423,9 +424,7 @@ independent of each other and of `handoff`.
 
 ### Guarded git commands
 
-`git_guarded` lists commands refused before they run, for `shell`,
-`test` and `diagnostics`, and for the `git_*` tools as the
-command line they amount to (`git_branch action=create` is `git branch create`).
+`git_guarded` lists commands refused before they run, for `shell`.
 
 - An entry is `git` plus at least one word; whitespace is collapsed, and quotes
   and shell operators are refused (`normalize_git_rule`), both in the pane and
@@ -524,8 +523,8 @@ unsandboxed. jibe closes each link:
 - **jibe's own config is read-only to everything it runs.** `~/.jibe`
   (`$JIBE_HOME`) holds `settings.json` — the sandbox policy itself — and
   `hooks.json`, which runs without an approval prompt because of where it
-  is. `state/` is the approval store. The native
-  tools (`write`, `edit`, `apply_patch`, `move`, `replace`, `remove`, …) refuse
+  is. `state/` is the approval store. The file
+  tools (`write`, `edit`) refuse
   to write, delete or move anything in there **under every Trust handoff
   setting, `allow` included**, through a symlink too; so do the stores and
   `$JIBE_STATE_DIR` and `$JIBE_CREDENTIALS_DIR` point at. Inside the box it is read-only (or

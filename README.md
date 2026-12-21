@@ -11,6 +11,7 @@ jibe is built from source. There are no release binaries.
 - GCC 16, CMake 3.28+, Ninja, pkg-config.
 - OpenSSL, nghttp2 and zlib development headers.
 - Optional: `wl-clipboard` for image paste on Wayland.
+- Optional: search and data tools the agent uses through the shell when installed in `/usr/bin`: `ripgrep`, `fd`, `ugrep`, `bfs`, `ctags`, `tokei`, `ast-grep`, `sd`, `watchexec`, `jq`, `yq`, `miller`, `sqlite3`, `difftastic`, `shellcheck`, `shfmt`, `hyperfine`, `poppler` (pdftotext) and `pandoc`. See [Tools](docs/website/tools.md#search-through-the-shell).
 
 ## Build
 
