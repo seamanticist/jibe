@@ -15,6 +15,8 @@
 #include "jibe/util/user_root.hpp"
 
 #include <cerrno>
+#include <cstddef>
+#include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <format>
@@ -23,7 +25,9 @@
 #include <system_error>
 
 #include <fcntl.h>
-#include <linux/landlock.h>
+#if __has_include(<linux/landlock.h>)
+#include <linux/landlock.h>   // only to check ll:: below; never required
+#endif
 #include <sys/stat.h>
 #include <sys/syscall.h>
 #include <unistd.h>
@@ -34,6 +38,41 @@ namespace fs = std::filesystem;
 namespace sb = ::jibe::tools::util::sandbox;
 
 namespace {
+
+// The Landlock ABI, spelled here as mudbin does: build hosts (CI) can carry
+// kernel headers older than ABI 11, while the kernel jibe runs on cannot.
+namespace ll {
+constexpr long kCreateRuleset = 444, kAddRule = 445, kRestrictSelf = 446;   // every Linux arch
+constexpr int kRulePathBeneath = 1;
+constexpr std::uint64_t kScopeAbstractUnixSocket = 1ull << 0, kScopeSignal = 1ull << 1;   // ABI 6
+constexpr std::uint32_t kRestrictTsync = 1u << 3;          // ABI 8
+constexpr std::uint32_t kRestrictNoNewPrivs = 1u << 4;     // ABI 11
+struct RulesetAttr {
+    std::uint64_t handled_access_fs;
+    std::uint64_t handled_access_net;
+    std::uint64_t scoped;
+};
+struct [[gnu::packed]] PathBeneathAttr {
+    std::uint64_t allowed_access;
+    std::int32_t parent_fd;
+};
+// evidence: witnesses (the kernel's layouts: three u64s; a packed u64 + s32)
+static_assert(sizeof(RulesetAttr) == 24 && sizeof(PathBeneathAttr) == 12);
+}  // namespace ll
+
+// Where the build host's headers are new enough, they must agree. The kernel
+// takes a ruleset attr no longer than it knows, so a newer header may be longer.
+#ifdef LANDLOCK_RESTRICT_SELF_NO_NEW_PRIVS
+static_assert(ll::kRestrictTsync == LANDLOCK_RESTRICT_SELF_TSYNC
+              && ll::kRestrictNoNewPrivs == LANDLOCK_RESTRICT_SELF_NO_NEW_PRIVS
+              && ll::kScopeAbstractUnixSocket == LANDLOCK_SCOPE_ABSTRACT_UNIX_SOCKET
+              && ll::kScopeSignal == LANDLOCK_SCOPE_SIGNAL
+              && ll::kRulePathBeneath == LANDLOCK_RULE_PATH_BENEATH
+              && offsetof(landlock_ruleset_attr, scoped) == offsetof(ll::RulesetAttr, scoped)
+              && sizeof(ll::PathBeneathAttr) == sizeof(landlock_path_beneath_attr)
+              && access::kResolveUnix == LANDLOCK_ACCESS_FS_RESOLVE_UNIX
+              && access::kIoctlDev == LANDLOCK_ACCESS_FS_IOCTL_DEV);
+#endif
 
 // A worktree's .git file names its git dir, and that dir's `commondir` the shared one.
 // The file is the repo's to write, so each must look like a git dir and sit below $HOME's level.
@@ -147,10 +186,10 @@ std::expected<void, std::string> confine() {
     // it resolves to: /etc/resolv.conf's grant lands on systemd-resolved's stub.
     const auto rules = harness_rules(gather());
 
-    landlock_ruleset_attr attr{};
+    ll::RulesetAttr attr{};
     attr.handled_access_fs = access::kAll;
-    attr.scoped = LANDLOCK_SCOPE_ABSTRACT_UNIX_SOCKET | LANDLOCK_SCOPE_SIGNAL;
-    const int rs = static_cast<int>(::syscall(SYS_landlock_create_ruleset, &attr, sizeof attr, 0u));
+    attr.scoped = ll::kScopeAbstractUnixSocket | ll::kScopeSignal;
+    const int rs = static_cast<int>(::syscall(ll::kCreateRuleset, &attr, sizeof attr, 0u));
     if (rs < 0) return std::unexpected(std::format("landlock_create_ruleset: {}", std::strerror(errno)));
 
     for (const auto& r : rules) {
@@ -158,14 +197,14 @@ std::expected<void, std::string> confine() {
         if (fd < 0) continue;   // absent on this host: nothing to grant
         struct stat st{};
         const bool dir = ::fstat(fd, &st) == 0 && S_ISDIR(st.st_mode);
-        landlock_path_beneath_attr pb{};
+        ll::PathBeneathAttr pb{};
         pb.allowed_access = dir ? r.access : (r.access & access::kFileOnly);
         pb.parent_fd = fd;
-        long rc = pb.allowed_access == 0 ? 0 : ::syscall(SYS_landlock_add_rule, rs, LANDLOCK_RULE_PATH_BENEATH, &pb, 0u);
+        long rc = pb.allowed_access == 0 ? 0 : ::syscall(ll::kAddRule, rs, ll::kRulePathBeneath, &pb, 0u);
         if (rc < 0 && errno == EINVAL && !dir) {
             // A kernel that keeps RESOLVE_UNIX to directories: the file keeps the rest.
             pb.allowed_access &= ~access::kResolveUnix;
-            rc = pb.allowed_access == 0 ? 0 : ::syscall(SYS_landlock_add_rule, rs, LANDLOCK_RULE_PATH_BENEATH, &pb, 0u);
+            rc = pb.allowed_access == 0 ? 0 : ::syscall(ll::kAddRule, rs, ll::kRulePathBeneath, &pb, 0u);
         }
         const int err = errno;
         ::close(fd);
@@ -176,8 +215,7 @@ std::expected<void, std::string> confine() {
     }
 
     // Every thread, and no_new_privs only if the domain took (ABI 8 and 11).
-    const long rc = ::syscall(SYS_landlock_restrict_self, rs,
-                              LANDLOCK_RESTRICT_SELF_TSYNC | LANDLOCK_RESTRICT_SELF_NO_NEW_PRIVS);
+    const long rc = ::syscall(ll::kRestrictSelf, rs, ll::kRestrictTsync | ll::kRestrictNoNewPrivs);
     const int err = errno;
     ::close(rs);
     if (rc < 0) return std::unexpected(std::format("landlock_restrict_self: {}", std::strerror(err)));
