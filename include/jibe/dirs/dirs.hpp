@@ -173,4 +173,8 @@ struct Error {
 // stops at the first directory containing ANY of them.
 [[nodiscard]] std::span<const std::string_view> project_markers() noexcept;
 
+// Gives a project's .jibe a .gitignore of `*` when it has none, so its state
+// is never committed. Never rewrites one: the user may have chosen to track part.
+void ensure_self_ignored(const fs::path& dot_jibe);
+
 }  // namespace jibe::dirs

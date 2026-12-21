@@ -107,7 +107,9 @@ std::expected<ToolPath, ToolError> resolve(std::string_view raw, const Bounds& b
             + "' is masked (credentials and paths the sandbox hides from commands). "
               "Ask the user for the value you need instead."));
     if (at_or_under(*canon, b.workspace)) return out;
-    if (under_any(*canon, b.write_roots) || (use == PathUse::Read && under_any(*canon, b.read_roots))) return out;
+    if (under_any(*canon, b.write_roots) || under_any(*canon, b.memory)
+        || (use == PathUse::Read && under_any(*canon, b.read_roots)))
+        return out;
     return std::unexpected(outside(tool, out.path, b, use));
 }
 
@@ -201,7 +203,7 @@ Bounds bounds_of(const CallContext& ctx) {
     b.deny_roots = std::move(g.deny);
     // Auto memory lives at the project anchor, which may sit above the workspace
     // (`cd src && jibe`): its two locations are granted, nothing else there.
-    for (auto& p : memory::granted_paths()) b.write_roots.push_back(std::move(p));
+    b.memory = memory::granted_paths();
     return b;
 }
 

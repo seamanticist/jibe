@@ -26,7 +26,8 @@ struct Bounds {
     fs::path home;                           // `~` expands to it; empty leaves `~` literal
     std::vector<fs::path> read_roots;        // also readable (skills, sandbox read grants)
     std::vector<fs::path> write_roots;       // also readable and writable (sandbox write grants)
-    std::vector<fs::path> deny_roots;        // carved out of every grant beyond the workspace
+    std::vector<fs::path> memory;            // auto memory's index and topic dir: like write_roots, never listed in refusals
+    std::vector<fs::path> deny_roots;        // masks: refused for every use, inside the workspace too
 };
 
 // Surrounding whitespace and one pair of matching quotes or backticks removed.

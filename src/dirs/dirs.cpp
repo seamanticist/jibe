@@ -285,33 +285,9 @@ void warn_once(std::string_view env, const fs::path& bad,
     // is the one place the bit has to be set explicitly rather than assumed.
     if (spec.owner_only) ::chmod(chosen.c_str(), S_IRWXU);
 
-    // Make the PROJECT root self-ignoring, once, when we create it.
-    //
-    // <project>/.jibe holds derived state -- a 33 MB retrieval index in
-    // this very repo -- next to a user's source tree. jibe's own
-    // .gitignore lists it, but that protects nobody else: in any OTHER
-    // checkout the first `git add -A` after a warm index stages tens of
-    // megabytes of binary, and the author finds out at review time.
-    //
-    // Shipping the rule INSIDE the directory makes it structural rather
-    // than something every user must know to write. The file ignores its own
-    // directory, so it is also the only thing in there git can see.
-    //
-    // Best-effort and never overwritten: a user who deliberately commits
-    // part of .jibe (a shared skills/ dir is a real use) edits this file,
-    // and a tool that rewrites it every launch would be a tool that argues.
-    if (spec.root == Root::Project && !out.root.empty()) {
-        // Created only if absent (an exclusive create, so two jibe
-        // starting together can't half-write it or clobber the user's).
-        const fs::path ignore = out.root / ".gitignore";
-        std::error_code gec;
-        if (!fs::exists(ignore, gec))
-            (void)persistence::detail::create_in_section(ignore.string(),
-                "# jibe's project state. Derived data (retrieval indexes, caches)\n"
-                "# lives here and should not be committed.\n"
-                "# Delete a line to start tracking something; jibe won't rewrite this.\n"
-                "*\n", 0644);
-    }
+    // <project>/.jibe holds state (caches, auto memory's notes) next to a
+    // user's source tree: the rule ships inside it, so no user must write it.
+    if (spec.root == Root::Project && !out.root.empty()) ensure_self_ignored(out.root);
 
     AGT_LOG(Persist, Debug, "dirs", "resolved {} -> {} ({})",
             spec.leaf, out.path.string(),
@@ -376,6 +352,17 @@ std::expected<Resolved, Error> resolve(const Spec& spec) {
 
 std::expected<Resolved, Error> resolve_dry(const Spec& spec) {
     return resolve_impl(spec, /*create=*/false);
+}
+
+void ensure_self_ignored(const fs::path& dot_jibe) {
+    // Exclusive create: two jibe starting together cannot half-write it or clobber the user's.
+    const fs::path ignore = dot_jibe / ".gitignore";
+    std::error_code ec;
+    if (fs::exists(fs::symlink_status(ignore, ec))) return;
+    (void)persistence::detail::create_in_section(ignore.string(),
+        "# jibe's project state: caches and auto memory's notes stay local.\n"
+        "# Delete a line to start tracking something; jibe won't rewrite this.\n"
+        "*\n", 0644);
 }
 
 }  // namespace jibe::dirs

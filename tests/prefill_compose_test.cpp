@@ -425,6 +425,8 @@ TEST_CASE("auto memory: the project's files, granted alone, git-ignored, never f
           "the index and topic files are granted above the workspace");
     check(!write_ok(proj / ".jibe" / "hooks.json") && !write_ok(proj / "README.md"),
           "nothing else above the workspace is");
+    const auto refusal = f::resolve((proj / "README.md").string(), b, f::PathUse::Write, "t");
+    check(!refusal && !has(refusal.error().render(), "MEMORY.md"), "a refusal does not advertise the memory grants");
 
     check(mem::after_write(proj / "README.md", "x").empty() && !fs::exists(proj / ".jibe" / ".gitignore"),
           "an ordinary write leaves .jibe alone");

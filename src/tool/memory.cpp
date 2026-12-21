@@ -4,13 +4,13 @@
 #include "jibe/tool/memory.hpp"
 
 #include "jibe/dirs/dirs.hpp"
-#include "jibe/io/shared_file.hpp"
 #include "jibe/tool/file/paths.hpp"
 #include "jibe/tool/util/fs_helpers.hpp"
 #include "jibe/util/home_dir.hpp"
 #include "jibe/util/snapshot.hpp"
 #include "jibe/util/user_root.hpp"
 
+#include <cerrno>
 #include <cstdlib>
 #include <format>
 #include <system_error>
@@ -39,18 +39,6 @@ fs::path canonical_or_same(const fs::path& p) {
     std::error_code ec;
     auto c = fs::weakly_canonical(p, ec);
     return ec || c.empty() ? p : c;
-}
-
-// The project's .jibe ignores itself, so notes are never committed. Created
-// only when absent: a user who edited it decided what git sees.
-void ensure_ignored(const fs::path& project) {
-    const auto ignore = project / ".jibe" / ".gitignore";
-    std::error_code ec;
-    if (fs::exists(ignore, ec)) return;
-    (void)persistence::detail::create_in_section(ignore.string(),
-        "# jibe's project state: auto memory's notes and caches stay local.\n"
-        "# Delete a line to start tracking something; jibe won't rewrite this.\n"
-        "*\n", 0644);
 }
 
 // The loaded part is whole lines within both caps.
@@ -111,7 +99,7 @@ std::string after_write(const fs::path& path, std::string_view content) {
     const auto target = canonical_or_same(path);
     const bool index = target == index_path(root);
     if (!index && target.parent_path() != topic_dir(root)) return {};
-    ensure_ignored(root);
+    dirs::ensure_self_ignored(root / ".jibe");
     return index ? index_note(content) : std::string{};
 }
 
@@ -151,9 +139,12 @@ std::optional<Loaded> load() {
     if (canonical_or_same(p) != p) return std::nullopt;
     if (!file::resolve(p.string(), file::bounds_of(CallContext{}), file::PathUse::Read, "auto memory"))
         return std::nullopt;
-    // O_NOFOLLOW and a regular-file check on the open descriptor: no swap
-    // between the checks above and the read reaches another file.
-    const int fd = ::open(p.c_str(), O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
+    // .jibe and the index each opened with O_NOFOLLOW, then a regular-file check
+    // on the descriptor: no symlink swapped in after the checks above is followed.
+    const int dir = ::open(p.parent_path().c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (dir < 0) return std::nullopt;
+    const int fd = ::openat(dir, p.filename().c_str(), O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
+    ::close(dir);
     if (fd < 0) return std::nullopt;
     struct stat st{};
     std::string head;
@@ -163,6 +154,7 @@ std::optional<Loaded> load() {
         std::size_t got = 0;
         while (got < head.size()) {
             const auto n = ::read(fd, head.data() + got, head.size() - got);
+            if (n < 0 && errno == EINTR) continue;
             if (n <= 0) break;
             got += static_cast<std::size_t>(n);
         }
