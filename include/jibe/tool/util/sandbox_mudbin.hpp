@@ -272,6 +272,17 @@ struct Grant {
 // available, as mudbin reads the plan. The session harness grants a superset.
 [[nodiscard]] std::vector<Grant> command_grants(const Posture& p);
 
+// What a command's setup asks of the harness under Landlock ABI 12, as
+// mud::setup_needs reads it: CLONE_NEW* namespace bits and 1 << CAP_* bits.
+struct SetupNeeds {
+    std::uint64_t namespaces{0};
+    std::uint64_t caps{0};
+    friend bool operator==(const SetupNeeds&, const SetupNeeds&) = default;
+};
+// For the session's sealed posture (its one network mode). Probes the host
+// afresh as a harness without mounts would see it.
+[[nodiscard]] SetupNeeds command_setup_needs(const Posture& p);
+
 // Why this host cannot run a session (empty when it can).
 [[nodiscard]] std::string session_unavailable();
 

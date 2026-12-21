@@ -1531,6 +1531,10 @@ std::vector<mudbin_backend::Grant> command_reach(std::string_view repo_root) {
     return out;
 }
 
+mudbin_backend::SetupNeeds command_setup_needs() {
+    return mudbin_backend::command_setup_needs(build_mudbin_posture());
+}
+
 bool command_needs_jit(std::string_view cmd) noexcept {
     static constexpr std::string_view kJit[] = {
         "node", "nodejs", "npm", "npx", "pnpm", "yarn", "corepack", "deno",

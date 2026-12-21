@@ -281,6 +281,9 @@ struct DegradedWall {
 // Every grant any command may hold (the workspace posture, plus jibe's own git
 // over `repo_root`). The session harness's Landlock rules must cover them all.
 [[nodiscard]] std::vector<mudbin_backend::Grant> command_reach(std::string_view repo_root);
+// The namespaces and capabilities a command's setup uses, under the shipped
+// posture. The session harness's Landlock layer allows exactly these.
+[[nodiscard]] mudbin_backend::SetupNeeds command_setup_needs();
 
 // True when a command runs a JIT runtime (node, npm, deno, bun, java, ...)
 // that needs RWX pages. Below Strict such a command gets W^X lifted, since

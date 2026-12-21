@@ -988,6 +988,21 @@ std::vector<Grant> command_grants(const Posture& p) {
     return out;
 }
 
+SetupNeeds command_setup_needs(const Posture& p) {
+    // Uncached: recent_host() would keep this pre-confinement probe for later
+    // commands. Mounts off, as after confinement. Cgroups off: compile() would
+    // create one, and attaching to it needs nothing more (abi12_probe).
+    auto h = ::mud::probe_host();
+    h.mount_namespaces = false;
+    h.cgroups = ::mud::cgroup::Availability::absent;
+    // The posture is sealed at startup (set_config), so one network mode serves the whole session.
+    const auto sealed = p.net_mode == 0 && !h.net_namespaces ? build_policy(p, 1) : build_policy(p);
+    const auto compiled = compile(sealed, h);
+    if (!compiled) return {};   // this host refuses the posture: no command will spawn
+    const auto n = ::mud::setup_needs(compiled->plan);
+    return SetupNeeds{n.namespaces.bits(), n.caps.bits()};
+}
+
 std::string session_unavailable() {
     const auto& h = host();
     if (h.landlock_abi < ::mud::kLandlockAbiFloor)

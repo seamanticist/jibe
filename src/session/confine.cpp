@@ -40,36 +40,53 @@ namespace sb = ::jibe::tools::util::sandbox;
 namespace {
 
 // The Landlock ABI, spelled here as mudbin does: build hosts (CI) can carry
-// kernel headers older than ABI 11, while the kernel jibe runs on cannot.
+// kernel headers older than ABI 12, while the kernel jibe runs on cannot.
 namespace ll {
 constexpr long kCreateRuleset = 444, kAddRule = 445, kRestrictSelf = 446;   // every Linux arch
-constexpr int kRulePathBeneath = 1;
+constexpr int kRulePathBeneath = 1, kRuleNamespace = 3, kRuleCapability = 4;   // ABI 12: 3, 4
 constexpr std::uint64_t kScopeAbstractUnixSocket = 1ull << 0, kScopeSignal = 1ull << 1;   // ABI 6
+constexpr std::uint64_t kPermNamespaceUse = 1ull << 0, kPermCapabilityUse = 1ull << 1;   // ABI 12
 constexpr std::uint32_t kRestrictTsync = 1u << 3;          // ABI 8
 constexpr std::uint32_t kRestrictNoNewPrivs = 1u << 4;     // ABI 11
 struct RulesetAttr {
     std::uint64_t handled_access_fs;
     std::uint64_t handled_access_net;
     std::uint64_t scoped;
+    std::uint64_t quiet_access_fs;
+    std::uint64_t quiet_access_net;
+    std::uint64_t quiet_scoped;
+    std::uint64_t handled_permissions;
 };
 struct [[gnu::packed]] PathBeneathAttr {
     std::uint64_t allowed_access;
     std::int32_t parent_fd;
 };
-// evidence: witnesses (the kernel's layouts: three u64s; a packed u64 + s32)
-static_assert(sizeof(RulesetAttr) == 24 && sizeof(PathBeneathAttr) == 12);
+// landlock_namespace_attr and landlock_capability_attr share this shape.
+struct PermAttr {
+    std::uint64_t permissions;
+    std::uint64_t allowed;
+    std::uint64_t quiet;
+};
+// evidence: witnesses (the kernel's layouts: seven u64s; a packed u64 + s32; three u64s)
+static_assert(sizeof(RulesetAttr) == 56 && sizeof(PathBeneathAttr) == 12 && sizeof(PermAttr) == 24);
 }  // namespace ll
 
-// Where the build host's headers are new enough, they must agree. The kernel
-// takes a ruleset attr no longer than it knows, so a newer header may be longer.
-#ifdef LANDLOCK_RESTRICT_SELF_NO_NEW_PRIVS
+// Where the build host's headers are new enough, they must agree.
+#ifdef LANDLOCK_PERMISSION_NAMESPACE_USE
 static_assert(ll::kRestrictTsync == LANDLOCK_RESTRICT_SELF_TSYNC
               && ll::kRestrictNoNewPrivs == LANDLOCK_RESTRICT_SELF_NO_NEW_PRIVS
               && ll::kScopeAbstractUnixSocket == LANDLOCK_SCOPE_ABSTRACT_UNIX_SOCKET
               && ll::kScopeSignal == LANDLOCK_SCOPE_SIGNAL
               && ll::kRulePathBeneath == LANDLOCK_RULE_PATH_BENEATH
-              && offsetof(landlock_ruleset_attr, scoped) == offsetof(ll::RulesetAttr, scoped)
+              && ll::kRuleNamespace == LANDLOCK_RULE_NAMESPACE
+              && ll::kRuleCapability == LANDLOCK_RULE_CAPABILITY
+              && ll::kPermNamespaceUse == LANDLOCK_PERMISSION_NAMESPACE_USE
+              && ll::kPermCapabilityUse == LANDLOCK_PERMISSION_CAPABILITY_USE
+              && sizeof(ll::RulesetAttr) == sizeof(landlock_ruleset_attr)
+              && offsetof(landlock_ruleset_attr, handled_permissions) == offsetof(ll::RulesetAttr, handled_permissions)
               && sizeof(ll::PathBeneathAttr) == sizeof(landlock_path_beneath_attr)
+              && sizeof(ll::PermAttr) == sizeof(landlock_namespace_attr)
+              && sizeof(ll::PermAttr) == sizeof(landlock_capability_attr)
               && access::kResolveUnix == LANDLOCK_ACCESS_FS_RESOLVE_UNIX
               && access::kIoctlDev == LANDLOCK_ACCESS_FS_IOCTL_DEV);
 #endif
@@ -185,10 +202,13 @@ std::expected<void, std::string> confine() {
     // Each path is opened (following symlinks) and the rule binds to the inode
     // it resolves to: /etc/resolv.conf's grant lands on systemd-resolved's stub.
     const auto rules = harness_rules(gather());
+    // The harness creates no namespace and uses no capability itself; its commands' setup does.
+    const auto needs = sb::command_setup_needs();
 
     ll::RulesetAttr attr{};
     attr.handled_access_fs = access::kAll;
     attr.scoped = ll::kScopeAbstractUnixSocket | ll::kScopeSignal;
+    attr.handled_permissions = ll::kPermNamespaceUse | ll::kPermCapabilityUse;
     const int rs = static_cast<int>(::syscall(ll::kCreateRuleset, &attr, sizeof attr, 0u));
     if (rs < 0) return std::unexpected(std::format("landlock_create_ruleset: {}", std::strerror(errno)));
 
@@ -211,6 +231,18 @@ std::expected<void, std::string> confine() {
         if (rc < 0) {
             ::close(rs);
             return std::unexpected(std::format("landlock_add_rule {}: {}", r.path, std::strerror(err)));
+        }
+    }
+
+    const ll::PermAttr perms[] = {{ll::kPermNamespaceUse, needs.namespaces, 0},
+                                  {ll::kPermCapabilityUse, needs.caps, 0}};
+    const int perm_rules[] = {ll::kRuleNamespace, ll::kRuleCapability};
+    for (int i = 0; i < 2; ++i) {
+        if (perms[i].allowed == 0) continue;   // the kernel refuses an empty rule; none allowed
+        if (::syscall(ll::kAddRule, rs, perm_rules[i], &perms[i], 0u) < 0) {
+            const int err = errno;
+            ::close(rs);
+            return std::unexpected(std::format("landlock_add_rule (namespaces/capabilities): {}", std::strerror(err)));
         }
     }
 
