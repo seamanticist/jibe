@@ -14,6 +14,7 @@
 #include "jibe/tool/util/fs_helpers.hpp"
 #include "jibe/tool/util/sandbox.hpp"   // run_git_confined: the repo's config runs confined
 #include "jibe/tool/util/subprocess.hpp"
+#include "jibe/util/instance.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -157,10 +158,9 @@ std::string prepare_scratch_index() {
     static std::atomic<unsigned> seq{0};
     const unsigned n = seq.fetch_add(1, std::memory_order_relaxed);
     if (n % 16 == 0) sweep_stale_scratch_indexes();
-    // pid in the name too: two jibe in one repo must not share a file.
-    const unsigned long pid = static_cast<unsigned long>(::getpid());
+    // The instance in the name too: two jibe in one repo must not share a file.
     const fs::path idx = fs::path(repo().git_dir)
-        / ("jibe-checkpoint-index." + std::to_string(pid)
+        / ("jibe-checkpoint-index." + ::jibe::util::instance_tag()
            + "." + std::to_string(n));
     std::error_code ec;
     fs::remove(idx, ec);

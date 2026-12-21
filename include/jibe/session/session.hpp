@@ -14,18 +14,24 @@
 #include <filesystem>
 #include <string>
 
+#include "jibe/util/instance.hpp"
+
 namespace jibe::session {
 
 // The environment variable that marks the harness, holding the session id.
-inline constexpr const char* kEnvVar = "JIBE_SESSION";
+inline constexpr const char* kEnvVar = ::jibe::util::kSessionEnv;
 
 // jibe never runs with its workspace at or above $HOME: that workspace would
 // hold the user's credentials and jibe's own config.
 [[nodiscard]] bool at_or_above_home(const std::filesystem::path& workspace,
                                     const std::filesystem::path& home);
 
+// The nearest directory at or above `from` holding a .git (a dir, or a
+// worktree's file), unless that is at or above $HOME (a dotfiles repo).
+[[nodiscard]] std::filesystem::path enclosing_repo(const std::filesystem::path& from);
+
 // True in P2: the session marker is set and this is the session's first guest.
-[[nodiscard]] bool inside() noexcept;
+[[nodiscard]] inline bool inside() noexcept { return ::jibe::util::in_session(); }
 
 // P0: start the session running `argv` again and return the exit status jibe
 // should exit with. Needs the workspace root and the sandbox config installed.

@@ -3,6 +3,7 @@
 #include "agtest.hpp"
 #include "jibe/session/rules.hpp"
 #include "jibe/session/session.hpp"
+#include "jibe/tool/util/sandbox.hpp"
 
 #include <algorithm>
 #include <filesystem>
@@ -35,6 +36,19 @@ TEST_CASE("session: never at or above home") {
 TEST_CASE("session: not inside without the marker") {
     ::unsetenv(se::kEnvVar);
     CHECK_FALSE(se::inside());
+}
+
+TEST_CASE("session: a write path that reaches jibe's own config is refused, either way round") {
+    namespace sb = jibe::tools::util::sandbox;
+    const std::vector<fs::path> roots{"/srv/u/.jibe", "/srv/elsewhere/credentials"};
+    CHECK(sb::reaches_own_config("/srv/u/.jibe", roots));
+    CHECK(sb::reaches_own_config("/srv/u", roots));                 // above it
+    CHECK(sb::reaches_own_config("/", roots));
+    CHECK(sb::reaches_own_config("/srv/u/.jibe/skills", roots));    // inside it
+    CHECK(sb::reaches_own_config("/srv/elsewhere/credentials/x", roots));
+    CHECK_FALSE(sb::reaches_own_config("/srv/u/proj", roots));
+    CHECK_FALSE(sb::reaches_own_config("/srv/u/.jibe2", roots));
+    CHECK_FALSE(sb::reaches_own_config("/srv/u/proj", {}));
 }
 
 TEST_CASE("session: the harness rules cover every command grant") {

@@ -274,8 +274,10 @@ struct DegradedWall {
 // The configured write paths that reach jibe's own config. Commands never get
 // them; startup names them so the user knows why.
 [[nodiscard]] std::vector<std::string> write_paths_over_own_config();
-// The shipped posture for the workspace: the session takes its trust pins.
-[[nodiscard]] mudbin_backend::Posture session_posture();
+// Is `path` one of `roots`, above one, or inside one (as spelled and as resolved)?
+[[nodiscard]] bool reaches_own_config(std::string_view path, const std::vector<std::filesystem::path>& roots);
+// The shipped posture over `root` (the workspace when empty): the session takes its trust pins.
+[[nodiscard]] mudbin_backend::Posture session_posture(std::string_view root = {});
 // Every grant any command may hold (the workspace posture, plus jibe's own git
 // over `repo_root`). The session harness's Landlock rules must cover them all.
 [[nodiscard]] std::vector<mudbin_backend::Grant> command_reach(std::string_view repo_root);

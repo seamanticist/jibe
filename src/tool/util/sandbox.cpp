@@ -45,6 +45,7 @@
 // policy and refuses to apply it, so the include stays out there.
 #include "jibe/tool/util/sandbox_mudbin.hpp"
 #include "jibe/tool/util/handoff_gate.hpp"   // snapshot_trusted: ONE path table
+#include "jibe/util/instance.hpp"
 
 namespace jibe::tools::util::sandbox {
 
@@ -374,20 +375,8 @@ void relax_wx_for_jit(mudbin_backend::Posture& p, std::string_view cmd) {
     return std::nullopt;
 }
 
-// Is any of jibe's own config roots at or below `path`?
 bool covers_own_config(std::string_view path) {
-    std::error_code ec;
-    auto w = fs::weakly_canonical(fs::path{path}, ec);
-    if (ec) w = fs::path{path}.lexically_normal();
-    for (const auto& r : ::jibe::util::trust_roots()) {
-        auto c = fs::weakly_canonical(r, ec);
-        if (ec) c = r;
-        for (const auto& t : {r, c}) {
-            const auto rel = t.lexically_relative(w);
-            if (!rel.empty() && *rel.begin() != "..") return true;
-        }
-    }
-    return false;
+    return reaches_own_config(path, ::jibe::util::trust_roots());
 }
 
 [[nodiscard]] mudbin_backend::Posture build_mudbin_posture(
@@ -825,16 +814,21 @@ bool init(Mode requested) {
         const auto rep = mudbin_backend::describe(build_mudbin_posture());
         g_posture_error.publish(std::make_shared<const std::string>(rep.ok ? "" : rep.detail));
         std::vector<DegradedWall> degraded;
+        // In a session commands run mountless by design: the session binds the
+        // read-only paths once for everyone, so that write wall is not lost.
+        const bool session = ::jibe::util::in_session();
         if (rep.ok)
             for (const auto& w : rep.walls)
                 if ((w.name == "filesystem.read" || w.name == "filesystem.write"
                      || w.name == "network.isolation" || w.name == "process.isolation")
-                    && w.strength != "strong")
+                    && w.strength != "strong"
+                    && !(session && w.name == "filesystem.write"
+                         && w.mechanism.find("read-only paths under writable") != std::string::npos))
                     degraded.push_back({w.name, w.strength, w.mechanism});
         // One cause covers nearly every degraded host: no user namespaces
         // (Ubuntu 24.04's AppArmor default, most containers). Name it once.
         std::string reason;
-        if (!degraded.empty()) {
+        if (!degraded.empty() && !session) {
             const auto& h = mudbin_backend::host();
             if (!h.user_namespaces || !h.mount_namespaces) reason = "no user namespaces";
         }
@@ -1029,14 +1023,6 @@ std::string describe_state() {
     if (m == Mode::Off) return "sandbox: off";
     if (is_active()) {
         constexpr const char* tag = "mudbin";
-        // --workspace / rw-binds the whole filesystem: still wrapped,
-        // but no filesystem containment. Be honest about it.
-        std::error_code wec;
-        auto ws = fs::weakly_canonical(workspace_root(), wec);
-        if (wec) ws = workspace_root();
-        if (ws == ws.root_path())
-            return std::string{"sandbox: degraded ("} + tag
-                 + ", --workspace / gives no filesystem containment)";
         // The walls this host could not build for the shipped posture, each
         // in words -- "active" alone was true on a host enforcing far less,
         // and "filesystem.write partial" told nobody what they had lost.
@@ -1503,6 +1489,24 @@ mudbin_backend::Posture mudbin_posture_for_test() {
     return build_mudbin_posture();
 }
 
+bool reaches_own_config(std::string_view path, const std::vector<fs::path>& roots) {
+    const auto canon = [](const fs::path& p) {
+        std::error_code ec;
+        auto c = fs::weakly_canonical(p, ec);
+        return ec || c.empty() ? p.lexically_normal() : c;
+    };
+    // `a` at or below `b`: the relative path does not climb out of `b`.
+    const auto nested = [](const fs::path& a, const fs::path& b) {
+        const auto rel = a.lexically_relative(b);
+        return !rel.empty() && *rel.begin() != "..";
+    };
+    const fs::path w = canon(fs::path{path});
+    for (const auto& r : roots)
+        for (const auto& t : {r.lexically_normal(), canon(r)})
+            if (nested(t, w) || nested(w, t)) return true;
+    return false;
+}
+
 std::vector<std::string> write_paths_over_own_config() {
     const auto snap = config_snapshot();
     const char* h = std::getenv("HOME");
@@ -1514,8 +1518,8 @@ std::vector<std::string> write_paths_over_own_config() {
     return out;
 }
 
-mudbin_backend::Posture session_posture() {
-    return build_mudbin_posture();
+mudbin_backend::Posture session_posture(std::string_view root) {
+    return build_mudbin_posture(nullptr, root);
 }
 
 std::vector<mudbin_backend::Grant> command_reach(std::string_view repo_root) {

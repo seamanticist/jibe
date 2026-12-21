@@ -16,6 +16,7 @@
 #include "jibe/tool/util/sandbox.hpp"
 #include "jibe/tool/util/utf8.hpp"
 #include "jibe/util/user_root.hpp"
+#include "jibe/util/instance.hpp"
 
 #include <maya/runtime.hpp>
 
@@ -105,13 +106,14 @@ std::string list_jobs(const std::vector<Job>& jobs) {
 // ── output files ────────────────────────────────────────────────────────────
 
 // The output directory, made readable to the read tools once; the dirs of
-// jibe processes that are gone are removed.
+// jibe processes that are gone are removed. Not from inside a session: other
+// jibe's pids are invisible there, so the session's launcher sweeps instead.
 const fs::path& output_dir() {
     static const fs::path dir = [] {
         fs::path d = ::jibe::util::shell_output_dir();
         if (d.empty()) return d;
         std::error_code ec;
-        for (auto it = fs::directory_iterator(d.parent_path(), ec);
+        for (auto it = fs::directory_iterator(::jibe::util::in_session() ? fs::path{} : d.parent_path(), ec);
              !ec && it != fs::directory_iterator(); it.increment(ec)) {
             const auto name = it->path().filename().string();
             if (name.empty() || name.find_first_not_of("0123456789") != std::string::npos) continue;

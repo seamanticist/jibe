@@ -2,6 +2,7 @@
 // rationale (why ~/.jibe and not $XDG_CONFIG_HOME/jibe).
 #include "jibe/util/user_root.hpp"
 #include "jibe/util/home_dir.hpp"
+#include "jibe/util/instance.hpp"
 
 #include <algorithm>
 #include <cstdlib>
@@ -221,7 +222,7 @@ std::vector<fs::path> trust_roots() {
 fs::path shell_output_dir() {
     const fs::path cache = user_cache_dir();
     if (cache.empty()) return cache;
-    const fs::path p = cache / "shell" / std::to_string(::getpid());
+    const fs::path p = cache / "shell" / instance_tag();
     std::error_code ec;
     fs::create_directories(p, ec);
     ::chmod(p.parent_path().c_str(), S_IRWXU);

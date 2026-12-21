@@ -13,6 +13,7 @@
 #include <string>
 
 #include "jibe/util/logx.hpp"
+#include "jibe/util/instance.hpp"
 
 #include <fcntl.h>
 #include <sys/stat.h>
@@ -43,9 +44,8 @@ bool first_failure_for(const std::string& path) {
 fs::path temp_for(const fs::path& target) {
     static maya::snapshot<unsigned long long> seq{0ull};
     const auto n = *seq.update([](const unsigned long long& v) { return v + 1; });
-    const unsigned long pid = static_cast<unsigned long>(::getpid());
     fs::path t = target;
-    t += ".tmp." + std::to_string(pid) + "." + std::to_string(n);
+    t += ".tmp." + ::jibe::util::instance_tag() + "." + std::to_string(n);
     return t;
 }
 

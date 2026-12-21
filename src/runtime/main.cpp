@@ -1187,10 +1187,10 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
                 std::fprintf(stderr, "jibe: cannot confine the harness: %s\n", c.error().c_str());
                 return 2;
             }
+            for (const auto& w : tools::util::sandbox::write_paths_over_own_config())
+                std::fprintf(stderr, "jibe: write path %s reaches jibe's own config; commands do not get it\n",
+                             w.c_str());
         }
-        for (const auto& w : tools::util::sandbox::write_paths_over_own_config())
-            std::fprintf(stderr, "jibe: write path %s reaches jibe's own config; commands do not get it\n",
-                         w.c_str());
 
         bool ok = tools::util::sandbox::init(mode);
         if (!ok) {

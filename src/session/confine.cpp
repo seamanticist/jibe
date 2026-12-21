@@ -4,12 +4,14 @@
 #include "jibe/session/rules.hpp"
 #include "jibe/session/session.hpp"
 
+#include "jibe/config/inventory.hpp"
 #include "jibe/dirs/dirs.hpp"
 #include "jibe/domain/sandbox_config.hpp"
 #include "jibe/prefill/user_files.hpp"
 #include "jibe/tool/util/fs_helpers.hpp"
 #include "jibe/tool/util/sandbox.hpp"
 #include "jibe/util/home_dir.hpp"
+#include "jibe/util/logx.hpp"
 #include "jibe/util/user_root.hpp"
 
 #include <cerrno>
@@ -32,16 +34,6 @@ namespace fs = std::filesystem;
 namespace sb = ::jibe::tools::util::sandbox;
 
 namespace {
-
-// The nearest directory at or above `from` holding a .git (a dir, or a worktree's file).
-fs::path enclosing_repo(const fs::path& from) {
-    std::error_code ec;
-    for (fs::path p = from; !p.empty(); p = p.parent_path()) {
-        if (fs::exists(fs::symlink_status(p / ".git", ec))) return p;
-        if (p == p.parent_path()) break;
-    }
-    return {};
-}
 
 // A worktree's .git file names its git dir, and that dir's `commondir` the shared one.
 std::vector<fs::path> git_dirs_outside(const fs::path& repo) {
@@ -83,19 +75,25 @@ Reach gather() {
     r.home = home;
     r.workspace = ::jibe::tools::util::workspace_root();
 
-    // A repo at or above $HOME (a dotfiles repo) is never granted whole.
     const fs::path repo = enclosing_repo(r.workspace);
-    const bool repo_ok = !repo.empty() && !at_or_above_home(repo, home);
+    const bool repo_ok = !repo.empty();
     for (const auto& g : sb::command_reach(repo_ok ? repo.string() : std::string{}))
         r.commands.push_back({g.path, from_mud(g.rights)});
 
+    // jibe's stores, wherever an environment variable moved them, and its log.
     r.own.push_back(::jibe::util::user_root());
     for (auto& t : ::jibe::util::trust_roots()) r.own.push_back(std::move(t));
-    r.own.push_back(::jibe::util::user_cache_dir());
-    r.own.push_back(::jibe::util::user_logs_dir());
+    namespace inv = ::jibe::config;
+    for (const auto* spec : {&inv::kThreadsSpec, &inv::kCacheSpec, &inv::kLogsSpec,
+                             &inv::kCredentialsSpec, &inv::kStateSpec})
+        if (auto d = ::jibe::dirs::resolve_dry(*spec)) r.own.push_back(d->path);
+    if (const auto lf = ::jibe::logx::log_file(); !lf.empty())
+        r.own.push_back(fs::path{std::string{lf}}.parent_path());
 
-    if (const fs::path anchor = ::jibe::dirs::project_anchor(); !anchor.empty() && !at_or_above_home(anchor, home))
-        r.project.push_back(anchor / ".jibe");
+    // The project's .jibe ($JIBE_PROJECT_DIR or the anchor), never ~/.jibe's folder.
+    if (auto d = ::jibe::dirs::resolve_dry(::jibe::dirs::Spec{.root = ::jibe::dirs::Root::Project, .leaf = "cache"});
+        d && !d->root.empty() && !at_or_above_home(d->root.parent_path(), home))
+        r.project.push_back(d->root);
     if (repo_ok) {
         r.project.push_back(repo);
         for (auto& d : git_dirs_outside(repo)) r.project.push_back(std::move(d));
@@ -108,7 +106,9 @@ Reach gather() {
             r.instructions.push_back(home.string() + p);
     }
     if (const char* c = std::getenv("CLAUDE_CONFIG_DIR"); c && *c)
-        for (const char* p : {"/skills", "/commands"}) r.instructions.push_back(std::string{c} + p);
+        for (const char* p : {"/skills", "/commands", "/projects"}) r.instructions.push_back(std::string{c} + p);
+    // Claude Code's transcripts, for importing a thread from it.
+    if (!home.empty()) r.instructions.push_back(home / ".claude/projects");
 
     r.cgroup = delegated_cgroup();
     const char* rt = std::getenv("XDG_RUNTIME_DIR");
@@ -135,6 +135,16 @@ std::vector<Rule> with_targets(std::vector<Rule> rules) {
 }
 
 }  // namespace
+
+fs::path enclosing_repo(const fs::path& from) {
+    std::error_code ec;
+    for (fs::path p = from; !p.empty(); p = p.parent_path()) {
+        if (fs::exists(fs::symlink_status(p / ".git", ec)))
+            return at_or_above_home(p, ::jibe::util::home_dir_or_empty()) ? fs::path{} : p;
+        if (p == p.parent_path()) break;
+    }
+    return {};
+}
 
 std::expected<void, std::string> confine() {
     const auto rules = with_targets(harness_rules(gather()));

@@ -8,6 +8,8 @@
 #include "jibe/tool/util/sandbox.hpp"
 #include "jibe/tool/util/sandbox_mudbin.hpp"
 #include "jibe/util/self_exe.hpp"
+#include "jibe/util/home_dir.hpp"
+#include "jibe/util/user_root.hpp"
 
 #include <cerrno>
 #include <charconv>
@@ -46,9 +48,11 @@ fs::path canonical_or_normal(const fs::path& p) {
 }
 
 // The session's /tmp lives with the project's other state, one per session.
+// Never in jibe's own home: an unmarked folder's anchor can be ~ (its .jibe).
 fs::path tmp_base() {
     fs::path anchor = ::jibe::dirs::project_anchor();
-    if (anchor.empty()) anchor = ::jibe::tools::util::workspace_root();
+    if (anchor.empty() || at_or_above_home(anchor, ::jibe::util::home_dir_or_empty()))
+        anchor = ::jibe::tools::util::workspace_root();
     return anchor / ".jibe" / "tmp";
 }
 
@@ -72,6 +76,13 @@ void remove_tree(const fs::path& p) {
             fs::permissions(it->path(), fs::perms::owner_all, fs::perm_options::add, ec);
     fs::permissions(p, fs::perms::owner_all, fs::perm_options::add, ec);
     fs::remove_all(p, ec);
+}
+
+// Sessions' per-instance dirs whose launcher is gone (only P0 sees every jibe's pid).
+void sweep(const fs::path& dir) {
+    std::error_code ec;
+    for (const auto& e : fs::directory_iterator(dir, ec))
+        if (stale(e.path().filename().string())) remove_tree(e.path());
 }
 
 // A signal for P0 wakes the wait loop through this pipe (set before the handler).
@@ -99,11 +110,6 @@ bool at_or_above_home(const fs::path& workspace, const fs::path& home) {
     return !rel.empty() && *rel.begin() != "..";
 }
 
-bool inside() noexcept {
-    const char* v = std::getenv(kEnvVar);
-    return v && *v && ::getpid() == 2 && ::getppid() == 1;
-}
-
 int launch(char** argv) {
     if (const auto why = mb::session_unavailable(); !why.empty()) {
         std::fprintf(stderr, "jibe: cannot confine this session: %s.\n"
@@ -116,8 +122,9 @@ int launch(char** argv) {
     std::error_code ec;
     fs::create_directories(base, ec);
     ::jibe::dirs::ensure_self_ignored(base.parent_path());
-    for (const auto& e : fs::directory_iterator(base, ec))
-        if (stale(e.path().filename().string())) remove_tree(e.path());
+    const fs::path shell_dirs = ::jibe::util::user_cache_dir() / "shell";
+    sweep(base);
+    sweep(shell_dirs);
     std::uint64_t nonce = 0;
     if (::getrandom(&nonce, sizeof nonce, 0) != static_cast<ssize_t>(sizeof nonce)) nonce = 0;
     const std::string id = std::format("{}-{:016x}", ::getpid(), nonce);
@@ -133,16 +140,21 @@ int launch(char** argv) {
     spec.workspace = ::jibe::tools::util::workspace_root().string();
     spec.cwd = fs::current_path(ec).string();
     if (ec || spec.cwd.empty()) spec.cwd = spec.workspace;
-    // The pins inside the workspace, as each command used to bind them.
-    const auto posture = sb::session_posture();
-    const auto in_ws = [&](const std::string& p) { return p.starts_with(spec.workspace + "/"); };
-    for (const auto& a : posture.handoff_anchor) if (in_ws(a)) spec.anchors.push_back(a);
-    for (const auto& r : posture.handoff_ro) if (in_ws(r)) spec.pins_ro.push_back(r);
+    // The pins inside the enclosing repo (it can sit above the workspace: `cd src && jibe`).
+    const fs::path repo = enclosing_repo(spec.workspace);
+    const std::string root = repo.empty() || fs::path{spec.workspace} == repo ? spec.workspace : repo.string();
+    const auto posture = sb::session_posture(root);
+    const auto inside_root = [&](const std::string& p) { return p.starts_with(root + "/"); };
+    for (const auto& a : posture.handoff_anchor) if (inside_root(a)) spec.anchors.push_back(a);
+    for (const auto& r : posture.handoff_ro) if (inside_root(r)) spec.pins_ro.push_back(r);
 
     std::vector<std::string> env_store;
-    for (char** e = environ; e && *e; ++e)
-        if (!std::string_view{*e}.starts_with(std::string{kEnvVar} + "=")) env_store.emplace_back(*e);
+    for (char** e = environ; e && *e; ++e) {
+        const std::string_view kv{*e};
+        if (!kv.starts_with(std::string{kEnvVar} + "=") && !kv.starts_with("TMPDIR=")) env_store.emplace_back(kv);
+    }
     env_store.push_back(std::string{kEnvVar} + "=" + id);
+    env_store.emplace_back("TMPDIR=/tmp");   // the session's own; a TMPDIR elsewhere is out of the harness's reach
     std::vector<const char*> envp;
     for (const auto& s : env_store) envp.push_back(s.c_str());
     envp.push_back(nullptr);
@@ -160,9 +172,12 @@ int launch(char** argv) {
     int wake[2] = {-1, -1};
     if (::pipe2(wake, O_CLOEXEC | O_NONBLOCK) == 0) g_wake_fd = wake[1];
     struct sigaction fwd{};
-    fwd.sa_sigaction = on_forwarded;
-    fwd.sa_flags = SA_RESTART | SA_SIGINFO;
-    if (g_wake_fd < 0) fwd.sa_handler = SIG_IGN, fwd.sa_flags = 0;
+    if (g_wake_fd >= 0) {
+        fwd.sa_sigaction = on_forwarded;
+        fwd.sa_flags = SA_RESTART | SA_SIGINFO;
+    } else {
+        fwd.sa_handler = SIG_IGN;
+    }
     for (int s : {SIGINT, SIGQUIT, SIGTERM, SIGHUP}) ::sigaction(s, &fwd, nullptr);
     pollfd fds[2] = {{started.pidfd, POLLIN, 0}, {wake[0], POLLIN, 0}};
     for (;;) {
@@ -179,6 +194,8 @@ int launch(char** argv) {
     ::close(started.pidfd);
     for (int fd : wake) if (fd >= 0) ::close(fd);
     remove_tree(tmp);
+    remove_tree(shell_dirs / id);
+    remove_tree(shell_dirs / std::to_string(::getpid()));   // made by session_posture() above
     return si.si_code == CLD_EXITED ? si.si_status : 128 + si.si_status;
 }
 
