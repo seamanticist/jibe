@@ -310,13 +310,14 @@ function(jibe_finalize_tests)
     get_property(_sanitizer  DIRECTORY PROPERTY JIBE_T_SANITIZER)
     get_property(_perf       DIRECTORY PROPERTY JIBE_T_PERF)
 
-    add_custom_target(tests DEPENDS jibe_tests ${_standalone})
+    # jibe itself too: the CLI tests (run_cli_test, cli_arg_order_test) run the binary.
+    add_custom_target(tests DEPENDS jibe jibe_tests ${_standalone})
 
     set(_gating ${_standalone})
     if(_perf)
         list(REMOVE_ITEM _gating ${_perf})
     endif()
-    add_custom_target(tests_gating DEPENDS jibe_tests ${_gating})
+    add_custom_target(tests_gating DEPENDS jibe jibe_tests ${_gating})
 
     # sanitizer_tests deliberately does NOT depend on jibe_tests.
     #

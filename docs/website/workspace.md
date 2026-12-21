@@ -30,6 +30,8 @@ The path must be an existing directory, or jibe exits with an error.
 
 The workspace is never your home directory or anything above it (`~`, `/home`, `/`): jibe refuses to start there, sandbox or not. Such a workspace would hold every dotfile, your credentials and jibe's own config.
 
+Nor may it overlap jibe's own home (`JIBE_HOME`, `~/.jibe` by default, and any store moved with `JIBE_*_DIR`): not the same folder, not inside it, not above it. Commands may write the workspace; jibe's config is never theirs.
+
 ## Access boundary vs. active project
 
 jibe tracks two roots. They are the same folder unless you widen the boundary.

@@ -1121,6 +1121,15 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
             tools::util::workspace_root().c_str());
         return 2;
     }
+    // Nor overlapping jibe's own home ($JIBE_HOME and the stores it moved): the
+    // workspace is writable by commands, jibe's config never is.
+    if (tools::util::sandbox::reaches_own_config(tools::util::workspace_root().string(), util::trust_roots())) {
+        std::fprintf(stderr,
+            "jibe: refusing to start: the workspace (%s) overlaps jibe's own home (%s).\n"
+            "jibe: keep JIBE_HOME and the workspace apart.\n",
+            tools::util::workspace_root().c_str(), util::user_root().c_str());
+        return 2;
+    }
 
     // ── UI language ─────────────────────────────────────────────────────
     startup::mark("workspace root");
