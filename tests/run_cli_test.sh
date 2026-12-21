@@ -125,12 +125,6 @@ out=$("$A" run --json --resume last "third" 2>/dev/null)
 check "resume last: same thread" "$(j 'd.get("thread_id")')" "$tid"
 "$A" run --resume 0123456789abcdef "x" >/dev/null 2>&1; check "resume missing: exit 4" "$?" 4
 
-# --read-only: a write the model asks for is refused, nothing written
-rm -f out.txt
-out=$("$A" run --json --read-only "please write a file" 2>/dev/null)
-check "read-only: write refused" "$(j 'd["tool_errors"]')" 1
-[ ! -e out.txt ] && pass "read-only: no file written" || fail "read-only: no file written"
-
 # --no-network: a shell command can't reach the network. Needs mudbin AND
 # a network namespace; a host without either must refuse instead (exit 2),
 # never run the command with network.

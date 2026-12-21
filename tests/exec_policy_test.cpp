@@ -27,6 +27,7 @@
 #include "agtest.hpp"
 
 #include "jibe/tool/util/exec.hpp"
+#include "jibe/tool/util/fs_helpers.hpp"
 #include "jibe/tool/util/sandbox.hpp"
 #include "jibe/tool/tool.hpp"
 #include "jibe/tool/registry.hpp"
@@ -37,6 +38,7 @@
 #include <filesystem>
 #include <unistd.h>
 #include <fcntl.h>
+#include <sys/stat.h>
 
 #include <filesystem>
 
@@ -366,15 +368,25 @@ TEST_CASE("exec: stopping a session after its program exited kills what it left"
 // ends it and returns its output, which ends with the status line. Driven
 // through the registry: the job spans two calls.
 TEST_CASE("shell: a job outlives its call and stop ends it") {
+    // The job blocks on a FIFO after its echo, so opening the FIFO here waits
+    // until "tick" is out: a sandboxed start can take longer than the stop.
+    const auto fifo = jibe::tools::util::workspace_root()
+                    / (".exec_policy_fifo_" + std::to_string(::getpid()));
+    std::filesystem::remove(fifo);
+    REQUIRE(::mkfifo(fifo.c_str(), 0600) == 0);
     auto start = jibe::tool::DynamicDispatch::execute(
         agtest::cap(), "shell",
-        json{{"command", "echo tick; sleep 30"}, {"background", true}});
+        json{{"command", "echo tick; read _ < '" + fifo.string() + "'; sleep 30"}, {"background", true}});
     if (!start) MESSAGE("shell failed: " << start.error().detail);
     REQUIRE(start.has_value());
     const auto at = start->text.find("[still running as job ");
     REQUIRE_MESSAGE(at != std::string::npos, start->text);
     const int id = std::atoi(start->text.c_str() + at + 22);
     REQUIRE(id > 0);
+    const int w = ::open(fifo.c_str(), O_WRONLY);   // returns once the job reads
+    REQUIRE(w >= 0);
+    ::close(w);
+    std::filesystem::remove(fifo);
 
     auto stop = jibe::tool::DynamicDispatch::execute(agtest::cap(), "shell", json{{"stop", id}});
     REQUIRE(stop.has_value());

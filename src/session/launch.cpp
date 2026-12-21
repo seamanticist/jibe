@@ -5,6 +5,7 @@
 
 #include "jibe/config/inventory.hpp"
 #include "jibe/dirs/dirs.hpp"
+#include "jibe/io/shared_file.hpp"
 #include "jibe/util/logx.hpp"
 #include "jibe/tool/util/fs_helpers.hpp"
 #include "jibe/tool/util/sandbox.hpp"
@@ -135,7 +136,7 @@ bool at_or_above_home(const fs::path& workspace, const fs::path& home) {
     return !rel.empty() && *rel.begin() != "..";
 }
 
-int launch(char** argv) {
+int launch(char** argv, const std::string& run_output) {
     if (const auto why = mb::session_unavailable(); !why.empty()) {
         std::fprintf(stderr, "jibe: cannot confine this session: %s.\n"
                              "jibe: run it from a plain terminal, or pass --sandbox off to run unconfined.\n",
@@ -175,6 +176,22 @@ int launch(char** argv) {
     const std::string program = ::jibe::util::self_exe_path().string();
     spec.rebind = under_tmp(workspace, repo, program);
 
+    // `run -o FILE`: the harness writes into the session's /tmp (it may not
+    // reach FILE's folder), and P0 moves the result there once it exits.
+    constexpr const char* kRunOutput = "/tmp/.jibe-run-output";
+    std::vector<char*> args;
+    std::string out_arg = kRunOutput;
+    for (int i = 0; argv[i]; ++i) {
+        args.push_back(argv[i]);
+        const std::string_view a{argv[i]};
+        if (!run_output.empty() && (a == "-o" || a == "--output") && argv[i + 1] && run_output == argv[i + 1]) {
+            args.push_back(out_arg.data());
+            ++i;
+        }
+    }
+    args.push_back(nullptr);
+    const fs::path out_target = run_output.empty() ? fs::path{} : fs::absolute(run_output, ec);
+
     std::vector<std::string> env_store;
     for (char** e = environ; e && *e; ++e) {
         const std::string_view kv{*e};
@@ -200,7 +217,7 @@ int launch(char** argv) {
     for (int s : {SIGINT, SIGQUIT, SIGTERM, SIGHUP}) ::sigaction(s, &fwd, nullptr);
 
     std::fflush(nullptr);
-    const auto started = mb::spawn_session(spec, program.c_str(), argv, envp.data());
+    const auto started = mb::spawn_session(spec, program.c_str(), args.data(), envp.data());
     if (started.pid < 0 || started.pidfd < 0) {
         std::fprintf(stderr, "jibe: %s\n", started.error.empty() ? "no pidfd for the session" : started.error.c_str());
         remove_tree(tmp);
@@ -220,10 +237,19 @@ int launch(char** argv) {
     while (::waitid(P_PIDFD, static_cast<id_t>(started.pidfd), &si, WEXITED) < 0 && errno == EINTR) {}
     ::close(started.pidfd);
     for (int fd : wake) if (fd >= 0) ::close(fd);
+    int code = si.si_code == CLD_EXITED ? si.si_status : 128 + si.si_status;
+    if (!out_target.empty())
+        if (const auto body = persistence::peek_file(tmp / fs::path{kRunOutput}.filename())) {
+            if (!persistence::detail::write_in_section(out_target.string(), *body,
+                    {.durability = persistence::Durability::Atomic, .keep_mode = true})) {
+                std::fprintf(stderr, "jibe run: can't write %s\n", out_target.c_str());
+                if (code == 0) code = 1;
+            }
+        }
     remove_tree(tmp);
     remove_tree(shell_dirs / id);
     remove_tree(shell_dirs / std::to_string(::getpid()));   // made by session_posture() above
-    return si.si_code == CLD_EXITED ? si.si_status : 128 + si.si_status;
+    return code;
 }
 
 }  // namespace jibe::session

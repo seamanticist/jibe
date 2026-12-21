@@ -35,7 +35,9 @@ inline constexpr const char* kEnvVar = ::jibe::util::kSessionEnv;
 
 // P0: start the session running `argv` again and return the exit status jibe
 // should exit with. Needs the workspace root and the sandbox config installed.
-[[nodiscard]] int launch(char** argv);
+// `run_output` is `jibe run -o FILE`: the harness writes into the session and
+// P0 puts the result at FILE, which may be anywhere the user can write.
+[[nodiscard]] int launch(char** argv, const std::string& run_output = {});
 
 // P2: put the harness under its Landlock domain. Call before anything probes
 // the sandbox host (mudbin must see that mounts are refused here).

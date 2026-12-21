@@ -1182,7 +1182,8 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
         // The session (see session.hpp): P0 starts it and waits; the harness
         // inside confines itself before anything probes the sandbox host.
         if (mode == tools::util::sandbox::Mode::On) {
-            if (!session::inside()) return session::launch(argv);
+            if (!session::inside())
+                return session::launch(argv, args.subcommand == "run" ? args.cli_run_output : std::string{});
             if (auto c = session::confine(); !c) {
                 std::fprintf(stderr, "jibe: cannot confine the harness: %s\n", c.error().c_str());
                 return 2;
