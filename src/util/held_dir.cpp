@@ -135,11 +135,11 @@ HeldDir::~HeldDir() {
     (void)::unlinkat(parent_.get(), name_.c_str(), AT_REMOVEDIR);
 }
 
-void sweep_held_dirs(const ::mud::OwnedFd& parent, bool (*abandoned)(std::string_view)) {
+void sweep_held_dirs(const ::mud::OwnedFd& parent, bool (*ours)(std::string_view)) {
     std::vector<std::string> names;
     if (const Listing d = list(parent.get()))
         while (const char* name = next(d))
-            if (abandoned(name)) names.emplace_back(name);
+            if (ours(name)) names.emplace_back(name);
     for (const auto& name : names) {
         const ::mud::OwnedFd dir{::openat(parent.get(), name.c_str(), kDirFlags)};
         if (!dir.valid() || ::flock(dir.get(), LOCK_EX | LOCK_NB) != 0) continue;

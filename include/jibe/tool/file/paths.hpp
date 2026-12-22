@@ -29,6 +29,7 @@ struct Bounds {
     fs::path tmp;                            // the session's /tmp: like write_roots, minus what is mounted inside it
     std::vector<fs::path> memory;            // auto memory's index and topic dir: like write_roots, never listed in refusals
     std::vector<fs::path> deny_roots;        // masks: refused for every use, inside the workspace too
+    std::vector<fs::path> threads;           // like deny_roots, but a file read_roots names itself is readable (a fork's parent)
 };
 
 // Surrounding whitespace and one pair of matching quotes or backticks removed.

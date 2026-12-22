@@ -191,43 +191,56 @@ fs::path user_cache_dir() {
     return resolve_subdir("JIBE_CACHE_DIR", "cache", /*owner_only=*/false);
 }
 
+namespace {
+
+// A store's folder as the environment names it: no mkdir, no fallback, no warning.
+fs::path named_store(const fs::path& root, const char* env, const char* leaf) {
+    const char* v = std::getenv(env);
+    return v && *v ? (fs::path{v}.is_absolute() ? fs::path{v} : root / v) : root / leaf;
+}
+
+// Absolute and normal, first mention only. "/x/" is "/x".
+void add_path(std::vector<fs::path>& out, fs::path p) {
+    std::error_code ec;
+    if (!p.is_absolute()) p = fs::absolute(p, ec);
+    if (ec || p.empty()) return;
+    p = p.lexically_normal();
+    if (!p.has_filename()) p = p.parent_path();
+    if (std::ranges::find(out, p) == out.end()) out.push_back(std::move(p));
+}
+
+}  // namespace
+
 std::vector<fs::path> trust_roots() {
     std::vector<fs::path> out;
     const fs::path root = resolve_root();
     if (root.empty()) return out;
-    std::error_code ec;
-    auto add = [&](fs::path p) {
-        if (p.empty()) return;
-        if (!p.is_absolute()) p = fs::absolute(p, ec);
-        if (ec) { ec.clear(); return; }
-        p = p.lexically_normal();
-        if (!p.has_filename()) p = p.parent_path();   // "/x/" -> "/x"
-        if (std::ranges::find(out, p) == out.end()) out.push_back(std::move(p));
+    add_path(out, root);
+    add_path(out, named_store(root, "JIBE_STATE_DIR", "state"));
+    add_path(out, named_store(root, "JIBE_CREDENTIALS_DIR", "credentials"));
+    add_path(out, named_store(root, "JIBE_CACHE_DIR", "cache"));
+    return out;
+}
+
+HiddenStores hidden_stores() {
+    HiddenStores out;
+    const fs::path root = resolve_root();
+    if (root.empty()) return out;
+    const auto add = [](std::vector<fs::path>& to, const fs::path& p) {
+        add_path(to, p);
+        std::error_code ec;
+        if (auto c = fs::canonical(p, ec); !ec) add_path(to, std::move(c));   // a link hides what it names
     };
-    add(root);
-    // The stores an environment variable can move out from under the root.
-    // Same resolution as subdir_under, minus the mkdir.
-    for (auto [env, leaf] : {std::pair{"JIBE_STATE_DIR", "state"},
-                             std::pair{"JIBE_CREDENTIALS_DIR", "credentials"}}) {
-        if (const char* v = std::getenv(env); v && *v) {
-            const fs::path given{v};
-            add(given.is_absolute() ? given : root / given);
-        } else {
-            add(root / leaf);
-        }
-    }
+    add(out.secrets, named_store(root, "JIBE_CREDENTIALS_DIR", "credentials"));
+    add(out.secrets, root / "credentials.json");
+    add(out.secrets, root / "memory.jsonl");
+    add(out.threads, named_store(root, "JIBE_THREADS_DIR", "threads"));
     return out;
 }
 
 fs::path shell_output_dir() {
     const fs::path cache = user_cache_dir();
-    if (cache.empty()) return cache;
-    const fs::path p = cache / "shell" / instance_tag();
-    std::error_code ec;
-    fs::create_directories(p, ec);
-    ::chmod(p.parent_path().c_str(), S_IRWXU);
-    ::chmod(p.c_str(), S_IRWXU);
-    return p;
+    return cache.empty() ? cache : cache / "shell" / instance_tag();
 }
 
 fs::path user_logs_dir() {

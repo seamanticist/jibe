@@ -47,8 +47,8 @@ class HeldDir {
     std::string name_;
 };
 
-// Remove the folders in `parent` that `abandoned` names and nobody holds. One whose lock cannot
+// Remove the folders in `parent` that `ours` accepts by name and nobody holds. One whose lock cannot
 // be asked for (a network home) stays.
-void sweep_held_dirs(const ::mud::OwnedFd& parent, bool (*abandoned)(std::string_view name));
+void sweep_held_dirs(const ::mud::OwnedFd& parent, bool (*ours)(std::string_view name));
 
 }  // namespace jibe::util

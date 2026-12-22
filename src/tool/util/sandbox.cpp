@@ -485,6 +485,10 @@ bool covers_own_config(std::string_view path) {
         p.masked.insert(p.masked.end(),
                         std::make_move_iterator(masks.begin()),
                         std::make_move_iterator(masks.end()));
+        const auto hidden = ::jibe::util::hidden_stores();
+        for (const auto* stores : {&hidden.secrets, &hidden.threads})
+            for (const auto& s : *stores)
+                if (!std::ranges::contains(p.masked, s.string())) p.masked.push_back(s.string());
     }
 
     // ── trust-handoff prevention: bind host-trusted paths read-only ─────

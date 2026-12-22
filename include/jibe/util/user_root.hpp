@@ -102,13 +102,13 @@ namespace jibe::util {
 [[nodiscard]] std::filesystem::path user_cache_dir();        // refetchable
 [[nodiscard]] std::filesystem::path user_logs_dir();         // diagnostics
 [[nodiscard]] std::filesystem::path user_threads_dir();      // conversation history
-// This process's shell output files: cache/shell/<pid>, created 0700. The
-// sandbox lets commands read it (it holds only their own output).
+// Where this jibe's shell output files go: cache/shell/<instance_tag>. Names it only: a session's
+// launcher makes it, or outside a session the shell tool. Commands may read it (their own output).
 [[nodiscard]] std::filesystem::path shell_output_dir();
 
 // Every per-user path whose contents decide what jibe trusts or allows:
 // the root itself (settings.json holds the sandbox policy; hooks.json there
-// is trusted by PLACEMENT), the approval store and the credential store.
+// is trusted by PLACEMENT), the approval store, the credential store and the cache.
 // Absolute, lexically normal, NOT created and not
 // canonicalised -- this is a pure read of the environment, so a write gate can
 // call it per write. Empty when there is no home and no $JIBE_HOME.
@@ -117,5 +117,14 @@ namespace jibe::util {
 // write tools refuse them: an agent that could edit them could loosen its own
 // box for the next run.
 [[nodiscard]] std::vector<std::filesystem::path> trust_roots();
+
+// The stores no command and no file tool sees, wherever $JIBE_HOME or their own variable put
+// them. As named, and where a link leads. Not created.
+struct HiddenStores {
+    std::vector<std::filesystem::path> secrets;   // credentials and memory
+    std::vector<std::filesystem::path> threads;   // past threads; a fork may read its parent's transcript
+    friend bool operator==(const HiddenStores&, const HiddenStores&) = default;
+};
+[[nodiscard]] HiddenStores hidden_stores();
 
 }  // namespace jibe::util

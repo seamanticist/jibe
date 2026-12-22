@@ -198,6 +198,27 @@ else
     grep -q 'out of workspace' "$S/tool_result" && pass "read: a link in /tmp leads nowhere else" \
         || fail "read: a link in /tmp leads nowhere else ($(result))"
 
+    grep -q "leads to '/etc/hostname'" "$S/tool_result" && pass "read: the refusal names where the link leads" \
+        || fail "read: the refusal names where the link leads ($(result))"
+
+    # jibe's home is under the host's /tmp here (when $S is): its settings are read-only for
+    # commands, and its credentials and past threads are not there.
+    mkdir -p "$JIBE_HOME/credentials" "$JIBE_HOME/threads"
+    echo planted-secret > "$JIBE_HOME/credentials/probe"; echo planted-thread > "$JIBE_HOME/threads/probe"
+    cp "$JIBE_HOME/settings.json" "$S/settings.before"
+    "$A" run --sandbox on "CALL shell {\"command\":\"cd $JIBE_HOME; echo >> settings.json; echo x > credentials/new; cat credentials/probe threads/probe; echo end\"}" >/dev/null 2>&1
+    grep -q end "$S/tool_result" && pass "jibe's home under /tmp: the command ran" \
+        || fail "jibe's home under /tmp: the command ran ($(result))"
+    grep -q planted "$S/tool_result" && fail "jibe's home under /tmp: credentials and threads hidden ($(result))" \
+        || pass "jibe's home under /tmp: credentials and threads hidden"
+    cmp -s "$JIBE_HOME/settings.json" "$S/settings.before" && [ ! -e "$JIBE_HOME/credentials/new" ] \
+        && pass "jibe's home under /tmp: read-only" || fail "jibe's home under /tmp: read-only"
+    "$A" run --sandbox on "CALLS [[\"read\", {\"path\": \"$JIBE_HOME/threads/probe\"}]]" >/dev/null 2>&1
+    grep -q planted "$S/tool_result" && fail "read: a past thread is refused ($(result))" || pass "read: a past thread is refused"
+    rm -f "$JIBE_HOME/credentials/probe" "$JIBE_HOME/threads/probe"
+    left=$(ls -A "$JIBE_HOME/cache/shell" 2>/dev/null)
+    check "session folders: no shell output folder left behind" "$left" ""
+
     # Someone outside rewrites .git/config during the session: its pin is gone, so nothing may
     # run any more. A repo the model makes itself was never pinned and changes nothing.
     mkdir "$S/ws2" && cd "$S/ws2" && git init -q .

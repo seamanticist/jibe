@@ -157,8 +157,9 @@ namespace {
 
 // The own_config_ro entries a writable bind reaches: under the workspace (when
 // it is writable) or a write path, or containing one. Component-wise, so
-// ~/.jibe-old is not under ~/.jibe.
-[[nodiscard]] std::vector<std::string> own_config_exposed(const Posture& p) {
+// ~/.jibe-old is not under ~/.jibe. `host_tmp`: /tmp is the session's, with what it needs of the
+// host's bound back in, so stores moved under /tmp are there and writable.
+[[nodiscard]] std::vector<std::string> own_config_exposed(const Posture& p, bool host_tmp) {
     namespace fs = std::filesystem;
     auto norm = [](const std::string& s) {
         fs::path p = fs::path{s}.lexically_normal();
@@ -170,6 +171,7 @@ namespace {
     };
     std::vector<std::string> writable = p.write_paths;
     if (!p.workspace.empty() && !p.workspace_read_only) writable.push_back(p.workspace);
+    if (host_tmp) writable.emplace_back("/tmp");
     std::vector<std::string> out;
     for (const auto& r : p.own_config_ro)
         for (const auto& w : writable)
@@ -381,7 +383,7 @@ constexpr const char* kRestart =
     // because a write path can be the workspace's parent, and then its masks
     // again: the masked memory and credential files live INSIDE ~/.jibe,
     // and this bind just covered their masks.
-    for (const auto& r : own_config_exposed(p)) {
+    for (const auto& r : own_config_exposed(p, pseudo == Pseudo::session)) {
         d = std::move(d).bind_try(r, r, /*ro=*/true);
         for (const auto& m : p.masked)
             if (m == r || m.starts_with(r + "/")) d = std::move(d).mask(m);
@@ -897,8 +899,8 @@ SpawnResult spawn_argv(const Posture& p, const std::vector<std::string>& argv_in
         // and an exemption there would break the connection rather than open
         // a hole, because nothing else is listening in that namespace.
         //
-        // Full only: under Ports the guest shares the host's network and no
-        // proxy exists, so these would point every tool at a dead port.
+        // Full only: under Ports every connection is redirected to jibe without
+        // the guest's help, and nothing listens for an explicit proxy.
         if (p.net_mode == 0 /* Full */) {
             const std::string addr = "http://127.0.0.1:"
                 + std::to_string(host_proxy_port ? host_proxy_port : kProxyPort);

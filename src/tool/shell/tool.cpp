@@ -21,7 +21,6 @@
 
 #include <maya/runtime.hpp>
 
-#include <charconv>
 #include <csignal>
 #include <fcntl.h>
 #include <fstream>
@@ -108,22 +107,18 @@ std::string list_jobs(const std::vector<Job>& jobs) {
 
 // ── output files ────────────────────────────────────────────────────────────
 
-// The output directory, made readable to the read tools once; the dirs of
-// jibe processes that are gone are removed. Not from inside a session: other
-// jibe's pids are invisible there, so the session's launcher sweeps instead.
+// The output directory, made readable to the read tools once. A session's launcher made it, and
+// removes it. Outside a session it is this process's own, and those nobody holds are swept here.
 const fs::path& output_dir() {
     static const fs::path dir = [] {
-        fs::path d = ::jibe::util::shell_output_dir();
+        const fs::path d = ::jibe::util::shell_output_dir();
         if (d.empty()) return d;
         if (!::jibe::util::in_session()) {
-            static const auto held = ::jibe::util::hold_dir(AT_FDCWD, d.c_str());
-            if (const auto all = ::jibe::util::open_private_dir(::jibe::util::user_cache_dir(), "shell"))
-                ::jibe::util::sweep_held_dirs(*all, [](std::string_view name) {
-                    int pid = 0;
-                    const auto [end, err] = std::from_chars(name.data(), name.data() + name.size(), pid);
-                    return err == std::errc{} && end == name.data() + name.size() && pid > 0
-                        && ::kill(pid, 0) != 0 && errno == ESRCH;
-                });
+            const auto all = ::jibe::util::open_private_dir(::jibe::util::user_cache_dir(), "shell");
+            if (!all) return fs::path{};
+            ::jibe::util::sweep_held_dirs(*all, ::jibe::util::is_instance_name);
+            static const auto held = ::jibe::util::HeldDir::create(*all, ::jibe::util::instance_tag());
+            if (!held) return fs::path{};
         }
         util::allow_read_root(IoAccess::grant(), d);
         return d;

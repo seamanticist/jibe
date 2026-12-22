@@ -13,6 +13,7 @@
 #include "jibe/util/held_dir.hpp"
 #include "jibe/util/self_exe.hpp"
 #include "jibe/util/home_dir.hpp"
+#include "jibe/util/instance.hpp"
 #include "jibe/util/user_root.hpp"
 
 #include <cerrno>
@@ -89,17 +90,6 @@ fs::path cache_home(const std::string& workspace, const fs::path& repo) {
     return {};
 }
 
-// A session's folder ("<P0 pid>-<nonce>") whose P0 is gone. The lock on it has the last word.
-bool abandoned(std::string_view name) {
-    int pid = 0;
-    const auto dash = name.find('-');
-    if (dash == std::string_view::npos || name.size() != dash + 17
-        || name.find_first_not_of("0123456789abcdef", dash + 1) != std::string_view::npos) return false;
-    const auto [end, err] = std::from_chars(name.data(), name.data() + dash, pid);
-    if (err != std::errc{} || end != name.data() + dash || pid <= 0) return false;
-    return ::kill(pid, 0) != 0 && errno == ESRCH;
-}
-
 // A signal for P0 wakes the wait loop through this pipe (set before the handler).
 int g_wake_fd = -1;
 extern "C" void on_forwarded(int sig, siginfo_t* info, void*) {
@@ -170,8 +160,8 @@ int launch(char** argv, const std::string& run_output) {
     if (!tmps) return refuse(tmps.error());
     const auto shells = ::jibe::util::open_private_dir(::jibe::util::user_cache_dir(), "shell");
     if (!shells) return refuse(shells.error());
-    ::jibe::util::sweep_held_dirs(*tmps, abandoned);
-    ::jibe::util::sweep_held_dirs(*shells, abandoned);
+    ::jibe::util::sweep_held_dirs(*tmps, ::jibe::util::is_instance_name);
+    ::jibe::util::sweep_held_dirs(*shells, ::jibe::util::is_instance_name);
     std::uint64_t nonce = 0;
     if (::getrandom(&nonce, sizeof nonce, 0) != static_cast<ssize_t>(sizeof nonce)) nonce = 0;
     const std::string id = std::format("{}-{:016x}", ::getpid(), nonce);
@@ -211,7 +201,6 @@ int launch(char** argv, const std::string& run_output) {
         for (auto& t : spec.trees)
             for (auto& r : t.read_paths)
                 if (r == mine) r = (fs::path{mine}.parent_path() / id).string();
-        (void)::unlinkat(shells->get(), std::to_string(::getpid()).c_str(), AT_REMOVEDIR);
     }
 
     // `run -o FILE`: the harness writes into its shell output folder, which commands can

@@ -309,7 +309,10 @@ Three sources, in order of how much they are your business:
 1. **`kAlwaysMasked`** — `$HOME` credential paths. `.ssh`, `.aws`, `.gnupg`,
    `.kube`, `.docker/config.json`, `.config/gh`, `.config/gcloud`, `.azure`,
    `.netrc`, `.npmrc`, `.pypirc`, `.cargo/credentials`, `.git-credentials`, and
-   jibe's own credential store. Not configurable.
+   jibe's own credentials, memory and past threads, wherever `$JIBE_HOME`,
+   `$JIBE_CREDENTIALS_DIR` or `$JIBE_THREADS_DIR` put them. Not configurable. To
+   let the model study an old thread, copy it into the workspace. A forked thread
+   can read its parent's transcript, with `read` only.
 2. **`kAlwaysMaskedNames`** — credential *basenames*, found by walking the
    workspace to `mask_scan_depth`. Not configurable except for the depth.
 3. **`deny_paths`** — whatever you add in the pane's **Masked** row. Applied
@@ -563,10 +566,10 @@ unsandboxed. jibe closes each link:
   tools (`write`, `edit`) refuse
   to write, delete or move anything in there **under every Trust handoff
   setting, `allow` included**, through a symlink too; so do the stores and
-  `$JIBE_STATE_DIR` and `$JIBE_CREDENTIALS_DIR` point at. Inside the box it is read-only (or
+  `$JIBE_STATE_DIR`, `$JIBE_CREDENTIALS_DIR` and `$JIBE_CACHE_DIR` point at. Inside the box it is read-only (or
   invisible) wherever a writable bind would otherwise reach it — the workspace
-  at `$HOME`, a write path you added — with the memory and credential masks
-  inside it kept.
+  at `$HOME`, a write path you added, a `$JIBE_HOME` under `/tmp` — with the
+  memory, credential and thread masks inside it kept.
 
 The project's `.jibe/` is not in that list. What can *run* from it (servers,
 hooks, agents) is gated by a content-hash approval that lives in the user

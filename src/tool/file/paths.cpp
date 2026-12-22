@@ -11,6 +11,7 @@
 #include "jibe/tool/util/held_secrets.hpp"
 #include "jibe/util/home_dir.hpp"
 #include "jibe/util/instance.hpp"
+#include "jibe/util/user_root.hpp"
 
 #include <maya/runtime.hpp>
 
@@ -87,8 +88,12 @@ std::string widen_hint() {
     return "Restart jibe in a parent directory or pass --workspace <dir> to widen the scope.";
 }
 
-ToolError outside(std::string_view tool, const fs::path& p, const Bounds& b, PathUse use) {
-    std::string msg = std::string{tool} + " refused: '" + p.string() + "' is outside the workspace '"
+// `canon`: where `p` leads, when that is known.
+ToolError outside(std::string_view tool, const fs::path& p, const std::optional<fs::path>& canon, const Bounds& b,
+                  PathUse use) {
+    const bool leads_away = canon && *canon != p.lexically_normal();
+    std::string msg = std::string{tool} + " refused: '" + p.string()
+                    + (leads_away ? "' leads to '" + canon->string() + "', which" : "'") + " is outside the workspace '"
                     + b.workspace.string() + "'";
     std::vector<fs::path> also = b.write_roots;
     if (use == PathUse::Read) also.insert(also.begin(), b.read_roots.begin(), b.read_roots.end());
@@ -133,8 +138,9 @@ std::expected<ToolPath, ToolError> resolve(std::string_view raw, const Bounds& b
             + "' is on the private files list (secrets such as .env, keys and certificates). "
               "Ask the user for the value you need instead."));
 
-    if (!canon) return std::unexpected(outside(tool, out.path, b, use));
-    if (under_any(*canon, b.deny_roots))
+    if (!canon) return std::unexpected(outside(tool, out.path, canon, b, use));
+    const bool opened = use == PathUse::Read && std::ranges::contains(b.read_roots, *canon);
+    if (under_any(*canon, b.deny_roots) || (under_any(*canon, b.threads) && !opened))
         return std::unexpected(ToolError::denied(
             std::string{tool} + " refused: '" + out.path.string()
             + "' is masked (credentials and paths the sandbox hides from commands). "
@@ -143,7 +149,7 @@ std::expected<ToolPath, ToolError> resolve(std::string_view raw, const Bounds& b
     if (under_any(*canon, b.write_roots) || under_any(*canon, b.memory) || in_session_tmp(*canon, b.tmp)
         || (use == PathUse::Read && under_any(*canon, b.read_roots)))
         return out;
-    return std::unexpected(outside(tool, out.path, b, use));
+    return std::unexpected(outside(tool, out.path, canon, b, use));
 }
 
 namespace {
@@ -182,6 +188,7 @@ Grants grants_for(const sandbox_cfg::Config& cfg, const std::string& ws, const s
     };
     if (!home.empty())
         for (const char* m : sandbox_cfg::kAlwaysMasked) deny(home + m);
+    for (const auto& s : ::jibe::util::hidden_stores().secrets) deny(s.string());
     for (const auto& raw : cfg.deny_paths) deny(sandbox_cfg::resolve_user_path(raw, ws, home));
     return g;
 }
@@ -191,6 +198,7 @@ Grants grants_for(const sandbox_cfg::Config& cfg, const std::string& ws, const s
 Grants grants(const std::string& ws, const std::string& home) {
     struct Memo {
         std::vector<std::string> read_in, write_in, deny_in;
+        ::jibe::util::HiddenStores stores;
         std::string ws, home;
         bool filled = false;
         std::vector<std::string> read, write, deny;
@@ -198,8 +206,9 @@ Grants grants(const std::string& ws, const std::string& home) {
     static maya::snapshot<Memo> memo;
     const auto cfg = util::sandbox::config_snapshot();
     const auto paths = [](const std::vector<std::string>& v) { return std::vector<fs::path>(v.begin(), v.end()); };
-    if (const auto m = memo.load(); m->filled && m->ws == ws && m->home == home && m->read_in == cfg->read_paths
-        && m->write_in == cfg->write_paths && m->deny_in == cfg->deny_paths)
+    auto stores = ::jibe::util::hidden_stores();
+    if (const auto m = memo.load(); m->filled && m->stores == stores && m->ws == ws && m->home == home
+        && m->read_in == cfg->read_paths && m->write_in == cfg->write_paths && m->deny_in == cfg->deny_paths)
         return Grants{paths(m->read), paths(m->write), paths(m->deny)};
     auto g = grants_for(*cfg, ws, home);
     const auto strings = [](const std::vector<fs::path>& v) {
@@ -207,7 +216,7 @@ Grants grants(const std::string& ws, const std::string& home) {
         for (const auto& p : v) out.push_back(p.string());
         return out;
     };
-    memo.store(Memo{cfg->read_paths, cfg->write_paths, cfg->deny_paths, ws, home, true,
+    memo.store(Memo{cfg->read_paths, cfg->write_paths, cfg->deny_paths, std::move(stores), ws, home, true,
                     strings(g.read), strings(g.write), strings(g.deny)});
     return g;
 }
@@ -234,6 +243,7 @@ Bounds bounds_of(const CallContext& ctx) {
     for (const auto& r : ctx.extra_roots)
         if (!r.empty()) b.write_roots.push_back(canonical_or_same(fs::path{r}));
     b.deny_roots = std::move(g.deny);
+    b.threads = ::jibe::util::hidden_stores().threads;
     // Outside a session /tmp is the host's, shared with every other program.
     if (::jibe::util::in_session()) b.tmp = "/tmp";
     // Auto memory lives at the project anchor, which may sit above the workspace

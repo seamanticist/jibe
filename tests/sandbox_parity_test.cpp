@@ -17,6 +17,9 @@
 // Linux-only, like mudbin's apply step. The userns case below compiles a
 // plan for a DESCRIBED host, which is portable, but the policy types it needs
 // are not.
+#include "jibe/tool/file/paths.hpp"           // bounds_of: what the file tools refuse
+#include "jibe/tool/util/sandbox_mudbin.hpp"
+#include "jibe/util/user_root.hpp"
 #include <mudbin/plan/compile.hpp>
 #include <mudbin/policy/policy.hpp>
 #include <mudbin/policy/profiles.hpp>
@@ -27,6 +30,7 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -136,6 +140,59 @@ TEST_CASE("sandbox: jibe's own config is read-only in the box (roadmap step 4)")
     if (prev) ::setenv("JIBE_HOME", saved.c_str(), 1); else ::unsetenv("JIBE_HOME");
     ag::reset_config_for_test();
     fs::remove_all(home, ec);
+}
+
+TEST_CASE("sandbox: jibe's stores are hidden wherever they were moved, and read-only under /tmp") {
+    namespace fs = std::filesystem;
+    namespace cb = jibe::tools::util::sandbox::mudbin_backend;
+    namespace tf = jibe::tools::file;
+    std::string made = "/tmp/jibe-stores-XXXXXX";
+    REQUIRE(::mkdtemp(made.data()) != nullptr);
+    const fs::path base = fs::canonical(made), home = base / "home", creds = base / "creds";
+    for (const char* d : {"home/state", "home/threads", "home/cache", "creds"}) fs::create_directories(base / d);
+    { std::ofstream(home / "settings.json") << "{}\n"; }
+    struct Env {
+        const char* name;
+        std::optional<std::string> was;
+        Env(const char* n, const std::string& v) : name(n) {
+            if (const char* o = std::getenv(n)) was = o;
+            ::setenv(n, v.c_str(), 1);
+        }
+        ~Env() { if (was) ::setenv(name, was->c_str(), 1); else ::unsetenv(name); }
+    };
+    {
+        const Env h{"JIBE_HOME", home.string()}, c{"JIBE_CREDENTIALS_DIR", creds.string()};
+        ag::reset_config_for_test();
+        ag::set_config(sandbox_cfg::Config{});
+        const auto p = ag::mudbin_posture_for_test();
+        for (const auto& hidden : {creds, home / "threads", home / "memory.jsonl", home / "credentials.json"}) {
+            INFO(hidden.string());
+            CHECK(std::ranges::contains(p.masked, hidden.string()));
+        }
+        // A session's /tmp holds what of the host's /tmp the session needs: writable but for these.
+        const auto grants = cb::command_tree_grants(p);
+        const auto rights = [&](const fs::path& at) {
+            const auto g = std::ranges::find(grants, at.string(), &cb::TreeGrant::path);
+            return g == grants.end() ? std::optional<::mud::FileRights>{} : ::mud::FileRights{g->rights};
+        };
+        const auto writes = ::mud::FileRights::all().bits() & ~::mud::FileRights::exec().bits();
+        for (const auto& own : {home, home / "state", home / "cache"}) {
+            INFO(own.string());
+            REQUIRE(rights(own));
+            CHECK((rights(own)->bits() & writes) == 0);
+        }
+        CHECK_FALSE(rights(creds));   // masked: nothing at all
+        // The file tools refuse what commands do not see.
+        const auto b = tf::bounds_of(jibe::tools::CallContext{});
+        CHECK(std::ranges::contains(b.deny_roots, creds));
+        CHECK(std::ranges::contains(b.threads, home / "threads"));
+        // And a cache inside the workspace overlaps jibe's own config: main refuses to start.
+        const Env k{"JIBE_CACHE_DIR", (base / "ws/cache").string()};
+        CHECK(ag::reaches_own_config((base / "ws").string(), jibe::util::trust_roots()));
+    }
+    ag::reset_config_for_test();
+    std::error_code ec;
+    fs::remove_all(base, ec);
 }
 
 TEST_CASE("sandbox: jibe's own git does not run a repo's fsmonitor or hooks on the host") {

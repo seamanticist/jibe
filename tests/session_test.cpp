@@ -6,6 +6,8 @@
 #include "jibe/session/session.hpp"
 #include "jibe/tool/util/sandbox.hpp"
 #include "jibe/util/held_dir.hpp"
+#include "jibe/util/instance.hpp"
+#include "jibe/util/user_root.hpp"
 
 #include <algorithm>
 #include <filesystem>
@@ -228,6 +230,33 @@ TEST_CASE("session folders: a sweep takes what nobody holds, by name, and no lin
     CHECK_FALSE(ju::hold_dir(parent->get(), "old-dead").valid());
     ju::sweep_held_dirs(*parent, [](std::string_view name) { return name == "old-held"; });
     CHECK(fs::exists(p / "old-held"));
+}
+
+TEST_CASE("session folders: every jibe's leftovers are swept, whatever pid they name") {
+    Scratch t;
+    const auto parent = ju::open_private_dir(t.root, "p");
+    REQUIRE(parent);
+    const std::string mine = std::to_string(::getpid());   // a live pid: reused, after a reboot
+    for (const std::string& n : {std::string{"999999999"}, mine, mine + "-0123456789abcdef"})
+        fs::create_directories(t.root / "p" / n / "sub");
+    const auto held = ju::HeldDir::create(*parent, "12-0123456789abcdef");
+    REQUIRE(held);
+    for (const char* n : {"keep", "2024-photos", "12-0123", "0"}) fs::create_directories(t.root / "p" / n);
+    ju::sweep_held_dirs(*parent, ju::is_instance_name);
+    std::vector<std::string> left;
+    for (const auto& e : fs::directory_iterator(t.root / "p")) left.push_back(e.path().filename().string());
+    std::ranges::sort(left);
+    const std::vector<std::string> want{"0", "12-0123", "12-0123456789abcdef", "2024-photos", "keep"};
+    CHECK((left == want));
+}
+
+TEST_CASE("session folders: naming the shell output folder does not make it") {
+    const auto d = ju::shell_output_dir();
+    CHECK(d.filename() == ju::instance_tag());
+    std::error_code ec;
+    fs::remove(d, ec);   // an earlier test's shell call may have made it
+    (void)ju::shell_output_dir();
+    CHECK_FALSE(fs::exists(d));
 }
 
 TEST_CASE("run -o: the result goes to the folder that was there before the session") {

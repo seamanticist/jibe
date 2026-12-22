@@ -70,6 +70,27 @@ struct Reader {
 
 }  // namespace
 
+TEST_CASE("file paths: past threads are closed, but for the transcript a fork was given") {
+    namespace fs = std::filesystem;
+    TempDir tmp{"file_threads"};
+    const auto root = fs::canonical(tmp.path());
+    for (const char* d : {"ws", "jibe/threads"}) fs::create_directories(root / d);
+    const auto parent = root / "jibe/threads/b.transcript.md", other = root / "jibe/threads/c.transcript.md";
+    put(parent, "p\n");
+    put(other, "o\n");
+    f::Bounds b;
+    b.workspace = b.project = root / "ws";
+    b.read_roots = {root / "jibe", parent};   // the whole home granted: threads stay closed
+    b.threads = {root / "jibe/threads"};
+    using U = f::PathUse;
+    CHECK(f::resolve(parent.string(), b, U::Read, "t").has_value());
+    CHECK_FALSE(f::resolve(parent.string(), b, U::Write, "t").has_value());
+    CHECK_FALSE(f::resolve(other.string(), b, U::Read, "t").has_value());
+    CHECK_FALSE(f::resolve((root / "jibe/threads").string(), b, U::Read, "t").has_value());
+    b.deny_roots = {root / "jibe/threads"};   // the user's own deny beats the fork
+    CHECK_FALSE(f::resolve(parent.string(), b, U::Read, "t").has_value());
+}
+
 TEST_CASE("file paths: roots, grants, masks and suffixes") {
     namespace fs = std::filesystem;
     TempDir tmp{"file_paths"};
