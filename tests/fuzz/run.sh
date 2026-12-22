@@ -22,7 +22,7 @@ if [ -n "$NJ" ]; then NJ_FLAG="-isystem $NJ"
 elif echo '#include <nlohmann/json.hpp>' | clang++ -std=c++20 -fsyntax-only -x c++ - 2>/dev/null; then NJ_FLAG=""
 else echo "run.sh: nlohmann/json not found; set NLOHMANN_INCLUDE" >&2; exit 2; fi
 
-INC="-Iinclude -Imaya/include -Ijaal/include \
+INC="-Iinclude -Imaya/include -Ijaal/include -Ithird_party/mudbin/include \
  -isystem third_party/mcp-cpp/include $NJ_FLAG"
 FLAGS="-std=c++26 -O1 -g -fno-omit-frame-pointer -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=undefined"
 printf '%s\n' "$INC" > "$OUT/include_flags"   # for one-off repros: eval clang++ $(cat ...)

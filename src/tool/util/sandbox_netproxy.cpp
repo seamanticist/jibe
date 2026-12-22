@@ -14,9 +14,13 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cstring>
+#include <span>
+#include <type_traits>
+#include <utility>
 #include <vector>
 
 namespace jibe::tools::util::sandbox::netproxy {
@@ -437,7 +441,7 @@ std::uint64_t Proxy::served() const noexcept { return 0; }
 namespace jibe::tools::util::sandbox::netproxy {
 
 bool read_available(int fd, std::string& in, std::size_t cap) {
-    char buf[4096];
+    char buf[16 * 1024];
     while (in.size() < cap) {
         const std::size_t want = std::min(sizeof buf, cap - in.size());
         const ssize_t n = ::read(fd, buf, want);
@@ -454,57 +458,40 @@ bool read_available(int fd, std::string& in, std::size_t cap) {
 
 namespace {
 
-// darwin has neither accept4 nor SOCK_CLOEXEC, and its sockets raise SIGPIPE
-// on a write to a closed peer instead of honouring MSG_NOSIGNAL. jibe
-// ignores SIGPIPE process-wide, but a library must not lean on that, so each
-// socket opts out itself (SO_NOSIGPIPE). The flags are applied right after
-// creation; the fork-without-exec window that leaves is closed by mudbin's
-// close_inherited_fds in every guest anyway.
-int sock_stream(int family) {
-    return ::socket(family, SOCK_STREAM | SOCK_CLOEXEC, 0);
-}
+using Clock = std::chrono::steady_clock;
 
-// Resolve `host` and return the first address that passes the filter, as a
-// connected socket. -1 on refusal or failure; `refused` says which.
-//
-// The dial uses the SAME sockaddr the filter checked, so there is no window
-// in which a second lookup could return a different answer.
-int dial_filtered(const std::string& host, std::uint16_t port, bool& refused) {
-    refused = false;
+// How long a client waits before it hears that its host cannot be reached (name lookup included).
+constexpr auto kDialTimeout = std::chrono::seconds{30};
+// How long one address may take while the name has another to try.
+constexpr auto kAttemptTimeout = std::chrono::seconds{5};
+// How long a connection with one side finished may stay silent.
+constexpr auto kHalfClosedTimeout = std::chrono::minutes{5};
+// getaddrinfo() cannot be cancelled, so a dead resolver costs at most this many threads.
+constexpr int kMaxLookups = 8;
+
+struct Address {
+    sockaddr_storage ss{};
+    socklen_t len{0};
+};
+static_assert(std::is_trivially_copyable_v<Address>);   // it crosses a socketpair as bytes
+using Answer = std::array<Address, 16>;
+
+// getaddrinfo() into `out`; returns how many addresses it found.
+std::size_t resolve(const std::string& host, std::uint16_t port, int flags, Answer& out) {
     addrinfo hints{};
     hints.ai_family = AF_UNSPEC;
     hints.ai_socktype = SOCK_STREAM;
+    hints.ai_flags = flags;
     addrinfo* res = nullptr;
-    const std::string svc = std::to_string(port);
-    if (::getaddrinfo(host.c_str(), svc.c_str(), &hints, &res) != 0 || !res)
-        return -1;
-
-    int fd = -1;
-    bool any_blocked = false;
-    for (addrinfo* a = res; a; a = a->ai_next) {
-        char txt[64]{};
-        const void* src = nullptr;
-        if (a->ai_family == AF_INET)
-            src = &reinterpret_cast<sockaddr_in*>(a->ai_addr)->sin_addr;
-        else if (a->ai_family == AF_INET6)
-            src = &reinterpret_cast<sockaddr_in6*>(a->ai_addr)->sin6_addr;
-        else
-            continue;
-        if (!::inet_ntop(a->ai_family, src, txt, sizeof txt)) continue;
-        if (is_blocked_address(txt)) {
-            any_blocked = true;
-            AGT_LOG(Tool, Warn, "sandbox.proxy.refused", "host={} addr={} port={}",
-                    host, txt, port);
-            continue;
-        }
-        const int s = sock_stream(a->ai_family);
-        if (s < 0) continue;
-        if (::connect(s, a->ai_addr, a->ai_addrlen) == 0) { fd = s; break; }
-        ::close(s);
+    if (::getaddrinfo(host.c_str(), std::to_string(port).c_str(), &hints, &res) != 0) return 0;
+    std::size_t n = 0;
+    for (addrinfo* a = res; a && n < out.size(); a = a->ai_next) {
+        if ((a->ai_family != AF_INET && a->ai_family != AF_INET6) || a->ai_addrlen > sizeof out[n].ss) continue;
+        std::memcpy(&out[n].ss, a->ai_addr, a->ai_addrlen);
+        out[n++].len = a->ai_addrlen;
     }
     ::freeaddrinfo(res);
-    if (fd < 0 && any_blocked) refused = true;
-    return fd;
+    return n;
 }
 
 // Shared between the accept loop and the owner, so every field is atomic:
@@ -524,6 +511,7 @@ struct ProxyState {
     std::atomic<int> listen6_fd{-1};
     std::atomic<int> dns_fd{-1};
     std::atomic<int> dns6_fd{-1};
+    std::atomic<int> lookups{0};       // lookup jobs still running, abandoned ones included
     std::atomic<bool> live{false};
     std::atomic<std::uint64_t> refused{0};
     std::atomic<std::uint64_t> served{0};
@@ -531,202 +519,265 @@ struct ProxyState {
     // every CONNECT with no lock, which is only sound because nothing can
     // write it. (jaal's Sync check is what said so -- a plain field failed.)
 };
+using State = ::maya::co_owned<ProxyState>;
+
+// Look `host` up on a thread of its own. The answer arrives as one message on the returned
+// socket, so the loop polls it like any other; EOF without a message is a failed lookup.
+::mud::OwnedFd start_lookup(const State& st, const std::string& host, std::uint16_t port) {
+    int sv[2];
+    if (::socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sv) != 0) return {};
+    st->lookups.fetch_add(1, std::memory_order_relaxed);
+    ::jibe::util::run_isolated_detached("sandbox.netproxy.lookup",
+        [](std::stop_token, State state, std::string name, std::uint16_t p, int out) {
+            const ::mud::OwnedFd reply{out};
+            Answer found{};
+            if (const std::size_t n = resolve(name, p, 0, found); n > 0)
+                (void)::send(reply.get(), found.data(), n * sizeof(Address), MSG_NOSIGNAL);
+            state->lookups.fetch_sub(1, std::memory_order_relaxed);
+        },
+        st, host, port, sv[1]);
+    return ::mud::OwnedFd{sv[0]};
+}
 
 // ── one connection, as a state machine ──────────────────────────────────
 //
-// WHY NOT A THREAD EACH, or a blocking handler per connection. The first
-// version read, dialled and pumped inline, which meant the accept loop was
-// busy for the whole life of one connection: `npm install` opens a dozen
-// sockets at once and they queued behind each other. A thread each would fix
-// that and cost a thread per fetch, plus a stop/join path for every one.
-//
-// So each connection is a small state machine, and ONE poll drives all of
-// them plus the listener. The only blocking call left in the proxy is that
-// poll. `dial_filtered` is the exception and it is deliberate: it resolves a
-// name, which means it blocks, and a non-blocking resolver is a much bigger
-// thing than this file should contain. One connection's DNS lookup can stall
-// the others; its data never does.
+// ONE poll drives every connection, the listeners and DNS, so nothing in here may
+// block: a dead host, a slow lookup or a client that stops reading costs only its own
+// connection. A thread each would isolate them too, at a thread per fetch and a
+// stop/join path for every one.
 struct Conn {
     enum class Phase : std::uint8_t {
         greet,      // SOCKS5: reading the method list
         request,    // reading the SOCKS5 request / the HTTP head
+        resolve,    // waiting for the name's addresses
+        connect,    // waiting for one address to answer
         relay,      // both sides open, moving bytes
         done,
     };
+    enum class Kind : std::uint8_t {
+        unknown,     // nothing read yet
+        socks,
+        tunnel,      // HTTP CONNECT
+        forward,     // absolute-form HTTP: the head goes upstream too
+        redirected,  // no protocol: the destination came with the socket
+    };
 
-    int client{-1};
-    int up{-1};
+    Relay io;        // until `relay`, io.to_up holds what the client has sent
     Phase phase{Phase::greet};
-    bool socks{false};        // decided by the first byte
-    bool decided{false};      // have we seen that byte yet
-    bool http_connect{false}; // CONNECT (a tunnel) vs absolute-form (forwarded)
-    std::string in;           // what the client has sent and we have not parsed
-    std::string to_up;        // bytes queued for the upstream (the HTTP head)
-    bool client_open{true};
-    bool up_open{true};
+    Kind kind{Kind::unknown};
+    std::string host;
+    std::uint16_t port{0};
+    ::mud::OwnedFd lookup;
+    std::vector<Address> addresses;   // filtered; next_address is the first not yet tried
+    std::size_t next_address{0};
+    Clock::time_point deadline{}, attempt_deadline{};
+    int client_at{-1}, up_at{-1}, lookup_at{-1};   // this tick's poll slots, -1 for none
 
-    void close_all() {
-        if (up >= 0) { ::close(up); up = -1; }
-        if (client >= 0) { ::close(client); client = -1; }
+    [[nodiscard]] bool dialling() const { return phase == Phase::resolve || phase == Phase::connect; }
+    [[nodiscard]] bool reading_head() const { return phase == Phase::greet || phase == Phase::request; }
+    void close() {
+        io = Relay{};
+        lookup.reset();
         phase = Phase::done;
     }
 };
-
-// The CONNECT/SOCKS/HTTP head must fit in this; it is also the most read per tick.
-inline constexpr std::size_t kMaxBuffered = 64 * 1024;
-
-bool conn_fill(Conn& c) { return read_available(c.client, c.in, kMaxBuffered); }
-
-// Non-blocking write of everything we can; what is left stays queued.
-void conn_flush(int fd, std::string& out, bool& open) {
-    while (!out.empty()) {
-        const ssize_t w = ::write(fd, out.data(), out.size());
-        if (w > 0) {
-            out.erase(0, static_cast<std::size_t>(w));
-            continue;
-        }
-        if (w < 0 && errno == EINTR) continue;
-        if (w < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) return;
-        open = false;
-        return;
-    }
-}
 
 void set_nonblocking(int fd) {
     const int fl = ::fcntl(fd, F_GETFL, 0);
     if (fl >= 0) ::fcntl(fd, F_SETFL, fl | O_NONBLOCK);
 }
 
-// Advance one connection as far as the bytes it has allow.
-void conn_step(Conn& c, std::atomic<std::uint64_t>& refused_count,
-               const std::vector<std::string>& allow_hosts) {
-    if (c.phase == Conn::Phase::done) return;
+// Tell the client `reply`, after anything already queued for it, and end the connection.
+void conn_end(Conn& c, std::string_view reply) {
+    c.io.to_client += reply;
+    c.io.write_client();
+    c.close();
+}
 
-    if (!c.decided) {
-        if (c.in.empty()) return;
-        c.socks = static_cast<unsigned char>(c.in[0]) == 0x05;
-        c.decided = true;
-        if (!c.socks) c.phase = Conn::Phase::request;   // HTTP has no greeting
-    }
+enum class Failure : std::uint8_t { refused, unreachable };   // by the sandbox; by the network
 
-    if (c.phase == Conn::Phase::greet) {
-        const auto g = parse_socks5_greeting(c.in);
-        if (g.need_more) return;
-        if (!g.ok || !g.no_auth) {
-            const char none[2] = {'\x05', '\xff'};   // no acceptable method
-            std::string reply{none, sizeof none};
-            bool open = true;
-            conn_flush(c.client, reply, open);
-            c.close_all();
-            return;
+void conn_fail(Conn& c, Failure why, ProxyState& st) {
+    const bool refused = why == Failure::refused;
+    if (refused) st.refused.fetch_add(1, std::memory_order_relaxed);
+    switch (c.kind) {
+        case Conn::Kind::socks: {
+            // 0x02 = not allowed by ruleset, 0x05 = connection refused.
+            const char rep[10] = {'\x05', refused ? '\x02' : '\x05', '\x00', '\x01', 0, 0, 0, 0, 0, 0};
+            return conn_end(c, {rep, sizeof rep});
         }
-        {
-            const char ok[2] = {'\x05', '\x00'};
-            std::string reply{ok, sizeof ok};
-            bool open = true;
-            conn_flush(c.client, reply, open);
-        }
-        c.in.erase(0, g.consumed);
-        c.phase = Conn::Phase::request;
-    }
-
-    if (c.phase == Conn::Phase::request) {
-        std::string host;
-        std::uint16_t port = 0;
-        if (c.socks) {
-            const auto r = parse_socks5_request(c.in);
-            if (r.target.need_more) return;
-            auto fail = [&](char code) {
-                const char rep[10] = {'\x05', code, '\x00', '\x01', 0, 0, 0, 0, 0, 0};
-                std::string reply{rep, sizeof rep};
-                bool open = true;
-                conn_flush(c.client, reply, open);
-                c.close_all();
-            };
-            if (!r.target.ok) { fail('\x08'); return; }   // address type / malformed
-            if (r.cmd != 0x01) { fail('\x07'); return; }  // CONNECT only
-            host = r.target.host;
-            port = r.target.port;
-            // Drop the request itself: everything after it is the client's
-            // own payload, and relaying the request bytes upstream corrupts
-            // the stream (TLS fails with a version error).
-            c.in.erase(0, r.consumed);
-        } else {
-            const auto h = parse_http_request(c.in);
-            if (h.target.need_more) return;
-            if (!h.target.ok) {
-                std::string reply = "HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n\r\n";
-                bool open = true;
-                conn_flush(c.client, reply, open);
-                c.close_all();
-                return;
-            }
-            host = h.target.host;
-            port = h.target.port;
-            c.http_connect = h.connect;
-            // An absolute-form request is forwarded head and all; CONNECT is
-            // a tunnel, so the head stops here.
-            if (!h.connect) c.to_up = c.in;
-            c.in.clear();
-        }
-
-        bool refused = false;
-        // The NAME allowlist first, on the name the guest asked for: the
-        // address filter inside dial_filtered still runs after it, so an
-        // allowed name that resolves to 10.0.0.1 is refused all the same.
-        if (!host_allowed(host, allow_hosts)) {
-            refused = true;
-            c.up = -1;
-            AGT_LOG(Tool, Warn, "sandbox.proxy.refused", "host={} port={} reason=not-allowlisted",
-                    host, port);
-        } else {
-            c.up = dial_filtered(host, port, refused);
-        }
-        if (c.up < 0) {
-            if (refused) refused_count.fetch_add(1, std::memory_order_relaxed);
-            std::string reply;
-            if (c.socks) {
-                // 0x02 = not allowed by ruleset, which is the honest code for
-                // a refusal; 0x05 = connection refused otherwise.
-                const char rep[10] = {'\x05', refused ? '\x02' : '\x05', '\x00', '\x01',
-                                      0, 0, 0, 0, 0, 0};
-                reply.assign(rep, sizeof rep);
-            } else {
-                reply = refused
-                    ? "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n"
-                      "X-Jibe-Sandbox: host or address refused by the sandbox proxy\r\n\r\n"
-                    : "HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n";
-            }
-            bool open = true;
-            conn_flush(c.client, reply, open);
-            c.close_all();
-            return;
-        }
-        set_nonblocking(c.up);
-
-        std::string ack;
-        if (c.socks) {
-            const char ok[10] = {'\x05', '\x00', '\x00', '\x01', 0, 0, 0, 0, 0, 0};
-            ack.assign(ok, sizeof ok);
-        } else if (c.http_connect) {
-            ack = "HTTP/1.1 200 Connection established\r\n\r\n";
-        }
-        if (!ack.empty()) {
-            bool open = true;
-            conn_flush(c.client, ack, open);
-        }
-        // Anything the client pipelined behind the request belongs upstream.
-        c.to_up += c.in;
-        c.in.clear();
-        c.phase = Conn::Phase::relay;
+        case Conn::Kind::tunnel:
+        case Conn::Kind::forward:
+            return conn_end(c, refused
+                ? "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n"
+                  "X-Jibe-Sandbox: host or address refused by the sandbox proxy\r\n\r\n"
+                : "HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n");
+        case Conn::Kind::unknown:
+        case Conn::Kind::redirected: return conn_end(c, {});
     }
 }
 
+// Start connecting to the next address that accepts an attempt.
+void conn_dial_next(Conn& c, ProxyState& st, Clock::time_point now) {
+    while (c.next_address < c.addresses.size()) {
+        const Address& a = c.addresses[c.next_address++];
+        ::mud::OwnedFd s{::socket(a.ss.ss_family, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0)};
+        if (!s.valid()) continue;
+        if (::connect(s.get(), reinterpret_cast<const sockaddr*>(&a.ss), a.len) != 0 && errno != EINPROGRESS) continue;
+        c.io.up = std::move(s);
+        c.phase = Conn::Phase::connect;
+        c.attempt_deadline = c.next_address < c.addresses.size() ? std::min(now + kAttemptTimeout, c.deadline) : c.deadline;
+        return;
+    }
+    conn_fail(c, Failure::unreachable, st);
+}
+
+// The addresses of c.host are known: drop the ones the guest may not reach, dial the rest.
+// The dial uses the SAME sockaddr the filter checked, so there is no window
+// in which a second lookup could return a different answer.
+void conn_resolved(Conn& c, std::span<const Address> found, ProxyState& st, Clock::time_point now) {
+    c.lookup.reset();
+    for (const Address& a : found) {
+        char txt[INET6_ADDRSTRLEN]{};
+        const void* src = a.ss.ss_family == AF_INET
+            ? static_cast<const void*>(&reinterpret_cast<const sockaddr_in*>(&a.ss)->sin_addr)
+            : static_cast<const void*>(&reinterpret_cast<const sockaddr_in6*>(&a.ss)->sin6_addr);
+        if (!::inet_ntop(a.ss.ss_family, src, txt, sizeof txt)) continue;
+        if (is_blocked_address(txt))
+            AGT_LOG(Tool, Warn, "sandbox.proxy.refused", "host={} addr={} port={}", c.host, txt, c.port);
+        else
+            c.addresses.push_back(a);
+    }
+    if (c.addresses.empty() && !found.empty()) return conn_fail(c, Failure::refused, st);
+    conn_dial_next(c, st, now);
+}
+
+void conn_dial(Conn& c, std::string host, std::uint16_t port, ProxyState& st, Clock::time_point now) {
+    c.host = std::move(host);
+    c.port = port;
+    c.deadline = now + kDialTimeout;
+    // An address needs no lookup, so it never waits for one.
+    Answer literal{};
+    if (const std::size_t n = resolve(c.host, port, AI_NUMERICHOST, literal); n > 0)
+        return conn_resolved(c, std::span{literal}.first(n), st, now);
+    c.phase = Conn::Phase::resolve;
+}
+
+// Read the client's request as far as the bytes it has sent allow.
+void conn_read_head(Conn& c, ProxyState& st, Clock::time_point now) {
+    std::string& in = c.io.to_up;
+    if (c.kind == Conn::Kind::unknown) {
+        if (in.empty()) return;
+        if (static_cast<unsigned char>(in[0]) == 0x05) {
+            c.kind = Conn::Kind::socks;
+        } else {
+            c.kind = Conn::Kind::forward;        // until the head says CONNECT
+            c.phase = Conn::Phase::request;      // HTTP has no greeting
+        }
+    }
+
+    if (c.phase == Conn::Phase::greet) {
+        const auto g = parse_socks5_greeting(in);
+        if (g.need_more) return;
+        if (!g.ok || !g.no_auth) return conn_end(c, "\x05\xff");   // no acceptable method
+        c.io.to_client.append("\x05\x00", 2);
+        in.erase(0, g.consumed);
+        c.phase = Conn::Phase::request;
+    }
+
+    Target target;
+    if (c.kind == Conn::Kind::socks) {
+        auto r = parse_socks5_request(in);
+        if (r.target.need_more) return;
+        const auto fail = [&](char code) {
+            const char rep[10] = {'\x05', code, '\x00', '\x01', 0, 0, 0, 0, 0, 0};
+            conn_end(c, {rep, sizeof rep});
+        };
+        if (!r.target.ok) return fail('\x08');   // address type / malformed
+        if (r.cmd != 0x01) return fail('\x07');  // CONNECT only
+        // Drop the request itself: everything after it is the client's
+        // own payload, and relaying the request bytes upstream corrupts
+        // the stream (TLS fails with a version error).
+        in.erase(0, r.consumed);
+        target = std::move(r.target);
+    } else {
+        auto h = parse_http_request(in);
+        if (h.target.need_more) return;
+        if (!h.target.ok) return conn_end(c, "HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n\r\n");
+        if (h.connect) {
+            // The tunnel starts after the whole head, which may arrive in pieces.
+            const auto end = in.find("\r\n\r\n");
+            if (end == std::string::npos) return;
+            in.erase(0, end + 4);
+            c.kind = Conn::Kind::tunnel;
+        }
+        target = std::move(h.target);
+    }
+
+    // The NAME allowlist first, on the name the guest asked for: the address
+    // filter in conn_resolved still runs after it, so an allowed name that
+    // resolves to 10.0.0.1 is refused all the same.
+    if (!host_allowed(target.host, st.allow_hosts)) {
+        AGT_LOG(Tool, Warn, "sandbox.proxy.refused", "host={} port={} reason=not-allowlisted",
+                target.host, target.port);
+        return conn_fail(c, Failure::refused, st);
+    }
+    conn_dial(c, std::move(target.host), target.port, st, now);
+}
+
+// The dial's own events: a lookup's answer, an address that answered, or time running out.
+void conn_step_dial(Conn& c, short lookup_ev, short up_ev, const State& st, Clock::time_point now) {
+    if (now >= c.deadline) return conn_fail(c, Failure::unreachable, *st);
+    if (c.phase == Conn::Phase::resolve) {
+        if (!c.lookup.valid()) {
+            if (st->lookups.load(std::memory_order_relaxed) < kMaxLookups) c.lookup = start_lookup(st, c.host, c.port);
+        } else if (lookup_ev != 0) {
+            Answer found{};
+            const ssize_t n = ::recv(c.lookup.get(), found.data(), sizeof found, 0);
+            conn_resolved(c, std::span{found}.first(n > 0 ? static_cast<std::size_t>(n) / sizeof(Address) : 0), *st, now);
+        }
+        return;
+    }
+    if (up_ev == 0) {
+        if (now >= c.attempt_deadline) conn_dial_next(c, *st, now);
+        return;
+    }
+    int err = 0;
+    socklen_t len = sizeof err;
+    if (::getsockopt(c.io.up.get(), SOL_SOCKET, SO_ERROR, &err, &len) != 0 || err != 0) return conn_dial_next(c, *st, now);
+    switch (c.kind) {
+        case Conn::Kind::socks: c.io.to_client.append("\x05\x00\x00\x01\x00\x00\x00\x00\x00\x00", 10); break;
+        case Conn::Kind::tunnel: c.io.to_client += "HTTP/1.1 200 Connection established\r\n\r\n"; break;
+        case Conn::Kind::unknown:
+        case Conn::Kind::forward:
+        case Conn::Kind::redirected: break;
+    }
+    c.phase = Conn::Phase::relay;
+}
+
+void conn_step(Conn& c, short client_ev, short up_ev, short lookup_ev, const State& st, Clock::time_point now) {
+    if (c.phase == Conn::Phase::done) return;
+    if (c.phase != Conn::Phase::relay) {
+        c.io.read_client(client_ev);
+        if (c.reading_head()) {
+            conn_read_head(c, *st, now);
+            // A client that hung up before finishing its request has nothing more to
+            // say; one whose head does not fit the buffer never will.
+            if (c.reading_head() && (!c.io.client_open || c.io.to_up.size() >= Relay::kBuffer)) return c.close();
+        }
+        if (c.dialling()) conn_step_dial(c, lookup_ev, up_ev, st, now);
+        if (c.phase == Conn::Phase::done) return;
+        if (c.phase != Conn::Phase::relay) return c.io.write_client();   // the SOCKS greeting's answer
+        up_ev = 0;   // it belonged to the connect
+    }
+    if (c.io.step(client_ev, up_ev) || !c.io.half_closed()) c.deadline = now + kHalfClosedTimeout;
+    if (c.io.finished() || now >= c.deadline) c.close();
+}
+
 // A connection to the host's resolver, made directly: it is usually on the
-// host's loopback (systemd-resolved's stub), which dial_filtered refuses.
-int dial_resolver(const ProxyState& st, int type) {
+// host's loopback (systemd-resolved's stub), which the address filter refuses.
+int dial_resolver_udp(const ProxyState& st) {
     if (st.resolver.ss_family == 0) return -1;
-    const int s = ::socket(st.resolver.ss_family, type | SOCK_CLOEXEC, 0);
+    const int s = ::socket(st.resolver.ss_family, SOCK_DGRAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
     if (s < 0) return -1;
     if (::connect(s, reinterpret_cast<const sockaddr*>(&st.resolver), st.resolver_len) == 0) return s;
     ::close(s);
@@ -736,33 +787,25 @@ int dial_resolver(const ProxyState& st, int type) {
 // A redirected connection: where it was going decides it. DNS goes to the
 // host resolver; anything else must be an allowed port on a public address,
 // dialled with the same filter as the proxy's.
-void conn_open_redirected(Conn& c, bool six, const ProxyState& st, std::atomic<std::uint64_t>& refused_count) {
-    c.decided = true;
+void conn_open_redirected(Conn& c, bool six, ProxyState& st, Clock::time_point now) {
+    c.kind = Conn::Kind::redirected;
     sockaddr_in6 orig{};   // large enough for either family; the port sits at the same offset
     socklen_t len = sizeof orig;
-    if (::getsockopt(c.client, six ? SOL_IPV6 : SOL_IP, 80 /* (IP6T_)SO_ORIGINAL_DST */, &orig, &len) != 0) {
-        c.close_all();
-        return;
-    }
+    if (::getsockopt(c.io.client.get(), six ? SOL_IPV6 : SOL_IP, 80 /* (IP6T_)SO_ORIGINAL_DST */, &orig, &len) != 0)
+        return c.close();
     char ip[INET6_ADDRSTRLEN] = {};
     const void* src = six ? static_cast<const void*>(&orig.sin6_addr)
                           : static_cast<const void*>(&reinterpret_cast<const sockaddr_in*>(&orig)->sin_addr);
     ::inet_ntop(six ? AF_INET6 : AF_INET, src, ip, sizeof ip);
     const std::uint16_t port = ntohs(orig.sin6_port);
-    bool refused = std::find(st.allow_ports.begin(), st.allow_ports.end(), port) == st.allow_ports.end();
-    if (refused)
+    if (std::find(st.allow_ports.begin(), st.allow_ports.end(), port) == st.allow_ports.end()) {
         AGT_LOG(Tool, Warn, "sandbox.proxy.refused", "addr={} port={} reason=port-not-allowed", ip, port);
-    else if (port == 53)
-        c.up = dial_resolver(st, SOCK_STREAM);
-    else
-        c.up = dial_filtered(ip, port, refused);
-    if (c.up < 0) {
-        if (refused) refused_count.fetch_add(1, std::memory_order_relaxed);
-        c.close_all();
-        return;
+        return conn_fail(c, Failure::refused, st);
     }
-    set_nonblocking(c.up);
-    c.phase = Conn::Phase::relay;
+    if (port != 53) return conn_dial(c, ip, port, st, now);
+    c.deadline = now + kDialTimeout;
+    if (st.resolver.ss_family != 0) c.addresses.push_back({st.resolver, st.resolver_len});
+    conn_dial_next(c, st, now);
 }
 
 // One DNS query waiting for the resolver: its reply goes back through `via`
@@ -772,10 +815,58 @@ struct DnsQuery {
     int via{-1};
     sockaddr_storage from{};
     socklen_t from_len{};
-    std::chrono::steady_clock::time_point deadline{};
+    Clock::time_point deadline{};
+    int at{-1};   // this tick's poll slot
 };
 
+// Non-blocking write of everything the socket takes; the rest stays queued. false = it takes no more, ever.
+bool flush(int fd, std::string& out) {
+    std::size_t off = 0;
+    bool open = true;
+    while (off < out.size()) {
+        const ssize_t w = ::send(fd, out.data() + off, out.size() - off, MSG_NOSIGNAL);
+        if (w > 0) { off += static_cast<std::size_t>(w); continue; }
+        if (w < 0 && errno == EINTR) continue;
+        open = w < 0 && (errno == EAGAIN || errno == EWOULDBLOCK);
+        break;
+    }
+    out.erase(0, off);
+    return open;
+}
+
 }  // namespace
+
+short Relay::client_events() const noexcept {
+    return static_cast<short>((client_open && to_up.size() < kBuffer ? POLLIN : 0) | (to_client.empty() ? 0 : POLLOUT));
+}
+
+short Relay::up_events() const noexcept {
+    return static_cast<short>((up_open && to_client.size() < kBuffer ? POLLIN : 0) | (to_up.empty() ? 0 : POLLOUT));
+}
+
+void Relay::read_client(short events) {
+    if (client_open && (events & (POLLIN | POLLHUP | POLLERR))) client_open = read_available(client.get(), to_up, kBuffer);
+}
+
+void Relay::write_client() {
+    if (!flush(client.get(), to_client)) client_gone_ = true;
+}
+
+bool Relay::step(short client_ev, short up_ev) {
+    const auto queued = [&] { return to_up.size() + to_client.size(); };
+    const auto before = queued();
+    read_client(client_ev);
+    if (up_open && (up_ev & (POLLIN | POLLHUP | POLLERR))) up_open = read_available(up.get(), to_client, kBuffer);
+    const auto filled = queued();
+    if (!flush(up.get(), to_up)) {   // the server reads no more; its answer may still be coming
+        to_up.clear();
+        client_open = false;
+    }
+    write_client();
+    if (!client_open && to_up.empty() && !std::exchange(up_shut_, true)) ::shutdown(up.get(), SHUT_WR);
+    if (!up_open && to_client.empty() && !std::exchange(client_shut_, true)) ::shutdown(client.get(), SHUT_WR);
+    return filled != before || queued() != filled;
+}
 
 struct Proxy::Impl {
     // ProxyState holds atomics, so it is built in place from its fields.
@@ -874,6 +965,14 @@ void Proxy::run() {
             std::vector<Conn> conns;
             std::vector<DnsQuery> queries;
             std::vector<pollfd> fds;
+            const auto watch = [&](int fd, short events) {
+                fds.push_back(pollfd{fd, events, 0});
+                return static_cast<int>(fds.size()) - 1;
+            };
+            // What poll said about a slot; one opened since the poll (-1) has heard nothing.
+            const auto events_at = [&](int slot) -> short {
+                return slot < 0 ? short{0} : fds[static_cast<std::size_t>(slot)].revents;
+            };
             while (!stop.stop_requested()) {
                 const int lfd = st->listen_fd.load(std::memory_order_relaxed);
                 if (lfd < 0) break;
@@ -882,69 +981,49 @@ void Proxy::run() {
                 const int d6 = st->dns6_fd.load(std::memory_order_relaxed);
 
                 fds.clear();
-                fds.push_back(pollfd{lfd, POLLIN, 0});
-                for (int f : {l6, d4, d6})
-                    if (f >= 0) fds.push_back(pollfd{f, POLLIN, 0});
-                for (const auto& q : queries) fds.push_back(pollfd{q.up, POLLIN, 0});
+                const int lfd_at = watch(lfd, POLLIN);
+                const int l6_at = l6 >= 0 ? watch(l6, POLLIN) : -1;
+                const int d4_at = d4 >= 0 ? watch(d4, POLLIN) : -1;
+                const int d6_at = d6 >= 0 ? watch(d6, POLLIN) : -1;
+                for (auto& q : queries) q.at = watch(q.up, POLLIN);
                 for (auto& c : conns) {
-                    if (c.phase == Conn::Phase::done) continue;
-                    short cev = 0;
-                    // Read from the client while we still want its bytes and
-                    // are not sitting on a backlog for the upstream.
-                    if (c.client_open && c.to_up.size() < 256 * 1024) cev |= POLLIN;
-                    fds.push_back(pollfd{c.client, cev, 0});
-                    if (c.up >= 0) {
-                        short uev = 0;
-                        if (c.up_open) uev |= POLLIN;
-                        if (!c.to_up.empty()) uev |= POLLOUT;
-                        fds.push_back(pollfd{c.up, uev, 0});
-                    }
+                    // A socket with nothing to wait for is left out: poll reports a hangup
+                    // even when asked for nothing, and the loop would spin on it.
+                    const short cev = c.io.client_events();
+                    const short uev = c.phase == Conn::Phase::connect ? short{POLLOUT}
+                                    : c.phase == Conn::Phase::relay ? c.io.up_events() : short{0};
+                    c.client_at = cev != 0 ? watch(c.io.client.get(), cev) : -1;
+                    c.up_at = uev != 0 ? watch(c.io.up.get(), uev) : -1;
+                    c.lookup_at = c.lookup.valid() ? watch(c.lookup.get(), POLLIN) : -1;
                 }
 
-                const int r = ::poll(fds.data(), fds.size(), 300);
-                if (r < 0) {
+                // The timeout is also how often deadlines and a stop request are looked at.
+                if (::poll(fds.data(), fds.size(), 300) < 0) {
                     if (errno == EINTR) continue;
                     break;
                 }
-
-                // The fd->revents mapping is rebuilt each tick, so look each
-                // one up rather than remembering an index across a vector
-                // that just grew.
-                auto revents_of = [&](int fd) -> short {
-                    for (const auto& p : fds)
-                        if (p.fd == fd) return p.revents;
-                    return 0;
-                };
+                const auto now = Clock::now();
 
                 // The listeners first, so a new connection does not wait a
                 // tick behind the existing ones.
-                if (fds[0].revents & (POLLERR | POLLNVAL)) break;
-                for (const int l : {lfd, l6}) {
-                    if (l < 0 || !(revents_of(l) & POLLIN)) continue;
+                if (events_at(lfd_at) & (POLLERR | POLLNVAL)) break;
+                for (const auto& [l, at] : {std::pair{lfd, lfd_at}, std::pair{l6, l6_at}}) {
+                    if (!(events_at(at) & POLLIN)) continue;
                     for (;;) {
-                        const int c = ::accept4(l, nullptr, nullptr,
-                                                SOCK_CLOEXEC | SOCK_NONBLOCK);
-                        if (c < 0) break;   // EAGAIN: drained
+                        ::mud::OwnedFd client{::accept4(l, nullptr, nullptr, SOCK_CLOEXEC | SOCK_NONBLOCK)};
+                        if (!client.valid()) break;   // EAGAIN: drained
                         st->served.fetch_add(1, std::memory_order_relaxed);
-                        if (conns.size() >= 256) {   // a cap, not a policy
-                            ::close(c);
-                            continue;
-                        }
-                        Conn nc;
-                        nc.client = c;
-                        if (st->redirected) {
-                            conn_open_redirected(nc, l == l6, *st, st->refused);
-                            if (nc.phase == Conn::Phase::done) continue;
-                        }
-                        conns.push_back(std::move(nc));
+                        if (conns.size() >= 256) continue;   // a cap, not a policy
+                        Conn& nc = conns.emplace_back();
+                        nc.io.client = std::move(client);
+                        if (st->redirected) conn_open_redirected(nc, l == l6, *st, now);
                     }
                 }
 
                 // DNS: each query goes to the host resolver on its own socket,
                 // and its reply back through the socket it came in on.
-                const auto now = std::chrono::steady_clock::now();
-                for (const int d : {d4, d6}) {
-                    if (d < 0 || !(revents_of(d) & POLLIN)) continue;
+                for (const auto& [d, at] : {std::pair{d4, d4_at}, std::pair{d6, d6_at}}) {
+                    if (!(events_at(at) & POLLIN)) continue;
                     for (;;) {
                         char q[4096];
                         DnsQuery dq;
@@ -953,9 +1032,8 @@ void Proxy::run() {
                         const ssize_t n = ::recvfrom(d, q, sizeof q, 0, reinterpret_cast<sockaddr*>(&dq.from), &dq.from_len);
                         if (n <= 0) break;   // EAGAIN: drained
                         if (queries.size() >= 256) continue;   // a cap, not a policy
-                        dq.up = dial_resolver(*st, SOCK_DGRAM);
+                        dq.up = dial_resolver_udp(*st);
                         if (dq.up < 0) continue;
-                        set_nonblocking(dq.up);
                         if (::send(dq.up, q, static_cast<std::size_t>(n), 0) != n) {
                             ::close(dq.up);
                             continue;
@@ -965,7 +1043,7 @@ void Proxy::run() {
                     }
                 }
                 for (auto& q : queries) {
-                    if (revents_of(q.up) & POLLIN) {
+                    if (events_at(q.at) != 0) {
                         char a[65536];
                         const ssize_t n = ::recv(q.up, a, sizeof a, 0);
                         if (n > 0)
@@ -977,81 +1055,10 @@ void Proxy::run() {
                 }
                 std::erase_if(queries, [](const DnsQuery& q) { return q.up < 0; });
 
-                // Then every connection.
-                for (auto& c : conns) {
-                    if (c.phase == Conn::Phase::done) continue;
-                    const short cr = revents_of(c.client);
-                    const short ur = c.up >= 0 ? revents_of(c.up) : short{0};
-
-                    if (cr & POLLIN) {
-                        if (!conn_fill(c)) c.client_open = false;
-                    }
-                    if (c.phase != Conn::Phase::relay) {
-                        conn_step(c, st->refused, st->allow_hosts);
-                        if (c.phase == Conn::Phase::done) continue;
-                        // A client that hung up before finishing its request
-                        // has nothing more to say; one whose head does not fit
-                        // the buffer never will.
-                        if ((!c.client_open || c.in.size() >= kMaxBuffered)
-                            && c.phase != Conn::Phase::relay) {
-                            c.close_all();
-                            continue;
-                        }
-                    }
-                    if (c.phase != Conn::Phase::relay) continue;
-
-                    // Relay. `in` holds client->upstream bytes, `to_up` is
-                    // what has not been written yet; the reverse direction
-                    // writes straight through because the client is the one
-                    // that asked for the data.
-                    if (!c.in.empty()) { c.to_up += c.in; c.in.clear(); }
-                    if (ur & POLLOUT) conn_flush(c.up, c.to_up, c.up_open);
-                    if (ur & POLLIN) {
-                        char buf[16 * 1024];
-                        for (;;) {
-                            const ssize_t n = ::read(c.up, buf, sizeof buf);
-                            if (n > 0) {
-                                std::string out{buf, static_cast<std::size_t>(n)};
-                                conn_flush(c.client, out, c.client_open);
-                                if (!out.empty()) {
-                                    // The client is slower than the upstream.
-                                    // Blocking here is the honest thing: the
-                                    // alternative is an unbounded buffer, and
-                                    // this only stalls THIS connection.
-                                    pollfd w{c.client, POLLOUT, 0};
-                                    if (::poll(&w, 1, 2000) == 1)
-                                        conn_flush(c.client, out, c.client_open);
-                                    else
-                                        c.client_open = false;
-                                }
-                                continue;
-                            }
-                            if (n == 0) { c.up_open = false; break; }
-                            if (errno == EINTR) continue;
-                            if (errno == EAGAIN || errno == EWOULDBLOCK) break;
-                            c.up_open = false;
-                            break;
-                        }
-                    }
-                    if ((cr | ur) & (POLLERR | POLLNVAL)) {
-                        c.close_all();
-                        continue;
-                    }
-                    // Hangup on either side with nothing left to move ends it.
-                    const bool client_gone = !c.client_open || (cr & POLLHUP);
-                    const bool up_gone = !c.up_open || (ur & POLLHUP);
-                    if ((client_gone && c.to_up.empty()) || (up_gone && !c.client_open)
-                        || (up_gone && client_gone))
-                        c.close_all();
-                    else if (client_gone && c.to_up.empty() && c.up >= 0)
-                        ::shutdown(c.up, SHUT_WR);
-                }
-
-                std::erase_if(conns, [](const Conn& c) {
-                    return c.phase == Conn::Phase::done;
-                });
+                for (auto& c : conns)
+                    conn_step(c, events_at(c.client_at), events_at(c.up_at), events_at(c.lookup_at), st, now);
+                std::erase_if(conns, [](const Conn& c) { return c.phase == Conn::Phase::done; });
             }
-            for (auto& c : conns) c.close_all();
             for (auto& q : queries) ::close(q.up);
             st->live.store(false, std::memory_order_relaxed);
         },

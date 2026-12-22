@@ -154,17 +154,23 @@ struct Live {
         ::listen(fd, 8);
         proxy.start(fd);
     }
+    // A client socket that fails rather than waits forever; -1 if the proxy is gone.
+    [[nodiscard]] int dial() const {
+        const int c = ::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+        if (::connect(c, reinterpret_cast<const sockaddr*>(&addr), len) != 0) { ::close(c); return -1; }
+        const timeval tv{30, 0};
+        ::setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
+        ::setsockopt(c, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
+        return c;
+    }
 };
 
 // Sends `head` + `body_bytes` of payload from a thread, then reads until the
 // proxy ends the connection. true = it ended it (EOF or reset), false = the
 // 30 s hang guard fired.
 bool send_and_drain(const Live& l, const std::string& head, std::size_t body_bytes) {
-    const int c = ::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
-    if (::connect(c, reinterpret_cast<const sockaddr*>(&l.addr), l.len) != 0) { ::close(c); return false; }
-    timeval tv{30, 0};
-    ::setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
-    ::setsockopt(c, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
+    const int c = l.dial();
+    if (c < 0) return false;
     std::thread writer([c, msg = head + std::string(body_bytes, 'x')] {
         std::size_t off = 0;
         while (off < msg.size()) {
@@ -236,6 +242,101 @@ TEST_CASE("netproxy: a head that does not fit the buffer is closed, not spun on"
     Live l;
     CHECK(send_and_drain(l, "GET http://example.invalid/" + std::string(70 * 1024, 'a'), 0));
     CHECK(l.proxy.refused() == 0);
+}
+
+TEST_CASE("netproxy: a name is looked up, and refused on the address it has") {
+    Live l;
+    CHECK(send_and_drain(l, "CONNECT localhost:443 HTTP/1.1\r\n\r\n", 0));
+    CHECK(l.proxy.refused() == 1);
+}
+
+TEST_CASE("netproxy: a SOCKS greeting is answered before the request that came with it") {
+    Live l;
+    const int c = l.dial();
+    REQUIRE(c >= 0);
+    // no-auth greeting, then CONNECT 127.0.0.1:443, in one write
+    const std::string ask("\x05\x01\x00" "\x05\x01\x00\x01\x7f\x00\x00\x01\x01\xbb", 13);
+    REQUIRE(::send(c, ask.data(), ask.size(), MSG_NOSIGNAL) == 13);
+    std::string got;
+    char b[64];
+    for (ssize_t n; (n = ::recv(c, b, sizeof b, 0)) > 0;) got.append(b, static_cast<std::size_t>(n));
+    ::close(c);
+    CHECK(got == std::string("\x05\x00" "\x05\x02\x00\x01\x00\x00\x00\x00\x00\x00", 12));
+}
+
+// The relay, over socket pairs: `client` and `server` are the far ends.
+
+namespace {
+struct Pair {
+    np::Relay relay;
+    ::mud::OwnedFd client, server;
+    Pair() {
+        const auto join = [](::mud::OwnedFd& ours, ::mud::OwnedFd& far) {
+            int sv[2];
+            REQUIRE(::socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0, sv) == 0);
+            ours = ::mud::OwnedFd{sv[0]};
+            far = ::mud::OwnedFd{sv[1]};
+        };
+        join(relay.client, client);
+        join(relay.up, server);
+    }
+    // What the proxy's loop does, without waiting: one step with whatever is ready.
+    bool step() {
+        pollfd p[2] = {{relay.client.get(), relay.client_events(), 0}, {relay.up.get(), relay.up_events(), 0}};
+        for (auto& x : p) if (x.events == 0) x.fd = -1;
+        ::poll(p, 2, 0);
+        return relay.step(p[0].revents, p[1].revents);
+    }
+};
+// Everything readable now; `open` turns false at the end of the stream.
+std::string drain(const ::mud::OwnedFd& fd, bool& open) {
+    std::string got;
+    open = np::read_available(fd.get(), got, std::size_t{1} << 30);
+    return got;
+}
+}  // namespace
+
+TEST_CASE("netproxy: a client that stops reading loses nothing and holds up nobody") {
+    // The relay used to wait for it inside the loop every connection shares, then drop it.
+    Pair p;
+    std::string sent, got;
+    const std::string chunk(8192, 'z');
+    for (bool full = false; !full;) {   // the server sends until every buffer on the way is full
+        full = true;
+        for (ssize_t n; (n = ::send(p.server.get(), chunk.data(), chunk.size(), MSG_NOSIGNAL)) > 0; full = false)
+            sent.append(chunk, 0, static_cast<std::size_t>(n));
+        while (p.step()) full = false;
+    }
+    CHECK(p.relay.to_client.size() == np::Relay::kBuffer);
+    CHECK(p.relay.up_events() == 0);   // backpressure: the server is not read, and not polled
+    CHECK_FALSE(p.relay.finished());
+
+    p.server.reset();
+    bool open = true;
+    while (open) {
+        got += drain(p.client, open);
+        p.step();
+    }
+    CHECK(got == sent);
+}
+
+TEST_CASE("netproxy: each direction of a connection ends on its own") {
+    Pair p;
+    bool open = true;
+    REQUIRE(::send(p.client.get(), "ask", 3, MSG_NOSIGNAL) == 3);
+    ::shutdown(p.client.get(), SHUT_WR);
+    while (p.step()) {}
+    CHECK(drain(p.server, open) == "ask");
+    CHECK_FALSE(open);                  // the server hears that the client is done
+    CHECK(p.relay.half_closed());
+    CHECK_FALSE(p.relay.finished());    // and can still answer
+
+    REQUIRE(::send(p.server.get(), "answer", 6, MSG_NOSIGNAL) == 6);
+    p.server.reset();
+    while (p.step()) {}
+    CHECK(drain(p.client, open) == "answer");
+    CHECK_FALSE(open);
+    CHECK(p.relay.finished());
 }
 
 TEST_CASE("netproxy: the redirected network's resolver is resolv.conf's first nameserver") {

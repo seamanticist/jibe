@@ -47,6 +47,8 @@
 
 #include <maya/runtime.hpp>   // maya::unlocked
 
+#include "mudbin/core/fd.hpp"
+
 namespace jibe::tools::util::sandbox::netproxy {
 
 // Is this address one the guest must not reach? `addr` is a resolved address
@@ -58,8 +60,33 @@ namespace jibe::tools::util::sandbox::netproxy {
 // Reads what `fd` (non-blocking) has until `in` holds `cap` bytes; the rest
 // stays in the socket for the next poll. false = the peer closed or failed,
 // never "too much": a cap reached is backpressure, not a hangup.
-// Exported for the test: the relay that uses it needs a real upstream.
 [[nodiscard]] bool read_available(int fd, std::string& in, std::size_t cap);
+
+// One connection's two non-blocking sockets and the bytes between them. No call here
+// waits: a side that stops reading fills its buffer, and only then does the other side
+// stop being read. Each direction ends on its own, so a client that finished sending
+// still gets the answer. Exported for the test.
+struct Relay {
+    static constexpr std::size_t kBuffer = 64 * 1024;   // per direction
+
+    ::mud::OwnedFd client, up;
+    std::string to_up, to_client;            // read from one side, not yet taken by the other
+    bool client_open{true}, up_open{true};   // may still send
+
+    // What to poll each socket for; 0 = leave it out of the poll.
+    [[nodiscard]] short client_events() const noexcept;
+    [[nodiscard]] short up_events() const noexcept;
+    // Move what the sockets allow, given poll's answer for each. true = some bytes moved.
+    bool step(short client_ev, short up_ev);
+    void read_client(short client_ev);   // half a step, for a connection still being dialled
+    void write_client();
+    [[nodiscard]] bool half_closed() const noexcept { return up_shut_ || client_shut_; }
+    [[nodiscard]] bool finished() const noexcept { return client_gone_ || (up_shut_ && client_shut_); }
+
+  private:
+    bool up_shut_{false}, client_shut_{false};   // that direction ended, and the receiver was told
+    bool client_gone_{false};                    // nobody is left to answer
+};
 
 // Is `host` (as the guest asked for it, before resolution) on the user's
 // allowlist? An EMPTY list allows every name -- the address filter above
