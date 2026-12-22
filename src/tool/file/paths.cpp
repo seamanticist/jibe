@@ -95,8 +95,13 @@ std::expected<ToolPath, ToolError> resolve(std::string_view raw, const Bounds& b
     // A write may create a private file (an .env template), but not replace one:
     // its refusal of an unseen file quotes the file's first lines.
     const bool shows_content = use != PathUse::Write || fs::exists(out.path, ec);
+    // What .env links to is masked for commands under its own name: the same list decides here.
+    const auto masked = [&] {
+        const auto list = sandbox_cfg::mask_paths(*util::sandbox::config_snapshot(), b.workspace.string(), b.home.string());
+        return canon && std::ranges::contains(list, canon->string());
+    };
     if (shows_content && (private_name(out.path) || (canon && private_name(*canon))
-                          || util::is_held_secret(out.path)))
+                          || util::is_held_secret(out.path) || masked()))
         return std::unexpected(ToolError::denied(
             std::string{tool} + " refused: '" + std::string{s}
             + "' is on the private files list (secrets such as .env, keys and certificates). "

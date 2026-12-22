@@ -346,9 +346,8 @@ void sweep(const std::filesystem::path& dir, int depth_left,
     for (const auto& entry : it) {
         std::error_code sec;
         const auto name = entry.path().filename().string();
-        // A symlink NAMED .env is masked as the link rather than followed:
-        // following it would mask wherever it points and leave the link
-        // itself readable. The entry's type comes from readdir's d_type.
+        // A symlink NAMED .env is listed as the link; mask_paths() turns it into
+        // the file it leads to. The entry's type comes from readdir's d_type.
         const bool link = entry.is_symlink(sec);
         if (sec) continue;
         if (!link && entry.is_directory(sec) && !sec) {
@@ -632,6 +631,24 @@ std::vector<std::string> mask_paths(const Config& cfg, std::string_view workspac
             next.gen = gen;
             cache.store(std::move(next));
         }
+        // A secret's name that is a link: the secret is the file it leads to, under any name
+        // and depth. Asked every time, since the target can change without the folders the
+        // sweep watches. A link that leads to no file of the user's hides nothing.
+        std::erase_if(hits, [&](std::string& h) {
+            namespace fs = std::filesystem;
+            std::error_code ec;
+            if (!fs::is_symlink(fs::symlink_status(h, ec))) return false;
+            const auto target = fs::canonical(h, ec);
+            if (ec || !fs::is_regular_file(target, ec)) return true;
+            const auto below = [&](std::string_view root) {
+                const auto r = root.empty() ? fs::path{} : fs::weakly_canonical(fs::path{root}, ec);
+                const auto rel = target.lexically_relative(r);
+                return !r.empty() && !rel.empty() && *rel.begin() != "..";
+            };
+            if (!below(workspace) && !below(home)) return true;
+            h = target.string();
+            return false;
+        });
         out.insert(out.end(), std::make_move_iterator(hits.begin()),
                    std::make_move_iterator(hits.end()));
     }

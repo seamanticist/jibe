@@ -564,6 +564,23 @@ TEST_CASE("sandbox masks: the credential name list covers what repos hold") {
     CHECK_FALSE(has("env.example"));
 }
 
+TEST_CASE("sandbox masks: a secret's name that is a link masks what it points to") {
+    namespace fs = std::filesystem;
+    agtest::TempDir tmp{"linktest"};
+    const auto root = fs::canonical(tmp.path());
+    fs::create_directories(root / "config" / "deep" / "er" / "still");
+    { std::ofstream{root / "config" / "deep" / "er" / "still" / "app.conf"} << "x"; }   // below the sweep's depth
+    fs::create_symlink(root / "config/deep/er/still/app.conf", root / ".env");           // absolute
+    fs::create_symlink("../.env", root / "config" / ".npmrc");                           // through another link
+    fs::create_symlink("nowhere", root / ".netrc");
+    fs::create_symlink("/usr/bin/env", root / "key.pem");
+    fs::create_symlink("config", root / "id_rsa");
+    sandbox_cfg::Config cfg;
+    cfg.mask_scan_depth = 2;
+    const std::vector<std::string> want{(root / "config/deep/er/still/app.conf").string()};
+    CHECK((sandbox_cfg::mask_paths(cfg, root.string(), {}) == want));
+}
+
 TEST_CASE("sandbox masks: a suffix rule needs its marker to be a suffix") {
     // `*.pem` matches prod.pem; a rule written `.pem` would match only a file
     // literally named ".pem". The marker is explicit rather than inferred from

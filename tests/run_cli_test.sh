@@ -154,6 +154,32 @@ else
     fail "sandbox note: missing (rc $rc, result: $(head -c 300 "$S/tool_result" 2>/dev/null))"
 fi
 
+# The launcher is not confined, so nothing a command or a repo plants may steer it.
+OUT="$S/outside"; VICTIM="$OUT/99999999-0123456789abcdef"   # named like a dead session's folder
+mkdir -p "$VICTIM" .jibe out
+echo mine > "$VICTIM/keep"
+ln -s "$OUT" .jibe/tmp
+"$A" run --sandbox on 'CALL shell {"command":"echo x > /tmp/one; ls -A /tmp > tmp_ls.txt; grep \" /tmp \" /proc/self/mountinfo | cut -d\" \" -f4 > tmp_root.txt"}' >/dev/null 2>"$S/err"; rc=$?
+if [ "$rc" -eq 2 ] && [ ! -e tmp_ls.txt ]; then
+    pass "session folders: skipped (no sandbox on this host)"
+else
+    check "session /tmp: private and empty at the start" "$(cat tmp_ls.txt 2>/dev/null)" one
+    id=$(basename "$(cat tmp_root.txt 2>/dev/null)")
+    case "$id" in
+        *-????????????????) pass "session /tmp: a folder of its own" ;;
+        *) fail "session /tmp: a folder of its own (got '$id'; $(head -c 300 "$S/err"))" ;;
+    esac
+    [ -e "${XDG_CACHE_HOME:-$HOME/.cache}/jibe/tmp/$id" ] && fail "session /tmp: gone afterwards" \
+        || pass "session /tmp: gone afterwards"
+    check "a planted .jibe/tmp link: nothing deleted behind it" "$(cat "$VICTIM/keep" 2>/dev/null)" mine
+
+    "$A" run --sandbox on -o out/answer "CALL shell {\"command\":\"mv out moved && ln -s $OUT out\"}" >/dev/null 2>"$S/err"; rc=$?
+    check "-o into a folder swapped for a link: exit 1" "$rc" 1
+    [ -e "$OUT/answer" ] && fail "-o: nothing written through the link" || pass "-o: nothing written through the link"
+    check "-o: the answer is in the folder that was there" "$(cat moved/answer 2>/dev/null)" "done"
+fi
+rm -rf .jibe/tmp out moved tmp_ls.txt tmp_root.txt
+
 # A fork reopened in a new process can still read its parent's transcript,
 # which lives outside the workspace (#83). Other files there stay closed.
 TD="$JIBE_HOME/threads"; mkdir -p "$TD"

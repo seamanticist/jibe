@@ -65,6 +65,8 @@ copy of that view; nothing else of the host is there. In it:
 - `$HOME` secrets (`~/.ssh`, `~/.aws`, ...) are not in the view at all.
 - A secret in the workspace (`.env`, `*.pem`) is an empty read-only file dated
   1970: its name stays visible, nothing else about it.
+  When the name is a link, the file it leads to is the secret: that one is
+  masked, whatever it is called.
 - A secret created after the session started is unreadable (Landlock denies it)
   until the next session puts it in the view as a mask. jibe follows the file, so
   renaming, moving or hard-linking it does not help, and jibe's own file tools

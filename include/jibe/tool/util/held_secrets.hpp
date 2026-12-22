@@ -44,7 +44,7 @@ class HeldSecrets {
     };
     [[nodiscard]] File* find(const struct ::stat& st);
     void hold(const std::filesystem::path& path);
-    void find_links(File& f, const std::filesystem::path& workspace);
+    bool find_links(File& f, const std::filesystem::path& workspace);   // false: a folder was closed to us
 
     std::vector<File> files_;
 };

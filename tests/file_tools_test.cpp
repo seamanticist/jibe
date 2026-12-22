@@ -211,6 +211,41 @@ TEST_CASE("held secrets: a secret stays denied under whatever name it gets") {
     CHECK_FALSE(held.holds(ws / "c" / "again"));
 }
 
+TEST_CASE("held secrets: locking the folder does not lose the secret") {
+    namespace fs = std::filesystem;
+    Reader r;
+    const auto ws = fs::canonical(r.dir.path());
+    const auto d = ws / "d", e = d / "e";
+    fs::create_directories(e);
+    put(e / "late.pem", "secret\n");
+    jibe::tools::util::HeldSecrets held;
+    using Paths = std::vector<std::string>;
+    const std::string secret = (e / "late.pem").string();
+    CHECK((held.follow(ws, {secret}) == Paths{secret}));
+    fs::permissions(d, fs::perms::none);       // now jibe cannot look inside
+    CHECK((held.follow(ws, {}) == Paths{secret}));
+    fs::permissions(d, fs::perms::owner_all);
+
+    // A link made in a locked folder is found once the folder opens again.
+    fs::create_hard_link(e / "late.pem", d / "link");
+    fs::permissions(d, fs::perms::none);
+    CHECK((held.follow(ws, {}) == Paths{secret}));
+    fs::permissions(d, fs::perms::owner_all);
+    CHECK((held.follow(ws, {}) == Paths{secret, (d / "link").string()}));
+}
+
+TEST_CASE("read tool: what a secret's name links to is refused under its own name") {
+    Reader r;
+    const auto ws = std::filesystem::canonical(r.dir.path());
+    std::filesystem::create_directories(ws / "config");
+    put(ws / "config" / "app.conf", "API_KEY=1\n");
+    put(ws / "config" / "other.conf", "fine\n");
+    std::filesystem::create_symlink("config/app.conf", ws / ".env");
+    CHECK(r.refusal({{"path", "config/app.conf"}}).starts_with("[denied]"));
+    CHECK(r.refusal({{"path", ".env"}}).starts_with("[denied]"));
+    CHECK(r.text({{"path", "config/other.conf"}}).find("fine") != std::string::npos);
+}
+
 TEST_CASE("read tool: a secret renamed to an ordinary name is still refused") {
     Reader r;
     const auto ws = std::filesystem::canonical(r.dir.path());

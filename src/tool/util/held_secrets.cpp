@@ -11,6 +11,7 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <cerrno>
 #include <utility>
 
 namespace jibe::tools::util {
@@ -30,7 +31,10 @@ namespace {
     if (ec) return std::nullopt;
     // A removed name reads "<path> (deleted)", which may also be a real file's name: ask the path.
     struct ::stat st{};
-    if (::lstat(p.c_str(), &st) != 0 || !same_file(st, dev, ino)) return std::nullopt;
+    if (::lstat(p.c_str(), &st) == 0) return same_file(st, dev, ino) ? std::optional{std::move(p).string()} : std::nullopt;
+    // Only an absent name is gone. In a folder we may not enter (chmod 000) it is still there,
+    // for whoever opens the folder again.
+    if (errno == ENOENT || errno == ENOTDIR) return std::nullopt;
     return std::move(p).string();
 }
 
@@ -65,20 +69,27 @@ void HeldSecrets::hold(const fs::path& path) {
     files_.push_back(std::move(f));
 }
 
-void HeldSecrets::find_links(File& f, const fs::path& workspace) {
+bool HeldSecrets::find_links(File& f, const fs::path& workspace) {
     std::vector<std::string> known;
     for (const auto& n : f.names)
         if (auto p = path_of(n, f.dev, f.ino)) known.push_back(std::move(*p));
+    bool saw_all = true;
     std::error_code ec;
     fs::recursive_directory_iterator it{workspace, fs::directory_options::skip_permission_denied, ec};
     for (; !ec && it != fs::recursive_directory_iterator{}; it.increment(ec)) {
         std::error_code type_ec;
-        if (it->is_symlink(type_ec) || !it->is_regular_file(type_ec)) continue;
+        if (it->is_symlink(type_ec)) continue;
+        if (it->is_directory(type_ec)) {
+            saw_all = saw_all && ::access(it->path().c_str(), R_OK | X_OK) == 0;
+            continue;
+        }
+        if (!it->is_regular_file(type_ec)) continue;
         struct ::stat st{};
         if (::lstat(it->path().c_str(), &st) != 0 || !same_file(st, f.dev, f.ino)) continue;
         if (std::ranges::contains(known, it->path().string())) continue;
         if (auto fd = open_handle(it->path()); fd.valid()) f.names.push_back(std::move(fd));
     }
+    return saw_all && !ec;
 }
 
 std::vector<std::string> HeldSecrets::follow(const fs::path& workspace, const std::vector<std::string>& named) {
@@ -95,8 +106,9 @@ std::vector<std::string> HeldSecrets::follow(const fs::path& workspace, const st
         const std::size_t known = live();
         // A directory's link count counts its subdirectories, and it cannot be hard-linked.
         if (S_ISREG(st.st_mode) && known < st.st_nlink && (f.walked_links != st.st_nlink || f.walked_known != known)) {
-            find_links(f, workspace);
-            f.walked_links = st.st_nlink;
+            // A folder that could not be entered may hold the missing name: look again next time.
+            const bool saw_all = find_links(f, workspace);
+            f.walked_links = saw_all ? st.st_nlink : 0;
             f.walked_known = live();
         }
         // Keep one handle even if its name is gone: it is what identifies the file.
