@@ -114,6 +114,7 @@ enum class SyscallMode : std::uint8_t {
     // ptrace, mount, unshare, setns, bpf, kexec and the module calls; filters
     // clone's namespace flags by ARGUMENT; W^X on mmap/mprotect; ioctl reduced
     // to an allow-list that excludes the TIOCSTI keystroke-injection family.
+    // Session commands may also open ptys of their own (Strict refuses those).
     Compiler,
     // Compiler minus the socket calls when Access is none. (It used to be
     // with_filesystem(), which has no execve and could not run a shell.)

@@ -488,27 +488,6 @@ bool covers_own_config(std::string_view path) {
                         std::make_move_iterator(masks.end()));
     }
 
-    // ── /dev/tty: the controlling terminal is jibe's own screen ────
-    //
-    // Not a credential, so it is not in kAlwaysMasked (that list is $HOME
-    // secrets) -- but it is masked for the same reason, on every backend that
-    // has a device tree. Windows has no /dev/tty node: the console is a
-    // handle the child either inherits (it does not here) or opens through
-    // CONIN$/CONOUT$, both blocked by the appcontainer's default-deny on
-    // the console object. So there is nothing to mask and nothing omitted.
-    //
-    // mudbin's devtmpfs binds the HOST /dev/tty into the sandbox, following
-    // bubblewrap's node list exactly. That node resolves to the calling
-    // process's controlling terminal, so a child that opens it writes
-    // straight to the screen -- bypassing the pipe whose bytes clean_capture()
-    // scrubs. `printf '\033[2J\033[3J' > /dev/tty` wipes the transcript.
-    //
-    // Masking is the right mechanism rather than dropping the node: an
-    // absent /dev/tty changes behaviour for programs that probe for a
-    // terminal, while a masked one still opens and still accepts writes --
-    // they just go nowhere. Captured stdout/stderr are untouched.
-    p.masked.emplace_back("/dev/tty");
-
     // ── trust-handoff prevention: bind host-trusted paths read-only ─────
     //
     // The PREVENTION half of the gate. Detection (handoff::review_trusted)

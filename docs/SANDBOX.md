@@ -67,6 +67,10 @@ copy of that view; nothing else of the host is there. In it:
   1970: its name stays visible, nothing else about it.
 - A secret created after the session started is unreadable (Landlock denies it)
   until the next session puts it in the view as a mask.
+  While it exists, a file created directly in the same directory or one above it
+  is readable from the next command on, not within the one that made it.
+- Ptys work (`pexpect`, `script`), on a `/dev/pts` private to the session; not
+  under the Strict syscall mode. Your own terminal is never reachable.
 - `/tmp` is shared by every command of the session and lives on disk under
   `.jibe/tmp/<session>`, with no size cap of its own.
 - The external editor (^E) is not a command: jibe runs it itself, under its own

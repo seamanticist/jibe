@@ -201,7 +201,7 @@ struct TreeEntry {
 };
 
 [[nodiscard]] int tree_for(const std::string& workspace);
-[[nodiscard]] bool masked_in_tree(int tree, const std::string& path);
+[[nodiscard]] bool unmasked_in_tree(int tree, const std::string& path);
 
 // Build the sealed policy that mirrors build_bwrap_argv()'s posture.
 //
@@ -500,6 +500,15 @@ struct TreeEntry {
         for (auto nr : broker::brokered_syscalls()) sp.notify(nr);
     }
 
+    // Ptys (pexpect, script, a REPL under test) only in a session's tree, whose /dev/pts is
+    // private, and not under Strict. Commands never hold an fd to the user's terminal.
+    [[maybe_unused]] const bool ptys = entry && p.syscall_mode == 1 /* Balanced */;
+#if MAYA_CPU_X86_64
+    if (ptys) ::mud::profiles::add_private_ptys(sp, 16 /* ioctl */);
+#elif MAYA_CPU_ARM64
+    if (ptys) ::mud::profiles::add_private_ptys(sp, 29 /* ioctl */);
+#endif
+
     // socket(): only the address families real tools use. AF_NETLINK reads
     // the host's routes, links and addresses (the host netns is shared under
     // Full), and AF_VSOCK reaches a hypervisor -- neither is something a
@@ -541,6 +550,7 @@ struct TreeEntry {
     // kill goes to the same broker as the native one. The broker reads the
     // call's audit arch and maps i386 kill (37) onto the native decision.
     if (p.broker && p.syscall_mode != 0) compat.notify(37 /* kill */);
+    if (ptys) ::mud::profiles::add_private_ptys(compat, 54 /* ioctl */);
     d = std::move(d).syscall_profile_i386(std::move(compat));
 #endif
     d = std::move(d).syscall_profile(std::move(sp));
@@ -785,7 +795,7 @@ SpawnResult spawn_argv(const Posture& p, const std::vector<std::string>& argv_in
             return out;
         }
         for (const auto& m : p.masked)
-            if (!masked_in_tree(tree, m)) entry.unmasked.push_back(m);
+            if (unmasked_in_tree(tree, m)) entry.unmasked.push_back(m);
     }
     auto sealed = tree >= 0 ? build_policy(p, host_proxy_port, Pseudo::session, &entry)
                             : build_policy(p, host_proxy_port);
@@ -1226,16 +1236,17 @@ namespace {
     return -1;
 }
 
-// A mask the tree itself carries: a mount root with mudbin's mask stamp (times 0,
-// an empty file or a directory). Anything else at a masked path appeared later.
-[[nodiscard]] bool masked_in_tree(int tree, const std::string& path) {
+// Something at a masked path that is not the tree's own mask (a mount root with mudbin's
+// stamp: times 0, an empty file or a directory), so it appeared later. Unknown counts as yes.
+[[nodiscard]] bool unmasked_in_tree(int tree, const std::string& path) {
     const int fd = open_in_tree(tree, path);
-    if (fd < 0) return false;
+    if (fd < 0) return errno != ENOENT && errno != ENOTDIR;
     struct statx sx{};
     const bool ok = ::statx(fd, "", AT_EMPTY_PATH, STATX_TYPE | STATX_SIZE | STATX_MTIME, &sx) == 0;
     ::close(fd);
-    return ok && (sx.stx_attributes & STATX_ATTR_MOUNT_ROOT) && sx.stx_mtime.tv_sec == 0
+    const bool mask = ok && (sx.stx_attributes & STATX_ATTR_MOUNT_ROOT) && sx.stx_mtime.tv_sec == 0
         && (S_ISDIR(sx.stx_mode) || (S_ISREG(sx.stx_mode) && sx.stx_size == 0));
+    return !mask;
 }
 }  // namespace
 
