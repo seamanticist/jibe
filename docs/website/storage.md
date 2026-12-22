@@ -156,8 +156,10 @@ Other things that clean themselves:
 - blobs: once a day, anything no thread points at and older than 24 h
 - logs: rotate at 32 MB
 
-Files from older versions that nothing reads now (an old `~/.cache/jibe`,
-`*.thread.ragdb`, `routing_memory.tsv`, `settings.json~`) are listed by
+`~/.cache/jibe/tmp` holds each running session's `/tmp`. An older version kept them in
+the project's `.jibe/tmp`; that folder can be deleted.
+
+Files from older versions that nothing reads now (`*.thread.ragdb`, `routing_memory.tsv`, `settings.json~`) are listed by
 `jibe config clean` and deleted by `jibe config clean --yes`.
 
 ## Backing up

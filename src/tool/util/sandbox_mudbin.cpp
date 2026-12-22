@@ -141,7 +141,7 @@ bool box_env_keeps(std::string_view key, int env_scope,
         "AT_SPI_BUS_ADDRESS", "PULSE_SERVER", "PIPEWIRE_REMOTE",
         "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN",
         "OPENAI_API_KEY", "JIBE_API_KEY",
-        "JIBE_SESSION",   // marks jibe's own harness; a jibe run as a command is not one
+        "JIBE_SESSION", "JIBE_SESSION_TMP",   // jibe's own harness; a jibe run as a command is not one
     };
     for (auto d : kDrop)
         if (key == d) return false;
@@ -795,6 +795,11 @@ SpawnResult spawn_argv(const Posture& p, const std::vector<std::string>& argv_in
             out.start_error = "sandbox: the session built no command tree for " + p.workspace;
             return out;
         }
+        // Deleted from outside (a cache cleaner): it stays mounted, and nothing can be created in it.
+        if (struct stat st{}; ::stat("/tmp", &st) == 0 && st.st_nlink == 0) {
+            out.start_error = "sandbox: this session's /tmp folder was deleted from outside; restart jibe";
+            return out;
+        }
         for (const auto& m : p.masked)
             if (unmasked_in_tree(tree, m)) entry.unmasked.push_back(m);
         // Those are denied by path, so a command can rename one: follow the file itself.
@@ -1136,6 +1141,9 @@ SessionStart spawn_session(const SessionSpec& s, const char* program, const char
     for (const auto& p : s.rebind) d = std::move(d).bind_try(p, p, /*ro=*/false);
     for (const auto& a : s.anchors) d = std::move(d).bind_try(a, a, /*ro=*/false);
     for (const auto& r : s.pins_ro) d = std::move(d).bind_try(r, r, /*ro=*/true);
+    // After /tmp is bound from inside it. The command trees are built from this view, so no
+    // scope or extra path shows another session's /tmp; confine() checks that it took.
+    d = std::move(d).mask(s.hide);
     // The harness keeps the host network and every syscall; its own Landlock
     // domain (session::confine) and each command's mudbin plan are the walls.
     d = std::move(d).connect("", 0).unix_sockets();

@@ -41,6 +41,7 @@ set(JIBE_IO_SOURCES
     src/util/teardown.cpp
     src/util/home_dir.cpp
     src/util/user_root.cpp
+    src/util/held_dir.cpp
     src/util/toml_lite.cpp
     src/util/storage_lock.cpp
     src/util/self_exe.cpp
@@ -161,6 +162,7 @@ set(JIBE_TOOL_SOURCES
     src/tool/memory.cpp
     src/session/rules.cpp
     src/session/launch.cpp
+    src/session/run_output.cpp
     src/session/confine.cpp
 )
 

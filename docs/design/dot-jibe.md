@@ -201,7 +201,6 @@ the same:
   state/                ← data: rag_feedback.tsv, routing_memory.tsv
   cache/                ← derived: *.ragdb, *.meta.json, *.lock
     .gitignore          ← containing `*` — self-ignoring, cargo's trick
-  tmp/<session>/        ← runtime: each session's private /tmp, removed when it ends
 ```
 
 What this buys:

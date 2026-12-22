@@ -76,8 +76,12 @@ copy of that view; nothing else of the host is there. In it:
   is readable from the next command on, not within the one that made it.
 - Ptys work (`pexpect`, `script`), on a `/dev/pts` private to the session; not
   under the Strict syscall mode. Your own terminal is never reachable.
-- `/tmp` is shared by every command of the session and lives on disk under
-  `.jibe/tmp/<session>`, with no size cap of its own.
+- `/tmp` is shared by every command of the session. It is a folder on disk,
+  `~/.cache/jibe/tmp/<session>` (`$XDG_CACHE_HOME` counts, unless it is inside
+  the workspace), with no size cap of its own. jibe removes it at the end, or at
+  the next start after a crash. The folder that holds every session's is covered
+  for jibe and its commands alike, so one session never sees another's. Deleting
+  it while jibe runs makes commands stop with a message: restart jibe.
 - The external editor (^E) is not a command: jibe runs it itself, under its own
   confinement.
 

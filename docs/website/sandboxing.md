@@ -297,7 +297,7 @@ It applies to that run only. Your saved sandbox setting is untouched.
 
 The sandbox confines jibe itself, not only the commands it runs. When you start jibe it starts again inside a session:
 
-- **Its own namespaces.** User, mount and pid namespaces. jibe sees only the processes it may trace, and its `/tmp` is private: `.jibe/tmp/<session>` in your project, removed when jibe exits.
+- **Its own namespaces.** User, mount and pid namespaces. jibe sees only the processes it may trace, and its `/tmp` is private: `~/.cache/jibe/tmp/<session>`, removed when jibe exits. Other sessions' folders are hidden from it.
 - **Trust files pinned for the whole session.** `.git/hooks`, `.git/config`, `.vscode/tasks.json` and the other files the trust handoff watches are read-only for jibe and every command.
 - **jibe under Landlock.** jibe can reach what its commands can (they run inside its domain and can only lose rights), plus its own folders: `~/.jibe`, the project's `.jibe`, your repository, `CLAUDE.md`/`AGENTS.md`, skills, `/etc`, the terminal, the Wayland socket for the clipboard, and its cgroup. `~/.ssh`, your browser profile and everything else in your home directory are out of its reach.
 - **Your editor** (^E) runs inside jibe's domain. vim, nvim, zed and emacs work out of the box: their config is read-only, their swap, undo and history state is writable. For any other editor, list the paths it reads in `"editor_paths"` under `"sandbox"` in `settings.json`; they are read-only.

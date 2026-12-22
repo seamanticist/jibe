@@ -335,16 +335,15 @@ void relax_wx_for_jit(mudbin_backend::Posture& p, std::string_view cmd) {
     return id;
 }
 
-// `<workspace>/.jibe/cache/git-identity`, holding only [user] name and
-// email, rewritten when it differs. Nullopt when the host has no global
-// identity or the file cannot be written.
-[[nodiscard]] std::optional<std::string> global_git_identity_file(const std::string& workspace) {
+// `git-identity` in jibe's own cache, holding only [user] name and email, rewritten
+// when it differs. Not in the workspace: the unconfined launcher writes it too, and a
+// repo can put a link there. Nullopt when the host has no global identity or the file
+// cannot be written.
+[[nodiscard]] std::optional<std::string> global_git_identity_file() {
     const std::string body = host_git_identity();
-    if (body.empty() || workspace.empty()) return std::nullopt;
-    const fs::path file = fs::path{workspace} / ".jibe" / "cache" / "git-identity";
-    std::error_code ec;
-    fs::create_directories(file.parent_path(), ec);
-    if (ec) return std::nullopt;
+    const fs::path cache = ::jibe::util::user_cache_dir();
+    if (body.empty() || cache.empty()) return std::nullopt;
+    const fs::path file = cache / "git-identity";
     std::string have;
     if (std::ifstream in{file, std::ios::binary}; in)
         have.assign(std::istreambuf_iterator<char>{in}, {});
@@ -462,9 +461,9 @@ bool covers_own_config(std::string_view path) {
     // else of that file: GIT_CONFIG_GLOBAL is the global scope, so a repo's
     // own user.name still wins, as on the host.
     if (cfg.fs_scope == sandbox_cfg::FsScope::Minimal)
-        if (auto f = global_git_identity_file(p.workspace)) {
+        if (auto f = global_git_identity_file()) {
             p.extra_env.emplace_back("GIT_CONFIG_GLOBAL", *f);
-            p.handoff_ro.push_back(*f);
+            p.read_paths.push_back(*f);
         }
 
 

@@ -31,6 +31,7 @@ RULES = {
         {
             "src/io/shared_file.cpp",     # the section
             "src/util/storage_lock.cpp",  # the session-long "jibe is running" lock
+            "src/util/held_dir.cpp",      # a session's folders: in use while locked
         },
     ),
     "rename": (

@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: MIT
-// P0: builds the session, waits for the harness, removes its /tmp.
+// P0: builds the session, waits for the harness, removes its folders.
 
+#include "jibe/session/run_output.hpp"
 #include "jibe/session/session.hpp"
 
 #include "jibe/config/inventory.hpp"
 #include "jibe/dirs/dirs.hpp"
-#include "jibe/io/shared_file.hpp"
 #include "jibe/util/logx.hpp"
 #include "jibe/tool/util/fs_helpers.hpp"
 #include "jibe/tool/util/sandbox.hpp"
 #include "jibe/tool/util/sandbox_mudbin.hpp"
+#include "jibe/util/held_dir.hpp"
 #include "jibe/util/self_exe.hpp"
 #include "jibe/util/home_dir.hpp"
 #include "jibe/util/user_root.hpp"
@@ -22,6 +23,7 @@
 #include <cstring>
 #include <format>
 #include <fstream>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -73,42 +75,29 @@ std::vector<std::string> under_tmp(const std::string& workspace, const fs::path&
     return out;
 }
 
-// The session's /tmp lives with the project's other state, one per session.
-// Never in jibe's own home: an unmarked folder's anchor can be ~ (its .jibe).
-fs::path tmp_base() {
-    fs::path anchor = ::jibe::dirs::project_anchor();
-    if (anchor.empty() || at_or_above_home(anchor, ::jibe::util::home_dir_or_empty()))
-        anchor = ::jibe::tools::util::workspace_root();
-    return anchor / ".jibe" / "tmp";
+// Where every session's /tmp lives: the user's cache folder, which no default scope shows to
+// commands. Not the workspace: a command, or a cloned repo, can put a link there. Not ~/.jibe:
+// the harness writes all of it. Empty when no candidate is clear of the workspace.
+fs::path cache_home(const std::string& workspace, const fs::path& repo) {
+    std::vector<fs::path> candidates;
+    if (const char* x = std::getenv("XDG_CACHE_HOME"); x && *x == '/') candidates.emplace_back(x);
+    if (const auto home = ::jibe::util::home_dir_or_empty(); !home.empty()) candidates.push_back(home / ".cache");
+    for (const auto& c : candidates)
+        if (!sb::reaches_own_config(workspace, {c / "jibe"})
+            && (repo.empty() || !sb::reaches_own_config(repo.string(), {c / "jibe"})))
+            return c;
+    return {};
 }
 
-// A directory left by a session whose P0 is gone (a crash, a SIGKILL).
-bool stale(std::string_view name) {
+// A session's folder ("<P0 pid>-<nonce>") whose P0 is gone. The lock on it has the last word.
+bool abandoned(std::string_view name) {
     int pid = 0;
     const auto dash = name.find('-');
-    if (dash == std::string_view::npos) return false;
+    if (dash == std::string_view::npos || name.size() != dash + 17
+        || name.find_first_not_of("0123456789abcdef", dash + 1) != std::string_view::npos) return false;
     const auto [end, err] = std::from_chars(name.data(), name.data() + dash, pid);
     if (err != std::errc{} || end != name.data() + dash || pid <= 0) return false;
     return ::kill(pid, 0) != 0 && errno == ESRCH;
-}
-
-// Read-only directories (a Go module cache) defeat remove_all: make them writable first.
-void remove_tree(const fs::path& p) {
-    std::error_code ec;
-    if (fs::remove_all(p, ec) != static_cast<std::uintmax_t>(-1) && !ec) return;
-    for (auto it = fs::recursive_directory_iterator(p, fs::directory_options::skip_permission_denied, ec);
-         !ec && it != fs::recursive_directory_iterator{}; it.increment(ec))
-        if (it->is_directory(ec) && !it->is_symlink(ec))
-            fs::permissions(it->path(), fs::perms::owner_all, fs::perm_options::add, ec);
-    fs::permissions(p, fs::perms::owner_all, fs::perm_options::add, ec);
-    fs::remove_all(p, ec);
-}
-
-// Sessions' per-instance dirs whose launcher is gone (only P0 sees every jibe's pid).
-void sweep(const fs::path& dir) {
-    std::error_code ec;
-    for (const auto& e : fs::directory_iterator(dir, ec))
-        if (stale(e.path().filename().string())) remove_tree(e.path());
 }
 
 // A signal for P0 wakes the wait loop through this pipe (set before the handler).
@@ -136,6 +125,20 @@ bool at_or_above_home(const fs::path& workspace, const fs::path& home) {
     return !rel.empty() && *rel.begin() != "..";
 }
 
+std::string to_env(const TmpClaim& c) { return std::format("{}:{}:{}", c.dev, c.ino, c.hidden); }
+
+std::optional<TmpClaim> from_env(std::string_view s) {
+    TmpClaim c;
+    for (std::uint64_t* out : {&c.dev, &c.ino}) {
+        const auto [end, err] = std::from_chars(s.data(), s.data() + s.size(), *out);
+        if (err != std::errc{} || end == s.data() + s.size() || *end != ':') return std::nullopt;
+        s.remove_prefix(static_cast<std::size_t>(end - s.data()) + 1);
+    }
+    if (!s.starts_with('/')) return std::nullopt;
+    c.hidden = s;
+    return c;
+}
+
 int launch(char** argv, const std::string& run_output) {
     if (const auto why = mb::session_unavailable(); !why.empty()) {
         std::fprintf(stderr, "jibe: cannot confine this session: %s.\n"
@@ -144,30 +147,49 @@ int launch(char** argv, const std::string& run_output) {
         return 2;
     }
 
-    const fs::path base = tmp_base();
-    std::error_code ec;
-    fs::create_directories(base, ec);
-    ::jibe::dirs::ensure_self_ignored(base.parent_path());
-    const fs::path shell_dirs = ::jibe::util::user_cache_dir() / "shell";
-    sweep(base);
-    sweep(shell_dirs);
+    const std::string workspace = ::jibe::tools::util::workspace_root().string();
+    const fs::path repo = enclosing_repo(workspace);
+    // Before anything of the session runs: see run_output.hpp.
+    std::optional<RunOutput> output;
+    if (!run_output.empty()) {
+        auto o = RunOutput::open(run_output);
+        if (!o) {
+            std::fprintf(stderr, "jibe run: can't write %s\n", o.error().c_str());
+            return 2;
+        }
+        output.emplace(std::move(*o));
+    }
+
+    const auto refuse = [](const std::string& why) {
+        std::fprintf(stderr, "jibe: cannot create the session's folders: %s\n", why.c_str());
+        return 2;
+    };
+    const fs::path cache = cache_home(workspace, repo);
+    if (cache.empty()) return refuse("the cache folder is inside the workspace, or there is no home folder");
+    const auto tmps = ::jibe::util::open_private_dir(cache, fs::path{"jibe"} / "tmp");
+    if (!tmps) return refuse(tmps.error());
+    const auto shells = ::jibe::util::open_private_dir(::jibe::util::user_cache_dir(), "shell");
+    if (!shells) return refuse(shells.error());
+    ::jibe::util::sweep_held_dirs(*tmps, abandoned);
+    ::jibe::util::sweep_held_dirs(*shells, abandoned);
     std::uint64_t nonce = 0;
     if (::getrandom(&nonce, sizeof nonce, 0) != static_cast<ssize_t>(sizeof nonce)) nonce = 0;
     const std::string id = std::format("{}-{:016x}", ::getpid(), nonce);
-    const fs::path tmp = base / id;
-    if (::mkdir(tmp.c_str(), 0700) != 0) {
-        std::fprintf(stderr, "jibe: cannot create the session's /tmp at %s: %s\n",
-                     tmp.c_str(), std::strerror(errno));
-        return 2;
-    }
+    const auto tmp = ::jibe::util::HeldDir::create(*tmps, id);
+    if (!tmp) return refuse(tmp.error());
+    const auto shell = ::jibe::util::HeldDir::create(*shells, id);
+    if (!shell) return refuse(shell.error());
+    struct ::stat tmp_st{};
+    if (::fstat(tmp->fd(), &tmp_st) != 0) return refuse(std::strerror(errno));
+    const TmpClaim claim{.dev = tmp_st.st_dev, .ino = tmp_st.st_ino, .hidden = ::jibe::util::path_of(*tmps).string()};
 
+    std::error_code ec;
     mb::SessionSpec spec;
-    spec.tmp_dir = tmp.string();
-    const std::string workspace = ::jibe::tools::util::workspace_root().string();
+    spec.tmp_dir = tmp->path().string();
+    spec.hide = claim.hidden;
     spec.cwd = fs::current_path(ec).string();
     if (ec || spec.cwd.empty()) spec.cwd = workspace;
     // The pins inside the enclosing repo (it can sit above the workspace: `cd src && jibe`).
-    const fs::path repo = enclosing_repo(workspace);
     const std::string root = repo.empty() || fs::path{workspace} == repo ? workspace : repo.string();
     const auto posture = sb::session_posture(root);
     const auto inside_root = [&](const std::string& p) { return p.starts_with(root + "/"); };
@@ -185,19 +207,18 @@ int launch(char** argv, const std::string& run_output) {
     }
     // A posture built here names P0's shell output dir; the commands read the harness's.
     {
-        const fs::path mine = shell_dirs / std::to_string(::getpid()), harness = shell_dirs / id;
-        fs::create_directories(harness, ec);
-        ::chmod(harness.c_str(), S_IRWXU);
+        const std::string mine = ::jibe::util::shell_output_dir().string();
         for (auto& t : spec.trees)
             for (auto& r : t.read_paths)
-                if (fs::path{r} == mine) r = harness.string();
+                if (r == mine) r = (fs::path{mine}.parent_path() / id).string();
+        (void)::unlinkat(shells->get(), std::to_string(::getpid()).c_str(), AT_REMOVEDIR);
     }
 
-    // `run -o FILE`: the harness writes into the session's /tmp (it may not
-    // reach FILE's folder), and P0 moves the result there once it exits.
-    constexpr const char* kRunOutput = "/tmp/.jibe-run-output";
+    // `run -o FILE`: the harness writes into its shell output folder, which commands can
+    // only read (it may not reach FILE's), and P0 puts the result at FILE once it exits.
+    constexpr const char* kRunOutput = "run-output";
     std::vector<char*> args;
-    std::string out_arg = kRunOutput;
+    std::string out_arg = (::jibe::util::user_cache_dir() / "shell" / id / kRunOutput).string();
     for (int i = 0; argv[i]; ++i) {
         args.push_back(argv[i]);
         const std::string_view a{argv[i]};
@@ -207,14 +228,15 @@ int launch(char** argv, const std::string& run_output) {
         }
     }
     args.push_back(nullptr);
-    const fs::path out_target = run_output.empty() ? fs::path{} : fs::absolute(run_output, ec);
 
     std::vector<std::string> env_store;
     for (char** e = environ; e && *e; ++e) {
         const std::string_view kv{*e};
-        if (!kv.starts_with(std::string{kEnvVar} + "=") && !kv.starts_with("TMPDIR=")) env_store.emplace_back(kv);
+        if (!kv.starts_with(std::string{kEnvVar} + "=") && !kv.starts_with(std::string{kTmpEnvVar} + "=")
+            && !kv.starts_with("TMPDIR=")) env_store.emplace_back(kv);
     }
     env_store.push_back(std::string{kEnvVar} + "=" + id);
+    env_store.push_back(std::string{kTmpEnvVar} + "=" + to_env(claim));
     env_store.emplace_back("TMPDIR=/tmp");   // the session's own; a TMPDIR elsewhere is out of the harness's reach
     std::vector<const char*> envp;
     for (const auto& s : env_store) envp.push_back(s.c_str());
@@ -237,7 +259,6 @@ int launch(char** argv, const std::string& run_output) {
     const auto started = mb::spawn_session(spec, program.c_str(), args.data(), envp.data());
     if (started.pid < 0 || started.pidfd < 0) {
         std::fprintf(stderr, "jibe: %s\n", started.error.empty() ? "no pidfd for the session" : started.error.c_str());
-        remove_tree(tmp);
         return 2;
     }
     pollfd fds[2] = {{started.pidfd, POLLIN, 0}, {wake[0], POLLIN, 0}};
@@ -255,17 +276,12 @@ int launch(char** argv, const std::string& run_output) {
     ::close(started.pidfd);
     for (int fd : wake) if (fd >= 0) ::close(fd);
     int code = si.si_code == CLD_EXITED ? si.si_status : 128 + si.si_status;
-    if (!out_target.empty())
-        if (const auto body = persistence::peek_file(tmp / fs::path{kRunOutput}.filename())) {
-            if (!persistence::detail::write_in_section(out_target.string(), *body,
-                    {.durability = persistence::Durability::Atomic, .keep_mode = true})) {
-                std::fprintf(stderr, "jibe run: can't write %s\n", out_target.c_str());
+    if (output)
+        if (const auto body = read_plain_file(shell->fd(), kRunOutput))
+            if (const auto w = output->write(*body); !w) {
+                std::fprintf(stderr, "jibe run: can't write %s\n", w.error().c_str());
                 if (code == 0) code = 1;
             }
-        }
-    remove_tree(tmp);
-    remove_tree(shell_dirs / id);
-    remove_tree(shell_dirs / std::to_string(::getpid()));   // made by session_posture() above
     return code;
 }
 

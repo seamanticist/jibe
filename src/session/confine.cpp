@@ -217,7 +217,28 @@ fs::path enclosing_repo(const fs::path& from) {
     return {};
 }
 
+namespace {
+// /tmp must be the folder P0 made, not one a link sent the mount to, and the folder of every
+// session's /tmp must be covered. Checked before anything trusts either.
+std::expected<void, std::string> check_tmp() {
+    const char* env = std::getenv(kTmpEnvVar);
+    const auto claim = from_env(env ? env : "");
+    if (!claim) return std::unexpected("the launcher did not say which /tmp it made");
+    struct ::stat st{};
+    if (::stat("/tmp", &st) != 0 || st.st_dev != claim->dev || st.st_ino != claim->ino)
+        return std::unexpected("/tmp is not the folder the launcher made");
+    struct statx sx{};
+    if (::statx(AT_FDCWD, claim->hidden.c_str(), AT_SYMLINK_NOFOLLOW, STATX_TYPE, &sx) != 0)
+        return errno == ENOENT ? std::expected<void, std::string>{}   // under the host's /tmp: covered already
+                               : std::unexpected(std::format("{}: {}", claim->hidden, std::strerror(errno)));
+    if (!(sx.stx_attributes & STATX_ATTR_MOUNT_ROOT))
+        return std::unexpected(std::format("{} is not covered", claim->hidden));
+    return {};
+}
+}  // namespace
+
 std::expected<void, std::string> confine() {
+    if (auto ok = check_tmp(); !ok) return ok;
     // Each path is opened (following symlinks) and the rule binds to the inode
     // it resolves to: /etc/resolv.conf's grant lands on systemd-resolved's stub.
     const auto rules = harness_rules(gather());

@@ -16,11 +16,14 @@
 #include "jibe/tool/util/sandbox.hpp"
 #include "jibe/tool/util/utf8.hpp"
 #include "jibe/util/user_root.hpp"
+#include "jibe/util/held_dir.hpp"
 #include "jibe/util/instance.hpp"
 
 #include <maya/runtime.hpp>
 
+#include <charconv>
 #include <csignal>
+#include <fcntl.h>
 #include <fstream>
 #include <limits>
 #include <optional>
@@ -112,16 +115,15 @@ const fs::path& output_dir() {
     static const fs::path dir = [] {
         fs::path d = ::jibe::util::shell_output_dir();
         if (d.empty()) return d;
-        std::error_code ec;
-        for (auto it = fs::directory_iterator(::jibe::util::in_session() ? fs::path{} : d.parent_path(), ec);
-             !ec && it != fs::directory_iterator(); it.increment(ec)) {
-            const auto name = it->path().filename().string();
-            if (name.empty() || name.find_first_not_of("0123456789") != std::string::npos) continue;
-            const long pid = std::strtol(name.c_str(), nullptr, 10);
-            if (pid > 0 && ::kill(static_cast<pid_t>(pid), 0) != 0 && errno == ESRCH) {
-                std::error_code rec;
-                fs::remove_all(it->path(), rec);
-            }
+        if (!::jibe::util::in_session()) {
+            static const auto held = ::jibe::util::hold_dir(AT_FDCWD, d.c_str());
+            if (const auto all = ::jibe::util::open_private_dir(::jibe::util::user_cache_dir(), "shell"))
+                ::jibe::util::sweep_held_dirs(*all, [](std::string_view name) {
+                    int pid = 0;
+                    const auto [end, err] = std::from_chars(name.data(), name.data() + name.size(), pid);
+                    return err == std::errc{} && end == name.data() + name.size() && pid > 0
+                        && ::kill(pid, 0) != 0 && errno == ESRCH;
+                });
         }
         util::allow_read_root(IoAccess::grant(), d);
         return d;
