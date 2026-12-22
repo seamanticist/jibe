@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cstring>
 #include <vector>
 
@@ -393,6 +394,27 @@ HttpRequest parse_http_request(std::string_view head) {
     return h;
 }
 
+std::string first_nameserver(std::string_view conf) {
+    while (!conf.empty()) {
+        const auto nl = conf.find('\n');
+        std::string_view line = conf.substr(0, nl);
+        conf = nl == std::string_view::npos ? std::string_view{} : conf.substr(nl + 1);
+        const auto word_end = [](std::string_view s) { return s.find_first_of(" \t\r"); };
+        const auto skip_ws = [](std::string_view s) {
+            const auto p = s.find_first_not_of(" \t");
+            return p == std::string_view::npos ? std::string_view{} : s.substr(p);
+        };
+        line = skip_ws(line);
+        if (!line.starts_with("nameserver") || line.size() <= 10 || (line[10] != ' ' && line[10] != '\t'))
+            continue;
+        line = skip_ws(line.substr(10));
+        line = line.substr(0, word_end(line));
+        // an IPv6 literal may carry a zone (fe80::1%eth0): the zone is not portable to us
+        if (!line.empty() && line.find('%') == std::string_view::npos) return std::string{line};
+    }
+    return {};
+}
+
 }  // namespace jibe::tools::util::sandbox::netproxy
 
 #if defined(JIBE_NETPROXY_PARSERS_ONLY)
@@ -403,6 +425,7 @@ HttpRequest parse_http_request(std::string_view head) {
 namespace jibe::tools::util::sandbox::netproxy {
 Proxy::~Proxy() = default;
 bool Proxy::start(int, std::vector<std::string>) { return false; }
+bool Proxy::start_redirected(Redirected, std::vector<std::uint16_t>, const std::string&) { return false; }
 void Proxy::stop(const maya::unlocked&) noexcept {}
 bool Proxy::running() const noexcept { return false; }
 std::uint64_t Proxy::refused() const noexcept { return 0; }
@@ -488,10 +511,19 @@ int dial_filtered(const std::string& host, std::uint16_t port, bool& refused) {
 // co_owned<T> requires Sync, which is the type system asking "is this safe
 // from all of them at once" rather than taking a promise.
 struct ProxyState {
-    // FIRST, so aggregate init `ProxyState{hosts}` sets it: a constructor
+    // FIRST, so aggregate init `ProxyState{hosts, ...}` sets them: a constructor
     // would make this a non-aggregate jaal can no longer see inside.
     const std::vector<std::string> allow_hosts;
+    // the redirected network (start_redirected): the ports a connection may
+    // have been going to, and the host resolver every DNS query goes to.
+    const std::vector<std::uint16_t> allow_ports;
+    const bool redirected;
+    const sockaddr_storage resolver;   // ss_family 0: no resolver, DNS is dropped
+    const socklen_t resolver_len;
     std::atomic<int> listen_fd{-1};
+    std::atomic<int> listen6_fd{-1};
+    std::atomic<int> dns_fd{-1};
+    std::atomic<int> dns6_fd{-1};
     std::atomic<bool> live{false};
     std::atomic<std::uint64_t> refused{0};
     std::atomic<std::uint64_t> served{0};
@@ -690,26 +722,84 @@ void conn_step(Conn& c, std::atomic<std::uint64_t>& refused_count,
     }
 }
 
+// A connection to the host's resolver, made directly: it is usually on the
+// host's loopback (systemd-resolved's stub), which dial_filtered refuses.
+int dial_resolver(const ProxyState& st, int type) {
+    if (st.resolver.ss_family == 0) return -1;
+    const int s = ::socket(st.resolver.ss_family, type | SOCK_CLOEXEC, 0);
+    if (s < 0) return -1;
+    if (::connect(s, reinterpret_cast<const sockaddr*>(&st.resolver), st.resolver_len) == 0) return s;
+    ::close(s);
+    return -1;
+}
+
+// A redirected connection: where it was going decides it. DNS goes to the
+// host resolver; anything else must be an allowed port on a public address,
+// dialled with the same filter as the proxy's.
+void conn_open_redirected(Conn& c, bool six, const ProxyState& st, std::atomic<std::uint64_t>& refused_count) {
+    c.decided = true;
+    sockaddr_in6 orig{};   // large enough for either family; the port sits at the same offset
+    socklen_t len = sizeof orig;
+    if (::getsockopt(c.client, six ? SOL_IPV6 : SOL_IP, 80 /* (IP6T_)SO_ORIGINAL_DST */, &orig, &len) != 0) {
+        c.close_all();
+        return;
+    }
+    char ip[INET6_ADDRSTRLEN] = {};
+    const void* src = six ? static_cast<const void*>(&orig.sin6_addr)
+                          : static_cast<const void*>(&reinterpret_cast<const sockaddr_in*>(&orig)->sin_addr);
+    ::inet_ntop(six ? AF_INET6 : AF_INET, src, ip, sizeof ip);
+    const std::uint16_t port = ntohs(orig.sin6_port);
+    bool refused = std::find(st.allow_ports.begin(), st.allow_ports.end(), port) == st.allow_ports.end();
+    if (refused)
+        AGT_LOG(Tool, Warn, "sandbox.proxy.refused", "addr={} port={} reason=port-not-allowed", ip, port);
+    else if (port == 53)
+        c.up = dial_resolver(st, SOCK_STREAM);
+    else
+        c.up = dial_filtered(ip, port, refused);
+    if (c.up < 0) {
+        if (refused) refused_count.fetch_add(1, std::memory_order_relaxed);
+        c.close_all();
+        return;
+    }
+    set_nonblocking(c.up);
+    c.phase = Conn::Phase::relay;
+}
+
+// One DNS query waiting for the resolver: its reply goes back through `via`
+// to `from`, as if the server the guest asked had answered.
+struct DnsQuery {
+    int up{-1};
+    int via{-1};
+    sockaddr_storage from{};
+    socklen_t from_len{};
+    std::chrono::steady_clock::time_point deadline{};
+};
+
 }  // namespace
 
 struct Proxy::Impl {
-    explicit Impl(std::vector<std::string> hosts)
-        : st(::maya::co_owned<ProxyState>::make(std::move(hosts))) {}
+    // ProxyState holds atomics, so it is built in place from its fields.
+    template <class... A>
+    explicit Impl(A&&... fields) : st(::maya::co_owned<ProxyState>::make(std::forward<A>(fields)...)) {}
     ::maya::co_owned<ProxyState> st;
     ::jibe::util::WorkerGroup group{"sandbox.netproxy"};
+
+    // Closing the listener wakes the poll at once; the rest close with it.
+    void close_sockets() noexcept {
+        for (auto* a : {&st->listen_fd, &st->listen6_fd, &st->dns_fd, &st->dns6_fd}) {
+            const int fd = a->exchange(-1, std::memory_order_relaxed);
+            if (fd < 0) continue;
+            ::shutdown(fd, SHUT_RDWR);
+            ::close(fd);
+        }
+    }
 };
 
 Proxy::~Proxy() {
     // The group joins in its own destructor, which is the barrier that makes
     // the connection jobs' use of ProxyState safe. stop(cap) is the explicit
     // path; this is the backstop for an owner that forgot.
-    if (impl_) {
-        const int lfd = impl_->st->listen_fd.exchange(-1, std::memory_order_relaxed);
-        if (lfd >= 0) {
-            ::shutdown(lfd, SHUT_RDWR);
-            ::close(lfd);
-        }
-    }
+    if (impl_) impl_->close_sockets();
     delete impl_;
     impl_ = nullptr;
 }
@@ -731,7 +821,7 @@ bool Proxy::start(int listen_fd, std::vector<std::string> allow_hosts) {
         else AGT_LOG(Tool, Warn, "sandbox.proxy.bad_host_entry", "entry={} why={}", raw, ne.why);
     }
     if (!allow_hosts.empty() && canon.empty()) canon.emplace_back("invalid.");
-    impl_ = new Impl{std::move(canon)};
+    impl_ = new Impl{std::move(canon), std::vector<std::uint16_t>{}, false, sockaddr_storage{}, socklen_t{0}};
     // The listener arrives BLOCKING: mudbin's setup creates it without
     // SOCK_NONBLOCK, and the accept loop below drains it until EAGAIN. On a
     // blocking listener that second accept4 never returns, so the proxy
@@ -740,20 +830,62 @@ bool Proxy::start(int listen_fd, std::vector<std::string> allow_hosts) {
     set_nonblocking(listen_fd);
     impl_->st->listen_fd.store(listen_fd, std::memory_order_relaxed);
     impl_->st->live.store(true, std::memory_order_relaxed);
+    run();
+    return true;
+}
 
+bool Proxy::start_redirected(Redirected fds, std::vector<std::uint16_t> allow_ports, const std::string& resolver) {
+    const int all[4] = {fds.tcp4, fds.tcp6, fds.dns4, fds.dns6};
+    if (fds.tcp4 < 0 || impl_) {
+        for (int fd : all) if (fd >= 0) ::close(fd);
+        return false;
+    }
+    sockaddr_storage ss{};
+    socklen_t len = 0;
+    if (auto* a4 = reinterpret_cast<sockaddr_in*>(&ss); ::inet_pton(AF_INET, resolver.c_str(), &a4->sin_addr) == 1) {
+        a4->sin_family = AF_INET;
+        a4->sin_port = htons(53);
+        len = sizeof *a4;
+    } else if (auto* a6 = reinterpret_cast<sockaddr_in6*>(&ss); ::inet_pton(AF_INET6, resolver.c_str(), &a6->sin6_addr) == 1) {
+        a6->sin6_family = AF_INET6;
+        a6->sin6_port = htons(53);
+        len = sizeof *a6;
+    } else {
+        AGT_LOG(Tool, Warn, "sandbox.proxy.no_resolver", "resolver={}", resolver);
+        ss = {};
+    }
+    impl_ = new Impl{std::vector<std::string>{}, std::move(allow_ports), true, ss, len};
+    for (int fd : all) if (fd >= 0) set_nonblocking(fd);
+    impl_->st->listen_fd.store(fds.tcp4, std::memory_order_relaxed);
+    impl_->st->listen6_fd.store(fds.tcp6, std::memory_order_relaxed);
+    impl_->st->dns_fd.store(fds.dns4, std::memory_order_relaxed);
+    impl_->st->dns6_fd.store(fds.dns6, std::memory_order_relaxed);
+    impl_->st->live.store(true, std::memory_order_relaxed);
+    run();
+    return true;
+}
+
+void Proxy::run() {
     // ONE job, and ONE poll inside it, covering the listener and every live
     // connection. See the Conn comment: a blocking handler per connection
     // made `npm install` serialise its fetches behind each other.
     impl_->group.post(
         [](const maya::unlocked&, std::stop_token stop, ::maya::co_owned<ProxyState> st) {
             std::vector<Conn> conns;
+            std::vector<DnsQuery> queries;
             std::vector<pollfd> fds;
             while (!stop.stop_requested()) {
                 const int lfd = st->listen_fd.load(std::memory_order_relaxed);
                 if (lfd < 0) break;
+                const int l6 = st->listen6_fd.load(std::memory_order_relaxed);
+                const int d4 = st->dns_fd.load(std::memory_order_relaxed);
+                const int d6 = st->dns6_fd.load(std::memory_order_relaxed);
 
                 fds.clear();
                 fds.push_back(pollfd{lfd, POLLIN, 0});
+                for (int f : {l6, d4, d6})
+                    if (f >= 0) fds.push_back(pollfd{f, POLLIN, 0});
+                for (const auto& q : queries) fds.push_back(pollfd{q.up, POLLIN, 0});
                 for (auto& c : conns) {
                     if (c.phase == Conn::Phase::done) continue;
                     short cev = 0;
@@ -775,12 +907,22 @@ bool Proxy::start(int listen_fd, std::vector<std::string> allow_hosts) {
                     break;
                 }
 
-                // The listener first, so a new connection does not wait a
+                // The fd->revents mapping is rebuilt each tick, so look each
+                // one up rather than remembering an index across a vector
+                // that just grew.
+                auto revents_of = [&](int fd) -> short {
+                    for (const auto& p : fds)
+                        if (p.fd == fd) return p.revents;
+                    return 0;
+                };
+
+                // The listeners first, so a new connection does not wait a
                 // tick behind the existing ones.
                 if (fds[0].revents & (POLLERR | POLLNVAL)) break;
-                if (fds[0].revents & POLLIN) {
+                for (const int l : {lfd, l6}) {
+                    if (l < 0 || !(revents_of(l) & POLLIN)) continue;
                     for (;;) {
-                        const int c = ::accept4(lfd, nullptr, nullptr,
+                        const int c = ::accept4(l, nullptr, nullptr,
                                                 SOCK_CLOEXEC | SOCK_NONBLOCK);
                         if (c < 0) break;   // EAGAIN: drained
                         st->served.fetch_add(1, std::memory_order_relaxed);
@@ -790,18 +932,52 @@ bool Proxy::start(int listen_fd, std::vector<std::string> allow_hosts) {
                         }
                         Conn nc;
                         nc.client = c;
+                        if (st->redirected) {
+                            conn_open_redirected(nc, l == l6, *st, st->refused);
+                            if (nc.phase == Conn::Phase::done) continue;
+                        }
                         conns.push_back(std::move(nc));
                     }
                 }
 
-                // Then every connection. The fd->revents mapping is rebuilt
-                // each tick, so look each one up rather than remembering an
-                // index across a vector that just grew.
-                auto revents_of = [&](int fd) -> short {
-                    for (const auto& p : fds)
-                        if (p.fd == fd) return p.revents;
-                    return 0;
-                };
+                // DNS: each query goes to the host resolver on its own socket,
+                // and its reply back through the socket it came in on.
+                const auto now = std::chrono::steady_clock::now();
+                for (const int d : {d4, d6}) {
+                    if (d < 0 || !(revents_of(d) & POLLIN)) continue;
+                    for (;;) {
+                        char q[4096];
+                        DnsQuery dq;
+                        dq.via = d;
+                        dq.from_len = sizeof dq.from;
+                        const ssize_t n = ::recvfrom(d, q, sizeof q, 0, reinterpret_cast<sockaddr*>(&dq.from), &dq.from_len);
+                        if (n <= 0) break;   // EAGAIN: drained
+                        if (queries.size() >= 256) continue;   // a cap, not a policy
+                        dq.up = dial_resolver(*st, SOCK_DGRAM);
+                        if (dq.up < 0) continue;
+                        set_nonblocking(dq.up);
+                        if (::send(dq.up, q, static_cast<std::size_t>(n), 0) != n) {
+                            ::close(dq.up);
+                            continue;
+                        }
+                        dq.deadline = now + std::chrono::seconds{5};
+                        queries.push_back(dq);
+                    }
+                }
+                for (auto& q : queries) {
+                    if (revents_of(q.up) & POLLIN) {
+                        char a[65536];
+                        const ssize_t n = ::recv(q.up, a, sizeof a, 0);
+                        if (n > 0)
+                            (void)::sendto(q.via, a, static_cast<std::size_t>(n), 0,
+                                           reinterpret_cast<const sockaddr*>(&q.from), q.from_len);
+                        q.deadline = now;   // answered (or failed): done
+                    }
+                    if (now >= q.deadline) { ::close(q.up); q.up = -1; }
+                }
+                std::erase_if(queries, [](const DnsQuery& q) { return q.up < 0; });
+
+                // Then every connection.
                 for (auto& c : conns) {
                     if (c.phase == Conn::Phase::done) continue;
                     const short cr = revents_of(c.client);
@@ -876,21 +1052,17 @@ bool Proxy::start(int listen_fd, std::vector<std::string> allow_hosts) {
                 });
             }
             for (auto& c : conns) c.close_all();
+            for (auto& q : queries) ::close(q.up);
             st->live.store(false, std::memory_order_relaxed);
         },
         impl_->st);
-    return true;
 }
 
 void Proxy::stop(const maya::unlocked& cap) noexcept {
     if (!impl_) return;
     // Closing the listener wakes the accept poll immediately, rather than
     // waiting out its 300 ms tick.
-    const int lfd = impl_->st->listen_fd.exchange(-1, std::memory_order_relaxed);
-    if (lfd >= 0) {
-        ::shutdown(lfd, SHUT_RDWR);
-        ::close(lfd);
-    }
+    impl_->close_sockets();
     impl_->group.stop(cap);
     impl_->st->live.store(false, std::memory_order_relaxed);
 }

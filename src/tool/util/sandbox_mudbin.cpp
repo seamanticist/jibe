@@ -42,6 +42,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -178,6 +179,20 @@ namespace {
 // Where a command's /proc and /tmp come from: its own fresh mounts, or (a
 // session's command tree) binds of the session's, shared by every command.
 enum class Pseudo : bool { fresh, session };
+
+// Can this process dial IPv6 at all: a route to a public address exists. A
+// connected UDP socket sends nothing; it only asks the routing table.
+[[nodiscard]] bool host_dials_ipv6() {
+    const int s = ::socket(AF_INET6, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+    if (s < 0) return false;
+    sockaddr_in6 a{};
+    a.sin6_family = AF_INET6;
+    a.sin6_port = htons(53);
+    ::inet_pton(AF_INET6, "2001:4860:4860::8888", &a.sin6_addr);
+    const bool ok = ::connect(s, reinterpret_cast<const sockaddr*>(&a), sizeof a) == 0;
+    ::close(s);
+    return ok;
+}
 
 // A command entering its session's tree: the masks that tree does not carry
 // (secrets that appeared after it was built), denied by Landlock instead.
@@ -379,14 +394,19 @@ struct TreeEntry {
     //         may dial (no host loopback, no RFC1918, no link-local metadata,
     //         no CGNAT/tailnet). `strong`.
     //   None  no grant at all, so mudbin leaves the netns empty. `strong`.
-    //   Ports one grant per port, enforced by landlock (abi 4+). `strong`,
-    //         and the thing no proxy-based allowlist can claim: an agent
-    //         cannot be talked into bypassing a kernel rule. Shares the host
-    //         namespace, because a port rule is about reaching real hosts.
+    //   Ports its own namespace too, but transparent: every TCP connection
+    //         and DNS query is redirected to this process, which dials the
+    //         original destination when its port is allowed and the address
+    //         is public (the same filter as Full), and sends DNS to the host's
+    //         resolver. Any tool works without proxy settings (ssh, git).
+    //         Landlock still enforces the port list at the guest's connect().
+    //         It used to share the host's namespace, which let a command
+    //         reach host loopback services and read /proc/net.
     switch (p.net_mode) {
         case 1: break;  // None
         case 2:
             for (auto port : p.allow_ports) d = std::move(d).connect("", port);
+            d = std::move(d).redirected_netns(host_dials_ipv6());
             break;
         default:
             d = std::move(d).connect("", 0).proxied_netns(kProxyPort);
@@ -901,7 +921,22 @@ SpawnResult spawn_argv(const Posture& p, const std::vector<std::string>& argv_in
     // SpawnResult is copyable and a Proxy is not, so the shared_ptr is what
     // makes "the proxy dies when the command's result does" true without the
     // runner having to know it exists.
-    if (spawned->proxy_listen_fd >= 0) {
+    if (spawned->proxy_listen_fd >= 0 && spawned->dns_fd >= 0) {
+        // Ports: the redirected network. DNS goes to the resolver the host uses.
+        std::string resolver;
+        if (std::ifstream f{"/etc/resolv.conf"}; f)
+            resolver = netproxy::first_nameserver(std::string{std::istreambuf_iterator<char>{f}, {}});
+        auto proxy = std::make_shared<netproxy::Proxy>();
+        if (proxy->start_redirected({spawned->proxy_listen_fd, spawned->proxy6_listen_fd, spawned->dns_fd,
+                                     spawned->dns6_fd},
+                                    p.allow_ports, resolver)) {
+            AGT_LOG(Tool, Debug, "sandbox.proxy.up", "redirected pid={} resolver={} ipv6={}", spawned->pid,
+                    resolver, spawned->proxy6_listen_fd >= 0);
+            out.net_proxy = std::move(proxy);
+        } else {
+            AGT_LOG(Tool, Warn, "sandbox.proxy.start_failed", "redirected pid={}", spawned->pid);
+        }
+    } else if (spawned->proxy_listen_fd >= 0) {
         auto proxy = std::make_shared<netproxy::Proxy>();
         if (proxy->start(spawned->proxy_listen_fd, p.allow_hosts)) {
             AGT_LOG(Tool, Debug, "sandbox.proxy.up", "port={} pid={} netns={}",

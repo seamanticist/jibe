@@ -337,11 +337,11 @@ form::Form build_sandbox_form(const sandbox_cfg::Config& cfg,
         kSbNetMode, "Access",
         "whether a command can reach the network at all.",
         {"full", "none", "ports"}, static_cast<int>(cfg.net_mode),
-        {"shares the host network \xc2\xb7 git push and npm install work, and so "
-         "does exfiltration",
+        {"through jibe's proxy \xc2\xb7 public internet only \xc2\xb7 git, npm and curl "
+         "work, and so does exfiltration",
          "an empty network namespace \xc2\xb7 nothing can connect out",
-         "only outgoing TCP to the ports below \xc2\xb7 DNS and other UDP are "
-         "not filtered \xc2\xb7 no listening sockets"}));
+         "any tool, ssh too, to the ports below \xc2\xb7 public addresses only "
+         "\xc2\xb7 DNS through your resolver \xc2\xb7 other UDP refused"}));
     if (!mudbin_live)
         lock_row(form, kSbNetMode, why_locked);
 

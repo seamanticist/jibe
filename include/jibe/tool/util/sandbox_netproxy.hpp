@@ -142,6 +142,16 @@ struct HttpRequest {
 };
 [[nodiscard]] HttpRequest parse_http_request(std::string_view head);
 
+// The first `nameserver` of a resolv.conf, as written (an IP literal), or empty.
+// The redirected network sends every DNS query of a command there.
+[[nodiscard]] std::string first_nameserver(std::string_view resolv_conf);
+
+// What mudbin handed back for a redirected netns (Spawned): the TCP listeners
+// and DNS sockets on the guest's 127.0.0.1 and ::1. -1 for an absent family.
+struct Redirected {
+    int tcp4{-1}, tcp6{-1}, dns4{-1}, dns6{-1};
+};
+
 // A running proxy: owns the accept loop and its worker, joins on destruction.
 //
 // Construct it with the listener mudbin handed back (it takes ownership) and
@@ -158,6 +168,12 @@ class Proxy {
     // worker could not start. `allow_hosts` is the name allowlist, fixed for
     // the proxy's lifetime (see host_allowed); empty = any public host.
     bool start(int listen_fd, std::vector<std::string> allow_hosts = {});
+
+    // The redirected network (Ports): takes ownership of every fd in `fds`.
+    // Each TCP connection arrives with its original destination: a port in
+    // `allow_ports` to a public address is dialled; port 53 goes to
+    // `resolver` (first_nameserver), as does every UDP query.
+    bool start_redirected(Redirected fds, std::vector<std::uint16_t> allow_ports, const std::string& resolver);
 
     // Stop accepting and join. Idempotent.
     //
@@ -176,6 +192,7 @@ class Proxy {
   private:
     struct Impl;
     Impl* impl_{nullptr};
+    void run();   // the accept/relay loop, on the proxy's worker
 };
 
 }  // namespace jibe::tools::util::sandbox::netproxy

@@ -237,3 +237,15 @@ TEST_CASE("netproxy: a head that does not fit the buffer is closed, not spun on"
     CHECK(send_and_drain(l, "GET http://example.invalid/" + std::string(70 * 1024, 'a'), 0));
     CHECK(l.proxy.refused() == 0);
 }
+
+TEST_CASE("netproxy: the redirected network's resolver is resolv.conf's first nameserver") {
+    // systemd-resolved's stub file, as Arch ships it
+    CHECK(np::first_nameserver("# managed by systemd-resolved\n\nnameserver 127.0.0.53\noptions edns0 trust-ad\nsearch .\n")
+          == "127.0.0.53");
+    CHECK(np::first_nameserver("nameserver\t1.1.1.1 # comment\nnameserver 8.8.8.8\n") == "1.1.1.1");
+    CHECK(np::first_nameserver("  nameserver 2606:4700:4700::1111\r\n") == "2606:4700:4700::1111");
+    // a zone is only meaningful on the host's links: skip to the next one
+    CHECK(np::first_nameserver("nameserver fe80::1%wlan0\nnameserver 9.9.9.9") == "9.9.9.9");
+    CHECK(np::first_nameserver("nameservers 1.1.1.1\n#nameserver 2.2.2.2\nsearch lan\n").empty());
+    CHECK(np::first_nameserver("").empty());
+}

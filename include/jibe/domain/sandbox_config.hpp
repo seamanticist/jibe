@@ -78,15 +78,17 @@ enum class FsScope : std::uint8_t {
 // but it is PORT granularity, not hostname, so it is honest about being a
 // different tool rather than a better proxy.
 enum class NetMode : std::uint8_t {
-    // Share the host's network namespace. Today's behaviour: git push, npm
-    // install and curl all work, and so does anything else.
+    // Its own network namespace; the internet through jibe's proxy, which
+    // refuses the host's loopback, the LAN and metadata addresses. Tools that
+    // honour proxy settings work (git over https, npm, curl, pip).
     Full,
     // An empty network namespace. No sockets at all, not even loopback DNS.
     // The strictest setting, and it breaks any command that fetches.
     None,
-    // Only the ports in `allow_ports`, enforced by landlock. Needs landlock
-    // abi >= 4; falls back to Full with the guarantee report saying `partial`
-    // rather than silently pretending.
+    // Its own network namespace, every TCP connection and DNS query redirected
+    // to jibe: the ports in `allow_ports`, public addresses only (the proxy's
+    // filter), DNS through the host's resolver, other UDP refused. Any tool
+    // works, ssh included. Landlock enforces the ports at connect() too.
     Ports,
 };
 

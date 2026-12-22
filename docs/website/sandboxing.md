@@ -99,6 +99,8 @@ A mask always wins. Nothing else the sandbox mounts can make a masked path reada
 
 **The network:** with Network set to `full` (the default), a command reaches the internet only through jibe's proxy. The proxy refuses your machine's own services, your local network and cloud metadata addresses. So a command can't reach your router, a database on `localhost`, or a cloud credentials endpoint. jibe sets `https_proxy` and friends, so `curl`, `git`, `pip`, `npm`, Python and Node work as usual.
 
+With Network set to `ports`, a command doesn't need proxy settings: every TCP connection it makes is handed to jibe, which allows it only to a port on the list and a public address (the same refusals as above). Programs that ignore proxies work too, `ssh` and `git` over ssh included. DNS goes through your own resolver; other UDP is refused at once, so QUIC falls back to TCP. IPv6 is used when your machine has it.
+
 ### Only the sites you name
 
 **Settings → Sandbox → Network → Allowed hosts** limits commands to *only* the hosts on the list.
@@ -264,7 +266,7 @@ Restoring a checkpoint can't bring back a file that is read-only in the sandbox 
 
 - **Sending data over a network you allowed.** If a command can read your files and the network is on, it can upload them: to any public site, or with **Allowed hosts** set, to the sites on your list (and anywhere they forward it). Blocking the network breaks `git push` and `npm install`, which is why `airgapped` and Allowed hosts are opt-in. For one headless run, `jibe run --no-network` removes the network without changing your saved setting.
 - **Tools that ignore the proxy settings.** They get *no* network, not an unfiltered one.
-- **UDP in ports mode.** With Network set to `ports`, the allowed-ports list limits TCP only. UDP and ICMP aren't filtered, so DNS-based exfiltration still works there. Under `full` there is no ports list; every port is open.
+- **DNS in ports mode.** With Network set to `ports`, DNS queries go to your own resolver, so data can still leave inside DNS names. Remove 53 from the allowed ports to stop it (names then no longer resolve). Under `full` there is no ports list; every port is open, through the proxy.
 - **Map, write, then make executable.** W^X refuses a mapping that is writable and executable at once. Writing a page and then making it executable still works, because JITs need it.
 - **Secrets deeper than the scan depth,** or inside a skipped folder like `node_modules`.
 - **Credential files with unusual names.** A secret in `config.local.yaml` doesn't look like a secret.
