@@ -14,6 +14,7 @@
 #include "jibe/tool/hooks.hpp"
 #include "jibe/tool/registry.hpp"
 #include "jibe/tool/tool.hpp"
+#include "jibe/tool/util/held_secrets.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -169,6 +170,56 @@ TEST_CASE("read tool: directories, missing files, binary, images, private files"
     put(r.dir.path() / ".env", "KEY=secret\n");
     CHECK((r.refusal({{"path", ".env"}}).starts_with("[denied]")));
     CHECK((r.refusal({{"path", "/etc/hostname"}}).starts_with("[out of workspace]")));
+}
+
+TEST_CASE("held secrets: a secret stays denied under whatever name it gets") {
+    namespace fs = std::filesystem;
+    Reader r;
+    const auto ws = fs::canonical(r.dir.path());
+    fs::create_directories(ws / "a" / "b");
+    fs::create_directories(ws / "c");
+    put(ws / "a" / "late.pem", "secret\n");
+    put(ws / "a" / "plain.txt", "plain\n");
+    jibe::tools::util::HeldSecrets held;
+    using Paths = std::vector<std::string>;
+    const auto at = [&](const char* rel) { return (ws / rel).string(); };
+    CHECK((held.follow(ws, {at("a/late.pem"), at("absent.pem")}) == Paths{at("a/late.pem"), at("absent.pem")}));
+
+    fs::rename(ws / "a" / "late.pem", ws / "a" / "b" / "notes.txt");
+    CHECK((held.follow(ws, {}) == Paths{at("a/b/notes.txt")}));
+    fs::rename(ws / "a", ws / "z");
+    CHECK((held.follow(ws, {}) == Paths{at("z/b/notes.txt")}));
+    CHECK(held.holds(ws / "z" / "b" / "notes.txt"));
+    CHECK_FALSE(held.holds(ws / "z" / "plain.txt"));
+
+    // A hard link, then the link moved and the first name removed.
+    fs::create_hard_link(ws / "z" / "b" / "notes.txt", ws / "z" / "hard");
+    CHECK((held.follow(ws, {}) == Paths{at("z/b/notes.txt"), at("z/hard")}));
+    CHECK(held.holds(ws / "z" / "hard"));
+    fs::rename(ws / "z" / "hard", ws / "c" / "up");
+    fs::remove(ws / "z" / "b" / "notes.txt");
+    CHECK((held.follow(ws, {}) == Paths{at("c/up")}));
+    // Linked and unlinked between two looks: no known name is left, only the file.
+    fs::create_hard_link(ws / "c" / "up", ws / "c" / "again");
+    fs::remove(ws / "c" / "up");
+    CHECK((held.follow(ws, {}) == Paths{at("c/again")}));
+
+    // Gone for good: a new file at the old path is an ordinary one.
+    fs::remove(ws / "c" / "again");
+    CHECK(held.follow(ws, {}).empty());
+    put(ws / "c" / "again", "plain\n");
+    CHECK_FALSE(held.holds(ws / "c" / "again"));
+}
+
+TEST_CASE("read tool: a secret renamed to an ordinary name is still refused") {
+    Reader r;
+    const auto ws = std::filesystem::canonical(r.dir.path());
+    put(ws / "late.pem", "secret\n");
+    (void)jibe::tools::util::follow_secrets(ws, {(ws / "late.pem").string()});
+    std::filesystem::rename(ws / "late.pem", ws / "notes.txt");
+    CHECK(r.refusal({{"path", "notes.txt"}}).starts_with("[denied]"));
+    std::filesystem::remove(ws / "notes.txt");
+    CHECK(jibe::tools::util::follow_secrets(ws, {}).empty());
 }
 
 TEST_CASE("read stream: the same lines and notes as the held window") {

@@ -66,7 +66,12 @@ copy of that view; nothing else of the host is there. In it:
 - A secret in the workspace (`.env`, `*.pem`) is an empty read-only file dated
   1970: its name stays visible, nothing else about it.
 - A secret created after the session started is unreadable (Landlock denies it)
-  until the next session puts it in the view as a mask.
+  until the next session puts it in the view as a mask. jibe follows the file, so
+  renaming, moving or hard-linking it does not help, and jibe's own file tools
+  refuse it too. Not covered: a command already running when the secret appears,
+  a copy made outside the sandbox, and a secret renamed before jibe started.
+  Meanwhile an older masked secret in the same directory, or one above it, reads
+  as "permission denied" instead of empty.
   While it exists, a file created directly in the same directory or one above it
   is readable from the next command on, not within the one that made it.
 - Ptys work (`pexpect`, `script`), on a `/dev/pts` private to the session; not

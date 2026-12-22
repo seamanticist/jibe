@@ -9,6 +9,7 @@
 #include "jibe/tool/util/handoff_gate.hpp"
 #include "jibe/tool/util/sandbox.hpp"
 #include "jibe/util/home_dir.hpp"
+#include "jibe/tool/util/held_secrets.hpp"
 
 #include <maya/runtime.hpp>
 
@@ -94,7 +95,8 @@ std::expected<ToolPath, ToolError> resolve(std::string_view raw, const Bounds& b
     // A write may create a private file (an .env template), but not replace one:
     // its refusal of an unseen file quotes the file's first lines.
     const bool shows_content = use != PathUse::Write || fs::exists(out.path, ec);
-    if (shows_content && (private_name(out.path) || (canon && private_name(*canon))))
+    if (shows_content && (private_name(out.path) || (canon && private_name(*canon))
+                          || util::is_held_secret(out.path)))
         return std::unexpected(ToolError::denied(
             std::string{tool} + " refused: '" + std::string{s}
             + "' is on the private files list (secrets such as .env, keys and certificates). "

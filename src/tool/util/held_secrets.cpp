@@ -1,0 +1,130 @@
+// SPDX-License-Identifier: MIT
+// Secrets followed by identity: see the header.
+
+#include "jibe/tool/util/held_secrets.hpp"
+
+#include "jibe/util/logx.hpp"
+
+#include <maya/runtime.hpp>
+
+#include <fcntl.h>
+#include <unistd.h>
+
+#include <algorithm>
+#include <utility>
+
+namespace jibe::tools::util {
+
+namespace fs = std::filesystem;
+
+namespace {
+
+[[nodiscard]] bool same_file(const struct ::stat& a, ::dev_t dev, ::ino_t ino) {
+    return a.st_dev == dev && a.st_ino == ino;
+}
+
+// Where the handle's name is now; nullopt once that name is gone.
+[[nodiscard]] std::optional<std::string> path_of(const ::mud::OwnedFd& fd, ::dev_t dev, ::ino_t ino) {
+    std::error_code ec;
+    auto p = fs::read_symlink("/proc/self/fd/" + std::to_string(fd.get()), ec);
+    if (ec) return std::nullopt;
+    // A removed name reads "<path> (deleted)", which may also be a real file's name: ask the path.
+    struct ::stat st{};
+    if (::lstat(p.c_str(), &st) != 0 || !same_file(st, dev, ino)) return std::nullopt;
+    return std::move(p).string();
+}
+
+[[nodiscard]] ::mud::OwnedFd open_handle(const fs::path& p) {
+    return ::mud::OwnedFd{::open(p.c_str(), O_PATH | O_NOFOLLOW | O_CLOEXEC)};
+}
+
+}  // namespace
+
+HeldSecrets::File* HeldSecrets::find(const struct ::stat& st) {
+    const auto it = std::ranges::find_if(files_, [&](const File& f) { return same_file(st, f.dev, f.ino); });
+    return it == files_.end() ? nullptr : &*it;
+}
+
+bool HeldSecrets::holds(const fs::path& path) const {
+    struct ::stat st{};
+    return ::stat(path.c_str(), &st) == 0
+        && std::ranges::any_of(files_, [&](const File& f) { return same_file(st, f.dev, f.ino); });
+}
+
+void HeldSecrets::hold(const fs::path& path) {
+    auto fd = open_handle(path);
+    struct ::stat st{};
+    if (!fd.valid() || ::fstat(fd.get(), &st) != 0) return;   // not there: nothing to follow
+    if (find(st)) return;
+    if (files_.size() >= kMaxFiles) {
+        AGT_LOG(Tool, Warn, "sandbox.secret.unheld", "path={} reason=too-many", path.string());
+        return;
+    }
+    File f{.dev = st.st_dev, .ino = st.st_ino};
+    f.names.push_back(std::move(fd));
+    files_.push_back(std::move(f));
+}
+
+void HeldSecrets::find_links(File& f, const fs::path& workspace) {
+    std::vector<std::string> known;
+    for (const auto& n : f.names)
+        if (auto p = path_of(n, f.dev, f.ino)) known.push_back(std::move(*p));
+    std::error_code ec;
+    fs::recursive_directory_iterator it{workspace, fs::directory_options::skip_permission_denied, ec};
+    for (; !ec && it != fs::recursive_directory_iterator{}; it.increment(ec)) {
+        std::error_code type_ec;
+        if (it->is_symlink(type_ec) || !it->is_regular_file(type_ec)) continue;
+        struct ::stat st{};
+        if (::lstat(it->path().c_str(), &st) != 0 || !same_file(st, f.dev, f.ino)) continue;
+        if (std::ranges::contains(known, it->path().string())) continue;
+        if (auto fd = open_handle(it->path()); fd.valid()) f.names.push_back(std::move(fd));
+    }
+}
+
+std::vector<std::string> HeldSecrets::follow(const fs::path& workspace, const std::vector<std::string>& named) {
+    for (const auto& n : named) hold(n);
+
+    std::vector<std::string> out = named;
+    std::erase_if(files_, [&](File& f) {
+        struct ::stat st{};
+        if (::fstat(f.names.front().get(), &st) != 0 || st.st_nlink == 0) return true;   // the file is gone
+        const auto live = [&] {
+            return static_cast<std::size_t>(std::ranges::count_if(
+                f.names, [&](const auto& n) { return path_of(n, f.dev, f.ino).has_value(); }));
+        };
+        const std::size_t known = live();
+        // A directory's link count counts its subdirectories, and it cannot be hard-linked.
+        if (S_ISREG(st.st_mode) && known < st.st_nlink && (f.walked_links != st.st_nlink || f.walked_known != known)) {
+            find_links(f, workspace);
+            f.walked_links = st.st_nlink;
+            f.walked_known = live();
+        }
+        // Keep one handle even if its name is gone: it is what identifies the file.
+        for (std::size_t i = f.names.size(); i-- > 0;) {
+            if (auto p = path_of(f.names[i], f.dev, f.ino)) out.push_back(std::move(*p));
+            else if (f.names.size() > 1) f.names.erase(f.names.begin() + static_cast<std::ptrdiff_t>(i));
+        }
+        return false;
+    });
+    std::ranges::sort(out);
+    out.erase(std::ranges::unique(out).begin(), out.end());
+    return out;
+}
+
+namespace {
+maya::cell<HeldSecrets>& held() {
+    static maya::cell<HeldSecrets> h;
+    return h;
+}
+}  // namespace
+
+std::vector<std::string> follow_secrets(const fs::path& workspace, const std::vector<std::string>& named) {
+    return held().with([](HeldSecrets& h, std::string ws, std::vector<std::string> n) { return h.follow(ws, n); },
+                       workspace.string(), named);
+}
+
+bool is_held_secret(const fs::path& path) {
+    return held().read([](const HeldSecrets& h, std::string p) { return h.holds(p); }, path.string());
+}
+
+}  // namespace jibe::tools::util

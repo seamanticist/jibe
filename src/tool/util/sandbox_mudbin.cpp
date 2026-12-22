@@ -24,6 +24,7 @@
 #include <maya/core/target.hpp>
 #include "jibe/tool/util/sandbox_mudbin.hpp"
 #include "jibe/domain/sandbox_config.hpp"   // env_allowed
+#include "jibe/tool/util/held_secrets.hpp"
 #include "jibe/tool/util/sandbox_broker.hpp"
 #include "jibe/util/instance.hpp"   // in_session: commands enter the session's tree
 #include "jibe/util/logx.hpp"   // AGT_LOG — the broker audit trail
@@ -796,9 +797,16 @@ SpawnResult spawn_argv(const Posture& p, const std::vector<std::string>& argv_in
         }
         for (const auto& m : p.masked)
             if (unmasked_in_tree(tree, m)) entry.unmasked.push_back(m);
+        // Those are denied by path, so a command can rename one: follow the file itself.
+        entry.unmasked = ::jibe::tools::util::follow_secrets(p.workspace, entry.unmasked);
     }
-    auto sealed = tree >= 0 ? build_policy(p, host_proxy_port, Pseudo::session, &entry)
-                            : build_policy(p, host_proxy_port);
+    // Outside a session a host without mount namespaces denies every mask by path.
+    const auto standalone = [&] {
+        auto followed = p;
+        followed.masked = ::jibe::tools::util::follow_secrets(p.workspace, p.masked);
+        return build_policy(followed, host_proxy_port);
+    };
+    auto sealed = tree >= 0 ? build_policy(p, host_proxy_port, Pseudo::session, &entry) : standalone();
     // A recent probe, not a fresh one per command: probe_host() forks six
     // throwaway children (userns, mount/net ns, user-notif, cgroup) and was
     // ~15% of every sandboxed `true`. Re-probed every few seconds, so a
