@@ -677,7 +677,11 @@ Report describe_for_host(const Posture& p, const ::mud::HostCapabilities& h) {
     // only exists at spawn time; any nonzero value compiles the same plan
     // shape, so the report describes the real boundary.
     const bool host_proxy = p.net_mode == 0 /* Full */ && !h.net_namespaces;
-    auto sealed = host_proxy ? build_policy(p, kProxyPort) : build_policy(p);
+    // In a session commands enter the session's tree; describe that plan.
+    const TreeEntry entry;
+    const std::uint16_t port = host_proxy ? kProxyPort : 0;
+    auto sealed = ::jibe::util::in_session() ? build_policy(p, port, Pseudo::session, &entry)
+                                             : build_policy(p, port);
     auto compiled = compile(sealed, h);
     if (!compiled) {
         r.ok = false;

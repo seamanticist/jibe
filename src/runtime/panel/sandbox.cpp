@@ -941,9 +941,12 @@ Preview preview_sandbox(const sandbox_cfg::Config& cfg) {
     // bind list does not move a guarantee, so the preview uses the shape
     // rather than the full read set. (The spawn path builds the real thing.)
     d = std::move(d).ro_bind("/usr", "/usr");
-    d = std::move(d).proc_fs("/proc");
+    // In a session commands enter its tree, whose /proc and /tmp are the session's.
+    const bool session = ::jibe::util::in_session();
+    d = session ? std::move(d).bind("/proc", "/proc") : std::move(d).proc_fs("/proc");
     d = std::move(d).dev_fs("/dev");
-    d = std::move(d).tmpfs("/tmp", Bytes{cfg.tmp_mb * 1024 * 1024});
+    d = session ? std::move(d).bind("/tmp", "/tmp") : std::move(d).tmpfs("/tmp", Bytes{cfg.tmp_mb * 1024 * 1024});
+    if (session) d = std::move(d).enter_tree();
 
     switch (cfg.net_mode) {
         case sandbox_cfg::NetMode::Full:
@@ -1022,13 +1025,6 @@ Preview preview_sandbox(const sandbox_cfg::Config& cfg) {
                      : s == Enforcement::advisory ? "advisory"
                                                   : "none";
         w.mechanism = compiled->guarantees.mechanism(id);
-        // In a session commands run mountless by design; the session binds the
-        // read-only paths once, so this wall is held (as sandbox::init reports).
-        if (::jibe::util::in_session() && id == CapId::fs_write && s == Enforcement::partial
-            && w.mechanism.find("read-only paths under writable") != std::string::npos) {
-            w.strength = "strong";
-            w.mechanism = "landlock + the session's read-only binds";
-        }
         // A capability the policy never asked for is not a gap in it. The three
         // resource caps ship at 0 = "no cap" on purpose (sandbox_config.hpp:
         // the right ceiling is a property of the machine), so without this the

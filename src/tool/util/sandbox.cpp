@@ -814,16 +814,12 @@ bool init(Mode requested) {
         const auto rep = mudbin_backend::describe(build_mudbin_posture());
         g_posture_error.publish(std::make_shared<const std::string>(rep.ok ? "" : rep.detail));
         std::vector<DegradedWall> degraded;
-        // In a session commands run mountless by design: the session binds the
-        // read-only paths once for everyone, so that write wall is not lost.
         const bool session = ::jibe::util::in_session();
         if (rep.ok)
             for (const auto& w : rep.walls)
                 if ((w.name == "filesystem.read" || w.name == "filesystem.write"
                      || w.name == "network.isolation" || w.name == "process.isolation")
-                    && w.strength != "strong"
-                    && !(session && w.name == "filesystem.write"
-                         && w.mechanism.find("read-only paths under writable") != std::string::npos))
+                    && w.strength != "strong")
                     degraded.push_back({w.name, w.strength, w.mechanism});
         // One cause covers nearly every degraded host: no user namespaces
         // (Ubuntu 24.04's AppArmor default, most containers). Name it once.

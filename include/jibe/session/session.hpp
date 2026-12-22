@@ -6,8 +6,9 @@
 //   P2  jibe again (pid 2): the harness, under its own Landlock domain
 //
 // The session's mount namespace gives the harness a private /proc and /tmp and
-// binds the trust pins read-only, once, before any Landlock: a Landlocked
-// process can no longer mount, so commands spawned by P2 run mountless.
+// binds the trust pins read-only, once, before any Landlock. It also builds each
+// command's exact view (a detached tree, fd 3 and 4) while it can still mount;
+// P2 cannot, so every command copies and enters that tree instead.
 #pragma once
 
 #include <expected>

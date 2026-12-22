@@ -55,6 +55,23 @@ every policy, so jibe refuses to start under `--sandbox on` (the default) and
 names the reason. Phase 6 also confines jibe itself: see the session in
 docs/website/sandboxing.md and include/jibe/session/session.hpp.
 
+### What a command sees
+
+The session builds each command's view once, at startup, while it can still
+mount: the system roots read-only, the workspace, the trust pins read-only, a
+minimal `/dev`, and the session's own `/proc` and `/tmp`. Every command enters a
+copy of that view; nothing else of the host is there. In it:
+
+- `$HOME` secrets (`~/.ssh`, `~/.aws`, ...) are not in the view at all.
+- A secret in the workspace (`.env`, `*.pem`) is an empty read-only file dated
+  1970: its name stays visible, nothing else about it.
+- A secret created after the session started is unreadable (Landlock denies it)
+  until the next session puts it in the view as a mask.
+- `/tmp` is shared by every command of the session and lives on disk under
+  `.jibe/tmp/<session>`, so the `/tmp size` setting does not cap it.
+- The external editor (^E) is not a command: jibe runs it itself, under its own
+  confinement.
+
 ### Availability is a probe, not a `which`
 
 `available()` forks and attempts the real `uid_map` write, then checks the
