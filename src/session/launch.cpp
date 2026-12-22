@@ -175,6 +175,7 @@ int launch(char** argv, const std::string& run_output) {
     for (const auto& r : posture.handoff_ro) if (inside_root(r)) spec.pins_ro.push_back(r);
     const std::string program = ::jibe::util::self_exe_path().string();
     spec.rebind = under_tmp(workspace, repo, program);
+    spec.delegate = sb::command_setup_needs();
 
     // `run -o FILE`: the harness writes into the session's /tmp (it may not
     // reach FILE's folder), and P0 moves the result there once it exits.

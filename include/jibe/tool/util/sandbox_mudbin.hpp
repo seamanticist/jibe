@@ -293,6 +293,7 @@ struct SessionSpec {
     std::string cwd;                      // where the harness starts
     std::vector<std::string> pins_ro;     // trust pins, read-only for the whole session
     std::vector<std::string> anchors;     // git dirs pinned in place under the pins
+    SetupNeeds delegate{};                // what the harness's commands' setup needs (command_setup_needs)
 };
 struct SessionStart {
     int pid{-1};      // the outer child; it exits with the harness's status

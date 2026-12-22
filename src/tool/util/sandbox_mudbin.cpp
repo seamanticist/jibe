@@ -1034,6 +1034,8 @@ SessionStart spawn_session(const SessionSpec& s, const char* program, const char
     d = std::move(d).syscall_profile(SyscallPolicy::everything());
     d = std::move(d).syscall_profile_i386(SyscallPolicy::everything());
     d = std::move(d).allow_fork().allow_exec();
+    // The harness creates its commands' namespaces; the session's layer allows exactly that.
+    d = std::move(d).delegate(::mud::NsTypes{s.delegate.namespaces}, ::mud::Caps{s.delegate.caps});
     d = std::move(d).workdir(s.cwd);
     d = std::move(d).die_with_parent();
     const auto sealed = std::move(d).seal();
