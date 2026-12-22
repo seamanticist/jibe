@@ -1699,12 +1699,11 @@ TEST_CASE("sandbox pane: a locked resource row keeps the config's value") {
     cfg.memory_mb = 4096;
     cfg.max_procs = 77;
     cfg.cpu_percent = 150;
-    cfg.tmp_mb = 2048;
     cfg.max_open_files = 999;
     cfg.cpu_secs = 60;
     cfg.wall_clock_secs = 600;
     const auto form = pn::build_sandbox_form(cfg, facts_for(/*mudbin_available=*/false));
-    for (const auto id : {pn::kSbMemoryMb, pn::kSbMaxProcs, pn::kSbCpuPercent, pn::kSbTmpMb,
+    for (const auto id : {pn::kSbMemoryMb, pn::kSbMaxProcs, pn::kSbCpuPercent,
                           pn::kSbOpenFiles, pn::kSbCpuSecs, pn::kSbWallClock}) {
         const int i = row_of(form, id);
         REQUIRE(i >= 0);
@@ -1714,7 +1713,6 @@ TEST_CASE("sandbox pane: a locked resource row keeps the config's value") {
     CHECK(back.memory_mb == 4096);
     CHECK(back.max_procs == 77);
     CHECK(back.cpu_percent == 150);
-    CHECK(back.tmp_mb == 2048);
     CHECK(back.max_open_files == 999);
     CHECK(back.cpu_secs == 60);
     CHECK(back.wall_clock_secs == 600);

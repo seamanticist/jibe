@@ -3426,8 +3426,8 @@ store::Settings load_settings_from_disk() {
                     if (!it->is_number_integer()) return def;
                     // Compare in the field's OWN domain. The old check cast
                     // numeric_limits<T>::max() to long long, and for a 64-bit
-                    // unsigned field that is -1: every positive memory_mb and
-                    // tmp_mb read as "out of range" and reset to the default.
+                    // unsigned field that is -1: every positive memory_mb
+                    // read as "out of range" and reset to the default.
                     // That is the "I chose Airgapped and restarted and it says
                     // Custom" bug -- Hardened and Airgapped set memory_mb, and
                     // it came back 0, so neither preset survived a restart.
@@ -3471,7 +3471,6 @@ store::Settings load_settings_from_disk() {
             c.memory_mb    = get("memory_mb", c.memory_mb);
             c.max_procs    = get("max_procs", c.max_procs);
             c.cpu_percent  = get("cpu_percent", c.cpu_percent);
-            c.tmp_mb       = get("tmp_mb", c.tmp_mb);
             // Lists are absent when empty, so read them only when present --
             // and type-check, because a hand-edited settings.json is a
             // supported input and a string where an array belongs should not
@@ -3869,7 +3868,6 @@ json settings_document(const store::Settings& s) {
             {"memory_mb",    c.memory_mb},
             {"max_procs",    c.max_procs},
             {"cpu_percent",  c.cpu_percent},
-            {"tmp_mb",       c.tmp_mb},
         };
         // Lists only when non-empty: a fresh config should not carry four
         // empty arrays, and an absent key reads as "nothing added" on load

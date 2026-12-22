@@ -130,7 +130,6 @@ int main(int argc, char** argv) {
         cfg.wx_protect = true;
         cfg.scope_ipc = true;
         cfg.close_inherited_fds = true;
-        cfg.tmp_mb = 64;
         cfg.memory_mb = 512;
         cfg.max_procs = 256;
         cfg.cpu_percent = 100;

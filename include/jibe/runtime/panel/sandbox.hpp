@@ -84,7 +84,6 @@ inline constexpr std::string_view kSbCpuPercent  = "cpu_percent";
 inline constexpr std::string_view kSbOpenFiles   = "max_open_files";
 inline constexpr std::string_view kSbWallClock   = "wall_clock_secs";
 inline constexpr std::string_view kSbCpuSecs     = "cpu_secs";
-inline constexpr std::string_view kSbTmpMb       = "tmp_mb";
 inline constexpr std::string_view kSbScopeIpc    = "scope_ipc";
 inline constexpr std::string_view kSbCloseFds    = "close_fds";
 inline constexpr std::string_view kSbFakeHost    = "fake_hostname";

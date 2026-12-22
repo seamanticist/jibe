@@ -82,7 +82,6 @@ std::string diff(const sb::Config& a, const sb::Config& b) {
     f("max_open_files", a.max_open_files == b.max_open_files);
     f("wall_clock_secs", a.wall_clock_secs == b.wall_clock_secs);
     f("cpu_secs", a.cpu_secs == b.cpu_secs);
-    f("tmp_mb", a.tmp_mb == b.tmp_mb);
     f("scope_ipc", a.scope_ipc == b.scope_ipc);
     f("close_inherited_fds", a.close_inherited_fds == b.close_inherited_fds);
     f("fake_hostname", a.fake_hostname == b.fake_hostname);
@@ -147,12 +146,11 @@ TEST_CASE("sandbox presets: switching between them survives a restart") {
 TEST_CASE("sandbox settings: every numeric field keeps the value it was saved with") {
     // The root cause, pinned below the presets: the loader range-checked a
     // 64-bit unsigned field by casting its max to long long (-1), so EVERY
-    // positive memory_mb / tmp_mb reloaded as the default. Each numeric
+    // positive memory_mb reloaded as the default. Each numeric
     // field, at a value no preset uses, plus the extremes of each width.
     TmpHome home;
     sb::Config c = sb::apply_posture(sb::Config{}, sb::Posture::Balanced);
     c.memory_mb = 3072;
-    c.tmp_mb = 1024;
     c.max_procs = 777;
     c.cpu_percent = 250;
     c.max_open_files = 2048;

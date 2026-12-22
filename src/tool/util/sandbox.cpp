@@ -651,7 +651,6 @@ bool covers_own_config(std::string_view path) {
     p.wx_protect = cfg.wx_protect;
     p.scope_ipc = cfg.scope_ipc;
     p.close_inherited_fds = cfg.close_inherited_fds;
-    p.tmp_bytes = cfg.tmp_mb * 1024ull * 1024;
     p.memory_bytes = cfg.memory_mb * 1024ull * 1024;
     p.max_processes = cfg.max_procs;
     p.cpu_percent = cfg.cpu_percent;

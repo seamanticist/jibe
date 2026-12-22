@@ -468,10 +468,6 @@ struct Config {
     // a busy loop is killed. Separate from cpu_percent, which throttles
     // instead of killing.
     std::uint32_t cpu_secs = 0;
-    // /tmp size. Enforced as a mount option, so a runaway build hits ENOSPC
-    // inside the sandbox instead of filling the host's RAM. bwrap cannot
-    // express this at all.
-    std::uint64_t tmp_mb = 512;
 
     // ── Hardening ────────────────────────────────────────────────────────
     // Landlock scoping (abi 6+): closes abstract unix sockets and

@@ -421,11 +421,6 @@ form::Form build_sandbox_form(const sandbox_cfg::Config& cfg,
         number(kSbCpuPercent, "CPU (%)", "0 = no cap \xc2\xb7 100 = one core",
                static_cast<std::int64_t>(cfg.cpu_percent), 0, 1600));
     form.fields.push_back(
-        number(kSbTmpMb, "/tmp size (MB)",
-               "a runaway build hits ENOSPC inside the sandbox "
-               "instead of filling host RAM",
-               static_cast<std::int64_t>(cfg.tmp_mb), 16, 65536));
-    form.fields.push_back(
         number(kSbOpenFiles, "Open files",
                "0 = no cap \xc2\xb7 a leak exhausts the host's file table "
                "without ever forking, so Processes does not bound it",
@@ -441,7 +436,7 @@ form::Form build_sandbox_form(const sandbox_cfg::Config& cfg,
                "still applies to a child that ignores SIGTERM",
                static_cast<std::int64_t>(cfg.wall_clock_secs), 0, 86400));
     if (!mudbin_live)
-        for (const auto id : {kSbMemoryMb, kSbMaxProcs, kSbCpuPercent, kSbTmpMb,
+        for (const auto id : {kSbMemoryMb, kSbMaxProcs, kSbCpuPercent,
                               kSbOpenFiles, kSbCpuSecs, kSbWallClock})
             lock_row(form, id, why_locked);
 
@@ -627,7 +622,6 @@ sandbox_cfg::Config read_sandbox_form(const form::Form& f,
     cfg.memory_mb = num(kSbMemoryMb, base.memory_mb);
     cfg.max_procs = num(kSbMaxProcs, base.max_procs);
     cfg.cpu_percent = num(kSbCpuPercent, base.cpu_percent);
-    cfg.tmp_mb = num(kSbTmpMb, base.tmp_mb);
     cfg.max_open_files = num(kSbOpenFiles, base.max_open_files);
     cfg.cpu_secs = num(kSbCpuSecs, base.cpu_secs);
     cfg.wall_clock_secs = num(kSbWallClock, base.wall_clock_secs);
@@ -945,7 +939,7 @@ Preview preview_sandbox(const sandbox_cfg::Config& cfg) {
     const bool session = ::jibe::util::in_session();
     d = session ? std::move(d).bind("/proc", "/proc") : std::move(d).proc_fs("/proc");
     d = std::move(d).dev_fs("/dev");
-    d = session ? std::move(d).bind("/tmp", "/tmp") : std::move(d).tmpfs("/tmp", Bytes{cfg.tmp_mb * 1024 * 1024});
+    d = session ? std::move(d).bind("/tmp", "/tmp") : std::move(d).tmpfs("/tmp");
     if (session) d = std::move(d).enter_tree();
 
     switch (cfg.net_mode) {

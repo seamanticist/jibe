@@ -109,7 +109,6 @@ struct Posture {
     bool close_inherited_fds{true};
 
     // ── resources ────────────────────────────────────────────────
-    std::uint64_t tmp_bytes{512ull * 1024 * 1024};
     std::uint64_t memory_bytes{0};   // 0 = no cap
     std::uint64_t max_processes{0};  // 0 = no cap
     std::uint32_t cpu_percent{0};    // 0 = no cap, 100 = one core

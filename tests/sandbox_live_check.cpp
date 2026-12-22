@@ -77,7 +77,6 @@ cb::Posture base_posture() {
     p.cwd               = kWorkspace;
     p.syscall_mode      = 1;   // Compiler -- the default, and where the bug was
     p.net_mode          = 0;   // Full
-    p.tmp_bytes         = 512ull * 1024 * 1024;
 
     // The non-configurable masks, exactly as build_mudbin_posture() sets
     // them. Mirrored rather than left empty: an empty mask list is why the

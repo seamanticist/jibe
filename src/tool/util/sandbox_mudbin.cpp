@@ -263,7 +263,7 @@ struct TreeEntry {
     // it as a mount option, so a runaway build hits ENOSPC inside the sandbox
     // instead of filling the host's memory. bwrap cannot express this.
     switch (pseudo) {
-        case Pseudo::fresh: d = std::move(d).tmpfs("/tmp", Bytes{p.tmp_bytes}); break;
+        case Pseudo::fresh: d = std::move(d).tmpfs("/tmp", Bytes{512ull << 20}); break;   // outside a session only
         case Pseudo::session: d = std::move(d).bind("/tmp", "/tmp"); break;
     }
     for (const auto& w : p.write_paths) {

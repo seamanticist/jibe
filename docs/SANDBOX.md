@@ -68,7 +68,7 @@ copy of that view; nothing else of the host is there. In it:
 - A secret created after the session started is unreadable (Landlock denies it)
   until the next session puts it in the view as a mask.
 - `/tmp` is shared by every command of the session and lives on disk under
-  `.jibe/tmp/<session>`, so the `/tmp size` setting does not cap it.
+  `.jibe/tmp/<session>`, with no size cap of its own.
 - The external editor (^E) is not a command: jibe runs it itself, under its own
   confinement.
 
@@ -104,8 +104,8 @@ which applies every preset (and every switch between two), writes the real
 settings file, loads it as a launch does, and names any field that did not
 survive:
 
-- the loader's range check read every positive 64-bit value (`memory_mb`,
-  `tmp_mb`) as out of range and reset it — so `hardened` and `airgapped`
+- the loader's range check read every positive 64-bit value (`memory_mb`)
+  as out of range and reset it — so `hardened` and `airgapped`
   came back without their memory cap;
 - the pane read **locked** rows back into the config. A locked row shows
   what the *engine* enforces (Scope IPC is always on), and
