@@ -87,6 +87,7 @@
 #include "jibe/workspace/symbols.hpp"
 #include "jibe/util/modelsdev.hpp"       // join_background_refresh
 #include "jibe/tool/util/sandbox.hpp"
+#include "jibe/tool/util/sandbox_mudbin.hpp"
 #include "jibe/tool/headless.hpp"
 #include "jibe/runtime/run_cli.hpp"
 
@@ -1194,7 +1195,11 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
             if (!session::inside())
                 return session::launch(argv, args.subcommand == "run" ? args.cli_run_output : std::string{});
             // The session built each command's view; without it commands would see the host.
-            tools::util::sandbox::mudbin_backend::adopt_command_trees();
+            {
+                const auto ws = tools::util::workspace_root();
+                tools::util::sandbox::mudbin_backend::adopt_command_trees(
+                    ws.string(), session::enclosing_repo(ws).string());
+            }
             if (tools::util::sandbox::mudbin_backend::command_tree_fd(0) < 0) {
                 std::fprintf(stderr, "jibe: the session handed over no command tree\n");
                 return 2;

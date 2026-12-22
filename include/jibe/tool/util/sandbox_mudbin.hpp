@@ -313,10 +313,14 @@ inline constexpr std::size_t kCommandTrees = 2;
 
 // P2, before anything opens a descriptor it keeps: takes the trees the session
 // handed over, close-on-exec from here. A descriptor counts only when it is the
-// root of a detached mount tree, so a stray one never does.
-void adopt_command_trees();
+// root of a detached mount tree, so a stray one never does. `workspace` and
+// `repo` are the roots the session built slots 0 and 1 for (repo empty: none).
+void adopt_command_trees(const std::string& workspace, const std::string& repo);
 // An adopted tree, or -1.
 [[nodiscard]] int command_tree_fd(std::size_t slot);
+// `path` (in the tree's view) beneath the tree root `tree`: no symlink, no way out.
+// An O_PATH descriptor, or -1.
+[[nodiscard]] int open_in_tree(int tree, const std::string& path);
 
 // What a Landlock layer needs inside a tree built from `p` (mud::MountPlan::tree_grants):
 // paths in the tree's view, mud::FileRights bits, and a bind's source.

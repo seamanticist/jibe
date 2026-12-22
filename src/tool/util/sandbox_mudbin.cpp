@@ -25,6 +25,7 @@
 #include "jibe/tool/util/sandbox_mudbin.hpp"
 #include "jibe/domain/sandbox_config.hpp"   // env_allowed
 #include "jibe/tool/util/sandbox_broker.hpp"
+#include "jibe/util/instance.hpp"   // in_session: commands enter the session's tree
 #include "jibe/util/logx.hpp"   // AGT_LOG — the broker audit trail
 
 #include <maya/runtime.hpp>   // maya::snapshot: the recent host probe
@@ -178,6 +179,15 @@ namespace {
 // session's command tree) binds of the session's, shared by every command.
 enum class Pseudo : bool { fresh, session };
 
+// A command entering its session's tree: the masks that tree does not carry
+// (secrets that appeared after it was built), denied by Landlock instead.
+struct TreeEntry {
+    std::vector<std::string> unmasked;
+};
+
+[[nodiscard]] int tree_for(const std::string& workspace);
+[[nodiscard]] bool masked_in_tree(int tree, const std::string& path);
+
 // Build the sealed policy that mirrors build_bwrap_argv()'s posture.
 //
 // Order matters exactly as it does for bwrap: the workspace bind goes LAST so
@@ -185,7 +195,8 @@ enum class Pseudo : bool { fresh, session };
 // for it. mudbin's mount plan is applied in declaration order for the same
 // reason bubblewrap's is.
 [[nodiscard]] Policy<Sealed> build_policy(const Posture& p, std::uint16_t host_proxy_port = 0,
-                                          Pseudo pseudo = Pseudo::fresh) {
+                                          Pseudo pseudo = Pseudo::fresh,
+                                          const TreeEntry* entry = nullptr) {
     auto d = Policy<Draft>{};
 
     // ── the read set, from the SHARED lists ───────────────────────────────
@@ -562,6 +573,12 @@ enum class Pseudo : bool { fresh, session };
     // mudbin closes inherited fds unless told not to.
     if (!p.close_inherited_fds) d = std::move(d).unsafe_inherit_fds();
 
+    // The mounts above then describe the tree for Landlock and the report only.
+    if (entry) {
+        for (const auto& m : entry->unmasked) d = std::move(d).deny(m);
+        d = std::move(d).enter_tree();
+    }
+
     return std::move(d).seal();
 }
 
@@ -733,7 +750,21 @@ SpawnResult spawn_argv(const Posture& p, const std::vector<std::string>& argv_in
         }
     }
 
-    auto sealed = host_proxy_port ? build_policy(p, host_proxy_port) : build_policy(p);
+    // In a session every command enters the tree the session built for its
+    // workspace, and there is no other way in: the harness itself sees the host.
+    int tree = -1;
+    TreeEntry entry;
+    if (::jibe::util::in_session()) {
+        tree = tree_for(p.workspace);
+        if (tree < 0) {
+            out.start_error = "sandbox: the session built no command tree for " + p.workspace;
+            return out;
+        }
+        for (const auto& m : p.masked)
+            if (!masked_in_tree(tree, m)) entry.unmasked.push_back(m);
+    }
+    auto sealed = tree >= 0 ? build_policy(p, host_proxy_port, Pseudo::session, &entry)
+                            : build_policy(p, host_proxy_port);
     // A recent probe, not a fresh one per command: probe_host() forks six
     // throwaway children (userns, mount/net ns, user-notif, cgroup) and was
     // ~15% of every sandboxed `true`. Re-probed every few seconds, so a
@@ -828,6 +859,7 @@ SpawnResult spawn_argv(const Posture& p, const std::vector<std::string>& argv_in
     cmd.stdin_fd = stdin_fd >= 0 ? stdin_fd : Command::kDevNull;
     cmd.stdout_fd = stdout_fd;
     cmd.stderr_fd = stderr_fd;
+    cmd.tree_fd = tree;
 
     // Hold the compiled posture for as long as the guest runs. It OWNS the
     // cgroup: letting it die closes the handle and rmdirs the group, which
@@ -1012,7 +1044,10 @@ SetupNeeds command_setup_needs(const Posture& p) {
     h.mount_namespaces = false;
     h.cgroups = ::mud::cgroup::Availability::absent;
     // The posture is sealed at startup (set_config), so one network mode serves the whole session.
-    const auto sealed = p.net_mode == 0 && !h.net_namespaces ? build_policy(p, 1) : build_policy(p);
+    // Commands in a session enter their tree: no mounts of their own, a copy and a setns.
+    const TreeEntry entry;
+    const std::uint16_t port = p.net_mode == 0 && !h.net_namespaces ? 1 : 0;
+    const auto sealed = build_policy(p, port, Pseudo::session, &entry);
     const auto compiled = compile(sealed, h);
     if (!compiled) return {};   // this host refuses the posture: no command will spawn
     const auto n = ::mud::setup_needs(compiled->plan);
@@ -1089,8 +1124,12 @@ SessionStart spawn_session(const SessionSpec& s, const char* program, const char
 
 namespace {
 // Written once by adopt_command_trees, before P2 starts a thread; read-only after.
-std::array<::mud::OwnedFd, kCommandTrees>& command_trees() {
-    static std::array<::mud::OwnedFd, kCommandTrees> trees;
+struct AdoptedTree {
+    ::mud::OwnedFd fd;
+    std::filesystem::path root;   // the workspace the session built it for
+};
+std::array<AdoptedTree, kCommandTrees>& command_trees() {
+    static std::array<AdoptedTree, kCommandTrees> trees;
     return trees;
 }
 
@@ -1112,16 +1151,54 @@ bool is_detached_tree(int fd) {
 }
 }  // namespace
 
-void adopt_command_trees() {
+void adopt_command_trees(const std::string& workspace, const std::string& repo) {
+    const std::string roots[kCommandTrees] = {workspace, repo != workspace ? repo : std::string{}};
     for (std::size_t k = 0; k < kCommandTrees; ++k) {
         const int fd = kCommandTreeFd + static_cast<int>(k);
-        if (::fcntl(fd, F_SETFD, FD_CLOEXEC) == 0 && is_detached_tree(fd)) command_trees()[k] = ::mud::OwnedFd{fd};
+        if (roots[k].empty() || ::fcntl(fd, F_SETFD, FD_CLOEXEC) != 0 || !is_detached_tree(fd)) continue;
+        command_trees()[k] = {::mud::OwnedFd{fd}, std::filesystem::path{roots[k]}.lexically_normal()};
     }
 }
 
 int command_tree_fd(std::size_t slot) {
-    return slot < kCommandTrees ? command_trees()[slot].get() : -1;
+    return slot < kCommandTrees ? command_trees()[slot].fd.get() : -1;
 }
+
+int open_in_tree(int tree, const std::string& path) {
+    const auto rel = path.find_first_not_of('/');
+    if (rel == std::string::npos) return ::fcntl(tree, F_DUPFD_CLOEXEC, 0);
+    constexpr long kOpenat2 = 437;   // every Linux arch
+    constexpr std::uint64_t kResolveBeneath = 0x08, kResolveNoMagiclinks = 0x02;
+    struct OpenHow { std::uint64_t flags, mode, resolve; };
+    const OpenHow how{O_PATH | O_CLOEXEC | O_NOFOLLOW, 0, kResolveBeneath | kResolveNoMagiclinks};
+    return static_cast<int>(::syscall(kOpenat2, tree, path.c_str() + rel, &how, sizeof how));
+}
+
+namespace {
+// The tree built for `workspace`: its own slot, else the workspace's when it lies within.
+[[nodiscard]] int tree_for(const std::string& workspace) {
+    const auto w = std::filesystem::path{workspace}.lexically_normal();
+    const auto within = [&](const std::filesystem::path& root) {
+        return !root.empty() && std::mismatch(root.begin(), root.end(), w.begin(), w.end()).first == root.end();
+    };
+    const auto& t = command_trees();
+    if (t[1].fd.valid() && t[1].root == w) return t[1].fd.get();
+    if (t[0].fd.valid() && within(t[0].root)) return t[0].fd.get();
+    return -1;
+}
+
+// A mask the tree itself carries: a mount root with mudbin's mask stamp (times 0,
+// an empty file or a directory). Anything else at a masked path appeared later.
+[[nodiscard]] bool masked_in_tree(int tree, const std::string& path) {
+    const int fd = open_in_tree(tree, path);
+    if (fd < 0) return false;
+    struct statx sx{};
+    const bool ok = ::statx(fd, "", AT_EMPTY_PATH, STATX_TYPE | STATX_SIZE | STATX_MTIME, &sx) == 0;
+    ::close(fd);
+    return ok && (sx.stx_attributes & STATX_ATTR_MOUNT_ROOT) && sx.stx_mtime.tv_sec == 0
+        && (S_ISDIR(sx.stx_mode) || (S_ISREG(sx.stx_mode) && sx.stx_size == 0));
+}
+}  // namespace
 
 std::vector<TreeGrant> command_tree_grants(const Posture& p) {
     std::vector<TreeGrant> out;

@@ -183,6 +183,15 @@ int launch(char** argv, const std::string& run_output) {
         spec.trees.push_back(sb::session_posture(workspace));
         spec.trees.push_back(posture);
     }
+    // A posture built here names P0's shell output dir; the commands read the harness's.
+    {
+        const fs::path mine = shell_dirs / std::to_string(::getpid()), harness = shell_dirs / id;
+        fs::create_directories(harness, ec);
+        ::chmod(harness.c_str(), S_IRWXU);
+        for (auto& t : spec.trees)
+            for (auto& r : t.read_paths)
+                if (fs::path{r} == mine) r = harness.string();
+    }
 
     // `run -o FILE`: the harness writes into the session's /tmp (it may not
     // reach FILE's folder), and P0 moves the result there once it exits.

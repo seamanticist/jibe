@@ -90,17 +90,6 @@ long add_beneath(int rs, int fd, std::uint64_t access) {
     return rc;
 }
 
-// `path` (in the tree's view) beneath the tree root `root`: no symlink, no way out.
-int open_in_tree(int root, const std::string& path) {
-    const auto rel = path.find_first_not_of('/');
-    if (rel == std::string::npos) return ::fcntl(root, F_DUPFD_CLOEXEC, 0);
-    constexpr long kOpenat2 = 437;   // every Linux arch
-    constexpr std::uint64_t kResolveBeneath = 0x08, kResolveNoMagiclinks = 0x02;
-    struct OpenHow { std::uint64_t flags, mode, resolve; };
-    const OpenHow how{O_PATH | O_CLOEXEC | O_NOFOLLOW, 0, kResolveBeneath | kResolveNoMagiclinks};
-    return static_cast<int>(::syscall(kOpenat2, root, path.c_str() + rel, &how, sizeof how));
-}
-
 // Where the build host's headers are new enough, they must agree.
 #ifdef LANDLOCK_PERMISSION_NAMESPACE_USE
 static_assert(ll::kRestrictTsync == LANDLOCK_RESTRICT_SELF_TSYNC
@@ -264,7 +253,7 @@ std::expected<void, std::string> confine() {
         for (auto& g : mb::command_tree_grants(sb::session_posture(k == 0 ? ws.string() : repo.string())))
             grants.push_back({std::move(g.path), from_mud(g.rights), std::move(g.source)});
         for (const auto& r : tree_rules(rules, grants)) {
-            const int fd = open_in_tree(tree, r.path);
+            const int fd = mb::open_in_tree(tree, r.path);
             if (fd < 0) continue;   // an optional mount that is not there
             const long rc = add_beneath(rs, fd, r.access);
             const int err = errno;

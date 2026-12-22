@@ -1474,6 +1474,13 @@ mudbin_backend::SpawnResult spawn_in_sandbox(
         const std::vector<std::pair<std::string, std::string>>& env,
         int err_fd, int in_fd) {
     if (is_active()) {
+        // A session's commands see only the tree it built at startup; a root added
+        // per call is not in it, and a weaker way in for such calls would be a downgrade.
+        if (::jibe::util::in_session() && !extra_roots.empty()) {
+            mudbin_backend::SpawnResult r;
+            r.start_error = "sandbox: a session's commands cannot be given extra folders";
+            return r;
+        }
         return mudbin_backend::spawn_argv(
             command_posture(join_argv(argv), cwd, extra_roots, trusted), argv, out_fd,
             err_fd >= 0 ? err_fd : out_fd, env, in_fd);
