@@ -163,7 +163,9 @@ ln -s "$OUT" .jibe/tmp
 if [ "$rc" -eq 2 ] && [ ! -e tmp_ls.txt ]; then
     pass "session folders: skipped (no sandbox on this host)"
 else
-    check "session /tmp: private and empty at the start" "$(cat tmp_ls.txt 2>/dev/null)" one
+    # This test's own folder, when it is under /tmp, is bound back in: jibe's home is there.
+    check "session /tmp: private and empty at the start" \
+        "$(grep -vxF "$(basename "$S")" tmp_ls.txt 2>/dev/null)" one
     id=$(basename "$(cat tmp_root.txt 2>/dev/null)")
     case "$id" in
         *-????????????????) pass "session /tmp: a folder of its own" ;;
