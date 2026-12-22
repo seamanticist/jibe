@@ -33,16 +33,21 @@
 // compiles it against this host and reports what it could actually enforce.
 
 #include <algorithm>
+#include <array>
 #include <cerrno>
+#include <charconv>
 #include <chrono>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
+#include <fcntl.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -169,13 +174,18 @@ namespace {
     return out;
 }
 
+// Where a command's /proc and /tmp come from: its own fresh mounts, or (a
+// session's command tree) binds of the session's, shared by every command.
+enum class Pseudo : bool { fresh, session };
+
 // Build the sealed policy that mirrors build_bwrap_argv()'s posture.
 //
 // Order matters exactly as it does for bwrap: the workspace bind goes LAST so
 // that a workspace living under /tmp is not shadowed by the /tmp tmpfs mounted
 // for it. mudbin's mount plan is applied in declaration order for the same
 // reason bubblewrap's is.
-[[nodiscard]] Policy<Sealed> build_policy(const Posture& p, std::uint16_t host_proxy_port = 0) {
+[[nodiscard]] Policy<Sealed> build_policy(const Posture& p, std::uint16_t host_proxy_port = 0,
+                                          Pseudo pseudo = Pseudo::fresh) {
     auto d = Policy<Draft>{};
 
     // ── the read set, from the SHARED lists ───────────────────────────────
@@ -231,14 +241,20 @@ namespace {
     // A fresh procfs shows only our own pid namespace. dev_fs binds the handful
     // of device nodes a program needs rather than mounting devtmpfs, so
     // /dev/mem and friends are ABSENT rather than present-and-denied.
-    d = std::move(d).proc_fs("/proc");
+    switch (pseudo) {
+        case Pseudo::fresh: d = std::move(d).proc_fs("/proc"); break;
+        case Pseudo::session: d = std::move(d).bind("/proc", "/proc"); break;
+    }
     d = std::move(d).dev_fs("/dev");
 
     // ── /tmp, then the workspace ───────────────────────────────────────
     // A tmpfs so nothing leaks into the host /tmp, and SIZED: mudbin enforces
     // it as a mount option, so a runaway build hits ENOSPC inside the sandbox
     // instead of filling the host's memory. bwrap cannot express this.
-    d = std::move(d).tmpfs("/tmp", Bytes{p.tmp_bytes});
+    switch (pseudo) {
+        case Pseudo::fresh: d = std::move(d).tmpfs("/tmp", Bytes{p.tmp_bytes}); break;
+        case Pseudo::session: d = std::move(d).bind("/tmp", "/tmp"); break;
+    }
     for (const auto& w : p.write_paths) {
         d = std::move(d).bind_try(w, w, false);
         // Same ordering rule as the workspace below: masks under a fresh
@@ -1036,6 +1052,14 @@ SessionStart spawn_session(const SessionSpec& s, const char* program, const char
     d = std::move(d).allow_fork().allow_exec();
     // The harness creates its commands' namespaces; the session's layer allows exactly that.
     d = std::move(d).delegate(::mud::NsTypes{s.delegate.namespaces}, ::mud::Caps{s.delegate.caps});
+    // Each command's exact view, built here where mounting still works.
+    if (s.trees.size() > kCommandTrees) {
+        out.error = "cannot plan the session: too many command trees";
+        return out;
+    }
+    for (std::size_t k = 0; k < s.trees.size(); ++k)
+        d = std::move(d).command_tree(build_policy(s.trees[k], 0, Pseudo::session),
+                                      kCommandTreeFd + static_cast<int>(k));
     d = std::move(d).workdir(s.cwd);
     d = std::move(d).die_with_parent();
     const auto sealed = std::move(d).seal();
@@ -1060,6 +1084,49 @@ SessionStart spawn_session(const SessionSpec& s, const char* program, const char
     }
     out.pid = spawned->pid;
     out.pidfd = spawned->pidfd;
+    return out;
+}
+
+namespace {
+// Written once by adopt_command_trees, before P2 starts a thread; read-only after.
+std::array<::mud::OwnedFd, kCommandTrees>& command_trees() {
+    static std::array<::mud::OwnedFd, kCommandTrees> trees;
+    return trees;
+}
+
+// The root of a detached mount tree: a mount root that is in no mount
+// namespace this process can list.
+bool is_detached_tree(int fd) {
+    struct statx sx{};
+    if (::statx(fd, "", AT_EMPTY_PATH, STATX_TYPE | STATX_MNT_ID, &sx) != 0) return false;
+    if (!S_ISDIR(sx.stx_mode) || !(sx.stx_mask & STATX_MNT_ID) || !(sx.stx_attributes & STATX_ATTR_MOUNT_ROOT))
+        return false;
+    std::ifstream f("/proc/self/mountinfo");
+    if (!f) return false;
+    for (std::string line; std::getline(f, line);) {
+        std::uint64_t id = 0;
+        const auto [end, ec] = std::from_chars(line.data(), line.data() + line.size(), id);
+        if (ec == std::errc{} && id == sx.stx_mnt_id) return false;
+    }
+    return true;
+}
+}  // namespace
+
+void adopt_command_trees() {
+    for (std::size_t k = 0; k < kCommandTrees; ++k) {
+        const int fd = kCommandTreeFd + static_cast<int>(k);
+        if (::fcntl(fd, F_SETFD, FD_CLOEXEC) == 0 && is_detached_tree(fd)) command_trees()[k] = ::mud::OwnedFd{fd};
+    }
+}
+
+int command_tree_fd(std::size_t slot) {
+    return slot < kCommandTrees ? command_trees()[slot].get() : -1;
+}
+
+std::vector<TreeGrant> command_tree_grants(const Posture& p) {
+    std::vector<TreeGrant> out;
+    for (auto& g : build_policy(p, 0, Pseudo::session).data().mounts.tree_grants())
+        out.push_back({std::move(g.path), g.rights.bits(), std::move(g.source)});
     return out;
 }
 

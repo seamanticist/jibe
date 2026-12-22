@@ -101,4 +101,20 @@ inline constexpr EditorPath kEditorPaths[] = {
 // The rules, one per path, rights joined, sorted by path.
 [[nodiscard]] std::vector<Rule> harness_rules(const Reach& r);
 
+// What `rules` allow at `path` in the view they were made for: Landlock joins
+// every rule on the walk up, so this is the union over `path` and its ancestors.
+[[nodiscard]] std::uint64_t reach_at(const std::vector<Rule>& rules, const std::filesystem::path& path);
+
+// One of a command tree's own grants (mudbin_backend::TreeGrant, rights from_mud()ed).
+struct TreeGrant {
+    std::string path;        // in the tree's view
+    std::uint64_t access{0};
+    std::string source;      // a bind's source in the harness's view, else empty
+    friend bool operator==(const TreeGrant&, const TreeGrant&) = default;
+};
+// The harness's rules inside a command tree, where none of its own rules is on
+// the walk up: each grant of the tree, a bind's met with what `harness` allows
+// at its source, so the tree never widens the harness.
+[[nodiscard]] std::vector<Rule> tree_rules(const std::vector<Rule>& harness, const std::vector<TreeGrant>& tree);
+
 }  // namespace jibe::session

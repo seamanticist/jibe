@@ -294,6 +294,9 @@ struct SessionSpec {
     std::vector<std::string> pins_ro;     // trust pins, read-only for the whole session
     std::vector<std::string> anchors;     // git dirs pinned in place under the pins
     SetupNeeds delegate{};                // what the harness's commands' setup needs (command_setup_needs)
+    // Command trees built in the session and handed to the harness at fds 3, 4:
+    // the workspace's, then the enclosing repo's when it sits above the workspace.
+    std::vector<Posture> trees;
 };
 struct SessionStart {
     int pid{-1};      // the outer child; it exits with the harness's status
@@ -303,6 +306,27 @@ struct SessionStart {
 // argv and envp are execve's, nullptr-terminated.
 [[nodiscard]] SessionStart spawn_session(const SessionSpec& s, const char* program,
                                          const char* const* argv, const char* const* envp);
+
+// The harness's first descriptor for command tree `slot` (0 the workspace's, 1 the repo's).
+inline constexpr int kCommandTreeFd = 3;
+inline constexpr std::size_t kCommandTrees = 2;
+
+// P2, before anything opens a descriptor it keeps: takes the trees the session
+// handed over, close-on-exec from here. A descriptor counts only when it is the
+// root of a detached mount tree, so a stray one never does.
+void adopt_command_trees();
+// An adopted tree, or -1.
+[[nodiscard]] int command_tree_fd(std::size_t slot);
+
+// What a Landlock layer needs inside a tree built from `p` (mud::MountPlan::tree_grants):
+// paths in the tree's view, mud::FileRights bits, and a bind's source.
+struct TreeGrant {
+    std::string path;
+    std::uint32_t rights{0};
+    std::string source;
+    friend bool operator==(const TreeGrant&, const TreeGrant&) = default;
+};
+[[nodiscard]] std::vector<TreeGrant> command_tree_grants(const Posture& p);
 
 
 }  // namespace jibe::tools::util::sandbox::mudbin_backend

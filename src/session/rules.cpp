@@ -62,4 +62,27 @@ std::vector<Rule> harness_rules(const Reach& r) {
     return out;
 }
 
+std::uint64_t reach_at(const std::vector<Rule>& rules, const std::filesystem::path& path) {
+    const auto norm = [](const std::filesystem::path& x) {
+        auto n = x.lexically_normal();
+        return n.has_filename() ? n : n.parent_path();   // "/a/" is "/a"
+    };
+    const auto p = norm(path);
+    std::uint64_t out = 0;
+    for (const auto& r : rules) {
+        const auto rp = norm(r.path);
+        if (std::mismatch(rp.begin(), rp.end(), p.begin(), p.end()).first == rp.end()) out |= r.access;
+    }
+    return out;
+}
+
+std::vector<Rule> tree_rules(const std::vector<Rule>& harness, const std::vector<TreeGrant>& tree) {
+    std::vector<Rule> out;
+    for (const auto& g : tree) {
+        const std::uint64_t a = g.source.empty() ? g.access : g.access & reach_at(harness, g.source);
+        if (a != 0) out.push_back({g.path, a});
+    }
+    return out;
+}
+
 }  // namespace jibe::session

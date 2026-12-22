@@ -176,6 +176,13 @@ int launch(char** argv, const std::string& run_output) {
     const std::string program = ::jibe::util::self_exe_path().string();
     spec.rebind = under_tmp(workspace, repo, program);
     spec.delegate = sb::command_setup_needs();
+    // The commands' trees: the workspace's, and the repo's for jibe's own git when it sits above.
+    if (root == workspace) {
+        spec.trees.push_back(posture);
+    } else {
+        spec.trees.push_back(sb::session_posture(workspace));
+        spec.trees.push_back(posture);
+    }
 
     // `run -o FILE`: the harness writes into the session's /tmp (it may not
     // reach FILE's folder), and P0 moves the result there once it exits.

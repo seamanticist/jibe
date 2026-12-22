@@ -1193,6 +1193,12 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
         if (mode == tools::util::sandbox::Mode::On) {
             if (!session::inside())
                 return session::launch(argv, args.subcommand == "run" ? args.cli_run_output : std::string{});
+            // The session built each command's view; without it commands would see the host.
+            tools::util::sandbox::mudbin_backend::adopt_command_trees();
+            if (tools::util::sandbox::mudbin_backend::command_tree_fd(0) < 0) {
+                std::fprintf(stderr, "jibe: the session handed over no command tree\n");
+                return 2;
+            }
             if (auto c = session::confine(); !c) {
                 std::fprintf(stderr, "jibe: cannot confine the harness: %s\n", c.error().c_str());
                 return 2;

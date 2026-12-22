@@ -10,6 +10,7 @@
 #include "jibe/prefill/user_files.hpp"
 #include "jibe/tool/util/fs_helpers.hpp"
 #include "jibe/tool/util/sandbox.hpp"
+#include "jibe/tool/util/sandbox_mudbin.hpp"
 #include "jibe/util/home_dir.hpp"
 #include "jibe/util/logx.hpp"
 #include "jibe/util/user_root.hpp"
@@ -23,6 +24,7 @@
 #include <fstream>
 #include <string>
 #include <system_error>
+#include <vector>
 
 #include <fcntl.h>
 #if __has_include(<linux/landlock.h>)
@@ -36,6 +38,7 @@ namespace jibe::session {
 
 namespace fs = std::filesystem;
 namespace sb = ::jibe::tools::util::sandbox;
+namespace mb = sb::mudbin_backend;
 
 namespace {
 
@@ -70,6 +73,33 @@ struct PermAttr {
 // evidence: witnesses (the kernel's layouts: seven u64s; a packed u64 + s32; three u64s)
 static_assert(sizeof(RulesetAttr) == 56 && sizeof(PathBeneathAttr) == 12 && sizeof(PermAttr) == 24);
 }  // namespace ll
+
+// A path_beneath rule on `fd`, cut to what a non-directory accepts. -1 with errno on failure.
+long add_beneath(int rs, int fd, std::uint64_t access) {
+    struct stat st{};
+    const bool dir = ::fstat(fd, &st) == 0 && S_ISDIR(st.st_mode);
+    ll::PathBeneathAttr pb{};
+    pb.allowed_access = dir ? access : (access & access::kFileOnly);
+    pb.parent_fd = fd;
+    long rc = pb.allowed_access == 0 ? 0 : ::syscall(ll::kAddRule, rs, ll::kRulePathBeneath, &pb, 0u);
+    if (rc < 0 && errno == EINVAL && !dir) {
+        // A kernel that keeps RESOLVE_UNIX to directories: the file keeps the rest.
+        pb.allowed_access &= ~access::kResolveUnix;
+        rc = pb.allowed_access == 0 ? 0 : ::syscall(ll::kAddRule, rs, ll::kRulePathBeneath, &pb, 0u);
+    }
+    return rc;
+}
+
+// `path` (in the tree's view) beneath the tree root `root`: no symlink, no way out.
+int open_in_tree(int root, const std::string& path) {
+    const auto rel = path.find_first_not_of('/');
+    if (rel == std::string::npos) return ::fcntl(root, F_DUPFD_CLOEXEC, 0);
+    constexpr long kOpenat2 = 437;   // every Linux arch
+    constexpr std::uint64_t kResolveBeneath = 0x08, kResolveNoMagiclinks = 0x02;
+    struct OpenHow { std::uint64_t flags, mode, resolve; };
+    const OpenHow how{O_PATH | O_CLOEXEC | O_NOFOLLOW, 0, kResolveBeneath | kResolveNoMagiclinks};
+    return static_cast<int>(::syscall(kOpenat2, root, path.c_str() + rel, &how, sizeof how));
+}
 
 // Where the build host's headers are new enough, they must agree.
 #ifdef LANDLOCK_PERMISSION_NAMESPACE_USE
@@ -215,22 +245,34 @@ std::expected<void, std::string> confine() {
     for (const auto& r : rules) {
         const int fd = ::open(r.path.c_str(), O_PATH | O_CLOEXEC);
         if (fd < 0) continue;   // absent on this host: nothing to grant
-        struct stat st{};
-        const bool dir = ::fstat(fd, &st) == 0 && S_ISDIR(st.st_mode);
-        ll::PathBeneathAttr pb{};
-        pb.allowed_access = dir ? r.access : (r.access & access::kFileOnly);
-        pb.parent_fd = fd;
-        long rc = pb.allowed_access == 0 ? 0 : ::syscall(ll::kAddRule, rs, ll::kRulePathBeneath, &pb, 0u);
-        if (rc < 0 && errno == EINVAL && !dir) {
-            // A kernel that keeps RESOLVE_UNIX to directories: the file keeps the rest.
-            pb.allowed_access &= ~access::kResolveUnix;
-            rc = pb.allowed_access == 0 ? 0 : ::syscall(ll::kAddRule, rs, ll::kRulePathBeneath, &pb, 0u);
-        }
+        const long rc = add_beneath(rs, fd, r.access);
         const int err = errno;
         ::close(fd);
         if (rc < 0) {
             ::close(rs);
             return std::unexpected(std::format("landlock_add_rule {}: {}", r.path, std::strerror(err)));
+        }
+    }
+
+    // Inside a command tree none of the rules above is on the walk up: anchor its own.
+    const fs::path ws = ::jibe::tools::util::workspace_root();
+    const fs::path repo = enclosing_repo(ws);
+    for (std::size_t k = 0; k < mb::kCommandTrees; ++k) {
+        const int tree = mb::command_tree_fd(k);
+        if (tree < 0 || (k == 1 && repo.empty())) continue;
+        std::vector<TreeGrant> grants;
+        for (auto& g : mb::command_tree_grants(sb::session_posture(k == 0 ? ws.string() : repo.string())))
+            grants.push_back({std::move(g.path), from_mud(g.rights), std::move(g.source)});
+        for (const auto& r : tree_rules(rules, grants)) {
+            const int fd = open_in_tree(tree, r.path);
+            if (fd < 0) continue;   // an optional mount that is not there
+            const long rc = add_beneath(rs, fd, r.access);
+            const int err = errno;
+            ::close(fd);
+            if (rc < 0) {
+                ::close(rs);
+                return std::unexpected(std::format("landlock_add_rule (tree {}) {}: {}", k, r.path, std::strerror(err)));
+            }
         }
     }
 

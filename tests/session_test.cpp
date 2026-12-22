@@ -97,3 +97,28 @@ TEST_CASE("session: the harness rules cover every command grant") {
     // Nothing grants $HOME itself.
     CHECK(find(rules, "/home/u") == nullptr);
 }
+
+TEST_CASE("session: inside a command tree the harness never reaches more than in its own view") {
+    const std::vector<se::Rule> harness{{"/", ac::kReadDir},
+                                        {"/usr", ac::kReadExec},
+                                        {"/home/u/proj", ac::kAll},
+                                        {"/etc", ac::kRead}};
+    // Landlock joins every rule on the walk up.
+    CHECK(se::reach_at(harness, "/home/u/proj/src") == (ac::kAll | ac::kReadDir));
+    CHECK(se::reach_at(harness, "/etc/resolv.conf/") == (ac::kRead | ac::kReadDir));
+    CHECK(se::reach_at(harness, "/home/u") == ac::kReadDir);
+    CHECK(se::reach_at(harness, "/usrx") == ac::kReadDir);   // component-wise
+
+    const std::vector<se::TreeGrant> tree{{"/", ac::kReadDir, ""},
+                                          {"/usr", ac::kAll, "/usr"},                // wider than the harness there
+                                          {"/home/u/proj", ac::kReadExec, "/home/u/proj"},
+                                          {"/srv/x", ac::kAll, "/srv/x"},            // the harness has nothing
+                                          {"/dev", ac::kAll, ""}};                   // a fresh mount: the tree's own
+    const auto rules = se::tree_rules(harness, tree);
+    REQUIRE(find(rules, "/usr"));
+    CHECK(find(rules, "/usr")->access == (ac::kReadExec | ac::kReadDir));
+    CHECK(find(rules, "/home/u/proj")->access == ac::kReadExec);
+    CHECK(find(rules, "/srv/x")->access == ac::kReadDir);
+    CHECK(find(rules, "/dev")->access == ac::kAll);
+    CHECK(find(rules, "/")->access == ac::kReadDir);
+}
