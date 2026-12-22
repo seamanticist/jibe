@@ -83,7 +83,12 @@ copy of that view; nothing else of the host is there. In it:
   the workspace), with no size cap of its own. jibe removes it at the end, or at
   the next start after a crash. The folder that holds every session's is covered
   for jibe and its commands alike, so one session never sees another's. Deleting
-  it while jibe runs makes commands stop with a message: restart jibe.
+  it while jibe runs makes commands stop with a message: restart jibe. The
+  `read`, `write` and `edit` tools use the same folder.
+- A write-protected file (`.git/config`, a hooks folder) loses its protection
+  when something outside the session replaces it, as `git config` or `git push -u`
+  in another terminal does. jibe cannot put it back, so no command runs until jibe
+  is restarted. A command already running at that moment is not stopped.
 - The external editor (^E) is not a command: jibe runs it itself, under its own
   confinement.
 

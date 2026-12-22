@@ -8,16 +8,23 @@
 #include "jibe/tool/util/fs_helpers.hpp"
 #include "jibe/tool/util/handoff_gate.hpp"
 #include "jibe/tool/util/sandbox.hpp"
-#include "jibe/util/home_dir.hpp"
 #include "jibe/tool/util/held_secrets.hpp"
+#include "jibe/util/home_dir.hpp"
+#include "jibe/util/instance.hpp"
 
 #include <maya/runtime.hpp>
 
 #include <algorithm>
+#include <cerrno>
+#include <cstdint>
+#include <optional>
 #include <string>
 #include <system_error>
 #include <utility>
 #include <vector>
+
+#include <fcntl.h>
+#include <sys/stat.h>
 
 namespace jibe::tools::file {
 
@@ -54,6 +61,24 @@ std::optional<fs::path> canonical_of(const fs::path& p) {
     return parent / p.filename();
 }
 
+// The mount `p` is on, or the one it would be created on. nullopt when nobody can say.
+std::optional<std::uint64_t> mount_of(fs::path p) {
+    struct statx sx{};
+    while (::statx(AT_FDCWD, p.c_str(), AT_SYMLINK_NOFOLLOW, STATX_MNT_ID, &sx) != 0) {
+        if (errno != ENOENT || !p.has_relative_path()) return std::nullopt;
+        p = p.parent_path();
+    }
+    return sx.stx_mask & STATX_MNT_ID ? std::optional<std::uint64_t>{sx.stx_mnt_id} : std::nullopt;
+}
+
+// In the session's /tmp, and not in something of the host's bound back into it (jibe's own
+// home, when that is under the host's /tmp).
+bool in_session_tmp(const fs::path& c, const fs::path& tmp) {
+    if (!at_or_under(c, tmp)) return false;
+    const auto own = mount_of(tmp);
+    return own && mount_of(c) == own;
+}
+
 bool under_any(const fs::path& c, const std::vector<fs::path>& roots) {
     return std::ranges::any_of(roots, [&](const fs::path& r) { return at_or_under(c, r); });
 }
@@ -67,6 +92,7 @@ ToolError outside(std::string_view tool, const fs::path& p, const Bounds& b, Pat
                     + b.workspace.string() + "'";
     std::vector<fs::path> also = b.write_roots;
     if (use == PathUse::Read) also.insert(also.begin(), b.read_roots.begin(), b.read_roots.end());
+    if (!b.tmp.empty()) also.push_back(b.tmp);
     if (also.empty()) return ToolError::out_of_workspace(msg + ". " + widen_hint());
     msg += use == PathUse::Read ? " and every readable directory. Also readable:"
                                 : " and every writable directory. Also writable:";
@@ -114,7 +140,7 @@ std::expected<ToolPath, ToolError> resolve(std::string_view raw, const Bounds& b
             + "' is masked (credentials and paths the sandbox hides from commands). "
               "Ask the user for the value you need instead."));
     if (at_or_under(*canon, b.workspace)) return out;
-    if (under_any(*canon, b.write_roots) || under_any(*canon, b.memory)
+    if (under_any(*canon, b.write_roots) || under_any(*canon, b.memory) || in_session_tmp(*canon, b.tmp)
         || (use == PathUse::Read && under_any(*canon, b.read_roots)))
         return out;
     return std::unexpected(outside(tool, out.path, b, use));
@@ -208,6 +234,8 @@ Bounds bounds_of(const CallContext& ctx) {
     for (const auto& r : ctx.extra_roots)
         if (!r.empty()) b.write_roots.push_back(canonical_or_same(fs::path{r}));
     b.deny_roots = std::move(g.deny);
+    // Outside a session /tmp is the host's, shared with every other program.
+    if (::jibe::util::in_session()) b.tmp = "/tmp";
     // Auto memory lives at the project anchor, which may sit above the workspace
     // (`cd src && jibe`): its two locations are granted, nothing else there.
     b.memory = memory::granted_paths();

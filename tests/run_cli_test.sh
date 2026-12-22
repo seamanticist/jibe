@@ -182,6 +182,39 @@ else
 fi
 rm -rf .jibe/tmp out moved tmp_ls.txt tmp_root.txt
 
+# The file tools and commands share the session's /tmp, both ways.
+rm -f "$S/tool_result"
+"$A" run --sandbox on 'CALLS [["shell", {"command": "echo from-shell > /tmp/note"}], ["read", {"path": "/tmp/note"}]]' >/dev/null 2>&1; rc=$?
+if [ "$rc" -eq 2 ]; then
+    pass "file tools in /tmp: skipped (no sandbox on this host)"
+else
+    result() { head -c 400 "$S/tool_result" 2>/dev/null; }
+    grep -q from-shell "$S/tool_result" && pass "read: a file a command left in /tmp" \
+        || fail "read: a file a command left in /tmp ($(result))"
+    "$A" run --sandbox on 'CALLS [["write", {"path": "/tmp/w", "content": "one two\n"}], ["edit", {"path": "/tmp/w", "edits": [{"old_text": "two", "new_text": "three"}]}], ["shell", {"command": "cat /tmp/w"}]]' >/dev/null 2>&1
+    grep -q 'one three' "$S/tool_result" && pass "write and edit: in /tmp, seen by a command" \
+        || fail "write and edit: in /tmp, seen by a command ($(result))"
+    "$A" run --sandbox on 'CALLS [["shell", {"command": "ln -s /etc/hostname /tmp/l"}], ["read", {"path": "/tmp/l"}]]' >/dev/null 2>&1
+    grep -q 'out of workspace' "$S/tool_result" && pass "read: a link in /tmp leads nowhere else" \
+        || fail "read: a link in /tmp leads nowhere else ($(result))"
+
+    # Someone outside rewrites .git/config during the session: its pin is gone, so nothing may
+    # run any more. A repo the model makes itself was never pinned and changes nothing.
+    mkdir "$S/ws2" && cd "$S/ws2" && git init -q .
+    rm -f "$S/tool_result"
+    "$A" run --sandbox on 'CALLS [["shell", {"command": "git init -q sub"}], ["shell", {"command": "touch ready; i=0; while [ ! -e go ] && [ $i -lt 100 ]; do sleep 0.1; i=$((i+1)); done"}], ["shell", {"command": "echo planted >> .git/config"}]]' >/dev/null 2>"$S/err" &
+    run=$!
+    for _ in $(seq 1 100); do [ -e ready ] && break; sleep 0.1; done
+    [ -e ready ] && pass "a repo made in the session: commands go on" || fail "a repo made in the session: commands go on"
+    git config user.name after
+    touch go; wait $run
+    grep -q 'restarts jibe' "$S/tool_result" && pass "a pin lost from outside: the model is told to ask for a restart" \
+        || fail "a pin lost from outside: the model is told to ask for a restart ($(result))"
+    grep -q planted .git/config && fail "a pin lost from outside: .git/config untouched" \
+        || pass "a pin lost from outside: .git/config untouched"
+    cd "$S/ws" || exit 1
+fi
+
 # A fork reopened in a new process can still read its parent's transcript,
 # which lives outside the workspace (#83). Other files there stay closed.
 TD="$JIBE_HOME/threads"; mkdir -p "$TD"

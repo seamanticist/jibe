@@ -268,6 +268,23 @@ TEST_CASE("run -o: the harness's result is a plain file or nothing") {
     CHECK_FALSE(se::read_plain_file(dir.get(), "absent"));
 }
 
+TEST_CASE("session: a pin that is no mount any more is lost, gone or replaced alike") {
+    namespace mb = jibe::tools::util::sandbox::mudbin_backend;
+    Scratch t;
+    const ::mud::OwnedFd root{::open("/", O_PATH | O_DIRECTORY | O_CLOEXEC)};
+    const std::string plain = (t.root / "victim/keep").string();
+    CHECK_FALSE(mb::lost_pin(root.get(), {}));
+    if (const int fd = mb::open_in_tree(root.get(), "/proc"); fd >= 0) {
+        ::close(fd);
+    } else {
+        MESSAGE("NOT CHECKED: openat2 is refused here (jibe's own command sandbox does that)");
+        return;
+    }
+    CHECK_FALSE(mb::lost_pin(root.get(), {"/proc"}));   // a mount everywhere this runs
+    CHECK(mb::lost_pin(root.get(), {"/proc", plain, "/absent"}) == plain);
+    CHECK(mb::lost_pin(root.get(), {"/proc", "/absent"}) == "/absent");
+}
+
 TEST_CASE("session: what the launcher says about /tmp survives the environment") {
     const se::TmpClaim c{.dev = 66306, .ino = 18446744073709551615u, .hidden = "/home/u/.cache/jibe: x/tmp"};
     CHECK(se::from_env(se::to_env(c)) == c);

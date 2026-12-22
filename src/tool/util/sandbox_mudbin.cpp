@@ -202,7 +202,13 @@ struct TreeEntry {
 };
 
 [[nodiscard]] int tree_for(const std::string& workspace);
+[[nodiscard]] const std::vector<std::string>& pins_of(int tree);
 [[nodiscard]] bool unmasked_in_tree(int tree, const std::string& path);
+
+// The end of a refusal that only a new session lifts. The model reads it, so it says what to do.
+constexpr const char* kRestart =
+    "No command can run until the user restarts jibe. Do not retry or work around it: tell the user what happened "
+    "and ask them to quit jibe and start it again.";
 
 // Build the sealed policy that mirrors build_bwrap_argv()'s posture.
 //
@@ -797,7 +803,15 @@ SpawnResult spawn_argv(const Posture& p, const std::vector<std::string>& argv_in
         }
         // Deleted from outside (a cache cleaner): it stays mounted, and nothing can be created in it.
         if (struct stat st{}; ::stat("/tmp", &st) == 0 && st.st_nlink == 0) {
-            out.start_error = "sandbox: this session's /tmp folder was deleted from outside; restart jibe";
+            out.start_error = std::string{"sandbox: this session's /tmp folder was deleted from outside. "} + kRestart;
+            return out;
+        }
+        // Nobody here can put the mount back. Running on would let a command plant settings or
+        // hooks that the user's own git, outside the sandbox, then executes.
+        if (const auto lost = lost_pin(tree, pins_of(tree))) {
+            AGT_LOG(Tool, Warn, "sandbox.pin.lost", "path={}", *lost);
+            out.start_error = "sandbox: '" + *lost + "' was replaced or deleted from outside this session (`git config` "
+                              "in another terminal does that), so it is no longer write-protected here. " + kRestart;
             return out;
         }
         for (const auto& m : p.masked)
@@ -1191,11 +1205,19 @@ namespace {
 // Written once by adopt_command_trees, before P2 starts a thread; read-only after.
 struct AdoptedTree {
     ::mud::OwnedFd fd;
-    std::filesystem::path root;   // the workspace the session built it for
+    std::filesystem::path root;       // the workspace the session built it for
+    std::vector<std::string> pins;    // mounts in it when the session started
 };
 std::array<AdoptedTree, kCommandTrees>& command_trees() {
     static std::array<AdoptedTree, kCommandTrees> trees;
     return trees;
+}
+
+[[nodiscard]] bool is_mount_in_tree(int tree, const std::string& path) {
+    const ::mud::OwnedFd fd{open_in_tree(tree, path)};
+    struct statx sx{};
+    return fd.valid() && ::statx(fd.get(), "", AT_EMPTY_PATH, STATX_TYPE, &sx) == 0
+        && (sx.stx_attributes & STATX_ATTR_MOUNT_ROOT);
 }
 
 // The root of a detached mount tree: a mount root that is in no mount
@@ -1216,13 +1238,24 @@ bool is_detached_tree(int fd) {
 }
 }  // namespace
 
-void adopt_command_trees(const std::string& workspace, const std::string& repo) {
-    const std::string roots[kCommandTrees] = {workspace, repo != workspace ? repo : std::string{}};
+void adopt_command_trees(const Posture& workspace, const Posture* repo) {
+    const Posture* const from[kCommandTrees] = {&workspace,
+                                                repo && repo->workspace != workspace.workspace ? repo : nullptr};
     for (std::size_t k = 0; k < kCommandTrees; ++k) {
         const int fd = kCommandTreeFd + static_cast<int>(k);
-        if (roots[k].empty() || ::fcntl(fd, F_SETFD, FD_CLOEXEC) != 0 || !is_detached_tree(fd)) continue;
-        command_trees()[k] = {::mud::OwnedFd{fd}, std::filesystem::path{roots[k]}.lexically_normal()};
+        if (!from[k] || ::fcntl(fd, F_SETFD, FD_CLOEXEC) != 0 || !is_detached_tree(fd)) continue;
+        AdoptedTree t{::mud::OwnedFd{fd}, std::filesystem::path{from[k]->workspace}.lexically_normal(), {}};
+        // Only what is a mount now: a repo made later never had one, and must not count as lost.
+        for (const auto* paths : {&from[k]->handoff_ro, &from[k]->handoff_anchor})
+            for (const auto& p : *paths)
+                if (is_mount_in_tree(fd, p)) t.pins.push_back(p);
+        command_trees()[k] = std::move(t);
     }
+}
+
+std::optional<std::string> lost_pin(int tree, const std::vector<std::string>& pins) {
+    const auto it = std::ranges::find_if_not(pins, [&](const std::string& p) { return is_mount_in_tree(tree, p); });
+    return it == pins.end() ? std::nullopt : std::optional{*it};
 }
 
 int command_tree_fd(std::size_t slot) {
@@ -1250,6 +1283,13 @@ namespace {
     if (t[1].fd.valid() && t[1].root == w) return t[1].fd.get();
     if (t[0].fd.valid() && within(t[0].root)) return t[0].fd.get();
     return -1;
+}
+
+[[nodiscard]] const std::vector<std::string>& pins_of(int tree) {
+    static const std::vector<std::string> none;
+    for (const auto& t : command_trees())
+        if (t.fd.valid() && t.fd.get() == tree) return t.pins;
+    return none;
 }
 
 // Something at a masked path that is not the tree's own mask (a mount root with mudbin's

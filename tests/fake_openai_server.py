@@ -90,6 +90,18 @@ class H(BaseHTTPRequestHandler):
                       chunk({"tool_calls": [{"index": 0, "id": f"call_loop{n}", "type": "function",
                                              "function": {"name": "shell", "arguments": args}}]}),
                       chunk({}, "tool_calls")]
+        elif first_user.startswith("CALLS "):
+            # "CALLS [[tool, args], ...]": one scripted call per turn, then "done".
+            calls = json.loads(first_user[len("CALLS "):])
+            n = sum(1 for m in msgs if m.get("role") == "tool")
+            if n < len(calls):
+                name, args = calls[n]
+                events = [chunk({"role": "assistant", "content": ""}),
+                          chunk({"tool_calls": [{"index": 0, "id": f"call_seq{n}", "type": "function",
+                                                 "function": {"name": name, "arguments": json.dumps(args)}}]}),
+                          chunk({}, "tool_calls")]
+            else:
+                events = [chunk({"role": "assistant", "content": "done"}), chunk({}, "stop")]
         elif last.get("role") == "tool":
             events = [chunk({"role": "assistant", "content": "done"}), chunk({}, "stop")]
         elif (text or "").startswith("CALL "):

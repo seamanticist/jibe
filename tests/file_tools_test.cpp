@@ -120,6 +120,35 @@ TEST_CASE("file paths: roots, grants, masks and suffixes") {
         CHECK((refused("a.cpp", use).starts_with("[denied]")));
 }
 
+TEST_CASE("file tools: the session's /tmp is theirs, what is mounted inside it is not") {
+    namespace fs = std::filesystem;
+    TempDir tmp{"file_tools_tmp"};
+    const auto root = fs::canonical(tmp.path());
+    for (const char* d : {"ws", "tmp/sub", "outside"}) fs::create_directories(root / d);
+    put(root / "tmp/note", "n\n");
+    put(root / "outside/file", "o\n");
+    f::Bounds b;
+    b.workspace = b.project = root / "ws";
+    const auto takes = [&](const fs::path& p, f::PathUse use) { return f::resolve(p.string(), b, use, "t").has_value(); };
+    using U = f::PathUse;
+    CHECK_FALSE(takes(root / "tmp/note", U::Read));   // no session: not granted
+    b.tmp = root / "tmp";
+    for (auto use : {U::Read, U::Edit, U::Write}) CHECK(takes(root / "tmp/note", use));
+    CHECK(takes(root / "tmp/new/deep/file", U::Write));
+    CHECK_FALSE(takes(root / "tmp/../outside/file", U::Read));
+    // A link a command left there leads out, to a file and to a folder.
+    fs::create_symlink(root / "outside/file", root / "tmp/link");
+    fs::create_directory_symlink(root / "outside", root / "tmp/dir");
+    for (auto use : {U::Read, U::Edit, U::Write}) {
+        CHECK_FALSE(takes(root / "tmp/link", use));
+        CHECK_FALSE(takes(root / "tmp/dir/file", use));
+    }
+    CHECK_FALSE(takes(root / "tmp/dir/new", U::Write));
+    // /proc is a mount of its own below /, as jibe's home is below /tmp in a test or CI run.
+    b.tmp = "/";
+    CHECK_FALSE(takes("/proc/version", U::Read));
+}
+
 TEST_CASE("read tool: whole file, range, tail, path suffix, empty file") {
     Reader r;
     put(r.dir.path() / "a.txt", "one\ntwo\nthree\n");

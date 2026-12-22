@@ -1196,9 +1196,11 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
                 return session::launch(argv, args.subcommand == "run" ? args.cli_run_output : std::string{});
             // The session built each command's view; without it commands would see the host.
             {
-                const auto ws = tools::util::workspace_root();
-                tools::util::sandbox::mudbin_backend::adopt_command_trees(
-                    ws.string(), session::enclosing_repo(ws).string());
+                const auto repo = session::enclosing_repo(tools::util::workspace_root());
+                const auto of_ws = tools::util::sandbox::session_posture();
+                std::optional<tools::util::sandbox::mudbin_backend::Posture> of_repo;
+                if (!repo.empty()) of_repo = tools::util::sandbox::session_posture(repo.string());
+                tools::util::sandbox::mudbin_backend::adopt_command_trees(of_ws, of_repo ? &*of_repo : nullptr);
             }
             if (tools::util::sandbox::mudbin_backend::command_tree_fd(0) < 0) {
                 std::fprintf(stderr, "jibe: the session handed over no command tree\n");
