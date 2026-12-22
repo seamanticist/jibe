@@ -263,14 +263,26 @@ TEST_CASE("sandbox: the SHIPPED posture compiles and masks on a no-userns host")
     // So this asks the question about the posture jibe actually ships.
     using namespace ::mud;
     auto host = probe_host();
-    if (host.landlock_abi < kLandlockAbiFloor) return;
+    host.landlock_abi = kLandlockAbiFloor;   // modelled like the rest: nothing is spawned
     host.user_namespaces = host.mount_namespaces = host.pid_namespaces =
         host.net_namespaces = host.uts_namespaces = host.ipc_namespaces =
         host.cgroup_namespaces = false;
 
     namespace cb = jibe::tools::util::sandbox::mudbin_backend;
+    // A secret in the workspace: a mask under a grant, which must be expanded.
+    namespace fs = std::filesystem;
+    namespace tu = jibe::tools::util;
+    std::error_code ec;
+    const fs::path ws = fs::canonical(fs::temp_directory_path()) /
+        ("jibe_shipped_posture_" + std::to_string(static_cast<long long>(::getpid())));
+    fs::create_directories(ws);
+    { std::ofstream(ws / ".env") << "SECRET=1\n"; }
+    const auto old_ws = tu::workspace_root();
+    tu::set_workspace_root(::jibe::IoAccess::grant(), ws);
     const auto shipped = ag::mudbin_posture_for_test();
     const auto rep = cb::describe_for_host(shipped, host);
+    tu::set_workspace_root(::jibe::IoAccess::grant(), old_ws);
+    fs::remove_all(ws, ec);
     INFO(rep.detail);
     REQUIRE(rep.ok);   // compiles: no preset may be refused for being on Ubuntu
 
@@ -278,12 +290,12 @@ TEST_CASE("sandbox: the SHIPPED posture compiles and masks on a no-userns host")
         for (const auto& w : rep.walls) if (w.name == name) return &w;
         return nullptr;
     };
-    const auto* fs = wall("filesystem.read");
-    REQUIRE(fs != nullptr);
+    const auto* read = wall("filesystem.read");
+    REQUIRE(read != nullptr);
     // strong only via the per-entry mask form -- never plain "landlock" with
     // the masks quietly gone.
-    if (!shipped.masked.empty())
-        CHECK(fs->mechanism.find("per-entry") != std::string::npos);
+    CHECK(std::ranges::any_of(shipped.masked, [](const auto& m) { return m.ends_with("/.env"); }));
+    CHECK(read->mechanism.find("per-entry") != std::string::npos);
     // the network is not the open host network: it is pinned by landlock
     // (proxy port, or nothing), and says so.
     const auto* net = wall("network.isolation");
