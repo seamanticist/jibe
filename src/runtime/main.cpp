@@ -42,6 +42,7 @@
 #include <maya/platform/io.hpp>   // query_terminal_size (sandbox banner)
 #include "jibe/runtime/app/host.hpp"   // jibe::app::Host
 #include "jibe/runtime/mem.hpp"        // tune_allocator
+#include "jibe/util/closed_folders.hpp"
 #include "jibe/util/startup_trace.hpp"
 
 #include "jibe/version.hpp"
@@ -1859,6 +1860,7 @@ int run_main(int argc, char** argv, const maya::unlocked& cap) {
 // capability from here, from a job/task entry, or from a lock body.
 // (lint: cap_roots lists this file.)
 int main(int argc, char** argv) {
+    jibe::util::put_look_to_sleep();
     jibe::startup::mark("main");
     jibe::tune_allocator();
     const int rc = maya::thread_root(

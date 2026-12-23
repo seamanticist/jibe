@@ -4,6 +4,7 @@
 #include "jibe/tool/util/held_secrets.hpp"
 
 #include "jibe/tool/util/sandbox_mudbin.hpp"   // open_in_tree
+#include "jibe/util/closed_folders.hpp"
 #include "jibe/util/logx.hpp"
 
 #include <maya/runtime.hpp>
@@ -136,7 +137,7 @@ bool HeldSecrets::find_links(File& f, const fs::path& workspace) {
         std::error_code type_ec;
         if (it->is_symlink(type_ec)) continue;
         if (it->is_directory(type_ec)) {
-            saw_all = saw_all && ::access(it->path().c_str(), R_OK | X_OK) == 0;
+            saw_all = saw_all && ::faccessat(AT_FDCWD, it->path().c_str(), R_OK | X_OK, AT_EACCESS) == 0;
             continue;
         }
         if (!it->is_regular_file(type_ec)) continue;
@@ -236,6 +237,7 @@ void adopt_masker(::mud::OwnedFd socket) {
 
 std::expected<void, std::string> hide_secrets(const fs::path& workspace, const std::vector<std::string>& named,
                                               const std::vector<int>& trees) {
+    const ::jibe::util::LookIntoClosed look;
     return held().with(
         [](Held& h, std::string ws, std::vector<std::string> n, std::vector<int> ts) {
             return h.files.hide(ws, n, [&](const std::string& p, FileId id) {

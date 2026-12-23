@@ -465,6 +465,23 @@ TEST_CASE("sandbox: only a denial the host user would not have hit is recorded")
     fs::remove(own, ec);
 }
 
+TEST_CASE("sandbox masks: a folder that opens is searched, though chmod moves no mtime") {
+    // Outside a session nothing looks into closed folders, so an answer with one in it must not be reused.
+    namespace fs = std::filesystem;
+    const fs::path root = fs::temp_directory_path() / ("jibe_closed_" + std::to_string(static_cast<long long>(::getpid())));
+    fs::create_directories(root / "p");
+    { std::ofstream(root / "p" / ".env") << "x"; }
+    const auto found = [&] {
+        return std::ranges::contains(sandbox_cfg::mask_paths(sandbox_cfg::Config{}, root.string(), {}), (root / "p" / ".env").string());
+    };
+    fs::permissions(root / "p", fs::perms::none);
+    if (::access((root / "p").c_str(), R_OK) != 0) CHECK_FALSE(found());   // root enters anyway
+    fs::permissions(root / "p", fs::perms::owner_all);
+    CHECK(found());
+    std::error_code ec;
+    fs::remove_all(root, ec);
+}
+
 TEST_CASE("sandbox masks: the credential name list covers what repos hold") {
     // The sweep walks the workspace and masks any file whose BASENAME is a
     // credential name. The walk was right; the list was thin -- it had five

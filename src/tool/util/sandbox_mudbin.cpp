@@ -22,6 +22,7 @@
 #include "jibe/tool/util/held_secrets.hpp"
 #include "jibe/tool/util/sandbox_broker.hpp"
 #include "jibe/tool/util/secret_moves.hpp"
+#include "jibe/util/closed_folders.hpp"
 #include "jibe/util/instance.hpp"   // in_session: commands enter the session's tree
 #include "jibe/util/logx.hpp"   // AGT_LOG — the broker audit trail
 
@@ -772,6 +773,7 @@ SpawnResult spawn_argv(const Posture& p, const std::vector<std::string>& argv_in
                               "or `git push -u` in another terminal does that), so it is no longer write-protected here. " + kRestart;
             return out;
         }
+        const ::jibe::util::LookIntoClosed look;
         const auto trees = tree_fds();
         std::vector<std::string> late;
         for (const auto& m : p.masked)
@@ -1082,9 +1084,12 @@ SetupNeeds command_setup_needs(const Posture& p) {
     const auto compiled = compile(sealed, h);
     if (!compiled) return {};   // this host refuses the posture: no command will spawn
     const auto n = ::mud::setup_needs(compiled->plan);
-    // Beyond the setup: secret_moves.cpp reads a path from a command's memory. Landlock keeps
-    // this to processes confined below the harness, which are its own commands.
-    return SetupNeeds{n.namespaces.bits(), n.caps.bits() | ::mud::Caps::of(::mud::cap_num::sys_ptrace).bits()};
+    // Beyond the setup, for the harness itself. ptrace: secret_moves.cpp reads a path from a
+    // command's memory; Landlock keeps it to processes confined below the harness, its commands.
+    // dac_read_search: closed_folders.hpp.
+    const auto own = ::mud::Caps::of(::mud::cap_num::sys_ptrace).bits()
+                   | ::mud::Caps::of(::mud::cap_num::dac_read_search).bits();
+    return SetupNeeds{n.namespaces.bits(), n.caps.bits() | own};
 }
 
 std::string session_unavailable() {
@@ -1134,6 +1139,7 @@ SessionStart spawn_session(const SessionSpec& s, const char* program, const char
         d = std::move(d).command_tree(build_policy(s.trees[k], Pseudo::session),
                                       kCommandTreeFd + static_cast<int>(k));
     d = std::move(d).masker(kMaskerFd);
+    d = std::move(d).carry_cap(::mud::cap_num::dac_read_search);   // closed_folders.hpp
     d = std::move(d).workdir(s.cwd);
     d = std::move(d).die_with_parent();
     const auto sealed = std::move(d).seal();

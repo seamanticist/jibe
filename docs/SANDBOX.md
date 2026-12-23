@@ -76,9 +76,13 @@ copy of that view; nothing else of the host is there. In it:
     command cannot write to it; it can remove it and make a new one.
   - `git add -A` stops at it with an error unless it is ignored, rather than
     committing it.
-  - Not covered: what a running command read before it was hidden, a copy made
-    outside the sandbox, a secret renamed before jibe started, and one in a folder
-    jibe itself may not enter (mode 000) until the first command after it opens.
+  - A secret in a folder of yours that is closed even to you (mode 000) is hidden
+    too, before a command can open the folder. jibe's harness holds one
+    capability for this, `CAP_DAC_READ_SEARCH`, asleep except while it looks for
+    secrets. It only reads, only reaches files you own, and commands do not get it.
+  - Not covered: a secret made while a command runs, for that command, until the
+    next one starts (it could not use a key it just made otherwise); a copy made
+    outside the sandbox; and a secret renamed before jibe started.
   - jibe follows up to 4096 such files (or half the open-file limit, if lower).
     Past that, or when one cannot be hidden, no command runs until a restart.
   - How: a small process started beside the harness mounts an empty file over it

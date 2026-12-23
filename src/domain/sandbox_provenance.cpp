@@ -13,6 +13,7 @@
 
 #include <maya/core/target.hpp>
 #include "jibe/domain/sandbox_provenance.hpp"
+#include "jibe/util/closed_folders.hpp"
 #include "jibe/domain/sandbox_config.hpp"   // Config, kAlwaysMasked*, mask_paths
 
 #include <algorithm>
@@ -331,17 +332,20 @@ constexpr std::string_view kNeverWalk[] = {
 // Recursive, and safe to be: the depth is bounded by mask_scan_depth before
 // the first call, and directory symlinks are never followed, so no input can
 // drive this deeper than the bound.
-void sweep(const std::filesystem::path& dir, int depth_left,
-           std::vector<std::string>& out) {
+//
+// False: a folder stayed closed to us, so the list may miss something that
+// opening it (a chmod, which moves no mtime) would show.
+[[nodiscard]] bool sweep(const std::filesystem::path& dir, int depth_left,
+                         std::vector<std::string>& out) {
     std::error_code ec;
-    // skip_permission_denied: a workspace can contain directories we cannot
-    // read, and a masking sweep must not fail the whole spawn over one of
-    // them. Directory symlinks are NOT followed -- following one out of the
-    // workspace would mask host paths the user never asked about, and one
-    // pointing back inside would walk the tree twice.
-    std::filesystem::directory_iterator it{
-        dir, std::filesystem::directory_options::skip_permission_denied, ec};
-    if (ec) return;
+    // A workspace can contain directories we cannot read, and a masking sweep
+    // must not fail the whole spawn over one of them. Directory symlinks are
+    // NOT followed -- following one out of the workspace would mask host paths
+    // the user never asked about, and one pointing back inside would walk the
+    // tree twice.
+    std::filesystem::directory_iterator it{dir, ec};
+    if (ec) return ec != std::errc::permission_denied;
+    bool saw_all = true;
 
     for (const auto& entry : it) {
         std::error_code sec;
@@ -352,11 +356,13 @@ void sweep(const std::filesystem::path& dir, int depth_left,
         if (sec) continue;
         if (!link && entry.is_directory(sec) && !sec) {
             if (depth_left > 0 && !never_walk(name))
-                sweep(entry.path(), depth_left - 1, out);
+                saw_all = sweep(entry.path(), depth_left - 1, out) && saw_all;
             continue;
         }
+        if (sec == std::errc::permission_denied) saw_all = false;
         if (is_masked_name(name)) out.push_back(entry.path().string());
     }
+    return saw_all;
 }
 
 // A fingerprint of the DIRECTORY SHAPE that `sweep` above traverses: the
@@ -549,6 +555,7 @@ std::vector<std::string> mask_paths(const Config& cfg, std::string_view workspac
     //    workspace is bound READ-WRITE by both backends, so scope cannot save
     //    anything in here and the mask is the only wall.
     if (!workspace.empty()) {
+        const ::jibe::util::LookIntoClosed look;
         // CACHED, because this is in the latency path of EVERY command.
         //
         // The header already warned that an unbounded walk here "would put a
@@ -615,21 +622,24 @@ std::vector<std::string> mask_paths(const Config& cfg, std::string_view workspac
             // spawn behind one filesystem walk.
             const std::uint64_t stamp =
                 dir_stamp(std::filesystem::path{workspace}, depth);
+            bool saw_all = true;   // else the list holds for this command only
             auto cur = cache.load();
             if (cur->ws == workspace && cur->depth == depth && cur->stamp == stamp) {
                 hits = cur->paths;
             } else {
                 Cache fresh;
-                sweep(std::filesystem::path{workspace}, depth, fresh.paths);
+                saw_all = sweep(std::filesystem::path{workspace}, depth, fresh.paths);
                 fresh.ws    = std::string{workspace};
                 fresh.depth = depth;
                 fresh.stamp = stamp;
                 hits = fresh.paths;
                 cur = maya::shared<Cache>::make(std::move(fresh));
             }
-            Cache next = *cur;
-            next.gen = gen;
-            cache.store(std::move(next));
+            if (saw_all) {
+                Cache next = *cur;
+                next.gen = gen;
+                cache.store(std::move(next));
+            }
         }
         // A secret's name that is a link: the secret is the file it leads to, under any name
         // and depth. Asked every time, since the target can change without the folders the

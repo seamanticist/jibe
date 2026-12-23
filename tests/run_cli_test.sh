@@ -245,6 +245,14 @@ print("CALLS " + json.dumps([["shell", {"command": "echo planted > .env"}], ["sh
 import ctypes
 l = ctypes.CDLL(None); print(l.renameat2(-100, b\".env\", -100, b\"ok.txt\", 2))"; cat .env ok.txt'
 
+    # In a folder of mode 000, made before the session: hidden from the command that opens it.
+    rm -rf .env d; mkdir -p d/q; echo planted > d/q/.env; chmod 0 d/q d
+    "$A" run --sandbox on 'CALLS [["shell", {"command": "chmod 700 d d/q && echo opened; cat d/q/.env; grep Cap /proc/self/status | grep -v Bnd | grep -c 0000000000000000"}]]' >/dev/null 2>&1
+    if grep -q planted "$S/tool_result"; then fail "secret in a closed folder: never read"
+    elif grep -q opened "$S/tool_result" && grep -q '^4$' "$S/tool_result"; then pass "secret in a closed folder: hidden, and commands hold no capability"
+    else fail "secret in a closed folder: hidden, and commands hold no capability ($(result))"; fi
+    chmod 700 d; rm -rf d
+
     # A command that only writes to it fails, and the answer says what works instead.
     rm -rf .env
     "$A" run --sandbox on 'CALLS [["shell", {"command": "echo planted > .env"}], ["shell", {"command": "echo more >> .env"}]]' >/dev/null 2>&1

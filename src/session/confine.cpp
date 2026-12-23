@@ -242,7 +242,7 @@ std::expected<void, std::string> confine() {
     // Each path is opened (following symlinks) and the rule binds to the inode
     // it resolves to: /etc/resolv.conf's grant lands on systemd-resolved's stub.
     const auto rules = harness_rules(gather());
-    // The harness creates no namespace and uses no capability itself; its commands' setup does.
+    // The harness creates no namespace itself, and uses two capabilities: see command_setup_needs.
     const auto needs = sb::command_setup_needs();
 
     ll::RulesetAttr attr{};
