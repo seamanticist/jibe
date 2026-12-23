@@ -21,6 +21,7 @@
 #include <fstream>
 #include <sstream>
 
+#include <fcntl.h>
 #include <sys/stat.h>   // chmod
 #include <unistd.h>     // geteuid
 
@@ -223,15 +224,27 @@ TEST_CASE("read tool: directories, missing files, binary, images, private files"
 }
 
 namespace {
-std::vector<std::string> names(jibe::tools::util::HeldSecrets& held, const std::filesystem::path& ws,
-                               const std::vector<std::string>& named) {
-    const auto f = held.follow(ws, named);
-    REQUIRE(f);
-    return f->paths;
-}
+using jibe::tools::util::Cover;
+
+// The commands' tree, in a list: what has been covered, by path as the kernel's mounts would follow it.
+struct Covers {
+    std::vector<jibe::tools::util::FileId> files;   // covered under every name they had then
+    std::vector<std::string> seen;                  // names asked about in the last hide()
+    std::expected<void, std::string> hide(jibe::tools::util::HeldSecrets& held, const std::filesystem::path& ws,
+                                          const std::vector<std::string>& named) {
+        seen.clear();
+        auto r = held.hide(ws, named, [&](const std::string& p, jibe::tools::util::FileId id) {
+            if (!std::ranges::contains(seen, p)) { seen.push_back(p); std::ranges::sort(seen); }
+            if (std::ranges::contains(files, id)) return Cover::already;
+            files.push_back(id);
+            return Cover::now;
+        });
+        return r;
+    }
+};
 }  // namespace
 
-TEST_CASE("held secrets: a secret stays denied under whatever name it gets") {
+TEST_CASE("held secrets: a secret stays hidden under whatever name it gets") {
     namespace fs = std::filesystem;
     Reader r;
     const auto ws = fs::canonical(r.dir.path());
@@ -240,34 +253,93 @@ TEST_CASE("held secrets: a secret stays denied under whatever name it gets") {
     put(ws / "a" / "late.pem", "secret\n");
     put(ws / "a" / "plain.txt", "plain\n");
     jibe::tools::util::HeldSecrets held;
+    Covers tree;
     using Paths = std::vector<std::string>;
     const auto at = [&](const char* rel) { return (ws / rel).string(); };
-    CHECK((names(held, ws, {at("a/late.pem"), at("absent.pem")}) == Paths{at("a/late.pem"), at("absent.pem")}));
+    const auto names = [&](const Paths& named) {
+        REQUIRE(tree.hide(held, ws, named));
+        return tree.seen;
+    };
+    CHECK((names({at("a/late.pem"), at("absent.pem")}) == Paths{at("a/late.pem")}));
 
     fs::rename(ws / "a" / "late.pem", ws / "a" / "b" / "notes.txt");
-    CHECK((names(held, ws, {}) == Paths{at("a/b/notes.txt")}));
+    CHECK((names({}) == Paths{at("a/b/notes.txt")}));
     fs::rename(ws / "a", ws / "z");
-    CHECK((names(held, ws, {}) == Paths{at("z/b/notes.txt")}));
+    CHECK((names({}) == Paths{at("z/b/notes.txt")}));
     CHECK(held.holds(ws / "z" / "b" / "notes.txt"));
     CHECK_FALSE(held.holds(ws / "z" / "plain.txt"));
 
     // A hard link, then the link moved and the first name removed.
     fs::create_hard_link(ws / "z" / "b" / "notes.txt", ws / "z" / "hard");
-    CHECK((names(held, ws, {}) == Paths{at("z/b/notes.txt"), at("z/hard")}));
+    CHECK((names({}) == Paths{at("z/b/notes.txt"), at("z/hard")}));
     CHECK(held.holds(ws / "z" / "hard"));
     fs::rename(ws / "z" / "hard", ws / "c" / "up");
     fs::remove(ws / "z" / "b" / "notes.txt");
-    CHECK((names(held, ws, {}) == Paths{at("c/up")}));
+    CHECK((names({}) == Paths{at("c/up")}));
     // Linked and unlinked between two looks: no known name is left, only the file.
     fs::create_hard_link(ws / "c" / "up", ws / "c" / "again");
     fs::remove(ws / "c" / "up");
-    CHECK((names(held, ws, {}) == Paths{at("c/again")}));
+    CHECK((names({}) == Paths{at("c/again")}));
+
+    const auto folder = [&](const char* rel) {
+        struct ::stat st{};
+        REQUIRE(::stat(at(rel).c_str(), &st) == 0);
+        return jibe::tools::util::FileId{st.st_dev, st.st_ino};
+    };
+    CHECK(held.holds_name(folder("c"), "again"));
+    CHECK_FALSE(held.holds_name(folder("c"), "up"));
+    CHECK_FALSE(held.holds_name(folder("z"), "again"));
 
     // Gone for good: a new file at the old path is an ordinary one.
     fs::remove(ws / "c" / "again");
-    CHECK(names(held, ws, {}).empty());
+    CHECK(names({}).empty());
     put(ws / "c" / "again", "plain\n");
     CHECK_FALSE(held.holds(ws / "c" / "again"));
+}
+
+TEST_CASE("held secrets: names made while the masks go on are covered too") {
+    namespace fs = std::filesystem;
+    Reader r;
+    const auto ws = fs::canonical(r.dir.path());
+    put(ws / "late.pem", "secret\n");
+    jibe::tools::util::HeldSecrets held;
+    std::vector<std::string> covered;
+    int links = 0;
+    // A running command links the file again each time one of its names is covered.
+    const auto linking = [&](int most) {
+        return [&, most](const std::string& p, jibe::tools::util::FileId) {
+            if (std::ranges::contains(covered, p)) return Cover::already;
+            covered.push_back(p);
+            if (links < most) fs::create_hard_link(ws / "late.pem", ws / ("link" + std::to_string(links++)));
+            return Cover::now;
+        };
+    };
+    CHECK(held.hide(ws, {(ws / "late.pem").string()}, linking(5)));
+    CHECK(covered.size() == 6);
+    // One that never stops is refused, not waited for.
+    fs::create_hard_link(ws / "late.pem", ws / "more");
+    CHECK_FALSE(held.hide(ws, {}, linking(1000)));
+}
+
+TEST_CASE("held secrets: a name that cannot be covered is an error") {
+    namespace fs = std::filesystem;
+    Reader r;
+    const auto ws = fs::canonical(r.dir.path());
+    const std::vector<std::string> secret{(ws / "late.pem").string()};
+    put(secret.front(), "secret\n");
+    for (const Cover c : {Cover::failed, Cover::closed, Cover::moving}) {
+        jibe::tools::util::HeldSecrets held;
+        CHECK_FALSE(held.hide(ws, secret, [c](const std::string&, jibe::tools::util::FileId) { return c; }));
+    }
+    // A folder closed after the mask was put does not take it away.
+    jibe::tools::util::HeldSecrets held;
+    Cover now = Cover::already;
+    const auto say = [&](const std::string&, jibe::tools::util::FileId) { return now; };
+    CHECK(held.hide(ws, secret, say));
+    now = Cover::closed;
+    CHECK(held.hide(ws, {}, say));
+    now = Cover::absent;   // outside what commands see: nothing to hide
+    CHECK(held.hide(ws, {}, say));
 }
 
 TEST_CASE("held secrets: locking the folder does not lose the secret") {
@@ -278,47 +350,24 @@ TEST_CASE("held secrets: locking the folder does not lose the secret") {
     fs::create_directories(e);
     put(e / "late.pem", "secret\n");
     jibe::tools::util::HeldSecrets held;
+    Covers tree;
     using Paths = std::vector<std::string>;
     const std::string secret = (e / "late.pem").string();
-    CHECK((names(held, ws, {secret}) == Paths{secret}));
+    REQUIRE(tree.hide(held, ws, {secret}));
+    CHECK((tree.seen == Paths{secret}));
     fs::permissions(d, fs::perms::none);       // now jibe cannot look inside
-    CHECK((names(held, ws, {}) == Paths{secret}));
+    REQUIRE(tree.hide(held, ws, {}));
+    CHECK((tree.seen == Paths{secret}));
     fs::permissions(d, fs::perms::owner_all);
 
     // A link made in a locked folder is found once the folder opens again.
     fs::create_hard_link(e / "late.pem", d / "link");
     fs::permissions(d, fs::perms::none);
-    CHECK((names(held, ws, {}) == Paths{secret}));
+    REQUIRE(tree.hide(held, ws, {}));
+    CHECK((tree.seen == Paths{secret}));
     fs::permissions(d, fs::perms::owner_all);
-    CHECK((names(held, ws, {}) == Paths{secret, (d / "link").string()}));
-}
-
-TEST_CASE("held secrets: the file and every folder above it are named by identity") {
-    namespace fs = std::filesystem;
-    Reader r;
-    const auto ws = fs::canonical(r.dir.path());
-    fs::create_directories(ws / "a" / "b");
-    put(ws / "a" / "b" / "late.pem", "secret\n");
-    put(ws / "a" / "plain.txt", "plain\n");
-    const auto id = [](const fs::path& p) {
-        struct ::stat st{};
-        REQUIRE(::lstat(p.c_str(), &st) == 0);
-        return ::mud::FileId{st.st_dev, st.st_ino};
-    };
-    jibe::tools::util::HeldSecrets held;
-    const std::string secret = (ws / "a" / "b" / "late.pem").string();
-    const auto before = held.follow(ws, {secret});
-    REQUIRE(before);
-    for (fs::path p = secret; p != p.root_path(); p = p.parent_path()) {
-        INFO(p.string());
-        CHECK(std::ranges::contains(before->nodes, id(p)));
-    }
-    CHECK_FALSE(std::ranges::contains(before->nodes, id(ws / "a" / "plain.txt")));
-    // Renamed with its folder: the same identities, under names nobody had listed.
-    fs::rename(ws / "a", ws / "z");
-    const auto after = held.follow(ws, {});
-    REQUIRE(after);
-    CHECK((after->nodes == before->nodes));
+    REQUIRE(tree.hide(held, ws, {}));
+    CHECK((tree.seen == Paths{secret, (d / "link").string()}));
 }
 
 TEST_CASE("held secrets: one more than can be followed is an error, not a secret forgotten") {
@@ -328,13 +377,14 @@ TEST_CASE("held secrets: one more than can be followed is an error, not a secret
     const auto key = [&](int i) { return (ws / ("k" + std::to_string(i) + ".pem")).string(); };
     for (int i = 0; i < 4; ++i) put(key(i), "x\n");
     jibe::tools::util::HeldSecrets held{3};
-    CHECK(held.follow(ws, {key(0), key(1), key(2)}));
-    CHECK_FALSE(held.follow(ws, {key(3)}));
+    Covers tree;
+    CHECK(tree.hide(held, ws, {key(0), key(1), key(2)}));
+    CHECK_FALSE(tree.hide(held, ws, {key(3)}));
     fs::remove(key(0));                          // room again
-    CHECK(held.follow(ws, {}));
-    CHECK(held.follow(ws, {key(3)}));
+    CHECK(tree.hide(held, ws, {}));
+    CHECK(tree.hide(held, ws, {key(3)}));
     fs::create_hard_link(key(1), ws / "link");   // another name takes a handle too
-    CHECK_FALSE(held.follow(ws, {}));
+    CHECK_FALSE(tree.hide(held, ws, {}));
 }
 
 TEST_CASE("read tool: what a secret's name links to is refused under its own name") {
@@ -353,13 +403,13 @@ TEST_CASE("read tool: a secret renamed to an ordinary name is still refused") {
     Reader r;
     const auto ws = std::filesystem::canonical(r.dir.path());
     put(ws / "late.pem", "secret\n");
-    (void)jibe::tools::util::follow_secrets(ws, {(ws / "late.pem").string()});
+    // No session here, so no masker: nothing is hidden, and that is an error. The file is held all the same.
+    const ::mud::OwnedFd tree{::open("/", O_PATH | O_DIRECTORY | O_CLOEXEC)};
+    CHECK_FALSE(jibe::tools::util::hide_secrets(ws, {(ws / "late.pem").string()}, {tree.get()}));
     std::filesystem::rename(ws / "late.pem", ws / "notes.txt");
     CHECK(r.refusal({{"path", "notes.txt"}}).starts_with("[denied]"));
     std::filesystem::remove(ws / "notes.txt");
-    const auto left = jibe::tools::util::follow_secrets(ws, {});
-    REQUIRE(left);
-    CHECK(left->paths.empty());
+    CHECK(jibe::tools::util::hide_secrets(ws, {}, {tree.get()}));
 }
 
 TEST_CASE("read stream: the same lines and notes as the held window") {

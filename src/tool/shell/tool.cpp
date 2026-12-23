@@ -307,7 +307,7 @@ ExecResult run(const maya::unlocked& cap, const Run& a, const CallContext& ctx) 
     if (exited && exited->code != 0 && util::sandbox::is_active()
         && util::sandbox::looks_like_denial(out)) {
         util::sandbox::record_denials(out, cwd.string());
-        o.text += util::sandbox::denial_note();
+        o.text += util::sandbox::denial_note(out, cwd.string());
     }
     return o;
 }

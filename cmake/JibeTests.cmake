@@ -221,6 +221,7 @@ add_executable(sandbox_live_check EXCLUDE_FROM_ALL
     ${CMAKE_SOURCE_DIR}/src/tool/util/sandbox_mudbin.cpp
     ${CMAKE_SOURCE_DIR}/src/tool/util/sandbox_netproxy.cpp
     ${CMAKE_SOURCE_DIR}/src/tool/util/held_secrets.cpp
+    ${CMAKE_SOURCE_DIR}/src/tool/util/secret_moves.cpp
     ${CMAKE_SOURCE_DIR}/src/tool/util/sandbox_broker.cpp
     # The gate owns the ONE table of host-trusted paths, and sandbox.cpp now
     # reads it to build the read-only binds (the prevention half). Linked here
@@ -297,6 +298,7 @@ add_executable(ws_bind_probe EXCLUDE_FROM_ALL
     ${CMAKE_SOURCE_DIR}/src/tool/util/sandbox_mudbin.cpp
     ${CMAKE_SOURCE_DIR}/src/tool/util/sandbox_netproxy.cpp
     ${CMAKE_SOURCE_DIR}/src/tool/util/held_secrets.cpp
+    ${CMAKE_SOURCE_DIR}/src/tool/util/secret_moves.cpp
     ${CMAKE_SOURCE_DIR}/src/tool/util/sandbox_broker.cpp
     # The gate owns the ONE table of host-trusted paths, and sandbox.cpp now
     # reads it to build the read-only binds (the prevention half). Linked here
@@ -330,6 +332,7 @@ set(_JIBE_EXEC_SANDBOX_SOURCES
     ${CMAKE_SOURCE_DIR}/src/tool/util/sandbox_mudbin.cpp
     ${CMAKE_SOURCE_DIR}/src/tool/util/sandbox_netproxy.cpp
     ${CMAKE_SOURCE_DIR}/src/tool/util/held_secrets.cpp
+    ${CMAKE_SOURCE_DIR}/src/tool/util/secret_moves.cpp
     ${CMAKE_SOURCE_DIR}/src/tool/util/sandbox_broker.cpp
     ${CMAKE_SOURCE_DIR}/src/tool/util/handoff_gate.cpp
     ${CMAKE_SOURCE_DIR}/src/domain/sandbox_provenance.cpp
@@ -392,6 +395,7 @@ add_executable(sandbox_audit EXCLUDE_FROM_ALL
     ${CMAKE_SOURCE_DIR}/src/tool/util/sandbox_mudbin.cpp
     ${CMAKE_SOURCE_DIR}/src/tool/util/sandbox_netproxy.cpp
     ${CMAKE_SOURCE_DIR}/src/tool/util/held_secrets.cpp
+    ${CMAKE_SOURCE_DIR}/src/tool/util/secret_moves.cpp
     ${CMAKE_SOURCE_DIR}/src/tool/util/sandbox_broker.cpp
     # The gate owns the ONE table of host-trusted paths, and sandbox.cpp now
     # reads it to build the read-only binds (the prevention half). Linked here
@@ -745,6 +749,7 @@ add_executable(sandbox_config_race_test EXCLUDE_FROM_ALL
     src/tool/util/sandbox_mudbin.cpp
     src/tool/util/sandbox_netproxy.cpp
     src/tool/util/held_secrets.cpp
+    src/tool/util/secret_moves.cpp
     src/tool/util/sandbox_broker.cpp src/tool/util/handoff_gate.cpp
     src/domain/sandbox_provenance.cpp
     src/tool/util/utf8.cpp
@@ -794,6 +799,7 @@ if(NOT JIBE_SANITIZE_ALL)
         src/tool/util/subprocess.cpp src/tool/util/sandbox_mudbin.cpp
         src/tool/util/sandbox_netproxy.cpp
         src/tool/util/held_secrets.cpp
+        src/tool/util/secret_moves.cpp
         src/tool/util/sandbox_broker.cpp src/tool/util/handoff_gate.cpp
         src/domain/sandbox_provenance.cpp src/tool/util/utf8.cpp
         src/util/logx.cpp src/util/dbglog.cpp src/util/home_dir.cpp

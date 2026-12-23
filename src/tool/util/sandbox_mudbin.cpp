@@ -21,6 +21,7 @@
 #include "jibe/domain/sandbox_config.hpp"   // env_allowed
 #include "jibe/tool/util/held_secrets.hpp"
 #include "jibe/tool/util/sandbox_broker.hpp"
+#include "jibe/tool/util/secret_moves.hpp"
 #include "jibe/util/instance.hpp"   // in_session: commands enter the session's tree
 #include "jibe/util/logx.hpp"   // AGT_LOG — the broker audit trail
 
@@ -45,6 +46,8 @@
 #include <vector>
 
 #include <fcntl.h>
+#include <linux/audit.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -192,14 +195,17 @@ enum class Pseudo : bool { fresh, session };
     return ok;
 }
 
-// A command entering its session's tree: the masks that tree does not carry
-// (secrets that appeared after it was built), denied by Landlock instead.
-struct TreeEntry {
-    std::vector<std::string> unmasked;
-    std::vector<::mud::FileId> withheld;   // those files and the folders above them, whatever they are called
-};
+#if MAYA_CPU_X86_64
+constexpr std::uint32_t kNativeArch = AUDIT_ARCH_X86_64;
+#elif MAYA_CPU_ARM64
+constexpr std::uint32_t kNativeArch = AUDIT_ARCH_AARCH64;
+#endif
+
+// Whether a command builds its own view or enters the one its session built.
+enum class View : std::uint8_t { own, session };
 
 [[nodiscard]] int tree_for(const std::string& workspace);
+[[nodiscard]] std::vector<int> tree_fds();
 [[nodiscard]] const std::vector<std::string>& pins_of(int tree);
 [[nodiscard]] bool unmasked_in_tree(int tree, const std::string& path);
 
@@ -215,7 +221,7 @@ constexpr const char* kRestart =
 // for it. mudbin's mount plan is applied in declaration order for the same
 // reason bubblewrap's is.
 [[nodiscard]] Policy<Sealed> build_policy(const Posture& p, Pseudo pseudo = Pseudo::fresh,
-                                          const TreeEntry* entry = nullptr) {
+                                          View view = View::own) {
     // Every wall or no command: compile() refuses a host that lacks one.
     auto d = Policy<Draft>{}.isolation(Isolation::hardened_process);
 
@@ -499,11 +505,14 @@ constexpr const char* kRestart =
     // guarantee report says `syscall.filter: none` to match.
     if (p.broker && p.syscall_mode != 0) {
         for (auto nr : broker::brokered_syscalls()) sp.notify(nr);
+        // Always, not only once there is a secret: a command that runs before one appears needs it too.
+        if (view == View::session && !p.workspace_read_only)
+            for (auto nr : ::jibe::tools::util::move_syscalls()) sp.notify(nr);
     }
 
     // Ptys (pexpect, script, a REPL under test) only in a session's tree, whose /dev/pts is
     // private, and not under Strict. Commands never hold an fd to the user's terminal.
-    [[maybe_unused]] const bool ptys = entry && p.syscall_mode == 1 /* Balanced */;
+    [[maybe_unused]] const bool ptys = view == View::session && p.syscall_mode == 1 /* Balanced */;
 #if MAYA_CPU_X86_64
     if (ptys) ::mud::profiles::add_private_ptys(sp, 16 /* ioctl */);
 #elif MAYA_CPU_ARM64
@@ -605,11 +614,7 @@ constexpr const char* kRestart =
     if (!p.close_inherited_fds) d = std::move(d).unsafe_inherit_fds();
 
     // The mounts above then describe the tree for Landlock and the report only.
-    if (entry) {
-        for (const auto& m : entry->unmasked) d = std::move(d).deny(m);
-        d = std::move(d).withhold(entry->withheld);
-        d = std::move(d).enter_tree();
-    }
+    if (view == View::session) d = std::move(d).enter_tree();
 
     return std::move(d).seal();
 }
@@ -708,8 +713,7 @@ Report describe(const Posture& p) { return describe_for_host(p, host()); }
 Report describe_for_host(const Posture& p, const ::mud::HostCapabilities& h) {
     Report r;
     // In a session commands enter the session's tree; describe that plan.
-    const TreeEntry entry;
-    auto sealed = ::jibe::util::in_session() ? build_policy(p, Pseudo::session, &entry) : build_policy(p);
+    auto sealed = ::jibe::util::in_session() ? build_policy(p, Pseudo::session, View::session) : build_policy(p);
     auto compiled = compile(sealed, h);
     if (!compiled) {
         r.ok = false;
@@ -749,7 +753,6 @@ SpawnResult spawn_argv(const Posture& p, const std::vector<std::string>& argv_in
     // In a session every command enters the tree the session built for its
     // workspace, and there is no other way in: the harness itself sees the host.
     int tree = -1;
-    TreeEntry entry;
     if (::jibe::util::in_session()) {
         tree = tree_for(p.workspace);
         if (tree < 0) {
@@ -769,18 +772,16 @@ SpawnResult spawn_argv(const Posture& p, const std::vector<std::string>& argv_in
                               "or `git push -u` in another terminal does that), so it is no longer write-protected here. " + kRestart;
             return out;
         }
+        const auto trees = tree_fds();
+        std::vector<std::string> late;
         for (const auto& m : p.masked)
-            if (unmasked_in_tree(tree, m)) entry.unmasked.push_back(m);
-        // Those are denied by path, so a command can rename one: follow the file itself.
-        auto followed = ::jibe::tools::util::follow_secrets(p.workspace, entry.unmasked);
-        if (!followed) {
-            out.start_error = "sandbox: " + followed.error() + ", so they cannot be kept from commands. " + kRestart;
+            if (std::ranges::any_of(trees, [&](int t) { return unmasked_in_tree(t, m); })) late.push_back(m);
+        if (const auto hidden = ::jibe::tools::util::hide_secrets(p.workspace, late, trees); !hidden) {
+            out.start_error = "sandbox: " + hidden.error() + ", so commands could read it. " + kRestart;
             return out;
         }
-        entry.unmasked = std::move(followed->paths);
-        entry.withheld = std::move(followed->nodes);
     }
-    auto sealed = tree >= 0 ? build_policy(p, Pseudo::session, &entry) : build_policy(p);
+    auto sealed = tree >= 0 ? build_policy(p, Pseudo::session, View::session) : build_policy(p);
     // A recent probe, not a fresh one per command: probe_host() forks six
     // throwaway children (userns, mount/net ns, user-notif, cgroup) and was
     // ~15% of every sandboxed `true`. Re-probed every few seconds, so a
@@ -961,9 +962,24 @@ SpawnResult spawn_argv(const Posture& p, const std::vector<std::string>& argv_in
         // decidable question from a scalar.
         const std::uint32_t guest_pid = static_cast<std::uint32_t>(spawned->pid);
 
-        out.service_broker = [listener, guest_pid]() -> bool {
+        out.service_broker = [listener, guest_pid, tree, workspace = p.workspace]() -> bool {
             auto req = listener->next();
             if (!req) return false;   // guest gone, or the fd closed
+
+            if (req->arch == kNativeArch && std::ranges::contains(::jibe::tools::util::move_syscalls(), req->nr)) {
+                const auto call = ::jibe::tools::util::move_call(req->nr, req->args);
+                const auto move = call ? ::jibe::tools::util::secret_move(*call, req->pid, tree, workspace) : std::nullopt;
+                // The thread it was read from must still be the one waiting.
+                if (!listener->still_valid(*req)) return true;
+                auto answer = ::mud::broker::Decision::allow_it();
+                if (move) {
+                    const int err = move->run();
+                    answer = err == 0 ? ::mud::broker::Decision::did_it() : ::mud::broker::Decision::deny_it(err);
+                    AGT_LOG(Tool, Info, "sandbox.secret.move", "{} errno={}", move->to ? "rename" : "remove", err);
+                }
+                (void)listener->respond(*req, answer);
+                return true;
+            }
 
             broker::Event ev;
             // i386 numbers mean different calls. The only i386 notify rule is
@@ -1062,12 +1078,13 @@ SetupNeeds command_setup_needs(const Posture& p) {
     h.cgroups = ::mud::cgroup::Availability::absent;
     // The posture is sealed at startup (set_config), so one network mode serves the whole session.
     // Commands in a session enter their tree: no mounts of their own, a copy and a setns.
-    const TreeEntry entry;
-    const auto sealed = build_policy(p, Pseudo::session, &entry);
+    const auto sealed = build_policy(p, Pseudo::session, View::session);
     const auto compiled = compile(sealed, h);
     if (!compiled) return {};   // this host refuses the posture: no command will spawn
     const auto n = ::mud::setup_needs(compiled->plan);
-    return SetupNeeds{n.namespaces.bits(), n.caps.bits()};
+    // Beyond the setup: secret_moves.cpp reads a path from a command's memory. Landlock keeps
+    // this to processes confined below the harness, which are its own commands.
+    return SetupNeeds{n.namespaces.bits(), n.caps.bits() | ::mud::Caps::of(::mud::cap_num::sys_ptrace).bits()};
 }
 
 std::string session_unavailable() {
@@ -1116,6 +1133,7 @@ SessionStart spawn_session(const SessionSpec& s, const char* program, const char
     for (std::size_t k = 0; k < s.trees.size(); ++k)
         d = std::move(d).command_tree(build_policy(s.trees[k], Pseudo::session),
                                       kCommandTreeFd + static_cast<int>(k));
+    d = std::move(d).masker(kMaskerFd);
     d = std::move(d).workdir(s.cwd);
     d = std::move(d).die_with_parent();
     const auto sealed = std::move(d).seal();
@@ -1146,6 +1164,7 @@ SessionStart spawn_session(const SessionSpec& s, const char* program, const char
 namespace {
 // Written once by adopt_command_trees, before P2 starts a thread; read-only after.
 struct AdoptedTree {
+    ::mud::OwnedFd holder;            // keeps the tree mounted
     ::mud::OwnedFd fd;
     std::filesystem::path root;       // the workspace the session built it for
     std::vector<std::string> pins;    // mounts in it when the session started
@@ -1184,14 +1203,23 @@ void adopt_command_trees(const Posture& workspace, const Posture* repo) {
     const Posture* const from[kCommandTrees] = {&workspace,
                                                 repo && repo->workspace != workspace.workspace ? repo : nullptr};
     for (std::size_t k = 0; k < kCommandTrees; ++k) {
-        const int fd = kCommandTreeFd + static_cast<int>(k);
-        if (!from[k] || ::fcntl(fd, F_SETFD, FD_CLOEXEC) != 0 || !is_detached_tree(fd)) continue;
-        AdoptedTree t{::mud::OwnedFd{fd}, std::filesystem::path{from[k]->workspace}.lexically_normal(), {}};
+        const int handed = kCommandTreeFd + static_cast<int>(k);
+        if (!from[k] || ::fcntl(handed, F_SETFD, FD_CLOEXEC) != 0 || !is_detached_tree(handed)) continue;
+        const int fd = open_in_tree(handed, ::mud::kTreeName);
+        if (fd < 0) continue;
+        AdoptedTree t{::mud::OwnedFd{handed}, ::mud::OwnedFd{fd},
+                      std::filesystem::path{from[k]->workspace}.lexically_normal(), {}};
         // Only what is a mount now: a repo made later never had one, and must not count as lost.
         for (const auto* paths : {&from[k]->handoff_ro, &from[k]->handoff_anchor})
             for (const auto& p : *paths)
                 if (is_mount_in_tree(fd, p)) t.pins.push_back(p);
         command_trees()[k] = std::move(t);
+    }
+    // Without one, the first secret that needs hiding ends the commands (hide_secrets).
+    if (int type = 0; ::fcntl(kMaskerFd, F_SETFD, FD_CLOEXEC) == 0) {
+        ::socklen_t len = sizeof type;
+        if (::getsockopt(kMaskerFd, SOL_SOCKET, SO_TYPE, &type, &len) == 0 && type == SOCK_SEQPACKET)
+            ::jibe::tools::util::adopt_masker(::mud::OwnedFd{kMaskerFd});
     }
 }
 
@@ -1227,6 +1255,13 @@ namespace {
     return -1;
 }
 
+[[nodiscard]] std::vector<int> tree_fds() {
+    std::vector<int> out;
+    for (const auto& t : command_trees())
+        if (t.fd.valid()) out.push_back(t.fd.get());
+    return out;
+}
+
 [[nodiscard]] const std::vector<std::string>& pins_of(int tree) {
     static const std::vector<std::string> none;
     for (const auto& t : command_trees())
@@ -1234,17 +1269,11 @@ namespace {
     return none;
 }
 
-// Something at a masked path that is not the tree's own mask (a mount root with mudbin's
-// stamp: times 0, an empty file or a directory), so it appeared later. Unknown counts as yes.
+// Something at a masked path that is not a mask, so it appeared later. Unknown counts as yes.
 [[nodiscard]] bool unmasked_in_tree(int tree, const std::string& path) {
-    const int fd = open_in_tree(tree, path);
-    if (fd < 0) return errno != ENOENT && errno != ENOTDIR;
-    struct statx sx{};
-    const bool ok = ::statx(fd, "", AT_EMPTY_PATH, STATX_TYPE | STATX_SIZE | STATX_MTIME, &sx) == 0;
-    ::close(fd);
-    const bool mask = ok && (sx.stx_attributes & STATX_ATTR_MOUNT_ROOT) && sx.stx_mtime.tv_sec == 0
-        && (S_ISDIR(sx.stx_mode) || (S_ISREG(sx.stx_mode) && sx.stx_size == 0));
-    return !mask;
+    const ::mud::OwnedFd fd{open_in_tree(tree, path)};
+    if (!fd.valid()) return errno != ENOENT && errno != ENOTDIR;
+    return !::jibe::tools::util::is_mask(fd.get());
 }
 }  // namespace
 

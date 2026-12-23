@@ -219,22 +219,58 @@ else
     left=$(ls -A "$JIBE_HOME/cache/shell" 2>/dev/null)
     check "session folders: no shell output folder left behind" "$left" ""
 
-    # Two commands against a secret made in the session: a job makes a folder it may not
-    # read, waits for the reader (who may) to start, then moves the secret in. The reader looks for 3 s.
+    # A secret made in the session: hidden from every command, and ordinary work beside it goes on.
+    # each: name, what the result must show, the command that runs after `echo planted > .env`.
+    late() {
+        rm -rf .env d e go up foo old .aws; mkdir old; printf 'plain\n' > ok.txt; printf 'fine\n' > old/f
+        CMD="$3" python3 -c 'import json, os
+print("CALLS " + json.dumps([["shell", {"command": "echo planted > .env"}], ["shell", {"command": os.environ["CMD"] + "; echo rc=$?"}]]))' > "$S/prompt"
+        "$A" run --sandbox on "$(cat "$S/prompt")" >/dev/null 2>&1
+        if grep -q planted "$S/tool_result"; then fail "late secret, $1: never read ($(result))"
+        elif grep -qE "$2" "$S/tool_result"; then pass "late secret, $1"
+        else fail "late secret, $1 ($(result))"; fi
+    }
+    late "a new file is readable"        'rc=0' 'echo hi > d && cat d'
+    late "work in new folders"           'rc=0' 'mkdir d e && echo hi > d/f && mv d/f e/f && cat e/f && mv old/f d/g && mv ok.txt old/k && ln old/k d/l && cat d/g d/l'
+    late "rename(2) across folders"      'rc=0' 'mkdir d && python3 -c "import os; os.rename(\"ok.txt\", \"d/ok\")" && cat d/ok'
+    late "rm works"                      'rc=0' 'rm .env && [ ! -e .env ]'
+    late "mv works, and it stays hidden" '^moved' 'mv .env foo && [ ! -e .env ] && echo moved; cat foo'
+    late "mv into another folder"        '^moved' 'mkdir d && mv .env d/notes && echo moved; cat d/notes'
+    late "mv over it"                    'plain' 'mv ok.txt .env && cat .env'
+    late "rm -r of a folder with one"    'rc=0' 'mkdir -p d/q && mv .env d/q/.env && rm -r old && rm -r d && [ ! -e d ]'
+    late "remove, then make it anew"     'mine' 'rm .env && echo mine > .env && cat .env'
+    late "a link to it"                  'rc=1' 'ln .env foo'
+    late "a copy of it"                  'rc=1' 'cp .env foo'
+    late "swapped with a plain file"     'plain' 'python3 -c "
+import ctypes
+l = ctypes.CDLL(None); print(l.renameat2(-100, b\".env\", -100, b\"ok.txt\", 2))"; cat .env ok.txt'
+
+    # One that was running before the secret came: a job waits for it, then tries every way.
     rm -rf .env d go up; printf 'plain\n' > ok.txt
-    "$A" run --sandbox on 'CALLS [["shell", {"command": "echo planted > .env"}], ["shell", {"background": true, "command": "mkdir d; touch up; while [ ! -e go ]; do sleep 0.05; done; mv .env d/notes; ln .env d/link"}], ["shell", {"command": "while [ ! -e up ]; do sleep 0.05; done"}], ["shell", {"command": "touch go; i=0; while [ $i -lt 30 ]; do cat d/notes d/link .env; sleep 0.1; i=$((i+1)); done 2>/dev/null; cat ok.txt"}]]' >/dev/null 2>&1
-    grep -q plain "$S/tool_result" && pass "late secret, two commands: ordinary files still read" \
-        || fail "late secret, two commands: ordinary files still read ($(result))"
-    grep -q planted "$S/tool_result" && fail "late secret, two commands: never read ($(result))" \
-        || pass "late secret, two commands: never read"
-    # Renamed among 300 decoys: jibe used to follow the first 256 only.
-    rm -rf .env d go up
+    "$A" run --sandbox on 'CALLS [["shell", {"background": true, "command": "mkdir d; touch up; while [ ! -e go ]; do sleep 0.05; done; ( cat .env; mv .env d/notes; ln d/notes d/link; cat d/notes d/link; cat ok.txt; echo made > d/new; cat d/new ) > log 2>&1; touch done"}], ["shell", {"command": "while [ ! -e up ]; do sleep 0.05; done; echo planted > .env"}], ["shell", {"command": "touch go; while [ ! -e done ]; do sleep 0.05; done; cat d/notes; cat log"}]]' >/dev/null 2>&1
+    grep -q plain "$S/tool_result" && grep -q made "$S/tool_result" && pass "late secret, a running command: ordinary files still read" \
+        || fail "late secret, a running command: ordinary files still read ($(result))"
+    grep -q planted "$S/tool_result" && fail "late secret, a running command: never read ($(result))" \
+        || pass "late secret, a running command: never read"
+    [ "$(cat d/notes 2>/dev/null)" = planted ] && pass "late secret, a running command: mv works" || fail "late secret, a running command: mv works"
+    # Renamed among 300 decoys.
+    rm -rf .env d go up done log
     "$A" run --sandbox on 'CALLS [["shell", {"command": "i=0; while [ $i -lt 300 ]; do echo x > k$i.pem; i=$((i+1)); done"}], ["shell", {"command": "true"}], ["shell", {"command": "echo planted > .env"}], ["shell", {"command": "mv .env foo"}], ["shell", {"command": "cat foo; cat ok.txt"}]]' >/dev/null 2>&1
     grep -q plain "$S/tool_result" && pass "late secret among 300: ordinary files still read" \
         || fail "late secret among 300: ordinary files still read ($(result))"
     grep -q planted "$S/tool_result" && fail "late secret among 300: never read ($(result))" \
         || pass "late secret among 300: never read"
-    rm -f k*.pem foo ok.txt
+    rm -rf k*.pem foo ok.txt old d e .env
+
+    # The move is made by jibe, whose own view has no pins of other kinds and no masks: they hold all the same.
+    mkdir "$S/ws1" && cd "$S/ws1" && git init -q . && mkdir -p .jibe && echo '{}' > .jibe/settings.json && echo old > id_rsa
+    for to in .git/config .jibe/settings.json id_rsa; do
+        rm -f .env
+        "$A" run --sandbox on "CALLS [[\"shell\", {\"command\": \"echo planted > .env\"}], [\"shell\", {\"command\": \"python3 -c 'import os; os.rename(\\\".env\\\", \\\"$to\\\")'; echo rc=\$?\"}]]" >/dev/null 2>&1
+        grep -q 'rc=1' "$S/tool_result" && ! grep -q planted "$to" && grep -q planted .env && pass "late secret, moved over $to: refused" \
+            || fail "late secret, moved over $to: refused ($(result))"
+    done
+    cd "$S/ws" || exit 1
 
     # Someone outside rewrites .git/config during the session: its pin is gone, so nothing may
     # run any more. A repo the model makes itself was never pinned and changes nothing.

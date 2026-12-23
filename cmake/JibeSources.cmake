@@ -148,6 +148,7 @@ set(JIBE_TOOL_SOURCES
     src/tool/util/sandbox_mudbin.cpp
     src/tool/util/sandbox_netproxy.cpp
     src/tool/util/held_secrets.cpp
+    src/tool/util/secret_moves.cpp
     src/tool/util/sandbox_broker.cpp
     src/tool/util/handoff_gate.cpp
     src/tool/util/arg_reader.cpp

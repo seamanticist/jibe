@@ -129,7 +129,7 @@ void reset_config_for_test() noexcept;
 // note telling the model so. The note starts with kDenialTag on its own line.
 inline constexpr std::string_view kDenialTag = "[sandbox] ";
 [[nodiscard]] bool looks_like_denial(std::string_view out);
-[[nodiscard]] std::string denial_note();
+[[nodiscard]] std::string denial_note(std::string_view out, std::string_view cwd);
 
 // The paths a failed command's output names as refused ("cat: /x: Permission
 // denied", "touch: cannot touch '/x': Read-only file system", python's

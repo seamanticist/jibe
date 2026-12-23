@@ -1,4 +1,5 @@
 #include <maya/core/target.hpp>
+#include "jibe/tool/util/held_secrets.hpp"
 #include "jibe/tool/util/sandbox.hpp"
 
 #include "jibe/tool/util/fs_helpers.hpp"
@@ -1091,7 +1092,7 @@ void record_denials(std::string_view out, std::string_view cwd) {
 // Phrased for the MODEL and kept short: it names the cause, forbids the two
 // wrong moves (retry, blame the network), and says what to do instead. A note
 // that only explained would still leave the model free to retry.
-[[nodiscard]] std::string denial_note() {
+[[nodiscard]] std::string denial_note(std::string_view out, std::string_view cwd) {
     const auto cfg = config_snapshot();
     std::string n =
         "\n\n[sandbox] This command ran inside an OS-level sandbox, so a "
@@ -1113,6 +1114,12 @@ void record_denials(std::string_view out, std::string_view cwd) {
     } else
         n += " Private, loopback and cloud-metadata addresses are refused.";
     n += " The workspace is writable; most paths outside it are not.";
+    for (const auto& p : denied_paths(out, cwd))
+        if (is_held_secret(p)) {
+            n += " '" + p + "' is a secret file: commands cannot read or change it, but `rm` and `mv` work on it. "
+                 "To change it, remove it and write a new one.";
+            break;
+        }
     n += " Approving a command, or the Write profile running it unasked, "
          "doesn't widen the sandbox. Do not retry the same command unchanged. Say "
          "the sandbox is the likely cause (not certain), then offer next "
@@ -1133,7 +1140,7 @@ SubprocessResult run_shell_command(std::string_view cmd,
     // explanation stops working.
     if (r.exit_code != 0 && looks_like_denial(r.output)) {
         record_denials(r.output, workspace_root().string());
-        r.output += denial_note();
+        r.output += denial_note(r.output, workspace_root().string());
     }
     return r;
 }
@@ -1164,7 +1171,7 @@ SubprocessResult run_argv(const std::vector<std::string>& argv,
     // misdiagnose as a bash call.
     if (r.exit_code != 0 && looks_like_denial(r.output)) {
         record_denials(r.output, workspace_root().string());
-        r.output += denial_note();
+        r.output += denial_note(r.output, workspace_root().string());
     }
     return r;
 }

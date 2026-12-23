@@ -27,10 +27,13 @@
 // mechanism does not exist on this platform.
 
 #include "jibe/tool/util/sandbox_broker.hpp"
+#include "jibe/tool/util/secret_moves.hpp"
 
 #include <sys/ptrace.h>
 #include <sys/syscall.h>
+#include <fcntl.h>
 #include <signal.h>
+#include <stdio.h>   // RENAME_EXCHANGE
 
 #include <atomic>
 #include <string>
@@ -65,6 +68,22 @@ br::Verdict kill_call(std::int64_t target, std::uint64_t sig,
 }
 
 }  // namespace
+
+TEST_CASE("broker: removes and renames are read from their registers") {
+    using jibe::tools::util::move_call, jibe::tools::util::MoveCall;
+    const std::uint64_t at_cwd = static_cast<std::uint32_t>(AT_FDCWD);
+    const std::uint64_t args[6] = {at_cwd, 0x1000, 7, 0x2000, RENAME_EXCHANGE, 0};
+    CHECK((move_call(SYS_renameat2, args) == MoveCall{{AT_FDCWD, 0x1000}, MoveCall::At{7, 0x2000}, RENAME_EXCHANGE}));
+    // A null path is the kernel's to refuse: it never turns a rename into a remove.
+    const std::uint64_t null_to[6] = {at_cwd, 0x1000, at_cwd, 0, 0, 0};
+    CHECK((move_call(SYS_renameat2, null_to) == MoveCall{{AT_FDCWD, 0x1000}, MoveCall::At{AT_FDCWD, 0}, 0}));
+    const std::uint64_t remove[6] = {5, 0x1000, 0, 0, 0, 0};
+    CHECK((move_call(SYS_unlinkat, remove) == MoveCall{{5, 0x1000}, {}, 0}));
+    const std::uint64_t folder[6] = {5, 0x1000, AT_REMOVEDIR, 0, 0, 0};
+    CHECK_FALSE(move_call(SYS_unlinkat, folder));
+    for (const auto nr : br::brokered_syscalls()) CHECK_FALSE(move_call(nr, args));
+    for (const auto nr : jibe::tools::util::move_syscalls()) CHECK((nr == SYS_unlinkat || move_call(nr, args)));
+}
 
 TEST_CASE("broker: only scalar-decidable syscalls are brokered") {
     // The list is short BY DESIGN, and this pins why. A syscall belongs there

@@ -67,20 +67,23 @@ copy of that view; nothing else of the host is there. In it:
   1970: its name stays visible, nothing else about it.
   When the name is a link, the file it leads to is the secret: that one is
   masked, whatever it is called.
-- A secret created after the session started is unreadable (Landlock denies it)
-  until the next session puts it in the view as a mask. jibe follows the file, so
+- A secret created after the session started is hidden before the next command
+  starts, from that command and from those already running: opening it says
+  "permission denied". Nothing beside it changes. jibe follows the file, so
   renaming, moving or hard-linking it does not help, and jibe's own file tools
-  refuse it too. Not covered: a command already running when the secret appears,
-  a copy made outside the sandbox, and a secret renamed before jibe started.
-  jibe follows up to 4096 such files (or half the open-file limit, if lower);
-  past that no command runs until a restart, which masks them all.
-  Meanwhile an older masked secret in the same directory, or one above it, reads
-  as "permission denied" instead of empty.
-  While it exists, a file created directly in the same directory or one above it
-  is readable from the next command on, not within the one that made it. The
-  same goes for what is put in a new directory there, so make the directory in
-  one command and fill it in the next. Nothing can be renamed or hard-linked out
-  of those directories into another one; `mv` copies instead, if it can read the file.
+  refuse it too.
+  - `rm` and `mv` work on it (jibe makes the call, see "Syscall brokering"). A
+    command cannot write to it; it can remove it and make a new one.
+  - `git add -A` stops at it with an error unless it is ignored, rather than
+    committing it.
+  - Not covered: what a running command read before it was hidden, a copy made
+    outside the sandbox, a secret renamed before jibe started, and one in a folder
+    jibe itself may not enter (mode 000) until the first command after it opens.
+  - jibe follows up to 4096 such files (or half the open-file limit, if lower).
+    Past that, or when one cannot be hidden, no command runs until a restart.
+  - How: a small process started beside the harness mounts an empty file over it
+    in the commands' view (`mudbin/plan/masker.hpp`). The harness itself cannot
+    mount. That process can cover a file and nothing else.
 - Ptys work (`pexpect`, `script`), on a `/dev/pts` private to the session; not
   under the Strict syscall mode. Your own terminal is never reachable.
 - `/tmp` is shared by every command of the session. It is a folder on disk,
@@ -328,6 +331,14 @@ pid 1 is denied, and the process keeps running either way instead of being kille
 
 That turns the sandbox from a filter into a capability system — "may you ptrace
 **this** pid" rather than "may you ptrace".
+
+In a session, removes and renames (`unlink`, `rename` and their variants) go
+through it too, for one case: the kernel refuses both for a hidden secret,
+because the mask is a mount. When one side of the call is such a secret, jibe
+makes the call itself, on its own copy of the path, within the workspace. All
+others continue to the kernel unchanged (`secret_moves.hpp`). With the syscall
+filter set to off there is no broker, and `rm` of a hidden secret says "device or
+resource busy".
 
 ### Why the broker is small, and must stay small
 

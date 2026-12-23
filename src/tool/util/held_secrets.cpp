@@ -3,6 +3,7 @@
 
 #include "jibe/tool/util/held_secrets.hpp"
 
+#include "jibe/tool/util/sandbox_mudbin.hpp"   // open_in_tree
 #include "jibe/util/logx.hpp"
 
 #include <maya/runtime.hpp>
@@ -13,9 +14,12 @@
 
 #include <algorithm>
 #include <cerrno>
-#include <cstdint>
+#include <cstring>
 #include <format>
+#include <optional>
 #include <utility>
+
+#include "mudbin/plan/masker.hpp"
 
 namespace jibe::tools::util {
 
@@ -23,18 +27,20 @@ namespace fs = std::filesystem;
 
 namespace {
 
-[[nodiscard]] bool same_file(const struct ::stat& a, ::dev_t dev, ::ino_t ino) {
-    return a.st_dev == dev && a.st_ino == ino;
+[[nodiscard]] FileId id_of(const struct ::stat& st) { return {st.st_dev, st.st_ino}; }
+
+[[nodiscard]] std::optional<FileId> id_at(const fs::path& p) {
+    struct ::stat st{};
+    return ::lstat(p.c_str(), &st) == 0 ? std::optional{id_of(st)} : std::nullopt;
 }
 
 // Where the handle's name is now; nullopt once that name is gone.
-[[nodiscard]] std::optional<std::string> path_of(const ::mud::OwnedFd& fd, ::dev_t dev, ::ino_t ino) {
+[[nodiscard]] std::optional<std::string> path_of(const ::mud::OwnedFd& fd, FileId id) {
     std::error_code ec;
     auto p = fs::read_symlink("/proc/self/fd/" + std::to_string(fd.get()), ec);
     if (ec) return std::nullopt;
     // A removed name reads "<path> (deleted)", which may also be a real file's name: ask the path.
-    struct ::stat st{};
-    if (::lstat(p.c_str(), &st) == 0) return same_file(st, dev, ino) ? std::optional{std::move(p).string()} : std::nullopt;
+    if (const auto now = id_at(p)) return *now == id ? std::optional{std::move(p).string()} : std::nullopt;
     // Only an absent name is gone. In a folder we may not enter (chmod 000) it is still there,
     // for whoever opens the folder again.
     if (errno == ENOENT || errno == ENOTDIR) return std::nullopt;
@@ -45,37 +51,36 @@ namespace {
     return ::mud::OwnedFd{::open(p.c_str(), O_PATH | O_NOFOLLOW | O_CLOEXEC)};
 }
 
-// Adds `path`'s identity and that of every folder above it. Each step starts from the folder just
-// opened, so what is added really lies above the file. False: it ended at another file.
-[[nodiscard]] bool add_nodes(const fs::path& path, ::dev_t dev, ::ino_t ino, std::vector<::mud::FileId>& out) {
-    ::mud::OwnedFd at{::open("/", O_PATH | O_DIRECTORY | O_CLOEXEC)};
-    struct ::stat st{};
-    if (!at.valid() || ::fstat(at.get(), &st) != 0) return false;
-    out.push_back({st.st_dev, st.st_ino});
-    for (const auto& part : path.relative_path()) {
-        ::mud::OwnedFd next{::openat(at.get(), part.c_str(), O_PATH | O_NOFOLLOW | O_CLOEXEC)};
-        // A closed folder (chmod 000): nothing below it can be listed for a command either.
-        if (!next.valid()) return errno == EACCES;
-        if (::fstat(next.get(), &st) != 0) return false;
-        out.push_back({st.st_dev, st.st_ino});
-        at = std::move(next);
+[[nodiscard]] bool under_mask(int tree, const fs::path& path) {
+    for (auto p = path.parent_path(); p.has_relative_path(); p = p.parent_path()) {
+        const ::mud::OwnedFd fd{sandbox::mudbin_backend::open_in_tree(tree, p.string())};
+        if (fd.valid()) return is_mask(fd.get());   // the deepest folder we can still open
     }
-    return same_file(st, dev, ino);
+    return false;
 }
 
-// Where one name of the file is now, its nodes added. Another command may be moving it: look again.
-enum class Look : std::uint8_t { found, gone, moving };
-[[nodiscard]] Look look(const ::mud::OwnedFd& fd, ::dev_t dev, ::ino_t ino, Followed& out) {
-    for (int tries = 0; tries < 16; ++tries) {
-        auto p = path_of(fd, dev, ino);
-        if (!p) return Look::gone;
-        std::vector<::mud::FileId> nodes;
-        if (!add_nodes(*p, dev, ino, nodes)) continue;
-        out.nodes.insert(out.nodes.end(), nodes.begin(), nodes.end());
-        out.paths.push_back(std::move(*p));
-        return Look::found;
+// One name of a secret, in one tree.
+[[nodiscard]] Cover cover_in_tree(::mud::Masker& masker, int tree, const std::string& path, FileId id) {
+    const auto open = [&] { return ::mud::OwnedFd{sandbox::mudbin_backend::open_in_tree(tree, path)}; };
+    const auto fd = open();
+    if (!fd.valid()) {
+        if (errno == EACCES) return under_mask(tree, path) ? Cover::already : Cover::closed;
+        const bool nothing = errno == ENOENT || errno == ENOTDIR;
+        if (id_at(path) != id) return Cover::moving;
+        return nothing ? Cover::absent : Cover::failed;
     }
-    return Look::moving;
+    if (is_mask(fd.get())) return Cover::already;
+    struct ::stat st{};
+    if (::fstat(fd.get(), &st) != 0) return Cover::failed;
+    if (id_of(st) != id) return Cover::moving;
+    if (const auto put = masker.mask(fd.borrow()); !put) {
+        if (put.error().sys_errno == ENOENT) return Cover::moving;   // deleted meanwhile, as tests do with their keys
+        AGT_LOG(Tool, Warn, "sandbox.secret.unmasked", "path={} {} ({})", path, put.error().mechanism,
+                std::strerror(put.error().sys_errno));
+        return Cover::failed;
+    }
+    const auto now = open();
+    return now.valid() && is_mask(now.get()) ? Cover::now : Cover::moving;
 }
 
 }  // namespace
@@ -86,15 +91,19 @@ std::size_t HeldSecrets::handles() const {
     return n;
 }
 
-HeldSecrets::File* HeldSecrets::find(const struct ::stat& st) {
-    const auto it = std::ranges::find_if(files_, [&](const File& f) { return same_file(st, f.dev, f.ino); });
-    return it == files_.end() ? nullptr : &*it;
-}
-
 bool HeldSecrets::holds(const fs::path& path) const {
     struct ::stat st{};
-    return ::stat(path.c_str(), &st) == 0
-        && std::ranges::any_of(files_, [&](const File& f) { return same_file(st, f.dev, f.ino); });
+    return ::stat(path.c_str(), &st) == 0 && std::ranges::contains(files_, id_of(st), &File::id);
+}
+
+bool HeldSecrets::holds_name(FileId folder, std::string_view name) const {
+    return std::ranges::any_of(files_, [&](const File& f) {
+        return std::ranges::any_of(f.names, [&](const Name& n) {
+            const auto p = path_of(n.fd, f.id);
+            if (!p || fs::path{*p}.filename() != name) return false;
+            return id_at(fs::path{*p}.parent_path()) == folder;
+        });
+    });
 }
 
 void HeldSecrets::hold(const fs::path& path) {
@@ -105,21 +114,21 @@ void HeldSecrets::hold(const fs::path& path) {
         return;
     }
     if (::fstat(fd.get(), &st) != 0) { missed_ = true; return; }
-    if (find(st)) return;
+    if (std::ranges::contains(files_, id_of(st), &File::id)) return;
     if (handles() >= max_) {
         AGT_LOG(Tool, Warn, "sandbox.secret.unheld", "path={} reason=too-many", path.string());
         missed_ = true;
         return;
     }
-    File f{.dev = st.st_dev, .ino = st.st_ino};
-    f.names.push_back(std::move(fd));
+    File f{.id = id_of(st)};
+    f.names.push_back({.fd = std::move(fd)});
     files_.push_back(std::move(f));
 }
 
 bool HeldSecrets::find_links(File& f, const fs::path& workspace) {
     std::vector<std::string> known;
     for (const auto& n : f.names)
-        if (auto p = path_of(n, f.dev, f.ino)) known.push_back(std::move(*p));
+        if (auto p = path_of(n.fd, f.id)) known.push_back(std::move(*p));
     bool saw_all = true;
     std::error_code ec;
     fs::recursive_directory_iterator it{workspace, fs::directory_options::skip_permission_denied, ec};
@@ -131,62 +140,70 @@ bool HeldSecrets::find_links(File& f, const fs::path& workspace) {
             continue;
         }
         if (!it->is_regular_file(type_ec)) continue;
-        struct ::stat st{};
-        if (::lstat(it->path().c_str(), &st) != 0 || !same_file(st, f.dev, f.ino)) continue;
+        if (id_at(it->path()) != f.id) continue;
         if (std::ranges::contains(known, it->path().string())) continue;
         if (handles() >= max_) { missed_ = true; break; }
-        if (auto fd = open_handle(it->path()); fd.valid()) f.names.push_back(std::move(fd));
+        if (auto fd = open_handle(it->path()); fd.valid()) f.names.push_back({.fd = std::move(fd)});
         else missed_ = missed_ || errno != ENOENT;
     }
     return saw_all && !ec;
 }
 
-std::expected<Followed, std::string> HeldSecrets::follow(const fs::path& workspace,
-                                                         const std::vector<std::string>& named) {
+std::expected<void, std::string> HeldSecrets::hide(const fs::path& workspace, const std::vector<std::string>& named,
+                                                   CoverName cover) {
     missed_ = false;
-    bool moving = false;
     for (const auto& n : named) hold(n);
 
-    Followed out{.paths = named, .nodes = {}};
-    std::erase_if(files_, [&](File& f) {
-        struct ::stat st{};
-        if (::fstat(f.names.front().get(), &st) != 0 || st.st_nlink == 0) return true;   // the file is gone
-        const auto live = [&] {
-            return static_cast<std::size_t>(std::ranges::count_if(
-                f.names, [&](const auto& n) { return path_of(n, f.dev, f.ino).has_value(); }));
-        };
-        const std::size_t known = live();
-        // A directory's link count counts its subdirectories, and it cannot be hard-linked.
-        if (S_ISREG(st.st_mode) && known < st.st_nlink && (f.walked_links != st.st_nlink || f.walked_known != known)) {
-            // A folder that could not be entered may hold the missing name: look again next time.
-            const bool saw_all = find_links(f, workspace);
-            f.walked_links = saw_all ? st.st_nlink : 0;
-            f.walked_known = live();
-        }
-        // Keep one handle even if its name is gone: it is what identifies the file.
-        for (std::size_t i = f.names.size(); i-- > 0;) {
-            switch (look(f.names[i], f.dev, f.ino, out)) {
-                case Look::found: break;
-                case Look::moving: moving = true; break;
-                case Look::gone:
-                    if (f.names.size() > 1) f.names.erase(f.names.begin() + static_cast<std::ptrdiff_t>(i));
-                    else out.nodes.push_back({f.dev, f.ino});
-                    break;
+    // A command that is still running may rename or link while the masks go on. Once every name has
+    // one it can do neither, so a look that covers nothing new is the last.
+    constexpr int kLooks = 16;
+    for (int look = 0; look < kLooks; ++look) {
+        bool again = false;
+        std::optional<std::string> error;
+        std::erase_if(files_, [&](File& f) {
+            struct ::stat st{};
+            if (::fstat(f.names.front().fd.get(), &st) != 0 || st.st_nlink == 0) return true;   // the file is gone
+            const auto live = [&] {
+                return static_cast<std::size_t>(
+                    std::ranges::count_if(f.names, [&](const Name& n) { return path_of(n.fd, f.id).has_value(); }));
+            };
+            const std::size_t known = live();
+            // A directory's link count counts its subdirectories, and it cannot be hard-linked.
+            if (S_ISREG(st.st_mode) && known < st.st_nlink && (f.walked_links != st.st_nlink || f.walked_known != known)) {
+                // A folder that could not be entered may hold the missing name: look again next time.
+                const bool saw_all = find_links(f, workspace);
+                f.walked_links = saw_all ? st.st_nlink : 0;
+                f.walked_known = live();
             }
-        }
-        return false;
-    });
-    if (missed_)
-        return std::unexpected(std::format("more secret files appeared since this session started than jibe can follow ({})",
-                                           handles()));
-    if (moving) return std::unexpected("a secret file is being moved again and again by another command");
-    const auto unique = [](auto& v) {
-        std::ranges::sort(v);
-        v.erase(std::ranges::unique(v).begin(), v.end());
-    };
-    unique(out.paths);
-    unique(out.nodes);
-    return out;
+            // Keep one handle even if its name is gone: it is what identifies the file.
+            for (std::size_t i = f.names.size(); i-- > 0;) {
+                const auto path = path_of(f.names[i].fd, f.id);
+                if (!path) {
+                    if (f.names.size() > 1) f.names.erase(f.names.begin() + static_cast<std::ptrdiff_t>(i));
+                    continue;
+                }
+                const Cover c = cover(*path, f.id);
+                switch (c) {
+                    case Cover::already: f.names[i].covered = true; break;
+                    case Cover::now: f.names[i].covered = again = true; break;
+                    case Cover::moving: again = true; break;
+                    case Cover::absent: break;
+                    // A folder closed after the mask was put: the mask is still there.
+                    case Cover::closed:
+                        if (!f.names[i].covered) error = std::format("jibe may not enter the folder of the secret file '{}'", *path);
+                        break;
+                    case Cover::failed: error = std::format("the secret file '{}' could not be hidden", *path); break;
+                }
+            }
+            return false;
+        });
+        if (missed_)
+            return std::unexpected(std::format("more secret files appeared since this session started than jibe can follow ({})",
+                                               handles()));
+        if (error) return std::unexpected(std::move(*error));
+        if (!again) return {};
+    }
+    return std::unexpected("a secret file is being moved or linked again and again by another command");
 }
 
 namespace {
@@ -196,19 +213,52 @@ std::size_t handle_limit() {
     if (::getrlimit(RLIMIT_NOFILE, &r) != 0 || r.rlim_cur == RLIM_INFINITY) return HeldSecrets::kMaxHandles;
     return std::min<std::size_t>(HeldSecrets::kMaxHandles, r.rlim_cur / 2);
 }
-maya::cell<HeldSecrets>& held() {
-    static maya::cell<HeldSecrets> h{std::in_place, handle_limit()};
+struct Held {
+    HeldSecrets files{handle_limit()};
+    ::mud::Masker masker{::mud::OwnedFd{}};
+};
+maya::cell<Held>& held() {
+    static maya::cell<Held> h;
     return h;
 }
 }  // namespace
 
-std::expected<Followed, std::string> follow_secrets(const fs::path& workspace, const std::vector<std::string>& named) {
-    return held().with([](HeldSecrets& h, std::string ws, std::vector<std::string> n) { return h.follow(ws, n); },
-                       workspace.string(), named);
+bool is_mask(int fd) {
+    struct statx sx{};
+    return ::statx(fd, "", AT_EMPTY_PATH, STATX_TYPE | STATX_SIZE | STATX_MTIME, &sx) == 0
+        && (sx.stx_attributes & STATX_ATTR_MOUNT_ROOT) && sx.stx_mtime.tv_sec == 0
+        && (S_ISDIR(sx.stx_mode) || (S_ISREG(sx.stx_mode) && sx.stx_size == 0));
+}
+
+void adopt_masker(::mud::OwnedFd socket) {
+    held().with([](Held& h, int fd) { h.masker = ::mud::Masker{::mud::OwnedFd{fd}}; }, socket.release());
+}
+
+std::expected<void, std::string> hide_secrets(const fs::path& workspace, const std::vector<std::string>& named,
+                                              const std::vector<int>& trees) {
+    return held().with(
+        [](Held& h, std::string ws, std::vector<std::string> n, std::vector<int> ts) {
+            return h.files.hide(ws, n, [&](const std::string& p, FileId id) {
+                Cover worst = Cover::already;
+                for (const int t : ts) worst = std::max(worst, cover_in_tree(h.masker, t, p, id));
+                return worst;
+            });
+        },
+        workspace.string(), named, trees);
+}
+
+bool any_held_secret() {
+    return held().read([](const Held& h) { return !h.files.empty(); });
 }
 
 bool is_held_secret(const fs::path& path) {
-    return held().read([](const HeldSecrets& h, std::string p) { return h.holds(p); }, path.string());
+    return held().read([](const Held& h, std::string p) { return h.files.holds(p); }, path.string());
+}
+
+bool is_held_name(int folder, const std::string& name) {
+    struct ::stat st{};
+    if (::fstat(folder, &st) != 0) return false;
+    return held().read([](const Held& h, FileId f, std::string n) { return h.files.holds_name(f, n); }, id_of(st), name);
 }
 
 }  // namespace jibe::tools::util
