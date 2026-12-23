@@ -197,11 +197,10 @@ std::string restart_outcome(const HostFacts& facts,
 
     // 2. The engine cannot start here. Saving is still legitimate (the user
     //    may be on a different machine tomorrow, and the config is portable)
-    //    but the promise has to name the fallback rather than imply the walls
+    //    but the promise has to say what happens rather than imply the walls
     //    below will be up.
     if (engine_status(facts) == EngineStatus::CannotStart)
-        return "mudbin cannot start on this host \xc2\xb7 commands will run "
-               "unconfined";
+        return "mudbin cannot start on this host \xc2\xb7 jibe will refuse to start";
 
     // 3. It compiles and starts, but something comes out weaker than asked.
     //    This is the quiet case and the reason the function exists: the rows
@@ -930,7 +929,7 @@ Preview preview_sandbox(const sandbox_cfg::Config& cfg) {
 
     Preview out;
 
-    auto d = Policy<Draft>{};
+    auto d = Policy<Draft>{}.isolation(Isolation::hardened_process);   // as the spawn path asks
     // Only the axes that change the WALLS need to be faithful here; the exact
     // bind list does not move a guarantee, so the preview uses the shape
     // rather than the full read set. (The spawn path builds the real thing.)

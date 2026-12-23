@@ -164,6 +164,7 @@ struct Report {
     bool ok{false};
     std::string detail;  // why not, when !ok
     std::vector<Wall> walls;
+    bool cgroup{false};  // the caps got a cgroup of their own, not just rlimits
 };
 
 struct SpawnResult {
@@ -235,11 +236,12 @@ namespace jibe::tools::util::sandbox::mudbin_backend {
 // anything.
 [[nodiscard]] Report describe(const Posture& p);
 
-// The same, against a DESCRIBED host rather than this one: what the shipped
-// posture would do on a machine with no user namespaces (Ubuntu 24.04's
-// AppArmor default), asked from a machine that has them. Tests use it; the
-// pane could, to preview "what you lose without userns".
+// The same, against a DESCRIBED host rather than this one. For tests.
 [[nodiscard]] Report describe_for_host(const Posture& p, const ::mud::HostCapabilities& h);
+
+// Whether the caps got a cgroup at startup (Report::cgroup): from then on a command with caps
+// that gets none is refused.
+void expect_cgroup(bool made);
 
 // Fork, apply the sandbox, exec `argv`. stdout_fd/stderr_fd are the CALLER's
 // descriptors (typically both ends of one pipe); they survive the sandbox's
@@ -267,8 +269,7 @@ struct Grant {
     std::uint32_t rights{0};
     friend bool operator==(const Grant&, const Grant&) = default;
 };
-// Every grant a command spawned from `p` holds when no mount namespace is
-// available, as mudbin reads the plan. The session harness grants a superset.
+// Every grant a command spawned from `p` holds, as mudbin reads the plan. The session harness grants a superset.
 [[nodiscard]] std::vector<Grant> command_grants(const Posture& p);
 
 // What a command's setup asks of the harness under Landlock ABI 12, as

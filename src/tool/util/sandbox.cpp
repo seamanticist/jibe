@@ -117,8 +117,6 @@ std::atomic<bool> g_cfg_sealed{false};
 // below strong. Read by describe_state() so the banner reports this host, not
 // "a backend exists". Published values, not locks (the concurrency banlist).
 maya::published<const std::string> g_posture_error;
-maya::published<const std::vector<DegradedWall>> g_posture_degraded;
-maya::published<const std::string> g_degraded_reason;
 
 [[nodiscard]] bool probe() {
     // available() is a faithful predictor of spawn() --
@@ -794,24 +792,7 @@ bool init(Mode requested) {
     if (found) {
         const auto rep = mudbin_backend::describe(build_mudbin_posture());
         g_posture_error.publish(std::make_shared<const std::string>(rep.ok ? "" : rep.detail));
-        std::vector<DegradedWall> degraded;
-        const bool session = ::jibe::util::in_session();
-        if (rep.ok)
-            for (const auto& w : rep.walls)
-                if ((w.name == "filesystem.read" || w.name == "filesystem.write"
-                     || w.name == "network.isolation" || w.name == "process.isolation")
-                    && w.strength != "strong")
-                    degraded.push_back({w.name, w.strength, w.mechanism});
-        // One cause covers nearly every degraded host: no user namespaces
-        // (Ubuntu 24.04's AppArmor default, most containers). Name it once.
-        std::string reason;
-        if (!degraded.empty() && !session) {
-            const auto& h = mudbin_backend::host();
-            if (!h.user_namespaces || !h.mount_namespaces) reason = "no user namespaces";
-        }
-        g_degraded_reason.publish(std::make_shared<const std::string>(std::move(reason)));
-        g_posture_degraded.publish(
-            std::make_shared<const std::vector<DegradedWall>>(std::move(degraded)));
+        mudbin_backend::expect_cgroup(rep.cgroup);
         if (!rep.ok) found = false;
     }
     g_confines.store(found, std::memory_order_release);
@@ -940,82 +921,16 @@ bool workspace_is_home() {
     return std::filesystem::equivalent(workspace_root(), home, ec) && !ec;
 }
 
-std::vector<DegradedWall> degraded_walls() {
-    if (!is_active()) return {};
-    const auto d = g_posture_degraded.current();
-    return d ? *d : std::vector<DegradedWall>{};
-}
-
-std::string degraded_reason() {
-    const auto r = g_degraded_reason.current();
-    return r ? *r : std::string{};
-}
-
-// One vocabulary for both audiences. The banner gets the short phrase, the
-// model the consequence: "filesystem.write partial" is mudbin's name for a
-// fact the user and the model each need in their own words.
-std::string degraded_phrase(const DegradedWall& w) {
-    const bool none = w.strength == "none";
-    if (w.wall == "network.isolation")
-        return none ? "network: not isolated" : "network: partly isolated";
-    if (w.wall == "process.isolation")
-        return "other processes: visible";
-    if (w.wall == "filesystem.write")
-        return none ? "writes: not confined" : "protected files: tool gate only";
-    if (w.wall == "filesystem.read")
-        return none ? "reads: not confined" : "reads: partly confined";
-    return w.wall + ": " + w.strength;
-}
-
-std::string degraded_meaning(const DegradedWall& w) {
-    const bool none = w.strength == "none";
-    if (w.wall == "network.isolation")
-        return none ? "network isolation is unavailable on this host; commands share "
-                      "your network, so do not probe local or private services"
-                    : "network isolation is partial on this host (" + w.mechanism +
-                          "); treat the network rules above as the policy even "
-                          "where a connection gets through";
-    if (w.wall == "process.isolation")
-        return "process isolation is unavailable on this host; commands can see "
-               "your other processes (ps, /proc), so do not inspect or signal them";
-    if (w.wall == "filesystem.write")
-        return none ? "write confinement is unavailable on this host; write only "
-                      "inside the workspace"
-                    : "files the host trusts inside the workspace (.git/hooks, "
-                      ".git/config, .vscode/tasks.json and the like) are not "
-                      "write-protected for commands on this host; do not change "
-                      "them from the shell, and every change there is reported "
-                      "to the user";
-    if (w.wall == "filesystem.read")
-        return none ? "read confinement is unavailable on this host; do not read "
-                      "outside the workspace and your toolchain"
-                    : "read confinement is partial on this host; treat paths "
-                      "outside the workspace as off-limits even where a read "
-                      "succeeds";
-    return w.wall + " is " + w.strength + " on this host";
-}
-
 std::string describe_state() {
     auto m = requested_mode();
     if (m == Mode::Off) return "sandbox: off";
     if (is_active()) {
-        constexpr const char* tag = "mudbin";
-        // The walls this host could not build for the shipped posture, each
-        // in words -- "active" alone was true on a host enforcing far less,
-        // and "filesystem.write partial" told nobody what they had lost.
-        std::string s = std::string{"sandbox: active ("} + tag + ")";
-        const auto deg = degraded_walls();
-        for (const auto& w : deg) s += " \xc2\xb7 " + degraded_phrase(w);
-        if (const auto why = degraded_reason(); !deg.empty() && !why.empty())
-            s += " (" + why + ")";
-        return s;
+        return "sandbox: active (mudbin)";
     }
     // The engine exists but refused the posture we ship. Name the reason:
     // "no backend" sent people to install things that were already there.
     if (const auto err = g_posture_error.current(); err && !err->empty())
-        return std::string{m == Mode::On ? "sandbox: requested but the posture cannot be built here ("
-                                         : "sandbox: unavailable, running unsandboxed ("}
-             + *err + ")";
+        return "sandbox: requested but the posture cannot be built here (" + *err + ")";
     return "sandbox: requested but mudbin cannot start "
            "(needs Landlock ABI 12, Linux 7.4 or later \xe2\x80\x94 "
            "upgrade the kernel or run with --sandbox off)";

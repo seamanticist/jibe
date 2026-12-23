@@ -79,14 +79,14 @@ TEST_CASE("compose emits the user's blocks from Inputs only") {
     in.claude_local = "LOCAL-NOTES";
     in.auto_memory = pf::AutoMemory{"/work/proj/.jibe/MEMORY.md", "- NOTE-LINE\n"};
     in.skills = "<skills>\nSKILL-LINE\n</skills>";
-    in.sandbox = pf::SandboxFacts{jibe::sandbox_cfg::NetMode::None, {}, {"HOST-LIMIT"}};
+    in.sandbox = pf::SandboxFacts{jibe::sandbox_cfg::NetMode::None, {}};
 
     const pf::Composition all{pf::Identity::None, pf::kAllSections, {}, false, kAll};
     const auto text = pf::compose(all, in);
     for (std::string_view m : {"cwd: /work/proj", "GLOBAL-RULES", "ROOT-RULES", "PACKAGE-RULES",
                                "USER-NOTES", "PROJECT-NOTES", "LOCAL-NOTES", "- NOTE-LINE",
                                "The index is /work/proj/.jibe/MEMORY.md.", "SKILL-LINE",
-                               "network:   BLOCKED", "this host: HOST-LIMIT"})
+                               "network:   BLOCKED"})
         check(has(text, m), std::string{"has "} + std::string{m});
     check(pf::compose(all, in) == text, "equal inputs give equal bytes");
 
@@ -98,7 +98,7 @@ TEST_CASE("compose emits the user's blocks from Inputs only") {
 
     // An off section shows nothing of its input.
     const auto bare = pf::compose({pf::Identity::None, pf::SectionSet{pf::Section::FileEditing}, {}, false, kAll}, in);
-    for (std::string_view m : {"/work/proj", "ROOT-RULES", "USER-NOTES", "SKILL-LINE", "HOST-LIMIT"})
+    for (std::string_view m : {"/work/proj", "ROOT-RULES", "USER-NOTES", "SKILL-LINE"})
         check(!has(bare, m), std::string{"off hides "} + std::string{m});
 
     // No sandbox: the environment block carries no stanza.

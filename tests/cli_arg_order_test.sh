@@ -23,6 +23,9 @@ BIN="${1:-./build/jibe}"
 [ -x "$BIN" ] || { echo "SKIP: no binary at $BIN"; exit 0; }
 
 fails=0
+# `run` reads piped stdin to its end, and ctest hands its own down: one that is open with
+# something in it would wait forever.
+exec </dev/null
 
 # Accepts: parsing must not report an unknown argument. --help keeps this
 # fast and side-effect free — it exercises the same parse_args and exits.

@@ -56,7 +56,7 @@ The first launch asks how to connect: sign in with Claude Pro/Max or Kimi, paste
 
 ## Sandbox
 
-Shell and build commands run inside [mudbin](https://github.com/seamanticist/mudbin): Landlock, seccomp and cgroup2, with user namespaces where the host allows them. Your workspace is writable, credential files such as `~/.ssh`, `~/.aws` and `.env` are masked, and file tools refuse paths outside the workspace. `--sandbox off` turns it off.
+Shell and build commands run inside [mudbin](https://github.com/seamanticist/mudbin): Landlock, seccomp, cgroup2 and namespaces, or not at all. Your workspace is writable, credential files such as `~/.ssh`, `~/.aws` and `.env` are masked, and file tools refuse paths outside the workspace. `--sandbox off` turns it off.
 
 ## Manual
 

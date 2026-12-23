@@ -1102,16 +1102,11 @@ int main() {
             && ::listen(hostsrv, 4) == 0;
 
         // Its own namespace: a fresh one has loopback and nothing else.
-        // Without a netns the box shares the host's interfaces, and the wall
-        // is landlock pinning it to the proxy port -- checked below by the
-        // direct connect being refused, so this one is skipped there.
-        if (::mud::probe_host().net_namespaces) {
         run(p, "cat /proc/net/dev | awk 'NR>2 {print $1}' | tr -d ' :' | sort | tr '\\n' ' '", out);
         expect(out.find("lo") != std::string::npos && out.find("eth") == std::string::npos
                    && out.find("wl") == std::string::npos,
                "the box has its own netns: loopback only (#1)");
         out.clear();
-        }
         // The proxy env the toolchain reads, in every spelling.
         run(p, "env | grep -c -i '^\\(http\\|https\\|all\\)_proxy=127\\|^\\(HTTP\\|HTTPS\\|ALL\\)_PROXY=http'", out);
         expect(out.find("6") != std::string::npos,

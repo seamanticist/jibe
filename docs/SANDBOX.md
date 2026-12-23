@@ -256,45 +256,15 @@ On Linux with mudbin, every wall exists:
   host.kernel_isolation  NONE    process-backend, kvm available
 ```
 
-The same shipped policy on a host with **no user namespaces** — Ubuntu
-24.04's AppArmor default, which denies them to unconfined programs. Real
-`sandbox_audit` output on a host that denies user namespaces
-(kernel 7.3, landlock abi 11):
+**A host that lacks one of these walls is refused, never given a weaker box.** jibe will not start
+without Landlock ABI 12, seccomp, and user, pid, mount and network namespaces (Ubuntu 24.04's
+AppArmor default denies the first of those namespaces to unconfined programs), and it says which
+one is missing. The same holds for each command: jibe looks at the host again every few seconds,
+and a command that could not get every wall does not run.
 
-```
-  filesystem.read        strong   landlock (per-entry masks)
-  filesystem.write       strong   landlock
-  filesystem.exec        strong   landlock
-  network.isolation      strong   landlock net: proxy port only (tcp+udp)
-  process.isolation      NONE     unavailable
-  syscall.filter         strong   seccomp-bpf: x86_64+i386 (x32 denied)
-  resource.pids          strong   cgroup2 pids.max
-  privilege.drop         strong   no_new_privs+empty bounding set
-  device.isolation       NONE     needs a mount namespace for a /dev allowlist
-```
-
-What changes without namespaces, and what it costs:
-
-- **Secrets stay masked.** Landlock has no "except this file" rule, so a
-  masked `.env` is protected by granting each of its *siblings* instead of
-  its directory. The directory keeps everything but read-file. The one
-  visible cost: a file created directly in a directory that holds a mask is
-  unreadable until the next command, because every command recompiles.
-  `ls` lists a masked file's name (never its content).
-- **Read-only paths inside the workspace are NOT enforced by the kernel**
-  (`.vscode/tasks.json`, `.git/hooks`). Landlock rights add up down the
-  tree, so keeping `.git/hooks` read-only would mean taking write off `.git`
-  and the workspace root — and then `git commit` cannot create its lock
-  file. The report says `filesystem.write partial` whenever such a path
-  exists, and the [trust-handoff gate](#the-trust-handoff-gate) (which runs on every
-  host) is the wall that catches a write there.
-- **Network goes through the same proxy**, which now listens on the host's
-  loopback; landlock lets the command connect to that one port and nothing
-  else (UDP and ICMP too). Network **None** becomes a
-  landlock rule that refuses every TCP and UDP connection.
-- **Not available:** process isolation (the command can see your other
-  processes, though it cannot signal or ptrace them), a private `/dev`, a
-  fake hostname, a cgroup namespace.
+Memory and process caps are the exception, because many hosts delegate no cgroup. Without one they
+fall to rlimits, and the pane says `partial`. A session that started with a cgroup keeps that
+promise: if one can't be made later, the command is refused.
 
 ---
 
@@ -600,18 +570,6 @@ Two mechanisms, and the second matters more:
    the cause and forbidding the two wrong moves — do not retry unchanged, do not
    blame the firewall.
 
-The stanza also says what **this host** could not build. On a host without user
-namespaces the network is shared, other processes are visible and read-only
-paths are left to the tool gate; a model told "network: via a proxy" while it
-shares the host network reasons from a wall that is not there. So each wall the
-shipped posture builds below strength adds a `this host:` line with what it
-means for a command. The startup banner and the Settings row say the same in
-short words, from the same list:
-
-```
-sandbox: active (mudbin) · protected files: tool gate only · other processes: visible (no user namespaces)
-```
-
 ## What the sandbox stopped
 
 The Sandbox pane footer lists what was blocked this session, newest first:
@@ -651,7 +609,7 @@ what the rows describe:
 |---|---|
 | clean | `applies on restart, verified against this host` |
 | will not compile | `will NOT apply on restart · <reason>` |
-| engine refused | `mudbin cannot start on this host · commands will run unconfined` |
+| engine refused | `mudbin cannot start on this host · jibe will refuse to start` |
 | degraded | `applies on restart, but this host cannot enforce: …` |
 
 ---

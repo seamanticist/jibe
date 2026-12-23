@@ -5,16 +5,11 @@
 // becomes a mudbin policy, gets compiled against THIS host, and is spawned:
 // spawn_argv / spawn_shell run the shell tool, diagnostics, git and hooks.
 //
-// What it builds, per host:
-//   - with namespaces: a fresh mount tree (masks are empty mounts), a private
-//     netns whose only route out is jibe's proxy, a pid namespace.
-//   - without them (Ubuntu 24.04's AppArmor default): landlock alone. Masks
-//     become per-entry rules, read-only paths inside the workspace likewise,
-//     and Full network becomes a host-loopback proxy that landlock pins the
-//     command to. mudbin refuses rather than drops anything it cannot say.
-//   - everywhere: seccomp-bpf allowlist, cgroup2 caps, a syscall broker, and
-//     a guarantee report so `describe_state()` can say WHICH walls are up
-//     rather than the word "active".
+// What it builds: the session's mount tree (masks are empty mounts), a private
+// netns whose only route out is jibe's proxy, a pid namespace, a seccomp-bpf
+// allowlist, a syscall broker, and cgroup2 caps where the host delegates them.
+// A host that lacks any of these but the last is refused: there is no weaker
+// second design.
 //
 // WHAT MUST NOT DIVERGE: the read set. kSystemReadRoots, kEtcReadable and
 // kHomeToolSubdirs live in sandbox.cpp and are consumed here by reference --
@@ -218,10 +213,10 @@ constexpr const char* kRestart =
 // that a workspace living under /tmp is not shadowed by the /tmp tmpfs mounted
 // for it. mudbin's mount plan is applied in declaration order for the same
 // reason bubblewrap's is.
-[[nodiscard]] Policy<Sealed> build_policy(const Posture& p, std::uint16_t host_proxy_port = 0,
-                                          Pseudo pseudo = Pseudo::fresh,
+[[nodiscard]] Policy<Sealed> build_policy(const Posture& p, Pseudo pseudo = Pseudo::fresh,
                                           const TreeEntry* entry = nullptr) {
-    auto d = Policy<Draft>{};
+    // Every wall or no command: compile() refuses a host that lacks one.
+    auto d = Policy<Draft>{}.isolation(Isolation::hardened_process);
 
     // ── the read set, from the SHARED lists ───────────────────────────────
     for (const auto& root : p.system_read_roots) {
@@ -344,9 +339,7 @@ constexpr const char* kRestart =
         // invocation. A write gets EROFS, which is a truthful error rather
         // than the confusing EACCES a permission denial would give.
         //
-        // This is prevention; detection (handoff::snapshot_trusted) runs
-        // regardless, because this wall needs a mount namespace and is simply
-        // absent on a host that denies unprivileged userns.
+        // This is prevention; detection (handoff::snapshot_trusted) runs regardless.
         for (const auto& ro : p.handoff_ro) {
             if (ro.starts_with(p.workspace))
                 d = std::move(d).bind_try(ro, ro, /*ro=*/true);
@@ -419,8 +412,6 @@ constexpr const char* kRestart =
             break;
         default:
             d = std::move(d).connect("", 0).proxied_netns(kProxyPort);
-            if (host_proxy_port)
-                d = std::move(d).host_proxy_fallback(host_proxy_port);
             break;  // Full
     }
 
@@ -690,18 +681,21 @@ maya::snapshot<std::uint64_t>& host_probes() {
 }  // namespace
 std::uint64_t host_probes_for_test() noexcept { return *host_probes().load(); }
 
+namespace {
+maya::snapshot<bool>& cgroup_at_start() {
+    static maya::snapshot<bool> made;
+    return made;
+}
+}  // namespace
+void expect_cgroup(bool made) { cgroup_at_start().store(bool{made}); }
+
 
 bool available() {
     // mudbin's probe_host() forks and attempts the uid_map write rather than
     // reading sysctls -- so this is a faithful predictor of spawn(), not a
     // guess about the kernel's feature list.
     //
-    // Not gated on user namespaces: on a host that denies them (Ubuntu 24.04's
-    // AppArmor default, most containers) landlock and seccomp still build the
-    // filesystem and syscall walls, and the wall report names what is lost.
-    //
-    // Gated on mudbin's Landlock floor instead: below it compile() refuses
-    // every policy, so "available" would be a promise no spawn keeps.
+    // The floor only: what else a host lacks, compile() names when it refuses the posture.
     return mudbin_backend::host().landlock_abi >= ::mud::kLandlockAbiFloor;
 }
 // describe_state() (sandbox.cpp) names this floor and its kernel in words.
@@ -711,16 +705,9 @@ Report describe(const Posture& p) { return describe_for_host(p, host()); }
 
 Report describe_for_host(const Posture& p, const ::mud::HostCapabilities& h) {
     Report r;
-    // model what spawn_argv will do on THIS host: with no netns, Full
-    // network runs through a host-loopback proxy pinned by landlock. the port
-    // only exists at spawn time; any nonzero value compiles the same plan
-    // shape, so the report describes the real boundary.
-    const bool host_proxy = p.net_mode == 0 /* Full */ && !h.net_namespaces;
     // In a session commands enter the session's tree; describe that plan.
     const TreeEntry entry;
-    const std::uint16_t port = host_proxy ? kProxyPort : 0;
-    auto sealed = ::jibe::util::in_session() ? build_policy(p, port, Pseudo::session, &entry)
-                                             : build_policy(p, port);
+    auto sealed = ::jibe::util::in_session() ? build_policy(p, Pseudo::session, &entry) : build_policy(p);
     auto compiled = compile(sealed, h);
     if (!compiled) {
         r.ok = false;
@@ -728,6 +715,7 @@ Report describe_for_host(const Posture& p, const ::mud::HostCapabilities& h) {
         return r;
     }
     r.ok = true;
+    r.cgroup = compiled->cgroup.valid();
     for (int i = 0; i < static_cast<int>(CapId::count_); ++i) {
         auto id = static_cast<CapId>(i);
         auto s = compiled->guarantees.strength(id);
@@ -754,43 +742,6 @@ SpawnResult spawn_argv(const Posture& p, const std::vector<std::string>& argv_in
     if (argv_in.empty()) {
         out.start_error = "mudbin: empty argv";
         return out;
-    }
-
-    // ── No network namespace: the proxy moves to the host's loopback ──
-    //
-    // Full network is "through jibe's proxy, nowhere else". With a netns
-    // the kernel gives the box no other route. Without one (Ubuntu 24.04's
-    // AppArmor default) the box shares the host stack, and the guest used to
-    // get the host network unfiltered: no RFC1918 refusal, no metadata
-    // refusal, no allowlist. So start the SAME proxy on a kernel-chosen
-    // host loopback port and let mudbin pin the guest to that one port with
-    // landlock (TCP; UDP too on abi 10+). Fail closed if the listener cannot
-    // be opened: no proxy means no network, never open network.
-    const auto host_now = recent_host();
-    std::shared_ptr<netproxy::Proxy> host_proxy;
-    std::uint16_t host_proxy_port = 0;
-    if (p.net_mode == 0 /* Full */ && !host_now.net_namespaces) {
-        const int fd = ::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
-        sockaddr_in a{};
-        a.sin_family = AF_INET;
-        a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-        socklen_t len = sizeof a;
-        if (fd < 0 || ::bind(fd, reinterpret_cast<sockaddr*>(&a), sizeof a) != 0
-            || ::listen(fd, 128) != 0
-            || ::getsockname(fd, reinterpret_cast<sockaddr*>(&a), &len) != 0) {
-            if (fd >= 0) ::close(fd);
-            out.start_error = "sandbox: no network namespace on this host, and the "
-                              "host-side proxy could not start; refusing to run with "
-                              "the network open";
-            return out;
-        }
-        host_proxy_port = ntohs(a.sin_port);
-        host_proxy = std::make_shared<netproxy::Proxy>();
-        if (!host_proxy->start(fd, p.allow_hosts)) {
-            out.start_error = "sandbox: host-side proxy failed to start; refusing to "
-                              "run with the network open";
-            return out;
-        }
     }
 
     // In a session every command enters the tree the session built for its
@@ -821,36 +772,23 @@ SpawnResult spawn_argv(const Posture& p, const std::vector<std::string>& argv_in
         // Those are denied by path, so a command can rename one: follow the file itself.
         entry.unmasked = ::jibe::tools::util::follow_secrets(p.workspace, entry.unmasked);
     }
-    // Outside a session a host without mount namespaces denies every mask by path.
-    const auto standalone = [&] {
-        auto followed = p;
-        followed.masked = ::jibe::tools::util::follow_secrets(p.workspace, p.masked);
-        return build_policy(followed, host_proxy_port);
-    };
-    auto sealed = tree >= 0 ? build_policy(p, host_proxy_port, Pseudo::session, &entry) : standalone();
+    auto sealed = tree >= 0 ? build_policy(p, Pseudo::session, &entry) : build_policy(p);
     // A recent probe, not a fresh one per command: probe_host() forks six
     // throwaway children (userns, mount/net ns, user-notif, cgroup) and was
     // ~15% of every sandboxed `true`. Re-probed every few seconds, so a
     // kernel or cgroup change still reaches the next command promptly; a
     // spawn that then fails on a stale yes is reported, not silent.
-    auto compiled = compile(sealed, host_now);
+    auto compiled = compile(sealed, recent_host());
     if (!compiled) {
-        out.start_error = "mudbin: compile failed: " + std::string{compiled.error().mechanism};
+        out.start_error = "sandbox: a command cannot be fully confined here (" + std::string{compiled.error().mechanism}
+                          + "), so it was not run";
         return out;
     }
-
-    // "No network" is a promise the user chose (the pane's None, the locked
-    // posture, `run --no-network`). mudbin keeps it with an empty netns, or
-    // without one by handling landlock's TCP+UDP rights and granting none
-    // (abi 10+). On a host that can do neither, compile() succeeds but
-    // reports network.isolation below strong, and the guest would keep some
-    // of the host's network. Refuse instead -- fail closed, and say why.
-    if (p.net_mode == 1 /* None */
-        && compiled->guarantees.strength(CapId::net_isolation) != Enforcement::strong) {
-        out.start_error =
-            "sandbox: network is set to None but this host can't fully isolate it "
-            "(no network namespace, and landlock is too old to block both TCP and "
-            "UDP -- needs kernel 6.15+); refusing to run with the network open";
+    // Limits the session started with do not quietly become weaker ones.
+    if ((p.memory_bytes || p.max_processes) && *cgroup_at_start().load()
+        && !compiled->cgroup.valid()) {
+        out.start_error = "sandbox: the memory and process limits this session started with cannot be set any more "
+                          "(no cgroup could be made), so the command was not run";
         return out;
     }
 
@@ -903,7 +841,7 @@ SpawnResult spawn_argv(const Posture& p, const std::vector<std::string>& argv_in
         // the guest's help, and nothing listens for an explicit proxy.
         if (p.net_mode == 0 /* Full */) {
             const std::string addr = "http://127.0.0.1:"
-                + std::to_string(host_proxy_port ? host_proxy_port : kProxyPort);
+                + std::to_string(kProxyPort);
             for (const char* k : {"http_proxy", "https_proxy", "HTTP_PROXY",
                                   "HTTPS_PROXY", "ALL_PROXY", "all_proxy"}) {
                 bool have = false;
@@ -984,12 +922,6 @@ SpawnResult spawn_argv(const Posture& p, const std::vector<std::string>& argv_in
         } else {
             AGT_LOG(Tool, Warn, "sandbox.proxy.start_failed", "pid={}", spawned->pid);
         }
-    } else if (host_proxy) {
-        // the host-loopback fallback, started before the spawn so the port
-        // existed for the guest's env and mudbin's landlock rule.
-        AGT_LOG(Tool, Debug, "sandbox.proxy.up", "host-loopback port={} pid={}",
-                host_proxy_port, spawned->pid);
-        out.net_proxy = std::move(host_proxy);
     }
 
     // Killing the tree, when the kernel gives us the means (cgroup.kill,
@@ -1104,7 +1036,6 @@ SpawnResult spawn_shell(const Posture& p, const std::string& shell_cmd, int stdo
 }
 
 std::vector<Grant> command_grants(const Posture& p) {
-    // Full network adds no filesystem grant, so the proxy port is irrelevant here.
     const auto sealed = build_policy(p);
     std::vector<Grant> out;
     for (const auto& g : sealed.data().mounts.implied_authority().grants())
@@ -1124,8 +1055,7 @@ SetupNeeds command_setup_needs(const Posture& p) {
     // The posture is sealed at startup (set_config), so one network mode serves the whole session.
     // Commands in a session enter their tree: no mounts of their own, a copy and a setns.
     const TreeEntry entry;
-    const std::uint16_t port = p.net_mode == 0 && !h.net_namespaces ? 1 : 0;
-    const auto sealed = build_policy(p, port, Pseudo::session, &entry);
+    const auto sealed = build_policy(p, Pseudo::session, &entry);
     const auto compiled = compile(sealed, h);
     if (!compiled) return {};   // this host refuses the posture: no command will spawn
     const auto n = ::mud::setup_needs(compiled->plan);
@@ -1142,6 +1072,8 @@ std::string session_unavailable() {
     if (!h.pid_namespaces) return "pid namespaces are unavailable";
     if (!h.mount_namespaces)
         return "mounts are refused here (is jibe running inside another sandbox, such as jibe's own shell?)";
+    if (!h.net_namespaces) return "network namespaces are unavailable";
+    if (!h.seccomp || !h.seccomp_user_notif) return "seccomp filters are unavailable";
     return {};
 }
 
@@ -1174,7 +1106,7 @@ SessionStart spawn_session(const SessionSpec& s, const char* program, const char
         return out;
     }
     for (std::size_t k = 0; k < s.trees.size(); ++k)
-        d = std::move(d).command_tree(build_policy(s.trees[k], 0, Pseudo::session),
+        d = std::move(d).command_tree(build_policy(s.trees[k], Pseudo::session),
                                       kCommandTreeFd + static_cast<int>(k));
     d = std::move(d).workdir(s.cwd);
     d = std::move(d).die_with_parent();
@@ -1310,7 +1242,7 @@ namespace {
 
 std::vector<TreeGrant> command_tree_grants(const Posture& p) {
     std::vector<TreeGrant> out;
-    for (auto& g : build_policy(p, 0, Pseudo::session).data().mounts.tree_grants())
+    for (auto& g : build_policy(p, Pseudo::session).data().mounts.tree_grants())
         out.push_back({std::move(g.path), g.rights.bits(), std::move(g.source)});
     return out;
 }

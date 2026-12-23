@@ -13,7 +13,7 @@
 // This module wraps the shell command in an OS-native sandbox so even
 // an approved bash call is constrained to the workspace + system libs
 // + network. The engine is mudbin (vendored library, no binary to install):
-// user namespaces where available, plus landlock, seccomp-bpf and cgroup2.
+// namespaces, landlock, seccomp-bpf and cgroup2.
 //
 // The module is opt-in via `--sandbox=on` / opt-out via `--sandbox=off`
 // / smart-default `--sandbox=auto` (use if available, warn otherwise).
@@ -153,30 +153,10 @@ void record_denials(std::string_view out, std::string_view cwd);
 // Single-line describe of current state for the startup banner / status
 // command. Examples:
 //   "sandbox: active (mudbin)"
-//   "sandbox: active (mudbin) · read-only paths: tool gate only ·
-//    processes: not isolated (no user namespaces)"
 //   "sandbox: off"
 //   "sandbox: requested but mudbin cannot start (needs Landlock ABI 12, ...)"
 [[nodiscard]] std::string describe_state();
 
-// A load-bearing wall that the SHIPPED posture builds below full strength on
-// this host, from the compile init() ran. Empty when every one is strong or
-// there is no mudbin posture. The banner, the settings row and the model's
-// stanza all read this one list, so they cannot disagree about the host.
-struct DegradedWall {
-    std::string wall;        // mudbin's name: "network.isolation"
-    std::string strength;    // "partial" | "none"
-    std::string mechanism;   // what mudbin used instead, or why not
-};
-[[nodiscard]] std::vector<DegradedWall> degraded_walls();
-// Why the host falls short, when it is one fact: "no user namespaces".
-// Empty when the walls fall short for different reasons.
-[[nodiscard]] std::string degraded_reason();
-// The banner phrase ("network: shared with this host") and what it means for
-// a command, phrased for the model ("...; do not probe local services").
-// Pure: tests drive them with any wall.
-[[nodiscard]] std::string degraded_phrase(const DegradedWall& w);
-[[nodiscard]] std::string degraded_meaning(const DegradedWall& w);
 
 // Run a shell command, wrapping it in the active sandbox when one
 // exists. Same shape as util::run_command_s — drop-in replacement for

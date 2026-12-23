@@ -56,8 +56,6 @@ struct AgentsMd {
 struct SandboxFacts {
     sandbox_cfg::NetMode net_mode = sandbox_cfg::NetMode::Full;
     std::vector<std::string> allow_hosts;
-    // One line per wall this host could not build, phrased for the model.
-    std::vector<std::string> host_limits;
     friend bool operator==(const SandboxFacts&, const SandboxFacts&) = default;
 };
 

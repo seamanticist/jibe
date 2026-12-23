@@ -136,6 +136,9 @@ one sandbox.
 
 ## 3a. Hosts that deny user namespaces
 
+> **Superseded (2026-12).** jibe refuses such a host. The second design described here (masks as
+> Landlock rules, a proxy on the host's loopback) is gone; the section stays as history.
+
 The first real field report against this subsystem, and the reason mudbin
 earns its place as a second backend rather than a nicer one.
 

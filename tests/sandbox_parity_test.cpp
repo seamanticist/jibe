@@ -37,73 +37,48 @@
 namespace ag = jibe::tools::util::sandbox;
 namespace sandbox_cfg = jibe::sandbox_cfg;
 
-TEST_CASE("sandbox: mudbin does not need a user namespace to be useful") {
-    // The Ubuntu 24.04 case (KhazAkar's issue). That host ships an AppArmor
-    // profile denying the uid_map write to unconfined binaries, so bwrap dies
-    // with "setting up uid map: permission denied" and jibe reported no
-    // backend at all -- the default is bwrap, bwrap failed, nothing looked
-    // further.
-    //
-    // mudbin's availability used to copy bwrap's precondition
-    // (user_namespaces && mount_namespaces), which meant copying bwrap's
-    // failure and made the second backend useless on exactly the host that
-    // needed it. landlock and seccomp are UNPRIVILEGED mechanisms: neither
-    // needs a namespace, and AppArmor's userns restriction does not touch
-    // them.
-    //
-    // Measured through compile() on a described host, because this machine
-    // has working namespaces and cannot be made not to. What survives with
-    // userns off:
-    //
-    //   filesystem.read/write/exec  strong   landlock
-    //   syscall.filter              strong   seccomp-bpf
-    //   resource.memory             strong   cgroup2 memory.max
-    //   privilege.drop              strong   no_new_privs + empty bounding set
-    //
-    // ...and what does not: network.isolation and process.isolation, both of
-    // which genuinely need namespaces. That is a real downgrade, reported per
-    // capability rather than papered over.
-    using namespace ::mud;
-
-    auto host = probe_host();
-    host.user_namespaces = false;
-    host.mount_namespaces = false;
-    host.pid_namespaces = false;
-    host.net_namespaces = false;
-    host.uts_namespaces = false;
-
-    // Skip where mudbin refuses every policy.
-    if (host.landlock_abi < kLandlockAbiFloor) return;
-
-    auto d = Policy<Draft>{};
-    d = std::move(d).ro_bind("/usr", "/usr");
-    d = std::move(d).bind("/tmp", "/tmp");
-    d = std::move(d).syscall_profile(profiles::compiler_with_network());
-
-    auto compiled = compile(std::move(d).seal(), host);
-    REQUIRE(compiled.has_value());
-
-    // The filesystem boundary is the one that matters: it is what keeps an
-    // approved command out of ~/.ssh. If this is `none`, mudbin has nothing
-    // to offer on such a host and the availability floor below is wrong.
-    CHECK(compiled->guarantees.strength(CapId::fs_read) != Enforcement::none);
-    CHECK(compiled->guarantees.strength(CapId::fs_write) != Enforcement::none);
-    if (host.seccomp)
-        CHECK(compiled->guarantees.strength(CapId::syscall_filter) !=
-              Enforcement::none);
-
-    // And the honest part: namespace-backed walls are gone, not silently
-    // claimed. A report that said `strong` here would be the exact lie this
-    // subsystem exists to prevent.
-    CHECK(compiled->guarantees.strength(CapId::proc_isolation) == Enforcement::none);
+TEST_CASE("sandbox: a command is refused when any wall is missing, never run with less") {
+    // Modelled hosts, nothing is spawned: the shipped posture in each network mode, one wall
+    // taken away at a time. Cgroups off, or compile() would make a real one.
+    using HC = ::mud::HostCapabilities;
+    namespace cb = jibe::tools::util::sandbox::mudbin_backend;
+    auto full = HC::modern_linux();
+    full.cgroups = ::mud::cgroup::Availability::unusable;
+    const struct { const char* name; bool HC::*cap; } walls[] = {
+        {"seccomp", &HC::seccomp},          {"user namespaces", &HC::user_namespaces},
+        {"pid namespaces", &HC::pid_namespaces}, {"network namespaces", &HC::net_namespaces},
+        {"mount namespaces", &HC::mount_namespaces},
+    };
+    for (const auto net : {sandbox_cfg::NetMode::Full, sandbox_cfg::NetMode::None, sandbox_cfg::NetMode::Ports}) {
+        ag::reset_config_for_test();
+        sandbox_cfg::Config cfg;
+        cfg.net_mode = net;
+        ag::set_config(cfg);
+        const auto p = ag::mudbin_posture_for_test();
+        const auto whole = cb::describe_for_host(p, full);
+        INFO(whole.detail);
+        REQUIRE(whole.ok);
+        for (const char* wall : {"filesystem.read", "filesystem.write", "network.isolation", "process.isolation"}) {
+            const auto w = std::ranges::find(whole.walls, std::string{wall}, &cb::Wall::name);
+            REQUIRE(w != whole.walls.end());
+            CHECK(w->strength == "strong");
+        }
+        for (const auto& w : walls) {
+            INFO(w.name);
+            auto host = full;
+            host.*(w.cap) = false;
+            const auto rep = cb::describe_for_host(p, host);
+            CHECK_FALSE(rep.ok);
+            CHECK(rep.detail.find(w.name) != std::string::npos);
+        }
+    }
+    ag::reset_config_for_test();
 }
 
 TEST_CASE("sandbox: jibe's own config is read-only in the box (roadmap step 4)") {
     // The workspace at $HOME exposes ~/.jibe through the workspace bind:
     // settings.json (the policy itself), mcp.json and the approval store. The
-    // posture has to carry them as read-only binds, and the result has to
-    // compile on both host shapes -- a wall that makes the posture refuse on
-    // Ubuntu would turn "read-only config" into "no sandbox".
+    // posture has to carry them as read-only binds, and the result has to compile.
     namespace fs = std::filesystem;
     namespace cb = jibe::tools::util::sandbox::mudbin_backend;
     const char* prev = std::getenv("JIBE_HOME");
@@ -124,18 +99,11 @@ TEST_CASE("sandbox: jibe's own config is read-only in the box (roadmap step 4)")
 
     // Workspace = the home that holds it, the case where it matters.
     p.workspace = p.cwd = fs::canonical(home, ec).string();
-    auto host = ::mud::probe_host();
-    if (host.landlock_abi >= ::mud::kLandlockAbiFloor) {
-        const auto with_ns = cb::describe_for_host(p, host);
-        INFO(with_ns.detail);
-        CHECK(with_ns.ok);
-        host.user_namespaces = host.mount_namespaces = host.pid_namespaces =
-            host.net_namespaces = host.uts_namespaces = host.ipc_namespaces =
-            host.cgroup_namespaces = false;
-        const auto no_ns = cb::describe_for_host(p, host);
-        INFO(no_ns.detail);
-        CHECK(no_ns.ok);
-    }
+    auto host = ::mud::HostCapabilities::modern_linux();
+    host.cgroups = ::mud::cgroup::Availability::unusable;
+    const auto rep = cb::describe_for_host(p, host);
+    INFO(rep.detail);
+    CHECK(rep.ok);
 
     if (prev) ::setenv("JIBE_HOME", saved.c_str(), 1); else ::unsetenv("JIBE_HOME");
     ag::reset_config_for_test();
@@ -307,57 +275,6 @@ TEST_CASE("sandbox: only refuse makes trusted files read-only; git binds follow 
     tu::set_workspace_root(::jibe::IoAccess::grant(), old_ws);
     ag::reset_config_for_test();
     fs::remove_all(ws, ec);
-}
-
-TEST_CASE("sandbox: the SHIPPED posture compiles and masks on a no-userns host") {
-    // The test above builds its own small policy, and that is how it missed
-    // the real failure: jibe's posture adds merged-/usr symlinks (/bin ->
-    // usr/bin) and masks under granted directories, and on a host with no
-    // mount namespace every preset was refused ("creating a symlink would
-    // mutate the host filesystem") while mudbin, given a mask it could not
-    // express, dropped it and still reported filesystem.read strong.
-    //
-    // So this asks the question about the posture jibe actually ships.
-    using namespace ::mud;
-    auto host = probe_host();
-    host.landlock_abi = kLandlockAbiFloor;   // modelled like the rest: nothing is spawned
-    host.user_namespaces = host.mount_namespaces = host.pid_namespaces =
-        host.net_namespaces = host.uts_namespaces = host.ipc_namespaces =
-        host.cgroup_namespaces = false;
-
-    namespace cb = jibe::tools::util::sandbox::mudbin_backend;
-    // A secret in the workspace: a mask under a grant, which must be expanded.
-    namespace fs = std::filesystem;
-    namespace tu = jibe::tools::util;
-    std::error_code ec;
-    const fs::path ws = fs::canonical(fs::temp_directory_path()) /
-        ("jibe_shipped_posture_" + std::to_string(static_cast<long long>(::getpid())));
-    fs::create_directories(ws);
-    { std::ofstream(ws / ".env") << "SECRET=1\n"; }
-    const auto old_ws = tu::workspace_root();
-    tu::set_workspace_root(::jibe::IoAccess::grant(), ws);
-    const auto shipped = ag::mudbin_posture_for_test();
-    const auto rep = cb::describe_for_host(shipped, host);
-    tu::set_workspace_root(::jibe::IoAccess::grant(), old_ws);
-    fs::remove_all(ws, ec);
-    INFO(rep.detail);
-    REQUIRE(rep.ok);   // compiles: no preset may be refused for being on Ubuntu
-
-    auto wall = [&](std::string_view name) -> const cb::Wall* {
-        for (const auto& w : rep.walls) if (w.name == name) return &w;
-        return nullptr;
-    };
-    const auto* read = wall("filesystem.read");
-    REQUIRE(read != nullptr);
-    // strong only via the per-entry mask form -- never plain "landlock" with
-    // the masks quietly gone.
-    CHECK(std::ranges::any_of(shipped.masked, [](const auto& m) { return m.ends_with("/.env"); }));
-    CHECK(read->mechanism.find("per-entry") != std::string::npos);
-    // the network is not the open host network: it is pinned by landlock
-    // (proxy port, or nothing), and says so.
-    const auto* net = wall("network.isolation");
-    REQUIRE(net != nullptr);
-    CHECK(net->mechanism.find("landlock net") != std::string::npos);
 }
 
 TEST_CASE("sandbox: a microvm request is REFUSED, never downgraded") {
@@ -544,23 +461,6 @@ TEST_CASE("sandbox: only a denial the host user would not have hit is recorded")
     br::clear_blocked_feed();
     std::error_code ec;
     fs::remove(own, ec);
-}
-
-TEST_CASE("sandbox: a degraded wall is named in words, for the user and the model") {
-    // "filesystem.write partial" was the banner's whole explanation. Each
-    // load-bearing wall gets a phrase for the banner and a consequence for
-    // the model, from one table so the two cannot drift.
-    const ag::DegradedWall net{"network.isolation", "none", "unavailable"};
-    const ag::DegradedWall fsw{"filesystem.write", "partial", "landlock; ..."};
-    const ag::DegradedWall proc{"process.isolation", "none", "unavailable"};
-    CHECK(ag::degraded_phrase(net) == "network: not isolated");
-    CHECK(ag::degraded_meaning(net).find("share your network") != std::string::npos);
-    CHECK(ag::degraded_phrase(fsw) == "protected files: tool gate only");
-    CHECK(ag::degraded_meaning(fsw).find(".git/hooks") != std::string::npos);
-    CHECK(ag::degraded_phrase(proc) == "other processes: visible");
-    // Every phrase is plain words, never mudbin's dotted name.
-    for (const auto& w : {net, fsw, proc})
-        CHECK(ag::degraded_phrase(w).find('.') == std::string::npos);
 }
 
 TEST_CASE("sandbox masks: the credential name list covers what repos hold") {
