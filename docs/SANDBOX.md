@@ -77,9 +77,10 @@ copy of that view; nothing else of the host is there. In it:
   Meanwhile an older masked secret in the same directory, or one above it, reads
   as "permission denied" instead of empty.
   While it exists, a file created directly in the same directory or one above it
-  is readable from the next command on, not within the one that made it, and
-  nothing can be moved out of those directories to another one: `mv` copies
-  and deletes instead, which is slower for a large tree.
+  is readable from the next command on, not within the one that made it. The
+  same goes for what is put in a new directory there, so make the directory in
+  one command and fill it in the next. Nothing can be renamed or hard-linked out
+  of those directories into another one; `mv` copies instead, if it can read the file.
 - Ptys work (`pexpect`, `script`), on a `/dev/pts` private to the session; not
   under the Strict syscall mode. Your own terminal is never reachable.
 - `/tmp` is shared by every command of the session. It is a folder on disk,
