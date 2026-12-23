@@ -998,8 +998,8 @@ std::vector<std::string> denied_paths(std::string_view out, std::string_view cwd
     std::vector<std::string> paths;
     auto add = [&](std::string_view raw) {
         while (!raw.empty() && (raw.front() == ' ' || raw.front() == '"')) raw.remove_prefix(1);
-        // dash on a redirect: "sh: 1: cannot create x: Permission denied", unquoted.
-        for (const std::string_view verb : {"cannot create ", "cannot open "})
+        // Unquoted, after a verb: dash on a redirect ("cannot create x"), sed ("can't read x").
+        for (const std::string_view verb : {"cannot create ", "cannot open ", "can't read "})
             if (raw.starts_with(verb)) raw.remove_prefix(verb.size());
         while (!raw.empty() && (raw.back() == ' ' || raw.back() == '"')) raw.remove_suffix(1);
         if (raw.empty() || raw.size() > 4096 || raw.find('\n') != std::string_view::npos) return;
@@ -1054,6 +1054,11 @@ std::vector<std::string> denied_paths(std::string_view out, std::string_view cwd
                     add(before.substr(open + 3, before.size() - 5 - (open + 3)));
                     break;
                 }
+            }
+            // cp: "cannot open '/x' for reading: Permission denied"
+            if (const auto open = before.find(" '"); open != std::string_view::npos) {
+                const auto close = before.find("' ", open + 2);
+                if (close != std::string_view::npos) { add(before.substr(open + 2, close - open - 2)); break; }
             }
             // shells and cat: "bash: line 1: /x: Permission denied" -- the
             // field between the last two ": ".

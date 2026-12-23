@@ -422,6 +422,7 @@ TEST_CASE("sandbox: the denied path is read out of the usual error shapes") {
         "mkdir: cannot create directory \xe2\x80\x98/q\xe2\x80\x99: Permission denied\n"
         "ping: socket: Operation not permitted\n"
         "/bin/sh: 1: cannot create /w/k.pem: Permission denied\n"
+        "cp: cannot open '/w/cp' for reading: Permission denied\n"
         "cat: /etc/shadow: Permission denied\n",
         "/nonexistent-cwd");
     auto has = [&](std::string_view p) { return std::ranges::find(got, p) != got.end(); };
@@ -431,6 +432,9 @@ TEST_CASE("sandbox: the denied path is read out of the usual error shapes") {
     CHECK(has("/srv/z.txt"));
     CHECK(has("/q"));
     CHECK(has("/w/k.pem"));
+    CHECK(has("/w/cp"));
+    CHECK((ag::denied_paths("sed: can't read /w/sed: Permission denied\n", "/") == std::vector<std::string>{"/w/sed"}));
+    CHECK((ag::denied_paths("rm: can't remove '/w/busybox': Permission denied\n", "/") == std::vector<std::string>{"/w/busybox"}));
     // "socket" is a word, not a file that exists where the command ran.
     CHECK_FALSE(has("/nonexistent-cwd/socket"));
     // Repeats collapse; nothing else slipped in.
