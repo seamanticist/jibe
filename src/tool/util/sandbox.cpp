@@ -998,6 +998,9 @@ std::vector<std::string> denied_paths(std::string_view out, std::string_view cwd
     std::vector<std::string> paths;
     auto add = [&](std::string_view raw) {
         while (!raw.empty() && (raw.front() == ' ' || raw.front() == '"')) raw.remove_prefix(1);
+        // dash on a redirect: "sh: 1: cannot create x: Permission denied", unquoted.
+        for (const std::string_view verb : {"cannot create ", "cannot open "})
+            if (raw.starts_with(verb)) raw.remove_prefix(verb.size());
         while (!raw.empty() && (raw.back() == ' ' || raw.back() == '"')) raw.remove_suffix(1);
         if (raw.empty() || raw.size() > 4096 || raw.find('\n') != std::string_view::npos) return;
         fs::path p{std::string{raw}};

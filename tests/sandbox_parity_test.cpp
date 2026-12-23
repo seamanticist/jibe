@@ -421,6 +421,7 @@ TEST_CASE("sandbox: the denied path is read out of the usual error shapes") {
         "PermissionError: [Errno 13] Permission denied: '/srv/z.txt'\n"
         "mkdir: cannot create directory \xe2\x80\x98/q\xe2\x80\x99: Permission denied\n"
         "ping: socket: Operation not permitted\n"
+        "/bin/sh: 1: cannot create /w/k.pem: Permission denied\n"
         "cat: /etc/shadow: Permission denied\n",
         "/nonexistent-cwd");
     auto has = [&](std::string_view p) { return std::ranges::find(got, p) != got.end(); };
@@ -429,6 +430,7 @@ TEST_CASE("sandbox: the denied path is read out of the usual error shapes") {
     CHECK(has("/opt/y"));
     CHECK(has("/srv/z.txt"));
     CHECK(has("/q"));
+    CHECK(has("/w/k.pem"));
     // "socket" is a word, not a file that exists where the command ran.
     CHECK_FALSE(has("/nonexistent-cwd/socket"));
     // Repeats collapse; nothing else slipped in.

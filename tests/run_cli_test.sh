@@ -245,6 +245,12 @@ print("CALLS " + json.dumps([["shell", {"command": "echo planted > .env"}], ["sh
 import ctypes
 l = ctypes.CDLL(None); print(l.renameat2(-100, b\".env\", -100, b\"ok.txt\", 2))"; cat .env ok.txt'
 
+    # A command that only writes to it fails, and the answer says what works instead.
+    rm -rf .env
+    "$A" run --sandbox on 'CALLS [["shell", {"command": "echo planted > .env"}], ["shell", {"command": "echo more >> .env"}]]' >/dev/null 2>&1
+    grep -q "is a secret file.*rm.*mv" "$S/tool_result" && pass "late secret, written to: the answer says what works" \
+        || fail "late secret, written to: the answer says what works ($(result))"
+
     # One that was running before the secret came: a job waits for it, then tries every way.
     rm -rf .env d go up; printf 'plain\n' > ok.txt
     "$A" run --sandbox on 'CALLS [["shell", {"background": true, "command": "mkdir d; touch up; while [ ! -e go ]; do sleep 0.05; done; ( cat .env; mv .env d/notes; ln d/notes d/link; cat d/notes d/link; cat ok.txt; echo made > d/new; cat d/new ) > log 2>&1; touch done"}], ["shell", {"command": "while [ ! -e up ]; do sleep 0.05; done; echo planted > .env"}], ["shell", {"command": "touch go; while [ ! -e done ]; do sleep 0.05; done; cat d/notes; cat log"}]]' >/dev/null 2>&1
