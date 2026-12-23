@@ -222,6 +222,15 @@ TEST_CASE("read tool: directories, missing files, binary, images, private files"
     CHECK((r.refusal({{"path", "/etc/hostname"}}).starts_with("[out of workspace]")));
 }
 
+namespace {
+std::vector<std::string> names(jibe::tools::util::HeldSecrets& held, const std::filesystem::path& ws,
+                               const std::vector<std::string>& named) {
+    const auto f = held.follow(ws, named);
+    REQUIRE(f);
+    return f->paths;
+}
+}  // namespace
+
 TEST_CASE("held secrets: a secret stays denied under whatever name it gets") {
     namespace fs = std::filesystem;
     Reader r;
@@ -233,30 +242,30 @@ TEST_CASE("held secrets: a secret stays denied under whatever name it gets") {
     jibe::tools::util::HeldSecrets held;
     using Paths = std::vector<std::string>;
     const auto at = [&](const char* rel) { return (ws / rel).string(); };
-    CHECK((held.follow(ws, {at("a/late.pem"), at("absent.pem")}) == Paths{at("a/late.pem"), at("absent.pem")}));
+    CHECK((names(held, ws, {at("a/late.pem"), at("absent.pem")}) == Paths{at("a/late.pem"), at("absent.pem")}));
 
     fs::rename(ws / "a" / "late.pem", ws / "a" / "b" / "notes.txt");
-    CHECK((held.follow(ws, {}) == Paths{at("a/b/notes.txt")}));
+    CHECK((names(held, ws, {}) == Paths{at("a/b/notes.txt")}));
     fs::rename(ws / "a", ws / "z");
-    CHECK((held.follow(ws, {}) == Paths{at("z/b/notes.txt")}));
+    CHECK((names(held, ws, {}) == Paths{at("z/b/notes.txt")}));
     CHECK(held.holds(ws / "z" / "b" / "notes.txt"));
     CHECK_FALSE(held.holds(ws / "z" / "plain.txt"));
 
     // A hard link, then the link moved and the first name removed.
     fs::create_hard_link(ws / "z" / "b" / "notes.txt", ws / "z" / "hard");
-    CHECK((held.follow(ws, {}) == Paths{at("z/b/notes.txt"), at("z/hard")}));
+    CHECK((names(held, ws, {}) == Paths{at("z/b/notes.txt"), at("z/hard")}));
     CHECK(held.holds(ws / "z" / "hard"));
     fs::rename(ws / "z" / "hard", ws / "c" / "up");
     fs::remove(ws / "z" / "b" / "notes.txt");
-    CHECK((held.follow(ws, {}) == Paths{at("c/up")}));
+    CHECK((names(held, ws, {}) == Paths{at("c/up")}));
     // Linked and unlinked between two looks: no known name is left, only the file.
     fs::create_hard_link(ws / "c" / "up", ws / "c" / "again");
     fs::remove(ws / "c" / "up");
-    CHECK((held.follow(ws, {}) == Paths{at("c/again")}));
+    CHECK((names(held, ws, {}) == Paths{at("c/again")}));
 
     // Gone for good: a new file at the old path is an ordinary one.
     fs::remove(ws / "c" / "again");
-    CHECK(held.follow(ws, {}).empty());
+    CHECK(names(held, ws, {}).empty());
     put(ws / "c" / "again", "plain\n");
     CHECK_FALSE(held.holds(ws / "c" / "again"));
 }
@@ -271,17 +280,61 @@ TEST_CASE("held secrets: locking the folder does not lose the secret") {
     jibe::tools::util::HeldSecrets held;
     using Paths = std::vector<std::string>;
     const std::string secret = (e / "late.pem").string();
-    CHECK((held.follow(ws, {secret}) == Paths{secret}));
+    CHECK((names(held, ws, {secret}) == Paths{secret}));
     fs::permissions(d, fs::perms::none);       // now jibe cannot look inside
-    CHECK((held.follow(ws, {}) == Paths{secret}));
+    CHECK((names(held, ws, {}) == Paths{secret}));
     fs::permissions(d, fs::perms::owner_all);
 
     // A link made in a locked folder is found once the folder opens again.
     fs::create_hard_link(e / "late.pem", d / "link");
     fs::permissions(d, fs::perms::none);
-    CHECK((held.follow(ws, {}) == Paths{secret}));
+    CHECK((names(held, ws, {}) == Paths{secret}));
     fs::permissions(d, fs::perms::owner_all);
-    CHECK((held.follow(ws, {}) == Paths{secret, (d / "link").string()}));
+    CHECK((names(held, ws, {}) == Paths{secret, (d / "link").string()}));
+}
+
+TEST_CASE("held secrets: the file and every folder above it are named by identity") {
+    namespace fs = std::filesystem;
+    Reader r;
+    const auto ws = fs::canonical(r.dir.path());
+    fs::create_directories(ws / "a" / "b");
+    put(ws / "a" / "b" / "late.pem", "secret\n");
+    put(ws / "a" / "plain.txt", "plain\n");
+    const auto id = [](const fs::path& p) {
+        struct ::stat st{};
+        REQUIRE(::lstat(p.c_str(), &st) == 0);
+        return ::mud::FileId{st.st_dev, st.st_ino};
+    };
+    jibe::tools::util::HeldSecrets held;
+    const std::string secret = (ws / "a" / "b" / "late.pem").string();
+    const auto before = held.follow(ws, {secret});
+    REQUIRE(before);
+    for (fs::path p = secret; p != p.root_path(); p = p.parent_path()) {
+        INFO(p.string());
+        CHECK(std::ranges::contains(before->nodes, id(p)));
+    }
+    CHECK_FALSE(std::ranges::contains(before->nodes, id(ws / "a" / "plain.txt")));
+    // Renamed with its folder: the same identities, under names nobody had listed.
+    fs::rename(ws / "a", ws / "z");
+    const auto after = held.follow(ws, {});
+    REQUIRE(after);
+    CHECK((after->nodes == before->nodes));
+}
+
+TEST_CASE("held secrets: one more than can be followed is an error, not a secret forgotten") {
+    namespace fs = std::filesystem;
+    Reader r;
+    const auto ws = fs::canonical(r.dir.path());
+    const auto key = [&](int i) { return (ws / ("k" + std::to_string(i) + ".pem")).string(); };
+    for (int i = 0; i < 4; ++i) put(key(i), "x\n");
+    jibe::tools::util::HeldSecrets held{3};
+    CHECK(held.follow(ws, {key(0), key(1), key(2)}));
+    CHECK_FALSE(held.follow(ws, {key(3)}));
+    fs::remove(key(0));                          // room again
+    CHECK(held.follow(ws, {}));
+    CHECK(held.follow(ws, {key(3)}));
+    fs::create_hard_link(key(1), ws / "link");   // another name takes a handle too
+    CHECK_FALSE(held.follow(ws, {}));
 }
 
 TEST_CASE("read tool: what a secret's name links to is refused under its own name") {
@@ -304,7 +357,9 @@ TEST_CASE("read tool: a secret renamed to an ordinary name is still refused") {
     std::filesystem::rename(ws / "late.pem", ws / "notes.txt");
     CHECK(r.refusal({{"path", "notes.txt"}}).starts_with("[denied]"));
     std::filesystem::remove(ws / "notes.txt");
-    CHECK(jibe::tools::util::follow_secrets(ws, {}).empty());
+    const auto left = jibe::tools::util::follow_secrets(ws, {});
+    REQUIRE(left);
+    CHECK(left->paths.empty());
 }
 
 TEST_CASE("read stream: the same lines and notes as the held window") {

@@ -8,10 +8,13 @@
 #include <maya/runtime.hpp>
 
 #include <fcntl.h>
+#include <sys/resource.h>
 #include <unistd.h>
 
 #include <algorithm>
 #include <cerrno>
+#include <cstdint>
+#include <format>
 #include <utility>
 
 namespace jibe::tools::util {
@@ -42,7 +45,46 @@ namespace {
     return ::mud::OwnedFd{::open(p.c_str(), O_PATH | O_NOFOLLOW | O_CLOEXEC)};
 }
 
+// Adds `path`'s identity and that of every folder above it. Each step starts from the folder just
+// opened, so what is added really lies above the file. False: it ended at another file.
+[[nodiscard]] bool add_nodes(const fs::path& path, ::dev_t dev, ::ino_t ino, std::vector<::mud::FileId>& out) {
+    ::mud::OwnedFd at{::open("/", O_PATH | O_DIRECTORY | O_CLOEXEC)};
+    struct ::stat st{};
+    if (!at.valid() || ::fstat(at.get(), &st) != 0) return false;
+    out.push_back({st.st_dev, st.st_ino});
+    for (const auto& part : path.relative_path()) {
+        ::mud::OwnedFd next{::openat(at.get(), part.c_str(), O_PATH | O_NOFOLLOW | O_CLOEXEC)};
+        // A closed folder (chmod 000): nothing below it can be listed for a command either.
+        if (!next.valid()) return errno == EACCES;
+        if (::fstat(next.get(), &st) != 0) return false;
+        out.push_back({st.st_dev, st.st_ino});
+        at = std::move(next);
+    }
+    return same_file(st, dev, ino);
+}
+
+// Where one name of the file is now, its nodes added. Another command may be moving it: look again.
+enum class Look : std::uint8_t { found, gone, moving };
+[[nodiscard]] Look look(const ::mud::OwnedFd& fd, ::dev_t dev, ::ino_t ino, Followed& out) {
+    for (int tries = 0; tries < 16; ++tries) {
+        auto p = path_of(fd, dev, ino);
+        if (!p) return Look::gone;
+        std::vector<::mud::FileId> nodes;
+        if (!add_nodes(*p, dev, ino, nodes)) continue;
+        out.nodes.insert(out.nodes.end(), nodes.begin(), nodes.end());
+        out.paths.push_back(std::move(*p));
+        return Look::found;
+    }
+    return Look::moving;
+}
+
 }  // namespace
+
+std::size_t HeldSecrets::handles() const {
+    std::size_t n = 0;
+    for (const auto& f : files_) n += f.names.size();
+    return n;
+}
 
 HeldSecrets::File* HeldSecrets::find(const struct ::stat& st) {
     const auto it = std::ranges::find_if(files_, [&](const File& f) { return same_file(st, f.dev, f.ino); });
@@ -58,10 +100,15 @@ bool HeldSecrets::holds(const fs::path& path) const {
 void HeldSecrets::hold(const fs::path& path) {
     auto fd = open_handle(path);
     struct ::stat st{};
-    if (!fd.valid() || ::fstat(fd.get(), &st) != 0) return;   // not there: nothing to follow
+    if (!fd.valid()) {   // not there, or closed to us: nothing to follow
+        missed_ = missed_ || (errno != ENOENT && errno != ENOTDIR && errno != EACCES);
+        return;
+    }
+    if (::fstat(fd.get(), &st) != 0) { missed_ = true; return; }
     if (find(st)) return;
-    if (files_.size() >= kMaxFiles) {
+    if (handles() >= max_) {
         AGT_LOG(Tool, Warn, "sandbox.secret.unheld", "path={} reason=too-many", path.string());
+        missed_ = true;
         return;
     }
     File f{.dev = st.st_dev, .ino = st.st_ino};
@@ -87,15 +134,20 @@ bool HeldSecrets::find_links(File& f, const fs::path& workspace) {
         struct ::stat st{};
         if (::lstat(it->path().c_str(), &st) != 0 || !same_file(st, f.dev, f.ino)) continue;
         if (std::ranges::contains(known, it->path().string())) continue;
+        if (handles() >= max_) { missed_ = true; break; }
         if (auto fd = open_handle(it->path()); fd.valid()) f.names.push_back(std::move(fd));
+        else missed_ = missed_ || errno != ENOENT;
     }
     return saw_all && !ec;
 }
 
-std::vector<std::string> HeldSecrets::follow(const fs::path& workspace, const std::vector<std::string>& named) {
+std::expected<Followed, std::string> HeldSecrets::follow(const fs::path& workspace,
+                                                         const std::vector<std::string>& named) {
+    missed_ = false;
+    bool moving = false;
     for (const auto& n : named) hold(n);
 
-    std::vector<std::string> out = named;
+    Followed out{.paths = named, .nodes = {}};
     std::erase_if(files_, [&](File& f) {
         struct ::stat st{};
         if (::fstat(f.names.front().get(), &st) != 0 || st.st_nlink == 0) return true;   // the file is gone
@@ -113,24 +165,44 @@ std::vector<std::string> HeldSecrets::follow(const fs::path& workspace, const st
         }
         // Keep one handle even if its name is gone: it is what identifies the file.
         for (std::size_t i = f.names.size(); i-- > 0;) {
-            if (auto p = path_of(f.names[i], f.dev, f.ino)) out.push_back(std::move(*p));
-            else if (f.names.size() > 1) f.names.erase(f.names.begin() + static_cast<std::ptrdiff_t>(i));
+            switch (look(f.names[i], f.dev, f.ino, out)) {
+                case Look::found: break;
+                case Look::moving: moving = true; break;
+                case Look::gone:
+                    if (f.names.size() > 1) f.names.erase(f.names.begin() + static_cast<std::ptrdiff_t>(i));
+                    else out.nodes.push_back({f.dev, f.ino});
+                    break;
+            }
         }
         return false;
     });
-    std::ranges::sort(out);
-    out.erase(std::ranges::unique(out).begin(), out.end());
+    if (missed_)
+        return std::unexpected(std::format("more secret files appeared since this session started than jibe can follow ({})",
+                                           handles()));
+    if (moving) return std::unexpected("a secret file is being moved again and again by another command");
+    const auto unique = [](auto& v) {
+        std::ranges::sort(v);
+        v.erase(std::ranges::unique(v).begin(), v.end());
+    };
+    unique(out.paths);
+    unique(out.nodes);
     return out;
 }
 
 namespace {
+// Half of what this process may open at most: the rest of jibe needs files too.
+std::size_t handle_limit() {
+    struct ::rlimit r{};
+    if (::getrlimit(RLIMIT_NOFILE, &r) != 0 || r.rlim_cur == RLIM_INFINITY) return HeldSecrets::kMaxHandles;
+    return std::min<std::size_t>(HeldSecrets::kMaxHandles, r.rlim_cur / 2);
+}
 maya::cell<HeldSecrets>& held() {
-    static maya::cell<HeldSecrets> h;
+    static maya::cell<HeldSecrets> h{std::in_place, handle_limit()};
     return h;
 }
 }  // namespace
 
-std::vector<std::string> follow_secrets(const fs::path& workspace, const std::vector<std::string>& named) {
+std::expected<Followed, std::string> follow_secrets(const fs::path& workspace, const std::vector<std::string>& named) {
     return held().with([](HeldSecrets& h, std::string ws, std::vector<std::string> n) { return h.follow(ws, n); },
                        workspace.string(), named);
 }

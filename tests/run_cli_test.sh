@@ -219,6 +219,23 @@ else
     left=$(ls -A "$JIBE_HOME/cache/shell" 2>/dev/null)
     check "session folders: no shell output folder left behind" "$left" ""
 
+    # Two commands against a secret made in the session: a job makes a folder it may not
+    # read, waits for the reader (who may) to start, then moves the secret in. The reader looks for 3 s.
+    rm -rf .env d go up; printf 'plain\n' > ok.txt
+    "$A" run --sandbox on 'CALLS [["shell", {"command": "echo planted > .env"}], ["shell", {"background": true, "command": "mkdir d; touch up; while [ ! -e go ]; do sleep 0.05; done; mv .env d/notes; ln .env d/link"}], ["shell", {"command": "while [ ! -e up ]; do sleep 0.05; done"}], ["shell", {"command": "touch go; i=0; while [ $i -lt 30 ]; do cat d/notes d/link .env; sleep 0.1; i=$((i+1)); done 2>/dev/null; cat ok.txt"}]]' >/dev/null 2>&1
+    grep -q plain "$S/tool_result" && pass "late secret, two commands: ordinary files still read" \
+        || fail "late secret, two commands: ordinary files still read ($(result))"
+    grep -q planted "$S/tool_result" && fail "late secret, two commands: never read ($(result))" \
+        || pass "late secret, two commands: never read"
+    # Renamed among 300 decoys: jibe used to follow the first 256 only.
+    rm -rf .env d go up
+    "$A" run --sandbox on 'CALLS [["shell", {"command": "i=0; while [ $i -lt 300 ]; do echo x > k$i.pem; i=$((i+1)); done"}], ["shell", {"command": "true"}], ["shell", {"command": "echo planted > .env"}], ["shell", {"command": "mv .env foo"}], ["shell", {"command": "cat foo; cat ok.txt"}]]' >/dev/null 2>&1
+    grep -q plain "$S/tool_result" && pass "late secret among 300: ordinary files still read" \
+        || fail "late secret among 300: ordinary files still read ($(result))"
+    grep -q planted "$S/tool_result" && fail "late secret among 300: never read ($(result))" \
+        || pass "late secret among 300: never read"
+    rm -f k*.pem foo ok.txt
+
     # Someone outside rewrites .git/config during the session: its pin is gone, so nothing may
     # run any more. A repo the model makes itself was never pinned and changes nothing.
     mkdir "$S/ws2" && cd "$S/ws2" && git init -q .

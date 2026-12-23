@@ -196,6 +196,7 @@ enum class Pseudo : bool { fresh, session };
 // (secrets that appeared after it was built), denied by Landlock instead.
 struct TreeEntry {
     std::vector<std::string> unmasked;
+    std::vector<::mud::FileId> withheld;   // those files and the folders above them, whatever they are called
 };
 
 [[nodiscard]] int tree_for(const std::string& workspace);
@@ -606,6 +607,7 @@ constexpr const char* kRestart =
     // The mounts above then describe the tree for Landlock and the report only.
     if (entry) {
         for (const auto& m : entry->unmasked) d = std::move(d).deny(m);
+        d = std::move(d).withhold(entry->withheld);
         d = std::move(d).enter_tree();
     }
 
@@ -764,13 +766,19 @@ SpawnResult spawn_argv(const Posture& p, const std::vector<std::string>& argv_in
         if (const auto lost = lost_pin(tree, pins_of(tree))) {
             AGT_LOG(Tool, Warn, "sandbox.pin.lost", "path={}", *lost);
             out.start_error = "sandbox: '" + *lost + "' was replaced or deleted from outside this session (`git config` "
-                              "in another terminal does that), so it is no longer write-protected here. " + kRestart;
+                              "or `git push -u` in another terminal does that), so it is no longer write-protected here. " + kRestart;
             return out;
         }
         for (const auto& m : p.masked)
             if (unmasked_in_tree(tree, m)) entry.unmasked.push_back(m);
         // Those are denied by path, so a command can rename one: follow the file itself.
-        entry.unmasked = ::jibe::tools::util::follow_secrets(p.workspace, entry.unmasked);
+        auto followed = ::jibe::tools::util::follow_secrets(p.workspace, entry.unmasked);
+        if (!followed) {
+            out.start_error = "sandbox: " + followed.error() + ", so they cannot be kept from commands. " + kRestart;
+            return out;
+        }
+        entry.unmasked = std::move(followed->paths);
+        entry.withheld = std::move(followed->nodes);
     }
     auto sealed = tree >= 0 ? build_policy(p, Pseudo::session, &entry) : build_policy(p);
     // A recent probe, not a fresh one per command: probe_host() forks six

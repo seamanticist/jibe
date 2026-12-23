@@ -72,10 +72,14 @@ copy of that view; nothing else of the host is there. In it:
   renaming, moving or hard-linking it does not help, and jibe's own file tools
   refuse it too. Not covered: a command already running when the secret appears,
   a copy made outside the sandbox, and a secret renamed before jibe started.
+  jibe follows up to 4096 such files (or half the open-file limit, if lower);
+  past that no command runs until a restart, which masks them all.
   Meanwhile an older masked secret in the same directory, or one above it, reads
   as "permission denied" instead of empty.
   While it exists, a file created directly in the same directory or one above it
-  is readable from the next command on, not within the one that made it.
+  is readable from the next command on, not within the one that made it, and
+  nothing can be moved out of those directories to another one: `mv` copies
+  and deletes instead, which is slower for a large tree.
 - Ptys work (`pexpect`, `script`), on a `/dev/pts` private to the session; not
   under the Strict syscall mode. Your own terminal is never reachable.
 - `/tmp` is shared by every command of the session. It is a folder on disk,
