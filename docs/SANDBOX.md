@@ -339,6 +339,13 @@ runtime, with the arguments in hand**. `ptrace` and `kill` are brokered through
 seccomp user-notification: a self-`PTRACE_TRACEME` is allowed, `PTRACE_ATTACH` to
 pid 1 is denied, and the process keeps running either way instead of being killed.
 
+A command may signal any of its own processes, so `pkill`, `timeout` and `make` work.
+It cannot signal jibe, jibe's helpers or another command: each command has a process
+space of its own, in which those have no number, and its Landlock layer refuses
+signals out of it as well. The broker lets a `kill` on to the kernel only from such a
+space, and never to pid 1 (it holds the command's box together) or to everyone (-1).
+As in any shell, `pkill -f text` can hit the very shell whose command line has the text.
+
 That turns the sandbox from a filter into a capability system — "may you ptrace
 **this** pid" rather than "may you ptrace".
 

@@ -34,8 +34,10 @@
 #include <fcntl.h>
 #include <signal.h>
 #include <stdio.h>   // RENAME_EXCHANGE
+#include <unistd.h>
 
 #include <atomic>
+#include <cstdint>
 #include <string>
 #include <thread>
 #include <vector>
@@ -136,38 +138,35 @@ TEST_CASE("broker: attaching within our own group is allowed") {
     CHECK(ptrace_call(PTRACE_ATTACH, 0) == br::Verdict::Allow);
 }
 
-TEST_CASE("broker: killing our own group is allowed") {
-    // Routine: make on failure, timeout(1), a test runner reaping workers.
-    CHECK(kill_call(0, SIGTERM) == br::Verdict::Allow);               // my group
-    CHECK(kill_call(kGuest, SIGTERM) == br::Verdict::Allow);          // myself
-    CHECK(kill_call(-static_cast<std::int64_t>(kGroup), SIGKILL) ==
-          br::Verdict::Allow);                                        // my group
+TEST_CASE("broker: who has a process space of its own is read from NSpid") {
+    CHECK(br::spaces_in("Name:\tx\nNSpid:\t4242\nNSpgid:\t1\n") == 1);
+    CHECK(br::spaces_in("Name:\tx\nNSpid:\t4242\t7\nNSpgid:\t1\t1\n") == 2);
+    CHECK(br::spaces_in("Name:\tx\nNSpid:\t4242\t7\t2\n") == 3);
+    // Unknown, cut off or not numbers: no answer, which denies.
+    CHECK(br::spaces_in("") == 0);
+    CHECK(br::spaces_in("Name:\tx\nPid:\t7\n") == 0);
+    CHECK(br::spaces_in("Name:\tx\nNSpid:\t4242\t7") == 0);
+    CHECK(br::spaces_in("Name:\tx\nNSpid:\t4242\t-7\n") == 0);
+    // A program names itself: the name is escaped by the kernel, and only a line's start counts.
+    CHECK(br::spaces_in("Name:\tNSpid: 1 2\nNSpid:\t4242\n") == 1);
 }
 
-TEST_CASE("broker: killing outside our group is denied") {
-    br::Event ev;
-    CHECK(kill_call(1, SIGKILL, &ev) == br::Verdict::Deny);
-    CHECK(!ev.allowed);
-    CHECK(ev.detail.find("SIGKILL") != std::string::npos);
-
-    CHECK(kill_call(99999, SIGTERM) == br::Verdict::Deny);
-    CHECK(kill_call(-99999, SIGTERM) == br::Verdict::Deny);
-
-    // kill(-1) is "every process I may signal". Bounded inside a pid
-    // namespace, but §3a means we may not HAVE one -- namespaces can be denied
-    // while seccomp still works -- so assuming one would be exactly the
-    // almost-right check this policy exists to avoid.
-    CHECK(kill_call(-1, SIGKILL) == br::Verdict::Deny);
-}
-
-TEST_CASE("broker: signal 0 follows the same rules as a real signal") {
-    // kill(pid, 0) sends nothing and is the standard existence probe. It is
-    // still an information leak about processes outside the sandbox, and it
-    // costs nothing to treat it like any other target, so the rule is uniform
-    // rather than special-cased. A reader should not have to remember an
-    // exception.
-    CHECK(kill_call(kGuest, 0) == br::Verdict::Allow);
-    CHECK(kill_call(1, 0) == br::Verdict::Deny);
+TEST_CASE("broker: nothing in jibe's own process space can be signalled") {
+    // The asker is this very process: were it a command, its numbers would be jibe's.
+    const auto from = [](std::uint32_t asker, std::int64_t target, std::uint64_t sig) {
+        const std::uint64_t args[6] = {static_cast<std::uint64_t>(target), sig, 0, 0, 0, 0};
+        br::Event ev;
+        const auto v = br::decide(static_cast<std::uint32_t>(SYS_kill), args, asker, asker, &ev);
+        CHECK(ev.allowed == (v == br::Verdict::Allow));
+        return v;
+    };
+    const auto self = static_cast<std::uint32_t>(::getpid());
+    for (const std::uint32_t asker : {self, 0u, 0xffffffffu})
+        for (const std::int64_t target : {std::int64_t{self}, -std::int64_t{self}, std::int64_t{0}, std::int64_t{1},
+                                          std::int64_t{-1}, std::int64_t{::getppid()}, std::int64_t{INT32_MIN}})
+            for (const std::uint64_t sig : {std::uint64_t{SIGTERM}, std::uint64_t{0}})
+                CHECK(from(asker, target, sig) == br::Verdict::Deny);
+    CHECK(kill_call(1, SIGKILL) == br::Verdict::Deny);
 }
 
 TEST_CASE("broker: an unhandled brokered syscall is denied") {

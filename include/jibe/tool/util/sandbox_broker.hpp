@@ -41,8 +41,9 @@
 //   ptrace    a debugger attaching to its OWN child is normal (gdb, lldb,
 //             strace under a test). Attaching to anything else is the shape of
 //             an escape. The target pid is a SCALAR, so this is decidable.
-//   kill      signalling your own process group is normal; signalling pid 1 or
-//             something outside the sandbox is not. Also scalars.
+//   kill      signalling any process of the same command is normal (pkill, make,
+//             timeout); signalling pid 1, which holds the command's box together,
+//             or everything at once is not. Also scalars.
 //
 // Both are currently flat denials in the compiler profile, which is safe and
 // occasionally wrong — `cargo test` under a debugger, a test suite that
@@ -59,6 +60,7 @@
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace jibe::tools::util::sandbox::broker {
@@ -79,15 +81,42 @@ enum class Verdict : std::uint8_t {
     Deny,    // EPERM; always sound
 };
 
-// The policy. Pure: scalars in, verdict out, no I/O and no guest memory.
+// How many process spaces a process is numbered in, from its /proc/<pid>/status ("NSpid:" lists
+// one number per space, from the reader's inwards). 0: the text does not say.
+[[nodiscard]] constexpr int spaces_in(std::string_view status) {
+    constexpr std::string_view kKey = "\nNSpid:";
+    const auto at = status.find(kKey);
+    if (at == std::string_view::npos) return 0;
+    int n = 0;
+    bool in_number = false;
+    for (const char c : status.substr(at + kKey.size())) {
+        if (c == '\n') return n;
+        const bool digit = c >= '0' && c <= '9';
+        if (!digit && c != ' ' && c != '\t') return 0;
+        n += digit && !in_number;
+        in_number = digit;
+    }
+    return 0;   // cut off: the last numbers may be missing
+}
+
+// May a command's kill(target) go on to the kernel? It resolves the number, positive or a
+// group's, in the asker's process space. In a space of its own the command has a number for its own
+// processes only: none for jibe, for its helpers or for another command. So the question is
+// whether the asker is in such a space. Not 1: it holds the box together. Not -1: everyone.
+[[nodiscard]] constexpr bool may_signal(std::int32_t target, bool own_space) {
+    return own_space && target != 1 && target != -1;
+}
+// evidence: witnesses
+static_assert(!may_signal(1, true) && !may_signal(-1, true));
+static_assert(may_signal(0, true) && may_signal(2, true) && may_signal(-2, true)
+              && may_signal(INT32_MAX, true) && may_signal(INT32_MIN, true));
+static_assert(!may_signal(0, false) && !may_signal(1, false) && !may_signal(-1, false)
+              && !may_signal(2, false) && !may_signal(-2, false) && !may_signal(INT32_MIN, false));
+
+// The policy. Scalars in, verdict out, no guest memory. It reads /proc for who the asker is.
 //
 // `nr` is the syscall number for the HOST architecture, `args` its six register
 // arguments verbatim, `guest_pid` the thread that made the call.
-//
-// Pure on purpose, so it is testable without a kernel: sandbox_broker_test
-// drives it with the exact argument shapes a real ptrace/kill carries, which is
-// the only way to check the interesting cases (attach to pid 1, signal outside
-// the group) without arranging a real escape attempt.
 [[nodiscard]] Verdict decide(std::uint32_t nr, const std::uint64_t args[6],
                              std::uint32_t guest_pid, std::uint32_t guest_pgid,
                              Event* out_event);

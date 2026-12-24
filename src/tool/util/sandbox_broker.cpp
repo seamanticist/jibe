@@ -65,44 +65,16 @@ namespace {
     }
 }
 
-// Is `target` a process the REQUESTER may signal -- i.e. itself or one of its
-// descendants -- where `target` is a pid as the REQUESTER sees it?
+// Is `target` a descendant of the requester, where `target` is a pid as the REQUESTER sees it?
+// For ptrace: a debugger attaching to its own child.
 //
-// THE GAP THIS CLOSES, and it is two gaps stacked.
+// The numbers are not in one space: a command has a pid namespace of its own, `requester_host_pid`
+// is ours. So walk /proc/<pid>/task/<tid>/children down from the requester, in our numbers, and
+// ask each one what it is called in there (NSpid's last field).
 //
-// (1) Both target rules below used to be equality tests against guest_pid /
-//     guest_pgid, which answers "is the target the group LEADER". A child is
-//     neither: it has its own pid and inherits the leader's pgid. So every
-//     kill(child, sig) was denied -- while the comment two lines away already
-//     called that case routine ("`make` on failure, `timeout`, a test runner
-//     reaping workers").
-//
-// (2) The numbers were not even in the same space. mudbin gives the guest its
-//     own PID NAMESPACE, so the guest is pid 1 in there and the pid it passes
-//     to kill() is namespace-local. `guest_pid` is the HOST-side pid from
-//     spawn(). Comparing them is a category error that happened to be
-//     invisible because it always said "no": measured, the guest saw itself as
-//     pid 3, pgid 1, and its child as pid 4, while the supervisor was
-//     comparing against a host pid in the hundreds of thousands.
-//
-// Observed: `timeout 1 sleep 5` ran the full 5 seconds and exited 0. The timer
-// fires, the kill is refused with EPERM, and coreutils gives up silently -- so
-// a hung command in the sandbox was never killed and anything using `timeout`
-// as a watchdog had none.
-//
-// The fix is to stop guessing and ask the kernel in the REQUESTER's own terms.
-// /proc/<requester>/task/<tid>/children is a host-pid list of that thread's
-// direct children; walking it transitively gives the descendant set. To turn
-// the guest's namespace-local target into a host pid we read NSpid out of
-// /proc/<host_pid>/status, whose LAST field is the pid in the innermost
-// namespace -- exactly the number the guest used.
-//
-// Fails CLOSED at every step: an unreadable proc file, a missing NSpid line,
-// or a walk that exceeds its bound all mean "not a descendant".
-//
-// Bounded deliberately. The walk is a DoS surface otherwise: a guest that
-// forks a deep tree would make the SUPERVISOR do unbounded work inside the
-// poll loop that the guest is blocked on.
+// Fails CLOSED at every step: an unreadable proc file, a missing NSpid line, or a walk that
+// exceeds its bound all mean "not a descendant". Bounded because a command could fork a deep tree
+// and make jibe do the work, inside the poll loop the command is blocked on.
 [[nodiscard]] bool is_descendant_of(std::uint32_t requester_host_pid,
                                     std::int32_t  target_ns_pid) noexcept {
     if (target_ns_pid <= 0 || requester_host_pid == 0) return false;
@@ -182,41 +154,37 @@ namespace {
     return false;
 }
 
-// The requester's own pid and pgid as IT sees them (innermost namespace),
-// from NSpid/NSpgid. A target the guest names is in that number space, so
-// "is this me / my group" must be asked there, not against host pids.
-// {-1, -1} when /proc can't say; callers then fall back to host values.
-struct NsIds { std::int32_t pid = -1, pgid = -1; };
-[[nodiscard]] NsIds ns_ids_of(std::uint32_t host_pid) noexcept {
-    NsIds out;
-    char path[64];
-    std::snprintf(path, sizeof path, "/proc/%u/status", host_pid);
-    const int fd = ::open(path, O_RDONLY | O_CLOEXEC);
-    if (fd < 0) return out;
+// A process's status text; empty when it cannot be read or is absurdly long.
+[[nodiscard]] std::string status_of(const std::string& who) noexcept {
+    const int fd = ::open(("/proc/" + who + "/status").c_str(), O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return {};
     std::string st;
     char buf[4096];
     for (;;) {
         const auto n = ::read(fd, buf, sizeof buf);
-        if (n <= 0) break;
+        if (n == 0) break;
+        if (n < 0 || st.size() > 64 * 1024) { st.clear(); break; }
         st.append(buf, static_cast<std::size_t>(n));
-        if (st.size() > 64 * 1024) break;
     }
     ::close(fd);
-    // "Key:\t<outer>\t...\t<innermost>": take the LAST field.
-    const auto last_field = [&](std::string_view key) -> std::int32_t {
-        const auto at = st.find(key);
-        if (at == std::string::npos) return -1;
-        const auto eol = st.find('\n', at + 1);
-        const std::string line = st.substr(at + 1, eol - at - 1);
-        const auto sp = line.find_last_of(" \t");
-        if (sp == std::string::npos) return -1;
-        return static_cast<std::int32_t>(std::strtol(line.c_str() + sp + 1, nullptr, 10));
-    };
-    out.pid  = last_field("\nNSpid:");
-    out.pgid = last_field("\nNSpgid:");
-    return out;
+    return st;
 }
 
+// The requester's pid as IT sees it (innermost space), or -1.
+[[nodiscard]] std::int32_t own_pid_of(std::uint32_t host_pid) noexcept {
+    const std::string st = status_of(std::to_string(host_pid));
+    if (spaces_in(st) == 0) return -1;
+    const auto at = st.find("\nNSpid:");
+    const std::string line = st.substr(at + 1, st.find('\n', at + 1) - at - 1);
+    return static_cast<std::int32_t>(std::strtol(line.c_str() + line.find_last_of(" \t") + 1, nullptr, 10));
+}
+
+// Is the requester in a process space inside ours? A process never changes its space, so this
+// cannot go stale before the kernel acts. Unknown counts as no.
+[[nodiscard]] bool in_own_space(std::uint32_t host_pid) noexcept {
+    const int ours = spaces_in(status_of("self"));
+    return host_pid != 0 && ours > 0 && spaces_in(status_of(std::to_string(host_pid))) > ours;
+}
 
 }  // namespace
 
@@ -376,8 +344,7 @@ Verdict decide(std::uint32_t nr, const std::uint64_t args[6],
             return record("ptrace", std::move(detail), true);
         if (guest_pgid != 0 && target == guest_pgid)
             return record("ptrace", std::move(detail), true);
-        if (const auto me = ns_ids_of(guest_pid);
-            me.pid > 0 && static_cast<std::int32_t>(target) == me.pid)
+        if (const auto me = own_pid_of(guest_pid); me > 0 && static_cast<std::int32_t>(target) == me)
             return record("ptrace", std::move(detail), true);
         // ...and a DESCENDANT, which is the ordinary debugger case the
         // paragraph above describes ("a debugger attaching to its own child").
@@ -389,60 +356,10 @@ Verdict decide(std::uint32_t nr, const std::uint64_t args[6],
     }
 
     if (nr == static_cast<std::uint32_t>(SYS_kill)) {
-        // kill(pid, sig). Both scalars.
-        const auto target = static_cast<std::int32_t>(
-            static_cast<std::int64_t>(args[0]));
-        const std::uint64_t sig = args[1];
-        std::string detail = signal_name(sig) + " pid=" + std::to_string(target);
-
-        // Self, and the own-group forms (0 = my group, negative = that group).
-        // A build killing its own children is routine: `make` on failure,
-        // `timeout`, a test runner reaping workers.
-        //
-        // The target is in the guest's pid namespace, so "is it me / my
-        // group" is asked in its numbers (NSpid/NSpgid). The host-pid tests
-        // stay for a guest with no pid namespace, where the two agree.
-        const auto me = ns_ids_of(guest_pid);
-        if (target == 0 || target == static_cast<std::int32_t>(guest_pid)
-            || (me.pid > 0 && target == me.pid))
-            return record("kill", std::move(detail), true);
-        if (target < 0) {
-            const auto grp = static_cast<std::uint32_t>(-target);
-            if (grp == guest_pgid || grp == guest_pid
-                || (me.pgid > 0 && static_cast<std::int32_t>(grp) == me.pgid))
-                return record("kill", std::move(detail), true);
-            // ...or a group LED BY one of our descendants. `timeout` does
-            // exactly this: it putpgid()s the command into its own group and
-            // then signals kill(-pgid), so the pgid it passes is the child's
-            // namespace-local pid. The equality tests above are both
-            // host-side, so this form was always denied -- which is why
-            // `timeout 1 sleep 5` still ran the full five seconds even after
-            // the per-pid case started working.
-            //
-            // Safe for the same reason the per-pid case is: a group led by
-            // our descendant contains only processes that descendant could
-            // signal itself, and it cannot move a foreign process into a
-            // group it leads.
-            if (is_descendant_of(guest_pid, static_cast<std::int32_t>(grp)))
-                return record("kill", std::move(detail), true);
-            return record("kill", std::move(detail), false);
-        }
-        if (guest_pgid != 0 && static_cast<std::uint32_t>(target) == guest_pgid)
-            return record("kill", std::move(detail), true);
-        if (me.pgid > 0 && target == me.pgid)   // the group leader, by number
-            return record("kill", std::move(detail), true);
-        // A process in our own group -- i.e. one of our descendants. This is
-        // the case the comment above promises and the equality tests could
-        // not deliver: `timeout` killing the command it supervises, `make`
-        // killing a failed recipe, a runner reaping its workers.
-        if (is_descendant_of(guest_pid, target))
-            return record("kill", std::move(detail), true);
-
-        // kill(-1, sig) is "every process I may signal". Inside a pid
-        // namespace that is bounded, but we do not get to assume we have one
-        // (see §3a: namespaces may be denied while seccomp still works), so it
-        // is denied.
-        return record("kill", std::move(detail), false);
+        // kill(pid, sig). Both scalars; the kernel reads the low 32 bits, as here.
+        const auto target = static_cast<std::int32_t>(args[0]);
+        std::string detail = signal_name(args[1]) + " pid=" + std::to_string(target);
+        return record("kill", std::move(detail), may_signal(target, in_own_space(guest_pid)));
     }
 #else
     (void)nr; (void)args; (void)guest_pid; (void)guest_pgid;

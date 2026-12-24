@@ -224,6 +224,16 @@ else
     r=$(tr '\n' ' ' < "$S/tool_result")
     case "$r" in "numbers agree alone "*"killed 143 ps agrees comm 0 "*) pass "a command's /proc is its own" ;; *) fail "a command's /proc is its own ($r)" ;; esac
 
+    # Any process of the command can be signalled by any other. Jibe and other commands cannot:
+    # a job must outlive every try, and jibe must answer afterwards.
+    cp "$HERE/signals.py" sig.py
+    "$A" run --sandbox on 'CALLS [["shell", {"command": "sleep 55 & sleep 56 & pkill -x sleep; echo pkill $?; wait; setsid -w python3 sig.py"}]]' >/dev/null 2>&1
+    check "signals: only the command's own processes are in reach" "$(grep -v Terminated "$S/tool_result" | tr '\n' ';')" \
+        "pkill 0;one: Operation not permitted;everyone: Operation not permitted;lowest: No such process;in reach is what /proc lists: True;not dumpable: 0;"
+    "$A" run --sandbox on 'CALLS [["shell", {"background": true, "command": "touch up; sleep 4; echo survived > job"}], ["shell", {"command": "while [ ! -e up ]; do sleep 0.05; done; pkill -KILL -x jibe; pkill -KILL -x sleep; for n in $(seq 3 60); do /usr/bin/kill -KILL $n -$n; done"}], ["shell", {"command": "kill -9 -1; kill -9 1; pkill -KILL ."}], ["shell", {"command": "while [ ! -e job ]; do sleep 0.05; done; echo jibe answers; cat job"}]]' >/dev/null 2>&1
+    check "signals: jibe and a job survive every try" "$(tr '\n' ';' < "$S/tool_result")" "jibe answers;survived;"
+    rm -f sig.py up job
+
     # A secret made in the session: hidden from every command, and ordinary work beside it goes on.
     # each: name, what the result must show, the command that runs after `echo planted > .env`.
     late() {
