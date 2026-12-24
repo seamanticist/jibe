@@ -219,6 +219,11 @@ else
     left=$(ls -A "$JIBE_HOME/cache/shell" 2>/dev/null)
     check "session folders: no shell output folder left behind" "$left" ""
 
+    # A command's /proc is its own: the numbers agree, what pgrep finds can be killed, and no other command is in it.
+    "$A" run --sandbox on 'CALLS [["shell", {"background": true, "command": "sleep 987"}], ["shell", {"command": "[ $(readlink /proc/self) != $$ ] && [ -d /proc/$$ ] && echo numbers agree; pgrep -f \"sleep 98[7]\" || echo alone; sleep 55 & kill $(pgrep -x sleep); wait $!; echo killed $?; ps -o pid= -p $$ | grep -qw $$ && echo ps agrees; echo x > /proc/self/comm && echo comm; wc -c < /proc/kallsyms"}]]' >/dev/null 2>&1
+    r=$(tr '\n' ' ' < "$S/tool_result")
+    case "$r" in "numbers agree alone "*"killed 143 ps agrees comm 0 "*) pass "a command's /proc is its own" ;; *) fail "a command's /proc is its own ($r)" ;; esac
+
     # A secret made in the session: hidden from every command, and ordinary work beside it goes on.
     # each: name, what the result must show, the command that runs after `echo planted > .env`.
     late() {

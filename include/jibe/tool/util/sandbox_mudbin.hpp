@@ -313,8 +313,10 @@ inline constexpr int kCommandTreeFd = 3;
 inline constexpr std::size_t kCommandTrees = 2;
 // Its end of the masker's socket (mud::Masker).
 inline constexpr int kMaskerFd = kCommandTreeFd + static_cast<int>(kCommandTrees);
+// And of the proc maker's (mud::Policy::proc_maker).
+inline constexpr int kProcMakerFd = kMaskerFd + 1;
 
-// P2, before anything opens a descriptor it keeps: takes the masker and the trees the session
+// P2, before anything opens a descriptor it keeps: takes the helpers and the trees the session
 // handed over, close-on-exec from here. A descriptor counts only when it is the
 // root of a detached mount tree, so a stray one never does. `workspace` and `repo`
 // are the postures the session built slots 0 and 1 from (repo null: none); the pins

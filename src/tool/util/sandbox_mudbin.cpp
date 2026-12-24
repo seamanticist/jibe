@@ -178,8 +178,8 @@ namespace {
     return out;
 }
 
-// Where a command's /proc and /tmp come from: its own fresh mounts, or (a
-// session's command tree) binds of the session's, shared by every command.
+// Where a command's /proc and /tmp come from: its own fresh mounts, or (a session's
+// command tree) a /proc the session's proc maker gives it, and the session's /tmp.
 enum class Pseudo : bool { fresh, session };
 
 // Can this process dial IPv6 at all: a route to a public address exists. A
@@ -207,6 +207,7 @@ enum class View : std::uint8_t { own, session };
 
 [[nodiscard]] int tree_for(const std::string& workspace);
 [[nodiscard]] std::vector<int> tree_fds();
+[[nodiscard]] ::mud::OwnedFd& proc_maker();
 [[nodiscard]] const std::vector<std::string>& pins_of(int tree);
 [[nodiscard]] bool unmasked_in_tree(int tree, const std::string& path);
 
@@ -281,7 +282,7 @@ constexpr const char* kRestart =
     // /dev/mem and friends are ABSENT rather than present-and-denied.
     switch (pseudo) {
         case Pseudo::fresh: d = std::move(d).proc_fs("/proc"); break;
-        case Pseudo::session: d = std::move(d).bind("/proc", "/proc"); break;
+        case Pseudo::session: d = std::move(d).proc_fs("/proc", ProcView::per_command); break;
     }
     d = std::move(d).dev_fs("/dev");
 
@@ -872,6 +873,7 @@ SpawnResult spawn_argv(const Posture& p, const std::vector<std::string>& argv_in
     cmd.stdout_fd = stdout_fd;
     cmd.stderr_fd = stderr_fd;
     cmd.tree_fd = tree;
+    if (tree >= 0) cmd.proc_maker_fd = proc_maker().get();
 
     // Hold the compiled posture for as long as the guest runs. It OWNS the
     // cgroup: letting it die closes the handle and rmdirs the group, which
@@ -890,6 +892,7 @@ SpawnResult spawn_argv(const Posture& p, const std::vector<std::string>& argv_in
     if (!spawned) {
         out.start_error = "mudbin: spawn failed: " + std::string{spawned.error().mechanism} +
                           " (errno " + std::to_string(spawned.error().sys_errno) + ")";
+        if (spawned.error().mechanism.starts_with("enter_tree")) out.start_error += std::string{". "} + kRestart;
         return out;
     }
 
@@ -1139,6 +1142,7 @@ SessionStart spawn_session(const SessionSpec& s, const char* program, const char
         d = std::move(d).command_tree(build_policy(s.trees[k], Pseudo::session),
                                       kCommandTreeFd + static_cast<int>(k));
     d = std::move(d).masker(kMaskerFd);
+    d = std::move(d).proc_maker(kProcMakerFd);
     d = std::move(d).carry_cap(::mud::cap_num::dac_read_search);   // closed_folders.hpp
     d = std::move(d).workdir(s.cwd);
     d = std::move(d).die_with_parent();
@@ -1178,6 +1182,22 @@ struct AdoptedTree {
 std::array<AdoptedTree, kCommandTrees>& command_trees() {
     static std::array<AdoptedTree, kCommandTrees> trees;
     return trees;
+}
+
+// The session's proc maker (its socket), set once at startup.
+::mud::OwnedFd& proc_maker() {
+    static ::mud::OwnedFd socket;
+    return socket;
+}
+
+// One the session handed over, or none: the number may be anything's when jibe was started otherwise.
+[[nodiscard]] ::mud::OwnedFd adopt_socket(int fd) {
+    int type = 0;
+    ::socklen_t len = sizeof type;
+    if (::fcntl(fd, F_SETFD, FD_CLOEXEC) != 0 || ::getsockopt(fd, SOL_SOCKET, SO_TYPE, &type, &len) != 0
+        || type != SOCK_SEQPACKET)
+        return {};
+    return ::mud::OwnedFd{fd};
 }
 
 [[nodiscard]] bool is_mount_in_tree(int tree, const std::string& path) {
@@ -1222,11 +1242,9 @@ void adopt_command_trees(const Posture& workspace, const Posture* repo) {
         command_trees()[k] = std::move(t);
     }
     // Without one, the first secret that needs hiding ends the commands (hide_secrets).
-    if (int type = 0; ::fcntl(kMaskerFd, F_SETFD, FD_CLOEXEC) == 0) {
-        ::socklen_t len = sizeof type;
-        if (::getsockopt(kMaskerFd, SOL_SOCKET, SO_TYPE, &type, &len) == 0 && type == SOCK_SEQPACKET)
-            ::jibe::tools::util::adopt_masker(::mud::OwnedFd{kMaskerFd});
-    }
+    if (auto s = adopt_socket(kMaskerFd); s.valid()) ::jibe::tools::util::adopt_masker(std::move(s));
+    // Without one no command starts (mudbin: "enter_tree: no proc maker").
+    proc_maker() = adopt_socket(kProcMakerFd);
 }
 
 std::optional<std::string> lost_pin(int tree, const std::vector<std::string>& pins) {

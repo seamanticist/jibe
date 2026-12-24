@@ -59,9 +59,14 @@ docs/website/sandboxing.md and include/jibe/session/session.hpp.
 
 The session builds each command's view once, at startup, while it can still
 mount: the system roots read-only, the workspace, the trust pins read-only, a
-minimal `/dev`, and the session's own `/proc` and `/tmp`. Every command enters a
-copy of that view; nothing else of the host is there. In it:
+minimal `/dev`, and the session's own `/tmp`. Every command enters a copy of that
+view; nothing else of the host is there. In it:
 
+- `/proc` is the command's own and lists its own processes only, so `ps`, `$$` and
+  `/proc/self` agree. A command cannot see jibe or another command. How: a second
+  small process beside the harness makes it and puts it there before the command
+  starts (`mudbin/src/linux/proc_maker.cpp`). It is told whose processes and into
+  which view, and never touches jibe's own. Without it no command runs.
 - `$HOME` secrets (`~/.ssh`, `~/.aws`, ...) are not in the view at all.
 - A secret in the workspace (`.env`, `*.pem`) is an empty read-only file dated
   1970: its name stays visible, nothing else about it.
@@ -87,7 +92,8 @@ copy of that view; nothing else of the host is there. In it:
     Past that, or when one cannot be hidden, no command runs until a restart.
   - How: a small process started beside the harness mounts an empty file over it
     in the commands' view (`mudbin/plan/masker.hpp`). The harness itself cannot
-    mount. That process can cover a file and nothing else.
+    mount. That process can cover a file and nothing else; it shares code with the
+    one for `/proc`, but no process and no rights.
 - Ptys work (`pexpect`, `script`), on a `/dev/pts` private to the session; not
   under the Strict syscall mode. Your own terminal is never reachable.
 - `/tmp` is shared by every command of the session. It is a folder on disk,
